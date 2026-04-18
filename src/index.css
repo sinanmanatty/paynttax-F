@@ -1,3 +1,32 @@
 
 @import "tailwindcss";
 
+/* index.css */
+
+.input {
+  @apply border border-gray-300 rounded-md px-2 py-1 text-sm w-full outline-none;
+}
+
+.btn-blue {
+  @apply bg-blue-600 text-white px-3 py-1 rounded-md text-sm;
+}
+
+.btn-orange {
+  @apply bg-orange-500 text-white px-3 py-1 rounded-md text-sm;
+}
+
+.btn-cyan {
+  @apply bg-cyan-500 text-white px-3 py-1 rounded-md text-sm;
+}
+
+.th {
+  @apply px-2 py-2 text-left border-r border-gray-300 last:border-r-0;
+}
+
+.td {
+  @apply px-2 py-2 border-r border-gray-300 last:border-r-0 align-middle;
+}
+
+.table-input {
+  @apply w-full border border-gray-300 rounded px-2 h-7 text-xs outline-none;
+}
