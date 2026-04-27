@@ -632,7 +632,7 @@
 
 
 
-// ProductTable.tsx
+// // ProductTable.tsx
 
 import { tableHeaders } from "../../config/tableHeaders";
 import { InputRows } from "../table/InputRow";
@@ -664,7 +664,7 @@ export default function ProductTable({ type = "billing" }: { type?: PageType }) 
           {InputRow && <InputRow />}
 
           {/* LABEL */}
-          <tr className="border-t bg-[#ebf2fe]">
+          <tr className="border-t border-b border-gray-300  bg-[#ebf2fe]">
             <td colSpan={headers.length} className="px-3 py-1 text-[11px]">
               ▾ ITEMS
             </td>
