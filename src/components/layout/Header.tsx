@@ -35,7 +35,7 @@ export const Header: React.FC = () => {
         </button>
 
         {/* DIVIDER */}
-        <div className="h-6 w-[1px] bg-gray-200"></div>
+        <div className="h-6 w-px bg-gray-200"></div>
 
         {/* USER */}
         {/* PROFILE */}

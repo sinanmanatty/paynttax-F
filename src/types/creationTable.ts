@@ -1,0 +1,116 @@
+export type Customer = {
+  id: number;
+  name: string;
+  code: string;
+  address: string;
+  phone: string;
+  group: string;
+  opening: string;
+  closing: string;
+};
+
+export type Supplier = {
+  id: number;
+  name: string;
+  code: string;
+  address: string;
+  phone: string;
+  group: string;
+  opening: string;
+  closing: string;
+
+  // extra fields
+  tag?: string;        // Primary Partner
+  balanceType?: "Dr" | "Cr";
+};
+
+export type Employee = {
+  id: number;
+  name: string;
+  email: string;
+  address: string;
+  mobile: string;
+};
+
+export type Bank = {
+  id: number;
+  name: string;
+  account: string;
+  branch: string;
+};
+
+export type Unit = {
+  id: number;
+  name: string;
+  short: string;
+  parent?: string;
+  conversion: string;
+  category: "VOLUME" | "AREA" | "QUANTITY";
+};
+
+export type Category = {
+  id: number;
+  name: string;
+  localName: string;
+  parent?: string;
+  image?: string;
+  isOnline?: boolean;
+};
+
+export type Ledger = {
+  id: number;
+  name: string;
+  code: string;
+  group: string;
+  opening: string;
+  closing: string;
+};
+
+export type AccountGroup = {
+  id: number;
+  name: string;
+  parent: string;
+  primary: "Balance Sheet" | "Profit & Loss";
+  isDefault?: boolean;
+};
+
+export type Branch = {
+  id: number;
+  name: string;
+  code: string;
+  location: string;
+  contactPerson: string;
+  phone: string;
+  status: "ACTIVE" | "INACTIVE";
+};
+
+export type Vehicle = {
+  id: number;
+  name: string;
+  plate: string;
+  type: string;
+  driver: string;
+  status: "ACTIVE" | "MAINTENANCE";
+};
+
+export type Warehouse = {
+  id: number;
+  name: string;
+  code: string;
+  location: string;
+};
+
+export type Counter = {
+  id: number;
+  name: string;
+  localName: string;
+  createdDate: string;
+};
+
+export type Department = {
+  id: number;
+  name: string;
+  code: string;
+  description?: string;
+  createdDate: string;
+};

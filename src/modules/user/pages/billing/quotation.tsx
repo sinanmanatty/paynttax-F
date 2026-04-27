@@ -1,12 +1,10 @@
-import PageLayout from "../../../../components/common/PageLayout";
+import QuotationPage from "../../../../pages/billing/QuotationPage";
 
 const Quotation = () => {
   return (
-    <PageLayout title="Quotation">
-      <div className="bg-white p-4 rounded shadow">
-        Quotation content coming soon...
-      </div>
-    </PageLayout>
+    <>
+    <QuotationPage/>
+    </>
   );
 };
 

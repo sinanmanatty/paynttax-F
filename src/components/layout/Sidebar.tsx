@@ -24,7 +24,7 @@ const Sidebar = () => {
       {/* HEADER */}
       <div className="p-3 text-center shrink-0">
         <h1 className="text-lg font-bold">TT</h1>
-        <div className="h-[1px] bg-gray-200 mt-3"></div>
+        <div className="h-px bg-gray-200 mt-3"></div>
       </div>
 
       {/* 🔥 MENU AREA */}
@@ -59,10 +59,10 @@ const Sidebar = () => {
                 >
                   {/* ICON */}
                   <div
-                    className={`flex items-center border border-gray-200 justify-center ${collapsed ? "w-10 h-10 rounded-full" : ""
+                    className={`flex items-center border border-[#0146AD] justify-center ${collapsed ? "w-10 h-10 rounded-full" : ""
                       } ${isActive && collapsed
                         ? "bg-[#0146AD] text-white"
-                        : "text-gray-500"
+                        : "text-[#0146AD]"
                       }`}
                   >
                     <item.icon size={20} />
@@ -70,14 +70,14 @@ const Sidebar = () => {
 
                   {/* TEXT */}
                   {!collapsed && (
-                    <span className="text-sm font-medium text-gray-600">
+                    <span className="text-sm font-bold text-gray-500">
                       {item.name}
                     </span>
                   )}
 
                   {/* COLLAPSED TEXT UNDER ICON */}
                   {collapsed && (
-                    <span className="text-[10px] mt-1 text-gray-500 text-center">
+                    <span className="text-[10px] mt-1 font-bold text-gray-700 text-center">
                       {item.name}
                     </span>
                   )}
@@ -91,12 +91,12 @@ const Sidebar = () => {
                     } hover:bg-gray-100`}
                 >
                   <div
-                    className={`flex items-center border border-gray-200 justify-center ${collapsed ? "w-10 h-10 rounded-full" : ""
+                    className={`flex items-center border border-[#0146AD] justify-center ${collapsed ? "w-10 h-10 rounded-full" : ""
                       } ${isActive && collapsed
-                        ? "bg-[#0146AD] text-white"
+                        ? "bg-[#0146AD] text-white "
                         : isActive
                           ? "text-[#0146AD]"
-                          : "text-gray-500"
+                          : "text-[#0146AD]"
                       }`}
                   >
                     <item.icon size={20} />
@@ -104,7 +104,7 @@ const Sidebar = () => {
 
                   {!collapsed && (
                     <span
-                      className={`text-sm ${isActive ? "text-[#0146AD]" : "text-gray-600"
+                      className={`text-sm font-bold ${isActive ? "text-[#0146AD]" : "text-gray-500"
                         }`}
                     >
                       {item.name}
@@ -112,7 +112,7 @@ const Sidebar = () => {
                   )}
 
                   {collapsed && (
-                    <span className="text-[10px] mt-1 text-gray-500 text-center">
+                    <span className="text-[10px] font-bold mt-1 text-gray-700 text-center">
                       {item.name}
                     </span>
                   )}
@@ -123,7 +123,7 @@ const Sidebar = () => {
               {collapsed && item.children && hoveredMenu === item.name &&
                 createPortal(
                   <div
-                    className="fixed left-[96px] top-[100px] w-60 bg-white shadow-2xl border border-gray-200 rounded-xl p-2 z-[9999]"
+                    className="fixed left-[96px] top-[100px] w-60 bg-white shadow-2xl border border-gray-200 rounded-xl p-2 z-9999"
                     onMouseEnter={() => setHoveredMenu(item.name)}
                     onMouseLeave={() => setHoveredMenu(null)}
                   >
@@ -161,7 +161,7 @@ const Sidebar = () => {
 
       {/* 🔥 BOTTOM */}
       <div className="p-4 shrink-0">
-        <div className="h-[1px] bg-gray-300 mb-3"></div>
+        <div className="h-px bg-gray-300 mb-3"></div>
 
         <button
           onClick={toggleSidebar}

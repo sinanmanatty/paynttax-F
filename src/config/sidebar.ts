@@ -6,6 +6,8 @@ import {
   FileText,
   PlusSquare,
   Boxes,
+  Package,       // main inventory icon
+
 } from "lucide-react";
 import type { SidebarItem } from "../types/sidebar";
 
@@ -19,39 +21,74 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
   ],
 
   "super-user": [
-  { name: "Dashboard", icon: LayoutDashboard, path: "/super-user" },
-  { name: "Admins", icon: Users, path: "/super-user/admins" },
-],
+    { name: "Dashboard", icon: LayoutDashboard, path: "/super-user" },
+    { name: "Admins", icon: Users, path: "/super-user/admins" },
+  ],
 
   admin: [
-  { name: "Dashboard", icon: LayoutDashboard, path: "/admin" },
-  { name: "Users", icon: Users, path: "/admin/users" },
-  { name: "Billing", icon: FileText, path: "/admin/billing" },
-  { name: "Inventory", icon: Boxes, path: "/admin/inventory" },
-  { name: "Reports", icon: BarChart3, path: "/admin/reports" },
-],
-
- user: [
-  { name: "Dashboard", icon: LayoutDashboard, path: "/user" },
-
-  { name: "Billing",icon: FileText,path: "#",
-  children: [
-    { name: "POS", path: "/user/billing/pos" },
-    { name: "Billing", path: "/user/billing" },
-    { name: "Transaction History", path: "/user/billing/history" },
-    { name: "Sales Return", path: "/user/billing/return" },
-    { name: "Quotation", path: "/user/billing/quotation" },
-    { name: "Sales Order", path: "/user/billing/order" },
-    { name: "Delivery Note", path: "/user/billing/delivery" },
-    { name: "Proforma Invoice", path: "/user/billing/proforma" },
-    { name: "Ledger Fund", path: "/user/billing/ledger" },
-    { name: "Credit Note", path: "/user/billing/credit" },
+    { name: "Dashboard", icon: LayoutDashboard, path: "/admin" },
+    { name: "Users", icon: Users, path: "/admin/users" },
+    { name: "Billing", icon: FileText, path: "/admin/billing" },
+    { name: "Inventory", icon: Boxes, path: "/admin/inventory" },
+    { name: "Reports", icon: BarChart3, path: "/admin/reports" },
   ],
-},
 
-  { name: "Inventory", icon: Boxes, path: "#" },
-  { name: "Creation", icon: PlusSquare, path: "/user/creation" },
-  { name: "Report", icon: BarChart3, path: "/user/report" },
-  { name: "Settings", icon: Settings, path: "/user/settings" },
-],
+  user: [
+    { name: "Dashboard", icon: LayoutDashboard, path: "/user" },
+
+    {
+      name: "Billing", icon: FileText, path: "#",
+      children: [
+        { name: "POS", path: "/user/billing/pos" },
+        { name: "Billing", path: "/user/billing" },
+        { name: "Transaction History", path: "/user/billing/history" },
+        { name: "Sales Return", path: "/user/billing/return" },
+        { name: "Quotation", path: "/user/billing/quotation" },
+        { name: "Sales Order", path: "/user/billing/order" },
+        { name: "Delivery Note", path: "/user/billing/delivery" },
+        { name: "Proforma Invoice", path: "/user/billing/proforma" },
+        { name: "Ledger Fund", path: "/user/billing/ledger" },
+        { name: "Credit Note", path: "/user/billing/credit-note" },
+      ],
+    },
+
+    {
+      name: "Inventory",
+      icon: Package,
+      path: "#",
+      children: [
+        { name: "Add Product", path: "/user/inventory/add-product" },
+        { name: "Category", path: "/user/inventory/category" },
+        { name: "Stock", path: "/user/inventory/stock" },
+        { name: "Purchase", path: "/user/inventory/purchase" },
+        { name: "Purchase Return", path: "/user/inventory/purchase-return" },
+        { name: "Purchase Order", path: "/user/inventory/purchase-order" },
+        { name: "Purchase History", path: "/user/inventory/purchase-history" },
+        { name: "Debit Note", path: "/user/inventory/debit-note" },
+      ],
+    },
+
+    {
+      name: "Creation",
+      icon: PlusSquare, // or any icon you use
+      path: "#",
+      children: [
+        { name: "Branch", path: "/user/creation/branch" },
+        { name: "Customer", path: "/user/creation/customer" },
+        { name: "Supplier", path: "/user/creation/supplier" },
+        { name: "Unit", path: "/user/creation/unit" },
+        { name: "Category", path: "/user/creation/category" },
+        { name: "Ledger", path: "/user/creation/ledger" },
+        { name: "Bank", path: "/user/creation/bank" },
+        { name: "Employee", path: "/user/creation/employee" },
+        { name: "Vehicle", path: "/user/creation/vehicle" },
+        { name: "Warehouse", path: "/user/creation/warehouse" },
+        { name: "Countries", path: "/user/creation/countries" },
+        { name: "Departments", path: "/user/creation/departments" },
+        { name: "Account Groups", path: "/user/creation/account-groups" },
+      ],
+    },
+    { name: "Report", icon: BarChart3, path: "/user/report" },
+    { name: "Settings", icon: Settings, path: "/user/settings" },
+  ],
 };
