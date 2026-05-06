@@ -37,6 +37,7 @@ export type Bank = {
   name: string;
   account: string;
   branch: string;
+  
 };
 
 export type Unit = {

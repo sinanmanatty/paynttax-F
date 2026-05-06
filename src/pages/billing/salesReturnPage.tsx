@@ -10,7 +10,7 @@ import SummaryCard from "../../components/Billing/SummaryCard";
 export default function SalesReturnPage() {
   return (
     <Layout>
-      <div className="p-4 space-y-2">
+      <div className=" space-y-2">
         <Breadcrumb type={"sales_return"} />
         <ModuleTabs type="billing" />
 

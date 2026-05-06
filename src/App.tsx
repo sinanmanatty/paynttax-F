@@ -19,9 +19,12 @@ import UserSalesOrder from "./modules/user/pages/billing/sales-order";
 import UserDeliveryNote from "./modules/user/pages/billing/delivery-note";
 import UserProformaInvoice from "./modules/user/pages/billing/proforma-invoice";
 import UserLedgerFund from "./modules/user/pages/billing/ledger-fund";
+import LedgerTransactionsPage from "./components/pages/Ledger/LedgerTransactionsPage";
+import LedgerFundReport from "./components/pages/Ledger/LedgerFundReportPage";
+import LedgerFundVoucher from "./components/pages/Ledger/LedgerVoucherPage";
 import UserCreditNote from "./modules/user/pages/billing/credit-note";
 
-import UserInventory from "./modules/user/pages/inventory";
+
 import UserAddProduct from "./modules/user/pages/inventory/addProduct";
 import UserCategory from "./modules/user/pages/inventory/category";
 import UserStock from "./modules/user/pages/inventory/StockPage";
@@ -31,9 +34,7 @@ import UserPurchaseOrder from "./modules/user/pages/inventory/purchaseOrder";
 import UserPurchaseHistory from "./modules/user/pages/inventory/purchaseHistory";
 import UserDebitNote from "./modules/user/pages/inventory/debitNote";
 
-import UserCreation from "./modules/user/pages/creation";
 import UserCustomer from "./modules/user/pages/creation/customerPage";
-import UserReport from "./modules/user/pages/report";
 import UserSettings from "./modules/user/pages/settings";
 import SupplierPage from "./modules/user/pages/creation/supplierPage";
 import UnitPage from "./modules/user/pages/creation/unitPage";
@@ -48,6 +49,13 @@ import UserDepartmentsPage from "./modules/user/pages/creation/departmentsPage";
 import UserAccountGroupsPage from "./modules/user/pages/creation/accountGroupsPage";
 import UserBranchPage from "./modules/user/pages/creation/branchPage";
 
+import UserPurchaseReport from "./modules/user/pages/reports/PurchaseReport";
+import UserPurchaseReturnReport from "./modules/user/pages/reports/purchaseReturnReport";
+import UserSalesReport from "./modules/user/pages/reports/salesReport";
+import UserSalesReturnReport from "./modules/user/pages/reports/salesReturnReport";
+import Stockreport from "./modules/user/pages/reports/stockReport";
+import TaxReport from "./modules/user/pages/reports/taxReport";
+import LedgerReport from "./modules/user/pages/reports/ledgerReport";
 
 function App() {
   return (
@@ -74,9 +82,11 @@ function App() {
         <Route path="/user/billing/delivery" element={<UserDeliveryNote />} />
         <Route path="/user/billing/proforma" element={<UserProformaInvoice />} />
         <Route path="/user/billing/ledger" element={<UserLedgerFund />} />
+        <Route path="/user/billing/ledger/transactions/:type" element={<LedgerTransactionsPage />} />
+        <Route path="/user/billing/ledger/report/:type" element={<LedgerFundReport />} />
+        <Route path="/user/billing/ledger/voucher/:type" element={<LedgerFundVoucher />} />
         <Route path="/user/billing/credit-note" element={<UserCreditNote />} />
 
-        <Route path="/user/inventory" element={<UserInventory />} />
         <Route path="/user/inventory/add-product" element={<UserAddProduct />} />
         <Route path="/user/inventory/category" element={<UserCategory />} />
         <Route path="/user/inventory/stock" element={<UserStock />} />
@@ -86,7 +96,6 @@ function App() {
         <Route path="/user/inventory/purchase-history" element={<UserPurchaseHistory />} />
         <Route path="/user/inventory/debit-note" element={<UserDebitNote />} />
 
-        <Route path="/user/creation" element={<UserCreation />} />
         <Route path="/user/creation/customer" element={<UserCustomer />} />
         <Route path="/user/creation/branch" element={<UserBranchPage />} />
         <Route path="/user/creation/supplier" element={<SupplierPage />} />
@@ -101,9 +110,16 @@ function App() {
         <Route path="/user/creation/departments" element={<UserDepartmentsPage />} />
         <Route path="/user/creation/account-groups" element={<UserAccountGroupsPage />} />
 
+        <Route path="/user/report/purchase-report" element={<UserPurchaseReport />} />
+        <Route path="/user/report/purchase-return-report" element={<UserPurchaseReturnReport />} />
+        <Route path="/user/report/sales-report" element={<UserSalesReport />} />
+        <Route path="/user/report/sales-return-report" element={<UserSalesReturnReport />} />
+        <Route path="/user/report/stock-report" element={<Stockreport />} />
+        <Route path="/user/report/tax-report" element={<TaxReport />} />
+        <Route path="/user/report/ledger-report" element={<LedgerReport />} />
 
-        <Route path="/user/report" element={<UserReport />} />
         <Route path="/user/settings" element={<UserSettings />} />
+
       </Routes>
     </BrowserRouter>
   );

@@ -1,5 +1,5 @@
 import type { AccountGroup } from "../../types/creationTable";
-import type { Column } from "../../components/Billing/CreationTable";
+import type { Column } from "../Billing/NormalTable";
 
 export const accountGroupColumns: Column<AccountGroup>[] = [
   {

@@ -1,4 +1,4 @@
-export const addProductData = [
+export const addItemData = [
   {
     id: 1,
     name: "COLA",

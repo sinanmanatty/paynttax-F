@@ -13,7 +13,7 @@ export default function QuotationPage() {
 
   return (
     <Layout>
-      <div className="p-4 space-y-2">
+      <div className=" space-y-2">
 
         <Breadcrumb type={type} />
         <ModuleTabs type="billing" />

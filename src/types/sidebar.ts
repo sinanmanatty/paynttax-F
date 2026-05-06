@@ -1,8 +1,6 @@
-import type { LucideIcon } from "lucide-react";
-
-export interface SidebarItem {
+export type SidebarItem = {
   name: string;
-  icon: LucideIcon;
   path: string;
- children?: { name: string; path: string }[];
-}
+  icon?: any;
+  children?: SidebarItem[]; // ✅ FIX (IMPORTANT)
+};

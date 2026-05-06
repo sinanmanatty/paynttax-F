@@ -1,10 +1,18 @@
 import type { PageType } from "../../types/pageTypes";
-import { Users, UserX , CreditCard, UserCheck } from "lucide-react";
+import { Users, UserX, CreditCard, UserCheck } from "lucide-react";
 
 export default function CreditSummaryCards({
   type = "credit_note",
+  counts,
+  onFilterClick,
 }: {
   type?: PageType;
+  counts?: {
+    inStock: number;
+    lowStock: number;
+    outStock: number;
+  };
+  onFilterClick?: (status: string) => void;
 }) {
 
   // ✅ CREDIT NOTE (7 columns)
@@ -95,47 +103,45 @@ export default function CreditSummaryCards({
     return (
       <div className="grid grid-cols-5 gap-4">
 
-        {/* TOTAL PRODUCTS */}
-        <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
-          <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-blue-100 text-blue-600">
-            📦
-          </div>
-          <div>
-            <p className="text-xs text-gray-400">TOTAL PRODUCTS</p>
-            <p className="text-lg font-semibold">124</p>
-          </div>
-        </div>
-
-        {/* TOTAL STOCK */}
-        <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
-          <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-purple-100 text-purple-600">
+        {/* IN STOCK */}
+        <div
+          onClick={() => onFilterClick?.("IN STOCK")}
+          className="cursor-pointer flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm hover:bg-green-50"
+        >
+          <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-green-100 text-green-600">
             🏬
           </div>
           <div>
-            <p className="text-xs text-gray-400">TOTAL STOCK QTY</p>
-            <p className="text-lg font-semibold">3,540</p>
+            <p className="text-xs text-gray-400">IN STOCK</p>
+            <p className="text-lg font-semibold">{counts.inStock}</p>
           </div>
         </div>
 
         {/* LOW STOCK */}
-        <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
+        <div
+          onClick={() => onFilterClick?.("LOW STOCK")}
+          className="cursor-pointer flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm hover:bg-yellow-50"
+        >
           <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-yellow-100 text-yellow-600">
             ⚠
           </div>
           <div>
-            <p className="text-xs text-gray-400">LOW STOCK ITEMS</p>
-            <p className="text-lg font-semibold text-orange-500">8</p>
+            <p className="text-xs text-gray-400">LOW STOCK</p>
+            <p className="text-lg font-semibold text-orange-500">{counts.lowStock}</p>
           </div>
         </div>
 
-        {/* OUT OF STOCK */}
-        <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
+        {/* OUT STOCK */}
+        <div
+          onClick={() => onFilterClick?.("OUT OF STOCK")}
+          className="cursor-pointer flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm hover:bg-red-50"
+        >
           <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-red-100 text-red-500">
             ⛔
           </div>
           <div>
             <p className="text-xs text-gray-400">OUT OF STOCK</p>
-            <p className="text-lg font-semibold text-red-500">3</p>
+            <p className="text-lg font-semibold text-red-500">{counts.outStock}</p>
           </div>
         </div>
 

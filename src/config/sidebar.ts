@@ -57,8 +57,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       icon: Package,
       path: "#",
       children: [
-        { name: "Add Product", path: "/user/inventory/add-product" },
-        { name: "Category", path: "/user/inventory/category" },
+        { name: "Item", path: "/user/inventory/add-product" },
         { name: "Stock", path: "/user/inventory/stock" },
         { name: "Purchase", path: "/user/inventory/purchase" },
         { name: "Purchase Return", path: "/user/inventory/purchase-return" },
@@ -88,7 +87,40 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         { name: "Account Groups", path: "/user/creation/account-groups" },
       ],
     },
-    { name: "Report", icon: BarChart3, path: "/user/report" },
+    {
+      name: "Report",
+      icon: BarChart3, // use your icon
+      path: "#",
+      children: [
+        {
+          name: "Purchase ",
+          path: "#",
+          children: [
+            { name: "Purchase Report", path: "/user/report/purchase-report" },
+            { name: "Purchase Return Report", path: "/user/report/purchase-return-report" },
+          ],
+        },
+        {
+          name: "Sales ",
+          path: "#",
+          children: [
+            { name: "Sales Report", path: "/user/report/sales-report" },
+            { name: "Sales Return Report", path: "/user/report/sales-return-report" },
+          ],
+        },
+        { name: "Stock Report", path: "/user/report/stock-report" },
+        { name: "Tax Report", path: "/user/report/tax-report" },
+        { name: "Ledger Report", path: "/user/report/ledger-report" },
+        {
+          name: "Final Report",
+          path: "#",
+          children: [
+            { name: "Profit & Loss", path: "/user/report/profit-loss" },
+            { name: "Balance Sheet", path: "/user/report/balance-sheet" },
+          ],
+        },
+      ],
+    },
     { name: "Settings", icon: Settings, path: "/user/settings" },
   ],
 };

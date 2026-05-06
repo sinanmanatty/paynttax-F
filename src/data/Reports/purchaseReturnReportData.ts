@@ -1,0 +1,62 @@
+export const purchaseReturnReportData = [
+  {
+    id: 1,
+    purchaseReturnNo: "RET-2023-0891",
+    purchaseReturnDate: "Oct 24, 2023",
+    invoiceNo: "INV-9921",
+    invoiceDate: "Oct 20, 2023",
+    supplierName: "Lexington Publishers Inc.",
+    payMode: "Cash",
+    netValue: 1250,
+    taxAmount: 125,
+    netAmount: 1375,
+
+    // 🔹 TAB 1
+    info: [
+      { label: "Store Location", value: "Central Warehouse - Bay 04" },
+      { label: "Purchase No", value: "PO-90211" },
+      { label: "Purchase Date", value: "24-05-2024" },
+      { label: "Vendor Name", value: "Editorial Solutions Ltd." },
+      { label: "Invoice No", value: "INV-88210-RT" },
+      { label: "Invoice Date", value: "25-05-2024" },
+      { label: "Invoice Time", value: "03:26 PM" },
+      { label: "Payment Mode", value: "Bank Transfer" },
+      { label: "Purchase Agent", value: "Marcus Sterling" },
+      { label: "Currency", value: "USD ($)" },
+      { label: "Freight Charges", value: "$120.00" },
+      { label: "Total Weight", value: "45.5 kg" },
+    ],
+
+    // 🔹 TAB 2
+    details: [
+      {
+        srNo: "01",
+        itemName: "Architectural Digest Vol. 4",
+        quantity: "5 Nos",
+        freeQty: "0",
+        rateIncl: "952.00",
+        rateExcl: "850.00",
+        grossAmount: "4,250.00",
+        discount: "0.00",
+        netValue: "4,250.00",
+        tax: "12%",
+        taxAmount: "510.00",
+        netAmount: "4,760.00",
+      },
+      {
+        srNo: "02",
+        itemName: "Premium Gloss Packing Sleeves",
+        quantity: "15 Nos",
+        freeQty: "5",
+        rateIncl: "6.05",
+        rateExcl: "5.50",
+        grossAmount: "82.50",
+        discount: "1.25",
+        netValue: "81.25",
+        tax: "10%",
+        taxAmount: "8.25",
+        netAmount: "90.50",
+      },
+    ],
+  },
+];

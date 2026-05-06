@@ -4,6 +4,7 @@ import {
   CRUD_ACTIONS,
   BILLING_ACTIONS,
   HISTORY_ACTIONS,
+  CRUD_ACTIONS_2,
 } from "./commonActions";
 
 export const headerActions = {
@@ -64,6 +65,12 @@ export const headerActions = {
     { label: "History" },
     { label: "Refresh" },
   ],
+  purchase_history: [
+    { label: "Export" },
+  ],
+  ledger_fund: [
+    { label: "Export" },
+  ],
 
   transaction_history: [
     { label: "Export" },
@@ -79,11 +86,10 @@ export const headerActions = {
     { label: "Refresh" },
   ],
 
-  stock: [
-    { label: "Export" },
-    { label: "Purchase", variant: "primary" },
-    { label: "Refresh" },
-  ],
+  stock: CRUD_ACTIONS_2,
+  stock_report: CRUD_ACTIONS_2,
+  tax_report: CRUD_ACTIONS_2,
+  ledger_report: CRUD_ACTIONS_2,
 
   // 🔥 MASTER PAGES (REUSED)
   customer: CRUD_ACTIONS,
@@ -99,4 +105,8 @@ export const headerActions = {
   warehouse: CRUD_ACTIONS,
   counter: CRUD_ACTIONS,
   department: CRUD_ACTIONS,
+  purchase_report: CRUD_ACTIONS,
+  purchase_return_report: CRUD_ACTIONS,
+  sales_report: CRUD_ACTIONS,
+  sales_return_report: CRUD_ACTIONS,
 };

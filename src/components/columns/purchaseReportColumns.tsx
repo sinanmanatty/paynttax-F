@@ -1,0 +1,49 @@
+import type { Column } from "../Billing/NormalTable";
+
+export type PurchaseReportRow = {
+  id: number;
+  purchaseNo: string;
+  purchaseDate: string;
+  invoiceNo: string;
+  invoiceDate: string;
+  vendor: string;
+  payMode: string;
+  netValue: string;
+  taxAmount: string;
+  netAmount: string;
+
+  // ✅ ADD THIS
+  info?: { label: string; value: string }[];
+details?: {
+  siNo: string;
+  itemName: string;
+  quantity: string;
+  freeQty: string;
+  rateIncl: string;
+  rateExcl: string;
+  grossAmount: string;
+  discount: string;
+  netValue: string;
+  tax: string;
+  taxAmount: string;
+  netAmount: string;
+}[];
+};
+
+export const purchaseReportColumns: Column<PurchaseReportRow>[] = [
+    { key: "purchaseNo", label: "PURCHASE NO" },
+    { key: "purchaseDate", label: "PURCHASE DATE" },
+    { key: "invoiceNo", label: "INVOICE NO" },
+    { key: "invoiceDate", label: "INVOICE DATE" },
+    { key: "vendor", label: "VENDOR NAME" },
+    { key: "payMode", label: "PAY MODE" },
+    { key: "netValue", label: "NET VALUE" },
+    { key: "taxAmount", label: "TAX AMOUNT" },
+    {
+        key: "netAmount",
+        label: "NET AMOUNT",
+        render: (row) => (
+            <span className="text-blue-600 font-medium">{row.netAmount}</span>
+        ),
+    },
+];

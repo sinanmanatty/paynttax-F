@@ -5,6 +5,10 @@ type Props = {
   onClose: () => void;
   title: string;
   children: React.ReactNode;
+  onSubmit?: () => void;
+  submitLabel?: string;
+  cancelLabel?: string;
+  showFooter?: boolean;
 };
 
 export default function RightDrawer({
@@ -12,6 +16,10 @@ export default function RightDrawer({
   onClose,
   title,
   children,
+  onSubmit,
+  submitLabel = "CREATE",
+  cancelLabel = "CANCEL",
+  showFooter = true,
 }: Props) {
   return (
     <>
@@ -36,9 +44,28 @@ export default function RightDrawer({
         </div>
 
         {/* BODY */}
-        <div className="px-7 py-4 overflow-y-auto h-[calc(100%-60px)]">
+        <div className="overflow-y-auto h-[calc(100%-120px)] p-4">
           {children}
         </div>
+
+        {/* ✅ FOOTER (REUSABLE BUTTONS) */}
+        {showFooter && (
+          <div className="p-4 border-t border-gray-300 bg-white flex gap-3">
+            <button
+              onClick={onSubmit}
+              className="flex-1 bg-[#0146AD] text-white py-2 rounded-md"
+            >
+              {submitLabel}
+            </button>
+
+            <button
+              onClick={onClose}
+              className="flex-1 bg-gray-300 text-gray-700 py-2 rounded-md"
+            >
+              {cancelLabel}
+            </button>
+          </div>
+        )}
       </div>
     </>
   );

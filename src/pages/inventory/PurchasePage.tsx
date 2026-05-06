@@ -12,7 +12,7 @@ import Layout from "../../components/layout/Layout";
 export default function PurchasePage() {
   return (
     <Layout>
-      <div className="p-4 space-y-2">
+      <div className="space-y-2">
 
         <Breadcrumb type="purchase" />
 

@@ -61,15 +61,7 @@ export default function WarehouseForm() {
 
       </div>
 
-      {/* BUTTONS */}
-      <div className="p-4 border-t bg-white flex gap-3">
-        <button className="flex-1 bg-blue-700 text-white py-2 rounded-md">
-          CREATE
-        </button>
-        <button className="flex-1 bg-gray-300 text-gray-700 py-2 rounded-md">
-          CANCEL
-        </button>
-      </div>
+
 
     </div>
   );

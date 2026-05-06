@@ -40,7 +40,7 @@ const Login = () => {
       <div className="w-[900px] h-[500px] bg-white shadow-2xl rounded-xl overflow-hidden flex">
 
         {/* LEFT BLUE */}
-        <div className="w-1/2 bg-gradient-to-br from-blue-700 to-blue-900 text-white flex flex-col justify-center items-center p-8">
+        <div className="w-1/2 bg-linear-to-br from-blue-700 to-blue-900 text-white flex flex-col justify-center items-center p-8">
 
           <div className="bg-white/20 p-6 rounded-xl w-64 mb-6">
             <div className="h-12 bg-white/30 rounded mb-4"></div>

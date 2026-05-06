@@ -1,0 +1,361 @@
+import { useState } from "react";
+import {
+  Pencil,
+  Trash2,
+  ChevronDown,
+  ChevronUp,
+  Printer,
+  FileText,
+  Clock,
+  BarChart3,
+  Ticket,
+  Banknote,
+} from "lucide-react";
+import React from "react";
+
+// ─── COLUMN ─────────────────────────────────────────────
+export type Column<T> = {
+  key: keyof T | string;
+  label: string;
+  render?: (row: T) => React.ReactNode;
+};
+
+// ─── ACTION CONFIG ──────────────────────────────────────
+export type TableActions = {
+  print?: boolean;
+  edit?: boolean;
+  delete?: boolean;
+  receipt?: boolean;
+  transaction?: boolean;
+  report?: boolean;
+  voucher?: boolean;
+  payment?: boolean;
+
+};
+
+// ─── PROPS ──────────────────────────────────────────────
+type Props<T> = {
+  columns: Column<T>[];
+  data: T[];
+
+  expandable?: boolean;
+  actions?: TableActions;
+  showActions?: boolean;
+
+  showTotal?: boolean;
+  totalKeys?: (keyof T)[];
+
+  pagination?: boolean;
+  onActionClick?: (type: string, row: any) => void;
+};
+
+export default function NormalTable<T extends object>({
+  columns,
+  data,
+  expandable = false,
+  actions = { print: false, edit: true, delete: true },
+  showActions = true,
+
+  showTotal = false,
+  totalKeys = [],
+
+  pagination = false,
+  onActionClick,
+}: Props<T>) {
+
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
+
+  // ✅ CORRECT ORDER
+  const start = (page - 1) * limit;
+  const paginatedData = pagination ? data.slice(start, start + limit) : data;
+  const totalPages = Math.ceil(data.length / limit);
+
+
+  const [openRow, setOpenRow] = useState<number | null>(null);
+  const [activeTab, setActiveTab] = useState<"info" | "details">("info");
+  // 🔥 HELPER
+  const parseAmount = (val: any) =>
+    Number(String(val).replace(/[^0-9.]/g, "") || 0);
+
+  // 🔥 TOTAL CALCULATION
+  const totals: Record<string, number> = {};
+
+  if (showTotal && totalKeys) {
+    totalKeys.forEach((key) => {
+      totals[key as string] = data.reduce(
+        (sum, row: any) => sum + parseAmount(row[key]),
+        0
+      );
+    });
+  }
+
+
+  return (
+    <div className="border border-gray-300 rounded-lg overflow-hidden">
+      <table className="w-full text-xs">
+
+        {/* ── HEADER ── */}
+        <thead className="bg-[#0146AD] text-white">
+          <tr>
+            {columns.map((col) => (
+              <th key={String(col.key)} className="th">
+                {col.label}
+              </th>
+            ))}
+
+            {showActions && (
+              <th className="th text-center">ACTIONS</th>
+            )}
+          </tr>
+        </thead>
+
+        {/* ── BODY ── */}
+        <tbody>
+          {showTotal && totalKeys && (
+            <tr className="bg-gray-300 font-semibold border-b border-gray-300">
+              {columns.map((col, i) => {
+                const key = col.key as string;
+
+                if (i === 0) {
+                  return (
+                    <td key={key} className="td">
+                      TOTAL
+                    </td>
+                  );
+                }
+
+                if (totalKeys.includes(key as any)) {
+                  return (
+                    <td key={key} className="td">
+                      {totals[key]?.toLocaleString()}
+                    </td>
+                  );
+                }
+
+                return <td key={key} className="td"></td>;
+              })}
+
+              {showActions && <td className="td"></td>}
+            </tr>
+          )}
+          {paginatedData.map((row, i) => (
+            <React.Fragment key={i}>
+
+              {/* MAIN ROW */}
+              <tr className="border-t border-gray-300 hover:bg-gray-50">
+
+                {columns.map((col) => (
+                  <td key={String(col.key)} className="td">
+                    {col.render
+                      ? col.render(row)
+                      : col.key in row
+                        ? String(row[col.key as keyof T])
+                        : ""}
+                  </td>
+                ))}
+
+                {/* ✅ ACTIONS FIXED */}
+                {showActions && (
+                  <td className="td">
+                    <div className="flex justify-center items-center gap-6 text-[11px] text-gray-600">
+
+                      {/* 🔹 NEW ERP ACTIONS */}
+                      {actions.receipt && (
+                        <div onClick={() => onActionClick?.("receipt", row)}
+                          className="flex flex-col items-center cursor-pointer hover:text-blue-600">
+                          <FileText size={16} />
+                          <span>Receipt</span>
+                        </div>
+                      )}
+
+                      {actions.payment && (
+                        <div
+                          onClick={() => onActionClick?.("payment", row)} // ✅ IMPORTANT
+                          className="flex flex-col items-center cursor-pointer hover:text-blue-600"
+                        >
+                          <Banknote size={16} />
+                          <span>Payment</span>
+                        </div>
+                      )}
+
+                      {actions.transaction && (
+                        <div
+                          onClick={() => onActionClick?.("transaction", row)} // ✅ IMPORTANT
+                          className="flex flex-col items-center cursor-pointer hover:text-blue-600"
+                        >
+                          <Clock size={16} />
+                          <span>Transaction</span>
+                        </div>
+                      )}
+
+                      {actions.report && (
+                        <div
+                          onClick={() => onActionClick?.("report", row)}
+                          className="flex flex-col items-center cursor-pointer hover:text-blue-600">
+                          <BarChart3 size={16} />
+                          <span>Report</span>
+                        </div>
+                      )}
+
+                      {actions.voucher && (
+                        <div
+                          onClick={() => onActionClick?.("voucher", row)}
+                          className="flex flex-col items-center cursor-pointer hover:text-blue-600">
+                          <Ticket size={16} />
+                          <span>Voucher</span>
+                        </div>
+                      )}
+
+
+
+                      {/* 🔹 OLD ACTIONS (OPTIONAL) */}
+                      {actions.print && <Printer className="icon cursor-pointer" />}
+                      {actions.edit && <Pencil className="icon cursor-pointer" />}
+                      {actions.delete && <Trash2 className="icon text-red-500 cursor-pointer" />}
+
+                      {/* 🔹 EXPAND */}
+                      {expandable && (
+                        <button
+                          onClick={() => {
+                            const isOpen = openRow === i;
+                            setOpenRow(isOpen ? null : i);
+                            if (!isOpen) setActiveTab("info");
+                          }}
+                        >
+                          {openRow === i ? (
+                            <ChevronUp className="icon" />
+                          ) : (
+                            <ChevronDown className="icon" />
+                          )}
+                        </button>
+                      )}
+
+                    </div>
+                  </td>
+                )}
+
+              </tr>
+
+              {/* ── EXPAND ROW ── */}
+              {expandable && openRow === i && (
+                <tr className="bg-white border-t border-gray-300">
+
+                  {/* ✅ COLSPAN FIX */}
+                  <td colSpan={columns.length + (showActions ? 1 : 0)} className="p-4">
+
+                    {/* TABS */}
+                    {"info" in row && "details" in row && (
+                      <div className="flex gap-6 border-b border-gray-300 mb-3 text-sm">
+
+                        <button
+                          onClick={() => setActiveTab("info")}
+                          className={
+                            activeTab === "info"
+                              ? "border-b-2 border-blue-600 text-blue-600"
+                              : "text-gray-500"
+                          }
+                        >
+                          INFO
+                        </button>
+
+                        <button
+                          onClick={() => setActiveTab("details")}
+                          className={
+                            activeTab === "details"
+                              ? "border-b-2 border-blue-600 text-blue-600"
+                              : "text-gray-500"
+                          }
+                        >
+                          DETAILS
+                        </button>
+
+                      </div>
+                    )}
+
+                    {/* CONTENT */}
+                    <div>
+
+                      {/* INFO */}
+                      {"info" in row && activeTab === "info" && (
+                        <div className="border rounded-md border-gray-300 p-2 grid grid-cols-4 gap-4 text-xs">
+                          {(row as any).info?.map((item: any, i: number) => (
+                            <div key={i}>
+                              <p className="text-gray-400">{item.label}</p>
+                              <p className="font-medium">{item.value}</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* DETAILS */}
+                      {"details" in row && activeTab === "details" && (
+                        <div className="bg-white">
+                          <NormalTable
+                            columns={Object.keys((row as any).details?.[0] || {}).map((key) => ({
+                              key,
+                              label: key.toUpperCase(),
+                            }))}
+                            data={(row as any).details || []}
+                            showActions={false}
+
+                            showTotal
+                            totalKeys={["grossAmount", "netValue", "taxAmount", "netAmount"]}
+
+                            pagination   // ✅ MUST ADD
+                          />
+                        </div>
+                      )}
+
+                    </div>
+
+                  </td>
+                </tr>
+              )}
+
+            </React.Fragment>
+          ))}
+        </tbody>
+
+      </table>
+      {pagination && (
+        <div className="flex border-t border-gray-300 justify-end items-center gap-2 px-3 py-2 text-[11px] text-gray-600">
+
+          <span>Items</span>
+
+          <select
+            value={limit}
+            onChange={(e) => {
+              setLimit(Number(e.target.value));
+              setPage(1);
+            }}
+            className="border border-gray-300 rounded px-2 py-1 text-[11px]"
+          >
+            <option value={5}>5</option>
+            <option value={10}>10</option>
+            <option value={50}>50</option>
+          </select>
+
+          <button
+            onClick={() => setPage(p => p - 1)}
+            disabled={page === 1}
+          >
+            {"<"}
+          </button>
+
+          <span className="bg-gray-200 px-2 py-1 rounded">
+            {page}
+          </span>
+
+          <button
+            onClick={() => setPage(p => p + 1)}
+            disabled={page === totalPages}
+          >
+            {">"}
+          </button>
+
+        </div>
+      )}
+    </div>
+  );
+}

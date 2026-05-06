@@ -4,21 +4,48 @@ import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import CreditSummaryCards from "../../components/Billing/CreditSummaryCards";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
-import NormalTable from "../../components/Billing/CreationTable";
+import NormalTable from "../../components/Billing/NormalTable";
 import { useState } from "react";
 import RightDrawer from "../../components/common/RightDrawer";
 
-import { employeeData } from "../../data/employeeData";
+import { employeeData } from "../../data/creations/employeeData";
 import { employeeColumns } from "../../components/creation/employeeColumns";
 import type { Employee } from "../../types/creationTable";
 import EmployeeForm from "../../components/creation/employeeForm";
 
 export default function EmployeePage() {
   const [openDrawer, setOpenDrawer] = useState(false);
+  const [filteredData, setFilteredData] = useState(employeeData);
 
+  const filterColumns = employeeColumns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({
+      key: col.key as string,
+      label: col.label as string,
+    }));
+
+  const handleFilter = (filters: any) => {
+    if (!filters) {
+      setFilteredData(employeeData);
+      return;
+    }
+
+    let result = [...employeeData];
+
+    if (filters.type && filters.value) {
+      result = result.filter((item: any) =>
+        item[filters.type]
+          ?.toString()
+          .toLowerCase()
+          .includes(filters.value.toLowerCase())
+      );
+    }
+
+    setFilteredData(result);
+  };
   return (
     <Layout>
-      <div className="p-4 space-y-3">
+      <div className="space-y-3">
 
         <Breadcrumb type="employee" />
 
@@ -36,13 +63,16 @@ export default function EmployeePage() {
           </div>
 
           {/* SEARCH */}
-          <SearchAndNavigateRow />
+          <SearchAndNavigateRow
+            columns={filterColumns}
+            onFilter={handleFilter}
+          />
 
           {/* TABLE */}
           <div className="p-4 space-y-4">
             <NormalTable<Employee>
-              columns={employeeColumns}
-              data={employeeData}
+              columns={filterColumns}
+              data={filteredData}
             />
           </div>
 

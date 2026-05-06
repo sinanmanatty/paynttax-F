@@ -1,47 +1,68 @@
-// src/pages/billing/BillingPage.tsx
-
+// TransactionHistoryPage.tsx
+import { useState } from "react";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import Layout from "../../components/layout/Layout";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
-import FilterForm from "../../components/Billing/FilterForm";
-import ExpandableTransactionTable from "../../components/Billing/TransactionTable";
+import NormalTable from "../../components/Billing/NormalTable";
+import { transactionColumns } from "../../components/columns/TransactionColumns";
+import { transactionData } from "../../data/transactionData";
 
-export default function BillingPage() {
-    return (
+export default function TransactionHistoryPage() {
+  const [filteredData, setFilteredData] = useState(transactionData);
 
-        <Layout>
-            <div className="p-4 space-y-2">
+  // ✅ Build filter options directly from transactionColumns
+  // Only include columns that have a string `key` (skip action/button columns)
+  const filterColumns = transactionColumns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({ key: col.key as string, label: col.label as string }));
 
-                {/* 1️⃣ TOP PATH */}
-                <Breadcrumb type={"transaction_history"} />
+  const handleFilter = (filters: any) => {
+    if (!filters) {
+      setFilteredData(transactionData);
+      return;
+    }
+    let result = [...transactionData];
+    if (filters.type && filters.value) {
+      result = result.filter((item: any) =>
+        item[filters.type]?.toString().toLowerCase().includes(filters.value.toLowerCase())
+      );
+    }
+    if (filters.fromDate) {
+      result = result.filter(
+        (item: any) => new Date(item.date) >= new Date(filters.fromDate)
+      );
+    }
+    if (filters.toDate) {
+      result = result.filter(
+        (item: any) => new Date(item.date) <= new Date(filters.toDate)
+      );
+    }
+    setFilteredData(result);
+  };
 
+  return (
+    <Layout>
+      <div className=" space-y-2">
+        <Breadcrumb type={"transaction_history"} />
+        <ModuleTabs type="billing" />
+        <div className="bg-white rounded-xl shadow">
+          <BillingHeaderCard type={"transaction_history"} />
 
-                {/* 3️⃣ TABS */}
-                <ModuleTabs type="billing" />
+          {/* ✅ Pass filterColumns — auto-built from this page's transactionColumns */}
+          <SearchAndNavigateRow columns={filterColumns} onFilter={handleFilter} showDate />
 
-                {/* 4️⃣ MAIN CARD */}
-                <div className="bg-white  rounded-xl shadow">
-
-                    {/* HEADER (company + buttons) */}
-                    <BillingHeaderCard type={"transaction_history"} />
-                    <SearchAndNavigateRow />
-
-                    {/* FORM */}
-                    <div className="p-4 b space-y-4">
-                        <FilterForm type={"transaction_history"} />
-                        <div className="space-y-4">
-
-                            {/* FULL WIDTH TABLE */}
-                            <ExpandableTransactionTable type={"transaction_history"} />
-
-
-                        </div>
-                    </div>
-
-                </div>
-            </div>
-        </Layout>
-    );
+          <div className="p-4 space-y-4">
+            <NormalTable
+              columns={transactionColumns}
+              data={filteredData}
+              expandable
+              actions={{ print: true, edit: false, delete: false }}
+            />
+          </div>
+        </div>
+      </div>
+    </Layout>
+  );
 }

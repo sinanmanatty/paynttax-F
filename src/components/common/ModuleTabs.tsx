@@ -15,7 +15,7 @@ const billingTabs = [
 ];
 
 const inventoryTabs = [
-  { name: "Add Product", path: "/user/inventory/add-product" },
+  { name: "Item", path: "/user/inventory/add-product" },
   { name: "Stock", path: "/user/inventory/stock" },
   { name: "Purchase", path: "/user/inventory/purchase" },
   { name: "Purchase Return", path: "/user/inventory/purchase-return" },
@@ -33,17 +33,18 @@ export default function ModuleTabs({ type = "billing" }: { type?: "billing" | "i
   return (
     <div className="flex gap-6 border-b border-gray-300 text-sm">
       {tabs.map((tab, i) => {
-        const isActive = location.pathname === tab.path;
-
+        const isActive =
+          tab.path === "/user/billing"
+            ? location.pathname === "/user/billing"   // ✅ exact match only
+            : location.pathname.startsWith(tab.path); // ✅ nested match
         return (
           <div
             key={i}
             onClick={() => navigate(tab.path)}
-            className={`pb-2 cursor-pointer ${
-              isActive
-                ? "border-b-2 border-[#0146AD] text-[#0146AD]"
-                : "text-gray-500"
-            }`}
+            className={`pb-2 cursor-pointer ${isActive
+              ? "border-b-2 border-[#0146AD] text-[#0146AD]"
+              : "text-gray-500"
+              }`}
           >
             {tab.name}
           </div>

@@ -16,7 +16,7 @@ export default function ActionButton({
   return (
     <button
       onClick={onClick}
-      className={`px-3 py-1 rounded-md text-xs flex items-center gap-1
+      className={`px-3 py-1 rounded-md text-sm font-bold flex items-center gap-1
         ${
           variant === "primary"
             ? "bg-[#0146AD] text-white"

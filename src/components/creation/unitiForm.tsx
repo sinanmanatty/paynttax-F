@@ -25,14 +25,6 @@ export default function UnitForm() {
     }
   };
 
-  const handleSubmit = () => {
-    if (!form.conversion) {
-      setError(true);
-      return;
-    }
-
-    console.log("Form Data:", form);
-  };
 
   return (
     <div className="flex flex-col h-full">
@@ -117,20 +109,6 @@ export default function UnitForm() {
           )}
         </div>
 
-      </div>
-
-      {/* 🔥 BUTTONS (FIXED BOTTOM) */}
-      <div className="p-4 border-t bg-white flex gap-3">
-        <button
-          onClick={handleSubmit}
-          className="flex-1 bg-blue-700 text-white py-2 rounded-md"
-        >
-          CREATE
-        </button>
-
-        <button className="flex-1 bg-gray-300 text-gray-700 py-2 rounded-md">
-          CANCEL
-        </button>
       </div>
 
     </div>

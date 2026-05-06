@@ -1,86 +1,113 @@
+// SmartSearch.tsx
 import { useState } from "react";
 import { Search } from "lucide-react";
 
-export default function SmartSearch() {
-  const [type, setType] = useState("name");
+type Column = {
+  key: string;
+  label: string;
+};
 
-  const getPlaceholder = () => {
-    switch (type) {
-      case "name":
-        return "Enter Name...";
-      case "code":
-        return "Enter Code...";
-      case "id":
-        return "Enter ID...";
-      case "category":
-        return "Enter Category...";
-      default:
-        return "Search...";
-    }
+type Props = {
+  columns: Column[];  // ← dynamic columns passed from parent
+  onFilter: (filters: any) => void;
+  showDate?: boolean;
+};
+
+export default function SmartSearch({ columns, onFilter, showDate = false }: Props) {
+  const [type, setType] = useState("");
+  const [value, setValue] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+
+  const handleFilter = () => {
+    onFilter({ type, value, fromDate, toDate });
   };
 
-  const getLabel = () => {
-    switch (type) {
-      case "name":
-        return "Name";
-      case "code":
-        return "Code";
-      case "id":
-        return "ID";
-      case "category":
-        return "Category";
-      default:
-        return "";
-    }
+  const handleClear = () => {
+    setType("");
+    setValue("");
+    setFromDate("");
+    setToDate("");
+    onFilter(null);
   };
 
   return (
-    <div className="flex items-end gap-3">
+    <div className="flex items-end gap-2 flex-wrap flex-1">
 
-      {/* SELECT */}
-      <div>
-        <p className="text-[10px] text-gray-500 mb-1">Search By</p>
+      {/* SEARCH BY — options come from the page's table columns */}
+      <div className="flex flex-col gap-1">
+        <p className="text-[10px] text-gray-500">Search By</p>
         <select
           value={type}
-          onChange={(e) => setType(e.target.value)}
-          className="h-7 px-2 text-gray-500 text-xs border border-gray-300 rounded-lg bg-gray-50 outline-none"
+          onChange={(e) => { setType(e.target.value); setValue(""); }}
+          className="h-7 px-2 text-xs border border-gray-300 rounded-lg bg-gray-50 outline-none"
         >
-          <option value="name">Name</option>
-          <option value="code">Code</option>
-          <option value="id">ID</option>
-          <option value="category">Category</option>
+          <option value="">Select</option>
+          {columns.map((col) => (
+            <option key={col.key} value={col.key}>{col.label}</option>
+          ))}
         </select>
       </div>
 
-      {/* INPUT */}
-      <div className="relative">
-        <p className="text-[10px] text-gray-500 mb-1">
-          Enter {getLabel()}
-        </p>
-
-        <div className="relative h-7">
-          {/* ICON */}
-          <Search
-            size={10}
-            className="absolute  left-2 top-1/2 -translate-y-1/2 text-gray-400"
-          />
-
-          <input
-            type="text"
-            placeholder={getPlaceholder()}
-            className="w-[260px] h-7 pl-8 pr-3 text-xs border border-gray-300 rounded-lg bg-gray-50 outline-none"
-          />
+      {/* SEARCH INPUT — only when type selected */}
+      {type && (
+        <div className="flex flex-col gap-1">
+          <p className="text-[10px] text-gray-500">
+            Enter {columns.find((c) => c.key === type)?.label}
+          </p>
+          <div className="relative h-7 flex items-center">
+            <Search size={12} className="absolute left-2 text-gray-400" />
+            <input
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              placeholder={`Search ${columns.find((c) => c.key === type)?.label}...`}
+              className=" h-7 pl-7 pr-2 text-xs border border-gray-300 rounded-lg bg-gray-50 outline-none"
+            />
+          </div>
         </div>
-      </div>
-       <div className="flex items-end gap-2">
-            <button className="bg-[#0146AD] text-white h-9 px-3 rounded text-sm w-full">
-              Filters
-            </button>
-            <button className="border border-gray-300 text-gray-600 h-9 px-3 rounded text-sm w-full">
-              Clear
-            </button>
+      )}
+
+
+      {showDate && (
+        <>
+          {/* FROM DATE */}
+          <div className="flex flex-col gap-1">
+            <p className="text-[10px] text-gray-500">From</p>
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="h-7 px-2 text-xs border border-gray-300 rounded-lg bg-gray-50 outline-none"
+            />
           </div>
 
+          {/* TO DATE */}
+          <div className="flex flex-col gap-1">
+            <p className="text-[10px] text-gray-500">To</p>
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+              className="h-7 px-2 text-xs border border-gray-300 rounded-lg bg-gray-50 outline-none"
+            />
+          </div>
+        </>
+      )}
+      {/* BUTTONS */}
+      <div className="flex gap-2">
+        <button
+          onClick={handleFilter}
+          className="bg-[#0146AD] text-white h-7 px-4 rounded text-xs"
+        >
+          Filter
+        </button>
+        <button
+          onClick={handleClear}
+          className="border border-gray-300 text-gray-600 h-7 px-4 rounded text-xs"
+        >
+          Clear
+        </button>
+      </div>
     </div>
   );
 }

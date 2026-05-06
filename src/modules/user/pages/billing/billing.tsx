@@ -1,6 +1,6 @@
 import BillingPage from '../../../../pages/billing/billingPage'
 
-export default function billing() {
+export default function Billing() {
   return (
     <>
     <BillingPage/>

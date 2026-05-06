@@ -142,18 +142,7 @@ export default function CustomerForm() {
 
       </div>
 
-      {/* 🔹 FOOTER */}
-      <div className="flex gap-2 pt-3">
-
-        <button className="btn-blue w-full h-10">
-          CREATE
-        </button>
-
-        <button className="bg-gray-300 text-gray-700 w-full rounded-md h-10 text-xs">
-          CANCEL
-        </button>
-
-      </div>
+    
 
     </div>
   );

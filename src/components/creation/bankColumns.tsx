@@ -1,4 +1,4 @@
-import type { Column } from "../Billing/CreationTable";
+import type { Column } from "../Billing/NormalTable";
 import type { Bank } from "../../types/creationTable";
 
 export const bankColumns: Column<Bank>[] = [

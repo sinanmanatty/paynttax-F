@@ -27,4 +27,12 @@ export type PageType =
   | "department"
   | "ledger"
   | "account_group"
-  | "counter";
+  | "counter"
+  | "purchase_report"
+  | "purchase_return_report"
+  | "sales_report"
+  | "sales_return_report"
+  | "stock_report"
+  | "tax_report"
+  |"ledger_report"
+  |"ledger_fund";

@@ -9,6 +9,11 @@ export const CRUD_ACTIONS = [
   { label: "Send", icon: <Send size={14} /> },
   { label: "Create", icon: <Plus size={14} />, variant: "primary" },
 ];
+export const CRUD_ACTIONS_2 = [
+  { label: "Print", icon: <Printer size={14} /> },
+  { label: "Export", icon: <Download size={14} /> },
+  { label: "Send", icon: <Send size={14} /> },
+];
 
 export const SIMPLE_CREATE = [
   { label: "Create", icon: <Plus size={14} />, variant: "primary" },

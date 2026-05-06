@@ -1,5 +1,5 @@
 import type { Supplier } from "../../types/creationTable";
-import type { Column } from "../Billing/CreationTable";
+import type { Column } from "../Billing/NormalTable";
 
 export const supplierColumns: Column<Supplier>[] = [
   {

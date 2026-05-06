@@ -1,4 +1,4 @@
-import type { Column } from "../../components/Billing/CreationTable";
+import type { Column } from "../Billing/NormalTable";
 import type { Ledger } from "../../types/creationTable";
 
 export const ledgerColumns: Column<Ledger>[] = [

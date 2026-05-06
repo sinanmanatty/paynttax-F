@@ -14,7 +14,7 @@ export default function DebitNotePage() {
 
   return (
     <Layout>
-      <div className="p-4 space-y-2">
+      <div className="space-y-2">
 
         {/* TOP */}
         <Breadcrumb type="debit_note" />
