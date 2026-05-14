@@ -35,4 +35,15 @@ export type PageType =
   | "stock_report"
   | "tax_report"
   |"ledger_report"
-  |"ledger_fund";
+  |"ledger_fund"
+  |"user"
+  |"user_activity_report"
+  |"audit_report"
+  |"branch_report"
+  |"admin"
+  |"SU_company"
+  |"SU_report"
+  |"super_user"
+  |"SA_report"
+  |"SA_plan"
+  |"SettingsPage";

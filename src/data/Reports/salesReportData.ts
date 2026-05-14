@@ -4,9 +4,9 @@ export const salesReportData: SalesReportRow[] = [
   {
     id: 6,
     salesNo: "6",
-    salesDate: "13-04-2026",
+    salesDate: "May 08 2026",
     invoiceNo: "INV-99301-B",
-    invoiceDate: "13-04-2026",
+    invoiceDate: "May 08 2026",
     customerName: "aaju",
     payMode: "SBI",
     netValue: 15300,
@@ -75,9 +75,9 @@ export const salesReportData: SalesReportRow[] = [
   {
     id: 7,
     salesNo: "7",
-    salesDate: "14-04-2026",
+    salesDate: "May 02 2026",
     invoiceNo: "INV-99302",
-    invoiceDate: "14-04-2026",
+    invoiceDate: "May 02 2026",
     customerName: "Premium Client Inc.",
     payMode: "CASH",
     netValue: 24500,

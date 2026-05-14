@@ -29,7 +29,7 @@ const Login = () => {
       }
 
       login(foundUser.name, foundUser.role);
-      navigate(`/${foundUser.role}`);
+      navigate("/dashboard");
     }, 800);
   };
 

@@ -16,7 +16,7 @@ export const ledgerReportData = [
   // 🔹 Transactions (example)
   {
     id: 1,
-    date: "01-05-2026",
+    date: "May 02 2026",
     voucherNo: "VCH-1001",
     voucherType: "SALES",
     ledgerName: "Sales Account",
@@ -28,7 +28,7 @@ export const ledgerReportData = [
 
   {
     id: 2,
-    date: "02-05-2026",
+    date: "April 02 2026",
     voucherNo: "VCH-1002",
     voucherType: "PURCHASE",
     ledgerName: "Purchase Account",

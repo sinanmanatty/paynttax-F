@@ -1,0 +1,782 @@
+// src/routes/AppRoutes.tsx
+
+import { Routes, Route } from "react-router-dom";
+
+import ProtectedRoute from "./ProtectedRoute";
+
+// ======================================================
+// AUTH
+// ======================================================
+
+import Login from "../pages/login";
+
+// ======================================================
+// DASHBOARD
+// ======================================================
+
+import Dashboard from "../pages/dashboards/Dashboard";
+
+// ======================================================
+// BILLING
+// ======================================================
+
+import POSPage from "../pages/billing/pos";
+import BillingPage from "../pages/billing/billingPage";
+import TransactionHistoryPage from "../pages/billing/TransactionHistory";
+import SalesReturnPage from "../pages/billing/salesReturnPage";
+import QuotationPage from "../pages/billing/QuotationPage";
+import SalesOrderPage from "../pages/billing/SalesOrderPage";
+import DeliveryNotePage from "../pages/billing/DeliveryNotePage";
+import ProformaInvoicePage from "../pages/billing/ProformaInvoicePage";
+import LedgerFundPage from "../pages/billing/LedgerFundPage";
+import CreditNotePage from "../pages/billing/CreditNotePage";
+
+// ======================================================
+// LEDGER
+// ======================================================
+
+import LedgerTransactionsPage from "../components/pages/Ledger/LedgerTransactionsPage";
+import LedgerFundReport from "../components/pages/Ledger/LedgerFundReportPage";
+import LedgerFundVoucher from "../components/pages/Ledger/LedgerVoucherPage";
+
+// ======================================================
+// INVENTORY
+// ======================================================
+
+import AddProductPage from "../pages/inventory/AddProductPage";
+import StockPage from "../pages/inventory/StockPage";
+import PurchasePage from "../pages/inventory/PurchasePage";
+import PurchaseReturnPage from "../pages/inventory/PurchaseReturn";
+import PurchaseOrderPage from "../pages/inventory/PurchaseOrderPage";
+import PurchaseHistoryPage from "../pages/inventory/PurchaseHistoryPage";
+import DebitNotePage from "../pages/inventory/DebitNotePage";
+
+// ======================================================
+// CREATION
+// ======================================================
+import UsersPage from "../pages/creation/UserPage";
+import CustomerPage from "../pages/creation/CustomerPage";
+import BranchPage from "../pages/creation/BranchPage";
+import SupplierPage from "../pages/creation/SupplierPage";
+import UnitPage from "../pages/creation/UnitPage";
+import CreationCategoryPage from "../pages/creation/CategoryPage";
+import LedgerPage from "../pages/creation/LedgerPage";
+import BankPage from "../pages/creation/BankPage";
+import EmployeePage from "../pages/creation/EmployeePage";
+import VehiclePage from "../pages/creation/VehiclePage";
+import WarehousePage from "../pages/creation/WarehousePage";
+import CountriesPage from "../pages/creation/CounterPage";
+import DepartmentsPage from "../pages/creation/DepartmentPage";
+import AccountGroupsPage from "../pages/creation/AccountGroupPage";
+
+// ======================================================
+// REPORTS
+// ======================================================
+
+import PurchaseReportPage from "../pages/reports/PurchaseReport";
+import PurchaseReturnReportPage from "../pages/reports/PurchaseReturnReportPage";
+import SalesReportPage from "../pages/reports/SalesReportPage";
+import SalesReturnReportPage from "../pages/reports/SalesReturnReportPage";
+import StockReportPage from "../pages/reports/StockReportPage";
+import TaxReportPage from "../pages/reports/TaxReportPage";
+import LedgerReportPage from "../pages/reports/LedgerReportPage";
+import UserActivityReportPage from "../pages/reports/UserActivityReportPage";
+import AuditReportPage from "../pages/reports/AuditReportPage";
+import BranchReportPage from "../pages/reports/BranchReportPage";
+
+// ======================================================
+// SETTINGS
+// ======================================================
+
+import SettingsPage from "../pages/settings/settingsPage";
+
+// ======================================================
+// SUPER USER
+// ======================================================
+
+import AdminPage from "../pages/superUser/AdminPage";
+import CompanyPage from "../pages/superUser/CompanyPage";
+import SU_reportsPage from "../pages/superUser/ReportsPage";
+
+// ======================================================
+// SUPER ADMIN
+// ======================================================
+import SuperUsersPage from "../pages/superAdmin/SuperUserPage";
+import SA_reportPage from "../pages/superAdmin/ReportsPage";
+import PlansPage from "../pages/superAdmin/PlansPage";
+import SASettingsPage from "../pages/superAdmin/SettingsPage";
+import SUSettingsPage from "../pages/superUser/SettingsPage";
+
+export default function AppRoutes() {
+  return (
+    <Routes>
+      {/* ====================================================== */}
+      {/* LOGIN */}
+      {/* ====================================================== */}
+
+      <Route path="/" element={<Login />} />
+
+      {/* ====================================================== */}
+      {/* DASHBOARD */}
+      {/* ====================================================== */}
+
+      <Route
+        path="/dashboard"
+        element={
+          <ProtectedRoute
+            allowedRoles={[
+              "user",
+              "admin",
+              "superAdmin",
+              "superUser",
+            ]}
+          >
+            <Dashboard />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* ====================================================== */}
+      {/* BILLING */}
+      {/* ====================================================== */}
+
+      <Route
+        path="/billing/pos"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <POSPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <BillingPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/history"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <TransactionHistoryPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/return"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <SalesReturnPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/quotation"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <QuotationPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/order"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <SalesOrderPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/delivery"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <DeliveryNotePage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/proforma"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <ProformaInvoicePage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/ledger"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <LedgerFundPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/ledger/transactions/:type"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <LedgerTransactionsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/ledger/report/:type"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <LedgerFundReport />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/ledger/voucher/:type"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <LedgerFundVoucher />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/credit-note"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <CreditNotePage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* ====================================================== */}
+      {/* INVENTORY */}
+      {/* ====================================================== */}
+
+      <Route
+        path="/inventory/add-product"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <AddProductPage />
+          </ProtectedRoute>
+        }
+      />
+
+
+
+      <Route
+        path="/inventory/stock"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <StockPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/inventory/purchase"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <PurchasePage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/inventory/purchase-return"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <PurchaseReturnPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/inventory/purchase-order"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <PurchaseOrderPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/inventory/purchase-history"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <PurchaseHistoryPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/inventory/debit-note"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <DebitNotePage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* ====================================================== */}
+      {/* CREATION */}
+      {/* ====================================================== */}
+
+      <Route
+        path="/creation/customer"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <CustomerPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/branch"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+          >
+            <BranchPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/supplier"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <SupplierPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/unit"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <UnitPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/category"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <CreationCategoryPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/ledger"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <LedgerPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/bank"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <BankPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/employee"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+          >
+            <EmployeePage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/vehicle"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <VehiclePage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/warehouse"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+          >
+            <WarehousePage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/countries"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <CountriesPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/departments"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+          >
+            <DepartmentsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/account-groups"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+          >
+            <AccountGroupsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* ====================================================== */}
+      {/* REPORTS */}
+      {/* ====================================================== */}
+
+      <Route
+        path="/report/purchase-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <PurchaseReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/purchase-return-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <PurchaseReturnReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/sales-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <SalesReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/sales-return-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <SalesReturnReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/stock-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+          >
+            <StockReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/tax-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+          >
+            <TaxReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/ledger-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+          >
+            <LedgerReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/user-activity"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin"]}
+          >
+            <UserActivityReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/audit-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin"]}
+          >
+            <AuditReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/branch-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin"]}
+          >
+            <BranchReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      
+      <Route
+        path="/SettingsPage"
+        element={
+          <ProtectedRoute
+            allowedRoles={[
+              "admin",
+              "user",
+            ]}
+          >
+            <SettingsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* ====================================================== */}
+      {/* ADMIN */}
+      {/* ====================================================== */}
+
+      <Route
+        path="/creation/users"
+        element={
+          <ProtectedRoute
+            allowedRoles={[
+              "admin",
+              "super-admin",
+            ]}
+          >
+            <UsersPage />
+          </ProtectedRoute>
+        }
+      />
+
+
+
+
+      {/* ====================================================== */}
+      {/* SUPER USER*/}
+      {/* ====================================================== */}
+
+      <Route
+        path="/admins"
+        element={
+          <ProtectedRoute
+            allowedRoles={[
+              "superUser",
+            ]}
+          >
+            <AdminPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/companies"
+        element={
+          <ProtectedRoute
+            allowedRoles={[
+              "superUser",
+            ]}
+          >
+            <CompanyPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/reports"
+        element={
+          <ProtectedRoute
+            allowedRoles={[
+              "superUser",
+            ]}
+          >
+            <SU_reportsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/SettingsPage"
+        element={
+          <ProtectedRoute
+            allowedRoles={[
+              "superUser",
+            ]}
+          >
+            <SUSettingsPage />
+          </ProtectedRoute>
+        }
+      />
+
+
+      {/* ====================================================== */}
+      {/* SUPER ADMIN */}
+      {/* ====================================================== */}
+
+      <Route
+        path="/super_users"
+        element={
+          <ProtectedRoute
+            allowedRoles={[
+              "superAdmin",
+            ]}
+          >
+            <SuperUsersPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/SA_reports"
+        element={
+          <ProtectedRoute
+            allowedRoles={[
+              "superAdmin",
+            ]}
+          >
+            <SA_reportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/SA_plans"
+        element={
+          <ProtectedRoute
+            allowedRoles={[
+              "superAdmin",
+            ]}
+          >
+            <PlansPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/SettingsPage"
+        element={
+          <ProtectedRoute
+            allowedRoles={[
+              "superAdmin",
+            ]}
+          >
+            <SASettingsPage />
+          </ProtectedRoute>
+        }
+      />
+
+
+    </Routes>
+  );
+}

@@ -20,10 +20,32 @@ export default function Breadcrumb({
       ? "Inventory"
       : location.pathname.includes("/creation")
         ? "Creation"
-        : location.pathname.includes("/report")
-          ? "Reports"
-          : "Billing";
 
+        // ✅ BILLING REPORT PAGES
+        : location.pathname.includes("/ledger")
+          ? "Billing"
+          : location.pathname.includes("/billing")
+            ? "Billing"
+
+            // ✅ ONLY REAL REPORT MODULE
+            : location.pathname.includes("/report")
+              ? "Reports"
+
+              : location.pathname.includes("/admins")
+                ? ""
+                : location.pathname.includes("/companies")
+                  ? ""
+                  : location.pathname.includes("/SU_report")
+                    ? ""
+                    : location.pathname.includes("/super_users")
+                      ? ""
+                      : location.pathname.includes("/SA_plans")
+                        ? ""
+                        : location.pathname.includes("/SA_report")
+                          ? ""
+                          : location.pathname.includes("/SettingsPage")
+                            ? ""
+                            : "Billing";
   // 🔹 Page Name Mapping
   const pageName =
     type === "billing"
@@ -98,7 +120,29 @@ export default function Breadcrumb({
                                                                           ? "Tax Report"
                                                                           : type === "ledger_report"
                                                                             ? "Ledger Report"
-                                                                            : "Billing";
+                                                                            : type === "user"
+                                                                              ? "User"
+                                                                              : type === "user_activity_report"
+                                                                                ? "User Activity Report"
+                                                                                : type === "audit_report"
+                                                                                  ? "Audit Report"
+                                                                                  : type === "branch_report"
+                                                                                    ? "Branch Report"
+                                                                                    : type === "admin"
+                                                                                      ? "Admins"
+                                                                                      : type === "SU_company"
+                                                                                        ? "Companies"
+                                                                                        : type === "SU_report"
+                                                                                          ? "Super User Reports"
+                                                                                          : type === "super_user"
+                                                                                            ? "Super Users"
+                                                                                            : type === "SA_report"
+                                                                                              ? "Super Admin Reports"
+                                                                                              : type === "SA_plan"
+                                                                                                ? "Plans"
+                                                                                                : type === "SettingsPage"
+                                                                                                  ? "Settings"
+                                                                                                  : "Billing";
 
   return (
     <div className="flex items-center gap-2 text-sm text-gray-500">
@@ -111,10 +155,13 @@ export default function Breadcrumb({
         ← Back
       </span>
 
-      <span>/</span>
+      {module && (
+        <>
+          <span>/</span>
+          <span>{module}</span>
+        </>
+      )}
 
-      {/* MODULE */}
-      <span>{module}</span>
 
       {/* ✅ PARENT (NEW) */}
       {parent && (

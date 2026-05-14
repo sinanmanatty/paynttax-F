@@ -1,13 +1,13 @@
 export const transactionData = [
   {
     id: 1,
-    invoice: "#INV-8842",
-    date: "Oct 24, 2023 - 14:30",
+    invoice: "#INV-8841",
+    date: "May 10, 2026 - 14:30",
     customer: "Lumina Blueprints",
     initials: "LB",
     total: "$1,250.00",
     discount: "$0.00",
-    vat: "$250.00",
+    vat: "$220.00",
     net: "$1,500.00",
     status: "PAID",
 

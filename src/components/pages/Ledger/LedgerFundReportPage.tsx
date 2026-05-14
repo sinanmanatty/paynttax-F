@@ -1,11 +1,17 @@
+// components/reports/ledger/LedgerReportPage.tsx
+
 import Layout from "../../layout/Layout";
+
 import Breadcrumb from "../../common/Breadcrumb";
 import ModuleTabs from "../../common/ModuleTabs";
+
 import BillingHeaderCard from "../../Billing/BillingHeaderCard";
+
 import SearchAndNavigateRow from "../../Billing/SearchAndNavigateRow";
+
 import NormalTable from "../../Billing/NormalTable";
 
-import { useTableFilter } from "../../common/useTableFilter";
+import { useTableFilter } from "../../hooks/useTableFilter";
 
 import {
   ledgerReportColumns,
@@ -19,24 +25,35 @@ import {
 import { useParams } from "react-router-dom";
 
 export default function LedgerReportPage() {
+
   const { type } = useParams();
 
-  const isCustomer = type === "customer";
+  const isCustomer =
+    type === "customer";
 
+  // ✅ REPORT DATA
   const reportData = isCustomer
     ? customerLedgerReportData
     : supplierLedgerReportData;
 
+  // ✅ TABLE FILTER
   const {
     filteredData,
     applyFilter,
   } = useTableFilter(reportData);
 
-  const filterColumns = ledgerReportColumns.map((col) => ({
-    key: col.key as string,
-    label: col.label,
-  }));
+  // ✅ FILTER OPTIONS
+  const filterColumns =
+    ledgerReportColumns
+      .filter(
+        (col) => col.key && col.label
+      )
+      .map((col) => ({
+        key: col.key as string,
+        label: col.label,
+      }));
 
+  // ✅ TITLE
   const title = isCustomer
     ? "Customer Ledger Report"
     : "Supplier Ledger Report";
@@ -46,10 +63,11 @@ export default function LedgerReportPage() {
       <div className="space-y-2">
 
         <Breadcrumb
-          type="ledger_report"
+          type="ledger_fund"
           parent={{
             label: "Ledger Fund",
-            path: "/user/billing/ledger",
+            path:
+              "/billing/ledger",
           }}
           label={title}
         />
@@ -67,20 +85,32 @@ export default function LedgerReportPage() {
           {/* SEARCH */}
           <SearchAndNavigateRow
             columns={filterColumns}
-            onFilter={applyFilter}
             showDate
+            onFilter={(filters) =>
+              applyFilter({
+                ...filters,
+
+                // ✅ DATE FIELD
+                dateKey: "date",
+              })
+            }
           />
 
           {/* TABLE */}
           <div className="p-4 pt-0">
             <NormalTable
-              columns={ledgerReportColumns}
+              columns={
+                ledgerReportColumns
+              }
               data={filteredData}
               showTotal
               expandable
-              totalKeys={["payments"]}
-              actions={{ print: true }}
-
+              totalKeys={[
+                "payments",
+              ]}
+              actions={{
+                print: true,
+              }}
             />
           </div>
 

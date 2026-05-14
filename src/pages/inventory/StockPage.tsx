@@ -6,7 +6,7 @@ export default function StockPage() {
     <Layout>
       <StockTableLayout
         breadcrumbType="stock"
-        showTabs={true} // ✅ show tabs below breadcrumb
+        showTabs={true} 
       />
     </Layout>
   );

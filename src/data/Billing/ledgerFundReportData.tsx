@@ -1,7 +1,7 @@
 export const customerLedgerReportData = [
   {
     sl: "01",
-    date: "24 Oct 2023",
+    date: "Oct  24 2023",
     transactionType: "CASH SALE",
     details: "Invoice #8842 - Enterprise Subscription Renewal",
     payments: 1250,
@@ -18,7 +18,7 @@ export const customerLedgerReportData = [
 
   {
     sl: "02",
-    date: "23 Oct 2023",
+    date: "Oct 23 2023",
     transactionType: "CASH EXPENSE",
     details: "Office Utility - Server Maintenance",
     payments: 425,
@@ -34,7 +34,7 @@ export const customerLedgerReportData = [
 
   {
     sl: "03",
-    date: "22 Oct 2023",
+    date: "Oct 22 2023",
     transactionType: "CASH RECEIPT",
     details: "Settlement from Merchant ID #9901",
     payments: 650,
@@ -51,7 +51,7 @@ export const customerLedgerReportData = [
 export const supplierLedgerReportData = [
   {
     sl: "01",
-    date: "24 Oct 2023",
+    date: "Oct 24 2023",
     transactionType: "PAYMENT",
     details: "Supplier Bill #1122",
     payments: 4500,
@@ -60,7 +60,7 @@ export const supplierLedgerReportData = [
 
   {
     sl: "02",
-    date: "25 Oct 2023",
+    date: "Oct 25 2023",
     transactionType: "WIRE TRANSFER",
     details: "Supplier Settlement",
     payments: 3200,

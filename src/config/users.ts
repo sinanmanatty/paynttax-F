@@ -1,16 +1,16 @@
-export type Role = "super-admin" | "super-user" | "admin" | "user";
+export type Role = "superAdmin" | "superUser" | "admin" | "user";
 
 export const users = [
   {
     email: "superadmin@test.com",
     password: "123456",
-    role: "super-admin" as Role,
+    role: "superAdmin" as Role,
     name: "Super Admin",
   },
   {
     email: "superuser@test.com",
     password: "123456",
-    role: "super-user" as Role,
+    role: "superUser" as Role,
     name: "Super User",
   },
   {

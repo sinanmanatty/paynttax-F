@@ -30,3 +30,12 @@ export const HISTORY_ACTIONS = [
   { label: "Quick Create" },
   { label: "Refresh" },
 ];
+
+export const EXPORT_ACTION = [
+  { label: "Export", icon: <Download size={14} /> },
+];
+
+export const EXPORT_CREATE_ACTION = [
+  { label: "Export", icon: <Download size={14} /> },
+  { label: "Create", icon: <Plus size={14} />, variant: "primary" },
+];

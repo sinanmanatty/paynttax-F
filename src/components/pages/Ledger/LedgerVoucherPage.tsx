@@ -1,27 +1,47 @@
 // pages/Billing/LedgerVoucherPage.tsx
 
 import Layout from "../../../components/layout/Layout";
+
 import Breadcrumb from "../../../components/common/Breadcrumb";
+
 import ModuleTabs from "../../../components/common/ModuleTabs";
+
 import NormalTable from "../../../components/Billing/NormalTable";
+
 import BillingHeaderCard from "../../../components/Billing/BillingHeaderCard";
+
 import SearchAndNavigateRow from "../../../components/Billing/SearchAndNavigateRow";
 
-import { useTableFilter } from "../../../components/common/useTableFilter";
-import { ledgerVoucherColumns } from "../../../components/pages/Ledger/ledgerVoucherColumns";
-import { ledgerVoucherData } from "../../../data/Billing/ledgerVoucherData";
+import { useTableFilter } from "../../hooks/useTableFilter";
+
+import {
+  ledgerVoucherColumns,
+} from "../../../components/pages/Ledger/ledgerVoucherColumns";
+
+import {
+  ledgerVoucherData,
+} from "../../../data/Billing/ledgerVoucherData";
 
 export default function LedgerVoucherPage() {
 
+  // ✅ TABLE FILTER
   const {
     filteredData,
     applyFilter,
-  } = useTableFilter(ledgerVoucherData);
+  } = useTableFilter(
+    ledgerVoucherData
+  );
 
-  const filterColumns = ledgerVoucherColumns.map((col) => ({
-    key: col.key as string,
-    label: col.label,
-  }));
+  // ✅ FILTER COLUMNS
+  const filterColumns =
+    ledgerVoucherColumns
+      .filter(
+        (col) => col.key && col.label
+      )
+      .map((col) => ({
+        key: col.key as string,
+        label: col.label,
+      }));
 
   return (
     <Layout>
@@ -32,7 +52,8 @@ export default function LedgerVoucherPage() {
           type="ledger_fund"
           parent={{
             label: "Ledger Fund",
-            path: "/user/billing/ledger",
+            path:
+              "/billing/ledger",
           }}
           label="Voucher"
         />
@@ -58,13 +79,17 @@ export default function LedgerVoucherPage() {
 
             {/* TABLE */}
             <div className="p-4 pt-0 overflow-x-auto">
+
               <NormalTable
-                columns={ledgerVoucherColumns}
+                columns={
+                  ledgerVoucherColumns
+                }
                 data={filteredData}
-              actions={{ print: true }}
+                actions={{
+                  print: true,
+                }}
               />
             </div>
-
           </div>
         </div>
       </div>

@@ -1,19 +1,19 @@
 export const taxReportData = [
   {
     id: 1,
-    date: "01-05-2026",
+    date: "May 08 2026",
     invoiceNo: "INV-5001",
     partyName: "John Traders",
     type: "SALES",
     taxableValue: 1000,
     taxPercent: 18,
-    taxAmount: 180,
+    taxAmount: 180, 
     netAmount: 1180,
   },
 
   {
     id: 2,
-    date: "02-05-2026",
+    date: "May 02 2026",
     invoiceNo: "PUR-2001",
     partyName: "ABC Suppliers",
     type: "PURCHASE",
@@ -25,7 +25,7 @@ export const taxReportData = [
 
   {
     id: 3,
-    date: "03-05-2026",
+    date: "Apr 10 2026",
     invoiceNo: "RET-1001",
     partyName: "John Traders",
     type: "SALES RETURN",
@@ -37,7 +37,7 @@ export const taxReportData = [
 
   {
     id: 4,
-    date: "04-05-2026",
+    date: "Apr 15 2026",
     invoiceNo: "PR-3001",
     partyName: "XYZ Distributors",
     type: "PURCHASE RETURN",

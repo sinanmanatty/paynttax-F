@@ -1,12 +1,12 @@
-import type { PurchaseReportRow } from "../components/columns/purchaseReportColumns";
+import type { PurchaseReportRow } from "../../components/columns/purchaseReportColumns.tsx";
 
 export const purchaseReportData: PurchaseReportRow[] = [
   {
     id: 1,
     purchaseNo: "PR-2026-001",
-    purchaseDate: "10/12/2026",
+    purchaseDate: "May 08 2026",
     invoiceNo: "INV-8821",
-    invoiceDate: "10/10/2026",
+    invoiceDate: "May 08 2026",
     vendor: "Global Tech Solutions",
     payMode: "Bank Transfer",
     netValue: "1,200.00 INR",
@@ -87,9 +87,9 @@ export const purchaseReportData: PurchaseReportRow[] = [
   {
     id: 2,
     purchaseNo: "PR-2026-002",
-    purchaseDate: "12/12/2026",
+    purchaseDate: "May 02 2026",
     invoiceNo: "INV-8825",
-    invoiceDate: "11/12/2026",
+    invoiceDate: "May 02 2026",
     vendor: "Paper & Print Co.",
     payMode: "Cash",
     netValue: "450.00 INR",
@@ -99,9 +99,9 @@ export const purchaseReportData: PurchaseReportRow[] = [
   {
     id: 3,
     purchaseNo: "PR-2026-003",
-    purchaseDate: "15/12/2026",
+    purchaseDate: "May 02 2026",
     invoiceNo: "INV-8910",
-    invoiceDate: "14/12/2026",
+    invoiceDate: "May 02 2026",
     vendor: "Delta Logistics",
     payMode: "Credit",
     netValue: "2,500.00 INR",
@@ -111,9 +111,9 @@ export const purchaseReportData: PurchaseReportRow[] = [
   {
     id: 4,
     purchaseNo: "PR-2026-004",
-    purchaseDate: "18/12/2026",
+    purchaseDate: "May 02 2026",
     invoiceNo: "INV-9001",
-    invoiceDate: "18/12/2026",
+    invoiceDate: "May 02 2026",
     vendor: "Elite Supplies",
     payMode: "Bank Transfer",
     netValue: "800.00 INR",

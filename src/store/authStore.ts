@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-type Role = "super-admin" | "super-user" | "admin" | "user";
+type Role = "superAdmin" | "superUser" | "admin" | "user";
 
 interface AuthState {
   user: string | null;

@@ -1,21 +1,36 @@
+// pages/creation/UnitPage.tsx
+
+import { useState } from "react";
+
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
-import NormalTable from "../../components/Billing/NormalTable.tsx";
-import { useState } from "react";
+import NormalTable from "../../components/Billing/NormalTable";
 import RightDrawer from "../../components/common/RightDrawer";
 
 import { unitData } from "../../data/creations/unitData.ts";
 import { unitColumns } from "../../components/creation/unitColumns";
-import type { Unit } from "../../types/creationTable.ts";
+
+import type { Unit } from "../../types/creationTable";
+
 import UnitForm from "../../components/creation/unitiForm";
 
-export default function UnitPage() {
-  const [openDrawer, setOpenDrawer] = useState(false);
-  const [filteredData, setFilteredData] = useState(unitData);
+// ✅ REUSABLE FILTER HOOK
+import { useTableFilter } from "../../components/hooks/useTableFilter";
 
+export default function UnitPage() {
+  const [openDrawer, setOpenDrawer] =
+    useState(false);
+
+  // ✅ TABLE FILTER
+  const {
+    filteredData,
+    applyFilter,
+  } = useTableFilter(unitData);
+
+  // ✅ FILTER OPTIONS
   const filterColumns = unitColumns
     .filter((col) => col.key && col.label)
     .map((col) => ({
@@ -23,61 +38,48 @@ export default function UnitPage() {
       label: col.label as string,
     }));
 
-  const handleFilter = (filters: any) => {
-    if (!filters) {
-      setFilteredData(unitData);
-      return;
-    }
-
-    let result = [...unitData];
-
-    if (filters.type && filters.value) {
-      result = result.filter((item: any) =>
-        item[filters.type]
-          ?.toString()
-          .toLowerCase()
-          .includes(filters.value.toLowerCase())
-      );
-    }
-
-    setFilteredData(result);
-  };
   return (
     <Layout>
       <div className="space-y-3">
-
         <Breadcrumb type="unit" />
 
         <MineWhiteBody>
-
+          {/* HEADER */}
           <BillingHeaderCard
             type="unit"
-            onCreateClick={() => setOpenDrawer(true)}
+            onCreateClick={() =>
+              setOpenDrawer(true)
+            }
           />
 
+          {/* SEARCH */}
           <SearchAndNavigateRow
             columns={filterColumns}
-            onFilter={handleFilter} />
+            onFilter={(filters) =>
+              applyFilter(filters)
+            }
+          />
 
+          {/* TABLE */}
           <div className="p-4">
             <NormalTable<Unit>
-              columns={filterColumns}
+              columns={unitColumns}
               data={filteredData}
             />
           </div>
-
         </MineWhiteBody>
-
       </div>
 
+      {/* DRAWER */}
       <RightDrawer
         open={openDrawer}
-        onClose={() => setOpenDrawer(false)}
+        onClose={() =>
+          setOpenDrawer(false)
+        }
         title="Create Unit"
       >
         <UnitForm />
       </RightDrawer>
-
     </Layout>
   );
 }

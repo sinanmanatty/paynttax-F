@@ -5,50 +5,232 @@ import {
   Settings,
   FileText,
   PlusSquare,
-  Boxes,
-  Package,       // main inventory icon
+  Package,
+  Building2,
+  CreditCard,
 
 } from "lucide-react";
 import type { SidebarItem } from "../types/sidebar";
 
 
 export const sidebarConfig: Record<string, SidebarItem[]> = {
-  "super-admin": [
-    { name: "Dashboard", icon: LayoutDashboard, path: "/super-admin" },
-    { name: "Super Users", icon: Users, path: "/super-admin/super-users" },
-    { name: "Reports", icon: BarChart3, path: "/super-admin/reports" },
-    { name: "Settings", icon: Settings, path: "/super-admin/settings" },
+  superAdmin: [
+    { name: "Dashboard", icon: LayoutDashboard, path: "/dashboard" },
+    { name: "Super Users", icon: Users, path: "/super_users" },
+    { name: "Reports", icon: BarChart3, path: "/SA_reports" },
+    {
+      name: "Plans",
+      icon: CreditCard,
+      path: "/SA_plans",
+    },
+    { name: "Settings", icon: Settings, path: "/SettingsPage" },
+
   ],
 
-  "super-user": [
-    { name: "Dashboard", icon: LayoutDashboard, path: "/super-user" },
-    { name: "Admins", icon: Users, path: "/super-user/admins" },
+  superUser: [
+    {
+      name: "Dashboard",
+      icon: LayoutDashboard,
+      path: "/dashboard",
+    },
+
+    {
+      name: "Admins",
+      icon: Users,
+      path: "/admins",
+    },
+
+    {
+      name: "Companies",
+      icon: Building2,
+      path: "/companies",
+    },
+
+    {
+      name: "Reports",
+      icon: FileText,
+      path: "/reports",
+    },
+
+    {
+      name: "Settings",
+      icon: Settings,
+      path: "/SettingsPage",
+    },
   ],
 
   admin: [
-    { name: "Dashboard", icon: LayoutDashboard, path: "/admin" },
-    { name: "Users", icon: Users, path: "/admin/users" },
-    { name: "Billing", icon: FileText, path: "/admin/billing" },
-    { name: "Inventory", icon: Boxes, path: "/admin/inventory" },
-    { name: "Reports", icon: BarChart3, path: "/admin/reports" },
+    // ======================================================
+    // DASHBOARD
+    // ======================================================
+    {
+      name: "Dashboard",
+      icon: LayoutDashboard,
+      path: "/dashboard",
+    },
+
+    // ======================================================
+    // BILLING  (USER ALL ACTIVITIES)
+    // ======================================================
+    {
+      name: "Billing",
+      icon: FileText,
+      path: "#",
+      children: [
+        { name: "POS", path: "/billing/pos" },
+        { name: "Billing", path: "/billing" },
+        { name: "Transaction History", path: "/billing/history" },
+        { name: "Sales Return", path: "/billing/return" },
+        { name: "Quotation", path: "/billing/quotation" },
+        { name: "Sales Order", path: "/billing/order" },
+        { name: "Delivery Note", path: "/billing/delivery" },
+        { name: "Proforma Invoice", path: "/billing/proforma" },
+        { name: "Ledger Fund", path: "/billing/ledger" },
+        { name: "Credit Note", path: "/billing/credit-note" },
+      ],
+    },
+
+    // ======================================================
+    // INVENTORY  (USER ALL ACTIVITIES)
+    // ======================================================
+    {
+      name: "Inventory",
+      icon: Package,
+      path: "#",
+      children: [
+        { name: "Item", path: "/inventory/add-product" },
+        { name: "Stock", path: "/inventory/stock" },
+        { name: "Purchase", path: "/inventory/purchase" },
+        { name: "Purchase Return", path: "/inventory/purchase-return" },
+        { name: "Purchase Order", path: "/inventory/purchase-order" },
+        { name: "Purchase History", path: "/inventory/purchase-history" },
+        { name: "Debit Note", path: "/inventory/debit-note" },
+
+      ],
+    },
+
+    // ======================================================
+    // CREATION  (USER ALL ACTIVITIES)
+    // ======================================================
+    {
+      name: "Creation",
+      icon: PlusSquare,
+      path: "#",
+      children: [
+        { name: "Users", path: "/creation/users" },
+        { name: "Branch", path: "/creation/branch" },
+        { name: "Customer", path: "/creation/customer" },
+        { name: "Supplier", path: "/creation/supplier" },
+        { name: "Unit", path: "/creation/unit" },
+        { name: "Category", path: "/creation/category" },
+        { name: "Ledger", path: "/creation/ledger" },
+        { name: "Bank", path: "/creation/bank" },
+        { name: "Employee", path: "/creation/employee" },
+        { name: "Vehicle", path: "/creation/vehicle" },
+        { name: "Warehouse", path: "/creation/warehouse" },
+        { name: "Countries", path: "/creation/countries" },
+        { name: "Departments", path: "/creation/departments" },
+        { name: "Account Groups", path: "/creation/account-groups" },
+      ],
+    },
+
+    // ======================================================
+    // REPORTS  (USER ALL ACTIVITIES)
+    // ======================================================
+    {
+      name: "Report",
+      icon: BarChart3,
+      path: "#",
+      children: [
+        {
+          name: "Purchase",
+          path: "#",
+          children: [
+            {
+              name: "Purchase Report",
+              path: "/report/purchase-report",
+            },
+            {
+              name: "Purchase Return Report",
+              path: "/report/purchase-return-report",
+            },
+          ],
+        },
+
+        {
+          name: "Sales",
+          path: "#",
+          children: [
+            {
+              name: "Sales Report",
+              path: "/report/sales-report",
+            },
+            {
+              name: "Sales Return Report",
+              path: "/report/sales-return-report",
+            },
+          ],
+        },
+
+        {
+          name: "Final Report",
+          path: "#",
+          children: [
+            {
+              name: "Profit & Loss",
+              path: "/report/profit-loss",
+            },
+            {
+              name: "Balance Sheet",
+              path: "/report/balance-sheet",
+            },
+          ],
+        },
+
+        { name: "Stock Report", path: "/report/stock-report" },
+        { name: "Tax Report", path: "/report/tax-report" },
+        { name: "Ledger Report", path: "/report/ledger-report" },
+
+        // EXTRA ADMIN REPORTS
+        { name: "User Activity Report", path: "/report/user-activity" },
+        { name: "Audit Report", path: "/report/audit-report" },
+        { name: "Branch Report", path: "/report/branch-report" },
+      ],
+    },
+
+
+    // ======================================================
+    // SYSTEM SETTINGS
+    // ======================================================
+    {
+      name: "Settings",
+      icon: Settings,
+      path: "#",
+      children: [
+        { name: "Company Settings", path: "/admin/settings/company" },
+        { name: "Tax Settings", path: "/admin/settings/tax" },
+        { name: "Backup", path: "/admin/settings/backup" },
+        { name: "Security", path: "/admin/settings/security" },
+      ],
+    },
   ],
 
   user: [
-    { name: "Dashboard", icon: LayoutDashboard, path: "/user" },
+    { name: "Dashboard", icon: LayoutDashboard, path: "/dashboard" },
 
     {
       name: "Billing", icon: FileText, path: "#",
       children: [
-        { name: "POS", path: "/user/billing/pos" },
-        { name: "Billing", path: "/user/billing" },
-        { name: "Transaction History", path: "/user/billing/history" },
-        { name: "Sales Return", path: "/user/billing/return" },
-        { name: "Quotation", path: "/user/billing/quotation" },
-        { name: "Sales Order", path: "/user/billing/order" },
-        { name: "Delivery Note", path: "/user/billing/delivery" },
-        { name: "Proforma Invoice", path: "/user/billing/proforma" },
-        { name: "Ledger Fund", path: "/user/billing/ledger" },
-        { name: "Credit Note", path: "/user/billing/credit-note" },
+        { name: "POS", path: "/billing/pos" },
+        { name: "Billing", path: "/billing" },
+        { name: "Transaction History", path: "/billing/history" },
+        { name: "Sales Return", path: "/billing/return" },
+        { name: "Quotation", path: "/billing/quotation" },
+        { name: "Sales Order", path: "/billing/order" },
+        { name: "Delivery Note", path: "/billing/delivery" },
+        { name: "Proforma Invoice", path: "/billing/proforma" },
+        { name: "Ledger Fund", path: "/billing/ledger" },
+        { name: "Credit Note", path: "/billing/credit-note" },
       ],
     },
 
@@ -57,13 +239,13 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       icon: Package,
       path: "#",
       children: [
-        { name: "Item", path: "/user/inventory/add-product" },
-        { name: "Stock", path: "/user/inventory/stock" },
-        { name: "Purchase", path: "/user/inventory/purchase" },
-        { name: "Purchase Return", path: "/user/inventory/purchase-return" },
-        { name: "Purchase Order", path: "/user/inventory/purchase-order" },
-        { name: "Purchase History", path: "/user/inventory/purchase-history" },
-        { name: "Debit Note", path: "/user/inventory/debit-note" },
+        { name: "Item", path: "/inventory/add-product" },
+        { name: "Stock", path: "/inventory/stock" },
+        { name: "Purchase", path: "/inventory/purchase" },
+        { name: "Purchase Return", path: "/inventory/purchase-return" },
+        { name: "Purchase Order", path: "/inventory/purchase-order" },
+        { name: "Purchase History", path: "/inventory/purchase-history" },
+        { name: "Debit Note", path: "/inventory/debit-note" },
       ],
     },
 
@@ -72,19 +254,20 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       icon: PlusSquare, // or any icon you use
       path: "#",
       children: [
-        { name: "Branch", path: "/user/creation/branch" },
-        { name: "Customer", path: "/user/creation/customer" },
-        { name: "Supplier", path: "/user/creation/supplier" },
-        { name: "Unit", path: "/user/creation/unit" },
-        { name: "Category", path: "/user/creation/category" },
-        { name: "Ledger", path: "/user/creation/ledger" },
-        { name: "Bank", path: "/user/creation/bank" },
-        { name: "Employee", path: "/user/creation/employee" },
-        { name: "Vehicle", path: "/user/creation/vehicle" },
-        { name: "Warehouse", path: "/user/creation/warehouse" },
-        { name: "Countries", path: "/user/creation/countries" },
-        { name: "Departments", path: "/user/creation/departments" },
-        { name: "Account Groups", path: "/user/creation/account-groups" },
+
+        { name: "Branch", path: "/creation/branch" },
+        { name: "Customer", path: "/creation/customer" },
+        { name: "Supplier", path: "/creation/supplier" },
+        { name: "Unit", path: "/creation/unit" },
+        { name: "Category", path: "/creation/category" },
+        { name: "Ledger", path: "/creation/ledger" },
+        { name: "Bank", path: "/creation/bank" },
+        { name: "Employee", path: "/creation/employee" },
+        { name: "Vehicle", path: "/creation/vehicle" },
+        { name: "Warehouse", path: "/creation/warehouse" },
+        { name: "Countries", path: "/creation/countries" },
+        { name: "Departments", path: "/creation/departments" },
+        { name: "Account Groups", path: "/creation/account-groups" },
       ],
     },
     {
@@ -96,31 +279,31 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "Purchase ",
           path: "#",
           children: [
-            { name: "Purchase Report", path: "/user/report/purchase-report" },
-            { name: "Purchase Return Report", path: "/user/report/purchase-return-report" },
+            { name: "Purchase Report", path: "/report/purchase-report" },
+            { name: "Purchase Return Report", path: "/report/purchase-return-report" },
           ],
         },
         {
           name: "Sales ",
           path: "#",
           children: [
-            { name: "Sales Report", path: "/user/report/sales-report" },
-            { name: "Sales Return Report", path: "/user/report/sales-return-report" },
+            { name: "Sales Report", path: "/report/sales-report" },
+            { name: "Sales Return Report", path: "/report/sales-return-report" },
           ],
         },
-        { name: "Stock Report", path: "/user/report/stock-report" },
-        { name: "Tax Report", path: "/user/report/tax-report" },
-        { name: "Ledger Report", path: "/user/report/ledger-report" },
+        { name: "Stock Report", path: "/report/stock-report" },
+        { name: "Tax Report", path: "/report/tax-report" },
+        { name: "Ledger Report", path: "/report/ledger-report" },
         {
           name: "Final Report",
           path: "#",
           children: [
-            { name: "Profit & Loss", path: "/user/report/profit-loss" },
-            { name: "Balance Sheet", path: "/user/report/balance-sheet" },
+            { name: "Profit & Loss", path: "/report/profit-loss" },
+            { name: "Balance Sheet", path: "/report/balance-sheet" },
           ],
         },
       ],
     },
-    { name: "Settings", icon: Settings, path: "/user/settings" },
+    { name: "Settings", icon: Settings, path: "/SettingsPage" },
   ],
 };

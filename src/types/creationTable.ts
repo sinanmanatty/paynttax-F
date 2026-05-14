@@ -115,3 +115,14 @@ export type Department = {
   description?: string;
   createdDate: string;
 };
+
+
+// types/creationTable.ts
+
+export type User = {
+  id: number;
+  username: string;
+  fullName: string;
+  email: string;
+  branch: string;
+};
