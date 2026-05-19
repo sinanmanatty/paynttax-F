@@ -3,15 +3,17 @@
 import {
   transactionTableData,
   adminTableData,
+  superAdminTableData,
 } from "../../data/dashboardTableData";
 
 import {
   transactionTableColumns,
   adminTableColumns,
+  superAdminColumns,
 } from "./dashboardTableColumns";
 
 type Props = {
-  type?: "transaction" | "admin";
+  type?: "transaction" | "admin" | "superAdmin";
 };
 
 const DashboardTable = ({
@@ -21,12 +23,16 @@ const DashboardTable = ({
   const data =
     type === "admin"
       ? adminTableData
-      : transactionTableData;
+      : type === "superAdmin"
+        ? superAdminTableData
+        : transactionTableData;
 
   const columns =
     type === "admin"
       ? adminTableColumns
-      : transactionTableColumns;
+      : type === "superAdmin"
+        ? superAdminColumns
+        : transactionTableColumns;
 
   return (
     <div className="bg-white rounded-xl shadow-sm overflow-hidden mt-4">
@@ -35,10 +41,11 @@ const DashboardTable = ({
       <div className="p-4">
 
         <h2 className="text-lg font-semibold text-gray-700">
-
           {type === "admin"
             ? "Admin Management"
-            : "Recent Transactions"}
+            : type === "superAdmin"
+              ? "Super Admin Management"
+              : "Recent Transactions"}
 
         </h2>
 
@@ -46,7 +53,9 @@ const DashboardTable = ({
 
           {type === "admin"
             ? "Latest admins and company overview"
-            : "Latest 5 transactions overview"}
+            : type === "superAdmin"
+              ? "Country wise super admin overview"
+              : "Latest 5 transactions overview"}
 
         </p>
 
@@ -93,23 +102,22 @@ const DashboardTable = ({
                     key={col.key}
                     className={`p-3
 
-                    ${
-                      col.key === "status"
+                    ${col.key === "status"
                         ? row[col.key] === "Completed" ||
                           row[col.key] === "ACTIVE"
                           ? "text-green-600"
 
                           : row[col.key] === "Pending" ||
                             row[col.key] === "EXPIRED"
-                          ? "text-orange-500"
+                            ? "text-orange-500"
 
-                          : "text-red-500"
+                            : "text-red-500"
 
                         : col.key === "id"
-                        ? "text-blue-600"
+                          ? "text-blue-600"
 
-                        : ""
-                    }
+                          : ""
+                      }
 
                     `}
                   >

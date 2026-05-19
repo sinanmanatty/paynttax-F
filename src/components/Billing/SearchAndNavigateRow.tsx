@@ -1,54 +1,113 @@
-// SearchAndNavigateRow.tsx
-import SmartSearch from "../common/SmartSearch";
+// SmartSearch.tsx
+import { useState } from "react";
+import { Search } from "lucide-react";
 
 type Column = {
-    key: string;
-    label: string;
+  key: string;
+  label: string;
 };
 
 type Props = {
-    columns: Column[];  // ← receive columns from the page
-    onFilter: (filters: any) => void;
-    showDate?: boolean;  
-
+  columns: Column[];  // ← dynamic columns passed from parent
+  onFilter: (filters: any) => void;
+  showDate?: boolean;
 };
 
-export default function SearchAndNavigateRow({ columns, onFilter,showDate }: Props) {
-    return (
-        <div className="flex justify-between items-start px-4 pt-4  border-gray-300">
-            <div className="flex-1">
-                <SmartSearch columns={columns} onFilter={onFilter} showDate={showDate} />
-            </div>
-            <div className="flex items-end gap-3">
+export default function SmartSearch({ columns, onFilter, showDate = false }: Props) {
+  const [type, setType] = useState("");
+  const [value, setValue] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
 
-                {/* ITEMS PER PAGE */}
-                <div>
-                    <p className="text-[10px] text-gray-500 mb-1">Items</p>
+  const handleFilter = () => {
+    onFilter({ type, value, fromDate, toDate });
+  };
 
-                    <select className="h-7 px-2 text-xs border border-gray-300 rounded-lg bg- outline-none">
-                        <option>10</option>
-                        <option>25</option>
-                        <option>50</option>
-                        <option>100</option>
-                    </select>
-                </div>
+  const handleClear = () => {
+    setType("");
+    setValue("");
+    setFromDate("");
+    setToDate("");
+    onFilter(null);
+  };
 
-                {/* PAGINATION */}
-                <div className="flex items-center gap-2 ">
-                    <button className="px-2 py-1 text-gray-400 hover:text-black">
-                        &lt;
-                    </button>
+  return (
+    <div className="flex items-end px-4 pt-2 gap-2 flex-wrap flex-1">
 
-                    <span className="px-3 py-1 bg-[#0146AD] text-white rounded-md text-sm font-medium">
-                        1
-                    </span>
+      {/* SEARCH BY — options come from the page's table columns */}
+      <div className="flex flex-col gap-1">
+        <p className="text-[10px] text-gray-500">Search By</p>
+        <select
+          value={type}
+          onChange={(e) => { setType(e.target.value); setValue(""); }}
+          className="h-7 px-2 text-xs border border-gray-300 rounded-lg bg-gray-50 outline-none"
+        >
+          <option value="">Select</option>
+          {columns.map((col) => (
+            <option key={col.key} value={col.key}>{col.label}</option>
+          ))}
+        </select>
+      </div>
 
-                    <button className="px-2 py-1 text-gray-400 hover:text-black">
-                        &gt;
-                    </button>
-                </div>
-
-            </div>
+      {/* SEARCH INPUT — only when type selected */}
+      {type && (
+        <div className="flex flex-col gap-1">
+          <p className="text-[10px] text-gray-500">
+            Enter {columns.find((c) => c.key === type)?.label}
+          </p>
+          <div className="relative h-7 flex items-center">
+            <Search size={12} className="absolute left-2 text-gray-400" />
+            <input
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              placeholder={`Search ${columns.find((c) => c.key === type)?.label}...`}
+              className=" h-7 pl-7 pr-2 text-xs border border-gray-300 rounded-lg bg-gray-50 outline-none"
+            />
+          </div>
         </div>
-    );
+      )}
+
+
+      {showDate && (
+        <>
+          {/* FROM DATE */}
+          <div className="flex flex-col gap-1">
+            <p className="text-[10px] text-gray-500">From</p>
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="h-7 px-2 text-xs border border-gray-300 rounded-lg bg-gray-50 outline-none"
+            />
+          </div>
+
+          {/* TO DATE */}
+          <div className="flex flex-col gap-1">
+            <p className="text-[10px] text-gray-500">To</p>
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+              className="h-7 px-2 text-xs border border-gray-300 rounded-lg bg-gray-50 outline-none"
+            />
+          </div>
+        </>
+      )}
+      {/* BUTTONS */}
+      <div className="flex gap-2">
+        <button
+          onClick={handleFilter}
+          className="bg-[#0146AD] text-white h-7 px-4 rounded text-xs"
+        >
+          Filter
+        </button>
+        <button
+          onClick={handleClear}
+          className="border border-gray-300 text-gray-600 h-7 px-4 rounded text-xs"
+        >
+          Clear
+        </button>
+      </div>
+    </div>
+  );
 }

@@ -16,13 +16,13 @@ import RightDrawer from "../../components/common/RightDrawer";
 
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 
-import { superUserColumns } from "../../components/super-admin/superUserColumns";
+import { planColumns } from "../../components/administrator/planColumns";
 
-import { superUserData } from "../../data/super-admin/superUserData";
+import { planData } from "../../data/administrator/planData";
 
-import SuperUserForm from "../../components/super-admin/SuperUserForm";
+import PlanForm from "../../components/administrator/PlanForm";
 
-export default function SuperUsersPage() {
+export default function PlansPage() {
 
   const [openDrawer, setOpenDrawer] =
     useState(false);
@@ -30,33 +30,34 @@ export default function SuperUsersPage() {
   const {
     filteredData,
     applyFilter,
-  } = useTableFilter(superUserData);
+  } = useTableFilter(planData);
 
-  const filterColumns = superUserColumns
-    .filter((col) => col.key && col.label)
-    .map((col) => ({
-      key: col.key as string,
-      label: col.label as string,
-    }));
+  const filterColumns =
+    planColumns
+      .filter((col) => col.key && col.label)
+      .map((col) => ({
+        key: col.key as string,
+        label: col.label as string,
+      }));
 
   return (
     <Layout>
 
       <div className="space-y-3">
 
-        <Breadcrumb type="super_user" />
+        <Breadcrumb type="A_plan" />
 
         <MineWhiteBody>
 
           {/* HEADER */}
           <BillingHeaderCard
-            type="super_user"
+            type="A_plan"
             onCreateClick={() =>
               setOpenDrawer(true)
             }
           />
 
-          {/* SEARCH */}
+          {/* FILTER */}
           <SearchAndNavigateRow
             columns={filterColumns}
             onFilter={(filters) =>
@@ -68,7 +69,7 @@ export default function SuperUsersPage() {
           <div className="p-4">
 
             <NormalTable
-              columns={superUserColumns}
+              columns={planColumns}
               data={filteredData}
             />
 
@@ -84,9 +85,9 @@ export default function SuperUsersPage() {
         onClose={() =>
           setOpenDrawer(false)
         }
-        title="Create Super User"
+        title="Create Plan"
       >
-        <SuperUserForm />
+        <PlanForm />
       </RightDrawer>
 
     </Layout>

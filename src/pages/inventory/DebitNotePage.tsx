@@ -8,6 +8,7 @@ import CreditSummaryCards from "../../components/Billing/CreditSummaryCards";
 import ProductTable from "../../components/Billing/ProductTable";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
+import PaymentSection from "../../components/Billing/PaymentSection";
 
 export default function DebitNotePage() {
   const type = "debit_note";
@@ -38,12 +39,17 @@ export default function DebitNotePage() {
             {/* TABLE */}
             <ProductTable type={type} />
 
-            {/* RIGHT SIDE SUMMARY */}
-            <div className="flex justify-end">
-              <div className="w-[320px]">
-                <SummaryCard type={type} />
+             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe]">
+
+                <div className="col-span-7">
+                  <PaymentSection type={type} />
+                </div>
+
+                <div className="col-span-5">
+                  <SummaryCard type={type}/>
+                </div>
+
               </div>
-            </div>
 
           </div>
 

@@ -5,7 +5,7 @@ import Breadcrumb from "../../components/common/Breadcrumb";
 
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 
-export default function SASettingsPage() {
+export default function SA_SettingsPage() {
 
 
     return (

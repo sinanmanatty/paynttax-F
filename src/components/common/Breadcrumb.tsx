@@ -35,13 +35,13 @@ export default function Breadcrumb({
                 ? ""
                 : location.pathname.includes("/companies")
                   ? ""
-                  : location.pathname.includes("/SU_report")
+                  : location.pathname.includes("/SA_report")
                     ? ""
-                    : location.pathname.includes("/super_users")
+                    : location.pathname.includes("/Super_Admin")
                       ? ""
-                      : location.pathname.includes("/SA_plans")
+                      : location.pathname.includes("/A_plans")
                         ? ""
-                        : location.pathname.includes("/SA_report")
+                        : location.pathname.includes("/A_report")
                           ? ""
                           : location.pathname.includes("/SettingsPage")
                             ? ""
@@ -130,19 +130,21 @@ export default function Breadcrumb({
                                                                                     ? "Branch Report"
                                                                                     : type === "admin"
                                                                                       ? "Admins"
-                                                                                      : type === "SU_company"
+                                                                                      : type === "SA_company"
                                                                                         ? "Companies"
-                                                                                        : type === "SU_report"
+                                                                                        : type === "SA_report"
                                                                                           ? "Super User Reports"
-                                                                                          : type === "super_user"
-                                                                                            ? "Super Users"
-                                                                                            : type === "SA_report"
-                                                                                              ? "Super Admin Reports"
-                                                                                              : type === "SA_plan"
+                                                                                          : type === "Super_Admin"
+                                                                                            ? "Super Admin"
+                                                                                            : type === "A_report"
+                                                                                              ? "Administrator Reports"
+                                                                                              : type === "A_plan"
                                                                                                 ? "Plans"
                                                                                                 : type === "SettingsPage"
                                                                                                   ? "Settings"
-                                                                                                  : "Billing";
+                                                                                                  : type === "Admin_Requests"
+                                                                                                    ? "Admins Requests"
+                                                                                                    : "Billing";
 
   return (
     <div className="flex items-center gap-2 text-sm text-gray-500">

@@ -8,12 +8,12 @@ const superUserRouteMap: Record<string, string> = {
   
 };
 
-export function SuperUserDashboard() {
+export function SuperAdminDashboard() {
   const navigate = useNavigate();
 
   return (
     <DashboardLayout
-      config={dashboardConfig["superUser"]}
+      config={dashboardConfig["superAdmin"]}
       hideActions
       onAction={(action) =>
         superUserRouteMap[action] &&

@@ -1,4 +1,4 @@
-export const superUserColumns = [
+export const superAdminColumns = [
   {
     key: "fullName",
     label: "Full Name",

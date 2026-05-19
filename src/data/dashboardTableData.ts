@@ -106,3 +106,60 @@ export const adminTableData = [
     status: "BLOCKED",
   },
 ];
+
+
+// ======================================================
+// ADMINISTRATOR DASHBOARD TABLE DATA
+// ======================================================
+
+export const superAdminTableData = [
+  {
+    id: "SUP-1001",
+    superAdmin: "Ameen",
+    country: "UAE",
+    companies: 12,
+    admins: 25,
+    plan: "Enterprise",
+    status: "ACTIVE",
+  },
+
+  {
+    id: "SUP-1002",
+    superAdmin: "Rahul",
+    country: "India",
+    companies: 18,
+    admins: 40,
+    plan: "Premium",
+    status: "ACTIVE",
+  },
+
+  {
+    id: "SUP-1003",
+    superAdmin: "Niyas",
+    country: "Qatar",
+    companies: 8,
+    admins: 12,
+    plan: "Standard",
+    status: "EXPIRED",
+  },
+
+  {
+    id: "SUP-1004",
+    superAdmin: "Shamil",
+    country: "Saudi Arabia",
+    companies: 15,
+    admins: 31,
+    plan: "Enterprise",
+    status: "ACTIVE",
+  },
+
+  {
+    id: "SUP-1005",
+    superAdmin: "Fahad",
+    country: "Oman",
+    companies: 6,
+    admins: 9,
+    plan: "Basic",
+    status: "BLOCKED",
+  },
+];

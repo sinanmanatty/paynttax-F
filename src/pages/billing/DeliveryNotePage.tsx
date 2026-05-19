@@ -30,12 +30,12 @@ export default function DeliveryNotePage() {
             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe] ">
 
               {/* LEFT */}
-              <div className="col-span-8 space-y-3">
-                <PaymentSection />
+              <div className="col-span-7 space-y-3">
+                <PaymentSection type={type} />
               </div>
 
               {/* RIGHT */}
-              <div className="col-span-4 flex flex-col justify-end">
+              <div className="col-span-5 flex flex-col justify-end">
                 <SummaryCard type={type} />
               </div>
 

@@ -4,10 +4,10 @@ import {
   dashboardConfig,
 } from "../../config/dashboardConfig";
 
-export function SuperAdminDashboard() {
+export function AdministratorDashboard() {
   return (
     <DashboardLayout
-      config={dashboardConfig["superAdmin"]}
+      config={dashboardConfig["administrator"]}
       hideChart
       hideActions
     />

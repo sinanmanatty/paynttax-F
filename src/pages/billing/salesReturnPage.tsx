@@ -6,6 +6,7 @@ import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import BillingForm from "../../components/Billing/FilterForm";
 import ProductTable from "../../components/Billing/ProductTable";
 import SummaryCard from "../../components/Billing/SummaryCard";
+import PaymentSection from "../../components/Billing/PaymentSection";
 
 export default function SalesReturnPage() {
   return (
@@ -25,10 +26,12 @@ export default function SalesReturnPage() {
               <ProductTable type="sales_return" />
 
               <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe]">
-                <div className="col-span-8">
+                <div className="col-span-7 space-y-3">
+                  <PaymentSection type="sales_return" />
                 </div>
 
-                <div className="col-span-4">
+                {/* RIGHT */}
+                <div className="col-span-5 flex flex-col justify-end">
                   <SummaryCard type="sales_return" />
                 </div>
               </div>

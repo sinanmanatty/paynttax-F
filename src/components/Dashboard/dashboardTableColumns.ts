@@ -76,3 +76,44 @@ export const adminTableColumns = [
     label: "Status",
   },
 ];
+
+// ======================================================
+// ADMINISTRATOR DASHBOARD TABLE COLUMNS
+// ======================================================
+
+export const superAdminColumns = [
+  {
+    key: "id",
+    label: "ID",
+  },
+
+  {
+    key: "superAdmin",
+    label: "Super Admin",
+  },
+
+  {
+    key: "country",
+    label: "Country",
+  },
+
+  {
+    key: "companies",
+    label: "Companies",
+  },
+
+  {
+    key: "admins",
+    label: "Admins",
+  },
+
+  {
+    key: "plan",
+    label: "Plan",
+  },
+
+  {
+    key: "status",
+    label: "Status",
+  },
+];

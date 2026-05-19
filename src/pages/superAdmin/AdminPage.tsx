@@ -10,11 +10,11 @@ import NormalTable from "../../components/Billing/NormalTable";
 
 import RightDrawer from "../../components/common/RightDrawer";
 
-import AdminForm from "../../components/super-user/AdminForm";
+import AdminForm from "../../components/superAdmin/AdminForm";
 
-import { adminColumns } from "../../components/super-user/adminColumns";
+import { adminColumns } from "../../components/superAdmin/adminColumns";
 
-import { adminData } from "../../data/super-user/adminData";
+import { adminData } from "../../data/superAdmin/adminData";
 
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 
@@ -22,17 +22,49 @@ export default function AdminPage() {
   const [openDrawer, setOpenDrawer] =
     useState(false);
 
+  const [drawerMode, setDrawerMode] =
+    useState<"create" | "edit">(
+      "create"
+    );
+
+  const [selectedAdmin, setSelectedAdmin] =
+    useState<any>(null);
+
   // FILTER
   const {
     filteredData,
     applyFilter,
   } = useTableFilter(adminData);
 
+  // CREATE ADMIN
+  const handleCreateAdmin = () => {
+    setDrawerMode("create");
+
+    setSelectedAdmin(null);
+
+    setOpenDrawer(true);
+  };
+
+  // EDIT ADMIN
+  const handleEditAdmin = (
+    admin: any
+  ) => {
+    setDrawerMode("edit");
+
+    setSelectedAdmin(admin);
+
+    setOpenDrawer(true);
+  };
+
   // FILTER OPTIONS
   const filterColumns = adminColumns
-    .filter((col) => col.key && col.label)
+    .filter(
+      (col) =>
+        col.key && col.label
+    )
     .map((col) => ({
       key: col.key as string,
+
       label: col.label as string,
     }));
 
@@ -48,8 +80,8 @@ export default function AdminPage() {
           {/* HEADER */}
           <BillingHeaderCard
             type="admin"
-            onCreateClick={() =>
-              setOpenDrawer(true)
+            onCreateClick={
+              handleCreateAdmin
             }
           />
 
@@ -63,13 +95,38 @@ export default function AdminPage() {
 
           {/* TABLE */}
           <div className="p-4">
+
             <NormalTable
               columns={adminColumns}
               data={filteredData}
+
+              pagination
+
+              actions={{
+                edit: true,
+                delete: true,
+              }}
+
+              onActionClick={(
+                type,
+                row
+              ) => {
+
+                if (
+                  type === "edit"
+                ) {
+
+                  handleEditAdmin(
+                    row
+                  );
+                }
+              }}
             />
+
           </div>
 
         </MineWhiteBody>
+
       </div>
 
       {/* DRAWER */}
@@ -78,10 +135,28 @@ export default function AdminPage() {
         onClose={() =>
           setOpenDrawer(false)
         }
-        title="Create Admin"
+        title={
+          drawerMode === "create"
+            ? "Create Admin"
+            : "Edit Admin"
+        }
+        submitLabel={
+          drawerMode === "create"
+            ? "CREATE"
+            : "UPDATE"
+        }
+        onSubmit={() => {
+
+          setOpenDrawer(false);
+        }}
       >
-        <AdminForm />
+        <AdminForm
+          role="superAdmin"
+          mode={drawerMode}
+          initialData={selectedAdmin}
+        />
       </RightDrawer>
+
     </Layout>
   );
 }

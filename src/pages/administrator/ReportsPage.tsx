@@ -12,23 +12,24 @@ import NormalTable from "../../components/Billing/NormalTable";
 
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 
-import { reportColumns } from "../../components/super-user/reportColumns";
+import { superAdminReportColumns } from "../../components/administrator/reportColumns";
 
-import { reportData } from "../../data/super-user/reportData";
+import { superAdminReportData } from "../../data/administrator/reportData";
 
-export default function ReportsPage() {
+export default function A_reportPage() {
 
   const {
     filteredData,
     applyFilter,
-  } = useTableFilter(reportData);
+  } = useTableFilter(superAdminReportData);
 
-  const filterColumns = reportColumns
-    .filter((col) => col.key && col.label)
-    .map((col) => ({
-      key: col.key as string,
-      label: col.label as string,
-    }));
+  const filterColumns =
+    superAdminReportColumns
+      .filter((col) => col.key && col.label)
+      .map((col) => ({
+        key: col.key as string,
+        label: col.label as string,
+      }));
 
   return (
     <Layout>
@@ -36,16 +37,16 @@ export default function ReportsPage() {
       <div className="space-y-3">
 
         {/* BREADCRUMB */}
-        <Breadcrumb type="SU_report" />
+        <Breadcrumb type="A_report" />
 
         <MineWhiteBody>
 
           {/* HEADER */}
           <BillingHeaderCard
-            type="SU_report"
+            type="A_report"
           />
 
-          {/* FILTER */}
+          {/* SEARCH */}
           <SearchAndNavigateRow
             columns={filterColumns}
             onFilter={(filters) =>
@@ -57,7 +58,7 @@ export default function ReportsPage() {
           <div className="p-4">
 
             <NormalTable
-              columns={reportColumns}
+              columns={superAdminReportColumns}
               data={filteredData}
             />
 

@@ -8,26 +8,32 @@ import {
   Package,
   Building2,
   CreditCard,
+  Ticket,
 
 } from "lucide-react";
 import type { SidebarItem } from "../types/sidebar";
 
 
 export const sidebarConfig: Record<string, SidebarItem[]> = {
-  superAdmin: [
+  administrator: [
     { name: "Dashboard", icon: LayoutDashboard, path: "/dashboard" },
-    { name: "Super Users", icon: Users, path: "/super_users" },
-    { name: "Reports", icon: BarChart3, path: "/SA_reports" },
+    { name: "Super Admin", icon: Users, path: "/superAdmin" },
+    { name: "Reports", icon: BarChart3, path: "/A_reports" },
     {
       name: "Plans",
       icon: CreditCard,
-      path: "/SA_plans",
+      path: "/A_plans",
     },
-    { name: "Settings", icon: Settings, path: "/SettingsPage" },
+    {
+      name: "Requests",
+      icon: Ticket,
+      path: "/adminRequests",
+    },
+    { name: "Settings", icon: Settings, path: "/A_SettingsPage" },
 
   ],
 
-  superUser: [
+  superAdmin: [
     {
       name: "Dashboard",
       icon: LayoutDashboard,
@@ -55,7 +61,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
     {
       name: "Settings",
       icon: Settings,
-      path: "/SettingsPage",
+      path: "/SA_SettingsPage",
     },
   ],
 

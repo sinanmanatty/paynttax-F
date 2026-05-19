@@ -41,9 +41,10 @@ export type PageType =
   |"audit_report"
   |"branch_report"
   |"admin"
-  |"SU_company"
-  |"SU_report"
-  |"super_user"
+  |"SA_company"
   |"SA_report"
-  |"SA_plan"
-  |"SettingsPage";
+  |"Super_Admin"
+  |"A_report"
+  |"A_plan"
+  |"SettingsPage"
+  |"Admin_Requests";

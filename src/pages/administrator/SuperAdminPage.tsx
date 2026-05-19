@@ -16,22 +16,23 @@ import RightDrawer from "../../components/common/RightDrawer";
 
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 
-import { companyColumns } from "../../components/super-user/companyColumns";
+import { superAdminColumns } from "../../components/administrator/superAdminColumns";
 
-import { companyData } from "../../data/super-user/companyData";
+import { superAdminData } from "../../data/administrator/superAdminData";
 
-import CompanyForm from "../../components/super-user/CompanyForm";
+import SuperAdminForm from "../../components/administrator/SuperAdminForm";
 
-export default function CompanyPage() {
+export default function SuperAdminPage() {
+
   const [openDrawer, setOpenDrawer] =
     useState(false);
 
   const {
     filteredData,
     applyFilter,
-  } = useTableFilter(companyData);
+  } = useTableFilter(superAdminData);
 
-  const filterColumns = companyColumns
+  const filterColumns = superAdminColumns
     .filter((col) => col.key && col.label)
     .map((col) => ({
       key: col.key as string,
@@ -40,15 +41,16 @@ export default function CompanyPage() {
 
   return (
     <Layout>
+
       <div className="space-y-3">
 
-        <Breadcrumb type="SU_company" />
+        <Breadcrumb type="Super_Admin" />
 
         <MineWhiteBody>
 
           {/* HEADER */}
           <BillingHeaderCard
-            type="SU_company"
+            type="Super_Admin"
             onCreateClick={() =>
               setOpenDrawer(true)
             }
@@ -64,13 +66,16 @@ export default function CompanyPage() {
 
           {/* TABLE */}
           <div className="p-4">
+
             <NormalTable
-              columns={companyColumns}
+              columns={superAdminColumns}
               data={filteredData}
             />
+
           </div>
 
         </MineWhiteBody>
+
       </div>
 
       {/* DRAWER */}
@@ -79,10 +84,11 @@ export default function CompanyPage() {
         onClose={() =>
           setOpenDrawer(false)
         }
-        title="Create Company"
+        title="Create Super Admin"
       >
-        <CompanyForm />
+        <SuperAdminForm />
       </RightDrawer>
+
     </Layout>
   );
 }

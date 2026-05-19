@@ -1,4 +1,18 @@
+// components/Billing/SummaryCard.tsx
+
+import { useState } from "react";
+
 import type { PageType } from "../../types/pageTypes";
+
+import { summaryData } from "../../data/Billing/summaryData";
+
+import SummaryButtons from "./SummaryButtons";
+
+import { DiscountModal } from "../POS/DiscountModal";
+
+import { AdditionalChargeModal } from "../POS/AdditionalChargeModal";
+
+import { CirclePlus } from "lucide-react";
 
 interface SummaryProps {
   type?: PageType;
@@ -8,299 +22,236 @@ export default function SummaryCard({
   type = "billing",
 }: SummaryProps) {
 
-  const isDebitNote = type === "debit_note";
+  const data = summaryData[type];
+
+  const [showDiscount, setShowDiscount] =
+    useState(false);
+
+  const [showAdjustment, setShowAdjustment] =
+    useState(false);
+
+  if (!data) return null;
 
   return (
-    <div className="bg-white rounded-xl p-4 shadow-sm h-full flex flex-col justify-between">
 
-      {/* ================= TOP SECTION ================= */}
-      {!isDebitNote && (
-        <div className="space-y-2 text-sm">
-          <div className="space-y-2 text-sm">
+    <div className="bg-white rounded-xl overflow-hidden border border-gray-300">
 
-            {/* BILLING */}
-            {type === "billing" && (
-              <>
-                <div className="flex justify-between">
-                  <span>Grand Total w/o Disc</span>
-                  <span>450.00 AED</span>
+      {/* ================================= */}
+      {/* ROWS */}
+      {/* ================================= */}
+
+      <div>
+
+        {data.rows.map((row, index) => (
+
+          <div
+            key={index}
+            className="
+              grid grid-cols-2
+              border-b border-gray-200
+              min-h-[40px]
+            "
+          >
+
+            {/* LEFT */}
+
+            <div className="bg-[#eef3f8] px-5 flex items-center">
+
+              {/* TAX */}
+
+              {row.type === "tax" ? (
+
+                <div className="flex items-center gap-4 w-full">
+
+                  <button
+                    className="
+                      bg-[#0070c9]
+                      text-white
+                      px-2 py-0.5
+                      rounded-lg
+                      font-semibold
+                    "
+                  >
+                    Tax Exc
+                  </button>
+
+                  <span className="text-[#1b2b52] text-[15px]">
+                    Tax
+                  </span>
+
                 </div>
 
-                <div className="flex justify-between">
-                  <span>VAT Total (5%)</span>
-                  <span>2.14 AED</span>
-                </div>
+              ) : row.type === "adjustment" ? (
 
-                <div className="flex justify-between text-red-500">
-                  <span>Total Discount</span>
-                  <span>-0.00 AED</span>
-                </div>
-              </>
-            )}
+                /* ADJUSTMENT */
 
-            {/* SALES RETURN */}
-            {type === "sales_return" && (
-              <>
-                <div className="flex justify-between">
-                  <span>Return Amount</span>
-                  <span>14,000.00 AED</span>
-                </div>
+                <button
+                  onClick={() =>
+                    setShowAdjustment(true)
+                  }
+                  className="
+                    flex items-center gap-3
+                    text-[#1b2b52]
+                    text-[15px]
+                  "
+                >
 
-                <div className="flex justify-between">
-                  <span>VAT Adjustment</span>
-                  <span>700.00 AED</span>
-                </div>
+                  <CirclePlus
+                    size={22}
+                    strokeWidth={1.7}
+                  />
 
-                <div className="flex justify-between text-red-500">
-                  <span>Deduction</span>
-                  <span>-0.00 AED</span>
-                </div>
-              </>
-            )}
+                  Adjustment Entry
 
-            {/* QUOTATION */}
-            {type === "quotation" && (
-              <>
-                <div className="flex justify-between">
-                  <span>Grand Total w/o Disc</span>
-                  <span>6,412.50 AED</span>
-                </div>
+                </button>
 
-                <div className="flex justify-between">
-                  <span>VAT Total (5%)</span>
-                  <span>2.14 AED</span>
-                </div>
+              ) : row.type === "discount" ? (
 
-                <div className="flex justify-between text-red-500">
-                  <span>Total Discount</span>
-                  <span>-0.00 AED</span>
-                </div>
-              </>
-            )}
+                /* DISCOUNT */
 
-            {/* SALES ORDER ✅ */}
-            {type === "sales_order" && (
-              <>
-                <div className="flex justify-between">
-                  <span>Grand Total w/o Disc</span>
-                  <span>2,362.50 AED</span>
-                </div>
+                <button
+                  onClick={() =>
+                    setShowDiscount(true)
+                  }
+                  className="
+                    flex items-center gap-4 w-full
+                  "
+                >
 
-                <div className="flex justify-between">
-                  <span>VAT Total (5%)</span>
-                  <span>112.50 AED</span>
-                </div>
+                  <div
+                    className="
+                      bg-[#0070c9]
+                      text-white
+                      rounded-lg
+                      w-[36px]
+                      h-7
+                      flex items-center justify-center
+                      text-lg
+                    "
+                  >
+                    +
+                  </div>
 
-                <div className="flex justify-between text-red-500">
-                  <span>Total Discount</span>
-                  <span>-0.00 AED</span>
-                </div>
-              </>
-            )}
+                  <span className="text-[#1b2b52] text-[15px]">
 
-            {type === "delivery_note" && (
-              <>
-                <div className="flex justify-between">
-                  <span>Grand Total w/o Disc</span>
-                  <span>2362.50 AED</span>
-                </div>
+                    Discount: 0.00 %
 
-                <div className="flex justify-between">
-                  <span>VAT Total (5%)</span>
-                  <span>2.14 AED</span>
-                </div>
+                  </span>
 
-                <div className="flex justify-between text-red-500">
-                  <span>Total Discount</span>
-                  <span>-0.00 AED</span>
-                </div>
-              </>
-            )}
+                </button>
 
-            {type === "proforma_invoice" && (
-              <>
-                <div className="flex justify-between">
-                  <span>Grand Total w/o Disc</span>
-                  <span>2,362.50 AED</span>
-                </div>
+              ) : row.type === "grandTotal" ? (
 
-                <div className="flex justify-between">
-                  <span>VAT Total (5%)</span>
-                  <span>112.50 AED</span>
-                </div>
+                <span className="text-[17px] font-bold text-[#1b2b52]">
 
-                <div className="flex justify-between text-red-500">
-                  <span>Total Discount</span>
-                  <span>-0.00 AED</span>
-                </div>
-              </>
-            )}
+                  {row.label}
 
-            {type === "credit_note" && (
-              <>
-                <div className="flex justify-between">
-                  <span>Total Discount (%)</span>
-                  <span>2%</span>
-                </div>
-
-                <div className="flex justify-between">
-                  <span>Grand Total</span>
-                  <span className="text-blue-600">$2,480.00</span>
-                </div>
-
-                <div className="flex justify-between">
-                  <span>Grand Total without Discount</span>
-                  <span>$2,530.00</span>
-                </div>
-              </>
-            )}
-
-            {type === "purchase" && (
-              <>
-                <div className="flex justify-between">
-                  <span>VAT Total (3%)</span>
-                  <span>3,960.00 AED</span>
-                </div>
-              </>
-            )}
-
-            {type === "purchase_return" && (
-              <>
-                <div className="flex justify-between">
-                  <span>Total VAT (15%)</span>
-                  <span>25,357.50</span>
-                </div>
-              </>
-            )}
-
-            {type === "purchase_order" && (
-              <>
-                <div className="flex justify-between">
-                  <span>VAT Total (3%)</span>
-                  <span>3,960.00 AED</span>
-                </div>
-              </>
-            )}
-
-            <hr className="border-gray-300" />
-
-            {/* ================= GRAND TOTAL ================= */}
-            {!isDebitNote && (
-              <div className="flex justify-between text-lg font-bold">
-                <span>
-                  {type === "sales_return" ? "Total Refund" : "Grand Total"}
                 </span>
 
-                <span className="text-blue-700">
-                  {type === "billing" && "450.00 AED"}
-                  {type === "sales_return" && "14,700.00 AED"}
-                  {type === "quotation" && "6,412.50 AED"}
-                  {type === "sales_order" && "2,362.50 AED"}
-                  {type === "purchase" && "135,960 AED"}
-                  {type === "purchase_return" && "171,120.00 AED"}
-                  {type === "purchase_order" && "135,960 AED"}
+              ) : (
+
+                <span className="text-[#1b2b52] text-[16px]">
+
+                  {row.label}
+
                 </span>
-              </div>
-            )}
+
+              )}
+
+            </div>
+
+            {/* RIGHT */}
+
+            <div className="px-5 flex items-center justify-end">
+
+              {row.type === "tax" ? (
+
+                <select
+                  className="
+                    w-full border-none
+                    focus:outline-none
+                    text-gray-400
+                    bg-transparent
+                  "
+                >
+
+                  <option> </option>
+
+                </select>
+
+              ) : row.type === "grandTotal" ? (
+
+                <span className="text-[16px] font-bold text-[#1b2b52]">
+
+                  {row.value}
+
+                </span>
+
+              ) : (
+
+                <span
+                  className={`
+                    text-[15px]
+                    ${row.className || "text-[#1b2b52]"}
+                  `}
+                >
+
+                  {row.value}
+
+                </span>
+
+              )}
+
+            </div>
 
           </div>
-        </div>
-      )}
 
-
-      {/* ================= BUTTONS ================= */}
-      <div className="flex gap-2 mt-4">
-
-        {/* BILLING */}
-        {type === "billing" && (
-          <>
-            <button className="btn-orange w-full">Save to Draft</button>
-            <button className="bg-[#0146AD] text-white rounded-lg w-full">
-              Submit
-            </button>
-          </>
-        )}
-
-        {/* SALES RETURN */}
-        {type === "sales_return" && (
-          <button className="bg-[#0146AD] text-white rounded-lg w-full">
-            Submit
-          </button>
-        )}
-
-        {/* QUOTATION */}
-        {type === "quotation" && (
-          <>
-            <button className="btn-orange w-full">Save to Draft</button>
-            <button className="bg-[#0146AD] text-white rounded-lg w-full">
-              Submit
-            </button>
-          </>
-        )}
-
-        {/* SALES ORDER ✅ */}
-        {type === "sales_order" && (
-          <>
-            <button className="btn-orange w-full">Save to Draft</button>
-            <button className="bg-[#0146AD] text-white rounded-lg w-full">
-              Submit
-            </button>
-          </>
-        )}
-        {/* DELIVERY NOTE ✅ */}
-        {type === "delivery_note" && (
-          <>
-            <button className="btn-orange w-full">Save to Draft</button>
-            <button className="bg-[#0146AD] text-white rounded-lg w-full">
-              Submit
-            </button>
-          </>
-        )}
-        {/* PROFORMA INVOICE ✅ */}
-        {type === "proforma_invoice" && (
-          <>
-            <button className="btn-orange w-full">Save to Draft</button>
-            <button className="bg-[#0146AD] text-white rounded-lg w-full">
-              Submit
-            </button>
-          </>
-        )}
-
-        {/* CREDIT NOTE */}
-        {type === "credit_note" && (
-          <button className="bg-[#0146AD] text-white rounded-lg w-full">
-            Submit
-          </button>
-        )}
-
-        {type === "purchase" && (
-          <>
-            <button className="btn-orange w-full">Save to Draft</button>
-            <button className="bg-[#0146AD] text-white rounded-lg w-full">
-              Submit
-            </button>
-          </>
-        )}
-
-        {type === "purchase_return" && (
-          <button className="bg-[#0146AD] text-white rounded-lg py-1 w-full">
-            Submit
-          </button>
-        )}
-        {type === "purchase_order" && (
-          <button className="bg-[#0146AD] text-white rounded-lg py-1 w-full">
-            Submit
-          </button>
-        )}
-
-        {type === "debit_note" && (
-          <button className="bg-[#0146AD] text-white rounded-lg py-1 w-full">
-            Submit
-          </button>
-        )}
-
+        ))}
 
       </div>
+
+      {/* ================================= */}
+      {/* BUTTONS */}
+      {/* ================================= */}
+
+      <div className="p-2">
+
+        <SummaryButtons
+          buttons={data.buttons}
+        />
+
+      </div>
+
+      {/* ================================= */}
+      {/* DISCOUNT MODAL */}
+      {/* ================================= */}
+
+      <DiscountModal
+        open={showDiscount}
+        onClose={() =>
+          setShowDiscount(false)
+        }
+        onDone={() =>
+          setShowDiscount(false)
+        }
+        subTotal={0}
+      />
+
+      {/* ================================= */}
+      {/* ADDITIONAL CHARGE MODAL */}
+      {/* ================================= */}
+
+      <AdditionalChargeModal
+        open={showAdjustment}
+        onClose={() =>
+          setShowAdjustment(false)
+        }
+        onDone={() =>
+          setShowAdjustment(false)
+        }
+      />
+
     </div>
+
   );
 }

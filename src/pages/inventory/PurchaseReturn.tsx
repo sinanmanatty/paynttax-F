@@ -5,6 +5,7 @@ import BillingForm from "../../components/Billing/FilterForm";
 import ProductTable from "../../components/Billing/ProductTable";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import Layout from "../../components/layout/Layout";
+import PaymentSection from "../../components/Billing/PaymentSection";
 
 export default function PurchaseReturnPage() {
   return (
@@ -36,9 +37,11 @@ export default function PurchaseReturnPage() {
               {/* SUMMARY ONLY (NO PAYMENT SECTION) */}
               <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe]">
 
-                <div className="col-span-8" />
+                <div className="col-span-7">
+                  <PaymentSection type="purchase_return" />
+                </div>
 
-                <div className="col-span-4">
+                <div className="col-span-5">
                   <SummaryCard type="purchase_return" />
                 </div>
 

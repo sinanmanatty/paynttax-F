@@ -1,6 +1,16 @@
 import { useState } from "react";
 
-export default function CompanyForm() {
+type Props = {
+  mode?: "create" | "edit";
+  initialData?: any;
+};
+
+
+export default function CompanyForm({ mode, initialData }: Props) {
+
+  console.log(mode);
+  console.log(initialData);
+  
   const [form, setForm] = useState({
     companyName: "",
     ownerName: "",

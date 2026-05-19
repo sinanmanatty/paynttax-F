@@ -37,11 +37,11 @@ export default function PurchaseOrderPage() {
               {/* PAYMENT + SUMMARY */}
               <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe]">
 
-                <div className="col-span-8">
-                  <PaymentSection type="purchase" />
+                <div className="col-span-7">
+                  <PaymentSection type="purchase_order" />
                 </div>
 
-                <div className="col-span-4">
+                <div className="col-span-5">
                   <SummaryCard type="purchase_order" />
                 </div>
 

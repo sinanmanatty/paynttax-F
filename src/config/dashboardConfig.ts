@@ -11,7 +11,7 @@ import {
   UserPlus,
 } from "lucide-react";
 
-export type Role = "user" | "admin" | "superUser" | "superAdmin";
+export type Role = "user" | "admin" | "superAdmin" | "administrator";
 
 export type StatItem = {
   title: string;
@@ -31,7 +31,7 @@ export type DashboardRoleConfig = {
   stats: StatItem[];
   overviewTitle: string;
   overviewItems: OverviewItem[];
-  tableType: "transaction" | "admin";
+  tableType?: "transaction" | "admin" | "superAdmin";
 };
 
 export const dashboardConfig: Record<Role, DashboardRoleConfig> = {
@@ -93,9 +93,9 @@ export const dashboardConfig: Record<Role, DashboardRoleConfig> = {
   },
 
   // =========================================
-  // SUPER USER
+  // SUPER ADMIN
   // =========================================
-  "superUser": {
+  "superAdmin": {
     actions: [
       { title: "Create Admin", icon: UserPlus },
       { title: "Create Company", icon: Building2 },
@@ -116,13 +116,13 @@ export const dashboardConfig: Record<Role, DashboardRoleConfig> = {
       { label: "Blocked Companies", value: "3 Companies", color: "text-red-500" },
       { label: "System Health", value: "98.9%", color: "text-purple-500" },
     ],
-    tableType: "admin",
+    tableType: "superAdmin",
   },
 
   // =========================================
-  // SUPER ADMIN
+  // ADMINISTRATOR
   // =========================================
-  "superAdmin": {
+  "administrator": {
     actions: [],
 
     stats: [
@@ -181,6 +181,6 @@ export const dashboardConfig: Record<Role, DashboardRoleConfig> = {
       },
     ],
 
-    tableType: "admin",
+    tableType: "superAdmin",
   },
 };

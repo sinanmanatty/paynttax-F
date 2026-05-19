@@ -2,7 +2,6 @@ import {
   X,
   Pencil,
   Building2,
-  LockKeyhole,
   LogOut,
   User2,
   Mail,
@@ -11,7 +10,16 @@ import {
 } from "lucide-react";
 
 import { useNavigate } from "react-router-dom";
+
 import { useAuthStore } from "../../store/authStore";
+
+import { useState } from "react";
+
+import RightDrawer from "../common/RightDrawer";
+
+import AdminForm from "../superAdmin/AdminForm";
+import SuperAdminForm from "../administrator/SuperAdminForm";
+import AdministratorProfileForm from "../administrator/AdministratorProfileForm";
 
 type Props = {
   open: boolean;
@@ -25,6 +33,10 @@ export default function ProfileDrawer({
 
   const navigate = useNavigate();
 
+  const [openEditDrawer, setOpenEditDrawer] =
+    useState(false);
+
+
   const {
     user,
     role,
@@ -33,8 +45,13 @@ export default function ProfileDrawer({
 
   if (!open) return null;
 
-  const isSuperUser = role === "superUser";
-  const isAdmin = role === "admin";
+  const isSuperAdmin =
+    role === "superAdmin";
+
+  const isAdmin =
+    role === "admin";
+
+  // CURRENT USER DATA
 
   return (
     <>
@@ -120,24 +137,6 @@ export default function ProfileDrawer({
                   admin@test.com
                 </p>
 
-                <div className="mt-2 space-y-0.5 text-[11px]">
-
-                  <p className="text-gray-600">
-                    User ID :
-                    <span className="font-medium ml-1">
-                      7645379866
-                    </span>
-                  </p>
-
-                  <p className="text-gray-600">
-                    Customer ID :
-                    <span className="font-medium ml-1">
-                      385409714
-                    </span>
-                  </p>
-
-                </div>
-
               </div>
 
             </div>
@@ -174,8 +173,11 @@ export default function ProfileDrawer({
 
             <button
               onClick={() => {
+
                 logout();
+
                 onClose();
+
                 navigate("/");
               }}
               className="
@@ -197,7 +199,7 @@ export default function ProfileDrawer({
         </div>
 
         {/* COMPANY */}
-        {(isAdmin || isSuperUser) && (
+        {(isAdmin || isSuperAdmin) && (
           <div className="border-b border-gray-200 px-5 py-3">
 
             <div className="flex items-center justify-between">
@@ -210,6 +212,7 @@ export default function ProfileDrawer({
                 />
 
                 <div>
+
                   <p className="font-medium text-slate-800 text-[13px]">
                     My Company
                   </p>
@@ -217,61 +220,10 @@ export default function ProfileDrawer({
                   <p className="text-[11px] text-gray-500">
                     PAYNTTAX ERP
                   </p>
+
                 </div>
 
               </div>
-
-              <button
-                onClick={() => navigate("/company-profile")}
-                className="
-                  p-1.5
-                  rounded-md
-                  text-blue-600
-                  hover:bg-blue-50
-                "
-              >
-                <Pencil size={13} />
-              </button>
-
-            </div>
-
-          </div>
-        )}
-
-        {/* PLAN */}
-        {(isAdmin || isSuperUser) && (
-          <div className="border-b border-gray-200 px-5 py-3">
-
-            <div className="flex items-center justify-between gap-2">
-
-              <div>
-
-                <p className="text-[13px] text-slate-700">
-                  Plan :
-                  <span className="font-semibold ml-1">
-                    Trial
-                  </span>
-                </p>
-
-                <p className="text-[11px] text-gray-500 mt-0.5">
-                  Expires in 7 days
-                </p>
-
-              </div>
-
-              <button
-                className="
-                  px-2.5
-                  py-1
-                  rounded-md
-                  border
-                  border-blue-500
-                  text-blue-600
-                  text-[11px]
-                "
-              >
-                Subscribe
-              </button>
 
             </div>
 
@@ -349,8 +301,11 @@ export default function ProfileDrawer({
         {/* ACTIONS */}
         <div className="px-5 py-3 space-y-2">
 
+          {/* EDIT PROFILE */}
           <button
-            onClick={() => navigate("/edit-profile")}
+            onClick={() =>
+              setOpenEditDrawer(true)
+            }
             className="
               w-full
               flex
@@ -380,98 +335,82 @@ export default function ProfileDrawer({
 
           </button>
 
-          <button
-            onClick={() => navigate("/change-password")}
-            className="
-              w-full
-              flex
-              items-center
-              justify-between
-              p-2.5
-              rounded-lg
-              border border-gray-200
-              hover:bg-gray-50
-            "
-          >
-
-            <div className="flex items-center gap-2">
-
-              <LockKeyhole
-                size={14}
-                className="text-red-500"
-              />
-
-              <span className="text-[12px] font-medium">
-                Change Password
-              </span>
-
-            </div>
-
-            <LockKeyhole size={12} />
-
-          </button>
-
-        </div>
-
-        {/* SUPPORT */}
-        <div className="px-5 py-3">
-
-          <div
-            className="
-              border border-gray-200
-              rounded-xl
-              p-3
-              bg-gray-50
-            "
-          >
-
-            <h3 className="font-semibold text-slate-800 text-[13px] mb-2">
-              Support
-            </h3>
-
-            <div className="space-y-3">
-
-              <div>
-
-                <p className="font-medium text-slate-700 text-[12px]">
-                  Email
-                </p>
-
-                <div className="mt-1 text-gray-600 text-[11px] space-y-0.5">
-
-                  <p>support@paynttax.com</p>
-
-                  <p>sales@paynttax.com</p>
-
-                </div>
-
-              </div>
-
-              <div>
-
-                <p className="font-medium text-slate-700 text-[12px]">
-                  Whatsapp
-                </p>
-
-                <div className="mt-1 text-gray-600 text-[11px] space-y-0.5">
-
-                  <p>+971 56 658 5435</p>
-
-                  <p>+971 52 5083660</p>
-
-                  <p>+971 54 754 2786</p>
-
-                </div>
-
-              </div>
-
-            </div>
-
-          </div>
-
         </div>
 
       </div>
+
+      {/* EDIT PROFILE DRAWER */}
+      <RightDrawer
+        open={openEditDrawer}
+        onClose={() =>
+          setOpenEditDrawer(false)
+        }
+        title={
+          isSuperAdmin
+            ? "Edit Super Admin"
+            : role === "administrator"
+              ? "Edit Administrator"
+              : "Edit Admin"
+        }
+        submitLabel="Update Profile"
+        onSubmit={() => {
+          setOpenEditDrawer(false);
+        }}
+      >
+
+        {/* SUPER ADMIN */}
+        {isSuperAdmin ? (
+
+          <SuperAdminForm
+            mode="edit"
+            initialData={{
+              fullName: "Super Admin",
+              username: "superadmin",
+              email: "superadmin@test.com",
+              phone: "+971566585435",
+              country: "UAE",
+              currency: "AED",
+              vat: "5",
+              timezone: "Asia/Dubai",
+            }}
+          />
+
+        ) : role === "administrator" ? (
+
+          /* ADMINISTRATOR PROFILE */
+          <AdministratorProfileForm
+            initialData={{
+              fullName: "Administrator",
+              username: "administrator",
+              email: "administrator@test.com",
+              phone: "+971566585435",
+              company: "PAYNTTAX ERP",
+              country: "UAE",
+            }}
+          />
+
+        ) : (
+
+          /* ADMIN PROFILE */
+          <AdminForm
+            role="admin"
+            mode="edit"
+            initialData={{
+              fullName: "Admin User",
+              username: "admin",
+              email: "admin@test.com",
+              phone: "+971566585435",
+              company: "ABC Trading",
+              plan: "Premium",
+              allowedUsers: 25,
+              allowedBranches: 5,
+              expiryDate: "2026-12-31",
+            }}
+          />
+
+        )}
+
+      </RightDrawer>
     </>
   );
 }

@@ -1,4 +1,4 @@
-export const superUserData = [
+export const superAdminData = [
   {
     id: 1,
 

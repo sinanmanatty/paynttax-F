@@ -6,6 +6,8 @@ interface NarrationModalProps {
   onClose: () => void;
   onDone: (text: string) => void;
   initialValue?: string;
+  onSave?: (value: string) => void;
+
 }
 
 export function NarrationModal({
@@ -13,14 +15,19 @@ export function NarrationModal({
   onClose,
   onDone,
   initialValue = "",
+  onSave,
 }: NarrationModalProps) {
   const [text, setText] = useState(initialValue);
 
   const handleDone = () => {
-    onDone(text);
-    onClose();
-  };
 
+    onDone(text);
+
+    onSave?.(text);
+
+    onClose();
+
+  };
   return (
     <CommonModal open={open} onClose={onClose} title="Narration">
       <textarea

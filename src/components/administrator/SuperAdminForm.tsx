@@ -1,24 +1,23 @@
 import { useState } from "react";
 
-export default function SuperUserForm() {
+type Props = {
+    mode?: "create" | "edit";
+    initialData?: any;
+};
 
-    const [form, setForm] = useState({
-        fullName: "",
-        username: "",
-        email: "",
-        phone: "",
+export default function SuperAdminForm({ mode = "create", initialData }: Props) {
 
-        country: "",
-
-        currency: "",
-
-        vat: "",
-
-        timezone: "",
-
-        password: "",
-        confirmPassword: "",
-    });
+    const [form, setForm] = useState(
+        initialData || {
+            fullName: "",
+            username: "",
+            email: "",
+            country: "",
+            phone: "",
+            password: "",
+            confirmPassword: "",
+        }
+    );
 
     const handleChange = (
         e: React.ChangeEvent<
@@ -43,6 +42,7 @@ export default function SuperUserForm() {
                     <input
                         type="text"
                         name="fullName"
+                        value={form.fullName}
                         placeholder="Full Name"
                         className="input"
                         onChange={handleChange}
@@ -56,6 +56,7 @@ export default function SuperUserForm() {
                     <input
                         type="text"
                         name="username"
+                        value={form.username}
                         placeholder="Username"
                         className="input"
                         onChange={handleChange}
@@ -69,6 +70,7 @@ export default function SuperUserForm() {
                     <input
                         type="email"
                         name="email"
+                        value={form.email}
                         placeholder="Email"
                         className="input"
                         onChange={handleChange}
@@ -82,6 +84,7 @@ export default function SuperUserForm() {
                     <input
                         type="text"
                         name="phone"
+                        value={form.phone}
                         placeholder="Phone"
                         className="input"
                         onChange={handleChange}
@@ -94,8 +97,13 @@ export default function SuperUserForm() {
 
                     <select
                         name="country"
-                        className="input"
+                        className={`input ${mode === "edit"
+                                ? "bg-gray-100 cursor-not-allowed"
+                                : ""
+                            }`}
+                        value={form.country}
                         onChange={handleChange}
+                        disabled={mode === "edit"}
                     >
                         <option value="">
                             Select Country
@@ -119,81 +127,6 @@ export default function SuperUserForm() {
                     </select>
                 </div>
 
-                {/* CURRENCY */}
-                <div>
-                    <label>Currency</label>
-
-                    <select
-                        name="currency"
-                        className="input"
-                        onChange={handleChange}
-                    >
-                        <option value="">
-                            Select Currency
-                        </option>
-
-                        <option value="AED">
-                            AED
-                        </option>
-
-                        <option value="QAR">
-                            QAR
-                        </option>
-
-                        <option value="OMR">
-                            OMR
-                        </option>
-
-                        <option value="INR">
-                            INR
-                        </option>
-                    </select>
-                </div>
-
-                {/* VAT */}
-                <div>
-                    <label>VAT / GST %</label>
-
-                    <input
-                        type="number"
-                        name="vat"
-                        placeholder="Tax Percentage"
-                        className="input"
-                        onChange={handleChange}
-                    />
-                </div>
-
-                {/* TIMEZONE */}
-                <div>
-                    <label>Timezone</label>
-
-                    <select
-                        name="timezone"
-                        className="input"
-                        onChange={handleChange}
-                    >
-                        <option value="">
-                            Select Timezone
-                        </option>
-
-                        <option value="Asia/Dubai">
-                            Asia/Dubai
-                        </option>
-
-                        <option value="Asia/Qatar">
-                            Asia/Qatar
-                        </option>
-
-                        <option value="Asia/Muscat">
-                            Asia/Muscat
-                        </option>
-
-                        <option value="Asia/Kolkata">
-                            Asia/Kolkata
-                        </option>
-                    </select>
-                </div>
-
                 {/* PASSWORD */}
                 <div>
                     <label>Password</label>
@@ -201,6 +134,7 @@ export default function SuperUserForm() {
                     <input
                         type="password"
                         name="password"
+                        value={form.password}
                         placeholder="Password"
                         className="input"
                         onChange={handleChange}
@@ -214,6 +148,7 @@ export default function SuperUserForm() {
                     <input
                         type="password"
                         name="confirmPassword"
+                        value={form.confirmPassword}
                         placeholder="Confirm Password"
                         className="input"
                         onChange={handleChange}
@@ -221,15 +156,17 @@ export default function SuperUserForm() {
                 </div>
 
 
-                    {/* SUSPEND */}
+                {/* SUSPEND */}
+                {mode !== "edit" && (
                     <button
                         type="button"
                         className="px-5 py-2 rounded-lg border border-red-500 text-red-500 hover:bg-red-50"
                     >
                         Suspend
                     </button>
+                )}
 
-             
+
 
             </div>
         </div>

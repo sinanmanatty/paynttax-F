@@ -7,6 +7,7 @@ import BillingForm from "../../components/Billing/FilterForm";
 import CreditSummaryCards from "../../components/Billing/CreditSummaryCards";
 import ProductTable from "../../components/Billing/ProductTable";
 import SummaryCard from "../../components/Billing/SummaryCard";
+import PaymentSection from "../../components/Billing/PaymentSection";
 
 export default function CreditNotePage() {
   const type = "credit_note";
@@ -36,10 +37,19 @@ export default function CreditNotePage() {
             <ProductTable type={type} />
 
             {/* ✅ BOTTOM SECTION (ONLY RIGHT SIDE LIKE IMAGE) */}
-            <div className="flex justify-end">
-              <div className="w-[300px]">
+
+            <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe] ">
+
+              {/* LEFT */}
+              <div className="col-span-7 space-y-3">
+                <PaymentSection type={type} />
+              </div>
+
+              {/* RIGHT */}
+              <div className="col-span-5 flex flex-col justify-end">
                 <SummaryCard type={type} />
               </div>
+
             </div>
 
           </div>

@@ -73,13 +73,14 @@ export const headerActions = {
   user_activity_report: EXPORT_ACTION,
   audit_report: EXPORT_ACTION,
   branch_report: EXPORT_ACTION,
-  SU_report: EXPORT_ACTION,
   SA_report: EXPORT_ACTION,
+  A_report: EXPORT_ACTION,
+  Admin_Requests: EXPORT_ACTION,
 
   admin: EXPORT_CREATE_ACTION,
-  SU_company: EXPORT_CREATE_ACTION,
-  super_user: EXPORT_CREATE_ACTION,
-  SA_plan: EXPORT_CREATE_ACTION,
+  SA_company: EXPORT_CREATE_ACTION,
+  Super_Admin: EXPORT_CREATE_ACTION,
+  A_plan: EXPORT_CREATE_ACTION,
 
   transaction_history: [
     { label: "Export" },

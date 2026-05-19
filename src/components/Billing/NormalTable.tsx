@@ -10,6 +10,8 @@ import {
   BarChart3,
   Ticket,
   Banknote,
+  Check,
+  X,
 } from "lucide-react";
 import React from "react";
 
@@ -30,6 +32,8 @@ export type TableActions = {
   report?: boolean;
   voucher?: boolean;
   payment?: boolean;
+  accept?: boolean;
+  reject?: boolean;
 
 };
 
@@ -211,7 +215,84 @@ export default function NormalTable<T extends object>({
 
                       {/* 🔹 OLD ACTIONS (OPTIONAL) */}
                       {actions.print && <Printer className="icon cursor-pointer" />}
-                      {actions.edit && <Pencil className="icon cursor-pointer" />}
+
+
+                      {actions.edit && (
+                        <Pencil
+                          onClick={() =>
+                            onActionClick?.(
+                              "edit",
+                              row
+                            )
+                          }
+                          className="
+                                icon
+                                cursor-pointer
+                                hover:text-blue-600
+                              "
+                        />
+                      )}
+
+                      {/* ACCEPT */}
+                      {actions.accept && (
+
+                        <div
+                          onClick={() =>
+                            onActionClick?.(
+                              "accept",
+                              row
+                            )
+                          }
+                          className="
+                                  flex
+                                  flex-col
+                                  items-center
+                                  cursor-pointer
+                                  text-green-600
+                                  hover:text-green-700
+                                "
+                        >
+
+                          <Check size={16} />
+
+                          <span>
+                            Accept
+                          </span>
+
+                        </div>
+
+                      )}
+
+                      {/* REJECT */}
+                      {actions.reject && (
+
+                        <div
+                          onClick={() =>
+                            onActionClick?.(
+                              "reject",
+                              row
+                            )
+                          }
+                          className="
+                                    flex
+                                    flex-col
+                                    items-center
+                                    cursor-pointer
+                                    text-red-600
+                                    hover:text-red-700
+                                  "
+                        >
+
+                          <X size={16} />
+
+                          <span>
+                            Reject
+                          </span>
+
+                        </div>
+
+                      )}
+
                       {actions.delete && <Trash2 className="icon text-red-500 cursor-pointer" />}
 
                       {/* 🔹 EXPAND */}

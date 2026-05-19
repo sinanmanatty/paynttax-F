@@ -91,21 +91,22 @@ import BranchReportPage from "../pages/reports/BranchReportPage";
 import SettingsPage from "../pages/settings/settingsPage";
 
 // ======================================================
-// SUPER USER
-// ======================================================
-
-import AdminPage from "../pages/superUser/AdminPage";
-import CompanyPage from "../pages/superUser/CompanyPage";
-import SU_reportsPage from "../pages/superUser/ReportsPage";
-
-// ======================================================
 // SUPER ADMIN
 // ======================================================
-import SuperUsersPage from "../pages/superAdmin/SuperUserPage";
+
+import AdminPage from "../pages/superAdmin/AdminPage";
+import CompanyPage from "../pages/superAdmin/CompanyPage";
 import SA_reportPage from "../pages/superAdmin/ReportsPage";
-import PlansPage from "../pages/superAdmin/PlansPage";
-import SASettingsPage from "../pages/superAdmin/SettingsPage";
-import SUSettingsPage from "../pages/superUser/SettingsPage";
+
+// ======================================================
+// ADMINISTRATOR
+// ======================================================
+import SuperAdminPage from "../pages/administrator/SuperAdminPage";
+import A_reportPage from "../pages/administrator/ReportsPage";
+import PlansPage from "../pages/administrator/PlansPage";
+import A_SettingsPage from "../pages/administrator/SettingsPage";
+import SA_SettingsPage from "../pages/superAdmin/SettingsPage";
+import AdminRequestsPage from "../pages/administrator/AdminRequestsPage";
 
 export default function AppRoutes() {
   return (
@@ -128,7 +129,7 @@ export default function AppRoutes() {
               "user",
               "admin",
               "superAdmin",
-              "superUser",
+              "administrator",
             ]}
           >
             <Dashboard />
@@ -627,7 +628,7 @@ export default function AppRoutes() {
         }
       />
 
-      
+
       <Route
         path="/SettingsPage"
         element={
@@ -652,7 +653,7 @@ export default function AppRoutes() {
           <ProtectedRoute
             allowedRoles={[
               "admin",
-              "super-admin",
+              "administrator",
             ]}
           >
             <UsersPage />
@@ -664,7 +665,7 @@ export default function AppRoutes() {
 
 
       {/* ====================================================== */}
-      {/* SUPER USER*/}
+      {/* SUPER ADMIN*/}
       {/* ====================================================== */}
 
       <Route
@@ -672,7 +673,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={[
-              "superUser",
+              "superAdmin",
             ]}
           >
             <AdminPage />
@@ -685,7 +686,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={[
-              "superUser",
+              "superAdmin",
             ]}
           >
             <CompanyPage />
@@ -698,23 +699,23 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={[
-              "superUser",
+              "superAdmin",
             ]}
           >
-            <SU_reportsPage />
+            <SA_reportPage />
           </ProtectedRoute>
         }
       />
 
       <Route
-        path="/SettingsPage"
+        path="/SA_SettingsPage"
         element={
           <ProtectedRoute
             allowedRoles={[
-              "superUser",
+              "superAdmin",
             ]}
           >
-            <SUSettingsPage />
+            <SA_SettingsPage />
           </ProtectedRoute>
         }
       />
@@ -725,37 +726,37 @@ export default function AppRoutes() {
       {/* ====================================================== */}
 
       <Route
-        path="/super_users"
+        path="/superAdmin"
         element={
           <ProtectedRoute
             allowedRoles={[
-              "superAdmin",
+              "administrator",
             ]}
           >
-            <SuperUsersPage />
+            <SuperAdminPage />
           </ProtectedRoute>
         }
       />
 
       <Route
-        path="/SA_reports"
+        path="/A_reports"
         element={
           <ProtectedRoute
             allowedRoles={[
-              "superAdmin",
+              "administrator",
             ]}
           >
-            <SA_reportPage />
+            <A_reportPage />
           </ProtectedRoute>
         }
       />
 
       <Route
-        path="/SA_plans"
+        path="/A_plans"
         element={
           <ProtectedRoute
             allowedRoles={[
-              "superAdmin",
+              "administrator",
             ]}
           >
             <PlansPage />
@@ -764,14 +765,27 @@ export default function AppRoutes() {
       />
 
       <Route
-        path="/SettingsPage"
+        path="/adminRequests"
         element={
           <ProtectedRoute
             allowedRoles={[
-              "superAdmin",
+              "administrator",
             ]}
           >
-            <SASettingsPage />
+            <AdminRequestsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/A_SettingsPage"
+        element={
+          <ProtectedRoute
+            allowedRoles={[
+              "administrator",
+            ]}
+          >
+            <A_SettingsPage />
           </ProtectedRoute>
         }
       />
