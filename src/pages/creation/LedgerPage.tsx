@@ -66,6 +66,7 @@ export default function LedgerPage() {
             <NormalTable<Ledger>
               columns={ledgerColumns}
               data={filteredData}
+              pagination={true}
             />
           </div>
         </MineWhiteBody>

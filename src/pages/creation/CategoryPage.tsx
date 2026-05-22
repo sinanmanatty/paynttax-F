@@ -66,6 +66,7 @@ export default function CategoryPage() {
             <NormalTable<Category>
               columns={categoryColumns}
               data={filteredData}
+              pagination={true}
             />
           </div>
         </MineWhiteBody>

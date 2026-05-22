@@ -71,6 +71,7 @@ export default function PlansPage() {
             <NormalTable
               columns={planColumns}
               data={filteredData}
+              pagination={true}
             />
 
           </div>

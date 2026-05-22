@@ -13,7 +13,15 @@ import { useNavigate } from "react-router-dom";
 
 import { useAuthStore } from "../../store/authStore";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+
+import Toast from "../common/Toast";
+
+import {
+  getAdministratorProfile,
+  updateAdministratorProfile,
+  changeAdministratorPassword,
+} from "../../services/profileService";
 
 import RightDrawer from "../common/RightDrawer";
 
@@ -31,14 +39,41 @@ export default function ProfileDrawer({
   onClose,
 }: Props) {
 
+  const [profile, setProfile] = useState<any>(null);
+
   const navigate = useNavigate();
 
   const [openEditDrawer, setOpenEditDrawer] =
     useState(false);
 
+  const [successMessage, setSuccessMessage] =
+    useState("");
+
+  useEffect(() => {
+
+    const loadProfile = async () => {
+
+      try {
+
+        const response =
+          await getAdministratorProfile();
+
+        setProfile(response.data);
+
+      } catch (error) {
+
+        console.log(error);
+      }
+    };
+
+    if (open) {
+
+      loadProfile();
+    }
+
+  }, [open]);
 
   const {
-    user,
     role,
     logout,
   } = useAuthStore();
@@ -51,10 +86,24 @@ export default function ProfileDrawer({
   const isAdmin =
     role === "admin";
 
+
   // CURRENT USER DATA
 
   return (
     <>
+
+      {/* TOAST */}
+
+      {
+        successMessage && (
+
+          <Toast
+            message={successMessage}
+            type="success"
+          />
+        )
+      }
+
       {/* OVERLAY */}
       <div
         onClick={onClose}
@@ -108,7 +157,11 @@ export default function ProfileDrawer({
                   font-bold
                 "
               >
-                {user?.charAt(0).toUpperCase()}
+                {
+                  profile?.full_name
+                    ?.charAt(0)
+                    ?.toUpperCase() || "A"
+                }
               </div>
 
               {/* INFO */}
@@ -117,24 +170,23 @@ export default function ProfileDrawer({
                 <div className="flex items-center gap-2">
 
                   <h2 className="text-[15px] font-semibold text-slate-800">
-                    {user || "User"}
-                  </h2>
 
-                  <button
-                    className="
-                      p-1.5
-                      rounded-md
-                      bg-blue-500
-                      text-white
-                    "
-                  >
-                    <Pencil size={11} />
-                  </button>
+                    {
+                      profile?.role ||
+                      "Administrator"
+                    }
+
+                  </h2>
 
                 </div>
 
                 <p className="text-[11px] text-gray-500 mt-0.5">
-                  admin@test.com
+
+                  {
+                    profile?.username ||
+                    "Administrator"
+                  }
+
                 </p>
 
               </div>
@@ -247,7 +299,12 @@ export default function ProfileDrawer({
               </p>
 
               <p className="capitalize text-gray-500 text-[11px]">
-                {role}
+
+                {
+                  profile?.role ||
+                  role
+                }
+
               </p>
 
             </div>
@@ -268,7 +325,12 @@ export default function ProfileDrawer({
               </p>
 
               <p className="text-gray-500 text-[11px]">
-                admin@test.com
+
+                {
+                  profile?.email ||
+                  "administrator@test.com"
+                }
+
               </p>
 
             </div>
@@ -289,7 +351,12 @@ export default function ProfileDrawer({
               </p>
 
               <p className="text-gray-500 text-[11px]">
-                +971 56 658 5435
+
+                {
+                  profile?.phone ||
+                  "No Phone"
+                }
+
               </p>
 
             </div>
@@ -353,11 +420,135 @@ export default function ProfileDrawer({
               : "Edit Admin"
         }
         submitLabel="Update Profile"
-        onSubmit={() => {
-          setOpenEditDrawer(false);
+
+
+        onSubmit={async () => {
+
+          try {
+
+            if (
+              role === "administrator"
+            ) {
+
+              const formData =
+                await (
+                  window as any
+                ).administratorProfileSubmit?.();
+
+              // CLEAR OLD ERRORS
+              (
+                window as any
+              ).setAdministratorErrors?.({});
+
+              // PASSWORD MATCH CHECK
+              if (
+                formData.password ||
+                formData.confirmPassword
+              ) {
+
+                if (
+                  formData.password !==
+                  formData.confirmPassword
+                ) {
+
+                  (
+                    window as any
+                  ).setAdministratorErrors?.({
+
+                    confirmPassword:
+                      "Password not match",
+                  });
+
+                  return;
+                }
+              }
+
+              // CHANGE PASSWORD
+              if (
+                formData.currentPassword &&
+                formData.password &&
+                formData.confirmPassword
+              ) {
+
+                const passwordResponse =
+                  await changeAdministratorPassword(
+
+                    formData.currentPassword,
+
+                    formData.password
+                  );
+
+                // WRONG CURRENT PASSWORD
+                if (
+                  passwordResponse.success === false
+                ) {
+
+                  (
+                    window as any
+                  ).setAdministratorErrors?.({
+
+                    currentPassword:
+                      "Wrong password",
+                  });
+
+                  return;
+                }
+              }
+
+              // UPDATE PROFILE
+              await updateAdministratorProfile({
+
+                full_name:
+                  formData.fullName,
+
+                username:
+                  formData.username,
+
+                email:
+                  formData.email,
+
+                phone:
+                  formData.phone,
+
+                company_address:
+                  formData.companyAddress,
+              });
+
+              // REFRESH PROFILE
+              const response =
+                await getAdministratorProfile();
+
+              setProfile(response.data);
+
+              // SUCCESS POPUP
+              setSuccessMessage(
+                "Profile Updated Successfully"
+              );
+
+              setTimeout(() => {
+
+                setSuccessMessage("");
+
+              }, 3000);
+
+              // CLOSE DRAWER
+              setOpenEditDrawer(false);
+            }
+
+          } catch (error: any) {
+
+            console.log(error);
+
+            (
+              window as any
+            ).setAdministratorErrors?.({
+
+              currentPassword:
+                "Update failed",
+            });
+          }
         }}
       >
-
         {/* SUPER ADMIN */}
         {isSuperAdmin ? (
 
@@ -380,12 +571,26 @@ export default function ProfileDrawer({
           /* ADMINISTRATOR PROFILE */
           <AdministratorProfileForm
             initialData={{
-              fullName: "Administrator",
-              username: "administrator",
-              email: "administrator@test.com",
-              phone: "+971566585435",
-              company: "PAYNTTAX ERP",
-              country: "UAE",
+
+              fullName:
+                profile?.full_name || "",
+
+              username:
+                profile?.username || "",
+
+              email:
+                profile?.email || "",
+
+              phone:
+                profile?.phone || "",
+
+              companyAddress:
+                profile?.company_address || "",
+
+              // PASSWORD EMPTY
+              password: "",
+
+              confirmPassword: "",
             }}
           />
 
@@ -410,7 +615,7 @@ export default function ProfileDrawer({
 
         )}
 
-      </RightDrawer>
+      </RightDrawer >
     </>
   );
 }

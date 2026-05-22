@@ -66,6 +66,7 @@ export default function DepartmentPage() {
             <NormalTable<Department>
               columns={departmentColumns}
               data={filteredData}
+              pagination={true}
             />
           </div>
         </MineWhiteBody>

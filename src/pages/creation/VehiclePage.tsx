@@ -66,6 +66,7 @@ export default function VehiclePage() {
             <NormalTable<Vehicle>
               columns={vehicleColumns}
               data={filteredData}
+              pagination={true}
             />
           </div>
         </MineWhiteBody>

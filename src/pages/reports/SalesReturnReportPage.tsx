@@ -86,6 +86,7 @@ export default function SalesReturnReportPage() {
                             data={filteredData}
                             expandable
                             showActions
+                            pagination={true}
                             actions={{
                                 print: true,
                                 delete: true,

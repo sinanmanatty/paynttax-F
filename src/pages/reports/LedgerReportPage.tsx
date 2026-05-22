@@ -76,6 +76,7 @@ export default function LedgerReportPage() {
                             data={filteredData}
                             expandable
                             showActions
+                            pagination={true}
                             actions={{
                                 print: true,
                                 delete: true,

@@ -74,6 +74,7 @@ export default function TransactionHistoryPage() {
               }
               data={filteredData}
               expandable
+              pagination={true}
               actions={{
                 print: true,
                 edit: false,

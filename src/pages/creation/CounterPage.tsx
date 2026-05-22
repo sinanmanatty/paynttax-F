@@ -66,6 +66,7 @@ export default function CounterPage() {
             <NormalTable<Counter>
               columns={counterColumns}
               data={filteredData}
+              pagination={true}
             />
           </div>
         </MineWhiteBody>

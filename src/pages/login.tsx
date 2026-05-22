@@ -3,7 +3,7 @@ import { useAuthStore } from "../store/authStore";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff } from "lucide-react";
-import { users } from "../config/users";
+import api from "../api/api";
 
 const Login = () => {
   const login = useAuthStore((state) => state.login);
@@ -14,24 +14,57 @@ const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const handleLogin = () => {
+const handleLogin = async () => {
+
+  try {
+
     setLoading(true);
 
-    setTimeout(() => {
-      const foundUser = users.find(
-        (u) => u.email === email && u.password === password
-      );
+    const response = await api.post(
+      "/auth/administrator-login",
+      {
 
-      if (!foundUser) {
-        alert("Invalid credentials");
-        setLoading(false);
-        return;
+        email,
+
+        password,
       }
+    );
 
-      login(foundUser.name, foundUser.role);
-      navigate("/dashboard");
-    }, 800);
-  };
+    const data = response.data;
+
+    // SAVE TOKEN
+    localStorage.setItem(
+      "token",
+      data.access_token
+    );
+
+    // SAVE USER
+    localStorage.setItem(
+      "user",
+      JSON.stringify(
+        data.administrator
+      )
+    );
+
+    login(
+      data.administrator.full_name,
+      "administrator"
+    );
+
+    navigate("/dashboard");
+
+  } catch (error: any) {
+
+    alert(
+      error?.response?.data?.detail ||
+      "Login Failed"
+    );
+
+  } finally {
+
+    setLoading(false);
+  }
+};
 
   return (
     <div className="h-screen flex items-center justify-center bg-white">

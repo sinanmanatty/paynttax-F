@@ -1,4 +1,7 @@
 import { useState } from "react";
+import Select from "react-select";
+import countryList from "react-select-country-list";
+import { useMemo } from "react";
 
 type Props = {
     mode?: "create" | "edit";
@@ -17,6 +20,11 @@ export default function SuperAdminForm({ mode = "create", initialData }: Props) 
             password: "",
             confirmPassword: "",
         }
+    );
+
+    const countries = useMemo(
+        () => countryList().getData(),
+        []
     );
 
     const handleChange = (
@@ -93,40 +101,27 @@ export default function SuperAdminForm({ mode = "create", initialData }: Props) 
 
                 {/* COUNTRY */}
                 <div>
-                    <label>Country</label>
+                    <label className="mb-1 block">
+                        Country
+                    </label>
 
-                    <select
-                        name="country"
-                        className={`input ${mode === "edit"
-                                ? "bg-gray-100 cursor-not-allowed"
-                                : ""
-                            }`}
-                        value={form.country}
-                        onChange={handleChange}
-                        disabled={mode === "edit"}
-                    >
-                        <option value="">
-                            Select Country
-                        </option>
-
-                        <option value="UAE">
-                            UAE
-                        </option>
-
-                        <option value="Qatar">
-                            Qatar
-                        </option>
-
-                        <option value="Oman">
-                            Oman
-                        </option>
-
-                        <option value="India">
-                            India
-                        </option>
-                    </select>
+                    <Select
+                        options={countries}
+                        isSearchable
+                        placeholder="Search Country..."
+                        isDisabled={mode === "edit"}
+                        value={countries.find(
+                            (country) =>
+                                country.label === form.country
+                        )}
+                        onChange={(selected: any) => {
+                            setForm({
+                                ...form,
+                                country: selected?.label || "",
+                            });
+                        }}
+                    />
                 </div>
-
                 {/* PASSWORD */}
                 <div>
                     <label>Password</label>

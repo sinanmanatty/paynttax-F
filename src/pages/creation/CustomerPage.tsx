@@ -74,6 +74,7 @@ export default function CustomerPage() {
             <NormalTable<Customer>
               columns={customerColumns}
               data={filteredData}
+              pagination={true}
             />
           </div>
         </MineWhiteBody>

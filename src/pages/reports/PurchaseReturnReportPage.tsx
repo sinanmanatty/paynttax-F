@@ -86,6 +86,7 @@ export default function PurchaseReturnReportPage() {
               data={filteredData}
               expandable
               showActions
+              pagination={true}
               actions={{
                 print: true,
                 edit: true,

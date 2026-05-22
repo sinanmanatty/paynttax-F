@@ -65,6 +65,7 @@ export default function BankPage() {
             <NormalTable<Bank>
               columns={bankColumns}
               data={filteredData}
+              pagination={true}
             />
           </div>
         </MineWhiteBody>

@@ -66,6 +66,7 @@ export default function WarehousePage() {
             <NormalTable<Warehouse>
               columns={warehouseColumns}
               data={filteredData}
+              pagination={true}
             />
           </div>
         </MineWhiteBody>

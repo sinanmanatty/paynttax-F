@@ -74,6 +74,7 @@ export default function EmployeePage() {
             <NormalTable<Employee>
               columns={employeeColumns}
               data={filteredData}
+              pagination={true}
             />
           </div>
         </MineWhiteBody>

@@ -76,6 +76,7 @@ export default function TaxReportPage() {
                             data={filteredData}
                             expandable
                             showActions
+                            pagination={true}
                             actions={{
                                 print: true,
                                 delete: true,

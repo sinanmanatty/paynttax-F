@@ -25,8 +25,8 @@ export default function StockTableLayout({
   showTabs = false,
 }: {
   breadcrumbType:
-    | "stock"
-    | "stock_report";
+  | "stock"
+  | "stock_report";
 
   showTabs?: boolean;
 }) {
@@ -59,10 +59,10 @@ export default function StockTableLayout({
   // ✅ FINAL DATA
   const finalData = statusFilter
     ? filteredData.filter(
-        (item) =>
-          item.status ===
-          statusFilter
-      )
+      (item) =>
+        item.status ===
+        statusFilter
+    )
     : filteredData;
 
   // ✅ COUNTS
@@ -143,6 +143,7 @@ export default function StockTableLayout({
             columns={stockColumns}
             data={finalData}
             expandable
+            pagination={true}
             showActions
             actions={{
               print: true,

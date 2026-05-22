@@ -60,6 +60,14 @@ export default function A_reportPage() {
             <NormalTable
               columns={superAdminReportColumns}
               data={filteredData}
+              pagination={true}
+              actions={{
+                print: true,
+                edit: false,
+                delete: false,
+              }}
+
+
             />
 
           </div>

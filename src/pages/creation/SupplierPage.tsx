@@ -74,6 +74,7 @@ export default function SupplierPage() {
             <NormalTable<Supplier>
               columns={supplierColumns}
               data={filteredData}
+              pagination={true}
             />
           </div>
         </MineWhiteBody>

@@ -64,6 +64,7 @@ export default function UserPage() {
             <NormalTable
               columns={userColumns}
               data={filteredData}
+              pagination={true}
             />
           </div>
         </MineWhiteBody>

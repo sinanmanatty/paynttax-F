@@ -73,6 +73,7 @@ export default function UserActivityReportPage() {
                             columns={userActivityColumns()}
                             data={filteredData}
                             showActions
+                            pagination={true}
                             actions={{
                                 print: true,
                             }}

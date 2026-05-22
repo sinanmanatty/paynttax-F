@@ -59,7 +59,7 @@ export default function ReportsPage() {
             <NormalTable
               columns={reportColumns}
               data={filteredData}
-              pagination
+              pagination={true}
 
               actions={{
                 print: true,

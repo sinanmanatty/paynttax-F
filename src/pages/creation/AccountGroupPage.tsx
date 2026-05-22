@@ -66,6 +66,7 @@ export default function AccountGroupPage() {
             <NormalTable<AccountGroup>
               columns={accountGroupColumns}
               data={filteredData}
+              pagination={true}
             />
           </div>
         </MineWhiteBody>

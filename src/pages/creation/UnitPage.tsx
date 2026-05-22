@@ -65,6 +65,7 @@ export default function UnitPage() {
             <NormalTable<Unit>
               columns={unitColumns}
               data={filteredData}
+              pagination={true}
             />
           </div>
         </MineWhiteBody>

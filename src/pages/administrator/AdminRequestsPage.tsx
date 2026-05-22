@@ -63,9 +63,11 @@ export default function AdminRequestsPage() {
                             columns={adminRequestColumns}
                             data={filteredData}
                             pagination
+                            expandable
                             actions={{
                                 accept: true,
                                 reject: true,
+                                print: true,
                             }}
 
                             onActionClick={(

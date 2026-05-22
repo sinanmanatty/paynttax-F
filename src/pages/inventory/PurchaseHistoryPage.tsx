@@ -78,6 +78,7 @@ export default function PurchaseHistoryPage() {
               columns={purchaseColumns}
               data={filteredData}
               expandable
+              pagination={true}
               actions={{
                 print: true,
                 edit: false,

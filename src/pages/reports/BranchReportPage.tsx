@@ -78,6 +78,7 @@ export default function BranchReportPage() {
               }
               data={filteredData}
               showActions
+              pagination={true}
               actions={{
                 print: true,
               }}

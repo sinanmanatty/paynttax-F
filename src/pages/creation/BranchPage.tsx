@@ -66,6 +66,7 @@ export default function BranchPage() {
             <NormalTable<Branch>
               columns={branchColumns}
               data={filteredData}
+              pagination={true}
             />
           </div>
         </MineWhiteBody>

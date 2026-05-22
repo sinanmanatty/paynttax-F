@@ -70,6 +70,12 @@ export default function SuperAdminPage() {
             <NormalTable
               columns={superAdminColumns}
               data={filteredData}
+              pagination={true}
+
+              actions={{
+                edit: true,
+                delete: true,
+              }}
             />
 
           </div>

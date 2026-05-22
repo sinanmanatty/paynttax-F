@@ -78,6 +78,7 @@ export default function AuditReportPage() {
               }
               data={filteredData}
               showActions
+              pagination={true}
               actions={{
                 print: true,
               }}

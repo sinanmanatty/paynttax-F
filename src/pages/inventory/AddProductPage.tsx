@@ -88,6 +88,7 @@ export default function AddProductPage() {
               columns={AddItemColumns}
               data={filteredData}
               expandable
+              pagination={true}
               actions={{
                 print: true,
                 edit: true,
