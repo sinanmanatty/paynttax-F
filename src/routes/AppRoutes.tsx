@@ -94,8 +94,7 @@ import SettingsPage from "../pages/settings/settingsPage";
 // SUPER ADMIN
 // ======================================================
 
-import AdminPage from "../pages/superAdmin/AdminPage";
-import CompanyPage from "../pages/superAdmin/CompanyPage";
+import CompanyPage from "../pages/superAdmin/AdminPage";
 import SA_reportPage from "../pages/superAdmin/ReportsPage";
 
 // ======================================================
@@ -103,7 +102,7 @@ import SA_reportPage from "../pages/superAdmin/ReportsPage";
 // ======================================================
 import SuperAdminPage from "../pages/administrator/SuperAdminPage";
 import A_reportPage from "../pages/administrator/ReportsPage";
-import PlansPage from "../pages/administrator/PlansPage";
+// import PlansPage from "../pages/administrator/PlansPage";
 import A_SettingsPage from "../pages/administrator/SettingsPage";
 import SA_SettingsPage from "../pages/superAdmin/SettingsPage";
 import AdminRequestsPage from "../pages/administrator/AdminRequestsPage";
@@ -668,18 +667,6 @@ export default function AppRoutes() {
       {/* SUPER ADMIN*/}
       {/* ====================================================== */}
 
-      <Route
-        path="/admins"
-        element={
-          <ProtectedRoute
-            allowedRoles={[
-              "superAdmin",
-            ]}
-          >
-            <AdminPage />
-          </ProtectedRoute>
-        }
-      />
 
       <Route
         path="/companies"
@@ -751,7 +738,7 @@ export default function AppRoutes() {
         }
       />
 
-      <Route
+      {/* <Route
         path="/A_plans"
         element={
           <ProtectedRoute
@@ -762,7 +749,7 @@ export default function AppRoutes() {
             <PlansPage />
           </ProtectedRoute>
         }
-      />
+      /> */}
 
       <Route
         path="/adminRequests"

@@ -3,7 +3,11 @@ import { useAuthStore } from "../store/authStore";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff } from "lucide-react";
-import api from "../api/api";
+import {
+  administratorLogin,
+  superAdminLogin,
+  adminLogin
+} from "../services/authService";
 
 const Login = () => {
   const login = useAuthStore((state) => state.login);
@@ -13,58 +17,157 @@ const Login = () => {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-const handleLogin = async () => {
+  const handleLogin = async () => {
 
-  try {
+    setError("");
 
-    setLoading(true);
+    if (!email.trim()) {
 
-    const response = await api.post(
-      "/auth/administrator-login",
-      {
+      setError("Email or Username required");
 
-        email,
+      return;
+    }
 
-        password,
+    if (!password.trim()) {
+
+      setError("Password required");
+
+      return;
+    }
+
+    try {
+
+      setLoading(true);
+
+      try {
+
+        const data = await administratorLogin(
+          email,
+          password
+        );
+
+        localStorage.setItem(
+          "token",
+          data.access_token
+        );
+
+        localStorage.setItem(
+          "user",
+          JSON.stringify(data.administrator)
+        );
+
+        login(
+          data.administrator.full_name,
+          "administrator"
+        );
+
+        navigate("/dashboard");
+
+        return;
+
+      } catch { }
+
+      try {
+
+        const data = await superAdminLogin(
+          email,
+          password
+        );
+
+        localStorage.setItem(
+          "token",
+          data.access_token
+        );
+
+        localStorage.setItem(
+          "user",
+          JSON.stringify(data.super_admin)
+        );
+
+        login(
+          data.super_admin.full_name,
+          "superAdmin"
+        );
+
+        navigate("/dashboard");
+
+        return;
+
+      } catch (err: any) {
+
+        const message =
+          err?.response?.data?.detail;
+
+        if (
+          message === "Account Disabled"
+        ) {
+
+          setError(message);
+
+          return;
+        }
       }
-    );
 
-    const data = response.data;
+      try {
 
-    // SAVE TOKEN
-    localStorage.setItem(
-      "token",
-      data.access_token
-    );
+        const data = await adminLogin(
+          email,
+          password
+        );
 
-    // SAVE USER
-    localStorage.setItem(
-      "user",
-      JSON.stringify(
-        data.administrator
-      )
-    );
+        localStorage.setItem(
+          "token",
+          data.token
+        );
 
-    login(
-      data.administrator.full_name,
-      "administrator"
-    );
+        localStorage.setItem(
+          "user",
+          JSON.stringify(data.data)
+        );
 
-    navigate("/dashboard");
+        login(
+          data.data.company_name,
+          "admin"
+        );
 
-  } catch (error: any) {
+        navigate("/dashboard");
 
-    alert(
-      error?.response?.data?.detail ||
-      "Login Failed"
-    );
+        return;
 
-  } finally {
+      } catch (err: any) {
 
-    setLoading(false);
-  }
-};
+        const message =
+          err?.response?.data?.detail;
+
+        if (
+          message === "Admin Not Approved"
+        ) {
+
+          setError(message);
+
+          return;
+        }
+      }
+
+      setError(
+        "Invalid credentials"
+      );
+
+    } catch (error) {
+
+      console.log(error);
+
+      setError(
+        "Login failed"
+      );
+
+    } finally {
+
+      setLoading(false);
+    }
+  };
 
   return (
     <div className="h-screen flex items-center justify-center bg-white">
@@ -128,18 +231,24 @@ const handleLogin = async () => {
                 {/* EMAIL */}
                 <div>
                   <label className="text-xs font-semibold text-slate-700 uppercase">
-                    Email Address
+                    Email / Username
                   </label>
 
                   <div className="relative mt-2">
                     <Mail className="absolute left-3 top-3 text-slate-400" size={18} />
 
                     <input
-                      type="email"
+                      type="text"
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@company.com"
-                      className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        setError("");
+                      }}
+                      placeholder="Email or Username"
+                      className={`w-full pl-10 pr-4 py-3 bg-slate-50 border rounded-lg focus:ring-2 outline-none ${error
+                        ? "border-red-500 focus:ring-red-500"
+                        : "border-slate-200 focus:ring-blue-500"
+                        }`}
                     />
                   </div>
                 </div>
@@ -161,9 +270,15 @@ const handleLogin = async () => {
                     <input
                       type={showPassword ? "text" : "password"}
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        setError("");
+                      }}
                       placeholder="••••••••"
-                      className="w-full pl-10 pr-10 py-3 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                      className={`w-full pl-10 pr-10 py-3 bg-slate-50 border rounded-lg focus:ring-2 outline-none ${error
+                        ? "border-red-500 focus:ring-red-500"
+                        : "border-slate-200 focus:ring-blue-500"
+                        }`}
                     />
 
                     <button
@@ -174,6 +289,11 @@ const handleLogin = async () => {
                       {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                     </button>
                   </div>
+                  {error && (
+                    <p className="text-red-500 text-xs mt-2 font-medium">
+                      {error}
+                    </p>
+                  )}
                 </div>
 
                 {/* REMEMBER */}

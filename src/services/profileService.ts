@@ -1,91 +1,14 @@
-import api from "../api/api";
+import api from "../api/api"; // your axios instance
 
-// GET PROFILE
-export const getAdministratorProfile =
-  async () => {
+// GET PROFILE (works for both roles)
+export const getMyProfile = () => api.get("/profile/me");
 
-    const token =
-      localStorage.getItem("token");
+// UPDATE PROFILE (works for both roles)
+export const updateMyProfile = (data: object) => api.put("/profile/me", data);
 
-    const response = await api.get(
-
-      "/administrator/profile",
-
-      {
-
-        headers: {
-
-          Authorization:
-            `Bearer ${token}`,
-        },
-      }
-    );
-
-    return response.data;
-};
-
-
-// UPDATE PROFILE
-export const updateAdministratorProfile =
-  async (payload: any) => {
-
-    const token =
-      localStorage.getItem("token");
-
-    const response = await api.put(
-
-      "/administrator/update",
-
-      payload,
-
-      {
-
-        headers: {
-
-          Authorization:
-            `Bearer ${token}`,
-        },
-      }
-    );
-
-    return response.data;
-};
-
-
-// CHANGE PASSWORD
-export const changeAdministratorPassword =
-  async (
-
-    currentPassword: string,
-
-    newPassword: string
-  ) => {
-
-    const token =
-      localStorage.getItem("token");
-
-    const response = await api.put(
-
-      "/administrator/change-password",
-
-      {
-
-        current_password:
-          currentPassword,
-
-        new_password:
-          newPassword,
-      },
-
-      {
-
-        headers: {
-
-          Authorization:
-            `Bearer ${token}`,
-        },
-      }
-    );
-
-    return response.data;
-};
+// CHANGE PASSWORD (works for both roles)
+export const changeMyPassword = (data: {
+  current_password: string;
+  new_password: string;
+  confirm_password: string;
+}) => api.put("/profile/change-password", data);

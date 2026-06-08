@@ -12,6 +12,7 @@ import {
   Banknote,
   Check,
   X,
+  PauseCircle,
 } from "lucide-react";
 import React from "react";
 
@@ -34,7 +35,7 @@ export type TableActions = {
   payment?: boolean;
   accept?: boolean;
   reject?: boolean;
-
+  suspend?: boolean;
 };
 
 // ─── PROPS ──────────────────────────────────────────────
@@ -144,8 +145,9 @@ export default function NormalTable<T extends object>({
             </tr>
           )}
           {paginatedData.map((row, i) => (
-            <React.Fragment key={i}>
-
+            <React.Fragment
+              key={(row as any).id || i}
+            >
               {/* MAIN ROW */}
               <tr className="border-t border-gray-300 hover:bg-gray-50">
 
@@ -162,7 +164,7 @@ export default function NormalTable<T extends object>({
                 {/* ✅ ACTIONS FIXED */}
                 {showActions && (
                   <td className="td">
-                    <div className="flex justify-center items-center gap-6 text-[11px] text-gray-600">
+                    <div className="flex justify-center items-center gap-2 text-[11px] text-gray-600">
 
                       {/* 🔹 NEW ERP ACTIONS */}
                       {actions.receipt && (
@@ -293,8 +295,56 @@ export default function NormalTable<T extends object>({
 
                       )}
 
-                      {actions.delete && <Trash2 className="icon text-red-500 cursor-pointer" />}
+                      {/* SUSPEND */}
+                      {actions.suspend && (
 
+                        <div
+                          onClick={() =>
+                            onActionClick?.(
+                              "suspend",
+                              row
+                            )
+                          }
+                          className="
+                          flex
+                          flex-col
+                          items-center
+                          cursor-pointer
+                          text-orange-600
+                          hover:text-orange-700
+                          "
+                        >
+
+                          <PauseCircle size={16} />
+
+                          <span>
+                            Suspend
+                          </span>
+
+                        </div>
+
+                      )}
+
+                      {/* DELETE */}
+                      {actions.delete && (
+
+                        <Trash2
+
+                          onClick={() =>
+                            onActionClick?.(
+                              "delete",
+                              row
+                            )
+                          }
+
+                          className="
+                            icon
+                            text-red-500
+                            cursor-pointer
+                            hover:text-red-700
+                          "
+                        />
+                      )}
                       {/* 🔹 EXPAND */}
                       {expandable && (
                         <button

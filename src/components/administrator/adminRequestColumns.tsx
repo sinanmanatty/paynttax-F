@@ -1,5 +1,3 @@
-// src/components/administrator/adminRequestColumns.ts
-
 export const adminRequestColumns = [
 
   {
@@ -8,13 +6,27 @@ export const adminRequestColumns = [
   },
 
   {
-    key: "adminId",
-    label: "Admin ID",
-  },
-
-  {
     key: "country",
+
     label: "Country",
+
+    render: (row: any) => {
+
+      return (
+
+        <div className="flex items-center gap-2">
+
+          <span className="text-lg">
+            {row.flag}
+          </span>
+
+          <span>
+            {row.country}
+          </span>
+
+        </div>
+      );
+    },
   },
 
   {
@@ -29,7 +41,7 @@ export const adminRequestColumns = [
 
   {
     key: "duration",
-    label: "Duration",
+    label: "Expiry",
   },
 
   {
@@ -46,6 +58,7 @@ export const adminRequestColumns = [
 
         Suspended:
           "bg-orange-100 text-orange-700 border border-orange-200",
+
         Active:
           "bg-green-100 text-green-700 border border-green-200",
 
@@ -73,7 +86,111 @@ export const adminRequestColumns = [
           {row.status}
 
         </div>
+      );
+    },
+  },
 
+  // ACTIONS
+  {
+    key: "actions",
+
+    label: "Actions",
+
+    render: (row: any) => {
+
+      return (
+
+        <div className="flex items-center gap-2">
+
+          {row.status === "Requested" && (
+
+            <>
+              <button
+                onClick={() =>
+                  row.onAction("accept", row)
+                }
+                className="
+        px-2
+        py-1
+        rounded
+        text-xs
+        bg-green-100
+        text-green-700
+      "
+              >
+                Accept
+              </button>
+
+              <button
+                onClick={() =>
+                  row.onAction("reject", row)
+                }
+                className="
+        px-2
+        py-1
+        rounded
+        text-xs
+        bg-red-100
+        text-red-700
+      "
+              >
+                Reject
+              </button>
+            </>
+          )}
+
+          {row.status === "Active" && (
+
+            <>
+              <button
+                onClick={() =>
+                  row.onAction(
+                    "suspend",
+                    row
+                  )
+                }
+                className="
+                  px-2
+                  py-1
+                  rounded
+                  text-xs
+                  bg-orange-100
+                  text-orange-700
+                "
+              >
+
+                Suspend
+
+              </button>
+
+            </>
+          )}
+
+          {row.status === "Suspended" && (
+
+            <button
+              onClick={() =>
+                row.onAction(
+                  "unsuspend",
+                  row
+                )
+              }
+              className="
+                px-2
+                py-1
+                rounded
+                text-xs
+                bg-green-100
+                text-green-700
+              "
+            >
+
+              Unsuspend
+
+            </button>
+          )}
+
+        </div>
       );
     },
   },

@@ -75,15 +75,22 @@ export type AccountGroup = {
   isDefault?: boolean;
 };
 
-export type Branch = {
+export interface Branch {
   id: number;
   name: string;
   code: string;
-  location: string;
-  contactPerson: string;
+  type: string;
+  description: string;
+  address: string;
+  city: string;
+  state: string;
+  country: string;
+  zip: string;
+  contact_person: string;
   phone: string;
-  status: "ACTIVE" | "INACTIVE";
-};
+  email: string;
+  status: string;
+}
 
 export type Vehicle = {
   id: number;

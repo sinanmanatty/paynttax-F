@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import PasswordChangeSection from "../common/PasswordChangeSection";
 
 type Props = {
   initialData?: any;
@@ -31,9 +32,6 @@ export default function AdministratorProfileForm({
     confirmPassword: "",
   });
 
-  // SHOW PASSWORD SECTION
-  const [showPasswordSection, setShowPasswordSection] =
-    useState(false);
 
   // LOAD INITIAL DATA
   useEffect(() => {
@@ -110,15 +108,15 @@ export default function AdministratorProfileForm({
       newErrors: any
     ) => {
 
-      setErrors({
+        setErrors({
 
-        currentPassword:
-          newErrors.currentPassword || "",
+          currentPassword:
+            newErrors.currentPassword || "",
 
-        confirmPassword:
-          newErrors.confirmPassword || "",
-      });
-    };
+          confirmPassword:
+            newErrors.confirmPassword || "",
+        });
+      };
 
     return () => {
 
@@ -237,129 +235,18 @@ export default function AdministratorProfileForm({
 
         </div>
 
-        {/* CHANGE PASSWORD BUTTON */}
-        <div className="pt-4">
+    
 
-          <button
-            type="button"
-            onClick={() =>
-              setShowPasswordSection(
-                !showPasswordSection
-              )
-            }
-            className="
-              px-4
-              py-2
-              bg-slate-900
-              text-white
-              rounded-lg
-              text-sm
-            "
-          >
-            Change Password
-          </button>
+        <PasswordChangeSection
 
-        </div>
+          form={form}
 
-        {/* PASSWORD SECTION */}
-        {showPasswordSection && (
+          setForm={setForm}
 
-          <div className="space-y-4 border-t pt-4">
+          errors={errors}
 
-            {/* CURRENT PASSWORD */}
-            <div className="space-y-1">
-
-              <label className="text-slate-700 font-medium">
-                Current Password
-              </label>
-
-              <input
-                type="password"
-                name="currentPassword"
-                value={form.currentPassword}
-                placeholder="Current Password"
-                className={`
-                  input
-                  ${
-                    errors.currentPassword
-                      ? "border-red-500"
-                      : ""
-                  }
-                `}
-                onChange={handleChange}
-              />
-
-              {
-                errors.currentPassword && (
-
-                  <p className="text-red-500 text-[11px] mt-1">
-
-                    {errors.currentPassword}
-
-                  </p>
-                )
-              }
-
-            </div>
-
-            {/* NEW PASSWORD */}
-            <div className="space-y-1">
-
-              <label className="text-slate-700 font-medium">
-                New Password
-              </label>
-
-              <input
-                type="password"
-                name="password"
-                value={form.password}
-                placeholder="New Password"
-                className="input"
-                onChange={handleChange}
-              />
-
-            </div>
-
-            {/* CONFIRM PASSWORD */}
-            <div className="space-y-1">
-
-              <label className="text-slate-700 font-medium">
-                Confirm Password
-              </label>
-
-              <input
-                type="password"
-                name="confirmPassword"
-                value={form.confirmPassword}
-                placeholder="Confirm Password"
-                className={`
-                  input
-                  ${
-                    errors.confirmPassword
-                      ? "border-red-500"
-                      : ""
-                  }
-                `}
-                onChange={handleChange}
-              />
-
-              {
-                errors.confirmPassword && (
-
-                  <p className="text-red-500 text-[11px] mt-1">
-
-                    {errors.confirmPassword}
-
-                  </p>
-                )
-              }
-
-            </div>
-
-          </div>
-
-        )}
-
+          showCurrentPassword={true}
+        />
       </div>
 
     </div>

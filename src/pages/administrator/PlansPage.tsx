@@ -1,96 +1,96 @@
-import { useState } from "react";
+// import { useState } from "react";
 
-import Layout from "../../components/layout/Layout";
+// import Layout from "../../components/layout/Layout";
 
-import Breadcrumb from "../../components/common/Breadcrumb";
+// import Breadcrumb from "../../components/common/Breadcrumb";
 
-import MineWhiteBody from "../../components/common/mineWhiteBody";
+// import MineWhiteBody from "../../components/common/mineWhiteBody";
 
-import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
+// import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 
-import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
+// import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
 
-import NormalTable from "../../components/Billing/NormalTable";
+// import NormalTable from "../../components/Billing/NormalTable";
 
-import RightDrawer from "../../components/common/RightDrawer";
+// import RightDrawer from "../../components/common/RightDrawer";
 
-import { useTableFilter } from "../../components/hooks/useTableFilter";
+// import { useTableFilter } from "../../components/hooks/useTableFilter";
 
-import { planColumns } from "../../components/administrator/planColumns";
+// import { planColumns } from "../../components/administrator/planColumns";
 
-import { planData } from "../../data/administrator/planData";
+// import { planData } from "../../data/administrator/planData";
 
-import PlanForm from "../../components/administrator/PlanForm";
+// import PlanForm from "../../components/administrator/PlanForm";
 
-export default function PlansPage() {
+// export default function PlansPage() {
 
-  const [openDrawer, setOpenDrawer] =
-    useState(false);
+//   const [openDrawer, setOpenDrawer] =
+//     useState(false);
 
-  const {
-    filteredData,
-    applyFilter,
-  } = useTableFilter(planData);
+//   const {
+//     filteredData,
+//     applyFilter,
+//   } = useTableFilter(planData);
 
-  const filterColumns =
-    planColumns
-      .filter((col) => col.key && col.label)
-      .map((col) => ({
-        key: col.key as string,
-        label: col.label as string,
-      }));
+//   const filterColumns =
+//     planColumns
+//       .filter((col) => col.key && col.label)
+//       .map((col) => ({
+//         key: col.key as string,
+//         label: col.label as string,
+//       }));
 
-  return (
-    <Layout>
+//   return (
+//     <Layout>
 
-      <div className="space-y-3">
+//       <div className="space-y-3">
 
-        <Breadcrumb type="A_plan" />
+//         <Breadcrumb type="A_plan" />
 
-        <MineWhiteBody>
+//         <MineWhiteBody>
 
-          {/* HEADER */}
-          <BillingHeaderCard
-            type="A_plan"
-            onCreateClick={() =>
-              setOpenDrawer(true)
-            }
-          />
+//           {/* HEADER */}
+//           <BillingHeaderCard
+//             type="A_plan"
+//             onCreateClick={() =>
+//               setOpenDrawer(true)
+//             }
+//           />
 
-          {/* FILTER */}
-          <SearchAndNavigateRow
-            columns={filterColumns}
-            onFilter={(filters) =>
-              applyFilter(filters)
-            }
-          />
+//           {/* FILTER */}
+//           <SearchAndNavigateRow
+//             columns={filterColumns}
+//             onFilter={(filters) =>
+//               applyFilter(filters)
+//             }
+//           />
 
-          {/* TABLE */}
-          <div className="p-4">
+//           {/* TABLE */}
+//           <div className="p-4">
 
-            <NormalTable
-              columns={planColumns}
-              data={filteredData}
-              pagination={true}
-            />
+//             <NormalTable
+//               columns={planColumns}
+//               data={filteredData}
+//               pagination={true}
+//             />
 
-          </div>
+//           </div>
 
-        </MineWhiteBody>
+//         </MineWhiteBody>
 
-      </div>
+//       </div>
 
-      {/* DRAWER */}
-      <RightDrawer
-        open={openDrawer}
-        onClose={() =>
-          setOpenDrawer(false)
-        }
-        title="Create Plan"
-      >
-        <PlanForm />
-      </RightDrawer>
+//       {/* DRAWER */}
+//       <RightDrawer
+//         open={openDrawer}
+//         onClose={() =>
+//           setOpenDrawer(false)
+//         }
+//         title="Create Plan"
+//       >
+//         <PlanForm />
+//       </RightDrawer>
 
-    </Layout>
-  );
-}
+//     </Layout>
+//   );
+// }

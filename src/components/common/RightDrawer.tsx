@@ -9,6 +9,7 @@ type Props = {
   submitLabel?: string;
   cancelLabel?: string;
   showFooter?: boolean;
+  submitDisabled?: boolean;
 };
 
 export default function RightDrawer({
@@ -20,6 +21,7 @@ export default function RightDrawer({
   submitLabel = "CREATE",
   cancelLabel = "CANCEL",
   showFooter = true,
+  submitDisabled = false,
 }: Props) {
   return (
     <>

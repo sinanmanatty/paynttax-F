@@ -7,7 +7,6 @@ import {
   PlusSquare,
   Package,
   Building2,
-  CreditCard,
   Ticket,
 
 } from "lucide-react";
@@ -18,17 +17,14 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
   administrator: [
     { name: "Dashboard", icon: LayoutDashboard, path: "/dashboard" },
     { name: "Super Admin", icon: Users, path: "/superAdmin" },
-    { name: "Reports", icon: BarChart3, path: "/A_reports" },
-    {
-      name: "Plans",
-      icon: CreditCard,
-      path: "/A_plans",
-    },
+
     {
       name: "Requests",
       icon: Ticket,
       path: "/adminRequests",
     },
+    { name: "Reports", icon: BarChart3, path: "/A_reports" },
+
     { name: "Settings", icon: Settings, path: "/A_SettingsPage" },
 
   ],
@@ -38,12 +34,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       name: "Dashboard",
       icon: LayoutDashboard,
       path: "/dashboard",
-    },
-
-    {
-      name: "Admins",
-      icon: Users,
-      path: "/admins",
     },
 
     {

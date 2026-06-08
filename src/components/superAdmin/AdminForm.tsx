@@ -1,691 +1,438 @@
-import { useState } from "react";
-import { X } from "lucide-react";
-
-const roleOptions = [
-  "PO-Series",
-  "PAYMENT",
-  "JOURNAL",
-  "QT-Series",
-  "BL-PURCHASE RETURN",
-  "SERVICE QUOTATION",
-  "CONTRA",
-  "DEBIT NOTE",
-  "STOCK_TRANSFER_EXTERNAL",
-  "SERVICE",
-];
-
-const companyOptions = [
-  "ABC Trading",
-  "Dubai Hyper Market",
-  "Emirates Wholesale",
-];
+import { useEffect, useState } from "react";
+import PasswordChangeSection from "../common/PasswordChangeSection";
 
 type Props = {
   mode?: "create" | "edit";
   initialData?: any;
-  role?: "superAdmin" | "admin";
+  setFormData?: any;
+  onStatusChange?: (status: string) => void;
+  isSelfProfile?: boolean;
 };
 
 export default function AdminForm({
   mode = "create",
   initialData,
-  role = "admin",
+  setFormData,
+  onStatusChange,
+  isSelfProfile = false,
 }: Props) {
 
-  const isSuperAdmin =
-    role === "superAdmin";
-
-  const isCreate =
-    mode === "create";
-
-  const isEdit =
-    mode === "edit";
-
-  const [selectedRoles, setSelectedRoles] = useState<string[]>(
-    initialData?.selectedRoles || []
-  );
-
-  const [openRoles, setOpenRoles] = useState(false);
-
-  const [searchRole, setSearchRole] = useState("");
-
   const [form, setForm] = useState({
-    fullName:
-      initialData?.fullName || "",
-
-    username:
-      initialData?.username || "",
-
-    email:
-      initialData?.email || "",
-
-    phone:
-      initialData?.phone || "",
-
-    company:
-      initialData?.company || "",
-
+    companyName: "",
+    adminName: "",
+    email: "",
+    phone: "",
+    city: "",
+    address: "",
+    taxNumber: "",
+    username: "",
     password: "",
-
     confirmPassword: "",
-
-    plan:
-      initialData?.plan || "",
-
-    allowedUsers:
-      initialData?.allowedUsers || "",
-
-    allowedBranches:
-      initialData?.allowedBranches || "",
-
-    expiryDate:
-      initialData?.expiryDate || "",
-
-    status:
-      initialData?.status || "Requested",
+    newPassword: "",
+    confirmNewPassword: "",
+    selectedRoles: [],
+    allowedUsers: "",
+    allowedBranches: "",
+    expiryDate: "",
+    status: "Requested",
   });
 
-  const handleChange = (
-    e: React.ChangeEvent<
-      HTMLInputElement | HTMLSelectElement
-    >
-  ) => {
+  // EDIT MODE
+  useEffect(() => {
+    if (initialData) {
+      const updatedForm = {
+        companyName:
+          initialData.company_name || initialData.companyName || "",
+        adminName:
+          initialData.admin_name || initialData.adminName || "",
+        email:
+          initialData.email || "",
+        phone:
+          initialData.phone || "",
+        city:
+          initialData.city || "",
+        address:
+          initialData.address || "",
+        taxNumber:
+          initialData.tax_number || initialData.taxNumber || "",
+        username:
+          initialData.username || "",
+        password: "",
+        confirmPassword: "",
+        newPassword: "",
+        confirmNewPassword: "",
+        selectedRoles:
+          initialData.custom_roles || [],
+        allowedUsers:
+          initialData.allowed_users || "",
+        allowedBranches:
+          initialData.allowed_branches || "",
+        expiryDate:
+          initialData.expiry || "",
+        status:
+          initialData.status === "Rejected"
+            ? "Requested"
+            : initialData.status || "Requested",
+      };
+      console.log("initialData", initialData);
+      setForm(updatedForm);
+      setFormData?.(updatedForm);
+    } else {
 
-    setForm({
-      ...form,
+      const emptyForm = {
+        companyName: "",
+        adminName: "",
+        email: "",
+        phone: "",
+        city: "",
+        address: "",
+        taxNumber: "",
+        username: "",
+        password: "",
+        confirmPassword: "",
+        newPassword: "",
+        confirmNewPassword: "",
+        selectedRoles: [],
+        allowedUsers: "",
+        allowedBranches: "",
+        expiryDate: "",
+        status: "Requested",
+      };
 
-      [e.target.name]:
-        e.target.value,
-    });
-  };
-
-  // SELECT ROLE
-  const handleRoleSelect = (role: string) => {
-
-    if (!selectedRoles.includes(role)) {
-
-      setSelectedRoles([
-        ...selectedRoles,
-        role,
-      ]);
-
+      setForm(emptyForm);
+      setFormData?.(emptyForm);
     }
 
-    // CLEAR SEARCH ONLY
-    setSearchRole("");
+  }, [initialData]);
 
+  // HANDLE CHANGE
+  const handleChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
+  ) => {
+    const updatedForm = {
+      ...form,
+      [e.target.name]: e.target.value,
+    };
+    setForm(updatedForm);
+    setFormData?.(updatedForm);
   };
 
-  // REMOVE ROLE
-  const removeRole = (role: string) => {
 
-    setSelectedRoles(
-      selectedRoles.filter(
-        (r) => r !== role
-      )
-    );
+  // ROLE SELECT
+  const handleRoleToggle = (role: string) => {
+    let updatedRoles = [...form.selectedRoles];
+    if (updatedRoles.includes(role)) {
+      updatedRoles = updatedRoles.filter((r) => r !== role);
+    } else {
+      updatedRoles.push(role);
+    }
+    const updatedForm = {
+      ...form,
+      selectedRoles: updatedRoles,
+    };
+    setForm(updatedForm);
+    setFormData?.(updatedForm);
+  };
 
+  const roleOptions = [
+    "Dashboard",
+    "Sales",
+    "Purchase",
+    "Inventory",
+    "Accounting",
+    "HRM",
+    "Reports",
+    "Settings",
+  ];
+
+  const handleSelectAllRoles = () => {
+    const allSelected =
+      form.selectedRoles.length === roleOptions.length;
+    const updatedForm = {
+      ...form,
+      selectedRoles: allSelected
+        ? []
+        : [...roleOptions],
+    };
+    setForm(updatedForm);
+    setFormData?.(updatedForm);
   };
 
   return (
-    <div className="flex flex-col h-full bg-white">
-
-      {/* BODY */}
-      <div
-        className="
-          flex-1
-          overflow-y-auto
-          px-5
-          
-          space-y-4
-          text-sm
-        "
-      >
-
-        {/* USERNAME */}
-        <div className="space-y-1">
-
-          <label className="text-slate-700 font-medium">
-            Username
-          </label>
-
-          <input
-            type="text"
-            name="username"
-            value={form.username}
-            placeholder="Username"
-            className="input"
-            onChange={handleChange}
-          />
-
-        </div>
-
-        {/* ADMIN NAME */}
-        <div className="space-y-1">
-
-          <label className="text-slate-700 font-medium">
-            Admin Name
-          </label>
-
-          <input
-            type="text"
-            name="fullName"
-            value={form.fullName}
-            placeholder="Admin Name"
-            className="input"
-            onChange={handleChange}
-          />
-
-        </div>
-
-        {/* COMPANY */}
-        <div className="space-y-1">
-
-          <label className="text-slate-700 font-medium">
-            Select Company
-          </label>
-
-          <select
-            name="company"
-            value={form.company}
-            className="
-              input
-              disabled:bg-gray-100
-              disabled:cursor-not-allowed
-            "
-            onChange={handleChange}
-            disabled={!isSuperAdmin}
-          >
-
-            <option value="">
-              Select Company
-            </option>
-
-            {companyOptions.map(
-              (company) => (
-                <option
-                  key={company}
-                  value={company}
-                >
-                  {company}
-                </option>
-              )
-            )}
-
-          </select>
-
-        </div>
-
-        {/* EMAIL */}
-        <div className="space-y-1">
-
-          <label className="text-slate-700 font-medium">
-
-            Email
-
-            <span className="text-red-500 ml-1">
-              *
-            </span>
-
-          </label>
-
-          <input
-            required
-            type="email"
-            name="email"
-            value={form.email}
-            placeholder="Email"
-            className="
-              input
-              disabled:bg-gray-100
-              disabled:cursor-not-allowed
-            "
-            onChange={handleChange}
-            disabled={isEdit}
-          />
-
-        </div>
-
-        {/* PHONE */}
-        <div className="space-y-1">
-
-          <label className="text-slate-700 font-medium">
-            Phone
-          </label>
-
-          <input
-            type="text"
-            name="phone"
-            value={form.phone}
-            placeholder="Phone"
-            className="input"
-            onChange={handleChange}
-          />
-
-        </div>
-
-        {/* PASSWORD */}
-        <div className="space-y-1">
-
-          <label className="text-slate-700 font-medium">
-
-            Password
-
-            {isCreate && (
-              <span className="text-red-500 ml-1">
-                *
-              </span>
-            )}
-
-          </label>
-
-          <input
-            required={isCreate}
-            type="password"
-            name="password"
-            value={form.password}
-            placeholder={
-              isCreate
-                ? "Password"
-                : "Leave empty to keep current password"
-            }
-            className="input"
-            onChange={handleChange}
-          />
-
-        </div>
-
-        {/* CONFIRM PASSWORD */}
-        <div className="space-y-1">
-
-          <label className="text-slate-700 font-medium">
-            Confirm Password
-          </label>
-
-          <input
-            type="password"
-            name="confirmPassword"
-            value={form.confirmPassword}
-            placeholder="Confirm Password"
-            className="input"
-            onChange={handleChange}
-          />
-
-        </div>
-
-        {/* PLAN */}
-        <div className="space-y-1">
-
-          <label className="text-slate-700 font-medium">
-            Plan
-          </label>
-
-          <select
-            name="plan"
-            value={form.plan}
-            className="
-              input
-              disabled:bg-gray-100
-              disabled:cursor-not-allowed
-            "
-            onChange={handleChange}
-            disabled={!isSuperAdmin}
-          >
-
-            <option value="">
-              Select Plan
-            </option>
-
-            <option value="Basic">
-              Basic
-            </option>
-
-            <option value="Standard">
-              Standard
-            </option>
-
-            <option value="Premium">
-              Premium
-            </option>
-
-            <option value="Costomize">
-              Costomize Plan
-            </option>
-
-          </select>
-
-        </div>
-
-        {/* CUSTOMIZE PLAN ROLES */}
-        {form.plan === "Costomize" && (
-
-          <div className="relative space-y-2">
-
-            <label className="text-slate-700 font-medium">
-              Plan Roles
+    <div className="flex flex-col h-full">
+      <div className="flex-1 overflow-y-auto px-5 pb-5 space-y-6 text-sm">
+        {/* ── COMPANY DETAILS ── */}
+        <div className="space-y-4">
+          <div>
+            <label>Company Name</label>
+            <input
+              type="text"
+              name="companyName"
+              value={form.companyName}
+              placeholder="Company Name"
+              className="input"
+              onChange={handleChange}
+            />
+          </div>
+          <div>
+            <label>Company Admin</label>
+            <input
+              type="text"
+              name="adminName"
+              value={form.adminName}
+              placeholder="Company Admin"
+              className="input"
+              onChange={handleChange}
+            />
+          </div>
+          <div>
+            <label>
+              Email <span className="text-red-500">*</span>
             </label>
+            <input
+              type="email"
+              name="email"
+              value={form.email}
+              placeholder="Email"
+              className="input"
+              onChange={handleChange}
+            />
+          </div>
+          <div>
+            <label>Phone</label>
+            <input
+              type="text"
+              name="phone"
+              value={form.phone}
+              placeholder="Phone"
+              className="input"
+              onChange={handleChange}
+            />
+          </div>
+          <div>
+            <label>City</label>
+            <input
+              type="text"
+              name="city"
+              value={form.city}
+              placeholder="City"
+              className="input"
+              onChange={handleChange}
+            />
+          </div>
+          <div>
+            <label>Address</label>
+            <input
+              type="text"
+              name="address"
+              value={form.address}
+              placeholder="Address"
+              className="input"
+              onChange={handleChange}
+            />
+          </div>
+          <div>
+            <label>Tax Number</label>
+            <input
+              type="text"
+              name="taxNumber"
+              value={form.taxNumber}
+              placeholder="Tax Number"
+              className="input"
+              onChange={handleChange}
+            />
+          </div>
+        </div>
 
-            {/* SELECT BOX */}
-            <div className="
-              border
-              border-gray-300
-              rounded-md
-              min-h-[31px]
-              px-2
-              py-1
-              bg-white
-              flex
-              items-center
-              gap-2
-            "
-            >
+        {/* ── LOGIN DETAILS ── */}
+        <div className="space-y-4">
+          <h2 className="font-semibold text-base">Login Details</h2>
+          <div>
+            <label>
+              Username <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="text"
+              name="username"
+              value={form.username}
+              placeholder="Username"
+              className="input"
+              onChange={handleChange}
+            />
+          </div>
 
-              {/* LEFT CONTENT */}
-              <div
-                className="
-                      flex-1
-                      flex
-                      flex-wrap
-                      gap-2
-                      items-center
-                    "
-              >
+          {/* CREATE MODE — password fields */}
+          {mode === "create" && (
+            <div className="space-y-4">
+              <div>
+                <label>
+                  Password <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="password"
+                  name="password"
+                  value={form.password}
+                  placeholder="Password"
+                  className="input"
+                  onChange={handleChange}
+                />
+              </div>
+              <div>
+                <label>
+                  Confirm Password <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="password"
+                  name="confirmPassword"
+                  value={form.confirmPassword}
+                  placeholder="Confirm Password"
+                  className="input"
+                  onChange={handleChange}
+                />
+              </div>
+            </div>
+          )}
+        </div>
 
-                {/* SELECTED ROLES */}
-                {selectedRoles.map((role) => (
+        {/* ── PASSWORD CHANGE (edit mode — same as SuperAdminForm) ── */}
+        {mode === "edit" && (
+          <PasswordChangeSection
+            form={form}
+            setForm={(updated: any) => {
+              setForm(updated);
+              setFormData?.(updated);
+            }}
+            showCurrentPassword={false}
+            mode={mode}
+          />
+        )}
 
-                  <div
+        {/* ── CUSTOM PLAN (hidden in self-profile mode) ── */}
+        {!isSelfProfile && (
+          <div className="space-y-4">
+            <h2 className="font-semibold text-base">Custom Plan</h2>
+            {/* ROLES */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+
+                <label>
+                  Select Roles <span className="text-red-500">*</span>
+                </label>
+
+                <button
+                  type="button"
+                  onClick={handleSelectAllRoles}
+                  className="px-3 py-1 text-xs bg-gray-200 rounded"
+                >
+                  {form.selectedRoles.length === roleOptions.length
+                    ? "Unselect All"
+                    : "Select All"}
+                </button>
+
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {roleOptions.map((role) => (
+                  <label
                     key={role}
-                    className="
-                          flex
-                          items-center
-                          gap-2
-                          bg-blue-100
-                          text-blue-700
-                          px-3
-                          py-1
-                          rounded-full
-                          text-xs
-                        "
+                    className="flex items-center gap-2"
                   >
-
-                    <span>
-                      {role}
-                    </span>
-
+                    <input
+                      type="checkbox"
+                      checked={form.selectedRoles.includes(role)}
+                      onChange={() => handleRoleToggle(role)}
+                    />
+                    {role}
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label>
+                Allowed Users <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="number"
+                name="allowedUsers"
+                value={form.allowedUsers}
+                placeholder="Allowed Users"
+                className="input"
+                onChange={handleChange}
+              />
+            </div>
+            <div>
+              <label>
+                Allowed Branches <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="number"
+                name="allowedBranches"
+                value={form.allowedBranches}
+                placeholder="Allowed Branches"
+                className="input"
+                onChange={handleChange}
+              />
+            </div>
+            <div>
+              <label>
+                Expiry Date <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="date"
+                name="expiryDate"
+                value={form.expiryDate}
+                className="input"
+                onChange={handleChange}
+              />
+            </div>
+            {/* STATUS ACTIONS */}
+            {mode === "edit" && (
+              <div className="space-y-2 flex flex-col">
+                <label>Status</label>
+                {initialData?.status === "Requested" && (
+                  <p className="text-sm text-yellow-500">
+                    Waiting for Administrator Approval.
+                  </p>
+                )}
+                {initialData?.status === "Active" && (
+                  <button
+                    type="button"
+                    onClick={() => onStatusChange?.("Suspended")}
+                    className="px-4 py-2 rounded-md bg-red-600 text-white"
+                  >
+                    Suspend Company
+                  </button>
+                )}
+                {initialData?.status === "Suspended" &&
+                  initialData?.status_locked_by !== "Administrator" && (
                     <button
                       type="button"
-                      onClick={() => removeRole(role)}
-                      className="
-                          bg-red-500
-                          text-white
-                          rounded-full
-                          w-4
-                          h-4
-                          flex
-                          items-center
-                          justify-center
-                        "
+                      onClick={() => onStatusChange?.("Active")}
+                      className="px-4 py-2 rounded-md bg-green-600 text-white"
                     >
-
-                      <X size={10} />
-
+                      Activate Company
                     </button>
-
-                  </div>
-
-                ))}
-
-                {/* SEARCH INPUT */}
-                <input
-                  type="text"
-                  placeholder="Search Roles..."
-                  value={searchRole}
-                  onChange={(e) =>
-                    setSearchRole(e.target.value)
-                  }
-                  className="
-                    flex-1
-                    
-                    min-w-[120px]
-                    outline-none
-                    text-sm
-                  "
-                />
-
-              </div>
-
-              {/* RIGHT BUTTON */}
-              <button
-                type="button"
-                onClick={() =>
-                  setOpenRoles(!openRoles)
-                }
-                className="
-                  shrink-0
-                  text-white
-                  h-6
-                  w-8
-                  rounded-lg
-                  bg-[#0145AD]
-                  flex
-                  items-center
-                  justify-center
-                  transition-all
-                  duration-300
-                "
-              >
-
-                <span
-                  className={`
-                    transition-transform
-                    duration-300
-                    ${openRoles ? "rotate-180" : ""}
-                  `}
-                >
-                  ▼
-                </span>
-
-              </button>
-
-            </div>
-
-            {/* DROPDOWN */}
-            {openRoles && (
-
-              <div
-                className="
-                          absolute
-                          z-50
-                          w-full
-                          mt-1
-                          bg-white
-                          border
-                          border-gray-300
-                          rounded-xl
-                          shadow-lg
-                          max-h-60
-                          overflow-y-auto
-                        "
-              >
-
-                {roleOptions
-                  // REMOVE SELECTED ITEMS
-                  .filter(
-                    (role) =>
-                      !selectedRoles.includes(role)
-                  )
-
-                  // SEARCH FILTER
-                  .filter((role) =>
-                    role
-                      .toLowerCase()
-                      .includes(
-                        searchRole.toLowerCase()
-                      )
-                  )
-
-                  .map((role) => (
-
-                    <div
-                      key={role}
-                      onClick={() =>
-                        handleRoleSelect(role)
-                      }
-                      className="
-                              px-4
-                              py-1
-                              hover:bg-blue-50
-                              cursor-pointer
-                              text-sm
-                            "
-                    >
-
-                      {role}
-
-                    </div>
-
-                  ))}
-
-                {/* EMPTY MESSAGE */}
-                {roleOptions.filter(
-                  (role) =>
-                    !selectedRoles.includes(role) &&
-                    role
-                      .toLowerCase()
-                      .includes(
-                        searchRole.toLowerCase()
-                      )
-                ).length === 0 && (
-
-                    <div className="px-4 py-3 text-sm text-gray-400">
-
-                      No Roles Found
-
-                    </div>
-
                   )}
-
+                {initialData?.status === "Suspended" &&
+                  initialData?.status_locked_by === "Administrator" && (
+                    <p className="text-sm text-red-500">
+                      This company is suspended by Administrator. Only Administrator can
+                      change this.
+                    </p>
+                  )}
+                {initialData?.status === "Rejected" && (
+                  <button
+                    type="button"
+                    onClick={() => onStatusChange?.("Pending")}
+                    className="px-4 py-2 rounded-md bg-blue-600 text-white"
+                  >
+                    Re-Request
+                  </button>
+                )}
               </div>
-
             )}
-
           </div>
-
         )}
-
-        {/* USERS */}
-        <div className="space-y-1">
-
-          <label className="text-slate-700 font-medium">
-            Allowed Users
-          </label>
-
-          <input
-            type="number"
-            name="allowedUsers"
-            value={form.allowedUsers}
-            placeholder="Allowed Users"
-            className="
-              input
-              disabled:bg-gray-100
-              disabled:cursor-not-allowed
-            "
-            onChange={handleChange}
-            disabled={!isSuperAdmin}
-          />
-
-        </div>
-
-        {/* BRANCHES */}
-        <div className="space-y-1">
-
-          <label className="text-slate-700 font-medium">
-            Allowed Branches
-          </label>
-
-          <input
-            type="number"
-            name="allowedBranches"
-            value={form.allowedBranches}
-            placeholder="Allowed Branches"
-            className="
-              input
-              disabled:bg-gray-100
-              disabled:cursor-not-allowed
-            "
-            onChange={handleChange}
-            disabled={!isSuperAdmin}
-          />
-
-        </div>
-
-        {/* EXPIRY */}
-        <div className="space-y-1">
-
-          <label className="text-slate-700 font-medium">
-            Expiry Date
-          </label>
-
-          <input
-            type="date"
-            name="expiryDate"
-            value={form.expiryDate}
-            className="
-              input
-              disabled:bg-gray-100
-              disabled:cursor-not-allowed
-            "
-            onChange={handleChange}
-            disabled={!isSuperAdmin}
-          />
-
-        </div>
-
-        {/* SUSPEND / UNSUSPEND BUTTON */}
-        {isEdit && (
-
-          <div className="pt-1">
-
-            <button
-              type="button"
-              onClick={() => {
-
-                setForm({
-                  ...form,
-
-                  status:
-                    form.status === "Suspended"
-                      ? "Active"
-                      : "Suspended",
-                });
-              }}
-              className={`
-                          px-5
-                          h-8
-                          rounded-xl
-                          text-white
-                          font-semibold
-                          transition-all
-                          duration-300
-
-        ${form.status === "Suspended"
-                  ? "bg-red-500 hover:bg-red-600"
-                  : "bg-green-500 hover:bg-green-600"
-                }
-              `}
-            >
-
-              {form.status === "Suspended"
-                ? "Suspend "
-                : "Unsuspend "}
-
-            </button>
-
-          </div>
-
-        )}
-
       </div>
 
     </div>
