@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import PasswordChangeSection from "../common/PasswordChangeSection";
+import { PERMISSIONS } from "../auth/permissions";
 
 type Props = {
   mode?: "create" | "edit";
@@ -134,16 +135,7 @@ export default function AdminForm({
     setFormData?.(updatedForm);
   };
 
-  const roleOptions = [
-    "Dashboard",
-    "Sales",
-    "Purchase",
-    "Inventory",
-    "Accounting",
-    "HRM",
-    "Reports",
-    "Settings",
-  ];
+  const roleOptions = Object.values(PERMISSIONS);
 
   const handleSelectAllRoles = () => {
     const allSelected =

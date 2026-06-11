@@ -1,33 +1,142 @@
 // components/creation/UserForm.tsx
 
-import { useState } from "react";
-import { X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { getAllBranches } from "../../services/branchService";
+import { getAllowedRoles } from "../../services/userService";
 
-const roleOptions = [
-  "PO-Series",
-  "PAYMENT",
-  "JOURNAL",
-  "QT-Series",
-  "BL-PURCHASE RETURN",
-  "SERVICE QUOTATION",
-  "CONTRA",
-  "DEBIT NOTE",
-  "STOCK_TRANSFER_EXTERNAL",
-  "SERVICE",
-];
 
-export default function UserForm() {
+interface UserFormProps {
+  mode?: "create" | "edit";
+  initialData?: any;
+  setFormData?: (data: any) => void;
+  onStatusChange?: (status: string) => void;
+}
+
+export default function UserForm({
+  mode,
+  initialData,
+  setFormData,
+  onStatusChange,
+}: UserFormProps) {
+
   const [form, setForm] = useState({
     username: "",
     fullName: "",
     password: "",
+    confirmPassword: "",
     joiningDate: "",
     email: "",
-    branch: "",
+    branch_id: "",
+    status: "Active",
   });
 
+  const [roleOptions, setRoleOptions] = useState<string[]>([]);
   const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
-  const [openRoles, setOpenRoles] = useState(false);
+  const [branches, setBranches] = useState<any[]>([]);
+
+  useEffect(() => {
+    getAllowedRoles()
+      .then((res) => {
+
+        console.log("USER:", res.data.user);
+
+        setRoleOptions(
+          res.data.user?.permissions || []
+        );
+
+      })
+      .catch((err) => {
+        console.log(err);
+        setRoleOptions([]);
+      });
+  }, []);
+
+  useEffect(() => {
+
+    if (
+      mode === "edit" &&
+      initialData
+    ) {
+
+      setForm({
+        username: initialData.username || "",
+        fullName: initialData.full_name || "",
+        password: "",
+        confirmPassword: "",
+        joiningDate: initialData.joining_date || "",
+        email: initialData.email || "",
+        branch_id: initialData.branch_id || "",
+        status: initialData.status || "Active",
+      });
+
+      setSelectedRoles(
+        initialData.permissions ||
+        initialData.roles ||
+        []
+      );
+
+    } else {
+
+      setForm({
+        username: "",
+        fullName: "",
+        password: "",
+        confirmPassword: "",
+        joiningDate: "",
+        email: "",
+        branch_id: "",
+        status: "Active",
+      });
+
+      setSelectedRoles([]);
+    }
+
+  }, [mode, initialData]);
+
+  useEffect(() => {
+
+    setFormData?.({
+      ...form,
+      roles: selectedRoles,
+      status: form.status,
+    });
+
+    console.log("Form Data: ", form);
+
+  }, [
+    form,
+    selectedRoles,
+    setFormData,
+  ]);
+
+
+  useEffect(() => {
+
+    const loadBranches =
+      async () => {
+
+        try {
+
+          const response =
+            await getAllBranches();
+
+          console.log(response.data);
+
+          setBranches(
+            response.data || []
+          );
+
+        } catch (error) {
+
+          console.log(error);
+
+        }
+
+      };
+
+    loadBranches();
+
+  }, []);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
@@ -38,22 +147,43 @@ export default function UserForm() {
     });
   };
 
-  // ✅ SELECT ROLE
-  const handleRoleSelect = (role: string) => {
-    if (role === "ALL ROLES") {
-      setSelectedRoles(roleOptions);
-      return;
+
+
+
+
+
+  const handleRoleToggle = (role: string) => {
+
+    let updatedRoles = [...selectedRoles];
+
+    if (updatedRoles.includes(role)) {
+
+      updatedRoles =
+        updatedRoles.filter(
+          (r) => r !== role
+        );
+
+    } else {
+
+      updatedRoles.push(role);
+
     }
 
-    if (!selectedRoles.includes(role)) {
-      setSelectedRoles([...selectedRoles, role]);
-    }
+    setSelectedRoles(updatedRoles);
   };
 
-  // ✅ REMOVE ROLE
-  const removeRole = (role: string) => {
-    setSelectedRoles(selectedRoles.filter((r) => r !== role));
+  const handleSelectAllRoles = () => {
+
+    const allSelected =
+      selectedRoles.length === roleOptions.length;
+
+    setSelectedRoles(
+      allSelected
+        ? []
+        : [...roleOptions]
+    );
   };
+
 
   return (
     <div className="flex flex-col h-full">
@@ -63,11 +193,13 @@ export default function UserForm() {
 
         {/* USERNAME */}
         <div>
-          <label>Username</label>
+          <label>Username   <span className="text-red-500">*</span>
+          </label>
           <input
             type="text"
             name="username"
             placeholder="Username"
+            value={form.username}
             className="input"
             onChange={handleChange}
           />
@@ -75,11 +207,13 @@ export default function UserForm() {
 
         {/* FULL NAME */}
         <div>
-          <label>Employee Name</label>
+          <label>Employee Name   <span className="text-red-500">*</span>
+          </label>
           <input
             type="text"
             name="fullName"
             placeholder="Employee Name"
+            value={form.fullName}
             className="input"
             onChange={handleChange}
           />
@@ -87,11 +221,29 @@ export default function UserForm() {
 
         {/* PASSWORD */}
         <div>
-          <label>Password</label>
+          <label>Password   <span className="text-red-500">*</span>
+          </label>
           <input
             type="password"
             name="password"
             placeholder="Password"
+            value={form.password}
+            className="input"
+            onChange={handleChange}
+          />
+        </div>
+
+        <div>
+          <label>
+            Confirm Password
+            <span className="text-red-500">*</span>
+          </label>
+
+          <input
+            type="password"
+            name="confirmPassword"
+            value={form.confirmPassword}
+            placeholder="Confirm Password"
             className="input"
             onChange={handleChange}
           />
@@ -99,10 +251,12 @@ export default function UserForm() {
 
         {/* JOIN DATE */}
         <div>
-          <label>Joining Date</label>
+          <label>Joining Date   <span className="text-red-500">*</span>
+          </label>
           <input
             type="date"
             name="joiningDate"
+            value={form.joiningDate}
             className="input"
             onChange={handleChange}
           />
@@ -110,11 +264,13 @@ export default function UserForm() {
 
         {/* EMAIL */}
         <div>
-          <label>Email</label>
+          <label>Email  <span className="text-red-500">*</span>
+          </label>
           <input
             type="email"
             name="email"
             placeholder="Email"
+            value={form.email}
             className="input"
             onChange={handleChange}
           />
@@ -122,79 +278,146 @@ export default function UserForm() {
 
         {/* BRANCH */}
         <div>
-          <label>Branch</label>
+          <label>Branch <span className="text-red-500">*</span></label>
 
           <select
-            name="branch"
+            name="branch_id"
+            value={form.branch_id}
             className="input"
             onChange={handleChange}
           >
-            <option value="">Select Branch</option>
-            <option value="Ernakulam">Ernakulam</option>
-            <option value="Kochi">Kochi</option>
-            <option value="Calicut">Calicut</option>
+            <option value="">
+              Select Branch
+            </option>
+
+            {branches.map((branch) => (
+              <option
+                key={branch.id}
+                value={branch.id}
+              >
+                {branch.name}
+              </option>
+            ))}
           </select>
         </div>
 
         {/* USER ROLES */}
-        <div className="relative">
-          <label>User Roles</label>
+        <div>
 
-          {/* SELECTED TAGS */}
-          <div className="border border-gray-300 rounded-lg min-h-[30px] p-2 flex flex-wrap gap-2 bg-white">
+          <div className="flex items-center justify-between mb-2">
 
-            {selectedRoles.map((role) => (
-              <div
-                key={role}
-                className="flex items-center gap-2 bg-gray-100 px-3 py-1 rounded-full text-xs"
-              >
-                <span>{role}</span>
-
-                <button
-                  type="button"
-                  onClick={() => removeRole(role)}
-                  className="bg-pink-500 text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px]"
-                >
-                  <X size={10} />
-                </button>
-              </div>
-            ))}
+            <label>
+              User Roles
+              <span className="text-red-500">*</span>
+            </label>
 
             <button
               type="button"
-              className="ml-auto text-xs text-gray-500"
-              onClick={() => setOpenRoles(!openRoles)}
+              onClick={handleSelectAllRoles}
+              className="
+        px-3
+        py-1
+        text-xs
+        bg-gray-200
+        rounded
+      "
             >
-              ▼
+              {
+                selectedRoles.length === roleOptions.length
+                  ? "Unselect All"
+                  : "Select All"
+              }
             </button>
+
           </div>
 
-          {/* DROPDOWN */}
-          {openRoles && (
-            <div className="absolute z-50 mt-2 w-full bg-white border border-gray-300 rounded-xl shadow-lg max-h-64 overflow-y-auto">
+          <div className="grid grid-cols-2 gap-2">
 
-              {/* ALL ROLES */}
-              <div
-                className="px-4 py-3 hover:bg-gray-100 cursor-pointer font-medium"
-                onClick={() => handleRoleSelect("ALL ROLES")}
+            {roleOptions.map((role) => (
+
+              <label
+                key={role}
+                className="
+          flex
+          items-center
+          gap-2
+        "
               >
-                ALL ROLES
-              </div>
 
-              {roleOptions.map((role) => (
-                <div
-                  key={role}
-                  className="px-4 py-3 hover:bg-blue-100 cursor-pointer"
-                  onClick={() => handleRoleSelect(role)}
-                >
-                  {role}
-                </div>
-              ))}
-            </div>
-          )}
+                <input
+                  type="checkbox"
+                  checked={
+                    selectedRoles.includes(role)
+                  }
+                  onChange={() =>
+                    handleRoleToggle(role)
+                  }
+                />
+
+                {role}
+
+              </label>
+
+            ))}
+
+          </div>
+
         </div>
+        {
+          mode === "edit" && (
 
+            <div className="border-t pt-4">
+
+              {
+                initialData?.status === "Active" ? (
+
+                  <button
+                    type="button"
+                    className="
+              w-full
+              rounded-lg
+              bg-red-600
+              py-2
+              text-white
+            "
+                    onClick={() =>
+                      onStatusChange?.(
+                        "Suspended"
+                      )
+                    }
+                  >
+                    Suspend User
+                  </button>
+
+                ) : (
+
+                  <button
+                    type="button"
+                    className="
+              w-full
+              rounded-lg
+              bg-green-600
+              py-2
+              text-white
+            "
+                    onClick={() =>
+                      onStatusChange?.(
+                        "Active"
+                      )
+                    }
+                  >
+                    Activate User
+                  </button>
+
+                )
+              }
+
+            </div>
+
+          )
+        }
       </div>
-    </div>
+
+    </div >
   );
 }

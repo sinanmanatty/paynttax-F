@@ -77,3 +77,28 @@ export const adminLogin = async (
 
   return response.data;
 };
+
+// =====================================
+// USER LOGIN
+// =====================================
+export const userLogin = async (
+
+  login: string,
+
+  password: string
+
+) => {
+
+  const response = await api.post(
+
+    "/auth/user-login",
+
+    {
+      email: login,
+      username: login,
+      password,
+    }
+  );
+
+  return response.data;
+};

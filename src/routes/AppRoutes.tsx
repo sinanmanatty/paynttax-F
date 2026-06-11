@@ -145,6 +145,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="POS"
           >
             <POSPage />
           </ProtectedRoute>
@@ -156,6 +157,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="BILLING"
           >
             <BillingPage />
           </ProtectedRoute>
@@ -167,6 +169,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="TRANSACTION_HISTORY"
           >
             <TransactionHistoryPage />
           </ProtectedRoute>
@@ -178,6 +181,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="SALES_RETURN"
           >
             <SalesReturnPage />
           </ProtectedRoute>
@@ -189,6 +193,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="QUOTATION"
           >
             <QuotationPage />
           </ProtectedRoute>
@@ -200,6 +205,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="SALES_ORDER"
           >
             <SalesOrderPage />
           </ProtectedRoute>
@@ -211,6 +217,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="DELIVERY_NOTE"
           >
             <DeliveryNotePage />
           </ProtectedRoute>
@@ -222,6 +229,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="PROFORMA_INVOICE"
           >
             <ProformaInvoicePage />
           </ProtectedRoute>
@@ -233,6 +241,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="LEDGER_FUND"
           >
             <LedgerFundPage />
           </ProtectedRoute>
@@ -244,6 +253,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="LEDGER_FUND"
           >
             <LedgerTransactionsPage />
           </ProtectedRoute>
@@ -255,6 +265,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="LEDGER_FUND"
           >
             <LedgerFundReport />
           </ProtectedRoute>
@@ -266,7 +277,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
-          >
+            >
             <LedgerFundVoucher />
           </ProtectedRoute>
         }
@@ -277,6 +288,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="CREDIT_NOTE"
           >
             <CreditNotePage />
           </ProtectedRoute>
@@ -292,6 +304,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="ITEM"
           >
             <AddProductPage />
           </ProtectedRoute>
@@ -305,6 +318,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="STOCK"
           >
             <StockPage />
           </ProtectedRoute>
@@ -316,6 +330,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="PURCHASE"
           >
             <PurchasePage />
           </ProtectedRoute>
@@ -327,6 +342,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="PURCHASE_RETURN"
           >
             <PurchaseReturnPage />
           </ProtectedRoute>
@@ -338,6 +354,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="PURCHASE_ORDER"
           >
             <PurchaseOrderPage />
           </ProtectedRoute>
@@ -349,6 +366,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="PURCHASE_HISTORY"
           >
             <PurchaseHistoryPage />
           </ProtectedRoute>
@@ -360,6 +378,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="DEBIT_NOTE"
           >
             <DebitNotePage />
           </ProtectedRoute>
@@ -375,6 +394,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="CUSTOMER"
           >
             <CustomerPage />
           </ProtectedRoute>
@@ -386,6 +406,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["admin", "user"]}
+            permission="BRANCH"
           >
             <BranchPage />
           </ProtectedRoute>
@@ -397,6 +418,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="SUPPLIER"
           >
             <SupplierPage />
           </ProtectedRoute>
@@ -408,6 +430,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="UNIT"
           >
             <UnitPage />
           </ProtectedRoute>
@@ -419,6 +442,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="CATEGORY"
           >
             <CreationCategoryPage />
           </ProtectedRoute>
@@ -430,6 +454,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="LEDGER"
           >
             <LedgerPage />
           </ProtectedRoute>
@@ -441,6 +466,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="BANK"
           >
             <BankPage />
           </ProtectedRoute>
@@ -452,6 +478,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["admin", "user"]}
+            permission="EMPLOYEE"
           >
             <EmployeePage />
           </ProtectedRoute>
@@ -463,6 +490,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="VEHICLE"
           >
             <VehiclePage />
           </ProtectedRoute>
@@ -474,6 +502,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["admin", "user"]}
+            permission="WAREHOUSE"
           >
             <WarehousePage />
           </ProtectedRoute>
@@ -485,6 +514,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="COUNTRIES"
           >
             <CountriesPage />
           </ProtectedRoute>
@@ -496,6 +526,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["admin", "user"]}
+            permission="DEPARTMENTS"
           >
             <DepartmentsPage />
           </ProtectedRoute>
@@ -507,6 +538,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["admin", "user"]}
+            permission="ACCOUNT_GROUPS"
           >
             <AccountGroupsPage />
           </ProtectedRoute>
@@ -522,6 +554,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="PURCHASE_REPORT"
           >
             <PurchaseReportPage />
           </ProtectedRoute>
@@ -533,6 +566,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="PURCHASE_RETURN_REPORT"
           >
             <PurchaseReturnReportPage />
           </ProtectedRoute>
@@ -544,6 +578,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="SALES_REPORT"
           >
             <SalesReportPage />
           </ProtectedRoute>
@@ -555,6 +590,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="SALES_RETURN_REPORT"
           >
             <SalesReturnReportPage />
           </ProtectedRoute>
@@ -566,6 +602,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
+            permission="STOCK_REPORT"
           >
             <StockReportPage />
           </ProtectedRoute>
@@ -577,6 +614,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["admin", "user"]}
+            permission="TAX_REPORT"
           >
             <TaxReportPage />
           </ProtectedRoute>
@@ -588,6 +626,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["admin", "user"]}
+            permission="LEDGER_REPORT"
           >
             <LedgerReportPage />
           </ProtectedRoute>
@@ -599,6 +638,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["admin"]}
+            permission="USER_ACTIVITY"
           >
             <UserActivityReportPage />
           </ProtectedRoute>
@@ -610,6 +650,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["admin"]}
+            permission="AUDIT_REPORT"
           >
             <AuditReportPage />
           </ProtectedRoute>
@@ -621,6 +662,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["admin"]}
+            permission="BRANCH_REPORT"
           >
             <BranchReportPage />
           </ProtectedRoute>
@@ -636,6 +678,7 @@ export default function AppRoutes() {
               "admin",
               "user",
             ]}
+            permission="SETTINGS"
           >
             <SettingsPage />
           </ProtectedRoute>
@@ -654,6 +697,7 @@ export default function AppRoutes() {
               "admin",
               "administrator",
             ]}
+            permission="USERS"
           >
             <UsersPage />
           </ProtectedRoute>

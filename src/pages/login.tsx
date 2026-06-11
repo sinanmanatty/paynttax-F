@@ -6,7 +6,8 @@ import { Mail, Lock, Eye, EyeOff } from "lucide-react";
 import {
   administratorLogin,
   superAdminLogin,
-  adminLogin
+  adminLogin,
+  userLogin,
 } from "../services/authService";
 
 const Login = () => {
@@ -59,8 +60,9 @@ const Login = () => {
         );
 
         login(
-          data.administrator.full_name,
-          "administrator"
+          data.super_admin.full_name,
+          "superAdmin",
+          ["ALL"]
         );
 
         navigate("/dashboard");
@@ -88,7 +90,8 @@ const Login = () => {
 
         login(
           data.super_admin.full_name,
-          "superAdmin"
+          "superAdmin",
+          ["ALL"]
         );
 
         navigate("/dashboard");
@@ -129,7 +132,8 @@ const Login = () => {
 
         login(
           data.data.company_name,
-          "admin"
+          "admin",
+          data.data.custom_roles || []
         );
 
         navigate("/dashboard");
@@ -143,6 +147,50 @@ const Login = () => {
 
         if (
           message === "Admin Not Approved"
+        ) {
+
+          setError(message);
+
+          return;
+        }
+      }
+      try {
+
+        const data = await userLogin(
+
+          email,
+
+          password
+
+        );
+
+        localStorage.setItem(
+          "token",
+          data.token
+        );
+
+        localStorage.setItem(
+          "user",
+          JSON.stringify(data.user)
+        );
+
+        login(
+          data.user.username,
+          "user",
+          data.user.permissions || []
+        );
+
+        navigate("/dashboard");
+
+        return;
+
+      } catch (err: any) {
+
+        const message =
+          err?.response?.data?.detail;
+
+        if (
+          message === "User Suspended"
         ) {
 
           setError(message);

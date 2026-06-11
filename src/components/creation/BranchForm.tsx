@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { getNames } from "country-list";
+import Select from "react-select";
 
 interface BranchFormProps {
     mode?: "create" | "edit";
@@ -24,9 +26,12 @@ export default function BranchForm({
         state: "",
         country: "India",
         zip: "",
+        po_box: "",
+        trn: "",
         contact_person: "",
         phone: "",
         email: "",
+        logo: null,
         status: "Active",
     });
 
@@ -52,6 +57,9 @@ export default function BranchForm({
                 phone: initialData.phone || "",
                 email: initialData.email || "",
                 status: initialData.status || "Active",
+                po_box: initialData.po_box || "",
+                trn: initialData.trn || "",
+                logo: initialData.logo || null,
 
             });
 
@@ -72,6 +80,9 @@ export default function BranchForm({
                 phone: "",
                 email: "",
                 status: "Active",
+                po_box: "",
+                trn: "",
+                logo: null,
 
             });
 
@@ -92,15 +103,16 @@ export default function BranchForm({
             HTMLSelectElement
         >
     ) => {
-
         setForm({
-
             ...form,
-
-            [e.target.name]:
-                e.target.value,
+            [e.target.name]: e.target.value,
         });
     };
+
+    const countries = getNames().map((country) => ({
+        value: country,
+        label: country,
+    }));
 
     return (
 
@@ -118,7 +130,7 @@ export default function BranchForm({
                     <div>
 
                         <label className="label">
-                            Branch Name
+                            Branch Name<span className="text-red-500">*</span>
                         </label>
 
                         <input
@@ -136,7 +148,7 @@ export default function BranchForm({
                         <div className="w-1/2">
 
                             <label className="label">
-                                Branch Code
+                                Branch Code<span className="text-red-500">*</span>
                             </label>
 
                             <input
@@ -152,7 +164,7 @@ export default function BranchForm({
                         <div className="w-1/2">
 
                             <label className="label">
-                                Branch Type
+                                Branch Type<span className="text-red-500">*</span>
                             </label>
 
                             <select
@@ -202,7 +214,7 @@ export default function BranchForm({
                     <div>
 
                         <label className="label">
-                            Address
+                            Address<span className="text-red-500">*</span>
                         </label>
 
                         <input
@@ -220,7 +232,7 @@ export default function BranchForm({
                         <div className="w-1/2">
 
                             <label className="label">
-                                City
+                                City<span className="text-red-500">*</span>
                             </label>
 
                             <input
@@ -236,7 +248,7 @@ export default function BranchForm({
                         <div className="w-1/2">
 
                             <label className="label">
-                                State / Province
+                                State / Province<span className="text-red-500">*</span>
                             </label>
 
                             <input
@@ -256,38 +268,30 @@ export default function BranchForm({
                         <div className="w-1/2">
 
                             <label className="label">
-                                Country
+                                Country<span className="text-red-500">*</span>
                             </label>
 
-                            <select
-                                name="country"
-                                value={form.country}
-                                className="input"
-                                onChange={handleChange}
-                            >
-                                <option value="India">
-                                    India
-                                </option>
-
-                                <option value="United States">
-                                    United States
-                                </option>
-
-                                <option value="United Kingdom">
-                                    United Kingdom
-                                </option>
-
-                                <option value="UAE">
-                                    UAE
-                                </option>
-                            </select>
+                            <Select
+                                options={countries}
+                                value={countries.find(
+                                    (country) => country.value === form.country
+                                )}
+                                onChange={(selected) =>
+                                    setForm({
+                                        ...form,
+                                        country: selected?.value || "",
+                                    })
+                                }
+                                placeholder="Search country..."
+                                isSearchable
+                            />
 
                         </div>
 
                         <div className="w-1/2">
 
                             <label className="label">
-                                Zip Code
+                                Zip Code<span className="text-red-500">*</span>
                             </label>
 
                             <input
@@ -314,7 +318,7 @@ export default function BranchForm({
                     <div>
 
                         <label className="label">
-                            Contact Person Name
+                            Contact Person Name<span className="text-red-500">*</span>
                         </label>
 
                         <input
@@ -330,7 +334,7 @@ export default function BranchForm({
                     <div className="mt-3">
 
                         <label className="label">
-                            Phone Number
+                            Phone Number<span className="text-red-500">*</span>
                         </label>
 
                         <input
@@ -346,7 +350,7 @@ export default function BranchForm({
                     <div className="mt-3">
 
                         <label className="label">
-                            Email Address
+                            Email Address<span className="text-red-500">*</span>
                         </label>
 
                         <input
@@ -361,6 +365,61 @@ export default function BranchForm({
                     </div>
 
                 </div>
+                <div className="flex gap-2 mt-3">
+
+                    <div className="w-1/2">
+
+                        <label className="label">
+                            PO Box <span className="text-red-500">*</span>
+                        </label>
+
+                        <input
+                            name="po_box"
+                            value={form.po_box}
+                            className="input"
+                            placeholder="PO Box Number"
+                            onChange={handleChange}
+                        />
+
+                    </div>
+
+                    <div className="w-1/2">
+
+                        <label className="label">
+                            TRN <span className="text-red-500">*</span>
+                        </label>
+
+                        <input
+                            name="trn"
+                            value={form.trn}
+                            className="input"
+                            placeholder="Tax Registration Number"
+                            onChange={handleChange}
+                        />
+
+                    </div>
+
+                </div>
+                <div className="mt-3">
+
+                    <label className="label">
+                        Branch Logo
+                    </label>
+
+                    <input
+                        type="file"
+                        accept="image/*"
+                        className="input"
+                        onChange={(e) =>
+                            setForm({
+                                ...form,
+                                logo: e.target.files?.[0] || null,
+                            })
+                        }
+                    />
+
+                </div>
+
 
                 {/* STATUS BUTTONS */}
                 {

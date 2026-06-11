@@ -2,5 +2,6 @@ export type SidebarItem = {
   name: string;
   path: string;
   icon?: any;
-  children?: SidebarItem[]; // ✅ FIX (IMPORTANT)
+  permission?: string;
+  children?: SidebarItem[];
 };

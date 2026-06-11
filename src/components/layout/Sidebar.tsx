@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 type MenuChild = {
   name: string;
   path: string;
+  permission?: string;
   children?: MenuChild[];
 };
 
@@ -17,6 +18,7 @@ type MenuItem = {
   name: string;
   path: string;
   icon: React.ElementType;
+  permission?: string;
   children?: MenuChild[];
 };
 
@@ -38,8 +40,8 @@ function getSmartLeft(anchorLeft: number, anchorWidth: number, popupWidth: numbe
 }
 
 const SIDEBAR_W = 86;
-const L2_W      = 224;
-const L3_W      = 210;
+const L2_W = 224;
+const L3_W = 210;
 
 // ─── L3 Flyout ───────────────────────────────────────────────────────────────
 type L3FlyoutProps = {
@@ -52,7 +54,7 @@ type L3FlyoutProps = {
 
 const L3Flyout = ({ sub, anchorEl, onMouseEnter, onMouseLeave, onClose }: L3FlyoutProps) => {
   const FLYOUT_H = Math.min((sub.children?.length ?? 0) * 40 + 44, window.innerHeight - 16);
-  const top  = getCenteredTop(anchorEl, FLYOUT_H);
+  const top = getCenteredTop(anchorEl, FLYOUT_H);
   const left = getSmartLeft(SIDEBAR_W, L2_W, L3_W) - 10;
 
   return createPortal(
@@ -91,7 +93,7 @@ const L2Popup = ({ item, anchorEl, onClose, onMouseEnter, onMouseLeave }: L2Popu
 
   // Two flags per active L3 sub-item
   const mouseInL2Row = useRef(false);
-  const mouseInL3    = useRef(false);
+  const mouseInL3 = useRef(false);
   const activeSubRef = useRef<string | null>(null); // which sub is currently open
   const l3CloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -117,13 +119,13 @@ const L2Popup = ({ item, anchorEl, onClose, onMouseEnter, onMouseLeave }: L2Popu
   const forceCloseL3 = useCallback(() => {
     cancelL3Close();
     mouseInL2Row.current = false;
-    mouseInL3.current    = false;
+    mouseInL3.current = false;
     activeSubRef.current = null;
     setHoveredSub(null);
   }, [cancelL3Close]);
 
   const POPUP_H = Math.min(44 + (item.children?.length ?? 0) * 40, window.innerHeight - 16);
-  const top  = getCenteredTop(anchorEl, POPUP_H);
+  const top = getCenteredTop(anchorEl, POPUP_H);
   const left = getSmartLeft(0, SIDEBAR_W, L2_W);
 
   return createPortal(
@@ -168,8 +170,7 @@ const L2Popup = ({ item, anchorEl, onClose, onMouseEnter, onMouseLeave }: L2Popu
               }}
             >
               {hasKids ? (
-                <div className={`flex items-center justify-between px-4 py-1.5 text-sm font-medium cursor-default select-none transition-colors ${
-                  isL3Open ? "bg-blue-50 text-[#0146AD]" : "text-gray-600 hover:bg-blue-50 hover:text-[#0146AD]"}`}>
+                <div className={`flex items-center justify-between px-4 py-1.5 text-sm font-medium cursor-default select-none transition-colors ${isL3Open ? "bg-blue-50 text-[#0146AD]" : "text-gray-600 hover:bg-blue-50 hover:text-[#0146AD]"}`}>
                   <span>{sub.name}</span>
                   <ChevronRight size={14} className={isL3Open ? "text-[#0146AD]" : "text-gray-400"} />
                 </div>
@@ -274,10 +275,12 @@ const ExpandedMenu = ({ menu, location }: ExpandedMenuProps) => {
   );
 };
 
+//---------------------------------------------------------------------------
+
 // ─── Main Sidebar ─────────────────────────────────────────────────────────────
 const Sidebar = () => {
   const { collapsed, toggleSidebar } = useUIStore();
-  const { role } = useAuthStore();
+  const { role, permissions } = useAuthStore();
   const location = useLocation();
 
   const [hoveredL1, setHoveredL1] = useState<string | null>(null);
@@ -285,8 +288,8 @@ const Sidebar = () => {
   const menuItemRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const mouseInSidebar = useRef(false);
-  const mouseInPopup   = useRef(false);
-  const closeTimer     = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mouseInPopup = useRef(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const cancelClose = useCallback(() => {
     if (closeTimer.current) {
@@ -305,8 +308,40 @@ const Sidebar = () => {
     }, 80);
   }, [cancelClose]);
 
-  const menu = (sidebarConfig[role as keyof typeof sidebarConfig] || []) as MenuItem[];
+  const filterMenuByPermission = (
+    items: any[],
+    permissions: string[]
+  ) => {
+    return items
+      .filter(
+        (item) =>
+          !item.permission ||
+          permissions.includes(item.permission)
+      )
+      .map((item) => ({
+        ...item,
+        children: item.children
+          ? filterMenuByPermission(
+            item.children,
+            permissions
+          )
+          : undefined,
+      }));
+  };
 
+  const rawMenu = (
+    sidebarConfig[
+    role as keyof typeof sidebarConfig
+    ] || []
+  ) as MenuItem[];
+
+  const menu = permissions?.includes("ALL")
+    ? rawMenu
+    : filterMenuByPermission(
+      rawMenu,
+      permissions || []
+    );
+    
   const handleSidebarItemEnter = useCallback((itemName: string) => {
     if (!collapsed) return;
     mouseInSidebar.current = true;
@@ -335,7 +370,7 @@ const Sidebar = () => {
 
   const closePopup = useCallback(() => {
     mouseInSidebar.current = false;
-    mouseInPopup.current   = false;
+    mouseInPopup.current = false;
     cancelClose();
     setHoveredL1(null);
     setHoveredAnchor(null);

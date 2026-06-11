@@ -305,31 +305,37 @@ export default function ProfileDrawer({ open, onClose }: Props) {
         </div>
 
         {/* EDIT BUTTON */}
-        <div className="px-5 py-3">
-          <button
-            onClick={() => setOpenEditDrawer(true)}
-            className="w-full flex items-center justify-between p-2.5 rounded-lg border border-gray-200 hover:bg-gray-50"
-          >
-            <div className="flex items-center gap-2">
-              <Pencil size={14} className="text-blue-600" />
-              <span className="text-[12px] font-medium">Edit Profile</span>
-            </div>
-            <Pencil size={12} />
-          </button>
-        </div>
+        {role !== "user" && (
+          <div className="px-5 py-3">
+            <button
+              onClick={() => setOpenEditDrawer(true)}
+              className="w-full flex items-center justify-between p-2.5 rounded-lg border border-gray-200 hover:bg-gray-50"
+            >
+              <div className="flex items-center gap-2">
+                <Pencil size={14} className="text-blue-600" />
+                <span className="text-[12px] font-medium">
+                  Edit Profile
+                </span>
+              </div>
+              <Pencil size={12} />
+            </button>
+          </div>
+        )}
 
       </div>
 
       {/* EDIT DRAWER */}
-      <RightDrawer
-        open={openEditDrawer}
-        onClose={() => setOpenEditDrawer(false)}
-        title="Edit Profile"
-        submitLabel="Update Profile"
-        onSubmit={handleSubmitProfile}
-      >
-        {renderEditForm()}
-      </RightDrawer>
+      {role !== "user" && (
+        <RightDrawer
+          open={openEditDrawer}
+          onClose={() => setOpenEditDrawer(false)}
+          title="Edit Profile"
+          submitLabel="Update Profile"
+          onSubmit={handleSubmitProfile}
+        >
+          {renderEditForm()}
+        </RightDrawer>
+      )}
 
       {/* LOGOUT POPUP */}
       <DeleteConfirmPopup

@@ -90,6 +90,9 @@ export interface Branch {
   phone: string;
   email: string;
   status: string;
+  po_box: string;
+  trn: string;
+  logo: string;
 }
 
 export type Vehicle = {

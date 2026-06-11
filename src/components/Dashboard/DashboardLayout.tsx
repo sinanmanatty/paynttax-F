@@ -1,5 +1,5 @@
 // components/Dashboard/DashboardLayout.tsx
-
+import { useAuthStore } from "../../store/authStore";
 import Layout from "../layout/Layout";
 import DashboardActions from "./DashboardActions";
 import StatsCards from "./StatsCards";
@@ -41,6 +41,41 @@ export default function DashboardLayout({
     onAction?.(action);
   };
 
+  const permissions = useAuthStore(
+    (state) => state.permissions
+  );
+
+  const permissionMap: Record<string, string> = {
+    POS: "POS",
+    Billing: "BILLING",
+    Purchase: "PURCHASE",
+    "Sales Return": "SALES_RETURN",
+    "Purchase Return": "PURCHASE_RETURN",
+    Users: "USERS",
+    "Create Admin": "CREATE_ADMIN",
+    "Create Company": "CREATE_COMPANY",
+  };
+
+  const filteredActions =
+    permissions?.includes("ALL")
+      ? config.actions
+      : config.actions.filter((item: any) => {
+
+        if (typeof item === "string")
+          return true;
+
+        const permission =
+          permissionMap[item.title];
+
+        if (!permission)
+          return true;
+
+        return permissions?.includes(
+          permission
+        );
+      });
+
+
   return (
     <Layout>
       <div className="space-y-4">
@@ -48,7 +83,7 @@ export default function DashboardLayout({
         {/* ACTIONS */}
         {!hideActions && (
           <DashboardActions
-            actions={config.actions}
+            actions={filteredActions}
             onClick={handleAction}
           />
         )}
@@ -58,11 +93,10 @@ export default function DashboardLayout({
 
         {/* CHART + OVERVIEW */}
         <div
-          className={`grid gap-4 ${
-            hideChart
-              ? "grid-cols-1"
-              : "grid-cols-2"
-          }`}
+          className={`grid gap-4 ${hideChart
+            ? "grid-cols-1"
+            : "grid-cols-2"
+            }`}
         >
 
           <DashboardOverview

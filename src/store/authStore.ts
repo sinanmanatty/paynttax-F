@@ -6,7 +6,14 @@ type Role = "administrator" | "superAdmin" | "admin" | "user";
 interface AuthState {
   user: string | null;
   role: Role | null;
-  login: (user: string, role: Role) => void;
+  permissions: string[];
+
+  login: (
+    user: string,
+    role: Role,
+    permissions: string[]
+  ) => void;
+
   logout: () => void;
 }
 
@@ -15,9 +22,10 @@ export const useAuthStore = create<AuthState>()(
     (set) => ({
       user: null,
       role: null,
+      permissions: [],
 
-      login: (user, role) => set({ user, role }),
-      logout: () => set({ user: null, role: null }),
+      login: (user, role, permissions) => set({ user, role, permissions }),
+      logout: () => set({ user: null, role: null, permissions: [] }),
     }),
     {
       name: "auth-storage", // localStorage key

@@ -6,7 +6,7 @@ export const userColumns = [
     label: "Username",
   },
   {
-    key: "fullName",
+    key: "full_name",
     label: "Full Name",
   },
   {
@@ -14,7 +14,22 @@ export const userColumns = [
     label: "Email",
   },
   {
-    key: "branch",
+    key: "branch_name",
     label: "Branch",
+  },
+  {
+    key: "status",
+    label: "STATUS",
+    render: (row) => (
+      <span
+        className={
+          row.status === "Active"
+            ? "bg-green-100 text-green-600 px-2 py-1 rounded text-xs"
+            : "bg-red-100 text-red-600 px-2 py-1 rounded text-xs"
+        }
+      >
+        {row.status}
+      </span>
+    ),
   },
 ];

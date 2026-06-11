@@ -1,24 +1,34 @@
 import { Navigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 
-type Props = {
-  children: React.ReactNode;
-  allowedRoles: string[];
-};
-
 export default function ProtectedRoute({
   children,
   allowedRoles,
-}: Props) {
-  const role = useAuthStore((state) => state.role);
+  permission,
+}: any) {
 
-  if (!role) {
-    return <Navigate to="/" replace />;
+  const { role, permissions } =
+    useAuthStore();
+
+  if (
+    !role ||
+    !allowedRoles.includes(role)
+  ) {
+    return <Navigate to="/" />;
   }
 
-  if (!allowedRoles.includes(role)) {
-    return <Navigate to="/" replace />;
+  if (
+    permission &&
+    !permissions.includes("ALL") &&
+    !permissions.includes(permission)
+  ) {
+    return (
+      <Navigate
+        to="/dashboard"
+        replace
+      />
+    );
   }
 
-  return <>{children}</>;
+  return children;
 }

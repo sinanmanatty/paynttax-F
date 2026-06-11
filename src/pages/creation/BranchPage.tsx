@@ -25,34 +25,16 @@ import {
 
 export default function BranchPage() {
 
-  const [branches, setBranches] =
-    useState<any[]>([]);
-
-  const [formData, setFormData] =
-    useState<any>(null);
-
-  const [openDrawer, setOpenDrawer] =
-    useState(false);
-
-  const [drawerMode, setDrawerMode] =
-    useState<"create" | "edit">(
-      "create"
-    );
-
-  const [selectedBranch, setSelectedBranch] =
-    useState<any>(null);
-
-  const [openDeletePopup,
-    setOpenDeletePopup] =
-    useState(false);
-
-  const [openStatusPopup,
-    setOpenStatusPopup] =
-    useState(false);
-
-  const [pendingStatus,
-    setPendingStatus] =
-    useState("");
+  const [branches, setBranches] = useState<any[]>([]);
+  const [formData, setFormData] = useState<any>(null);
+  const [openDrawer, setOpenDrawer] = useState(false);
+  const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
+  const [selectedBranch, setSelectedBranch] = useState<any>(null);
+  const [openDeletePopup, setOpenDeletePopup] = useState(false);
+  const [openStatusPopup, setOpenStatusPopup] = useState(false);
+  const [pendingStatus, setPendingStatus] = useState("");
+  const [errorPopup, setErrorPopup] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   // LOAD BRANCHES
   const loadBranches = async () => {
@@ -142,6 +124,16 @@ export default function BranchPage() {
               {
                 label: "Created At",
                 value: branch.created_at,
+              },
+
+              {
+                label: "PO Box",
+                value: branch.po_box,
+              },
+
+              {
+                label: "TRN",
+                value: branch.trn,
               },
 
             ],
@@ -270,6 +262,15 @@ export default function BranchPage() {
 
           email:
             formData?.email || "",
+
+          po_box:
+            formData?.po_box || "",
+
+          trn:
+            formData?.trn || "",
+
+          logo: formData?.logo,
+
         };
 
         if (
@@ -293,6 +294,14 @@ export default function BranchPage() {
         setOpenDrawer(false);
 
       } catch (error) {
+
+        const message =
+          error?.response?.data?.detail ||
+          "Something went wrong";
+
+        setErrorMessage(message);
+
+        setErrorPopup(true);
 
         console.log(error);
       }
@@ -479,6 +488,13 @@ export default function BranchPage() {
         onConfirm={
           handleConfirmStatus
         }
+      />
+      <DeleteConfirmPopup
+        open={errorPopup}
+        title="Error"
+        message={errorMessage}
+        onClose={() => setErrorPopup(false)}
+        onConfirm={() => setErrorPopup(false)}
       />
 
     </Layout>
