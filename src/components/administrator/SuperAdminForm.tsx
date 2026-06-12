@@ -305,7 +305,7 @@ export default function SuperAdminForm({
 
                     setForm={setForm}
 
-                    showCurrentPassword={false}
+                    showCurrentPassword={true}
 
                     mode={mode}
                 />

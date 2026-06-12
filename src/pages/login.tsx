@@ -60,8 +60,8 @@ const Login = () => {
         );
 
         login(
-          data.super_admin.full_name,
-          "superAdmin",
+          data.administrator.full_name,
+          "administrator",
           ["ALL"]
         );
 

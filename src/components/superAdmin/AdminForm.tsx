@@ -294,7 +294,7 @@ export default function AdminForm({
               setForm(updated);
               setFormData?.(updated);
             }}
-            showCurrentPassword={false}
+            showCurrentPassword={true}
             mode={mode}
           />
         )}
