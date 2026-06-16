@@ -4,6 +4,7 @@ import { Users, UserX, CreditCard, UserCheck } from "lucide-react";
 export default function CreditSummaryCards({
   type = "credit_note",
   counts,
+  summary,
   onFilterClick,
 }: {
   type?: PageType;
@@ -11,6 +12,11 @@ export default function CreditSummaryCards({
     inStock: number;
     lowStock: number;
     outStock: number;
+  };
+  summary?: {
+    total_customers: number;
+    active_customers: number;
+    credit_customers: number;
   };
   onFilterClick?: (status: string) => void;
 }) {
@@ -54,7 +60,6 @@ export default function CreditSummaryCards({
           <p className="text-gray-400">Balance Due</p>
           <p className="font-semibold">$0.00</p>
         </div>
-
       </div>
     );
   }
@@ -152,51 +157,60 @@ export default function CreditSummaryCards({
 
   if (type === "customer") {
     return (
-      <div className="grid grid-cols-5 gap-4">
+      <div className="grid grid-cols-4 gap-4">
 
-        {/* TOTAL CUSTOMERS */}
+        {/* TOTAL */}
         <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
           <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-blue-100">
             <Users className="w-5 h-5 text-blue-600" />
           </div>
+
           <div>
-            <p className="text-[11px] text-gray-400">TOTAL CUSTOMERS</p>
-            <p className="text-lg font-semibold text-gray-800">245</p>
+            <p className="text-[11px] text-gray-400">
+              TOTAL CUSTOMERS
+            </p>
+
+            <p className="text-lg font-semibold text-gray-800">
+              {summary?.total_customers ?? 0}
+            </p>
           </div>
         </div>
 
-        {/* ACTIVE CUSTOMERS */}
+        {/* ACTIVE */}
         <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
           <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-purple-100">
             <UserCheck className="w-5 h-5 text-purple-600" />
           </div>
+
           <div>
-            <p className="text-[11px] text-gray-400">ACTIVE SUPPLIERS</p>
-            <p className="text-lg font-semibold text-gray-800">198</p>
+            <p className="text-[11px] text-gray-400">
+              ACTIVE CUSTOMERS
+            </p>
+
+            <p className="text-lg font-semibold">
+              {summary?.active_customers ?? 0}
+            </p>
           </div>
         </div>
 
-        {/* DEACTIVATED SUPPLIERS */}
-        <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
-          <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-red-100">
-            <UserX className="w-5 h-5 text-red-500" />
-          </div>
-          <div>
-            <p className="text-[11px] text-gray-400">DEACTIVATED SUPPLIERS</p>
-            <p className="text-lg font-semibold text-red-500">47</p>
-          </div>
-        </div>
-
-        {/* CREDIT SUPPLIERS */}
+        
+        {/* CREDIT */}
         <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
           <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-yellow-100">
             <CreditCard className="w-5 h-5 text-yellow-600" />
           </div>
+
           <div>
-            <p className="text-[11px] text-gray-400">CREDIT SUPPLIERS</p>
-            <p className="text-lg font-semibold text-orange-500">62</p>
+            <p className="text-[11px] text-gray-400">
+              CREDIT CUSTOMERS
+            </p>
+
+            <p className="text-lg font-semibold text-orange-500">
+              {summary?.credit_customers ?? 0}
+            </p>
           </div>
         </div>
+
       </div>
     );
   }

@@ -1,4 +1,72 @@
-export default function CustomerForm() {
+import { useEffect, useState } from "react";
+
+interface CustomerFormProps {
+  mode?: "create" | "edit";
+  initialData?: any;
+  setFormData?: (data: any) => void;
+  onStatusChange?: (status: string) => void;
+}
+
+export default function CustomerForm({
+  mode,
+  initialData,
+  setFormData,
+  onStatusChange
+}: CustomerFormProps) {
+
+  const [formData, setForm] = useState({
+    ledger_name: "",
+    ledger_code: "",
+    ledger_local_name: "",
+    account_group: "SUNDRY DEBTORS",
+    maintain_billwise: false,
+    is_vendor: false,
+    opening_type: "Credit",
+    opening_balance: 0,
+    phone_number: "",
+    pricelist: "",
+    sub_ledger: false,
+    address: "",
+    local_address: "",
+    trn: "",
+    zipcode: "",
+    phone: "",
+    mobile: "",
+    email: "",
+    country: "",
+    state: "",
+    status: "Active",
+  });
+
+  const handleChange = (
+    e: React.ChangeEvent<
+      HTMLInputElement |
+      HTMLTextAreaElement |
+      HTMLSelectElement
+    >
+  ) => {
+    const { name, value, type } = e.target;
+    setForm({
+      ...formData,
+      [name]:
+        type === "checkbox"
+          ? (e.target as HTMLInputElement).checked
+          : value
+    });
+  };
+
+  useEffect(() => {
+    setFormData?.(formData);
+  }, [formData, setFormData]);
+
+  useEffect(() => {
+    if (mode === "edit" && initialData) {
+      setForm({
+        ...initialData,
+      });
+    }
+  }, [mode, initialData]);
+  
   return (
     <div className="space-y-4 text-xs">
 
@@ -7,23 +75,46 @@ export default function CustomerForm() {
 
         <div>
           <p className="text-gray-600 mb-1">Ledger Name</p>
-          <input className="input" placeholder="Ledger Name" />
+          <input
+            className="input"
+            name="ledger_name"
+            value={formData.ledger_name}
+            onChange={handleChange}
+            placeholder="Ledger Name"
+          />
         </div>
 
         <div>
           <p className="text-gray-600 mb-1">Ledger Code</p>
-          <input className="input" placeholder="Ledger Code" />
+          <input
+            className="input"
+            name="ledger_code"
+            value={formData.ledger_code}
+            onChange={handleChange}
+            placeholder="Ledger Code"
+          />
         </div>
 
         <div>
           <p className="text-gray-600 mb-1">Ledger Local Name</p>
-          <input className="input" placeholder="Ledger Local Name" />
+          <input
+            className="input"
+            name="ledger_local_name"
+            value={formData.ledger_local_name}
+            onChange={handleChange}
+            placeholder="Ledger Local Name"
+          />
         </div>
 
         <div>
           <p className="text-gray-600 mb-1">Account Group</p>
-          <select className="input">
-            <option>SUNDRY DEBTORS</option>
+          <select
+            className="input"
+            name="account_group"
+            value={formData.account_group}
+            onChange={handleChange}
+          >
+            <option value="SUNDRY DEBTORS"> SUNDRY DEBTORS </option>
           </select>
         </div>
 
@@ -32,12 +123,20 @@ export default function CustomerForm() {
       {/* 🔹 CHECKBOX */}
       <div className="space-y-2">
         <label className="flex items-center gap-2">
-          <input type="checkbox" />
+          <input
+            type="checkbox"
+            name="maintain_billwise"
+            checked={formData.maintain_billwise}
+            onChange={handleChange} />
           Maintain BillWise Details
         </label>
 
         <label className="flex items-center gap-2">
-          <input type="checkbox" />
+          <input
+            type="checkbox"
+            name="is_vendor"
+            checked={formData.is_vendor}
+            onChange={handleChange} />
           This customer is also a vendor
         </label>
       </div>
@@ -47,12 +146,23 @@ export default function CustomerForm() {
         <p className="text-gray-600">Opening Balance</p>
 
         <div className="flex gap-2">
-          <select className="input flex-1 w-[120px]">
-            <option>Credit</option>
-            <option>Debit</option>
+          <select
+            className="input flex-1 w-[120px]"
+            name="opening_type"
+            value={formData.opening_type}
+            onChange={handleChange}
+          >
+            <option value="Credit">Credit</option>
+            <option value="Debit">Debit</option>
           </select>
 
-          <input className="input flex-1" placeholder="Opening Balance" />
+          <input
+            className="input flex-1"
+            type="number"
+            name="opening_balance"
+            value={formData.opening_balance}
+            onChange={handleChange}
+            placeholder="Opening Balance" />
         </div>
       </div>
 
@@ -61,18 +171,32 @@ export default function CustomerForm() {
 
         <div>
           <p className="text-gray-600 mb-1">Phone Number</p>
-          <input className="input" placeholder="Phone Number" />
+          <input
+            className="input"
+            name="phone_number"
+            value={formData.phone_number}
+            onChange={handleChange}
+            placeholder="Phone Number" />
         </div>
 
         <div>
           <p className="text-gray-600 mb-1">Pricelist</p>
-          <select className="input">
+          <select
+            className="input"
+            name="pricelist"
+            value={formData.pricelist}
+            onChange={handleChange}
+          >
             <option>Select Pricelist</option>
           </select>
         </div>
 
         <label className="flex items-center gap-2">
-          <input type="checkbox" />
+          <input
+            type="checkbox"
+            name="sub_ledger"
+            checked={formData.sub_ledger}
+            onChange={handleChange} />
           Sub Ledger
         </label>
 
@@ -93,56 +217,125 @@ export default function CustomerForm() {
 
         <div>
           <p className="text-gray-600 mb-1">Address</p>
-          <textarea className="input" placeholder="Address" />
+          <textarea
+            className="input"
+            name="address"
+            value={formData.address}
+            onChange={handleChange}
+            placeholder="Address" />
         </div>
 
         <div>
           <p className="text-gray-600 mb-1">Local Address</p>
-          <textarea className="input" placeholder="Local Address" />
+          <textarea
+            className="input"
+            name="local_address"
+            value={formData.local_address}
+            onChange={handleChange}
+            placeholder="Local Address" />
         </div>
 
         <div>
           <p className="text-gray-600 mb-1">TRN / VAT No</p>
-          <input className="input" placeholder="TRN / VAT No" />
+          <input
+            className="input"
+            name="trn"
+            value={formData.trn}
+            onChange={handleChange}
+            placeholder="TRN / VAT No" />
         </div>
 
         <div>
           <p className="text-gray-600 mb-1">ZipCode</p>
-          <input className="input" placeholder="ZipCode" />
+          <input
+            className="input"
+            name="zipcode"
+            value={formData.zipcode}
+            onChange={handleChange}
+            placeholder="ZipCode" />
         </div>
 
         <div>
           <p className="text-gray-600 mb-1">Phone</p>
-          <input className="input" placeholder="Phone" />
+          <input
+            className="input"
+            name="phone"
+            value={formData.phone}
+            onChange={handleChange}
+            placeholder="Phone" />
         </div>
 
         <div>
           <p className="text-gray-600 mb-1">Mobile</p>
-          <input className="input" placeholder="Mobile" />
+          <input
+            className="input"
+            name="mobile"
+            value={formData.mobile}
+            onChange={handleChange}
+            placeholder="Mobile" />
         </div>
 
         <div>
           <p className="text-gray-600 mb-1">Email</p>
-          <input className="input" placeholder="Email" />
+          <input
+            className="input"
+            name="email"
+            value={formData.email}
+            onChange={handleChange}
+            placeholder="Email" />
         </div>
 
         <div>
           <p className="text-gray-600 mb-1">Country</p>
-          <select className="input">
+          <select
+            className="input"
+            name="country"
+            value={formData.country}
+            onChange={handleChange}
+          >
             <option>Select Country</option>
           </select>
         </div>
 
         <div>
           <p className="text-gray-600 mb-1">State</p>
-          <select className="input">
+          <select
+            className="input"
+            name="state"
+            value={formData.state}
+            onChange={handleChange}
+          >
             <option>Select State</option>
           </select>
         </div>
 
-      </div>
+        {mode === "edit" && (
+          <div className="border-t pt-4">
+            {formData.status === "Active" ? (
+              <button
+                type="button"
+                className="w-full rounded-lg bg-red-600 py-2 text-white"
+                onClick={() =>
+                  onStatusChange?.("Suspended")
+                }
+              >
+                Suspend Customer
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="w-full rounded-lg bg-green-600 py-2 text-white"
+                onClick={() =>
+                  onStatusChange?.("Active")
+                }
+              >
+                Activate Customer
+              </button>
+            )}
+          </div>
+        )}
 
-    
+      </div>
 
     </div>
   );

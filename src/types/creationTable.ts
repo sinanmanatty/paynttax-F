@@ -1,28 +1,42 @@
 export type Customer = {
   id: number;
-  name: string;
-  code: string;
+  ledger_name: string;
+  ledger_code: string;
+  ledger_local_name: string;
+  account_group: string;
+  maintain_billwise: boolean;
+  is_vendor: boolean;
+  opening_type: string;
+  opening_balance: number;
+  phone_number: string;
+  pricelist: string;
+  sub_ledger: boolean;
   address: string;
+  local_address: string;
+  trn: string;
+  zipcode: string;
   phone: string;
-  group: string;
-  opening: string;
-  closing: string;
+  mobile: string;
+  email: string;
+  country: string;
+  state: string;
+  status: string;
 };
 
 export type Supplier = {
-  id: number;
-  name: string;
-  code: string;
-  address: string;
-  phone: string;
-  group: string;
-  opening: string;
-  closing: string;
+    id: number;
+    name: string;
+    code: string;
+    address: string;
+    phone: string;
+    group: string;
+    opening: string;
+    closing: string;
 
-  // extra fields
-  tag?: string;        // Primary Partner
-  balanceType?: "Dr" | "Cr";
-};
+    // extra fields
+    tag?: string;        // Primary Partner
+    balanceType?: "Dr" | "Cr";
+  };
 
 export type Employee = {
   id: number;
@@ -37,7 +51,7 @@ export type Bank = {
   name: string;
   account: string;
   branch: string;
-  
+
 };
 
 export type Unit = {

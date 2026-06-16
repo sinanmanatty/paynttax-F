@@ -1,48 +1,63 @@
-import type { Customer } from "../../types/creationTable";
 import type { Column } from "../Billing/NormalTable";
+import type { Customer } from "../../types/creationTable";
 
 export const customerColumns: Column<Customer>[] = [
   {
-    key: "name",
+    key: "ledger_name",
     label: "CUSTOMER NAME",
-    render: (row: Customer) => (
+    render: (row) => (
       <div className="flex items-center gap-3">
         <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-[10px] font-semibold">
-          {row.name.slice(0, 2).toUpperCase()}
+          {(row.ledger_name ?? "").slice(0, 2).toUpperCase()}
         </div>
-        <span>{row.name}</span>
+
+        <span>{row.ledger_name}</span>
       </div>
     ),
   },
 
   {
-    key: "code",
+    key: "ledger_code",
     label: "LEDGER CODE",
   },
 
   {
     key: "address",
-    label: "ADDRESS & CONTACT",
-    render: (row: Customer) => (
-      <>
-        <p>{row.address}</p>
-        <p className="text-xs text-gray-400">{row.phone}</p>
-      </>
+    label: "ADDRESS",
+    render: (row) => (
+      <span>
+        {row.address || "-"}
+        {row.country ? `, ${row.country}` : ""}
+      </span>
     ),
   },
 
   {
-    key: "group",
+    key: "account_group",
     label: "GROUP NAME",
   },
 
   {
-    key: "opening",
-    label: "OPENING",
+    key: "phone",
+    label: "PHONE",
+    render: (row) => (
+      <span>{row.phone || row.mobile || "-"}</span>
+    ),
   },
 
   {
-    key: "closing",
-    label: "CLOSING",
+    key: "status",
+    label: "STATUS",
+    render: (row) => (
+      <span
+        className={
+          row.status === "Active"
+            ? "bg-green-100 text-green-600 px-2 py-1 rounded text-xs"
+            : "bg-red-100 text-red-600 px-2 py-1 rounded text-xs"
+        }
+      >
+        {row.status}
+      </span>
+    ),
   },
 ];
