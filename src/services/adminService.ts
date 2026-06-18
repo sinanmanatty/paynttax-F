@@ -61,16 +61,7 @@ export const updateAdmin =
 
 
 // DELETE
-export const deleteAdmin =
-  async (id: number) => {
 
-    const response =
-      await api.delete(
-        `/admin/${id}`
-      );
-
-    return response.data;
-};
 
 
 // CHANGE PASSWORD

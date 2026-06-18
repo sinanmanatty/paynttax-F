@@ -12,7 +12,6 @@ import {
   getAllUsers,
   createUser,
   updateUser,
-  deleteUser,
 } from "../../services/userService";
 import UserForm from "../../components/creation/UserForm";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
@@ -25,7 +24,6 @@ export default function UserPage() {
   const [formData, setFormData] = useState<any>(null);
   const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
   const [selectedUser, setSelectedUser] = useState<any>(null);
-  const [openDeletePopup, setOpenDeletePopup] = useState(false);
   const [errorPopup, setErrorPopup] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const { filteredData, applyFilter, } = useTableFilter(users);
@@ -121,25 +119,6 @@ export default function UserPage() {
     setOpenDrawer(true);
   };
 
-  const handleDeleteUser = (
-    user: any
-  ) => {
-    setSelectedUser(user);
-    setOpenDeletePopup(true);
-  };
-
-  const handleConfirmDelete =
-    async () => {
-      try {
-        await deleteUser(
-          selectedUser.id
-        );
-        loadUsers();
-        setOpenDeletePopup(false);
-      } catch (error) {
-        console.log(error);
-      }
-    };
 
   const handleSubmit =
     async () => {
@@ -234,7 +213,6 @@ export default function UserPage() {
               expandable
               actions={{
                 edit: true,
-                delete: true,
                 print: true,
               }}
               onActionClick={(
@@ -244,10 +222,6 @@ export default function UserPage() {
 
                 if (type === "edit") {
                   handleEditUser(row);
-                }
-
-                if (type === "delete") {
-                  handleDeleteUser(row);
                 }
 
               }}
@@ -283,17 +257,6 @@ export default function UserPage() {
         />
       </RightDrawer>
 
-      <DeleteConfirmPopup
-        open={openDeletePopup}
-        title="Delete User"
-        message="Are you sure you want to delete this user?"
-        onClose={() =>
-          setOpenDeletePopup(false)
-        }
-        onConfirm={
-          handleConfirmDelete
-        }
-      />
 
       <DeleteConfirmPopup
         open={errorPopup}

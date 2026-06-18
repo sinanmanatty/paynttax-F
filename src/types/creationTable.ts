@@ -21,6 +21,8 @@ export type Customer = {
   country: string;
   state: string;
   status: string;
+  created_by?: string;
+  created_by_role?: string;
 };
 
 export type Supplier = {

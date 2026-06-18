@@ -274,24 +274,18 @@ export default function SuperAdminForm({
                         isSearchable
                         placeholder="Search Country..."
 
-                        isDisabled={
-                            mode === "edit"
-                        }
+                        // Only lock country in self profile
+                        isDisabled={isSelfProfile}
 
                         value={countries.find(
                             (country) =>
-                                country.label ===
-                                form.country
+                                country.label === form.country
                         )}
 
                         onChange={(selected: any) => {
-
                             setForm({
-
                                 ...form,
-
-                                country:
-                                    selected?.label || "",
+                                country: selected?.label || "",
                             });
                         }}
                     />
@@ -305,7 +299,7 @@ export default function SuperAdminForm({
 
                     setForm={setForm}
 
-                    showCurrentPassword={true}
+                    showCurrentPassword={mode !== "create"}
 
                     mode={mode}
                 />

@@ -20,7 +20,6 @@ import {
   getAllBranches,
   createBranch,
   updateBranch,
-  deleteBranch,
 } from "../../services/branchService";
 
 export default function BranchPage() {
@@ -30,7 +29,6 @@ export default function BranchPage() {
   const [openDrawer, setOpenDrawer] = useState(false);
   const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
   const [selectedBranch, setSelectedBranch] = useState<any>(null);
-  const [openDeletePopup, setOpenDeletePopup] = useState(false);
   const [openStatusPopup, setOpenStatusPopup] = useState(false);
   const [pendingStatus, setPendingStatus] = useState("");
   const [errorPopup, setErrorPopup] = useState(false);
@@ -186,35 +184,6 @@ export default function BranchPage() {
     setOpenDrawer(true);
   };
 
-  // DELETE
-  const handleDeleteBranch = (
-    branch: any
-  ) => {
-
-    setSelectedBranch(branch);
-
-    setOpenDeletePopup(true);
-  };
-
-  // CONFIRM DELETE
-  const handleConfirmDelete =
-    async () => {
-
-      try {
-
-        await deleteBranch(
-          selectedBranch.id
-        );
-
-        loadBranches();
-
-        setOpenDeletePopup(false);
-
-      } catch (error) {
-
-        console.log(error);
-      }
-    };
 
   // SUBMIT
   const handleSubmit =
@@ -392,7 +361,6 @@ export default function BranchPage() {
               expandable
               actions={{
                 edit: true,
-                delete: true,
                 print: true,
               }}
               onActionClick={(
@@ -401,10 +369,6 @@ export default function BranchPage() {
               ) => {
                 if (type === "edit") {
                   handleEditBranch(row);
-                }
-
-                if (type === "delete") {
-                  handleDeleteBranch(row);
                 }
               }}
             />
@@ -447,22 +411,6 @@ export default function BranchPage() {
         />
 
       </RightDrawer>
-
-      <DeleteConfirmPopup
-        open={
-          openDeletePopup
-        }
-        title="Delete Branch"
-        message="Are you sure you want to delete this branch?"
-        onClose={() =>
-          setOpenDeletePopup(
-            false
-          )
-        }
-        onConfirm={
-          handleConfirmDelete
-        }
-      />
 
       <DeleteConfirmPopup
         open={

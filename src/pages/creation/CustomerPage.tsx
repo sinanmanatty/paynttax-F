@@ -1,4 +1,4 @@
-import { useState, useEffect} from "react";
+import { useState, useEffect } from "react";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
@@ -7,7 +7,7 @@ import CreditSummaryCards from "../../components/Billing/CreditSummaryCards";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
 import NormalTable from "../../components/Billing/NormalTable";
 import RightDrawer from "../../components/common/RightDrawer";
-
+import { useAuthStore } from "../../store/authStore";
 import type { Customer } from "../../types/creationTable";
 import CustomerForm from "../../components/creation/CustomerForm";
 import { customerColumns } from "../../components/creation/customerColumns";
@@ -18,7 +18,6 @@ import {
   getCustomerSummary,
   createCustomer,
   updateCustomer,
-  deleteCustomer,
 } from "../../services/customerService";
 
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
@@ -31,25 +30,14 @@ export default function CustomerPage() {
     credit_customers: 0,
   });
   const [formData, setFormData] = useState<any>(null);
-  const [openDeletePopup, setOpenDeletePopup] =
-    useState(false);
   const [openDrawer, setOpenDrawer] = useState(false);
-  const [openStatusPopup, setOpenStatusPopup] =
-    useState(false);
-  const [pendingStatus, setPendingStatus] =
-    useState("");
-  const [errorMessage, setErrorMessage] =
-    useState("");
-  const [drawerMode, setDrawerMode] =
-    useState<"create" | "edit">("create");
-  const [errorPopup, setErrorPopup] =
-    useState(false);
-  const [selectedCustomer, setSelectedCustomer] =
-    useState<Customer | null>(null);
-  const {
-    filteredData,
-    applyFilter,
-  } = useTableFilter(customers);
+  const [openStatusPopup, setOpenStatusPopup] = useState(false);
+  const [pendingStatus, setPendingStatus] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
+  const [errorPopup, setErrorPopup] = useState(false);
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+  const { filteredData, applyFilter, } = useTableFilter(customers);
 
   const loadCustomers = async () => {
     try {
@@ -71,29 +59,6 @@ export default function CustomerPage() {
     setDrawerMode("edit");
     setSelectedCustomer(customer);
     setOpenDrawer(true);
-  };
-
-  const handleDeleteCustomer = (customer: any) => {
-    setSelectedCustomer(customer);
-    setOpenDeletePopup(true);
-  };
-
-  const handleConfirmDelete = async () => {
-    try {
-      if (!selectedCustomer) return;
-
-      await deleteCustomer(selectedCustomer.id);
-
-      loadCustomers();
-      loadSummary();
-
-      setOpenDeletePopup(false);
-
-      setSelectedCustomer(null);
-
-    } catch (error) {
-      console.log(error);
-    }
   };
 
   const loadSummary = async () => {
@@ -200,7 +165,13 @@ export default function CustomerPage() {
     loadSummary();
   }, []);
 
-  const filterColumns = customerColumns
+  const role = useAuthStore((state) => state.role);
+
+  const isAdmin = role === "admin";
+
+  const columns = customerColumns(isAdmin);
+
+  const filterColumns = columns
     .filter((col) => col.key && col.label)
     .map((col) => ({
       key: col.key as string,
@@ -233,13 +204,12 @@ export default function CustomerPage() {
 
           <div className="p-4">
             <NormalTable<Customer>
-              columns={customerColumns}
+              columns={columns}
               data={filteredData}
               pagination
               expandable
               actions={{
                 edit: true,
-                delete: true,
                 print: true,
               }}
               onActionClick={(type, row) => {
@@ -247,9 +217,6 @@ export default function CustomerPage() {
                   handleEditCustomer(row);
                 }
 
-                if (type === "delete") {
-                  handleDeleteCustomer(row);
-                }
               }}
             />
           </div>
@@ -279,14 +246,6 @@ export default function CustomerPage() {
           onStatusChange={handleStatusChange}
         />
       </RightDrawer>
-
-      <DeleteConfirmPopup
-        open={openDeletePopup}
-        title="Delete Customer"
-        message="Are you sure you want to delete this customer?"
-        onClose={() => setOpenDeletePopup(false)}
-        onConfirm={handleConfirmDelete}
-      />
 
       <DeleteConfirmPopup
         open={openStatusPopup}

@@ -15,10 +15,6 @@ export const updateUser = (
 ) =>
   api.put(`/user/${id}`, data);
 
-export const deleteUser = (
-  id: number
-) =>
-  api.delete(`/user/${id}`);
 
 
 export const getAllowedRoles = () =>

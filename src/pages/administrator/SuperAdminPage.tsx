@@ -29,6 +29,11 @@ export default function SuperAdminPage() {
   const [openDeletePopup, setOpenDeletePopup] = useState(false);
   const [openStatusPopup, setOpenStatusPopup] = useState(false);
   const [pendingStatus, setPendingStatus] = useState("");
+  const [deleteMessage, setDeleteMessage] = useState(
+    "Are you sure you want to delete this Super Admin?"
+  );
+  const [errorPopup, setErrorPopup] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   // FETCH
   const fetchSuperAdmins =
@@ -95,8 +100,14 @@ export default function SuperAdminPage() {
     // DELETE
     if (type === "delete") {
       setSelectedSuperAdmin(row);
+
+      setDeleteMessage(
+        "Are you sure you want to delete this Super Admin?"
+      );
+
       setOpenDeletePopup(true);
     }
+
   };
 
 
@@ -134,6 +145,7 @@ export default function SuperAdminPage() {
               username: formData.username,
               email: formData.email,
               phone: formData.phone,
+              country: formData.country,
               status: formData.status,
             }
           );
@@ -155,25 +167,38 @@ export default function SuperAdminPage() {
         setFormData(null);
         setFormMode("create");
         setOpenDrawer(false);
-      } catch (error) {
+      } catch (error: any) {
+
+        const message =
+          error?.response?.data?.detail ||
+          "Something went wrong.";
+
+        setErrorMessage(message);
+
+        setErrorPopup(true);
+
         console.log(error);
       }
     };
 
 
   // DELETE
-  const handleDelete =
-    async () => {
-      try {
-        await deleteSuperAdmin(
-          selectedSuperAdmin.id
-        );
-        fetchSuperAdmins();
-        setOpenDeletePopup(false);
-      } catch (error) {
-        console.log(error);
-      }
-    };
+  const handleDelete = async () => {
+    try {
+      await deleteSuperAdmin(selectedSuperAdmin.id);
+
+      fetchSuperAdmins();
+
+      setOpenDeletePopup(false);
+
+    } catch (error: any) {
+
+      setDeleteMessage(
+        error?.response?.data?.detail ||
+        "Something went wrong."
+      );
+    }
+  };
 
   const handleConfirmStatus =
     async () => {
@@ -304,37 +329,33 @@ export default function SuperAdminPage() {
       <DeleteConfirmPopup
         open={openDeletePopup}
         title="Delete Super Admin"
-        message="
-          Are you sure you want
-          to delete this Super Admin?
-        "
-        onClose={() =>
-          setOpenDeletePopup(false)
-        }
+        message={deleteMessage}
+        onClose={() => setOpenDeletePopup(false)}
         onConfirm={handleDelete}
       />
 
       <DeleteConfirmPopup
-
         open={openStatusPopup}
-
         title={
           pendingStatus === "Suspended"
             ? "Suspend Super Admin"
             : "Unsuspend Super Admin"
         }
-
         message={
           pendingStatus === "Suspended"
             ? "Are you sure you want to suspend this Super Admin?"
             : "Are you sure you want to unsuspend this Super Admin?"
         }
-
-        onClose={() =>
-          setOpenStatusPopup(false)
-        }
-
+        onClose={() => setOpenStatusPopup(false)}
         onConfirm={handleConfirmStatus}
+      />
+
+      <DeleteConfirmPopup
+        open={errorPopup}
+        title="Error"
+        message={errorMessage}
+        onClose={() => setErrorPopup(false)}
+        onConfirm={() => setErrorPopup(false)}
       />
 
     </Layout>

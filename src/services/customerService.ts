@@ -42,15 +42,7 @@ export const updateCustomer = async (
 };
 
 // DELETE
-export const deleteCustomer = async (
-    id: number
-) => {
-    const response = await api.delete(
-        `/customer/${id}`
-    );
 
-    return response.data;
-};
 
 // SUMMARY
 export const getCustomerSummary = async () => {

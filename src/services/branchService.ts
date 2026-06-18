@@ -44,12 +44,4 @@ export const updateBranch = async (
 };
 
 // DELETE BRANCH
-export const deleteBranch = async (
-    id: number
-) => {
-    const response = await api.delete(
-        `/branch/${id}`
-    );
 
-    return response.data;
-};

@@ -1,65 +1,31 @@
 import { useEffect, useState } from "react";
-
 import Layout from "../../components/layout/Layout";
-
 import Breadcrumb from "../../components/common/Breadcrumb";
-
 import MineWhiteBody from "../../components/common/mineWhiteBody";
-
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
-
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
-
 import NormalTable from "../../components/Billing/NormalTable";
-
 import RightDrawer from "../../components/common/RightDrawer";
-
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
-
 import { useTableFilter } from "../../components/hooks/useTableFilter";
-
 import { companyColumns } from "../../components/superAdmin/companyColumns";
-
 import CompanyForm from "../../components/superAdmin/AdminForm";
-
 import {
   getAllAdmins,
   createAdmin,
   updateAdmin,
-  deleteAdmin,
   changeAdminPassword
 } from "../../services/adminService";
 
-
 export default function AdminPage() {
 
-  const [admins, setAdmins] =
-    useState<any[]>([]);
-
-  const [formData, setFormData] =
-    useState<any>(null);
-
-  const [openDrawer, setOpenDrawer] =
-    useState(false);
-
-  const [openDeletePopup,
-    setOpenDeletePopup] =
-    useState(false);
-
-  const [drawerMode, setDrawerMode] =
-    useState<"create" | "edit">(
-      "create"
-    );
-
-  const [selectedAdmin, setSelectedAdmin] =
-    useState<any>(null);
-
-  const [openSuspendPopup, setOpenSuspendPopup] =
-    useState(false);
-
-  const [pendingStatus, setPendingStatus] =
-    useState<string>("");
-
+  const [admins, setAdmins] = useState<any[]>([]);
+  const [formData, setFormData] = useState<any>(null);
+  const [openDrawer, setOpenDrawer] = useState(false);
+  const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
+  const [selectedAdmin, setSelectedAdmin] = useState<any>(null);
+  const [openSuspendPopup, setOpenSuspendPopup] = useState(false);
+  const [pendingStatus, setPendingStatus] = useState<string>("");
   const [errorMessage, setErrorMessage] = useState<string>("");
   const [openErrorPopup, setOpenErrorPopup] = useState(false);
 
@@ -215,38 +181,6 @@ export default function AdminPage() {
 
     setOpenDrawer(true);
   };
-
-
-  // DELETE
-  const handleDeleteAdmin = (
-    admin: any
-  ) => {
-
-    setSelectedAdmin(admin);
-
-    setOpenDeletePopup(true);
-  };
-
-
-  // CONFIRM DELETE
-  const handleConfirmDelete =
-    async () => {
-
-      try {
-
-        await deleteAdmin(
-          selectedAdmin.id
-        );
-
-        loadAdmins();
-
-        setOpenDeletePopup(false);
-
-      } catch (error) {
-
-        console.log(error);
-      }
-    };
 
 
   // SUBMIT
@@ -456,9 +390,7 @@ export default function AdminPage() {
 
           {/* HEADER */}
           <BillingHeaderCard
-
             type="SA_company"
-
             onCreateClick={
               handleCreateAdmin
             }
@@ -466,9 +398,7 @@ export default function AdminPage() {
 
           {/* SEARCH */}
           <SearchAndNavigateRow
-
             columns={filterColumns}
-
             onFilter={(filters) =>
               applyFilter(filters)
             }
@@ -478,21 +408,12 @@ export default function AdminPage() {
           <div className="px-4 pt-2 pb-4">
 
             <NormalTable
-
               columns={companyColumns}
-
               data={filteredData}
-
               pagination
-
               expandable
-
               actions={{
-
                 edit: true,
-
-                delete: true,
-
                 print: true,
               }}
 
@@ -507,16 +428,6 @@ export default function AdminPage() {
                 ) {
 
                   handleEditAdmin(
-                    row
-                  );
-                }
-
-                // DELETE
-                if (
-                  type === "delete"
-                ) {
-
-                  handleDeleteAdmin(
                     row
                   );
                 }
@@ -566,25 +477,6 @@ export default function AdminPage() {
 
       </RightDrawer>
 
-
-      {/* DELETE POPUP */}
-      <DeleteConfirmPopup
-
-        open={openDeletePopup}
-
-        title="Delete Admin"
-
-        message="
-          Are you sure you want
-          to delete this Admin?
-        "
-
-        onClose={() =>
-          setOpenDeletePopup(false)
-        }
-
-        onConfirm={handleConfirmDelete}
-      />
 
       <DeleteConfirmPopup
         open={openSuspendPopup}

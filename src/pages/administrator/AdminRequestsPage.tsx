@@ -11,14 +11,11 @@ import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import {
     getAllAdmins,
     updateAdmin,
-    deleteAdmin,
 } from "../../services/adminService";
 
 export default function AdminRequestsPage() {
 
     const [requests, setRequests] = useState<any[]>([]);
-    const [openDeletePopup, setOpenDeletePopup] = useState(false);
-    const [selectedRequest, setSelectedRequest] = useState<any>(null);
     const [openSuspendPopup, setOpenSuspendPopup] = useState(false);
     const [selectedSuspendRequest, setSelectedSuspendRequest] = useState<any>(null);
 
@@ -205,14 +202,6 @@ export default function AdminRequestsPage() {
                 );
             }
 
-            // DELETE
-            if (type === "delete") {
-
-                await deleteAdmin(
-                    row.id
-                );
-            }
-
             // RELOAD
             loadRequests();
 
@@ -246,32 +235,7 @@ export default function AdminRequestsPage() {
                 col.label as string,
         }));
 
-    const handleDeleteRequest = (
-        row: any
-    ) => {
 
-        setSelectedRequest(row);
-
-        setOpenDeletePopup(true);
-    };
-
-    const handleConfirmDelete = async () => {
-
-        try {
-
-            await deleteAdmin(
-                selectedRequest.id
-            );
-
-            setOpenDeletePopup(false);
-
-            loadRequests();
-
-        } catch (error) {
-
-            console.log(error);
-        }
-    };
 
     const handleSuspendRequest = (
         row: any
@@ -337,15 +301,9 @@ export default function AdminRequestsPage() {
                             pagination
                             expandable
                             actions={{
-                                delete: true,
                                 print: true,
                             }}
                             onActionClick={(type, row) => {
-
-                                if (type === "delete") {
-
-                                    handleDeleteRequest(row);
-                                }
 
                                 if (type === "suspend") {
 
@@ -360,15 +318,6 @@ export default function AdminRequestsPage() {
 
             </div>
 
-            <DeleteConfirmPopup
-                open={openDeletePopup}
-                title="Delete Request"
-                message="Are you sure you want to delete this request?"
-                onClose={() =>
-                    setOpenDeletePopup(false)
-                }
-                onConfirm={handleConfirmDelete}
-            />
 
             <DeleteConfirmPopup
                 open={openSuspendPopup}
