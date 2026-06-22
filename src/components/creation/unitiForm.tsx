@@ -1,35 +1,82 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getParentUnits } from "../../services/unitService";
+import Select from "react-select";
 
-export default function UnitForm() {
+interface UnitFormProps {
+  mode?: "create" | "edit";
+  initialData?: any;
+  setFormData?: (data: any) => void;
+}
+
+export default function UnitForm({
+  mode = "create",
+  initialData,
+  setFormData,
+}: UnitFormProps) {
   const [form, setForm] = useState({
     name: "",
-    short: "",
-    altName: "",
-    parent: "",
+    short_name: "",
+    alternate_name: "",
+    parent_unit: "",
     conversion: "",
+    category: "QUANTITY",
   });
 
   const [error, setError] = useState(false);
+  const [parentUnits, setParentUnits] = useState([]);
+  const parentUnitOptions = parentUnits.map((unit: any) => ({
+    value: unit.name,
+    label: unit.name,
+  }));
 
+  useEffect(() => {
+    loadParentUnits();
+  }, []);
+
+  const loadParentUnits = async () => {
+    try {
+      const res = await getParentUnits();
+      setParentUnits(res.data);
+    } catch (err) {
+      console.log(err);
+    }
+  };
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
   ) => {
-    setForm({
-      ...form,
-      [e.target.name]: e.target.value,
-    });
+    const { name, value } = e.target;
 
-    // remove error when typing
-    if (e.target.name === "conversion") {
+    setForm((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
+
+    if (name === "conversion") {
       setError(false);
     }
   };
 
+  // Send data to parent page
+  useEffect(() => {
+    setFormData?.(form);
+  }, [form, setFormData]);
+
+  // Edit Mode
+  useEffect(() => {
+    if (mode === "edit" && initialData) {
+      setForm({
+        name: initialData.name ?? "",
+        short_name: initialData.short_name ?? "",
+        alternate_name: initialData.alternate_name ?? "",
+        parent_unit: initialData.parent_unit ?? "",
+        conversion: initialData.conversion ?? "",
+        category: initialData.category ?? "QUANTITY",
+      });
+    }
+  }, [mode, initialData]);
 
   return (
     <div className="flex flex-col h-full">
-
-      {/* 🔥 FORM */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4 text-sm">
 
         {/* Unit Name */}
@@ -48,10 +95,10 @@ export default function UnitForm() {
         <div>
           <label className="block mb-1">Unit Short Name</label>
           <input
-            name="short"
+            name="short_name"
             className="input"
             placeholder="Unit Short Name"
-            value={form.short}
+            value={form.short_name}
             onChange={handleChange}
           />
         </div>
@@ -60,10 +107,10 @@ export default function UnitForm() {
         <div>
           <label className="block mb-1">Alternate Unit Name</label>
           <input
-            name="altName"
+            name="alternate_name"
             className="input"
             placeholder="Alternate Unit Name"
-            value={form.altName}
+            value={form.alternate_name}
             onChange={handleChange}
           />
         </div>
@@ -71,46 +118,55 @@ export default function UnitForm() {
         {/* Parent Unit */}
         <div>
           <label className="block mb-1">Parent Unit</label>
-          <select
-            name="parent"
-            className="input"
-            value={form.parent}
-            onChange={handleChange}
-          >
-            <option value="">Select Parent</option>
-            <option value="Number">Number</option>
-            <option value="Sq.Centimetre">Sq.Centimetre</option>
-          </select>
+
+          <Select
+            options={parentUnitOptions}
+            placeholder="Select Parent Unit"
+            isSearchable
+            isClearable
+            value={
+              parentUnitOptions.find(
+                (item) => item.value === form.parent_unit
+              ) || null
+            }
+            onChange={(selected) => {
+              setForm((prev) => ({
+                ...prev,
+                parent_unit: selected?.value || "",
+              }));
+            }}
+          />
+
+          {/* Later you can replace this input with API-loaded select */}
         </div>
 
-        {/* 🔥 Conversion Factor (MATCH IMAGE) */}
+        {/* Conversion */}
         <div>
           <label className="block mb-2">Conversion Factor</label>
 
           <div className="flex items-center gap-2">
-            <span className="text-sm ">1=</span>
+            <span>1 =</span>
 
             <input
               name="conversion"
+              className={`input flex-1 ${error ? "border-red-500" : ""
+                }`}
+              placeholder="Conversion Factor"
               value={form.conversion}
               onChange={handleChange}
-              placeholder="Conversion Factor"
-              className={`input w-48 ${
-                error ? "border-red-500 focus:ring-red-500" : ""
-              }`}
             />
           </div>
 
-          {/* ERROR */}
           {error && (
             <p className="text-red-500 text-xs mt-1">
-              Required
+              Conversion Factor is required
             </p>
           )}
         </div>
 
-      </div>
 
+
+      </div>
     </div>
   );
-}       
+}

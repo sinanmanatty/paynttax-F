@@ -1,7 +1,4 @@
-// pages/creation/LedgerPage.tsx
-
-import { useState } from "react";
-
+import { useState, useEffect } from "react";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
@@ -9,30 +6,153 @@ import MineWhiteBody from "../../components/common/mineWhiteBody";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
 import NormalTable from "../../components/Billing/NormalTable";
 import RightDrawer from "../../components/common/RightDrawer";
-
-import { ledgerData } from "../../data/creations/ledgerData";
-
-import { ledgerColumns } from "../../components/creation/ledgerColumns";
-
+import { useAuthStore } from "../../store/authStore";
 import type { Ledger } from "../../types/creationTable";
-
 import LedgerForm from "../../components/creation/LedgerForm";
-
-// ✅ REUSABLE FILTER HOOK
+import { ledgerColumns } from "../../components/creation/ledgerColumns";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 
+import {
+  getAllLedgers,
+  createLedger,
+  updateLedger,
+} from "../../services/ledgerService";
+import { getCustomerById, updateCustomer } from "../../services/customerService";
+import { getSupplierById, updateSupplier } from "../../services/supplierService";
+import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
+import CustomerForm from "../../components/creation/CustomerForm";
+
 export default function LedgerPage() {
-  const [openDrawer, setOpenDrawer] =
-    useState(false);
+  const [ledgers, setLedgers] = useState<Ledger[]>([]);
+  const [formData, setFormData] = useState<any>(null);
+  const [openDrawer, setOpenDrawer] = useState(false);
+  const [openStatusPopup, setOpenStatusPopup] = useState(false);
+  const [pendingStatus, setPendingStatus] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
+  const [errorPopup, setErrorPopup] = useState(false);
+  const [selectedLedger, setSelectedLedger] = useState<Ledger | null>(null);
+  const { filteredData, applyFilter } = useTableFilter(ledgers);
+  const [editSource, setEditSource] = useState<"ledger" | "customer" | "supplier">("ledger");
 
-  // ✅ TABLE FILTER
-  const {
-    filteredData,
-    applyFilter,
-  } = useTableFilter(ledgerData);
+  const loadLedgers = async () => {
+    try {
+      const res = await getAllLedgers();
+      setLedgers(res.data.data);
+    } catch (err) {
+      console.log(err);
+    }
+  };
 
-  // ✅ FILTER OPTIONS
-  const filterColumns = ledgerColumns
+  const handleCreateLedger = () => {
+    setDrawerMode("create");
+    setSelectedLedger(null);
+    setFormData(null);
+    setOpenDrawer(true);
+  };
+
+  const handleEditLedger = async (ledger: any) => {
+    setDrawerMode("edit");
+
+    try {
+
+      if (ledger.customer_id) {
+
+        const res = await getCustomerById(ledger.customer_id);
+        setEditSource("customer");
+        setSelectedLedger(res.data.data); // full customer record
+
+      } else if (ledger.supplier_id) {
+
+        const res = await getSupplierById(ledger.supplier_id);
+        setEditSource("supplier");
+        setSelectedLedger(res.data.data); // full supplier record
+
+      } else {
+
+        setEditSource("ledger");
+        setSelectedLedger(ledger);
+
+      }
+
+      setOpenDrawer(true);
+
+    } catch (err) {
+      console.log(err);
+    }
+  };
+
+  const handleSubmit = async () => {
+    try {
+
+      if (editSource === "customer") {
+
+        await updateCustomer(selectedLedger.id, formData);
+
+      } else if (editSource === "supplier") {
+
+        await updateSupplier(selectedLedger.id, formData);
+
+      } else {
+
+        if (drawerMode === "create") {
+          await createLedger(formData);
+        } else {
+          await updateLedger(selectedLedger.id, formData);
+        }
+
+      }
+
+      loadLedgers();
+      setOpenDrawer(false);
+
+    } catch (error: any) {
+      const message = error?.response?.data?.detail || "Something went wrong";
+      setErrorMessage(message);
+      setErrorPopup(true);
+    }
+  };
+
+  const handleConfirmStatus = async () => {
+    try {
+
+      if (!selectedLedger) return;
+
+      await updateLedger(
+        selectedLedger.id,
+        {
+          ...selectedLedger,
+          status: pendingStatus,
+        }
+      );
+
+      loadLedgers();
+
+      setOpenStatusPopup(false);
+
+      setOpenDrawer(false);
+
+    } catch (error) {
+      console.log(error);
+    }
+  };
+
+  const handleStatusChange = (status: string) => {
+    setPendingStatus(status);
+    setOpenStatusPopup(true);
+  };
+
+  useEffect(() => {
+    loadLedgers();
+  }, []);
+
+  const role = useAuthStore((state) => state.role);
+
+  const isAdmin = role === "admin";
+
+  const columns = ledgerColumns(isAdmin);
+
+  const filterColumns = columns
     .filter((col) => col.key && col.label)
     .map((col) => ({
       key: col.key as string,
@@ -45,43 +165,98 @@ export default function LedgerPage() {
         <Breadcrumb type="ledger" />
 
         <MineWhiteBody>
-          {/* HEADER */}
+
           <BillingHeaderCard
             type="ledger"
-            onCreateClick={() =>
-              setOpenDrawer(true)
-            }
+            onCreateClick={handleCreateLedger}
           />
 
-          {/* SEARCH */}
           <SearchAndNavigateRow
             columns={filterColumns}
-            onFilter={(filters) =>
-              applyFilter(filters)
-            }
+            onFilter={applyFilter}
           />
 
-          {/* TABLE */}
           <div className="p-4">
             <NormalTable<Ledger>
-              columns={ledgerColumns}
+              columns={columns}
               data={filteredData}
-              pagination={true}
+              pagination
+              expandable
+              actions={{
+                edit: true,
+                print: true,
+              }}
+              onActionClick={(type, row) => {
+                if (type === "edit") {
+                  handleEditLedger(row);
+                }
+              }}
             />
           </div>
+
         </MineWhiteBody>
       </div>
 
-      {/* DRAWER */}
       <RightDrawer
         open={openDrawer}
-        onClose={() =>
-          setOpenDrawer(false)
+        onClose={() => setOpenDrawer(false)}
+        title={
+          editSource === "customer"
+            ? (drawerMode === "create" ? "Create Customer" : "Edit Customer")
+            : editSource === "supplier"
+              ? (drawerMode === "create" ? "Create Supplier" : "Edit Supplier")
+              : (drawerMode === "create" ? "Create Ledger" : "Edit Ledger")
         }
-        title="Create Ledger"
+        submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
+        onSubmit={handleSubmit}
       >
-        <LedgerForm />
+        {editSource === "customer" ? (
+          <CustomerForm
+            mode={drawerMode}
+            initialData={selectedLedger}
+            setFormData={setFormData}
+            onStatusChange={handleStatusChange}
+          />
+        ) : editSource === "supplier" ? (
+          <CustomerForm
+            mode={drawerMode}
+            initialData={selectedLedger}
+            setFormData={setFormData}
+            onStatusChange={handleStatusChange}
+          />
+        ) : (
+          <LedgerForm
+            mode={drawerMode}
+            initialData={selectedLedger}
+            setFormData={setFormData}
+            onStatusChange={handleStatusChange}
+          />
+        )}
       </RightDrawer>
+
+      <DeleteConfirmPopup
+        open={openStatusPopup}
+        title={
+          pendingStatus === "Suspended"
+            ? "Suspend Ledger"
+            : "Activate Ledger"
+        }
+        message={
+          pendingStatus === "Suspended"
+            ? "Are you sure you want to suspend this ledger?"
+            : "Are you sure you want to activate this ledger?"
+        }
+        onClose={() => setOpenStatusPopup(false)}
+        onConfirm={handleConfirmStatus}
+      />
+
+      <DeleteConfirmPopup
+        open={errorPopup}
+        title="Error"
+        message={errorMessage}
+        onClose={() => setErrorPopup(false)}
+        onConfirm={() => setErrorPopup(false)}
+      />
     </Layout>
   );
 }

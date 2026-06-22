@@ -14,12 +14,12 @@ export const unitColumns: Column<Unit>[] = [
   },
 
   {
-    key: "short",
+    key: "short_name",
     label: "SHORT NAME",
   },
 
   {
-    key: "parent",
+    key: "parent_unit",
     label: "PARENT CATEGORY",
   },
 

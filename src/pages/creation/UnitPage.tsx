@@ -1,6 +1,4 @@
-// pages/creation/UnitPage.tsx
-
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -9,78 +7,189 @@ import MineWhiteBody from "../../components/common/mineWhiteBody";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
 import NormalTable from "../../components/Billing/NormalTable";
 import RightDrawer from "../../components/common/RightDrawer";
-
-import { unitData } from "../../data/creations/unitData.ts";
-import { unitColumns } from "../../components/creation/unitColumns";
-
-import type { Unit } from "../../types/creationTable";
-
+import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import UnitForm from "../../components/creation/unitiForm";
-
-// ✅ REUSABLE FILTER HOOK
+import { unitColumns } from "../../components/creation/unitColumns";
+import {
+  getUnits,
+  createUnit,
+  updateUnit,
+  checkUnitEditable,
+} from "../../services/unitService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
-
+import type { Unit } from "../../types/creationTable";
 export default function UnitPage() {
-  const [openDrawer, setOpenDrawer] =
-    useState(false);
 
-  // ✅ TABLE FILTER
-  const {
-    filteredData,
-    applyFilter,
-  } = useTableFilter(unitData);
+  const [units, setUnits] = useState<Unit[]>([]);
+  const [openDrawer, setOpenDrawer] = useState(false);
+  const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
+  const [selectedUnit, setSelectedUnit] = useState<Unit | null>(null);
+  const [formData, setFormData] = useState<any>(null);
+  const { filteredData, applyFilter, } = useTableFilter(units);
+  const [errorPopup, setErrorPopup] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
-  // ✅ FILTER OPTIONS
+  const loadUnits = async () => {
+    try {
+      const res = await getUnits();
+      setUnits(res.data);
+    } catch (err) {
+      console.log(err);
+    }
+  };
+
+  useEffect(() => {
+    loadUnits();
+  }, []);
+
+  const handleCreateUnit = () => {
+    setDrawerMode("create");
+    setSelectedUnit(null);
+    setFormData(null);
+    setOpenDrawer(true);
+  };
+
+  const handleEditUnit = async (unit: Unit) => {
+    try {
+      await checkUnitEditable(unit.id);
+      setDrawerMode("edit");
+      setSelectedUnit(unit);
+      setOpenDrawer(true);
+    } catch (error: any) {
+      setErrorMessage(
+        error?.response?.data?.detail ||
+        "Something went wrong"
+      );
+      setErrorPopup(true);
+    }
+  };
+
+  const handleSubmit = async () => {
+    try {
+      const payload = {
+        name: formData?.name || "",
+        short_name: formData?.short_name || "",
+        alternate_name: formData?.alternate_name || "",
+        parent_unit: formData?.parent_unit || "",
+        conversion: formData?.conversion || "",
+        category: formData?.category || "QUANTITY",
+      };
+
+      if (drawerMode === "create") {
+        await createUnit(payload);
+      } else {
+        if (!selectedUnit) return;
+        await updateUnit(
+          selectedUnit.id,
+          payload
+        );
+      }
+      loadUnits();
+      setOpenDrawer(false);
+    } catch (error: any) {
+      const message =
+        error?.response?.data?.detail ||
+        "Something went wrong";
+      setErrorMessage(message);
+      setErrorPopup(true);
+    }
+  };
+
   const filterColumns = unitColumns
-    .filter((col) => col.key && col.label)
+    .filter(
+      (col) =>
+        col.key &&
+        col.label
+    )
     .map((col) => ({
       key: col.key as string,
       label: col.label as string,
     }));
 
   return (
+
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="unit" />
-
         <MineWhiteBody>
-          {/* HEADER */}
           <BillingHeaderCard
             type="unit"
-            onCreateClick={() =>
-              setOpenDrawer(true)
+            onCreateClick={
+              handleCreateUnit
             }
           />
-
-          {/* SEARCH */}
           <SearchAndNavigateRow
-            columns={filterColumns}
-            onFilter={(filters) =>
-              applyFilter(filters)
+            columns={
+              filterColumns
+            }
+            onFilter={
+              applyFilter
             }
           />
 
-          {/* TABLE */}
           <div className="p-4">
             <NormalTable<Unit>
               columns={unitColumns}
               data={filteredData}
-              pagination={true}
+              pagination
+              actions={{
+                edit: true,
+                print: true,
+              }}
+              onActionClick={(type, row) => {
+                if (type === "edit") {
+                  handleEditUnit(row);
+                }
+              }}
             />
           </div>
         </MineWhiteBody>
       </div>
 
-      {/* DRAWER */}
       <RightDrawer
         open={openDrawer}
         onClose={() =>
-          setOpenDrawer(false)
+          setOpenDrawer(
+            false
+          )
         }
-        title="Create Unit"
+        title={
+          drawerMode ===
+            "create"
+            ? "Create Unit"
+            : "Edit Unit"
+        }
+        submitLabel={
+          drawerMode ===
+            "create"
+            ? "CREATE"
+            : "UPDATE"
+        }
+        onSubmit={
+          handleSubmit
+        }
       >
-        <UnitForm />
+        <UnitForm
+          mode={drawerMode}
+          initialData={
+            selectedUnit
+          }
+          setFormData={
+            setFormData
+          }
+        />
       </RightDrawer>
+
+      <DeleteConfirmPopup
+        open={errorPopup}
+        title="Error"
+        message={errorMessage}
+        onClose={() => setErrorPopup(false)}
+        onConfirm={() => setErrorPopup(false)}
+      />
+
     </Layout>
+
   );
+
 }

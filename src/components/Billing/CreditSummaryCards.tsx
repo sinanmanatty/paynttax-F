@@ -1,6 +1,20 @@
 import type { PageType } from "../../types/pageTypes";
 import { Users, UserX, CreditCard, UserCheck } from "lucide-react";
 
+type CustomerSummary = {
+  total_customers: number;
+  active_customers: number;
+  deactivated_customers?: number;
+  credit_customers: number;
+};
+
+type SupplierSummary = {
+  total_suppliers: number;
+  active_suppliers: number;
+  deactivated_suppliers?: number;
+  credit_suppliers: number;
+};
+
 export default function CreditSummaryCards({
   type = "credit_note",
   counts,
@@ -13,11 +27,7 @@ export default function CreditSummaryCards({
     lowStock: number;
     outStock: number;
   };
-  summary?: {
-    total_customers: number;
-    active_customers: number;
-    credit_customers: number;
-  };
+  summary?: CustomerSummary | SupplierSummary;
   onFilterClick?: (status: string) => void;
 }) {
 
@@ -156,6 +166,9 @@ export default function CreditSummaryCards({
 
 
   if (type === "customer") {
+
+    const s = summary as CustomerSummary | undefined;
+
     return (
       <div className="grid grid-cols-4 gap-4">
 
@@ -171,7 +184,7 @@ export default function CreditSummaryCards({
             </p>
 
             <p className="text-lg font-semibold text-gray-800">
-              {summary?.total_customers ?? 0}
+              {s?.total_customers ?? 0}
             </p>
           </div>
         </div>
@@ -188,12 +201,12 @@ export default function CreditSummaryCards({
             </p>
 
             <p className="text-lg font-semibold">
-              {summary?.active_customers ?? 0}
+              {s?.active_customers ?? 0}
             </p>
           </div>
         </div>
 
-        
+
         {/* CREDIT */}
         <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
           <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-yellow-100">
@@ -206,7 +219,7 @@ export default function CreditSummaryCards({
             </p>
 
             <p className="text-lg font-semibold text-orange-500">
-              {summary?.credit_customers ?? 0}
+              {s?.credit_customers ?? 0}
             </p>
           </div>
         </div>
@@ -217,6 +230,9 @@ export default function CreditSummaryCards({
 
 
   if (type === "supplier") {
+
+    const s = summary as SupplierSummary | undefined;
+
     return (
       <div className="grid grid-cols-5 gap-4">
 
@@ -227,7 +243,7 @@ export default function CreditSummaryCards({
           </div>
           <div>
             <p className="text-[11px] text-gray-400">TOTAL SUPPLIERS</p>
-            <p className="text-lg font-semibold text-gray-800">245</p>
+            <p className="text-lg font-semibold text-gray-800">{s?.total_suppliers ?? 0}</p>
           </div>
         </div>
 
@@ -238,18 +254,7 @@ export default function CreditSummaryCards({
           </div>
           <div>
             <p className="text-[11px] text-gray-400">ACTIVE SUPPLIERS</p>
-            <p className="text-lg font-semibold text-gray-800">198</p>
-          </div>
-        </div>
-
-        {/* DEACTIVATED SUPPLIERS */}
-        <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
-          <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-red-100">
-            <UserX className="w-5 h-5 text-red-500" />
-          </div>
-          <div>
-            <p className="text-[11px] text-gray-400">DEACTIVATED SUPPLIERS</p>
-            <p className="text-lg font-semibold text-red-500">47</p>
+            <p className="text-lg font-semibold text-gray-800">{s?.active_suppliers ?? 0}</p>
           </div>
         </div>
 
@@ -260,7 +265,7 @@ export default function CreditSummaryCards({
           </div>
           <div>
             <p className="text-[11px] text-gray-400">CREDIT SUPPLIERS</p>
-            <p className="text-lg font-semibold text-orange-500">62</p>
+            <p className="text-lg font-semibold text-orange-500">{s?.credit_suppliers ?? 0}</p>
           </div>
         </div>
       </div>

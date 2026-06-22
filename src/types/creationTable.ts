@@ -26,19 +26,34 @@ export type Customer = {
 };
 
 export type Supplier = {
-    id: number;
-    name: string;
-    code: string;
-    address: string;
-    phone: string;
-    group: string;
-    opening: string;
-    closing: string;
-
-    // extra fields
-    tag?: string;        // Primary Partner
-    balanceType?: "Dr" | "Cr";
-  };
+  id: number;
+  ledger_name: string;
+  ledger_code: string;
+  ledger_local_name?: string;
+  account_group?: string;
+  maintain_billwise?: boolean;
+  is_customer?: boolean;
+  opening_type?: "Credit" | "Debit";
+  opening_balance?: number;
+  phone_number?: string;
+  pricelist?: string;
+  sub_ledger?: boolean;
+  address?: string;
+  local_address?: string;
+  trn?: string;
+  zipcode?: string;
+  phone?: string;
+  mobile?: string;
+  email?: string;
+  country?: string;
+  state?: string;
+  status: "Active" | "Suspended";
+  admin_id?: number;
+  created_by_admin?: string;
+  created_by?: string;
+  created_by_role?: string;
+  created_at?: string;
+};
 
 export type Employee = {
   id: number;
@@ -76,11 +91,25 @@ export type Category = {
 
 export type Ledger = {
   id: number;
-  name: string;
-  code: string;
-  group: string;
-  opening: string;
-  closing: string;
+  ledger_name: string;
+  ledger_code: string;
+  ledger_local_name?: string;
+  account_group?: string;
+  maintain_billwise?: boolean;
+  sub_ledger?: boolean;
+  opening_type?: "Credit" | "Debit";
+  opening_balance?: number;
+  is_customer?: boolean;
+  is_supplier?: boolean;
+  is_general?: boolean;
+  customer_id?: number;
+  supplier_id?: number;
+  status: "Active" | "Suspended";
+  admin_id?: number;
+  created_by_admin?: string;
+  created_by?: string;
+  created_by_role?: string;
+  created_at?: string;
 };
 
 export type AccountGroup = {

@@ -8,11 +8,11 @@ import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow"
 import NormalTable from "../../components/Billing/NormalTable";
 import RightDrawer from "../../components/common/RightDrawer";
 import { useAuthStore } from "../../store/authStore";
-import type { Customer } from "../../types/creationTable";
+import type { Customer, Supplier } from "../../types/creationTable";
 import CustomerForm from "../../components/creation/CustomerForm";
 import { customerColumns } from "../../components/creation/customerColumns";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
-
+import { updateSupplier } from "../../services/supplierService";
 import {
   getAllCustomers,
   getCustomerSummary,
@@ -36,12 +36,17 @@ export default function CustomerPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
   const [errorPopup, setErrorPopup] = useState(false);
-  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | Supplier | null>(null);
   const { filteredData, applyFilter, } = useTableFilter(customers);
 
   const loadCustomers = async () => {
     try {
       const res = await getAllCustomers();
+      console.log("customers:", res.data.map((c: any) => ({
+        name: c.ledger_name,
+        is_vendor: c.is_vendor,
+        is_customer: c.is_customer
+      })));
       setCustomers(res.data);
     } catch (err) {
       console.log(err);
@@ -105,27 +110,38 @@ export default function CustomerPage() {
 
         if (!selectedCustomer) return;
 
-        await updateCustomer(
-          selectedCustomer.id,
-          payload
-        );
+        // ✅ if this row came from Supplier table, call updateSupplier instead
+        const isSupplierRow = "is_customer" in selectedCustomer && !("is_vendor" in selectedCustomer);
+
+        if (isSupplierRow) {
+
+          await updateSupplier(
+            selectedCustomer.id,
+            {
+              ...payload,
+              is_customer: payload.is_vendor, // map field name back
+              is_vendor: undefined,
+            }
+          );
+
+        } else {
+
+          await updateCustomer(
+            selectedCustomer.id,
+            payload
+          );
+
+        }
       }
 
       loadCustomers();
       loadSummary();
-
       setOpenDrawer(false);
 
     } catch (error: any) {
-
-      const message =
-        error?.response?.data?.detail ||
-        "Something went wrong";
-
+      const message = error?.response?.data?.detail || "Something went wrong";
       setErrorMessage(message);
-
       setErrorPopup(true);
-
       console.log(error);
     }
   };
@@ -240,6 +256,7 @@ export default function CustomerPage() {
         onSubmit={handleSubmit}
       >
         <CustomerForm
+          formType="customer"
           mode={drawerMode}
           initialData={selectedCustomer}
           setFormData={setFormData}

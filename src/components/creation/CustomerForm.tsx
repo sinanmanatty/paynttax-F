@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 interface CustomerFormProps {
   mode?: "create" | "edit";
+  formType?: "customer" | "supplier";
   initialData?: any;
   setFormData?: (data: any) => void;
   onStatusChange?: (status: string) => void;
@@ -9,18 +10,22 @@ interface CustomerFormProps {
 
 export default function CustomerForm({
   mode,
+  formType = "customer",
   initialData,
   setFormData,
   onStatusChange
 }: CustomerFormProps) {
 
+  const isSupplierForm = formType === "supplier";
+
   const [formData, setForm] = useState({
     ledger_name: "",
     ledger_code: "",
     ledger_local_name: "",
-    account_group: "SUNDRY DEBTORS",
+    account_group: isSupplierForm ? "SUNDRY CREDITORS" : "SUNDRY DEBTORS",
     maintain_billwise: false,
     is_vendor: false,
+    is_customer: false,
     opening_type: "Credit",
     opening_balance: 0,
     phone_number: "",
@@ -39,11 +44,7 @@ export default function CustomerForm({
   });
 
   const handleChange = (
-    e: React.ChangeEvent<
-      HTMLInputElement |
-      HTMLTextAreaElement |
-      HTMLSelectElement
-    >
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
   ) => {
     const { name, value, type } = e.target;
     setForm({
@@ -61,12 +62,34 @@ export default function CustomerForm({
 
   useEffect(() => {
     if (mode === "edit" && initialData) {
-      setForm({
-        ...initialData,
-      });
+      setForm((prev) => ({
+        ...prev,
+        ledger_name: initialData.ledger_name ?? "",
+        ledger_code: initialData.ledger_code ?? "",
+        ledger_local_name: initialData.ledger_local_name ?? "",
+        account_group: initialData.account_group ?? (isSupplierForm ? "SUNDRY CREDITORS" : "SUNDRY DEBTORS"),
+        maintain_billwise: initialData.maintain_billwise ?? false,
+        is_vendor: initialData.is_vendor ?? initialData.is_customer ?? false,
+        is_customer: initialData.is_customer ?? initialData.is_vendor ?? false,
+        opening_type: initialData.opening_type ?? "Credit",
+        opening_balance: initialData.opening_balance ?? 0,
+        phone_number: initialData.phone_number ?? "",
+        pricelist: initialData.pricelist ?? "",
+        sub_ledger: initialData.sub_ledger ?? false,
+        address: initialData.address ?? "",
+        local_address: initialData.local_address ?? "",
+        trn: initialData.trn ?? "",
+        zipcode: initialData.zipcode ?? "",
+        phone: initialData.phone ?? "",
+        mobile: initialData.mobile ?? "",
+        email: initialData.email ?? "",
+        country: initialData.country ?? "",
+        state: initialData.state ?? "",
+        status: initialData.status ?? "Active",
+      }));
     }
   }, [mode, initialData]);
-  
+
   return (
     <div className="space-y-4 text-xs">
 
@@ -114,7 +137,11 @@ export default function CustomerForm({
             value={formData.account_group}
             onChange={handleChange}
           >
-            <option value="SUNDRY DEBTORS"> SUNDRY DEBTORS </option>
+            {isSupplierForm ? (
+              <option value="SUNDRY CREDITORS">SUNDRY CREDITORS</option>
+            ) : (
+              <option value="SUNDRY DEBTORS">SUNDRY DEBTORS</option>
+            )}
           </select>
         </div>
 
@@ -122,23 +149,40 @@ export default function CustomerForm({
 
       {/* 🔹 CHECKBOX */}
       <div className="space-y-2">
+
         <label className="flex items-center gap-2">
           <input
             type="checkbox"
             name="maintain_billwise"
             checked={formData.maintain_billwise}
-            onChange={handleChange} />
+            onChange={handleChange}
+          />
           Maintain BillWise Details
         </label>
 
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            name="is_vendor"
-            checked={formData.is_vendor}
-            onChange={handleChange} />
-          This customer is also a vendor
-        </label>
+        {/* ✅ SWITCHES BASED ON formType */}
+        {isSupplierForm ? (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              name="is_customer"
+              checked={formData.is_customer}
+              onChange={handleChange}
+            />
+            This supplier is also a customer
+          </label>
+        ) : (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              name="is_vendor"
+              checked={formData.is_vendor}
+              onChange={handleChange}
+            />
+            This customer is also a supplier
+          </label>
+        )}
+
       </div>
 
       {/* 🔹 OPENING BALANCE */}
@@ -162,7 +206,8 @@ export default function CustomerForm({
             name="opening_balance"
             value={formData.opening_balance}
             onChange={handleChange}
-            placeholder="Opening Balance" />
+            placeholder="Opening Balance"
+          />
         </div>
       </div>
 
@@ -176,7 +221,8 @@ export default function CustomerForm({
             name="phone_number"
             value={formData.phone_number}
             onChange={handleChange}
-            placeholder="Phone Number" />
+            placeholder="Phone Number"
+          />
         </div>
 
         <div>
@@ -196,7 +242,8 @@ export default function CustomerForm({
             type="checkbox"
             name="sub_ledger"
             checked={formData.sub_ledger}
-            onChange={handleChange} />
+            onChange={handleChange}
+          />
           Sub Ledger
         </label>
 
@@ -213,7 +260,7 @@ export default function CustomerForm({
       </div>
 
       {/* 🔹 ADDRESS */}
-      <div className="space-y-3  ">
+      <div className="space-y-3">
 
         <div>
           <p className="text-gray-600 mb-1">Address</p>
@@ -222,7 +269,8 @@ export default function CustomerForm({
             name="address"
             value={formData.address}
             onChange={handleChange}
-            placeholder="Address" />
+            placeholder="Address"
+          />
         </div>
 
         <div>
@@ -232,7 +280,8 @@ export default function CustomerForm({
             name="local_address"
             value={formData.local_address}
             onChange={handleChange}
-            placeholder="Local Address" />
+            placeholder="Local Address"
+          />
         </div>
 
         <div>
@@ -242,7 +291,8 @@ export default function CustomerForm({
             name="trn"
             value={formData.trn}
             onChange={handleChange}
-            placeholder="TRN / VAT No" />
+            placeholder="TRN / VAT No"
+          />
         </div>
 
         <div>
@@ -252,7 +302,8 @@ export default function CustomerForm({
             name="zipcode"
             value={formData.zipcode}
             onChange={handleChange}
-            placeholder="ZipCode" />
+            placeholder="ZipCode"
+          />
         </div>
 
         <div>
@@ -262,7 +313,8 @@ export default function CustomerForm({
             name="phone"
             value={formData.phone}
             onChange={handleChange}
-            placeholder="Phone" />
+            placeholder="Phone"
+          />
         </div>
 
         <div>
@@ -272,7 +324,8 @@ export default function CustomerForm({
             name="mobile"
             value={formData.mobile}
             onChange={handleChange}
-            placeholder="Mobile" />
+            placeholder="Mobile"
+          />
         </div>
 
         <div>
@@ -282,7 +335,8 @@ export default function CustomerForm({
             name="email"
             value={formData.email}
             onChange={handleChange}
-            placeholder="Email" />
+            placeholder="Email"
+          />
         </div>
 
         <div>
@@ -315,21 +369,17 @@ export default function CustomerForm({
               <button
                 type="button"
                 className="w-full rounded-lg bg-red-600 py-2 text-white"
-                onClick={() =>
-                  onStatusChange?.("Suspended")
-                }
+                onClick={() => onStatusChange?.("Suspended")}
               >
-                Suspend Customer
+                {isSupplierForm ? "Suspend Supplier" : "Suspend Customer"}
               </button>
             ) : (
               <button
                 type="button"
                 className="w-full rounded-lg bg-green-600 py-2 text-white"
-                onClick={() =>
-                  onStatusChange?.("Active")
-                }
+                onClick={() => onStatusChange?.("Active")}
               >
-                Activate Customer
+                {isSupplierForm ? "Activate Supplier" : "Activate Customer"}
               </button>
             )}
           </div>
