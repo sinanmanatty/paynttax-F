@@ -64,6 +64,8 @@ export type Employee = {
 };
 
 export type Bank = {
+  is_primary: any;
+  is_default: any;
   id: number;
   name: string;
   account: string;

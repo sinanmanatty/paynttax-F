@@ -14,14 +14,13 @@ export const departmentColumns: Column<Department>[] = [
       </div>
     ),
   },
-
-  {
-    key: "code",
-    label: "CODE",
-  },
-
+  { key: "code", label: "CODE" },
+  { key: "description", label: "DESCRIPTION" },
   {
     key: "createdDate",
     label: "CREATED DATE",
+    render: (row) => (
+      <span>{new Date(row.createdDate).toLocaleDateString()}</span>
+    ),
   },
 ];

@@ -1,101 +1,130 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getParentCategories } from "../../services/categoryService";
+import Select from "react-select";
 
-export default function CategoryForm() {
+interface CategoryFormProps {
+  mode?: "create" | "edit";
+  initialData?: any;
+  setFormData?: (data: any) => void;
+}
+
+export default function CategoryForm({
+  mode = "create",
+  initialData,
+  setFormData,
+}: CategoryFormProps) {
   const [form, setForm] = useState({
     name: "",
-    localName: "",
-    parent: "",
-    isOnline: false,
-    image: null as File | null,
+    local_name: "",
+    parent_category: "",
+    image: "",
+    is_online: false,
   });
 
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
-  ) => {
-    const target = e.target;
+  const [parentCategories, setParentCategories] = useState<any[]>([]);
 
-    setForm({
-      ...form,
-      [target.name]:
-        target instanceof HTMLInputElement && target.type === "checkbox"
-          ? target.checked
-          : target.value,
-    });
-  };
+  const parentOptions = parentCategories.map((c: any) => ({
+    value: c.name,
+    label: c.name,
+  }));
 
-  const handleImage = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
+  useEffect(() => {
+    getParentCategories()
+      .then((res) => setParentCategories(res.data.data))
+      .catch(console.log);
+  }, []);
+
+  useEffect(() => {
+    if (mode === "edit" && initialData) {
       setForm({
-        ...form,
-        image: e.target.files[0],
+        name: initialData.name ?? "",
+        local_name: initialData.local_name ?? "",
+        parent_category: initialData.parent_category ?? "",
+        image: initialData.image ?? "",
+        is_online: initialData.is_online ?? false,
       });
     }
+  }, [mode, initialData]);
+
+  useEffect(() => {
+    setFormData?.(form);
+  }, [form, setFormData]);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, value, type, checked } = e.target;
+    setForm((prev) => ({
+      ...prev,
+      [name]: type === "checkbox" ? checked : value,
+    }));
   };
 
   return (
     <div className="flex flex-col h-full">
-
-      {/* FORM */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4 text-sm">
 
-        {/* Category Name */}
         <div>
-          <label>Category Name</label>
-          <input name="name" className="input" placeholder="Category Name" onChange={handleChange} />
+          <label className="block mb-1">Category Name</label>
+          <input
+            name="name"
+            className="input"
+            placeholder="Category Name"
+            value={form.name}
+            onChange={handleChange}
+          />
         </div>
 
-        {/* Local Name */}
         <div>
-          <label>Category Local Name</label>
-          <input name="localName" className="input" placeholder="Category Local Name" onChange={handleChange} />
+          <label className="block mb-1">Category Local Name</label>
+          <input
+            name="local_name"
+            className="input"
+            placeholder="Category Local Name"
+            value={form.local_name}
+            onChange={handleChange}
+          />
         </div>
 
-        {/* Parent */}
         <div>
-          <label>Parent Category</label>
-          <select name="parent" className="input" onChange={handleChange}>
-            <option value="">Select Parent Category</option>
-            <option value="General">General</option>
-          </select>
+          <label className="block mb-1">Parent Category</label>
+          <Select
+            options={parentOptions}
+            placeholder="Select Parent Category"
+            isSearchable
+            isClearable
+            value={
+              parentOptions.find((o) => o.value === form.parent_category) || null
+            }
+            onChange={(selected) =>
+              setForm((prev) => ({
+                ...prev,
+                parent_category: selected?.value || "",
+              }))
+            }
+          />
         </div>
 
-        {/* Checkbox */}
+        <div>
+          <label className="block mb-1">Image URL</label>
+          <input
+            name="image"
+            className="input"
+            placeholder="Image URL"
+            value={form.image}
+            onChange={handleChange}
+          />
+        </div>
+
         <div className="flex items-center gap-2 text-xs">
           <input
             type="checkbox"
-            name="isOnline"
+            name="is_online"
+            checked={form.is_online}
             onChange={handleChange}
           />
           List in Online Store
         </div>
 
-        {/* IMAGE UPLOAD */}
-        <div>
-          <label>Image</label>
-
-          <div className="border border-dashed border-gray-300 rounded-md p-6 flex flex-col items-center gap-3">
-
-            <div className="text-3xl">☁️</div>
-
-            <label className="btn-blue cursor-pointer">
-              Upload
-              <input
-                type="file"
-                hidden
-                onChange={handleImage}
-              />
-            </label>
-
-            <p className="text-red-500 text-xs">
-              Image size should be below 250 KB!
-            </p>
-          </div>
-        </div>
-
       </div>
-
-  
-
     </div>
   );
 }

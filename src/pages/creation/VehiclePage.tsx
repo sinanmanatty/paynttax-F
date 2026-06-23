@@ -1,7 +1,4 @@
-// pages/creation/VehiclePage.tsx
-
-import { useState } from "react";
-
+import { useEffect, useState } from "react";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
@@ -9,79 +6,129 @@ import MineWhiteBody from "../../components/common/mineWhiteBody";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
 import NormalTable from "../../components/Billing/NormalTable";
 import RightDrawer from "../../components/common/RightDrawer";
-
-import { vehicleData } from "../../data/creations/vehicleData";
-
+import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
+import VehicleForm from "../../components/creation/VehicleForm";
 import { vehicleColumns } from "../../components/creation/vehicleColumns";
-
+import { getVehicles, createVehicle, updateVehicle, checkVehicleEditable } from "../../services/vehicleService";
+import { useTableFilter } from "../../components/hooks/useTableFilter";
 import type { Vehicle } from "../../types/creationTable";
 
-import VehicleForm from "../../components/creation/VehicleForm";
-
-// ✅ REUSABLE FILTER HOOK
-import { useTableFilter } from "../../components/hooks/useTableFilter";
-
 export default function VehiclePage() {
-  const [openDrawer, setOpenDrawer] =
-    useState(false);
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [openDrawer, setOpenDrawer] = useState(false);
+  const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
+  const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
+  const [formData, setFormData] = useState<any>(null);
+  const [errorPopup, setErrorPopup] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
-  // ✅ TABLE FILTER
-  const {
-    filteredData,
-    applyFilter,
-  } = useTableFilter(vehicleData);
+  const { filteredData, applyFilter } = useTableFilter(vehicles);
 
-  // ✅ FILTER OPTIONS
+  const loadVehicles = async () => {
+    try {
+      const res = await getVehicles();
+      setVehicles(res.data.data);
+    } catch (err) {
+      console.log(err);
+    }
+  };
+
+  useEffect(() => {
+    loadVehicles();
+  }, []);
+
+  const handleCreateVehicle = () => {
+    setDrawerMode("create");
+    setSelectedVehicle(null);
+    setFormData(null);
+    setOpenDrawer(true);
+  };
+
+  const handleEditVehicle = async (vehicle: Vehicle) => {
+    try {
+      await checkVehicleEditable(vehicle.id);
+      setDrawerMode("edit");
+      setSelectedVehicle(vehicle);
+      setOpenDrawer(true);
+    } catch (error: any) {
+      setErrorMessage(error?.response?.data?.detail || "Something went wrong");
+      setErrorPopup(true);
+    }
+  };
+
+  const handleSubmit = async () => {
+    try {
+      const payload = {
+        name: formData?.name || "",
+        number: formData?.number || "",
+        driver: formData?.driver || "",
+        employee: formData?.employee || "",
+        series: formData?.series || "",
+        rto: formData?.rto || "",
+        additional_info: formData?.additional_info || "",
+      };
+
+      if (drawerMode === "create") {
+        await createVehicle(payload);
+      } else {
+        if (!selectedVehicle) return;
+        await updateVehicle(selectedVehicle.id, payload);
+      }
+
+      loadVehicles();
+      setOpenDrawer(false);
+    } catch (error: any) {
+      setErrorMessage(error?.response?.data?.detail || "Something went wrong");
+      setErrorPopup(true);
+    }
+  };
+
   const filterColumns = vehicleColumns
     .filter((col) => col.key && col.label)
-    .map((col) => ({
-      key: col.key as string,
-      label: col.label as string,
-    }));
+    .map((col) => ({ key: col.key as string, label: col.label as string }));
 
   return (
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="vehicle" />
-
         <MineWhiteBody>
-          {/* HEADER */}
-          <BillingHeaderCard
-            type="vehicle"
-            onCreateClick={() =>
-              setOpenDrawer(true)
-            }
-          />
-
-          {/* SEARCH */}
-          <SearchAndNavigateRow
-            columns={filterColumns}
-            onFilter={(filters) =>
-              applyFilter(filters)
-            }
-          />
-
-          {/* TABLE */}
+          <BillingHeaderCard type="vehicle" onCreateClick={handleCreateVehicle} />
+          <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
           <div className="p-4">
             <NormalTable<Vehicle>
               columns={vehicleColumns}
               data={filteredData}
-              pagination={true}
+              pagination
+              actions={{ edit: true, print: true }}
+              onActionClick={(type, row) => {
+                if (type === "edit") handleEditVehicle(row);
+              }}
             />
           </div>
         </MineWhiteBody>
       </div>
 
-      {/* DRAWER */}
       <RightDrawer
         open={openDrawer}
-        onClose={() =>
-          setOpenDrawer(false)
-        }
-        title="Create Vehicle"
+        onClose={() => setOpenDrawer(false)}
+        title={drawerMode === "create" ? "Create Vehicle" : "Edit Vehicle"}
+        submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
+        onSubmit={handleSubmit}
       >
-        <VehicleForm />
+        <VehicleForm
+          mode={drawerMode}
+          initialData={selectedVehicle}
+          setFormData={setFormData}
+        />
       </RightDrawer>
+
+      <DeleteConfirmPopup
+        open={errorPopup}
+        title="Error"
+        message={errorMessage}
+        onClose={() => setErrorPopup(false)}
+        onConfirm={() => setErrorPopup(false)}
+      />
     </Layout>
   );
 }

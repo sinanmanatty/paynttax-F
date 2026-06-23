@@ -1,5 +1,5 @@
 import type { PageType } from "../../types/pageTypes";
-import { Users, UserX, CreditCard, UserCheck } from "lucide-react";
+import { Users, CreditCard, UserCheck } from "lucide-react";
 
 type CustomerSummary = {
   total_customers: number;
@@ -15,6 +15,10 @@ type SupplierSummary = {
   credit_suppliers: number;
 };
 
+type EmployeeSummary = {
+  total_employees: number;
+};
+
 export default function CreditSummaryCards({
   type = "credit_note",
   counts,
@@ -27,7 +31,7 @@ export default function CreditSummaryCards({
     lowStock: number;
     outStock: number;
   };
-  summary?: CustomerSummary | SupplierSummary;
+  summary?: CustomerSummary | SupplierSummary | EmployeeSummary;
   onFilterClick?: (status: string) => void;
 }) {
 
@@ -272,43 +276,22 @@ export default function CreditSummaryCards({
     );
   }
 
-
   if (type === "employee") {
-    return (
-      <div className="grid grid-cols-5 gap-4">
+    const s = summary as EmployeeSummary | undefined;
 
-        {/* TOTAL EMPLOYEES */}
+    return (
+      <div className="grid grid-cols-4 gap-4">
+
         <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
           <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-blue-100">
             <Users className="w-5 h-5 text-blue-600" />
           </div>
           <div>
             <p className="text-[11px] text-gray-400">TOTAL EMPLOYEES</p>
-            <p className="text-lg font-semibold text-gray-800">245</p>
+            <p className="text-lg font-semibold text-gray-800">{s?.total_employees ?? 0}</p>
           </div>
         </div>
 
-        {/* ACTIVE EMPLOYEES */}
-        <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
-          <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-purple-100">
-            <UserCheck className="w-5 h-5 text-purple-600" />
-          </div>
-          <div>
-            <p className="text-[11px] text-gray-400">ACTIVE EMPLOYEES</p>
-            <p className="text-lg font-semibold text-gray-800">198</p>
-          </div>
-        </div>
-
-        {/* DEACTIVATED EMPLOYEES */}
-        <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
-          <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-red-100">
-            <UserX className="w-5 h-5 text-red-500" />
-          </div>
-          <div>
-            <p className="text-[11px] text-gray-400">DEACTIVATED EMPLOYEES</p>
-            <p className="text-lg font-semibold text-red-500">47</p>
-          </div>
-        </div>
       </div>
     );
   }

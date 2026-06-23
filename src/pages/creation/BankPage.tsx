@@ -1,7 +1,4 @@
-// pages/creation/BankPage.tsx
-
-import { useState } from "react";
-
+import { useEffect, useState } from "react";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
@@ -9,78 +6,132 @@ import MineWhiteBody from "../../components/common/mineWhiteBody";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
 import NormalTable from "../../components/Billing/NormalTable";
 import RightDrawer from "../../components/common/RightDrawer";
-
-import { bankData } from "../../data/creations/bankData";
+import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
+import BankForm from "../../components/creation/BankForm";
 import { bankColumns } from "../../components/creation/bankColumns";
-
+import { getBanks, createBank, updateBank, checkBankEditable } from "../../services/bankService";
+import { useTableFilter } from "../../components/hooks/useTableFilter";
 import type { Bank } from "../../types/creationTable";
 
-import BankForm from "../../components/creation/BankForm";
-
-// ✅ USE REUSABLE HOOK
-import { useTableFilter } from "../../components/hooks/useTableFilter";
-
 export default function BankPage() {
-  const [openDrawer, setOpenDrawer] =
-    useState(false);
+  const [banks, setBanks] = useState<Bank[]>([]);
+  const [openDrawer, setOpenDrawer] = useState(false);
+  const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
+  const [selectedBank, setSelectedBank] = useState<Bank | null>(null);
+  const [formData, setFormData] = useState<any>(null);
+  const [errorPopup, setErrorPopup] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
-  // ✅ TABLE FILTER HOOK
-  const {
-    filteredData,
-    applyFilter,
-  } = useTableFilter(bankData);
+  const { filteredData, applyFilter } = useTableFilter(banks);
 
-  // ✅ FILTER OPTIONS
+  const loadBanks = async () => {
+    try {
+      const res = await getBanks();
+      setBanks(res.data.data);
+    } catch (err) {
+      console.log(err);
+    }
+  };
+
+  useEffect(() => {
+    loadBanks();
+  }, []);
+
+  const handleCreateBank = () => {
+    setDrawerMode("create");
+    setSelectedBank(null);
+    setFormData(null);
+    setOpenDrawer(true);
+  };
+
+  const handleEditBank = async (bank: Bank) => {
+    try {
+      await checkBankEditable(bank.id);
+      setDrawerMode("edit");
+      setSelectedBank(bank);
+      setOpenDrawer(true);
+    } catch (error: any) {
+      setErrorMessage(error?.response?.data?.detail || "Something went wrong");
+      setErrorPopup(true);
+    }
+  };
+
+  const handleSubmit = async () => {
+    try {
+      const payload = {
+        name: formData?.name || "",
+        local_name: formData?.local_name || "",
+        account_number: formData?.account_number || "",
+        account_name: formData?.account_name || "",
+        iban: formData?.iban || "",
+        swift: formData?.swift || "",
+        branch_name: formData?.branch_name || "",
+        branch_address: formData?.branch_address || "",
+        is_primary: formData?.is_primary ?? false,
+        is_default: formData?.is_default ?? false,
+      };
+
+      if (drawerMode === "create") {
+        await createBank(payload);
+      } else {
+        if (!selectedBank) return;
+        await updateBank(selectedBank.id, payload);
+      }
+
+      loadBanks();
+      setOpenDrawer(false);
+    } catch (error: any) {
+      setErrorMessage(error?.response?.data?.detail || "Something went wrong");
+      setErrorPopup(true);
+    }
+  };
+
   const filterColumns = bankColumns
     .filter((col) => col.key && col.label)
-    .map((col) => ({
-      key: col.key as string,
-      label: col.label as string,
-    }));
+    .map((col) => ({ key: col.key as string, label: col.label as string }));
 
   return (
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="bank" />
-
         <MineWhiteBody>
-          {/* HEADER */}
-          <BillingHeaderCard
-            type="bank"
-            onCreateClick={() =>
-              setOpenDrawer(true)
-            }
-          />
-
-          {/* SEARCH */}
-          <SearchAndNavigateRow
-            columns={filterColumns}
-            onFilter={(filters) =>
-              applyFilter(filters)
-            }
-          />
-
-          {/* TABLE */}
+          <BillingHeaderCard type="bank" onCreateClick={handleCreateBank} />
+          <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
           <div className="p-4">
             <NormalTable<Bank>
               columns={bankColumns}
               data={filteredData}
-              pagination={true}
+              pagination
+              actions={{ edit: true, print: true }}
+              onActionClick={(type, row) => {
+                if (type === "edit") handleEditBank(row);
+              }}
             />
           </div>
         </MineWhiteBody>
       </div>
 
-      {/* DRAWER */}
       <RightDrawer
         open={openDrawer}
-        onClose={() =>
-          setOpenDrawer(false)
-        }
-        title="Create Bank"
+        onClose={() => setOpenDrawer(false)}
+        title={drawerMode === "create" ? "Create Bank" : "Edit Bank"}
+        submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
+        onSubmit={handleSubmit}
       >
-        <BankForm />
+        <BankForm
+          mode={drawerMode}
+          initialData={selectedBank}
+          setFormData={setFormData}
+        />
       </RightDrawer>
+
+      <DeleteConfirmPopup
+        open={errorPopup}
+        title="Error"
+        message={errorMessage}
+        onClose={() => setErrorPopup(false)}
+        onConfirm={() => setErrorPopup(false)}
+      />
     </Layout>
   );
 }
