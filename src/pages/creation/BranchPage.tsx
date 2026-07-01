@@ -20,7 +20,7 @@ import {
   getAllBranches,
   createBranch,
   updateBranch,
-} from "../../services/branchService";
+} from "../../services/creations/branchService";
 
 export default function BranchPage() {
 

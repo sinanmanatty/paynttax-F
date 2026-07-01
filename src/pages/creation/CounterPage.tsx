@@ -9,7 +9,7 @@ import RightDrawer from "../../components/common/RightDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import CounterForm from "../../components/creation/CounterForm";
 import { counterColumns } from "../../components/creation/counterColumns";
-import { getCounters, createCounter, updateCounter, checkCounterEditable } from "../../services/counterService";
+import { getCounters, createCounter, updateCounter, checkCounterEditable } from "../../services/creations/counterService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import type { Counter } from "../../types/creationTable";
 

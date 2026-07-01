@@ -71,30 +71,28 @@ export default function NormalTable<T extends object>({
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
 
-  // ✅ CORRECT ORDER
-  const start = (page - 1) * limit;
-  const paginatedData = pagination ? data.slice(start, start + limit) : data;
-  const totalPages = Math.ceil(data.length / limit);
+  // ✅ single safe reference — guards against undefined/null from API loading state
+  const safeData = data ?? [];
 
+  const start = (page - 1) * limit;
+  const paginatedData = pagination ? safeData.slice(start, start + limit) : safeData;
+  const totalPages = Math.ceil(safeData.length / limit);
 
   const [openRow, setOpenRow] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<"info" | "details">("info");
-  // 🔥 HELPER
+
   const parseAmount = (val: any) =>
     Number(String(val).replace(/[^0-9.]/g, "") || 0);
 
-  // 🔥 TOTAL CALCULATION
   const totals: Record<string, number> = {};
-
   if (showTotal && totalKeys) {
     totalKeys.forEach((key) => {
-      totals[key as string] = data.reduce(
+      totals[key as string] = safeData.reduce(
         (sum, row: any) => sum + parseAmount(row[key]),
         0
       );
     });
   }
-
 
   return (
     <div className="border border-gray-300 rounded-lg overflow-hidden">
@@ -108,7 +106,6 @@ export default function NormalTable<T extends object>({
                 {col.label}
               </th>
             ))}
-
             {showActions && (
               <th className="th text-center">ACTIONS</th>
             )}
@@ -121,36 +118,19 @@ export default function NormalTable<T extends object>({
             <tr className="bg-gray-300 font-semibold border-b border-gray-300">
               {columns.map((col, i) => {
                 const key = col.key as string;
-
-                if (i === 0) {
-                  return (
-                    <td key={key} className="td">
-                      TOTAL
-                    </td>
-                  );
-                }
-
-                if (totalKeys.includes(key as any)) {
-                  return (
-                    <td key={key} className="td">
-                      {totals[key]?.toLocaleString()}
-                    </td>
-                  );
-                }
-
+                if (i === 0) return <td key={key} className="td">TOTAL</td>;
+                if (totalKeys.includes(key as any)) return <td key={key} className="td">{totals[key]?.toLocaleString()}</td>;
                 return <td key={key} className="td"></td>;
               })}
-
               {showActions && <td className="td"></td>}
             </tr>
           )}
+
           {paginatedData.map((row, i) => (
-            <React.Fragment
-              key={(row as any).id || i}
-            >
+            <React.Fragment key={(row as any).id || i}>
+
               {/* MAIN ROW */}
               <tr className="border-t border-gray-300 hover:bg-gray-50">
-
                 {columns.map((col) => (
                   <td key={String(col.key)} className="td">
                     {col.render
@@ -161,253 +141,106 @@ export default function NormalTable<T extends object>({
                   </td>
                 ))}
 
-                {/* ✅ ACTIONS FIXED */}
                 {showActions && (
                   <td className="td">
                     <div className="flex justify-center items-center gap-2 text-[11px] text-gray-600">
 
-                      {/* 🔹 NEW ERP ACTIONS */}
                       {actions.receipt && (
-                        <div onClick={() => onActionClick?.("receipt", row)}
-                          className="flex flex-col items-center cursor-pointer hover:text-blue-600">
-                          <FileText size={16} />
-                          <span>Receipt</span>
+                        <div onClick={() => onActionClick?.("receipt", row)} className="flex flex-col items-center cursor-pointer hover:text-blue-600">
+                          <FileText size={16} /><span>Receipt</span>
                         </div>
                       )}
 
                       {actions.payment && (
-                        <div
-                          onClick={() => onActionClick?.("payment", row)} // ✅ IMPORTANT
-                          className="flex flex-col items-center cursor-pointer hover:text-blue-600"
-                        >
-                          <Banknote size={16} />
-                          <span>Payment</span>
+                        <div onClick={() => onActionClick?.("payment", row)} className="flex flex-col items-center cursor-pointer hover:text-blue-600">
+                          <Banknote size={16} /><span>Payment</span>
                         </div>
                       )}
 
                       {actions.transaction && (
-                        <div
-                          onClick={() => onActionClick?.("transaction", row)} // ✅ IMPORTANT
-                          className="flex flex-col items-center cursor-pointer hover:text-blue-600"
-                        >
-                          <Clock size={16} />
-                          <span>Transaction</span>
+                        <div onClick={() => onActionClick?.("transaction", row)} className="flex flex-col items-center cursor-pointer hover:text-blue-600">
+                          <Clock size={16} /><span>Transaction</span>
                         </div>
                       )}
 
                       {actions.report && (
-                        <div
-                          onClick={() => onActionClick?.("report", row)}
-                          className="flex flex-col items-center cursor-pointer hover:text-blue-600">
-                          <BarChart3 size={16} />
-                          <span>Report</span>
+                        <div onClick={() => onActionClick?.("report", row)} className="flex flex-col items-center cursor-pointer hover:text-blue-600">
+                          <BarChart3 size={16} /><span>Report</span>
                         </div>
                       )}
 
                       {actions.voucher && (
-                        <div
-                          onClick={() => onActionClick?.("voucher", row)}
-                          className="flex flex-col items-center cursor-pointer hover:text-blue-600">
-                          <Ticket size={16} />
-                          <span>Voucher</span>
+                        <div onClick={() => onActionClick?.("voucher", row)} className="flex flex-col items-center cursor-pointer hover:text-blue-600">
+                          <Ticket size={16} /><span>Voucher</span>
                         </div>
                       )}
 
-
-
-                      {/* 🔹 OLD ACTIONS (OPTIONAL) */}
                       {actions.print && <Printer className="icon cursor-pointer" />}
 
-
                       {actions.edit && (
-                        <Pencil
-                          onClick={() =>
-                            onActionClick?.(
-                              "edit",
-                              row
-                            )
-                          }
-                          className="
-                                icon
-                                cursor-pointer
-                                hover:text-blue-600
-                              "
-                        />
+                        <Pencil onClick={() => onActionClick?.("edit", row)} className="icon cursor-pointer hover:text-blue-600" />
                       )}
 
-                      {/* ACCEPT */}
                       {actions.accept && (
-
-                        <div
-                          onClick={() =>
-                            onActionClick?.(
-                              "accept",
-                              row
-                            )
-                          }
-                          className="
-                                  flex
-                                  flex-col
-                                  items-center
-                                  cursor-pointer
-                                  text-green-600
-                                  hover:text-green-700
-                                "
-                        >
-
-                          <Check size={16} />
-
-                          <span>
-                            Accept
-                          </span>
-
+                        <div onClick={() => onActionClick?.("accept", row)} className="flex flex-col items-center cursor-pointer text-green-600 hover:text-green-700">
+                          <Check size={16} /><span>Accept</span>
                         </div>
-
                       )}
 
-                      {/* REJECT */}
                       {actions.reject && (
-
-                        <div
-                          onClick={() =>
-                            onActionClick?.(
-                              "reject",
-                              row
-                            )
-                          }
-                          className="
-                                    flex
-                                    flex-col
-                                    items-center
-                                    cursor-pointer
-                                    text-red-600
-                                    hover:text-red-700
-                                  "
-                        >
-
-                          <X size={16} />
-
-                          <span>
-                            Reject
-                          </span>
-
+                        <div onClick={() => onActionClick?.("reject", row)} className="flex flex-col items-center cursor-pointer text-red-600 hover:text-red-700">
+                          <X size={16} /><span>Reject</span>
                         </div>
-
                       )}
 
-                      {/* SUSPEND */}
                       {actions.suspend && (
-
-                        <div
-                          onClick={() =>
-                            onActionClick?.(
-                              "suspend",
-                              row
-                            )
-                          }
-                          className="
-                          flex
-                          flex-col
-                          items-center
-                          cursor-pointer
-                          text-orange-600
-                          hover:text-orange-700
-                          "
-                        >
-
-                          <PauseCircle size={16} />
-
-                          <span>
-                            Suspend
-                          </span>
-
+                        <div onClick={() => onActionClick?.("suspend", row)} className="flex flex-col items-center cursor-pointer text-orange-600 hover:text-orange-700">
+                          <PauseCircle size={16} /><span>Suspend</span>
                         </div>
-
                       )}
 
-                      {/* DELETE */}
                       {actions.delete && (
-
-                        <Trash2
-
-                          onClick={() =>
-                            onActionClick?.(
-                              "delete",
-                              row
-                            )
-                          }
-
-                          className="
-                            icon
-                            text-red-500
-                            cursor-pointer
-                            hover:text-red-700
-                          "
-                        />
+                        <Trash2 onClick={() => onActionClick?.("delete", row)} className="icon text-red-500 cursor-pointer hover:text-red-700" />
                       )}
-                      {/* 🔹 EXPAND */}
+
                       {expandable && (
-                        <button
-                          onClick={() => {
-                            const isOpen = openRow === i;
-                            setOpenRow(isOpen ? null : i);
-                            if (!isOpen) setActiveTab("info");
-                          }}
-                        >
-                          {openRow === i ? (
-                            <ChevronUp className="icon" />
-                          ) : (
-                            <ChevronDown className="icon" />
-                          )}
+                        <button onClick={() => {
+                          const isOpen = openRow === i;
+                          setOpenRow(isOpen ? null : i);
+                          if (!isOpen) setActiveTab("info");
+                        }}>
+                          {openRow === i ? <ChevronUp className="icon" /> : <ChevronDown className="icon" />}
                         </button>
                       )}
 
                     </div>
                   </td>
                 )}
-
               </tr>
 
               {/* ── EXPAND ROW ── */}
               {expandable && openRow === i && (
                 <tr className="bg-white border-t border-gray-300">
-
-                  {/* ✅ COLSPAN FIX */}
                   <td colSpan={columns.length + (showActions ? 1 : 0)} className="p-4">
 
-                    {/* TABS */}
                     {"info" in row && "details" in row && (
                       <div className="flex gap-6 border-b border-gray-300 mb-3 text-sm">
-
                         <button
                           onClick={() => setActiveTab("info")}
-                          className={
-                            activeTab === "info"
-                              ? "border-b-2 border-blue-600 text-blue-600"
-                              : "text-gray-500"
-                          }
+                          className={activeTab === "info" ? "border-b-2 border-blue-600 text-blue-600" : "text-gray-500"}
                         >
                           INFO
                         </button>
-
                         <button
                           onClick={() => setActiveTab("details")}
-                          className={
-                            activeTab === "details"
-                              ? "border-b-2 border-blue-600 text-blue-600"
-                              : "text-gray-500"
-                          }
+                          className={activeTab === "details" ? "border-b-2 border-blue-600 text-blue-600" : "text-gray-500"}
                         >
                           DETAILS
                         </button>
-
                       </div>
                     )}
 
-                    {/* CONTENT */}
                     <div>
-
-                      {/* INFO */}
                       {"info" in row && activeTab === "info" && (
                         <div className="border rounded-md border-gray-300 p-2 grid grid-cols-4 gap-4 text-xs">
                           {(row as any).info?.map((item: any, i: number) => (
@@ -419,25 +252,18 @@ export default function NormalTable<T extends object>({
                         </div>
                       )}
 
-                      {/* DETAILS */}
                       {"details" in row && activeTab === "details" && (
                         <div className="bg-white">
                           <NormalTable
-                            columns={Object.keys((row as any).details?.[0] || {}).map((key) => ({
-                              key,
-                              label: key.toUpperCase(),
-                            }))}
+                            columns={Object.keys((row as any).details?.[0] || {}).map((key) => ({ key, label: key.toUpperCase() }))}
                             data={(row as any).details || []}
                             showActions={false}
-
                             showTotal
                             totalKeys={["grossAmount", "netValue", "taxAmount", "netAmount"]}
-
-                            pagination   // ✅ MUST ADD
+                            pagination
                           />
                         </div>
                       )}
-
                     </div>
 
                   </td>
@@ -449,42 +275,22 @@ export default function NormalTable<T extends object>({
         </tbody>
 
       </table>
+
       {pagination && (
         <div className="flex border-t border-gray-300 justify-end items-center gap-2 px-3 py-2 text-[11px] text-gray-600">
-
           <span>Items</span>
-
           <select
             value={limit}
-            onChange={(e) => {
-              setLimit(Number(e.target.value));
-              setPage(1);
-            }}
+            onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
             className="border border-gray-300 rounded px-2 py-1 text-[11px]"
           >
             <option value={5}>5</option>
             <option value={10}>10</option>
             <option value={50}>50</option>
           </select>
-
-          <button
-            onClick={() => setPage(p => p - 1)}
-            disabled={page === 1}
-          >
-            {"<"}
-          </button>
-
-          <span className="bg-gray-200 px-2 py-1 rounded">
-            {page}
-          </span>
-
-          <button
-            onClick={() => setPage(p => p + 1)}
-            disabled={page === totalPages}
-          >
-            {">"}
-          </button>
-
+          <button onClick={() => setPage(p => p - 1)} disabled={page === 1}>{"<"}</button>
+          <span className="bg-gray-200 px-2 py-1 rounded">{page}</span>
+          <button onClick={() => setPage(p => p + 1)} disabled={page === totalPages}>{">"}</button>
         </div>
       )}
     </div>

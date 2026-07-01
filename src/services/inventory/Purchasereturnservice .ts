@@ -1,0 +1,55 @@
+import api from "../../api/api";
+
+export interface PurchaseReturnItemCreate {
+  product_id:    number;
+  product_name:  string;
+  product_code?: string;
+  purchased_qty: number;
+  qty:           number;
+  unit:          string;
+  rate:          number;
+  discount_pct:  number;
+  tax_pct:       number;
+}
+
+export interface PurchaseReturnCreate {
+  purchase_id:         number;
+  receipt_no?:         string;
+  supplier_id:         number;
+  employee_id?:        number;
+  stock_location_id?:  number;
+  return_date?:        string;
+  discount_amount?:    number;
+  generate_debit_note: boolean;
+  narration?:          string;
+  items:               PurchaseReturnItemCreate[];
+}
+
+export interface ReturnableItem {
+  product_id:            number;
+  product_name:          string;
+  product_code?:         string;
+  purchased_qty:         number;
+  already_returned_qty:  number;
+  returnable_qty:        number;
+  unit:                  string;
+  rate:                  number;
+  tax_pct:               number;
+}
+
+// ─── API calls ────────────────────────────────────────────────────────────────
+
+export const getNextReturnNo = () =>
+  api.get("/purchase-return/next-no");
+
+export const getReturnableItems = (purchaseId: number) =>
+  api.get(`/purchase-return/returnable-items/${purchaseId}`);
+
+export const createPurchaseReturn = (data: PurchaseReturnCreate) =>
+  api.post("/purchase-return", data);
+
+export const getAllPurchaseReturns = () =>
+  api.get("/purchase-return");
+
+export const getPurchaseReturnById = (id: number) =>
+  api.get(`/purchase-return/${id}`);

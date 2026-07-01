@@ -12,13 +12,13 @@ import type { Customer, Supplier } from "../../types/creationTable";
 import CustomerForm from "../../components/creation/CustomerForm";
 import { customerColumns } from "../../components/creation/customerColumns";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
-import { updateSupplier } from "../../services/supplierService";
+import { updateSupplier } from "../../services/creations/supplierService";
 import {
   getAllCustomers,
   getCustomerSummary,
   createCustomer,
   updateCustomer,
-} from "../../services/customerService";
+} from "../../services/creations/customerService";
 
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 
@@ -41,7 +41,7 @@ export default function CustomerPage() {
 
   const loadCustomers = async () => {
     try {
-      const res = await getAllCustomers();
+      const res = await getAllCustomers({ direct_only: true });   // ← add param
       console.log("customers:", res.data.map((c: any) => ({
         name: c.ledger_name,
         is_vendor: c.is_vendor,

@@ -9,7 +9,7 @@ import RightDrawer from "../../components/common/RightDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import BankForm from "../../components/creation/BankForm";
 import { bankColumns } from "../../components/creation/bankColumns";
-import { getBanks, createBank, updateBank, checkBankEditable } from "../../services/bankService";
+import { getBanks, createBank, updateBank, checkBankEditable } from "../../services/creations/bankService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import type { Bank } from "../../types/creationTable";
 
@@ -102,7 +102,7 @@ export default function BankPage() {
               columns={bankColumns}
               data={filteredData}
               pagination
-              actions={{ edit: true, print: true }}
+              actions={{ edit: true }}
               onActionClick={(type, row) => {
                 if (type === "edit") handleEditBank(row);
               }}

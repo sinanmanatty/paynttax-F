@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import Breadcrumb from "../../components/common/Breadcrumb";
 
@@ -15,10 +15,58 @@ import CreditSummaryCards from "../../components/Billing/CreditSummaryCards";
 import ModuleTabs from "../../components/common/ModuleTabs";
 
 import { stockColumns } from "../../components/columns/stockColumns";
+import type { StockRow } from "../../types/reportsPageType";
 
-import { stockData } from "../../data/stockData";
+import { getStockReport, type StockItem } from "../../services/inventory/StockService";
 
 import { useTableFilter } from "../hooks/useTableFilter";
+
+// ─── Map backend StockItem → StockRow (matches stockColumns) + info panel ────
+// `info` mirrors the `formatProduct()` pattern from AddProductPage — it's
+// what NormalTable's `expandable` "MORE INFO" section renders.
+//
+// NOTE: `id`, `status`, and `info` aren't in the visible stockColumns list.
+// If `StockRow` in types/reportsPageType.ts doesn't declare them yet, add:
+//   id:     number;
+//   status: "IN STOCK" | "LOW STOCK" | "OUT OF STOCK";
+//   info?:  { label: string; value: string }[];
+// to remove the cast below entirely.
+
+function mapStockItem(item: StockItem): StockRow {
+  const fmt = (n: number) => (n ?? 0).toFixed(3);
+
+  const row = {
+    id:            item.product_id,
+    itemName:      item.name,
+    itemCode:      item.code ?? "",
+    barCode:       item.code ?? "",      // TODO: swap for real barcode field once backend exposes it
+    category:      item.category_id != null ? String(item.category_id) : "",
+    sellingPrice:  item.selling_price_exc_tax,
+    vat:           0,                     // TODO: wire to product's sale_tax_id / tax rate once available
+    cost:          item.purchase_cost,
+    stock:         item.stock,
+    stockValue:    item.stock_value,
+    status:        item.status,
+
+    // ── Expanded "MORE INFO" panel — matches the screenshot exactly ────────
+    info: [
+      { label: "Sale Tax",                value: item.sale_tax_id ? `Tax ID: ${item.sale_tax_id}` : "0 %" },
+      { label: "Purchase Tax",            value: item.purchase_tax_id ? `Tax ID: ${item.purchase_tax_id}` : "0 %" },
+      { label: "Margin %",                value: `${fmt(item.margin_percent)} %` },
+      { label: "Margin Amount",           value: fmt(item.margin_amount) },
+      { label: "Sale Price (Tax Inclusive)", value: fmt(item.selling_price_inc_tax) },
+      { label: "Sale Price (Tax Exclusive)", value: fmt(item.selling_price_exc_tax) },
+      { label: "Minimum Selling Price",    value: fmt(item.min_selling_rate) },
+      { label: "Minimum Stock Level",      value: `${item.min_stock_qty}` },
+      { label: "Maximum Stock Level",      value: `${item.max_stock_qty}` },
+      { label: "Reorder Level",            value: `${item.reorder_level}` },
+      { label: "Opening Stock",            value: `${item.opening_stock_qty} Nos` },
+      { label: "Opening Stock Cost",       value: fmt(item.opening_stock_cost) },
+    ],
+  };
+
+  return row as StockRow;
+}
 
 export default function StockTableLayout({
   breadcrumbType,
@@ -30,6 +78,20 @@ export default function StockTableLayout({
 
   showTabs?: boolean;
 }) {
+
+  // ✅ LIVE DATA
+  const [stockData, setStockData] = useState<ReturnType<typeof mapStockItem>[]>([]);
+  const [loading,   setLoading]   = useState(true);
+
+  useEffect(() => {
+    getStockReport()
+      .then((res) => {
+        const raw: StockItem[] = res?.data?.data ?? [];
+        setStockData(raw.map(mapStockItem));
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
 
   // ✅ STATUS FILTER
   const [
@@ -139,21 +201,27 @@ export default function StockTableLayout({
         {/* TABLE */}
         <div className="p-4">
 
-          <NormalTable
-            columns={stockColumns}
-            data={finalData}
-            expandable
-            pagination={true}
-            showActions
-            actions={{
-              print: true,
-            }}
-            showTotal
-            totalKeys={[
-              "stock",
-              "stockValue",
-            ]}
-          />
+          {loading ? (
+            <div className="py-10 text-center text-gray-400 text-sm">
+              Loading stock data...
+            </div>
+          ) : (
+            <NormalTable
+              columns={stockColumns}
+              data={finalData}
+              expandable
+              pagination={true}
+              showActions
+              actions={{
+                print: true,
+              }}
+              showTotal
+              totalKeys={[
+                "stock",
+                "stockValue",
+              ]}
+            />
+          )}
 
         </div>
 

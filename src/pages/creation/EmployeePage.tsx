@@ -10,7 +10,7 @@ import RightDrawer from "../../components/common/RightDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import EmployeeForm from "../../components/creation/employeeForm";
 import { employeeColumns } from "../../components/creation/employeeColumns";
-import { getEmployees, createEmployee, updateEmployee, checkEmployeeEditable, getEmployeeSummary } from "../../services/employeeService";
+import { getEmployees, createEmployee, updateEmployee, checkEmployeeEditable, getEmployeeSummary } from "../../services/creations/employeeService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import type { Employee } from "../../types/creationTable";
 

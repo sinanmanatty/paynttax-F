@@ -1,4 +1,4 @@
-import api from "../api/api";
+import api from "../../api/api";
 
 export const getBanks = () => api.get("/bank");
 export const getBankById = (id: number) => api.get(`/bank/${id}`);

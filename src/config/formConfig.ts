@@ -75,25 +75,28 @@ export const formConfig = {
     ],
   },
 
-  purchase: {
+  purchase_order: {
     grid: 4,
     fields: [
-      { type: "input", placeholder: "Bill Number" },
-      { type: "select", placeholder: "Supplier" },
-      { type: "input", placeholder: "Invoice Date" },
+      { type: "input", placeholder: "Bill Number", readOnly: true },   // auto PO-0001
+      { type: "select", placeholder: "Select Supplier" },                      // SupplierSelect
+      { type: "input", placeholder: "Delivery Date", inputType: "date" },
       { type: "input", placeholder: "Comment" },
     ],
   },
 
-  purchase_order: {
+  purchase: {
     grid: 4,
     fields: [
-      { type: "input", placeholder: "Bill Number" },
-      { type: "select", placeholder: "Supplier" },
-      { type: "input", placeholder: "Delivery Date" },
-      { type: "input", placeholder: "Comment" },
+      { type: "input", placeholder: "Bill Number", readOnly: true },   // auto PINV-0001
+      { type: "select", placeholder: "Select Supplier" },                      // SupplierSelect
+      { type: "input", placeholder: "Invoice Number" },
+      { type: "input", placeholder: "Invoice Date", inputType: "date" },
+      { type: "input", placeholder: "Purchase Order Number" },
+      { type: "input", placeholder: "Purchase Order Date", inputType: "date" },
     ],
   },
+
 
   purchase_return: {
     grid: 4,

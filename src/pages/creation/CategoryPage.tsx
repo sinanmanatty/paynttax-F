@@ -15,7 +15,7 @@ import {
   createCategory,
   updateCategory,
   checkCategoryEditable,
-} from "../../services/categoryService";
+} from "../../services/creations/categoryService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import type { Category } from "../../types/creationTable";
 

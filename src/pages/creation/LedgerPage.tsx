@@ -16,9 +16,9 @@ import {
   getAllLedgers,
   createLedger,
   updateLedger,
-} from "../../services/ledgerService";
-import { getCustomerById, updateCustomer } from "../../services/customerService";
-import { getSupplierById, updateSupplier } from "../../services/supplierService";
+} from "../../services/creations/ledgerService";
+import { getCustomerById, updateCustomer } from "../../services/creations/customerService";
+import { getSupplierById, updateSupplier } from "../../services/creations/supplierService";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import CustomerForm from "../../components/creation/CustomerForm";
 

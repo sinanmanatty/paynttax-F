@@ -15,7 +15,7 @@ export default function Toast({
         fixed
         top-5
         right-5
-        z-[9999]
+        z-9999
         animate-slideInRight
         px-5
         py-3

@@ -16,8 +16,8 @@ import {
   getSupplierSummary,
   createSupplier,
   updateSupplier,
-} from "../../services/supplierService";
-import { updateCustomer } from "../../services/customerService";
+} from "../../services/creations/supplierService";
+import { updateCustomer } from "../../services/creations/customerService";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import CustomerForm from "../../components/creation/CustomerForm";
 
@@ -40,7 +40,7 @@ export default function SupplierPage() {
 
   const loadSuppliers = async () => {
     try {
-      const res = await getAllSuppliers();
+      const res = await getAllSuppliers({ direct_only: true });
       setSuppliers(res.data.data);
     } catch (err) {
       console.log(err);

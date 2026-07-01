@@ -1,4 +1,4 @@
-import api from "../api/api";
+import api from "../../api/api";
 
 export const getCounters = () => api.get("/counter");
 export const getCounterById = (id: number) => api.get(`/counter/${id}`);

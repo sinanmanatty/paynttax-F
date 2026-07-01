@@ -51,12 +51,14 @@ export const paymentData = {
   },
 
   purchase: {
-    methods: ["CASH", "BANK", "CARD"],
     showPaymentMethod: true,
     showMultipleMode: true,
     showAttachment: true,
     showNarration: true,
+    methods: ["CREDIT", "CASH", "BANK", "CHEQUE", "UPI"],
   },
+
+
 
   purchase_return: {
     methods: ["CASH", "BANK", "CARD"],
@@ -67,11 +69,11 @@ export const paymentData = {
   },
 
   purchase_order: {
-    methods: ["CASH", "BANK", "CARD"],
     showPaymentMethod: false,
     showMultipleMode: false,
     showAttachment: true,
     showNarration: true,
+    methods: [],
   },
 
   debit_note: {

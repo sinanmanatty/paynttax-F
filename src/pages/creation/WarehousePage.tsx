@@ -9,7 +9,7 @@ import RightDrawer from "../../components/common/RightDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import WarehouseForm from "../../components/creation/WarehouseForm";
 import { warehouseColumns } from "../../components/creation/warehouseColumns";
-import { getWarehouses, createWarehouse, updateWarehouse, checkWarehouseEditable } from "../../services/warehouseService";
+import { getWarehouses, createWarehouse, updateWarehouse, checkWarehouseEditable } from "../../services/creations/warehouseService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import type { Warehouse } from "../../types/creationTable";
 

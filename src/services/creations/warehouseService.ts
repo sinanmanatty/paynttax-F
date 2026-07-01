@@ -1,4 +1,4 @@
-import api from "../api/api";
+import api from "../../api/api";
 
 export const getWarehouses = () => api.get("/warehouse");
 export const getWarehouseById = (id: number) => api.get(`/warehouse/${id}`);

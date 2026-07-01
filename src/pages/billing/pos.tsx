@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import Layout from "../../components/layout/Layout";
 import RightDrawer from "../../components/common/RightDrawer";
-import ItemForm from "../../components/creation/ItemForm";
+import ItemForm from "../../components/creation/productForm";
 
 import POSHeader from "../../components/POS/POSHeader";
 import ProductGrid from "../../components/POS/ProductGrid";

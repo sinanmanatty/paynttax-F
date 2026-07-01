@@ -1,48 +1,509 @@
-
-
-// // ProductTable.tsx
-
-import { tableHeaders } from "../../config/tableHeaders";
-import { InputRows } from "../table/InputRow";
-import { DataRows } from "../table/DataRows";
+import { useEffect, useState } from "react";
+import { Trash2, FileText } from "lucide-react";
 import type { PageType } from "../../types/pageTypes";
+import ProductSearchInput from "../common/ProductSearchInput";
+import { useUnits } from "../common/useUnits";
+import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 
-export default function ProductTable({ type = "billing" }: { type?: PageType }) {
+// ─── Column config ────────────────────────────────────────────────────────────
 
-  const headers = tableHeaders[type] || [];
-  const InputRow = InputRows[type];
-  const DataRow = DataRows[type];
+type ColDef = {
+  key:        string;
+  label:      string;
+  width?:     string;
+  readOnly?:  boolean;
+  inputType?: "text" | "number" | "select" | "product";
+  isAction?:  boolean;
+  isSelect?:  boolean;   // checkbox column (preset-items mode only)
+};
+
+const standardCols: ColDef[] = [
+  { key: "code",    label: "Code Or Item Name", width: "w-56", inputType: "product" },
+  { key: "qty",     label: "Qty",               width: "w-16", inputType: "number"  },
+  { key: "unit",    label: "Unit",              width: "w-24", inputType: "select"  },
+  { key: "rate",    label: "Rate",              width: "w-20", inputType: "number"  },
+  { key: "amount",  label: "Amount",            width: "w-20", readOnly: true       },
+  { key: "dis_pct", label: "Dis %",             width: "w-16", inputType: "number"  },
+  { key: "dis_amt", label: "Dis Amt",           width: "w-20", readOnly: true       },
+  { key: "tax_pct", label: "Tax %",             width: "w-16", inputType: "number"  },
+  { key: "tax_amt", label: "Tax Amt",           width: "w-24", readOnly: true       },
+  { key: "total",   label: "Total",             width: "w-24", readOnly: true       },
+  { key: "_action", label: "",                  width: "w-14", isAction: true       },
+];
+
+// Same column shape, but with a leading checkbox column instead of trailing delete —
+// used for purchase_return preset-items mode.
+const presetCols: ColDef[] = [
+  { key: "_select", label: "",                  width: "w-8",  isSelect: true       },
+  { key: "code",    label: "Code Or Item Name", width: "w-56", inputType: "product" },
+  { key: "qty",     label: "Qty",               width: "w-16", inputType: "number"  },
+  { key: "unit",    label: "Unit",              width: "w-24", inputType: "select"  },
+  { key: "rate",    label: "Rate",              width: "w-20", inputType: "number"  },
+  { key: "amount",  label: "Amount",            width: "w-20", readOnly: true       },
+  { key: "dis_pct", label: "Dis %",             width: "w-16", inputType: "number"  },
+  { key: "dis_amt", label: "Dis Amt",           width: "w-20", readOnly: true       },
+  { key: "tax_pct", label: "Tax %",             width: "w-16", inputType: "number"  },
+  { key: "tax_amt", label: "Tax Amt",           width: "w-24", readOnly: true       },
+  { key: "total",   label: "Total",             width: "w-24", readOnly: true       },
+];
+
+const columnConfig: Record<string, ColDef[]> = {
+  billing:          standardCols,
+  purchase_order:   standardCols,
+  purchase:         standardCols,
+  purchase_return:  standardCols,
+  quotation:        standardCols,
+  sales_order:      standardCols,
+  sales_return:     standardCols,
+  delivery_note:    standardCols,
+  proforma_invoice: standardCols,
+
+  credit_note: [
+    { key: "total_qty", label: "Total Qty",   width: "w-20", readOnly: true       },
+    { key: "code",      label: "Description", width: "w-44", inputType: "product"  },
+    { key: "qty",       label: "Qty",         width: "w-16", inputType: "number"   },
+    { key: "unit",      label: "Unit",        width: "w-20", inputType: "select"   },
+    { key: "prev_rate", label: "Prev. Rate",  width: "w-20", readOnly: true        },
+    { key: "rate",      label: "Rate",        width: "w-20", inputType: "number"   },
+    { key: "vat_pct",   label: "VAT %",       width: "w-16", inputType: "number"   },
+    { key: "vat_amt",   label: "Total VAT",   width: "w-20", readOnly: true        },
+    { key: "net_rate",  label: "Net Rate",    width: "w-20", readOnly: true        },
+    { key: "discount",  label: "Discount",    width: "w-20", inputType: "number"   },
+    { key: "total",     label: "Total Amt",   width: "w-20", readOnly: true        },
+    { key: "wo_disc",   label: "W/O Disc",    width: "w-20", readOnly: true        },
+    { key: "cn_amt",    label: "CN Amt",      width: "w-20", readOnly: true        },
+    { key: "_action",   label: "",            width: "w-14", isAction: true        },
+  ],
+
+  debit_note: [
+    { key: "total_qty", label: "Total Qty",   width: "w-20", readOnly: true       },
+    { key: "code",      label: "Description", width: "w-44", inputType: "product"  },
+    { key: "qty",       label: "Qty",         width: "w-16", inputType: "number"   },
+    { key: "unit",      label: "Unit",        width: "w-20", inputType: "select"   },
+    { key: "prev_rate", label: "Prev. Rate",  width: "w-20", readOnly: true        },
+    { key: "rate",      label: "Rate",        width: "w-20", inputType: "number"   },
+    { key: "vat_pct",   label: "VAT %",       width: "w-16", inputType: "number"   },
+    { key: "vat_amt",   label: "Total VAT",   width: "w-20", readOnly: true        },
+    { key: "net_rate",  label: "Net Rate",    width: "w-20", readOnly: true        },
+    { key: "discount",  label: "Discount",    width: "w-20", inputType: "number"   },
+    { key: "total",     label: "Total Amt",   width: "w-20", readOnly: true        },
+    { key: "wo_disc",   label: "W/O Disc",    width: "w-20", readOnly: true        },
+    { key: "dn_amt",    label: "DN Amt",      width: "w-20", readOnly: true        },
+    { key: "_action",   label: "",            width: "w-14", isAction: true        },
+  ],
+};
+
+// ─── Row type ─────────────────────────────────────────────────────────────────
+
+type Row = Record<string, string | number | boolean>;
+
+const makeEmptyRow = (): Row => ({
+  product_id: 0,   product_name: "", product_code: "",
+  code: "",        qty: 0,           unit: "",
+  rate: 0,         amount: 0,        dis_pct: 0,
+  dis_amt: 0,      tax_pct: 0,       tax_amt: 0,
+  total: 0,        total_qty: 0,     prev_rate: 0,
+  vat_pct: 0,      vat_amt: 0,       net_rate: 0,
+  discount: 0,     wo_disc: 0,       cn_amt: 0,    dn_amt: 0,
+  selected: false, max_qty: 0,       sub_label: "",
+});
+
+// ─── Calculation ──────────────────────────────────────────────────────────────
+
+function calcRow(row: Row): Row {
+  const qty    = Number(row.qty)     || 0;
+  const rate   = Number(row.rate)    || 0;
+  const disPct = Number(row.dis_pct) || 0;
+  const taxPct = Number(row.tax_pct) || 0;
+
+  const amount  = qty * rate;
+  const dis_amt = (amount * disPct) / 100;
+  const net     = amount - dis_amt;
+  const tax_amt = (net * taxPct) / 100;
+  const total   = net + tax_amt;
+
+  return { ...row, amount, dis_amt, tax_amt, total };
+}
+
+const purchaseTypes: PageType[] = ["purchase", "purchase_order", "purchase_return"];
+
+// ─── Preset item (for purchase_return / any "pick from existing list" mode) ───
+
+export interface PresetItem {
+  product_id:    number;
+  product_name:  string;
+  product_code?: string;
+  qty:           number;     // available / max qty
+  unit?:         string;
+  rate:          number;
+  tax_pct?:      number;
+  sub_label?:    string;     // small grey text under the product name (e.g. "Purchased 10 · Returned 2")
+}
+
+// ─── Props ────────────────────────────────────────────────────────────────────
+
+interface Props {
+  type?:             PageType;
+  onGetItems?:       (fn: () => PurchaseOrderItemCreate[]) => void;
+  onTotalChange?:    (total: number) => void;
+  onSubTotalChange?: (subTotal: number) => void;
+  onTaxChange?:      (tax: number) => void;
+
+  /**
+   * Preset-items mode: instead of free product search + "Add New Row",
+   * rows are seeded from this list (e.g. items eligible for return on a
+   * given Purchase). Each row gets a checkbox; qty is capped at the
+   * preset item's `qty`. Pass `[]` to show an explicit empty state, and
+   * `undefined`/omit to keep normal free-entry behaviour.
+   */
+  presetItems?:      PresetItem[];
+  /** Message shown in the table body when presetItems is an empty array. */
+  emptyMessage?:     string;
+  /** Loading state shown instead of rows / empty message (preset mode only). */
+  loadingPreset?:    boolean;
+  /** Message shown while loadingPreset is true. */
+  loadingMessage?:   string;
+  /** Notifies parent how many preset rows are currently checked + qty>0. */
+  onSelectedCountChange?: (count: number) => void;
+}
+
+// ─── Component ────────────────────────────────────────────────────────────────
+
+export default function ProductTable({
+  type = "billing",
+  onGetItems,
+  onTotalChange,
+  onSubTotalChange,
+  onTaxChange,
+  presetItems,
+  emptyMessage = "No items available.",
+  loadingPreset = false,
+  loadingMessage = "Loading items...",
+  onSelectedCountChange,
+}: Props) {
+
+  const isPresetMode = presetItems !== undefined;
+  const cols          = isPresetMode ? presetCols : (columnConfig[type] ?? standardCols);
+  const { units }     = useUnits();
+  const forPurchase   = purchaseTypes.includes(type);
+
+  const [rows, setRows] = useState<Row[]>(isPresetMode ? [] : [makeEmptyRow()]);
+
+  // ── Seed rows from presetItems whenever the list changes ─────────────────
+  useEffect(() => {
+    if (!isPresetMode) return;
+    setRows(
+      (presetItems ?? []).map((p) => ({
+        ...makeEmptyRow(),
+        product_id:   p.product_id,
+        product_name: p.product_name,
+        product_code: p.product_code ?? "",
+        code:         p.product_name,
+        sub_label:    p.sub_label ?? "",
+        max_qty:      p.qty,
+        qty:          0,
+        unit:         p.unit || (units[0]?.name ?? "Nos"),
+        rate:         p.rate,
+        tax_pct:      p.tax_pct ?? 0,
+        dis_pct:      0,
+        selected:     false,
+      }))
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presetItems, isPresetMode]);
+
+  // ── Expose getItems to parent ─────────────────────────────────────────────
+  useEffect(() => {
+    if (!onGetItems) return;
+    onGetItems(() =>
+      rows
+        .filter((r) => Number(r.product_id) !== 0 && (!isPresetMode || (r.selected && Number(r.qty) > 0)))
+        .map((r) => ({
+          product_id:   Number(r.product_id),
+          product_name: String(r.product_name || r.code),
+          product_code: String(r.product_code || ""),
+          qty:          Number(r.qty),
+          unit:         String(r.unit || "Nos"),
+          rate:         Number(r.rate),
+          discount_pct: Number(r.dis_pct),
+          tax_pct:      Number(r.tax_pct),
+        }))
+    );
+  }, [rows, onGetItems, isPresetMode]);
+
+  // ── Notify parent of totals (only counts selected rows in preset mode) ───
+  useEffect(() => {
+    const activeRows = isPresetMode ? rows.filter((r) => r.selected && Number(r.qty) > 0) : rows;
+    const subTotal  = activeRows.reduce((sum, r) => sum + (Number(r.amount)  || 0) - (Number(r.dis_amt) || 0), 0);
+    const taxAmount = activeRows.reduce((sum, r) => sum + (Number(r.tax_amt) || 0), 0);
+    const total     = activeRows.reduce((sum, r) => sum + (Number(r.total)   || 0), 0);
+    onTotalChange?.(total);
+    onSubTotalChange?.(subTotal);
+    onTaxChange?.(taxAmount);
+    onSelectedCountChange?.(activeRows.length);
+  }, [rows, onTotalChange, onSubTotalChange, onTaxChange, onSelectedCountChange, isPresetMode]);
+
+  // ── Product selected (free-entry mode only) ───────────────────────────────
+  const handleProductSelect = (rowIdx: number, product: any) => {
+    setRows((prev) =>
+      prev.map((r, i) => {
+        if (i !== rowIdx) return r;
+        return calcRow({
+          ...r,
+          product_id:   product.id,
+          product_name: product.name,
+          product_code: product.code ?? "",
+          code:         product.name,
+          rate:         forPurchase
+                          ? (product.purchase_cost ?? 0)
+                          : (product.selling_price_exc_tax ?? 0),
+          unit:         product.unit_name || (units[0]?.name ?? "Nos"),
+          dis_pct:      0,
+          tax_pct:      0,
+        });
+      })
+    );
+  };
+
+  const updateRow = (index: number, key: string, value: string | number) =>
+    setRows((prev) =>
+      prev.map((r, i) => {
+        if (i !== index) return r;
+        let next = { ...r, [key]: value };
+        if (isPresetMode && key === "qty") {
+          const max = Number(r.max_qty) || 0;
+          const clamped = Math.min(Math.max(Number(value) || 0, 0), max);
+          next = { ...next, qty: clamped, selected: clamped > 0 };
+        }
+        return calcRow(next);
+      })
+    );
+
+  const toggleSelected = (index: number) =>
+    setRows((prev) =>
+      prev.map((r, i) => {
+        if (i !== index) return r;
+        const nextSelected = !r.selected;
+        const max = Number(r.max_qty) || 0;
+        return calcRow({
+          ...r,
+          selected: nextSelected,
+          qty: nextSelected ? (Number(r.qty) > 0 ? r.qty : max) : 0,
+        });
+      })
+    );
+
+  const addRow    = () => setRows((prev) => [...prev, makeEmptyRow()]);
+  const deleteRow = (index: number) =>
+    setRows((prev) =>
+      prev.length === 1 ? [makeEmptyRow()] : prev.filter((_, i) => i !== index)
+    );
+
+  const fmt = (v: string | number | boolean) =>
+    typeof v === "number" ? v.toFixed(2) : String(v);
 
   return (
-    <div className="border border-gray-300 overflow-hidden">
-      <table className="w-full text-xs border-collapse">
+    <div className="space-y-0">
 
-        {/* HEADER */}
-        <thead className="bg-[#0146AD] text-white">
-          <tr>
-            {headers.map((h, i) => (
-              <th key={i} className="th">{h}</th>
-            ))}
-          </tr>
-        </thead>
+      <div className="border border-gray-200 rounded-t-lg overflow-x-auto">
+        <table className="w-full text-xs min-w-max border-separate border-spacing-0">
 
-        <tbody>
+          <thead>
+            <tr className="bg-[#f0f4fa] text-gray-500 text-[11px] font-semibold uppercase tracking-wide">
+              {!isPresetMode && (
+                <th className="px-3 py-2 text-left w-8 border-b border-r border-gray-200">#</th>
+              )}
+              {cols.map((col) =>
+                (col.isAction || col.isSelect) ? (
+                  col.isSelect ? (
+                    <th key={col.key} className="px-3 py-2 text-left w-8 border-b border-r border-gray-200">✓</th>
+                  ) : null
+                ) : (
+                  <th key={col.key} className={`px-3 py-2 text-left border-b border-r border-gray-200 ${col.width ?? ""}`}>
+                    {col.label}
+                  </th>
+                )
+              )}
+              {!isPresetMode && <th className="px-3 py-2 w-14 border-b border-gray-200" />}
+            </tr>
+          </thead>
 
-          {/* INPUT */}
-          {InputRow && <InputRow />}
+          <tbody>
 
-          {/* LABEL */}
-          <tr className="border-t border-b border-gray-300  bg-[#ebf2fe]">
-            <td colSpan={headers.length} className="px-3 py-1 text-[11px]">
-              ▾ ITEMS
-            </td>
-          </tr>
+            {/* ── Preset mode: loading / empty states ───────────────────── */}
+            {isPresetMode && loadingPreset && (
+              <tr>
+                <td colSpan={cols.length} className="px-3 py-8 text-center text-gray-400 border-b border-gray-200">
+                  {loadingMessage}
+                </td>
+              </tr>
+            )}
+            {isPresetMode && !loadingPreset && rows.length === 0 && (
+              <tr>
+                <td colSpan={cols.length} className="px-3 py-8 text-center text-gray-400 border-b border-gray-200">
+                  {emptyMessage}
+                </td>
+              </tr>
+            )}
 
-          {/* DATA */}
-          {DataRow && <DataRow />}
+            {(!isPresetMode || (!loadingPreset && rows.length > 0)) &&
+              rows.map((row, rowIdx) => (
+                <tr key={rowIdx} className={`hover:bg-blue-50/30 transition-colors ${isPresetMode && row.selected ? "bg-blue-50/40" : ""}`}>
 
-        </tbody>
-      </table>
+                  {!isPresetMode && (
+                    <td className="px-3 py-1.5 text-gray-400 text-[11px] border-b border-r border-gray-200">{rowIdx + 1}</td>
+                  )}
+
+                  {cols.map((col) => {
+
+                    if (col.isSelect) {
+                      return (
+                        <td key={col.key} className="px-3 py-1.5 border-b border-r border-gray-200">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(row.selected)}
+                            onChange={() => toggleSelected(rowIdx)}
+                            className="w-4 h-4"
+                          />
+                        </td>
+                      );
+                    }
+
+                    if (col.isAction) return null;
+
+                    const val = row[col.key] ?? "";
+
+                    if (col.readOnly) {
+                      return (
+                        <td key={col.key} className="px-3 py-1.5 text-gray-400 text-right border-b border-r border-gray-200 bg-gray-50">
+                          {fmt(val as number)}
+                        </td>
+                      );
+                    }
+
+                    if (col.inputType === "product") {
+                      if (isPresetMode) {
+                        return (
+                          <td key={col.key} className="px-3 py-1.5 border-b border-r border-gray-200 min-w-[160px]">
+                            <div className="font-medium text-gray-700">{row.product_name}</div>
+                            {row.sub_label ? (
+                              <div className="text-[10px] text-gray-400">{String(row.sub_label)}</div>
+                            ) : row.product_code ? (
+                              <div className="text-[10px] text-gray-400">{row.product_code}</div>
+                            ) : null}
+                          </td>
+                        );
+                      }
+                      return (
+                        <td key={col.key} className="px-1 py-1 border-b border-r border-gray-200">
+                          <ProductSearchInput
+                            value={String(val)}
+                            forPurchase={forPurchase}
+                            onSelect={(product) => handleProductSelect(rowIdx, product)}
+                          />
+                        </td>
+                      );
+                    }
+
+                    if (col.inputType === "select" && col.key === "unit") {
+                      return (
+                        <td key={col.key} className="px-1 py-1 border-b border-r border-gray-200">
+                          <select
+                            value={String(val || (units[0]?.name ?? "Nos"))}
+                            onChange={(e) => updateRow(rowIdx, col.key, e.target.value)}
+                            className="w-full border-0 px-2 py-1 text-xs focus:outline-none bg-transparent"
+                          >
+                            {units.length === 0 ? (
+                              <option>Nos</option>
+                            ) : (
+                              units.map((u) => (
+                                <option key={u.id} value={u.name}>
+                                  {u.symbol || u.short_name || u.name}
+                                </option>
+                              ))
+                            )}
+                          </select>
+                        </td>
+                      );
+                    }
+
+                    if (col.key === "qty" && isPresetMode) {
+                      return (
+                        <td key={col.key} className="px-1 py-1 border-b border-r border-gray-200">
+                          <input
+                            type="number"
+                            min={0}
+                            max={Number(row.max_qty) || 0}
+                            value={val as number}
+                            onChange={(e) => updateRow(rowIdx, col.key, Number(e.target.value))}
+                            className="w-full border-0 bg-transparent px-2 py-1 text-xs text-right focus:outline-none"
+                          />
+                        </td>
+                      );
+                    }
+
+                    return (
+                      <td key={col.key} className="px-1 py-1 border-b border-r border-gray-200">
+                        <input
+                          type={col.inputType === "number" ? "number" : "text"}
+                          value={val as string | number}
+                          onChange={(e) =>
+                            updateRow(
+                              rowIdx,
+                              col.key,
+                              col.inputType === "number" ? Number(e.target.value) : e.target.value
+                            )
+                          }
+                          className={`w-full border-0 bg-transparent px-2 py-1 text-xs focus:outline-none
+                            placeholder:text-gray-300 ${col.inputType === "number" ? "text-right" : ""}`}
+                        />
+                      </td>
+                    );
+                  })}
+
+                  {!isPresetMode && (
+                    <td className="px-2 py-1 text-right border-b border-gray-200">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          onClick={() => deleteRow(rowIdx)}
+                          className="text-red-400 hover:text-red-600 p-1 rounded hover:bg-red-50 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button className="text-gray-400 hover:text-gray-600 p-1 rounded hover:bg-gray-100 transition-colors">
+                          <FileText className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  )}
+
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="border border-t-0 border-gray-200 rounded-b-lg px-3 py-2 flex items-center justify-between bg-white">
+        {isPresetMode ? (
+          <span className="text-xs text-gray-400">Select items above to add them to this return.</span>
+        ) : (
+          <button
+            onClick={addRow}
+            className="flex items-center gap-1.5 text-[#0146AD] text-xs font-medium hover:opacity-80 transition-opacity"
+          >
+            <span className="w-5 h-5 rounded-full border-2 border-[#0146AD] flex items-center justify-center text-sm leading-none">
+              +
+            </span>
+            Add New Row
+          </button>
+        )}
+        <span className="text-xs text-gray-500 font-medium border border-[#0146AD] px-3 py-1 rounded">
+          {isPresetMode
+            ? `Selected : ${rows.filter((r) => r.selected && Number(r.qty) > 0).length} Nos`
+            : `Total Items : ${rows.length} Nos`}
+        </span>
+      </div>
+
     </div>
   );
 }

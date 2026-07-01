@@ -9,7 +9,7 @@ import RightDrawer from "../../components/common/RightDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import DepartmentForm from "../../components/creation/DepartmentForm";
 import { departmentColumns } from "../../components/creation/departmentColumns";
-import { getDepartments, createDepartment, updateDepartment, checkDepartmentEditable } from "../../services/departmentService";
+import { getDepartments, createDepartment, updateDepartment, checkDepartmentEditable } from "../../services/creations/departmentService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import type { Department } from "../../types/creationTable";
 

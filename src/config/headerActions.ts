@@ -57,17 +57,22 @@ export const headerActions = {
   ],
 
   purchase: [
-    { label: "New Product" },
-    { label: "Drafts" },
-    { label: "Quick Create" },
-    { label: "Refresh" },
+    { label: "Custom Fields",        icon: "settings",   variant: "outline" },
+    { label: "Create Purchase From", icon: "file-plus",  variant: "primary"  },
+    { label: "More Info",            icon: "info-circle", variant: "outline" },
+    { label: "Print",                icon: "printer",    variant: "outline"  },
+    { label: "Settings",             icon: "settings",   variant: "outline"  },
   ],
 
   purchase_return: HISTORY_ACTIONS,
+
   purchase_order: [
-    { label: "History" },
-    { label: "Refresh" },
+    { label: "Custom Fields", icon: "settings",   variant: "outline" },
+    { label: "More Info",     icon: "info-circle", variant: "outline" },
+    { label: "Print",         icon: "printer",    variant: "outline" },
+    { label: "Settings",      icon: "settings",   variant: "outline" },
   ],
+
   purchase_history: EXPORT_ACTION,
   ledger_fund: EXPORT_ACTION,
   user_activity_report: EXPORT_ACTION,

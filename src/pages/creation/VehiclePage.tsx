@@ -9,7 +9,7 @@ import RightDrawer from "../../components/common/RightDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import VehicleForm from "../../components/creation/VehicleForm";
 import { vehicleColumns } from "../../components/creation/vehicleColumns";
-import { getVehicles, createVehicle, updateVehicle, checkVehicleEditable } from "../../services/vehicleService";
+import { getVehicles, createVehicle, updateVehicle, checkVehicleEditable } from "../../services/creations/vehicleService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import type { Vehicle } from "../../types/creationTable";
 

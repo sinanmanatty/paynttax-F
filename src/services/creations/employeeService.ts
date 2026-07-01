@@ -1,4 +1,4 @@
-import api from "../api/api";
+import api from "../../api/api";
 
 export const getEmployees = () => api.get("/employee");
 export const getEmployeeById = (id: number) => api.get(`/employee/${id}`);

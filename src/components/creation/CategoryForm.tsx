@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { getParentCategories } from "../../services/categoryService";
+import { getParentCategories } from "../../services/creations/categoryService";
 import Select from "react-select";
 
 interface CategoryFormProps {
   mode?: "create" | "edit";
   initialData?: any;
   setFormData?: (data: any) => void;
+  onSuccess?: () => void;   // ✅ added
 }
 
 export default function CategoryForm({
@@ -20,9 +21,7 @@ export default function CategoryForm({
     image: "",
     is_online: false,
   });
-
   const [parentCategories, setParentCategories] = useState<any[]>([]);
-
   const parentOptions = parentCategories.map((c: any) => ({
     value: c.name,
     label: c.name,
@@ -61,7 +60,6 @@ export default function CategoryForm({
   return (
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-y-auto p-4 space-y-4 text-sm">
-
         <div>
           <label className="block mb-1">Category Name</label>
           <input
@@ -72,7 +70,6 @@ export default function CategoryForm({
             onChange={handleChange}
           />
         </div>
-
         <div>
           <label className="block mb-1">Category Local Name</label>
           <input
@@ -83,7 +80,6 @@ export default function CategoryForm({
             onChange={handleChange}
           />
         </div>
-
         <div>
           <label className="block mb-1">Parent Category</label>
           <Select
@@ -102,7 +98,6 @@ export default function CategoryForm({
             }
           />
         </div>
-
         <div>
           <label className="block mb-1">Image URL</label>
           <input
@@ -113,7 +108,6 @@ export default function CategoryForm({
             onChange={handleChange}
           />
         </div>
-
         <div className="flex items-center gap-2 text-xs">
           <input
             type="checkbox"
@@ -123,7 +117,6 @@ export default function CategoryForm({
           />
           List in Online Store
         </div>
-
       </div>
     </div>
   );

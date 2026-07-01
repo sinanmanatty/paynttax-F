@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import Select from "react-select";
 import { Plus } from "lucide-react";
-import { getEmployees, createEmployee } from "../../services/employeeService";
+import { getEmployees, createEmployee } from "../../services/creations/employeeService";
 import RightDrawer from "../common/RightDrawer";
 import EmployeeForm from "./employeeForm";
 

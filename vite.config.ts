@@ -5,7 +5,14 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    host: true,        // ✅ THIS is the correct way
+    host: true,
     port: 5173,
+    proxy: {
+      "/api": {
+        target: "http://localhost:8000",  // 👈 your FastAPI port
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api/, ""),
+      },
+    },
   },
 })

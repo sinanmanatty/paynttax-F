@@ -1,7 +1,7 @@
 // services/userService.ts
 
 
-import api from "../api/api";
+import api from "../../api/api";
 
 export const getAllUsers = () =>
   api.get("/user");

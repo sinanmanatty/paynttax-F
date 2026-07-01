@@ -1,89 +1,104 @@
+import { useEffect } from "react";
+import { CheckCircle, X } from "lucide-react";
+
 type Props = {
+  open:      boolean;
+  title?:    string;
+  message?:  string;
+  onClose:   () => void;
+  onConfirm: () => void;
 
-    open: boolean;
-
-    title?: string;
-
-    message?: string;
-
-    onClose: () => void;
-
-    onConfirm: () => void;
+  // ── Success toast props (optional) ───────────────────────────────────────
+  successOpen?:     boolean;
+  successMessage?:  string;
+  successDuration?: number;
+  onSuccessClose?:  () => void;
 };
 
 export default function DeleteConfirmPopup({
-
-    open,
-
-    title = "Delete",
-
-    message = "Are you sure?",
-
-    onClose,
-
-    onConfirm
-
+  open,
+  title    = "Delete",
+  message  = "Are you sure?",
+  onClose,
+  onConfirm,
+  successOpen     = false,
+  successMessage  = "Saved successfully!",
+  successDuration = 3000,
+  onSuccessClose,
 }: Props) {
 
-    if (!open) return null;
+  // Auto-close success toast
+  useEffect(() => {
+    if (!successOpen) return;
+    const timer = setTimeout(() => onSuccessClose?.(), successDuration);
+    return () => clearTimeout(timer);
+  }, [successOpen, successDuration, onSuccessClose]);
 
-    return (
+  return (
+    <>
+      {/* ── Confirm Dialog ──────────────────────────────────────────────────── */}
+      {open && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl w-[350px] p-5 space-y-4">
 
-        <div className="
-            fixed inset-0
-            bg-black/40
-            flex items-center
-            justify-center
-            z-50
-        ">
+            <h2 className="text-lg font-semibold">{title}</h2>
 
-            <div className="
-                bg-white
-                rounded-xl
-                w-[350px]
-                p-5
-                space-y-4
-            ">
+            <p className="text-sm text-gray-500">{message}</p>
 
-                <h2 className="text-lg font-semibold">
-                    {title}
-                </h2>
-
-                <p className="text-sm text-gray-500">
-                    {message}
-                </p>
-
-                <div className="
-                    flex justify-end
-                    gap-3
-                ">
-
-                    <button
-                        onClick={onClose}
-                        className="
-                            px-4 py-2
-                            border rounded-lg
-                        "
-                    >
-                        Cancel
-                    </button>
-
-                    <button
-                        onClick={onConfirm}
-                        className="
-                            px-4 py-2
-                            bg-red-500
-                            text-white
-                            rounded-lg
-                        "
-                    >
-                        Yes
-                    </button>
-
-                </div>
-
+            <div className="flex justify-end gap-3">
+              <button
+                onClick={onClose}
+                className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={onConfirm}
+                className="px-4 py-2 bg-red-500 text-white rounded-lg text-sm hover:bg-red-600 transition-colors"
+              >
+                Yes
+              </button>
             </div>
 
+          </div>
         </div>
-    );
+      )}
+
+      {/* ── Success Toast ────────────────────────────────────────────────────── */}
+      {successOpen && (
+        <div className="fixed top-6 right-6 z-9999 animate-slide-in">
+          <div className="flex items-center gap-3 bg-green-500 text-white px-5 py-3.5 rounded-xl shadow-xl min-w-[300px]">
+            <CheckCircle className="w-5 h-5 shrink-0" />
+            <p className="text-sm font-medium flex-1">{successMessage}</p>
+            <button
+              onClick={onSuccessClose}
+              className="text-white/80 hover:text-white transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Progress bar */}
+          <div className="h-1 bg-green-300 rounded-b-xl overflow-hidden">
+            <div
+              className="h-full bg-green-600 rounded-b-xl"
+              style={{ animation: `shrink ${successDuration}ms linear forwards` }}
+            />
+          </div>
+
+          <style>{`
+            @keyframes shrink {
+              from { width: 100%; }
+              to   { width: 0%; }
+            }
+            @keyframes slide-in {
+              from { opacity: 0; transform: translateX(40px); }
+              to   { opacity: 1; transform: translateX(0); }
+            }
+            .animate-slide-in { animation: slide-in 0.25s ease-out; }
+          `}</style>
+        </div>
+      )}
+    </>
+  );
 }

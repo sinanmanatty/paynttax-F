@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { getParentUnits } from "../../services/unitService";
+import { getParentUnits } from "../../services/creations/unitService";
 import Select from "react-select";
 
 interface UnitFormProps {
   mode?: "create" | "edit";
   initialData?: any;
   setFormData?: (data: any) => void;
+  onSuccess?: () => void;   // ✅ added
 }
 
 export default function UnitForm({
@@ -41,27 +42,19 @@ export default function UnitForm({
       console.log(err);
     }
   };
+
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
   ) => {
     const { name, value } = e.target;
-
-    setForm((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
-
-    if (name === "conversion") {
-      setError(false);
-    }
+    setForm((prev) => ({ ...prev, [name]: value }));
+    if (name === "conversion") setError(false);
   };
 
-  // Send data to parent page
   useEffect(() => {
     setFormData?.(form);
   }, [form, setFormData]);
 
-  // Edit Mode
   useEffect(() => {
     if (mode === "edit" && initialData) {
       setForm({
@@ -79,7 +72,6 @@ export default function UnitForm({
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-y-auto p-4 space-y-4 text-sm">
 
-        {/* Unit Name */}
         <div>
           <label className="block mb-1">Unit Name</label>
           <input
@@ -91,7 +83,6 @@ export default function UnitForm({
           />
         </div>
 
-        {/* Short Name */}
         <div>
           <label className="block mb-1">Unit Short Name</label>
           <input
@@ -103,7 +94,6 @@ export default function UnitForm({
           />
         </div>
 
-        {/* Alternate Name */}
         <div>
           <label className="block mb-1">Alternate Unit Name</label>
           <input
@@ -115,56 +105,40 @@ export default function UnitForm({
           />
         </div>
 
-        {/* Parent Unit */}
         <div>
           <label className="block mb-1">Parent Unit</label>
-
           <Select
             options={parentUnitOptions}
             placeholder="Select Parent Unit"
             isSearchable
             isClearable
             value={
-              parentUnitOptions.find(
-                (item) => item.value === form.parent_unit
-              ) || null
+              parentUnitOptions.find((item) => item.value === form.parent_unit) || null
             }
-            onChange={(selected) => {
-              setForm((prev) => ({
-                ...prev,
-                parent_unit: selected?.value || "",
-              }));
-            }}
+            onChange={(selected) =>
+              setForm((prev) => ({ ...prev, parent_unit: selected?.value || "" }))
+            }
           />
-
-          {/* Later you can replace this input with API-loaded select */}
         </div>
 
-        {/* Conversion */}
         <div>
           <label className="block mb-2">Conversion Factor</label>
-
           <div className="flex items-center gap-2">
             <span>1 =</span>
-
             <input
               name="conversion"
-              className={`input flex-1 ${error ? "border-red-500" : ""
-                }`}
+              className={`input flex-1 ${error ? "border-red-500" : ""}`}
               placeholder="Conversion Factor"
               value={form.conversion}
               onChange={handleChange}
             />
           </div>
-
           {error && (
             <p className="text-red-500 text-xs mt-1">
               Conversion Factor is required
             </p>
           )}
         </div>
-
-
 
       </div>
     </div>
