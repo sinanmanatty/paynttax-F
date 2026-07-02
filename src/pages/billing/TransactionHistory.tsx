@@ -1,5 +1,7 @@
 // pages/billing/TransactionHistoryPage.tsx
 
+import { useNavigate } from "react-router-dom";
+
 import Layout from "../../components/layout/Layout";
 
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -15,46 +17,40 @@ import { transactionColumns } from "../../components/columns/TransactionColumns"
 
 import { transactionData } from "../../data/transactionData";
 
-// ✅ REUSABLE FILTER HOOK
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 
 export default function TransactionHistoryPage() {
+  const navigate = useNavigate();
 
-  // ✅ TABLE FILTER
-  const {
-    filteredData,
-    applyFilter,
-  } = useTableFilter(transactionData);
+  const { filteredData, applyFilter } = useTableFilter(transactionData);
 
-  // ✅ FILTER OPTIONS
-  const filterColumns =
-    transactionColumns
-      .filter(
-        (col) => col.key && col.label
-      )
-      .map((col) => ({
-        key: col.key as string,
-        label: col.label as string,
-      }));
+  const filterColumns = transactionColumns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({
+      key: col.key as string,
+      label: col.label as string,
+    }));
+
+  const handlePrintTransaction = (row: any) => {
+  navigate("/settings/print", {
+    state: {
+      printType: "invoice",
+      printData: row,
+      sourcePage: "transaction_history",
+    },
+  });
+};
 
   return (
     <Layout>
       <div className="space-y-2">
-
-        <Breadcrumb
-          type="transaction_history"
-        />
+        <Breadcrumb type="transaction_history" />
 
         <ModuleTabs type="billing" />
 
         <div className="bg-white rounded-xl shadow">
+          <BillingHeaderCard type="transaction_history" />
 
-          {/* HEADER */}
-          <BillingHeaderCard
-            type="transaction_history"
-          />
-
-          {/* SEARCH */}
           <SearchAndNavigateRow
             columns={filterColumns}
             showDate
@@ -66,12 +62,9 @@ export default function TransactionHistoryPage() {
             }
           />
 
-          {/* TABLE */}
           <div className="p-4 space-y-4">
             <NormalTable
-              columns={
-                transactionColumns
-              }
+              columns={transactionColumns}
               data={filteredData}
               expandable
               pagination={true}
@@ -80,9 +73,13 @@ export default function TransactionHistoryPage() {
                 edit: false,
                 delete: false,
               }}
+              onActionClick={(type, row) => {
+                if (type === "print") {
+                  handlePrintTransaction(row);
+                }
+              }}
             />
           </div>
-
         </div>
       </div>
     </Layout>

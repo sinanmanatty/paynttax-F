@@ -9,8 +9,14 @@ import RightDrawer from "../../components/common/RightDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import CounterForm from "../../components/creation/CounterForm";
 import { counterColumns } from "../../components/creation/counterColumns";
-import { getCounters, createCounter, updateCounter, checkCounterEditable } from "../../services/creations/counterService";
+import {
+  getCounters,
+  createCounter,
+  updateCounter,
+  checkCounterEditable,
+} from "../../services/creations/counterService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
+import { usePrintModal } from "../../context/PrintModalContext";
 import type { Counter } from "../../types/creationTable";
 
 export default function CounterPage() {
@@ -22,6 +28,7 @@ export default function CounterPage() {
   const [errorPopup, setErrorPopup] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
+  const { openPrintForm } = usePrintModal();
   const { filteredData, applyFilter } = useTableFilter(counters);
 
   const loadCounters = async () => {
@@ -36,6 +43,10 @@ export default function CounterPage() {
   useEffect(() => {
     loadCounters();
   }, []);
+
+  const filterColumns = counterColumns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({ key: col.key as string, label: col.label as string }));
 
   const handleCreateCounter = () => {
     setDrawerMode("create");
@@ -54,6 +65,22 @@ export default function CounterPage() {
       setErrorMessage(error?.response?.data?.detail || "Something went wrong");
       setErrorPopup(true);
     }
+  };
+
+  const handlePrintClick = () => {
+    openPrintForm("counter", {
+      title: "Counters",
+      columns: filterColumns,
+      rows: filteredData,
+    });
+  };
+
+  const handlePrintRow = (row: Counter) => {
+    openPrintForm("counter", {
+      title: "Counter",
+      columns: filterColumns,
+      rows: [row],
+    });
   };
 
   const handleSubmit = async () => {
@@ -79,17 +106,23 @@ export default function CounterPage() {
     }
   };
 
-  const filterColumns = counterColumns
-    .filter((col) => col.key && col.label)
-    .map((col) => ({ key: col.key as string, label: col.label as string }));
-
   return (
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="counter" />
+
         <MineWhiteBody>
-          <BillingHeaderCard type="counter" onCreateClick={handleCreateCounter} />
-          <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
+          <BillingHeaderCard
+            type="counter"
+            onCreateClick={handleCreateCounter}
+            onPrintClick={handlePrintClick}
+          />
+
+          <SearchAndNavigateRow
+            columns={filterColumns}
+            onFilter={(filters) => applyFilter(filters)}
+          />
+
           <div className="p-4">
             <NormalTable<Counter>
               columns={counterColumns}
@@ -98,6 +131,7 @@ export default function CounterPage() {
               actions={{ edit: true, print: true }}
               onActionClick={(type, row) => {
                 if (type === "edit") handleEditCounter(row);
+                if (type === "print") handlePrintRow(row);
               }}
             />
           </div>

@@ -10,19 +10,32 @@ import RightDrawer from "../../components/common/RightDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import EmployeeForm from "../../components/creation/employeeForm";
 import { employeeColumns } from "../../components/creation/employeeColumns";
-import { getEmployees, createEmployee, updateEmployee, checkEmployeeEditable, getEmployeeSummary } from "../../services/creations/employeeService";
+import {
+  getEmployees,
+  createEmployee,
+  updateEmployee,
+  checkEmployeeEditable,
+  getEmployeeSummary,
+} from "../../services/creations/employeeService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
+import { usePrintModal } from "../../context/PrintModalContext";
 import type { Employee } from "../../types/creationTable";
 
 export default function EmployeePage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [openDrawer, setOpenDrawer] = useState(false);
   const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
-  const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
+  const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(
+    null,
+  );
   const [formData, setFormData] = useState<any>(null);
   const [errorPopup, setErrorPopup] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [summary, setSummary] = useState<{ total_employees: number } | undefined>();
+  const [summary, setSummary] = useState<
+    { total_employees: number } | undefined
+  >();
+
+  const { openPrintForm } = usePrintModal();
   const { filteredData, applyFilter } = useTableFilter(employees);
 
   const loadEmployees = async () => {
@@ -48,6 +61,10 @@ export default function EmployeePage() {
     loadSummary();
   }, []);
 
+  const filterColumns = employeeColumns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({ key: col.key as string, label: col.label as string }));
+
   const handleCreateEmployee = () => {
     setDrawerMode("create");
     setSelectedEmployee(null);
@@ -67,6 +84,22 @@ export default function EmployeePage() {
     }
   };
 
+  const handlePrintEmployees = () => {
+    openPrintForm("employee", {
+      title: "Employees",
+      columns: filterColumns,
+      rows: filteredData,
+    });
+  };
+
+  const handlePrintRow = (row: Employee) => {
+    openPrintForm("employee", {
+      title: "Employee",
+      columns: filterColumns,
+      rows: [row],
+    });
+  };
+
   const handleSubmit = async () => {
     try {
       const payload = {
@@ -84,6 +117,7 @@ export default function EmployeePage() {
         if (!selectedEmployee) return;
         await updateEmployee(selectedEmployee.id, payload);
       }
+
       loadEmployees();
       loadSummary();
       setOpenDrawer(false);
@@ -93,24 +127,28 @@ export default function EmployeePage() {
     }
   };
 
-  const filterColumns = employeeColumns
-    .filter((col) => col.key && col.label)
-    .map((col) => ({ key: col.key as string, label: col.label as string }));
-
   return (
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="employee" />
-        <MineWhiteBody>
-          <BillingHeaderCard type="employee" onCreateClick={handleCreateEmployee} />
 
-          <div className="p-4 border-b border-gray-200">
+        <MineWhiteBody>
+          <BillingHeaderCard
+            type="employee"
+            onCreateClick={handleCreateEmployee}
+            onPrintClick={handlePrintEmployees}
+          />
+
+          <div className="border-b border-gray-200 p-4">
             <CreditSummaryCards type="employee" summary={summary} />
           </div>
 
-          <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
+          <SearchAndNavigateRow
+            columns={filterColumns}
+            onFilter={(filters) => applyFilter(filters)}
+          />
 
-          <div className="p-4 space-y-4">
+          <div className="space-y-4 p-4">
             <NormalTable<Employee>
               columns={employeeColumns}
               data={filteredData}
@@ -118,6 +156,7 @@ export default function EmployeePage() {
               actions={{ edit: true, print: true }}
               onActionClick={(type, row) => {
                 if (type === "edit") handleEditEmployee(row);
+                if (type === "print") handlePrintRow(row);
               }}
             />
           </div>

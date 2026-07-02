@@ -1,0 +1,105 @@
+import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
+import { formatMoney } from "./invoiceTemplateTypes";
+
+export default function ModernTemplate(props: InvoiceTemplateProps) {
+  return (
+    <div className="min-h-[760px] w-full bg-white text-[12px] text-slate-900">
+      <div className="bg-blue-700 p-8 text-white">
+        <div className="flex justify-between">
+          <div>
+            <h1 className="text-3xl font-bold">{props.companyName}</h1>
+            <p>{props.companyAddress}</p>
+            <p>{props.companyPhone}</p>
+            <p>TRN: {props.trn}</p>
+          </div>
+
+          <div className="text-right">
+            <h2 className="text-2xl font-bold">INVOICE</h2>
+            <p>{props.invoiceNo}</p>
+            <p>{props.invoiceDate}</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="p-8">
+        <div className="grid grid-cols-2 gap-4">
+          <InfoCard title="Bill To">
+            <p>{props.customerName}</p>
+            <p>{props.customerAddress}</p>
+            <p>{props.customerPhone}</p>
+          </InfoCard>
+
+          <InfoCard title="Payment">
+            <p>Mode: {props.paymentMode}</p>
+            <p>Salesman: {props.salesman}</p>
+            <p>Due: {props.dueDate}</p>
+          </InfoCard>
+        </div>
+
+        <table className="mt-6 w-full border-collapse">
+          <thead>
+            <tr className="bg-slate-100">
+              <th className="px-3 py-3 text-left">Product</th>
+              <th className="px-3 py-3 text-right">Qty</th>
+              <th className="px-3 py-3 text-right">Price</th>
+              <th className="px-3 py-3 text-right">Tax</th>
+              <th className="px-3 py-3 text-right">Total</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {props.items.map((item) => (
+              <tr key={item.name} className="border-b">
+                <td className="px-3 py-3">
+                  <div className="font-semibold">{item.name}</div>
+                  <div className="text-slate-500">{item.description}</div>
+                </td>
+                <td className="px-3 py-3 text-right">{item.qty}</td>
+                <td className="px-3 py-3 text-right">{formatMoney(item.price)}</td>
+                <td className="px-3 py-3 text-right">{formatMoney(item.tax)}</td>
+                <td className="px-3 py-3 text-right font-semibold">
+                  {formatMoney(item.total)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <div className="mt-6 flex justify-end">
+          <div className="w-80 rounded-xl bg-slate-50 p-5">
+            <Line label="Subtotal" value={props.subtotal} />
+            <Line label="Discount" value={props.discount} />
+            <Line label="Tax" value={props.taxAmount} />
+            <div className="mt-3 flex justify-between border-t pt-3 text-xl font-bold">
+              <span>Total</span>
+              <span>{formatMoney(props.total)}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-8 rounded-xl bg-blue-50 p-4">
+          <h3 className="font-bold">Terms</h3>
+          <p>{props.terms}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function InfoCard({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="rounded-xl bg-slate-50 p-4">
+      <h3 className="mb-2 font-bold">{title}</h3>
+      {children}
+    </div>
+  );
+}
+
+function Line({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex justify-between py-1">
+      <span>{label}</span>
+      <span>{formatMoney(value)}</span>
+    </div>
+  );
+}

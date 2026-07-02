@@ -9,8 +9,14 @@ import RightDrawer from "../../components/common/RightDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import VehicleForm from "../../components/creation/VehicleForm";
 import { vehicleColumns } from "../../components/creation/vehicleColumns";
-import { getVehicles, createVehicle, updateVehicle, checkVehicleEditable } from "../../services/creations/vehicleService";
+import {
+  getVehicles,
+  createVehicle,
+  updateVehicle,
+  checkVehicleEditable,
+} from "../../services/creations/vehicleService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
+import { usePrintModal } from "../../context/PrintModalContext";
 import type { Vehicle } from "../../types/creationTable";
 
 export default function VehiclePage() {
@@ -22,6 +28,7 @@ export default function VehiclePage() {
   const [errorPopup, setErrorPopup] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
+  const { openPrintForm } = usePrintModal();
   const { filteredData, applyFilter } = useTableFilter(vehicles);
 
   const loadVehicles = async () => {
@@ -36,6 +43,10 @@ export default function VehiclePage() {
   useEffect(() => {
     loadVehicles();
   }, []);
+
+  const filterColumns = vehicleColumns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({ key: col.key as string, label: col.label as string }));
 
   const handleCreateVehicle = () => {
     setDrawerMode("create");
@@ -54,6 +65,22 @@ export default function VehiclePage() {
       setErrorMessage(error?.response?.data?.detail || "Something went wrong");
       setErrorPopup(true);
     }
+  };
+
+  const handlePrintClick = () => {
+    openPrintForm("vehicle", {
+      title: "Vehicles",
+      columns: filterColumns,
+      rows: filteredData,
+    });
+  };
+
+  const handlePrintRow = (row: Vehicle) => {
+    openPrintForm("vehicle", {
+      title: "Vehicle",
+      columns: filterColumns,
+      rows: [row],
+    });
   };
 
   const handleSubmit = async () => {
@@ -83,17 +110,23 @@ export default function VehiclePage() {
     }
   };
 
-  const filterColumns = vehicleColumns
-    .filter((col) => col.key && col.label)
-    .map((col) => ({ key: col.key as string, label: col.label as string }));
-
   return (
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="vehicle" />
+
         <MineWhiteBody>
-          <BillingHeaderCard type="vehicle" onCreateClick={handleCreateVehicle} />
-          <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
+          <BillingHeaderCard
+            type="vehicle"
+            onCreateClick={handleCreateVehicle}
+            onPrintClick={handlePrintClick}
+          />
+
+          <SearchAndNavigateRow
+            columns={filterColumns}
+            onFilter={(filters) => applyFilter(filters)}
+          />
+
           <div className="p-4">
             <NormalTable<Vehicle>
               columns={vehicleColumns}
@@ -102,6 +135,7 @@ export default function VehiclePage() {
               actions={{ edit: true, print: true }}
               onActionClick={(type, row) => {
                 if (type === "edit") handleEditVehicle(row);
+                if (type === "print") handlePrintRow(row);
               }}
             />
           </div>

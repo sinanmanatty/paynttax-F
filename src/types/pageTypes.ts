@@ -23,7 +23,7 @@ export type PageType =
   | "category"
   | "unit"
   | "warehouse"
-  | "countries"
+  | "counter"
   | "department"
   | "ledger"
   | "account_group"
@@ -46,5 +46,6 @@ export type PageType =
   |"Super_Admin"
   |"A_report"
   |"A_plan"
-  |"SettingsPage"
+  |"settings"
   |"Admin_Requests";
+  

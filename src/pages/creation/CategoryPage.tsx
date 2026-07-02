@@ -17,6 +17,7 @@ import {
   checkCategoryEditable,
 } from "../../services/creations/categoryService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
+import { usePrintModal } from "../../context/PrintModalContext";
 import type { Category } from "../../types/creationTable";
 
 export default function CategoryPage() {
@@ -28,6 +29,7 @@ export default function CategoryPage() {
   const [errorPopup, setErrorPopup] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
+  const { openPrintForm } = usePrintModal();
   const { filteredData, applyFilter } = useTableFilter(categories);
 
   const loadCategories = async () => {
@@ -42,6 +44,10 @@ export default function CategoryPage() {
   useEffect(() => {
     loadCategories();
   }, []);
+
+  const filterColumns = categoryColumns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({ key: col.key as string, label: col.label as string }));
 
   const handleCreateCategory = () => {
     setDrawerMode("create");
@@ -60,6 +66,22 @@ export default function CategoryPage() {
       setErrorMessage(error?.response?.data?.detail || "Something went wrong");
       setErrorPopup(true);
     }
+  };
+
+  const handlePrintClick = () => {
+    openPrintForm("category", {
+      title: "Categories",
+      columns: filterColumns,
+      rows: filteredData,
+    });
+  };
+
+  const handlePrintRow = (row: Category) => {
+    openPrintForm("category", {
+      title: "Category",
+      columns: filterColumns,
+      rows: [row],
+    });
   };
 
   const handleSubmit = async () => {
@@ -87,19 +109,22 @@ export default function CategoryPage() {
     }
   };
 
-  const filterColumns = categoryColumns
-    .filter((col) => col.key && col.label)
-    .map((col) => ({ key: col.key as string, label: col.label as string }));
-
   return (
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="category" />
 
         <MineWhiteBody>
-          <BillingHeaderCard type="category" onCreateClick={handleCreateCategory} />
+          <BillingHeaderCard
+            type="category"
+            onCreateClick={handleCreateCategory}
+            onPrintClick={handlePrintClick}
+          />
 
-          <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
+          <SearchAndNavigateRow
+            columns={filterColumns}
+            onFilter={(filters) => applyFilter(filters)}
+          />
 
           <div className="p-4">
             <NormalTable<Category>
@@ -109,6 +134,7 @@ export default function CategoryPage() {
               actions={{ edit: true, print: true }}
               onActionClick={(type, row) => {
                 if (type === "edit") handleEditCategory(row);
+                if (type === "print") handlePrintRow(row);
               }}
             />
           </div>

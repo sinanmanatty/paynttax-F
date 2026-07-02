@@ -16,6 +16,7 @@ import {
   checkAccountGroupEditable,
 } from "../../services/creations/accountGroupService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
+import { usePrintModal } from "../../context/PrintModalContext";
 import type { AccountGroup } from "../../types/creationTable";
 
 export default function AccountGroupPage() {
@@ -27,6 +28,7 @@ export default function AccountGroupPage() {
   const [errorPopup, setErrorPopup] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
+  const { openPrintForm } = usePrintModal();
   const { filteredData, applyFilter } = useTableFilter(accountGroups);
 
   const loadAccountGroups = async () => {
@@ -41,6 +43,10 @@ export default function AccountGroupPage() {
   useEffect(() => {
     loadAccountGroups();
   }, []);
+
+  const filterColumns = accountGroupColumns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({ key: col.key as string, label: col.label as string }));
 
   const handleCreateGroup = () => {
     setDrawerMode("create");
@@ -59,6 +65,22 @@ export default function AccountGroupPage() {
       setErrorMessage(error?.response?.data?.detail || "Something went wrong");
       setErrorPopup(true);
     }
+  };
+
+  const handlePrintClick = () => {
+    openPrintForm("account_group", {
+      title: "Account Groups",
+      columns: filterColumns,
+      rows: filteredData,
+    });
+  };
+
+  const handlePrintRow = (row: AccountGroup) => {
+    openPrintForm("account_group", {
+      title: "Account Group",
+      columns: filterColumns,
+      rows: [row],
+    });
   };
 
   const handleSubmit = async () => {
@@ -86,20 +108,23 @@ export default function AccountGroupPage() {
     }
   };
 
-  const filterColumns = accountGroupColumns
-    .filter((col) => col.key && col.label)
-    .map((col) => ({ key: col.key as string, label: col.label as string }));
-
-
-
-
   return (
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="account_group" />
+
         <MineWhiteBody>
-          <BillingHeaderCard type="account_group" onCreateClick={handleCreateGroup} />
-          <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
+          <BillingHeaderCard
+            type="account_group"
+            onCreateClick={handleCreateGroup}
+            onPrintClick={handlePrintClick}
+          />
+
+          <SearchAndNavigateRow
+            columns={filterColumns}
+            onFilter={(filters) => applyFilter(filters)}
+          />
+
           <div className="p-4">
             <NormalTable<AccountGroup>
               columns={accountGroupColumns}
@@ -108,6 +133,7 @@ export default function AccountGroupPage() {
               actions={{ edit: true, print: true }}
               onActionClick={(type, row) => {
                 if (type === "edit") handleEditGroup(row);
+                if (type === "print") handlePrintRow(row);
               }}
             />
           </div>
@@ -117,7 +143,9 @@ export default function AccountGroupPage() {
       <RightDrawer
         open={openDrawer}
         onClose={() => setOpenDrawer(false)}
-        title={drawerMode === "create" ? "Create Account Group" : "Edit Account Group"}
+        title={
+          drawerMode === "create" ? "Create Account Group" : "Edit Account Group"
+        }
         submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
         onSubmit={handleSubmit}
       >

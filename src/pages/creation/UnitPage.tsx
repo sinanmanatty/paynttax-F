@@ -8,26 +8,54 @@ import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow"
 import NormalTable from "../../components/Billing/NormalTable";
 import RightDrawer from "../../components/common/RightDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
+
 import UnitForm from "../../components/creation/unitiForm";
 import { unitColumns } from "../../components/creation/unitColumns";
+import { useTableFilter } from "../../components/hooks/useTableFilter";
+import { usePrintModal } from "../../context/PrintModalContext";
+import type { Unit } from "../../types/creationTable";
+
 import {
   getUnits,
   createUnit,
   updateUnit,
   checkUnitEditable,
 } from "../../services/creations/unitService";
-import { useTableFilter } from "../../components/hooks/useTableFilter";
-import type { Unit } from "../../types/creationTable";
-export default function UnitPage() {
 
+export default function UnitPage() {
   const [units, setUnits] = useState<Unit[]>([]);
   const [openDrawer, setOpenDrawer] = useState(false);
   const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
   const [selectedUnit, setSelectedUnit] = useState<Unit | null>(null);
   const [formData, setFormData] = useState<any>(null);
-  const { filteredData, applyFilter, } = useTableFilter(units);
   const [errorPopup, setErrorPopup] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+
+  const { openPrintForm } = usePrintModal();
+  const { filteredData, applyFilter } = useTableFilter(units);
+
+  const filterColumns = unitColumns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({
+      key: col.key as string,
+      label: col.label as string,
+    }));
+
+  const handlePrintUnits = () => {
+    openPrintForm("unit", {
+      title: "Units",
+      columns: filterColumns,
+      rows: filteredData,
+    });
+  };
+
+  const handlePrintSingleUnit = (unit: Unit) => {
+    openPrintForm("unit", {
+      title: "Unit",
+      columns: filterColumns,
+      rows: [unit],
+    });
+  };
 
   const loadUnits = async () => {
     try {
@@ -56,10 +84,7 @@ export default function UnitPage() {
       setSelectedUnit(unit);
       setOpenDrawer(true);
     } catch (error: any) {
-      setErrorMessage(
-        error?.response?.data?.detail ||
-        "Something went wrong"
-      );
+      setErrorMessage(error?.response?.data?.detail || "Something went wrong");
       setErrorPopup(true);
     }
   };
@@ -79,67 +104,41 @@ export default function UnitPage() {
         await createUnit(payload);
       } else {
         if (!selectedUnit) return;
-        await updateUnit(
-          selectedUnit.id,
-          payload
-        );
+        await updateUnit(selectedUnit.id, payload);
       }
+
       loadUnits();
       setOpenDrawer(false);
     } catch (error: any) {
-      const message =
-        error?.response?.data?.detail ||
-        "Something went wrong";
+      const message = error?.response?.data?.detail || "Something went wrong";
       setErrorMessage(message);
       setErrorPopup(true);
     }
   };
 
-  const filterColumns = unitColumns
-    .filter(
-      (col) =>
-        col.key &&
-        col.label
-    )
-    .map((col) => ({
-      key: col.key as string,
-      label: col.label as string,
-    }));
-
   return (
-
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="unit" />
+
         <MineWhiteBody>
           <BillingHeaderCard
             type="unit"
-            onCreateClick={
-              handleCreateUnit
-            }
+            onCreateClick={handleCreateUnit}
+            onPrintClick={handlePrintUnits}
           />
-          <SearchAndNavigateRow
-            columns={
-              filterColumns
-            }
-            onFilter={
-              applyFilter
-            }
-          />
+
+          <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
 
           <div className="p-4">
             <NormalTable<Unit>
               columns={unitColumns}
               data={filteredData}
               pagination
-              actions={{
-                edit: true,
-                print: true,
-              }}
+              actions={{ edit: true, print: true }}
               onActionClick={(type, row) => {
-                if (type === "edit") {
-                  handleEditUnit(row);
-                }
+                if (type === "edit") handleEditUnit(row);
+                if (type === "print") handlePrintSingleUnit(row);
               }}
             />
           </div>
@@ -148,35 +147,15 @@ export default function UnitPage() {
 
       <RightDrawer
         open={openDrawer}
-        onClose={() =>
-          setOpenDrawer(
-            false
-          )
-        }
-        title={
-          drawerMode ===
-            "create"
-            ? "Create Unit"
-            : "Edit Unit"
-        }
-        submitLabel={
-          drawerMode ===
-            "create"
-            ? "CREATE"
-            : "UPDATE"
-        }
-        onSubmit={
-          handleSubmit
-        }
+        onClose={() => setOpenDrawer(false)}
+        title={drawerMode === "create" ? "Create Unit" : "Edit Unit"}
+        submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
+        onSubmit={handleSubmit}
       >
         <UnitForm
           mode={drawerMode}
-          initialData={
-            selectedUnit
-          }
-          setFormData={
-            setFormData
-          }
+          initialData={selectedUnit}
+          setFormData={setFormData}
         />
       </RightDrawer>
 
@@ -187,9 +166,6 @@ export default function UnitPage() {
         onClose={() => setErrorPopup(false)}
         onConfirm={() => setErrorPopup(false)}
       />
-
     </Layout>
-
   );
-
 }

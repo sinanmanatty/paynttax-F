@@ -1,0 +1,118 @@
+import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
+import { formatMoney } from "./invoiceTemplateTypes";
+
+export default function ClassicTemplate(props: InvoiceTemplateProps) {
+  return (
+    <div className="min-h-[760px] w-full bg-white p-8 text-[12px] text-black">
+      <div className="flex justify-between border-b border-gray-400 pb-4">
+        <div>
+          <h1 className="text-2xl font-bold">{props.companyName}</h1>
+          <p>{props.companyAddress}</p>
+          <p>{props.companyPhone}</p>
+          <p>TRN: {props.trn}</p>
+        </div>
+
+        <div className="text-right">
+          <h2 className="text-2xl font-bold text-blue-700">TAX INVOICE</h2>
+          <p>Invoice No: {props.invoiceNo}</p>
+          <p>Date: {props.invoiceDate}</p>
+          <p>Due Date: {props.dueDate}</p>
+        </div>
+      </div>
+
+      <div className="mt-5 grid grid-cols-2 gap-4">
+        <div className="border border-gray-300 p-3">
+          <h3 className="font-bold">Bill To</h3>
+          <p>{props.customerName}</p>
+          <p>{props.customerAddress}</p>
+          <p>{props.customerPhone}</p>
+        </div>
+
+        <div className="border border-gray-300 p-3">
+          <h3 className="font-bold">Invoice Details</h3>
+          <p>Payment Mode: {props.paymentMode}</p>
+          <p>Salesman: {props.salesman}</p>
+          <p>Place of Supply: UAE</p>
+        </div>
+      </div>
+
+      <table className="mt-5 w-full border-collapse">
+        <thead>
+          <tr className="bg-blue-700 text-white">
+            <th className="border px-2 py-2 text-left">Item</th>
+            <th className="border px-2 py-2 text-left">Description</th>
+            <th className="border px-2 py-2 text-right">Qty</th>
+            <th className="border px-2 py-2 text-right">Price</th>
+            <th className="border px-2 py-2 text-right">Tax</th>
+            <th className="border px-2 py-2 text-right">Total</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {props.items.map((item) => (
+            <tr key={item.name}>
+              <td className="border px-2 py-2">{item.name}</td>
+              <td className="border px-2 py-2">{item.description}</td>
+              <td className="border px-2 py-2 text-right">{item.qty}</td>
+              <td className="border px-2 py-2 text-right">
+                {formatMoney(item.price)}
+              </td>
+              <td className="border px-2 py-2 text-right">
+                {formatMoney(item.tax)}
+              </td>
+              <td className="border px-2 py-2 text-right">
+                {formatMoney(item.total)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <div className="mt-5 flex justify-between gap-6">
+        <div className="w-1/2">
+          <h3 className="font-bold">Amount In Words</h3>
+          <p className="mt-1 border border-gray-300 p-3">
+            {props.amountInWords}
+          </p>
+
+          <h3 className="mt-4 font-bold">Terms & Conditions</h3>
+          <p className="mt-1 border border-gray-300 p-3">{props.terms}</p>
+        </div>
+
+        <div className="w-72 space-y-2">
+          <Summary label="Subtotal" value={props.subtotal} />
+          <Summary label="Discount" value={props.discount} />
+          <Summary label="Tax" value={props.taxAmount} />
+
+          <div className="flex justify-between bg-blue-700 px-3 py-2 text-lg font-bold text-white">
+            <span>Total</span>
+            <span>{formatMoney(props.total)}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-10 flex justify-between text-center">
+        <Signature label="Customer Signature" />
+        <Signature label="Authorized Signature" />
+      </div>
+    </div>
+  );
+}
+
+function Summary({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex justify-between border-b py-1">
+      <span>{label}</span>
+      <span>{formatMoney(value)}</span>
+    </div>
+  );
+}
+
+function Signature({ label }: { label: string }) {
+  return (
+    <div>
+      <div className="mb-2 h-10" />
+      <div className="border-t border-gray-500 px-8 pt-1">{label}</div>
+    </div>
+  );
+}

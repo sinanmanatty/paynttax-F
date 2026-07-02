@@ -9,19 +9,27 @@ import RightDrawer from "../../components/common/RightDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import WarehouseForm from "../../components/creation/WarehouseForm";
 import { warehouseColumns } from "../../components/creation/warehouseColumns";
-import { getWarehouses, createWarehouse, updateWarehouse, checkWarehouseEditable } from "../../services/creations/warehouseService";
+import {
+  getWarehouses,
+  createWarehouse,
+  updateWarehouse,
+  checkWarehouseEditable,
+} from "../../services/creations/warehouseService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
+import { usePrintModal } from "../../context/PrintModalContext";
 import type { Warehouse } from "../../types/creationTable";
 
 export default function WarehousePage() {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [openDrawer, setOpenDrawer] = useState(false);
   const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
-  const [selectedWarehouse, setSelectedWarehouse] = useState<Warehouse | null>(null);
+  const [selectedWarehouse, setSelectedWarehouse] =
+    useState<Warehouse | null>(null);
   const [formData, setFormData] = useState<any>(null);
   const [errorPopup, setErrorPopup] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
+  const { openPrintForm } = usePrintModal();
   const { filteredData, applyFilter } = useTableFilter(warehouses);
 
   const loadWarehouses = async () => {
@@ -36,6 +44,10 @@ export default function WarehousePage() {
   useEffect(() => {
     loadWarehouses();
   }, []);
+
+  const filterColumns = warehouseColumns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({ key: col.key as string, label: col.label as string }));
 
   const handleCreateWarehouse = () => {
     setDrawerMode("create");
@@ -54,6 +66,22 @@ export default function WarehousePage() {
       setErrorMessage(error?.response?.data?.detail || "Something went wrong");
       setErrorPopup(true);
     }
+  };
+
+  const handlePrintClick = () => {
+    openPrintForm("warehouse", {
+      title: "Warehouses",
+      columns: filterColumns,
+      rows: filteredData,
+    });
+  };
+
+  const handlePrintRow = (row: Warehouse) => {
+    openPrintForm("warehouse", {
+      title: "Warehouse",
+      columns: filterColumns,
+      rows: [row],
+    });
   };
 
   const handleSubmit = async () => {
@@ -82,17 +110,23 @@ export default function WarehousePage() {
     }
   };
 
-  const filterColumns = warehouseColumns
-    .filter((col) => col.key && col.label)
-    .map((col) => ({ key: col.key as string, label: col.label as string }));
-
   return (
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="warehouse" />
+
         <MineWhiteBody>
-          <BillingHeaderCard type="warehouse" onCreateClick={handleCreateWarehouse} />
-          <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
+          <BillingHeaderCard
+            type="warehouse"
+            onCreateClick={handleCreateWarehouse}
+            onPrintClick={handlePrintClick}
+          />
+
+          <SearchAndNavigateRow
+            columns={filterColumns}
+            onFilter={(filters) => applyFilter(filters)}
+          />
+
           <div className="p-4">
             <NormalTable<Warehouse>
               columns={warehouseColumns}
@@ -101,6 +135,7 @@ export default function WarehousePage() {
               actions={{ edit: true, print: true }}
               onActionClick={(type, row) => {
                 if (type === "edit") handleEditWarehouse(row);
+                if (type === "print") handlePrintRow(row);
               }}
             />
           </div>

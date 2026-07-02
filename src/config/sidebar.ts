@@ -8,10 +8,8 @@ import {
   Package,
   Building2,
   Ticket,
-
 } from "lucide-react";
 import type { SidebarItem } from "../types/sidebar";
-
 
 export const sidebarConfig: Record<string, SidebarItem[]> = {
   administrator: [
@@ -26,7 +24,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
     { name: "Reports", icon: BarChart3, path: "/A_reports" },
 
     { name: "Settings", icon: Settings, path: "/A_SettingsPage" },
-
   ],
 
   superAdmin: [
@@ -64,7 +61,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       icon: LayoutDashboard,
       path: "/dashboard",
       permission: "DASHBOARD",
-
     },
 
     // ======================================================
@@ -78,14 +74,46 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       children: [
         { name: "POS", path: "/billing/pos", permission: "POS" },
         { name: "Billing", path: "/billing", permission: "BILLING" },
-        { name: "Transaction History", path: "/billing/history", permission: "TRANSACTION_HISTORY" },
-        { name: "Sales Return", path: "/billing/return", permission: "SALES_RETURN" },
-        { name: "Quotation", path: "/billing/quotation", permission: "QUOTATION" },
-        { name: "Sales Order", path: "/billing/order", permission: "SALES_ORDER" },
-        { name: "Delivery Note", path: "/billing/delivery", permission: "DELIVERY_NOTE" },
-        { name: "Proforma Invoice", path: "/billing/proforma", permission: "PROFORMA_INVOICE" },
-        { name: "Ledger Fund", path: "/billing/ledger", permission: "LEDGER_FUND" },
-        { name: "Credit Note", path: "/billing/credit-note", permission: "CREDIT_NOTE" },
+        {
+          name: "Transaction History",
+          path: "/billing/history",
+          permission: "TRANSACTION_HISTORY",
+        },
+        {
+          name: "Sales Return",
+          path: "/billing/return",
+          permission: "SALES_RETURN",
+        },
+        {
+          name: "Quotation",
+          path: "/billing/quotation",
+          permission: "QUOTATION",
+        },
+        {
+          name: "Sales Order",
+          path: "/billing/order",
+          permission: "SALES_ORDER",
+        },
+        {
+          name: "Delivery Note",
+          path: "/billing/delivery",
+          permission: "DELIVERY_NOTE",
+        },
+        {
+          name: "Proforma Invoice",
+          path: "/billing/proforma",
+          permission: "PROFORMA_INVOICE",
+        },
+        {
+          name: "Ledger Fund",
+          path: "/billing/ledger",
+          permission: "LEDGER_FUND",
+        },
+        {
+          name: "Credit Note",
+          path: "/billing/credit-note",
+          permission: "CREDIT_NOTE",
+        },
       ],
     },
 
@@ -100,12 +128,31 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       children: [
         { name: "Item", path: "/inventory/add-product", permission: "ITEM" },
         { name: "Stock", path: "/inventory/stock", permission: "STOCK" },
-        { name: "Purchase", path: "/inventory/purchase", permission: "PURCHASE" },
-        { name: "Purchase Return", path: "/inventory/purchase-return", permission: "PURCHASE_RETURN" },
-        { name: "Purchase Order", path: "/inventory/purchase-order", permission: "PURCHASE_ORDER" },
-        { name: "Purchase History", path: "/inventory/purchase-history", permission: "PURCHASE_HISTORY" },
-        { name: "Debit Note", path: "/inventory/debit-note", permission: "DEBIT_NOTE" },
-
+        {
+          name: "Purchase",
+          path: "/inventory/purchase",
+          permission: "PURCHASE",
+        },
+        {
+          name: "Purchase Return",
+          path: "/inventory/purchase-return",
+          permission: "PURCHASE_RETURN",
+        },
+        {
+          name: "Purchase Order",
+          path: "/inventory/purchase-order",
+          permission: "PURCHASE_ORDER",
+        },
+        {
+          name: "Purchase History",
+          path: "/inventory/purchase-history",
+          permission: "PURCHASE_HISTORY",
+        },
+        {
+          name: "Debit Note",
+          path: "/inventory/debit-note",
+          permission: "DEBIT_NOTE",
+        },
       ],
     },
 
@@ -120,18 +167,46 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       children: [
         { name: "Users", path: "/creation/users", permission: "USERS" },
         { name: "Branch", path: "/creation/branch", permission: "BRANCH" },
-        { name: "Customer", path: "/creation/customer", permission: "CUSTOMER" },
-        { name: "Supplier", path: "/creation/supplier", permission: "SUPPLIER" },
+        {
+          name: "Customer",
+          path: "/creation/customer",
+          permission: "CUSTOMER",
+        },
+        {
+          name: "Supplier",
+          path: "/creation/supplier",
+          permission: "SUPPLIER",
+        },
         { name: "Unit", path: "/creation/unit", permission: "UNIT" },
-        { name: "Category", path: "/creation/category", permission: "CATEGORY" },
+        {
+          name: "Category",
+          path: "/creation/category",
+          permission: "CATEGORY",
+        },
         { name: "Ledger", path: "/creation/ledger", permission: "LEDGER" },
         { name: "Bank", path: "/creation/bank", permission: "BANK" },
-        { name: "Employee", path: "/creation/employee", permission: "EMPLOYEE" },
+        {
+          name: "Employee",
+          path: "/creation/employee",
+          permission: "EMPLOYEE",
+        },
         { name: "Vehicle", path: "/creation/vehicle", permission: "VEHICLE" },
-        { name: "Warehouse", path: "/creation/warehouse", permission: "WAREHOUSE" },
-        { name: "Countries", path: "/creation/countries", permission: "COUNTRIES" },
-        { name: "Departments", path: "/creation/departments", permission: "DEPARTMENTS" },
-        { name: "Account Groups", path: "/creation/account-groups", permission: "ACCOUNT_GROUPS" },
+        {
+          name: "Warehouse",
+          path: "/creation/warehouse",
+          permission: "WAREHOUSE",
+        },
+        { name: "Counter", path: "/creation/counter", permission: "COUNTRIES" },
+        {
+          name: "Departments",
+          path: "/creation/departments",
+          permission: "DEPARTMENTS",
+        },
+        {
+          name: "Account Groups",
+          path: "/creation/account-groups",
+          permission: "ACCOUNT_GROUPS",
+        },
       ],
     },
 
@@ -143,7 +218,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       icon: BarChart3,
       path: "#",
       permission: "REPORT",
-        children: [
+      children: [
         {
           name: "Purchase",
           path: "#",
@@ -163,7 +238,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         {
           name: "Sales",
           path: "#",
-          permission: "SALES_REPORT",  
+          permission: "SALES_REPORT",
           children: [
             {
               name: "Sales Report",
@@ -192,17 +267,40 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           ],
         },
 
-        { name: "Stock Report", path: "/report/stock-report", permission: "STOCK_REPORT" },
-        { name: "Tax Report", path: "/report/tax-report", permission: "TAX_REPORT" },
-        { name: "Ledger Report", path: "/report/ledger-report", permission: "LEDGER_REPORT" },
+        {
+          name: "Stock Report",
+          path: "/report/stock-report",
+          permission: "STOCK_REPORT",
+        },
+        {
+          name: "Tax Report",
+          path: "/report/tax-report",
+          permission: "TAX_REPORT",
+        },
+        {
+          name: "Ledger Report",
+          path: "/report/ledger-report",
+          permission: "LEDGER_REPORT",
+        },
 
         // EXTRA ADMIN REPORTS
-        { name: "User Activity Report", path: "/report/user-activity", permission: "USER_ACTIVITY_REPORT" },
-        { name: "Audit Report", path: "/report/audit-report" , permission: "AUDIT_REPORT" },
-        { name: "Branch Report", path: "/report/branch-report", permission: "BRANCH_REPORT" },
+        {
+          name: "User Activity Report",
+          path: "/report/user-activity",
+          permission: "USER_ACTIVITY_REPORT",
+        },
+        {
+          name: "Audit Report",
+          path: "/report/audit-report",
+          permission: "AUDIT_REPORT",
+        },
+        {
+          name: "Branch Report",
+          path: "/report/branch-report",
+          permission: "BRANCH_REPORT",
+        },
       ],
     },
-
 
     // ======================================================
     // SYSTEM SETTINGS
@@ -213,31 +311,87 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       path: "#",
       permission: "SYSTEM_SETTINGS",
       children: [
-        { name: "Company Settings", path: "/admin/settings/company" , permission: "COMPANY_SETTINGS"},
-        { name: "Tax Settings", path: "/admin/settings/tax", permission: "TAX_SETTINGS"},
-        { name: "Backup", path: "/admin/settings/backup" , permission: "BACKUP"},
-        { name: "Security", path: "/admin/settings/security", permission: "SECURITY"},
+        {
+          name: "Company Settings",
+          path: "/admin/settings/company",
+          permission: "COMPANY_SETTINGS",
+        },
+        {
+          name: "Tax Settings",
+          path: "/admin/settings/tax",
+          permission: "TAX_SETTINGS",
+        },
+        {
+          name: "Backup",
+          path: "/admin/settings/backup",
+          permission: "BACKUP",
+        },
+        {
+          name: "Security",
+          path: "/admin/settings/security",
+          permission: "SECURITY",
+        },
+        { name: "Print", path: "/settings/print", permission: "SETTINGS" },
       ],
     },
   ],
 
-
   user: [
-    { name: "Dashboard", icon: LayoutDashboard, path: "/dashboard", permission: "DASHBOARD" },
+    {
+      name: "Dashboard",
+      icon: LayoutDashboard,
+      path: "/dashboard",
+      permission: "DASHBOARD",
+    },
 
     {
-      name: "Billing", icon: FileText, path: "#", permission: "BILLING",
+      name: "Billing",
+      icon: FileText,
+      path: "#",
+      permission: "BILLING",
       children: [
-        { name: "POS", path: "/billing/pos" , permission: "POS" },
-        { name: "Billing", path: "/billing" , permission: "BILLING" },
-        { name: "Transaction History", path: "/billing/history" , permission: "TRANSACTION_HISTORY" },
-        { name: "Sales Return", path: "/billing/return" , permission: "SALES_RETURN" },
-        { name: "Quotation", path: "/billing/quotation" , permission: "QUOTATION" },
-        { name: "Sales Order", path: "/billing/order" , permission: "SALES_ORDER" },
-        { name: "Delivery Note", path: "/billing/delivery" , permission: "DELIVERY_NOTE" },
-        { name: "Proforma Invoice", path: "/billing/proforma" , permission: "PROFORMA_INVOICE" },
-        { name: "Ledger Fund", path: "/billing/ledger" , permission: "LEDGER_FUND" },
-        { name: "Credit Note", path: "/billing/credit-note" , permission: "CREDIT_NOTE" },
+        { name: "POS", path: "/billing/pos", permission: "POS" },
+        { name: "Billing", path: "/billing", permission: "BILLING" },
+        {
+          name: "Transaction History",
+          path: "/billing/history",
+          permission: "TRANSACTION_HISTORY",
+        },
+        {
+          name: "Sales Return",
+          path: "/billing/return",
+          permission: "SALES_RETURN",
+        },
+        {
+          name: "Quotation",
+          path: "/billing/quotation",
+          permission: "QUOTATION",
+        },
+        {
+          name: "Sales Order",
+          path: "/billing/order",
+          permission: "SALES_ORDER",
+        },
+        {
+          name: "Delivery Note",
+          path: "/billing/delivery",
+          permission: "DELIVERY_NOTE",
+        },
+        {
+          name: "Proforma Invoice",
+          path: "/billing/proforma",
+          permission: "PROFORMA_INVOICE",
+        },
+        {
+          name: "Ledger Fund",
+          path: "/billing/ledger",
+          permission: "LEDGER_FUND",
+        },
+        {
+          name: "Credit Note",
+          path: "/billing/credit-note",
+          permission: "CREDIT_NOTE",
+        },
       ],
     },
 
@@ -247,13 +401,33 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       path: "#",
       permission: "INVENTORY",
       children: [
-        { name: "Item", path: "/inventory/add-product" , permission: "ITEM" },
-        { name: "Stock", path: "/inventory/stock" , permission: "STOCK" },
-        { name: "Purchase", path: "/inventory/purchase" , permission: "PURCHASE" },
-        { name: "Purchase Return", path: "/inventory/purchase-return" , permission: "PURCHASE_RETURN" },
-        { name: "Purchase Order", path: "/inventory/purchase-order" , permission: "PURCHASE_ORDER" },
-        { name: "Purchase History", path: "/inventory/purchase-history" , permission: "PURCHASE_HISTORY" },
-        { name: "Debit Note", path: "/inventory/debit-note" , permission: "DEBIT_NOTE" },
+        { name: "Item", path: "/inventory/add-product", permission: "ITEM" },
+        { name: "Stock", path: "/inventory/stock", permission: "STOCK" },
+        {
+          name: "Purchase",
+          path: "/inventory/purchase",
+          permission: "PURCHASE",
+        },
+        {
+          name: "Purchase Return",
+          path: "/inventory/purchase-return",
+          permission: "PURCHASE_RETURN",
+        },
+        {
+          name: "Purchase Order",
+          path: "/inventory/purchase-order",
+          permission: "PURCHASE_ORDER",
+        },
+        {
+          name: "Purchase History",
+          path: "/inventory/purchase-history",
+          permission: "PURCHASE_HISTORY",
+        },
+        {
+          name: "Debit Note",
+          path: "/inventory/debit-note",
+          permission: "DEBIT_NOTE",
+        },
       ],
     },
 
@@ -263,19 +437,50 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       path: "#",
       permission: "CREATION",
       children: [
-
-        { name: "Customer", path: "/creation/customer", permission: "CUSTOMER" },
-        { name: "Supplier", path: "/creation/supplier", permission: "SUPPLIER" },
+        {
+          name: "Customer",
+          path: "/creation/customer",
+          permission: "CUSTOMER",
+        },
+        {
+          name: "Supplier",
+          path: "/creation/supplier",
+          permission: "SUPPLIER",
+        },
         { name: "Unit", path: "/creation/unit", permission: "UNIT" },
-        { name: "Category", path: "/creation/category", permission: "CATEGORY" },
+        {
+          name: "Category",
+          path: "/creation/category",
+          permission: "CATEGORY",
+        },
         { name: "Ledger", path: "/creation/ledger", permission: "LEDGER" },
         { name: "Bank", path: "/creation/bank", permission: "BANK" },
-        { name: "Employee", path: "/creation/employee", permission: "EMPLOYEE" },
+        {
+          name: "Employee",
+          path: "/creation/employee",
+          permission: "EMPLOYEE",
+        },
         { name: "Vehicle", path: "/creation/vehicle", permission: "VEHICLE" },
-        { name: "Warehouse", path: "/creation/warehouse", permission: "WAREHOUSE" },
-        { name: "Countries", path: "/creation/countries", permission: "COUNTRIES" },
-        { name: "Departments", path: "/creation/departments", permission: "DEPARTMENTS" },
-        { name: "Account Groups", path: "/creation/account-groups", permission: "ACCOUNT_GROUPS" },
+        {
+          name: "Warehouse",
+          path: "/creation/warehouse",
+          permission: "WAREHOUSE",
+        },
+        {
+          name: "Counter",
+          path: "/creation/counter",
+          permission: "COUNTRIES",
+        },
+        {
+          name: "Departments",
+          path: "/creation/departments",
+          permission: "DEPARTMENTS",
+        },
+        {
+          name: "Account Groups",
+          path: "/creation/account-groups",
+          permission: "ACCOUNT_GROUPS",
+        },
       ],
     },
     {
@@ -289,8 +494,16 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           path: "#",
           permission: "PURCHASE_REPORT",
           children: [
-            { name: "Purchase Report", path: "/report/purchase-report", permission: "PURCHASE_REPORT" },
-            { name: "Purchase Return Report", path: "/report/purchase-return-report", permission: "PURCHASE_RETURN_REPORT" },
+            {
+              name: "Purchase Report",
+              path: "/report/purchase-report",
+              permission: "PURCHASE_REPORT",
+            },
+            {
+              name: "Purchase Return Report",
+              path: "/report/purchase-return-report",
+              permission: "PURCHASE_RETURN_REPORT",
+            },
           ],
         },
         {
@@ -298,24 +511,57 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           path: "#",
           permission: "SALES_REPORT",
           children: [
-            { name: "Sales Report", path: "/report/sales-report", permission: "SALES_REPORT" },
-            { name: "Sales Return Report", path: "/report/sales-return-report", permission: "SALES_RETURN_REPORT" },
+            {
+              name: "Sales Report",
+              path: "/report/sales-report",
+              permission: "SALES_REPORT",
+            },
+            {
+              name: "Sales Return Report",
+              path: "/report/sales-return-report",
+              permission: "SALES_RETURN_REPORT",
+            },
           ],
         },
-        { name: "Stock Report", path: "/report/stock-report", permission: "STOCK_REPORT" },
-        { name: "Tax Report", path: "/report/tax-report", permission: "TAX_REPORT" },
-        { name: "Ledger Report", path: "/report/ledger-report", permission: "LEDGER_REPORT" },
+        {
+          name: "Stock Report",
+          path: "/report/stock-report",
+          permission: "STOCK_REPORT",
+        },
+        {
+          name: "Tax Report",
+          path: "/report/tax-report",
+          permission: "TAX_REPORT",
+        },
+        {
+          name: "Ledger Report",
+          path: "/report/ledger-report",
+          permission: "LEDGER_REPORT",
+        },
         {
           name: "Final Report",
           path: "#",
           permission: "FINAL_REPORT",
           children: [
-            { name: "Profit & Loss", path: "/report/profit-loss", permission: "PROFIT_LOSS" },
-            { name: "Balance Sheet", path: "/report/balance-sheet", permission: "BALANCE_SHEET" },
+            {
+              name: "Profit & Loss",
+              path: "/report/profit-loss",
+              permission: "PROFIT_LOSS",
+            },
+            {
+              name: "Balance Sheet",
+              path: "/report/balance-sheet",
+              permission: "BALANCE_SHEET",
+            },
           ],
         },
       ],
     },
-    { name: "Settings", icon: Settings, path: "/SettingsPage", permission: "SETTINGS" },
+    {
+      name: "Settings",
+      icon: Settings,
+      path: "/SettingsPage",
+      permission: "SETTINGS",
+    },
   ],
 };

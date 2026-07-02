@@ -65,7 +65,7 @@ import BankPage from "../pages/creation/BankPage";
 import EmployeePage from "../pages/creation/EmployeePage";
 import VehiclePage from "../pages/creation/VehiclePage";
 import WarehousePage from "../pages/creation/WarehousePage";
-import CountriesPage from "../pages/creation/CounterPage";
+import CounterPage from "../pages/creation/CounterPage";
 import DepartmentsPage from "../pages/creation/DepartmentPage";
 import AccountGroupsPage from "../pages/creation/AccountGroupPage";
 
@@ -107,6 +107,14 @@ import A_SettingsPage from "../pages/administrator/SettingsPage";
 import SA_SettingsPage from "../pages/superAdmin/SettingsPage";
 import AdminRequestsPage from "../pages/administrator/AdminRequestsPage";
 
+import PrintPage from "../pages/settings/print/printPage";
+import ChooseTemplatePage from "../pages/settings/print/chooseTemplatePage";
+import TemplateDesignerPage from "../pages/settings/print/TemplateDesignerPage";
+import ThermalTemplatesPage from "../pages/settings/print/ThermalTemplatesPage";
+import ThermalDesignerPage from "../pages/settings/print/ThermalDesignerPage";
+import DotMatrixDesignerPage from "../pages/settings/print/DotMatrixDesignerPage";
+import ChooseDotMatrixTemplatePage from "../pages/settings/print/ChooseDotMatrixTemplatePage";
+
 export default function AppRoutes() {
   return (
     <Routes>
@@ -124,12 +132,7 @@ export default function AppRoutes() {
         path="/dashboard"
         element={
           <ProtectedRoute
-            allowedRoles={[
-              "user",
-              "admin",
-              "superAdmin",
-              "administrator",
-            ]}
+            allowedRoles={["user", "admin", "superAdmin", "administrator"]}
           >
             <Dashboard />
           </ProtectedRoute>
@@ -143,10 +146,7 @@ export default function AppRoutes() {
       <Route
         path="/billing/pos"
         element={
-          <ProtectedRoute
-            allowedRoles={["user", "admin"]}
-            permission="POS"
-          >
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="POS">
             <POSPage />
           </ProtectedRoute>
         }
@@ -155,10 +155,7 @@ export default function AppRoutes() {
       <Route
         path="/billing"
         element={
-          <ProtectedRoute
-            allowedRoles={["user", "admin"]}
-            permission="BILLING"
-          >
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="BILLING">
             <BillingPage />
           </ProtectedRoute>
         }
@@ -275,9 +272,7 @@ export default function AppRoutes() {
       <Route
         path="/billing/ledger/voucher/:type"
         element={
-          <ProtectedRoute
-            allowedRoles={["user", "admin"]}
-            >
+          <ProtectedRoute allowedRoles={["user", "admin"]}>
             <LedgerFundVoucher />
           </ProtectedRoute>
         }
@@ -302,24 +297,16 @@ export default function AppRoutes() {
       <Route
         path="/inventory/add-product"
         element={
-          <ProtectedRoute
-            allowedRoles={["user", "admin"]}
-            permission="ITEM"
-          >
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="ITEM">
             <AddProductPage />
           </ProtectedRoute>
         }
       />
 
-
-
       <Route
         path="/inventory/stock"
         element={
-          <ProtectedRoute
-            allowedRoles={["user", "admin"]}
-            permission="STOCK"
-          >
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="STOCK">
             <StockPage />
           </ProtectedRoute>
         }
@@ -404,10 +391,7 @@ export default function AppRoutes() {
       <Route
         path="/creation/branch"
         element={
-          <ProtectedRoute
-            allowedRoles={["admin", "user"]}
-            permission="BRANCH"
-          >
+          <ProtectedRoute allowedRoles={["admin", "user"]} permission="BRANCH">
             <BranchPage />
           </ProtectedRoute>
         }
@@ -428,10 +412,7 @@ export default function AppRoutes() {
       <Route
         path="/creation/unit"
         element={
-          <ProtectedRoute
-            allowedRoles={["user", "admin"]}
-            permission="UNIT"
-          >
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="UNIT">
             <UnitPage />
           </ProtectedRoute>
         }
@@ -452,10 +433,7 @@ export default function AppRoutes() {
       <Route
         path="/creation/ledger"
         element={
-          <ProtectedRoute
-            allowedRoles={["user", "admin"]}
-            permission="LEDGER"
-          >
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="LEDGER">
             <LedgerPage />
           </ProtectedRoute>
         }
@@ -464,10 +442,7 @@ export default function AppRoutes() {
       <Route
         path="/creation/bank"
         element={
-          <ProtectedRoute
-            allowedRoles={["user", "admin"]}
-            permission="BANK"
-          >
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="BANK">
             <BankPage />
           </ProtectedRoute>
         }
@@ -488,10 +463,7 @@ export default function AppRoutes() {
       <Route
         path="/creation/vehicle"
         element={
-          <ProtectedRoute
-            allowedRoles={["user", "admin"]}
-            permission="VEHICLE"
-          >
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="VEHICLE">
             <VehiclePage />
           </ProtectedRoute>
         }
@@ -509,17 +481,17 @@ export default function AppRoutes() {
         }
       />
 
-      <Route
-        path="/creation/countries"
-        element={
-          <ProtectedRoute
-            allowedRoles={["user", "admin"]}
-            permission="COUNTRIES"
-          >
-            <CountriesPage />
-          </ProtectedRoute>
-        }
-      />
+     <Route
+  path="/creation/counter"
+  element={
+    <ProtectedRoute
+      allowedRoles={["user", "admin"]}
+      permission="COUNTRIES"
+    >
+      <CounterPage />
+    </ProtectedRoute>
+  }
+/>
 
       <Route
         path="/creation/departments"
@@ -636,10 +608,7 @@ export default function AppRoutes() {
       <Route
         path="/report/user-activity"
         element={
-          <ProtectedRoute
-            allowedRoles={["admin"]}
-            permission="USER_ACTIVITY"
-          >
+          <ProtectedRoute allowedRoles={["admin"]} permission="USER_ACTIVITY">
             <UserActivityReportPage />
           </ProtectedRoute>
         }
@@ -648,10 +617,7 @@ export default function AppRoutes() {
       <Route
         path="/report/audit-report"
         element={
-          <ProtectedRoute
-            allowedRoles={["admin"]}
-            permission="AUDIT_REPORT"
-          >
+          <ProtectedRoute allowedRoles={["admin"]} permission="AUDIT_REPORT">
             <AuditReportPage />
           </ProtectedRoute>
         }
@@ -660,30 +626,107 @@ export default function AppRoutes() {
       <Route
         path="/report/branch-report"
         element={
-          <ProtectedRoute
-            allowedRoles={["admin"]}
-            permission="BRANCH_REPORT"
-          >
+          <ProtectedRoute allowedRoles={["admin"]} permission="BRANCH_REPORT">
             <BranchReportPage />
           </ProtectedRoute>
         }
       />
 
-
       <Route
         path="/SettingsPage"
         element={
           <ProtectedRoute
-            allowedRoles={[
-              "admin",
-              "user",
-            ]}
+            allowedRoles={["admin", "user"]}
             permission="SETTINGS"
           >
             <SettingsPage />
           </ProtectedRoute>
         }
       />
+
+      <Route
+        path="/settings/print"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="SETTINGS"
+          >
+            <PrintPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings/print/templates"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="SETTINGS"
+          >
+            <ChooseTemplatePage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings/print/template-designer"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="SETTINGS"
+          >
+            <TemplateDesignerPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings/print/thermal-templates"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="SETTINGS"
+          >
+            <ThermalTemplatesPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings/print/thermal-designer"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="SETTINGS"
+          >
+            <ThermalDesignerPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings/print/dot-matrix-designer"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="SETTINGS"
+          >
+            <DotMatrixDesignerPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+  path="/settings/print/dot-matrix-templates"
+  element={
+    <ProtectedRoute
+      allowedRoles={["admin", "user"]}
+      permission="SETTINGS"
+    >
+      <ChooseDotMatrixTemplatePage />
+    </ProtectedRoute>
+  }
+/>
 
       {/* ====================================================== */}
       {/* ADMIN */}
@@ -693,10 +736,7 @@ export default function AppRoutes() {
         path="/creation/users"
         element={
           <ProtectedRoute
-            allowedRoles={[
-              "admin",
-              "administrator",
-            ]}
+            allowedRoles={["admin", "administrator"]}
             permission="USERS"
           >
             <UsersPage />
@@ -704,22 +744,14 @@ export default function AppRoutes() {
         }
       />
 
-
-
-
       {/* ====================================================== */}
       {/* SUPER ADMIN*/}
       {/* ====================================================== */}
 
-
       <Route
         path="/companies"
         element={
-          <ProtectedRoute
-            allowedRoles={[
-              "superAdmin",
-            ]}
-          >
+          <ProtectedRoute allowedRoles={["superAdmin"]}>
             <CompanyPage />
           </ProtectedRoute>
         }
@@ -728,11 +760,7 @@ export default function AppRoutes() {
       <Route
         path="/reports"
         element={
-          <ProtectedRoute
-            allowedRoles={[
-              "superAdmin",
-            ]}
-          >
+          <ProtectedRoute allowedRoles={["superAdmin"]}>
             <SA_reportPage />
           </ProtectedRoute>
         }
@@ -741,16 +769,11 @@ export default function AppRoutes() {
       <Route
         path="/SA_SettingsPage"
         element={
-          <ProtectedRoute
-            allowedRoles={[
-              "superAdmin",
-            ]}
-          >
+          <ProtectedRoute allowedRoles={["superAdmin"]}>
             <SA_SettingsPage />
           </ProtectedRoute>
         }
       />
-
 
       {/* ====================================================== */}
       {/* SUPER ADMIN */}
@@ -759,11 +782,7 @@ export default function AppRoutes() {
       <Route
         path="/superAdmin"
         element={
-          <ProtectedRoute
-            allowedRoles={[
-              "administrator",
-            ]}
-          >
+          <ProtectedRoute allowedRoles={["administrator"]}>
             <SuperAdminPage />
           </ProtectedRoute>
         }
@@ -772,11 +791,7 @@ export default function AppRoutes() {
       <Route
         path="/A_reports"
         element={
-          <ProtectedRoute
-            allowedRoles={[
-              "administrator",
-            ]}
-          >
+          <ProtectedRoute allowedRoles={["administrator"]}>
             <A_reportPage />
           </ProtectedRoute>
         }
@@ -798,11 +813,7 @@ export default function AppRoutes() {
       <Route
         path="/adminRequests"
         element={
-          <ProtectedRoute
-            allowedRoles={[
-              "administrator",
-            ]}
-          >
+          <ProtectedRoute allowedRoles={["administrator"]}>
             <AdminRequestsPage />
           </ProtectedRoute>
         }
@@ -811,17 +822,11 @@ export default function AppRoutes() {
       <Route
         path="/A_SettingsPage"
         element={
-          <ProtectedRoute
-            allowedRoles={[
-              "administrator",
-            ]}
-          >
+          <ProtectedRoute allowedRoles={["administrator"]}>
             <A_SettingsPage />
           </ProtectedRoute>
         }
       />
-
-
     </Routes>
   );
 }

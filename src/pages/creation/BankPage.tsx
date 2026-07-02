@@ -9,8 +9,14 @@ import RightDrawer from "../../components/common/RightDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import BankForm from "../../components/creation/BankForm";
 import { bankColumns } from "../../components/creation/bankColumns";
-import { getBanks, createBank, updateBank, checkBankEditable } from "../../services/creations/bankService";
+import {
+  getBanks,
+  createBank,
+  updateBank,
+  checkBankEditable,
+} from "../../services/creations/bankService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
+import { usePrintModal } from "../../context/PrintModalContext";
 import type { Bank } from "../../types/creationTable";
 
 export default function BankPage() {
@@ -22,6 +28,7 @@ export default function BankPage() {
   const [errorPopup, setErrorPopup] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
+  const { openPrintForm } = usePrintModal();
   const { filteredData, applyFilter } = useTableFilter(banks);
 
   const loadBanks = async () => {
@@ -36,6 +43,10 @@ export default function BankPage() {
   useEffect(() => {
     loadBanks();
   }, []);
+
+  const filterColumns = bankColumns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({ key: col.key as string, label: col.label as string }));
 
   const handleCreateBank = () => {
     setDrawerMode("create");
@@ -54,6 +65,22 @@ export default function BankPage() {
       setErrorMessage(error?.response?.data?.detail || "Something went wrong");
       setErrorPopup(true);
     }
+  };
+
+  const handlePrintClick = () => {
+    openPrintForm("bank", {
+      title: "Banks",
+      columns: filterColumns,
+      rows: filteredData,
+    });
+  };
+
+  const handlePrintRow = (row: Bank) => {
+    openPrintForm("bank", {
+      title: "Bank",
+      columns: filterColumns,
+      rows: [row],
+    });
   };
 
   const handleSubmit = async () => {
@@ -86,25 +113,32 @@ export default function BankPage() {
     }
   };
 
-  const filterColumns = bankColumns
-    .filter((col) => col.key && col.label)
-    .map((col) => ({ key: col.key as string, label: col.label as string }));
-
   return (
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="bank" />
+
         <MineWhiteBody>
-          <BillingHeaderCard type="bank" onCreateClick={handleCreateBank} />
-          <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
+          <BillingHeaderCard
+            type="bank"
+            onCreateClick={handleCreateBank}
+            onPrintClick={handlePrintClick}
+          />
+
+          <SearchAndNavigateRow
+            columns={filterColumns}
+            onFilter={(filters) => applyFilter(filters)}
+          />
+
           <div className="p-4">
             <NormalTable<Bank>
               columns={bankColumns}
               data={filteredData}
               pagination
-              actions={{ edit: true }}
+              actions={{ edit: true, print: true }}
               onActionClick={(type, row) => {
                 if (type === "edit") handleEditBank(row);
+                if (type === "print") handlePrintRow(row);
               }}
             />
           </div>

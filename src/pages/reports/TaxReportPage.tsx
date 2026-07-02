@@ -1,97 +1,126 @@
 import Layout from "../../components/layout/Layout";
-
 import Breadcrumb from "../../components/common/Breadcrumb";
-
 import MineWhiteBody from "../../components/common/mineWhiteBody";
-
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
-
 import NormalTable from "../../components/Billing/NormalTable";
-
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 
 import { taxReportColumns } from "../../components/columns/taxReportColumns";
-
 import { taxReportData } from "../../data/Reports/taxReportData";
 
 import { useTableFilter } from "../../components/hooks/useTableFilter";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 export default function TaxReportPage() {
+  const { openPrintForm } = usePrintModal();
 
-    // ✅ TABLE FILTER
-    const {
-        filteredData,
-        applyFilter,
-    } = useTableFilter(
-        taxReportData
-    );
+  const { filteredData, applyFilter } = useTableFilter(taxReportData);
 
-    // ✅ FILTER COLUMNS
-    const filterColumns =
-        taxReportColumns
-            .filter(
-                (col) => col.key && col.label
-            )
-            .map((col) => ({
-                key: col.key as string,
-                label: col.label,
-            }));
+  const filterColumns = taxReportColumns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({
+      key: col.key as string,
+      label: col.label as string,
+    }));
 
-    return (
-        <Layout>
-            <div className="space-y-3">
+  const amountKeys = ["taxPercent", "taxAmount", "netAmount"];
 
-                <Breadcrumb
-                    type="tax_report"
-                />
+  const printColumns = taxReportColumns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({
+      key: col.key as string,
+      label: col.label as string,
+      align: amountKeys.includes(col.key as string)
+        ? ("right" as const)
+        : ("left" as const),
+      format:
+        col.key === "date"
+          ? ("date" as const)
+          : col.key === "taxPercent"
+          ? ("number" as const)
+          : amountKeys.includes(col.key as string)
+          ? ("currency" as const)
+          : ("text" as const),
+    }));
 
-                <MineWhiteBody>
+  const totals = {
+    taxPercent: filteredData.reduce(
+      (sum, row) => sum + Number(row.taxPercent || 0),
+      0
+    ),
+    taxAmount: filteredData.reduce(
+      (sum, row) => sum + Number(row.taxAmount || 0),
+      0
+    ),
+    netAmount: filteredData.reduce(
+      (sum, row) => sum + Number(row.netAmount || 0),
+      0
+    ),
+  };
 
-                    {/* HEADER */}
-                    <BillingHeaderCard
-                        type="tax_report"
-                    />
+  const handlePrintReport = () => {
+    openPrintForm("report", {
+      title: "Tax Report",
+      subtitle: "Tax calculation summary",
+      columns: printColumns,
+      rows: filteredData,
+      totals,
+    });
+  };
 
-                    {/* SEARCH */}
-                    <SearchAndNavigateRow
-                        columns={filterColumns}
-                        showDate
-                        onFilter={(filters) =>
-                            applyFilter({
-                                ...filters,
+  const handlePrintSingleRow = (row: any) => {
+    openPrintForm("report", {
+      title: "Tax Report",
+      subtitle: "Selected tax report entry",
+      columns: printColumns,
+      rows: [row],
+    });
+  };
 
-                                // ✅ REAL DATE FIELD
-                                dateKey: "date",
-                            })
-                        }
-                    />
+  return (
+    <Layout>
+      <div className="space-y-3">
+        <Breadcrumb type="tax_report" />
 
-                    {/* TABLE */}
-                    <div className="p-4">
+        <MineWhiteBody>
+          <BillingHeaderCard
+            type="tax_report"
+            onPrintClick={handlePrintReport}
+          />
 
-                        <NormalTable
-                            columns={
-                                taxReportColumns
-                            }
-                            data={filteredData}
-                            expandable
-                            showActions
-                            pagination={true}
-                            actions={{
-                                print: true,
-                                delete: true,
-                            }}
-                            showTotal
-                            totalKeys={[
-                                "taxPercent",
-                                "taxAmount",
-                                "netAmount",
-                            ]}
-                        />
+          <SearchAndNavigateRow
+            columns={filterColumns}
+            showDate
+            onFilter={(filters) =>
+              applyFilter({
+                ...filters,
+                dateKey: "date",
+              })
+            }
+          />
 
-                    </div>
-                </MineWhiteBody>
-            </div>
-        </Layout>
-    );
+          <div className="p-4">
+            <NormalTable
+              columns={taxReportColumns}
+              data={filteredData}
+              expandable
+              showActions
+              pagination={true}
+              actions={{
+                print: true,
+                delete: true,
+              }}
+              onActionClick={(type, row) => {
+                if (type === "print") {
+                  handlePrintSingleRow(row);
+                }
+              }}
+              showTotal
+              totalKeys={["taxPercent", "taxAmount", "netAmount"]}
+            />
+          </div>
+        </MineWhiteBody>
+      </div>
+    </Layout>
+  );
 }
