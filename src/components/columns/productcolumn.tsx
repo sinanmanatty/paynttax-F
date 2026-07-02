@@ -1,0 +1,81 @@
+import type { Column } from "../Billing/NormalTable";
+import type { Product } from "../../types/creationTable";
+
+export const productColumns: Column<Product>[] = [
+  {
+    key: "name",
+    label: "PRODUCT",
+    render: (row) => (
+      <div className="flex items-center gap-3">
+        {row.image_url ? (
+          <img
+            src={row.image_url}
+            alt={row.name}
+            className="w-8 h-8 rounded object-cover border"
+          />
+        ) : (
+          <div className="w-8 h-8 rounded bg-blue-100 flex items-center justify-center text-sm font-bold text-blue-600">
+            {row.name.charAt(0).toUpperCase()}
+          </div>
+        )}
+        <div>
+          <p className="font-medium">{row.name}</p>
+          {row.local_name && (
+            <p className="text-xs text-gray-400">{row.local_name}</p>
+          )}
+        </div>
+      </div>
+    ),
+  },
+  {
+    key: "code",
+    label: "CODE",
+    render: (row) =>
+      row.code ? (
+        <span className="font-mono text-xs bg-gray-100 px-2 py-0.5 rounded">
+          {row.code}
+        </span>
+      ) : (
+        <span className="text-gray-300 text-xs">—</span>
+      ),
+  },
+  {
+    key: "item_type",
+    label: "TYPE",
+    render: (row) => (
+      <span className="bg-purple-100 text-purple-600 px-2 py-1 rounded text-xs uppercase">
+        {row.item_type}
+      </span>
+    ),
+  },
+  {
+    key: "purchase_cost",
+    label: "LANDING COST",
+    render: (row) => (
+      <span className="text-gray-700">{row.purchase_cost.toFixed(2)}</span>
+    ),
+  },
+  {
+    key: "selling_price_exc_tax",
+    label: "SELLING PRICE",
+    render: (row) => (
+      <span className="font-medium text-[#0146AD]">
+        {row.selling_price_exc_tax.toFixed(2)}
+      </span>
+    ),
+  },
+  {
+    key: "is_non_inventory",
+    label: "INVENTORY",
+    render: (row) =>
+      row.is_non_inventory ? (
+        <span className="bg-orange-100 text-orange-600 px-2 py-1 rounded text-xs">
+          Non-Inventory
+        </span>
+      ) : (
+        <span className="bg-green-100 text-green-600 px-2 py-1 rounded text-xs">
+          Inventory
+        </span>
+      ),
+  },
+];

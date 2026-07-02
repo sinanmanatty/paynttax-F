@@ -16,7 +16,7 @@ import {
   getAllUsers,
   createUser,
   updateUser,
-} from "../../services/userService";
+} from "../../services/creations/userService";
 import UserForm from "../../components/creation/UserForm";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";

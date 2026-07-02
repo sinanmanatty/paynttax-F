@@ -11,18 +11,16 @@ import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 
 import UnitForm from "../../components/creation/unitiForm";
 import { unitColumns } from "../../components/creation/unitColumns";
+import { useTableFilter } from "../../components/hooks/useTableFilter";
+import { usePrintModal } from "../../context/PrintModalContext";
+import type { Unit } from "../../types/creationTable";
 
 import {
   getUnits,
   createUnit,
   updateUnit,
   checkUnitEditable,
-} from "../../services/unitService";
-
-import { useTableFilter } from "../../components/hooks/useTableFilter";
-import { usePrintModal } from "../../context/PrintModalContext";
-
-import type { Unit } from "../../types/creationTable";
+} from "../../services/creations/unitService";
 
 export default function UnitPage() {
   const [units, setUnits] = useState<Unit[]>([]);
@@ -137,18 +135,10 @@ export default function UnitPage() {
               columns={unitColumns}
               data={filteredData}
               pagination
-              actions={{
-                edit: true,
-                print: true,
-              }}
+              actions={{ edit: true, print: true }}
               onActionClick={(type, row) => {
-                if (type === "edit") {
-                  handleEditUnit(row);
-                }
-
-                if (type === "print") {
-                  handlePrintSingleUnit(row);
-                }
+                if (type === "edit") handleEditUnit(row);
+                if (type === "print") handlePrintSingleUnit(row);
               }}
             />
           </div>

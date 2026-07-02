@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import Breadcrumb from "../../components/common/Breadcrumb";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
@@ -9,10 +9,60 @@ import CreditSummaryCards from "../../components/Billing/CreditSummaryCards";
 import ModuleTabs from "../../components/common/ModuleTabs";
 
 import { stockColumns } from "../../components/columns/stockColumns";
-import { stockData } from "../../data/stockData";
+import type { StockRow } from "../../types/reportsPageType";
+import {
+  getStockReport,
+  type StockItem,
+} from "../../services/inventory/StockService";
 
 import { useTableFilter } from "../hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
+
+function mapStockItem(item: StockItem): StockRow {
+  const fmt = (n: number) => (n ?? 0).toFixed(3);
+
+  const row = {
+    id: item.product_id,
+    itemName: item.name,
+    itemCode: item.code ?? "",
+    barCode: item.code ?? "",
+    category: item.category_id != null ? String(item.category_id) : "",
+    sellingPrice: item.selling_price_exc_tax,
+    vat: 0,
+    cost: item.purchase_cost,
+    stock: item.stock,
+    stockValue: item.stock_value,
+    status: item.status,
+    info: [
+      {
+        label: "Sale Tax",
+        value: item.sale_tax_id ? `Tax ID: ${item.sale_tax_id}` : "0 %",
+      },
+      {
+        label: "Purchase Tax",
+        value: item.purchase_tax_id ? `Tax ID: ${item.purchase_tax_id}` : "0 %",
+      },
+      { label: "Margin %", value: `${fmt(item.margin_percent)} %` },
+      { label: "Margin Amount", value: fmt(item.margin_amount) },
+      {
+        label: "Sale Price (Tax Inclusive)",
+        value: fmt(item.selling_price_inc_tax),
+      },
+      {
+        label: "Sale Price (Tax Exclusive)",
+        value: fmt(item.selling_price_exc_tax),
+      },
+      { label: "Minimum Selling Price", value: fmt(item.min_selling_rate) },
+      { label: "Minimum Stock Level", value: `${item.min_stock_qty}` },
+      { label: "Maximum Stock Level", value: `${item.max_stock_qty}` },
+      { label: "Reorder Level", value: `${item.reorder_level}` },
+      { label: "Opening Stock", value: `${item.opening_stock_qty} Nos` },
+      { label: "Opening Stock Cost", value: fmt(item.opening_stock_cost) },
+    ],
+  };
+
+  return row as StockRow;
+}
 
 export default function StockTableLayout({
   breadcrumbType,
@@ -21,11 +71,26 @@ export default function StockTableLayout({
   breadcrumbType: "stock" | "stock_report";
   showTabs?: boolean;
 }) {
+  const [stockData, setStockData] = useState<ReturnType<typeof mapStockItem>[]>(
+    [],
+  );
+  const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
 
   const { openPrintForm } = usePrintModal();
-
   const { filteredData, applyFilter } = useTableFilter(stockData);
+
+  useEffect(() => {
+    getStockReport()
+      .then((res) => {
+        const raw: StockItem[] = res?.data?.data ?? [];
+        setStockData(raw.map(mapStockItem));
+      })
+      .catch((err) => {
+        console.log(err);
+      })
+      .finally(() => setLoading(false));
+  }, []);
 
   const filterColumns = stockColumns
     .filter((col) => col.key && col.label)
@@ -50,6 +115,14 @@ export default function StockTableLayout({
       title: breadcrumbType === "stock_report" ? "Stock Report" : "Stock",
       columns: printColumns,
       rows: finalData,
+    });
+  };
+
+  const handlePrintRow = (row: StockRow) => {
+    openPrintForm("report", {
+      title: breadcrumbType === "stock_report" ? "Stock Report" : "Stock",
+      columns: printColumns,
+      rows: [row],
     });
   };
 
@@ -88,28 +161,25 @@ export default function StockTableLayout({
         <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
 
         <div className="p-4">
-          <NormalTable
-            columns={stockColumns}
-            data={finalData}
-            expandable
-            pagination={true}
-            showActions
-            actions={{
-              print: true,
-            }}
-            onActionClick={(type, row) => {
-              if (type === "print") {
-                openPrintForm("report", {
-                  title:
-                    breadcrumbType === "stock_report" ? "Stock Report" : "Stock",
-                  columns: printColumns,
-                  rows: [row],
-                });
-              }
-            }}
-            showTotal
-            totalKeys={["stock", "stockValue"]}
-          />
+          {loading ? (
+            <div className="py-10 text-center text-sm text-gray-400">
+              Loading stock data...
+            </div>
+          ) : (
+            <NormalTable<StockRow>
+              columns={stockColumns}
+              data={finalData}
+              expandable
+              pagination
+              showActions
+              actions={{ print: true }}
+              onActionClick={(type, row) => {
+                if (type === "print") handlePrintRow(row);
+              }}
+              showTotal
+              totalKeys={["stock", "stockValue"]}
+            />
+          )}
         </div>
       </MineWhiteBody>
     </div>

@@ -1,4 +1,4 @@
-import api from "../api/api"; // adjust this import to match your actual axios instance path
+import api from "../../api/api"; // adjust this import to match your actual axios instance path
 
 export const getAllLedgers = () => api.get("/ledger");
 

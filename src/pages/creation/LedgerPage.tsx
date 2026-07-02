@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -12,6 +12,7 @@ import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import { useAuthStore } from "../../store/authStore";
 import type { Ledger } from "../../types/creationTable";
 import LedgerForm from "../../components/creation/LedgerForm";
+import CustomerForm from "../../components/creation/CustomerForm";
 import { ledgerColumns } from "../../components/creation/ledgerColumns";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
@@ -20,10 +21,15 @@ import {
   getAllLedgers,
   createLedger,
   updateLedger,
-} from "../../services/ledgerService";
-import { getCustomerById, updateCustomer } from "../../services/customerService";
-import { getSupplierById, updateSupplier } from "../../services/supplierService";
-import CustomerForm from "../../components/creation/CustomerForm";
+} from "../../services/creations/ledgerService";
+import {
+  getCustomerById,
+  updateCustomer,
+} from "../../services/creations/customerService";
+import {
+  getSupplierById,
+  updateSupplier,
+} from "../../services/creations/supplierService";
 
 export default function LedgerPage() {
   const [ledgers, setLedgers] = useState<Ledger[]>([]);
@@ -126,12 +132,10 @@ export default function LedgerPage() {
         await updateCustomer(selectedLedger.id, formData);
       } else if (editSource === "supplier") {
         await updateSupplier(selectedLedger.id, formData);
+      } else if (drawerMode === "create") {
+        await createLedger(formData);
       } else {
-        if (drawerMode === "create") {
-          await createLedger(formData);
-        } else {
-          await updateLedger(selectedLedger.id, formData);
-        }
+        await updateLedger(selectedLedger.id, formData);
       }
 
       loadLedgers();
@@ -189,18 +193,10 @@ export default function LedgerPage() {
               data={filteredData}
               pagination
               expandable
-              actions={{
-                edit: true,
-                print: true,
-              }}
+              actions={{ edit: true, print: true }}
               onActionClick={(type, row) => {
-                if (type === "edit") {
-                  handleEditLedger(row);
-                }
-
-                if (type === "print") {
-                  handlePrintSingleLedger(row);
-                }
+                if (type === "edit") handleEditLedger(row);
+                if (type === "print") handlePrintSingleLedger(row);
               }}
             />
           </div>
@@ -212,22 +208,19 @@ export default function LedgerPage() {
         onClose={() => setOpenDrawer(false)}
         title={
           editSource === "customer"
-            ? drawerMode === "create"
-              ? "Create Customer"
-              : "Edit Customer"
+            ? "Edit Customer"
             : editSource === "supplier"
-            ? drawerMode === "create"
-              ? "Create Supplier"
-              : "Edit Supplier"
-            : drawerMode === "create"
-            ? "Create Ledger"
-            : "Edit Ledger"
+              ? "Edit Supplier"
+              : drawerMode === "create"
+                ? "Create Ledger"
+                : "Edit Ledger"
         }
         submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
         onSubmit={handleSubmit}
       >
         {editSource === "customer" ? (
           <CustomerForm
+            formType="customer"
             mode={drawerMode}
             initialData={selectedLedger}
             setFormData={setFormData}
@@ -235,6 +228,7 @@ export default function LedgerPage() {
           />
         ) : editSource === "supplier" ? (
           <CustomerForm
+            formType="supplier"
             mode={drawerMode}
             initialData={selectedLedger}
             setFormData={setFormData}

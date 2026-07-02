@@ -14,7 +14,8 @@ export const warehouseColumns: Column<Warehouse>[] = [
       </div>
     ),
   },
-
   { key: "code", label: "CODE" },
+  { key: "local_name", label: "LOCAL NAME" },
   { key: "location", label: "LOCATION" },
+  { key: "category", label: "CATEGORY" },
 ];

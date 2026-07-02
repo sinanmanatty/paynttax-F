@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -24,9 +24,8 @@ import {
   getSupplierSummary,
   createSupplier,
   updateSupplier,
-} from "../../services/supplierService";
-
-import { updateCustomer } from "../../services/customerService";
+} from "../../services/creations/supplierService";
+import { updateCustomer } from "../../services/creations/customerService";
 
 export default function SupplierPage() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -44,7 +43,7 @@ export default function SupplierPage() {
   const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
   const [errorPopup, setErrorPopup] = useState(false);
   const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(
-    null
+    null,
   );
 
   const { openPrintForm } = usePrintModal();
@@ -74,7 +73,7 @@ export default function SupplierPage() {
 
   const loadSuppliers = async () => {
     try {
-      const res = await getAllSuppliers();
+      const res = await getAllSuppliers({ direct_only: true });
       setSuppliers(res.data.data);
     } catch (err) {
       console.log(err);
@@ -237,18 +236,10 @@ export default function SupplierPage() {
               data={filteredData}
               pagination
               expandable
-              actions={{
-                edit: true,
-                print: true,
-              }}
+              actions={{ edit: true, print: true }}
               onActionClick={(type, row) => {
-                if (type === "edit") {
-                  handleEditSupplier(row);
-                }
-
-                if (type === "print") {
-                  handlePrintSingleSupplier(row);
-                }
+                if (type === "edit") handleEditSupplier(row);
+                if (type === "print") handlePrintSingleSupplier(row);
               }}
             />
           </div>
@@ -273,7 +264,9 @@ export default function SupplierPage() {
 
       <DeleteConfirmPopup
         open={openStatusPopup}
-        title={pendingStatus === "Suspended" ? "Suspend Supplier" : "Activate Supplier"}
+        title={
+          pendingStatus === "Suspended" ? "Suspend Supplier" : "Activate Supplier"
+        }
         message={
           pendingStatus === "Suspended"
             ? "Are you sure you want to suspend this supplier?"

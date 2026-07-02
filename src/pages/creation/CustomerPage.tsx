@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -18,14 +18,13 @@ import type { Customer, Supplier } from "../../types/creationTable";
 
 import CustomerForm from "../../components/creation/CustomerForm";
 import { customerColumns } from "../../components/creation/customerColumns";
-
-import { updateSupplier } from "../../services/supplierService";
+import { updateSupplier } from "../../services/creations/supplierService";
 import {
   getAllCustomers,
   getCustomerSummary,
   createCustomer,
   updateCustomer,
-} from "../../services/customerService";
+} from "../../services/creations/customerService";
 
 export default function CustomerPage() {
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -73,7 +72,7 @@ export default function CustomerPage() {
 
   const loadCustomers = async () => {
     try {
-      const res = await getAllCustomers();
+      const res = await getAllCustomers({ direct_only: true });
       setCustomers(res.data);
     } catch (err) {
       console.log(err);
@@ -226,18 +225,10 @@ export default function CustomerPage() {
               data={filteredData}
               pagination
               expandable
-              actions={{
-                edit: true,
-                print: true,
-              }}
+              actions={{ edit: true, print: true }}
               onActionClick={(type, row) => {
-                if (type === "edit") {
-                  handleEditCustomer(row);
-                }
-
-                if (type === "print") {
-                  handlePrintSingleCustomer(row);
-                }
+                if (type === "edit") handleEditCustomer(row);
+                if (type === "print") handlePrintSingleCustomer(row);
               }}
             />
           </div>
@@ -262,7 +253,9 @@ export default function CustomerPage() {
 
       <DeleteConfirmPopup
         open={openStatusPopup}
-        title={pendingStatus === "Suspended" ? "Suspend Customer" : "Activate Customer"}
+        title={
+          pendingStatus === "Suspended" ? "Suspend Customer" : "Activate Customer"
+        }
         message={
           pendingStatus === "Suspended"
             ? "Are you sure you want to suspend this customer?"

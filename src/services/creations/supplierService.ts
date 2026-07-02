@@ -1,6 +1,7 @@
-import api from "../api/api"; // adjust this import to match your actual axios instance path
+import api from "../../api/api";
 
-export const getAllSuppliers = () => api.get("/supplier");
+export const getAllSuppliers = (params?: { direct_only?: boolean }) =>
+  api.get("/supplier", { params });
 
 export const getSupplierSummary = () => api.get("/supplier/summary");
 

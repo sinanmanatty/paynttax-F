@@ -1,7 +1,4 @@
-// pages/creation/EmployeePage.tsx
-
-import { useState } from "react";
-
+import { useEffect, useState } from "react";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
@@ -10,29 +7,82 @@ import CreditSummaryCards from "../../components/Billing/CreditSummaryCards";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
 import NormalTable from "../../components/Billing/NormalTable";
 import RightDrawer from "../../components/common/RightDrawer";
-
-import { employeeData } from "../../data/creations/employeeData";
-import { employeeColumns } from "../../components/creation/employeeColumns";
-
-import type { Employee } from "../../types/creationTable";
-
+import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import EmployeeForm from "../../components/creation/employeeForm";
+import { employeeColumns } from "../../components/creation/employeeColumns";
+import {
+  getEmployees,
+  createEmployee,
+  updateEmployee,
+  checkEmployeeEditable,
+  getEmployeeSummary,
+} from "../../services/creations/employeeService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
+import type { Employee } from "../../types/creationTable";
 
 export default function EmployeePage() {
+  const [employees, setEmployees] = useState<Employee[]>([]);
   const [openDrawer, setOpenDrawer] = useState(false);
+  const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
+  const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(
+    null,
+  );
+  const [formData, setFormData] = useState<any>(null);
+  const [errorPopup, setErrorPopup] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [summary, setSummary] = useState<
+    { total_employees: number } | undefined
+  >();
 
   const { openPrintForm } = usePrintModal();
+  const { filteredData, applyFilter } = useTableFilter(employees);
 
-  const { filteredData, applyFilter } = useTableFilter(employeeData);
+  const loadEmployees = async () => {
+    try {
+      const res = await getEmployees();
+      setEmployees(res.data.data);
+    } catch (err) {
+      console.log(err);
+    }
+  };
+
+  const loadSummary = async () => {
+    try {
+      const res = await getEmployeeSummary();
+      setSummary(res.data.data);
+    } catch (err) {
+      console.log(err);
+    }
+  };
+
+  useEffect(() => {
+    loadEmployees();
+    loadSummary();
+  }, []);
 
   const filterColumns = employeeColumns
     .filter((col) => col.key && col.label)
-    .map((col) => ({
-      key: col.key as string,
-      label: col.label as string,
-    }));
+    .map((col) => ({ key: col.key as string, label: col.label as string }));
+
+  const handleCreateEmployee = () => {
+    setDrawerMode("create");
+    setSelectedEmployee(null);
+    setFormData(null);
+    setOpenDrawer(true);
+  };
+
+  const handleEditEmployee = async (employee: Employee) => {
+    try {
+      await checkEmployeeEditable(employee.id);
+      setDrawerMode("edit");
+      setSelectedEmployee(employee);
+      setOpenDrawer(true);
+    } catch (error: any) {
+      setErrorMessage(error?.response?.data?.detail || "Something went wrong");
+      setErrorPopup(true);
+    }
+  };
 
   const handlePrintEmployees = () => {
     openPrintForm("employee", {
@@ -40,6 +90,41 @@ export default function EmployeePage() {
       columns: filterColumns,
       rows: filteredData,
     });
+  };
+
+  const handlePrintRow = (row: Employee) => {
+    openPrintForm("employee", {
+      title: "Employee",
+      columns: filterColumns,
+      rows: [row],
+    });
+  };
+
+  const handleSubmit = async () => {
+    try {
+      const payload = {
+        code: formData?.code || "",
+        name: formData?.name || "",
+        local_name: formData?.local_name || "",
+        mobile: formData?.mobile || "",
+        email: formData?.email || "",
+        address: formData?.address || "",
+      };
+
+      if (drawerMode === "create") {
+        await createEmployee(payload);
+      } else {
+        if (!selectedEmployee) return;
+        await updateEmployee(selectedEmployee.id, payload);
+      }
+
+      loadEmployees();
+      loadSummary();
+      setOpenDrawer(false);
+    } catch (error: any) {
+      setErrorMessage(error?.response?.data?.detail || "Something went wrong");
+      setErrorPopup(true);
+    }
   };
 
   return (
@@ -50,12 +135,12 @@ export default function EmployeePage() {
         <MineWhiteBody>
           <BillingHeaderCard
             type="employee"
-            onCreateClick={() => setOpenDrawer(true)}
+            onCreateClick={handleCreateEmployee}
             onPrintClick={handlePrintEmployees}
           />
 
           <div className="border-b border-gray-200 p-4">
-            <CreditSummaryCards type="employee" />
+            <CreditSummaryCards type="employee" summary={summary} />
           </div>
 
           <SearchAndNavigateRow
@@ -67,7 +152,12 @@ export default function EmployeePage() {
             <NormalTable<Employee>
               columns={employeeColumns}
               data={filteredData}
-              pagination={true}
+              pagination
+              actions={{ edit: true, print: true }}
+              onActionClick={(type, row) => {
+                if (type === "edit") handleEditEmployee(row);
+                if (type === "print") handlePrintRow(row);
+              }}
             />
           </div>
         </MineWhiteBody>
@@ -76,10 +166,24 @@ export default function EmployeePage() {
       <RightDrawer
         open={openDrawer}
         onClose={() => setOpenDrawer(false)}
-        title="Create Employee"
+        title={drawerMode === "create" ? "Create Employee" : "Edit Employee"}
+        submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
+        onSubmit={handleSubmit}
       >
-        <EmployeeForm />
+        <EmployeeForm
+          mode={drawerMode}
+          initialData={selectedEmployee}
+          setFormData={setFormData}
+        />
       </RightDrawer>
+
+      <DeleteConfirmPopup
+        open={errorPopup}
+        title="Error"
+        message={errorMessage}
+        onClose={() => setErrorPopup(false)}
+        onConfirm={() => setErrorPopup(false)}
+      />
     </Layout>
   );
 }

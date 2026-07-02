@@ -1,5 +1,5 @@
-import type { Vehicle } from "../../types/creationTable";
 import type { Column } from "../Billing/NormalTable";
+import type { Vehicle } from "../../types/creationTable";
 
 export const vehicleColumns: Column<Vehicle>[] = [
   {
@@ -14,25 +14,8 @@ export const vehicleColumns: Column<Vehicle>[] = [
       </div>
     ),
   },
-
-  { key: "plate", label: "PLATE NUMBER" },
-  { key: "type", label: "VEHICLE TYPE" },
-  { key: "driver", label: "DRIVER NAME" },
-
-  {
-    key: "status",
-    label: "STATUS",
-    render: (row) => {
-      const color =
-        row.status === "ACTIVE"
-          ? "bg-green-100 text-green-600"
-          : "bg-orange-100 text-orange-600";
-
-      return (
-        <span className={`px-2 py-1 rounded text-xs ${color}`}>
-          {row.status}
-        </span>
-      );
-    },
-  },
+  { key: "number", label: "VEHICLE NO" },
+  { key: "driver", label: "DRIVER" },
+  { key: "employee", label: "EMPLOYEE" },
+  { key: "rto", label: "RTO" },
 ];

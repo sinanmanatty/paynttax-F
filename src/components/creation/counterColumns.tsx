@@ -14,14 +14,13 @@ export const counterColumns: Column<Counter>[] = [
       </div>
     ),
   },
-
-  {
-    key: "localName",
-    label: "COUNTER LOCAL NAME",
-  },
-
+  { key: "local_name", label: "LOCAL NAME" },
+  { key: "display_order", label: "DISPLAY ORDER" },
   {
     key: "createdDate",
     label: "CREATED DATE",
+    render: (row) => (
+      <span>{new Date(row.createdDate).toLocaleDateString()}</span>
+    ),
   },
 ];

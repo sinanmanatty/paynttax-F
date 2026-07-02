@@ -6,12 +6,7 @@ export interface SummaryRow {
 
   value?: string;
 
-  type?:
-    | "text"
-    | "tax"
-    | "adjustment"
-    | "discount"
-    | "grandTotal";
+  type?: "text" | "subTotal" | "tax" | "taxAmt" | "adjustment" | "discount" | "grandTotal";
 
   className?: string;
 }
@@ -295,41 +290,14 @@ export const summaryData: Record<string, SummaryConfig> = {
   /* ====================================== */
 
   purchase: {
-
     rows: [
-
-      {
-        label: "Sub Total",
-        value: "Enter Sub Total Value",
-        type: "text",
-      },
-
-      {
-        label: "Tax",
-        type: "tax",
-      },
-
-      {
-        label: "Tax Amt",
-        value: "0.00",
-        type: "text",
-      },
-
-      {
-        label: "Adjustment Entry",
-        value: "0.00",
-        type: "adjustment",
-      },
-
-      {
-        label: "Grand Total (AED)",
-        value: "0.00",
-        type: "grandTotal",
-      },
-
+      { type: "subTotal", label: "Sub Total", value: "0.00" },
+      { type: "tax", label: "Tax Exc", },
+      { type: "taxAmt", label: "Tax Amount", value: "0.00" },
+      { type: "adjustment", label: "Adjustment Entry", value: "0.00" },
+      { type: "grandTotal", label: "Grand Total (INR)", value: "0.00" },
     ],
-
-    buttons: ["draft", "submit"],
+    buttons: ["Print Barcode Label", "Reset", "Save & Print", "Save"],
   },
 
   /* ====================================== */
@@ -339,33 +307,13 @@ export const summaryData: Record<string, SummaryConfig> = {
   purchase_return: {
 
     rows: [
-
-      {
-        label: "Sub Total",
-        value: "Enter Sub Total Value",
-        type: "text",
-      },
-
-      {
-        label: "Tax",
-        type: "tax",
-      },
-
-      {
-        label: "Tax Amt",
-        value: "0.00",
-        type: "text",
-      },
-
-      {
-        label: "Grand Total",
-        value: "0.00",
-        type: "grandTotal",
-      },
-
+      { label: "Sub Total", type: "subTotal" },
+      { label: "Tax", type: "tax" },
+      { label: "Tax Amt", type: "taxAmt" },
+      { label: "Adjustment Entry", type: "adjustment" },
+      { label: "Grand Total", type: "grandTotal" },
     ],
-
-    buttons: ["submit"],
+    buttons: ["Reset", "Save & Print", "Save"],
   },
 
   /* ====================================== */
@@ -373,41 +321,13 @@ export const summaryData: Record<string, SummaryConfig> = {
   /* ====================================== */
 
   purchase_order: {
-
     rows: [
-
-      {
-        label: "Sub Total",
-        value: "Enter Sub Total Value",
-        type: "text",
-      },
-
-      {
-        label: "Tax",
-        type: "tax",
-      },
-
-      {
-        label: "Tax Amt",
-        value: "0.00",
-        type: "text",
-      },
-
-      {
-        label: "Adjustment Entry",
-        value: "0.00",
-        type: "adjustment",
-      },
-
-      {
-        label: "Grand Total (AED)",
-        value: "0.00",
-        type: "grandTotal",
-      },
-
+      { type: "subTotal", label: "Sub Total", value: "0.00" },
+      { type: "tax", label: "Tax Exc", },
+      { type: "taxAmt", label: "Tax Amt", value: "0.00" },
+      { type: "grandTotal", label: "Grand Total", value: "0.00" },
     ],
-
-    buttons: ["submit"],
+    buttons: ["Reset", "Save & Print", "Save"],
   },
 
   /* ====================================== */

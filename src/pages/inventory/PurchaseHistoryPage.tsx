@@ -1,94 +1,165 @@
+import { useEffect, useState } from "react";
+
 import Breadcrumb from "../../components/common/Breadcrumb";
-
 import ModuleTabs from "../../components/common/ModuleTabs";
-
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
-
 import Layout from "../../components/layout/Layout";
-
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
-
 import NormalTable from "../../components/Billing/NormalTable";
 
-import { purchaseColumns } from "../../components/columns/purchaseColumns";
-
-import { purchaseHistoryData } from "../../data/purchaseHistoryData";
-
-// ✅ REUSABLE FILTER HOOK
+import { purchaseColumns, type PurchaseRow } from "../../components/columns/purchaseColumns";
+import { getAllPurchases, type PurchaseOut } from "../../services/inventory/purchaseService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function fmtDate(iso?: string): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return d.toLocaleString("en-GB", {
+    day: "2-digit", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit",
+  });
+}
+
+function fmtMoney(n: number, currency = "INR"): string {
+  return `${currency} ${n.toFixed(2)}`;
+}
+
+// ─── Map real Purchase → PurchaseRow (info + details for expanded panel) ─────
+
+function mapPurchase(p: PurchaseOut): PurchaseRow {
+  const currency = p.currency || "INR";
+
+  return {
+    id:       p.id,
+    invoice:  p.purchase_no,
+    supplier: p.supplier_name || `Supplier #${p.supplier_id}`,
+    date:     fmtDate(p.purchase_date || p.created_at),
+    total:    fmtMoney(p.sub_total, currency),
+    vat:      fmtMoney(p.tax_amount, currency),
+    grand:    fmtMoney(p.grand_total, currency),
+    status:   (p.status || "completed").toUpperCase(),
+
+    // ── Info panel (left-side label/value pairs) ──────────────────────────
+    info: [
+      { label: "Invoice No",    value: p.purchase_no },
+      { label: "Supplier",      value: p.supplier_name || "—" },
+      { label: "Purchase Date", value: fmtDate(p.purchase_date || p.created_at) },
+      { label: "Invoice No",    value: p.invoice_number || "—" },
+      { label: "Invoice Date",  value: fmtDate(p.invoice_date) },
+      { label: "Payment Mode",  value: p.payment_method || "—" },
+      { label: "Tax Mode",      value: p.tax_mode || "—" },
+      { label: "Currency",      value: currency },
+      { label: "PO Reference",  value: p.purchase_order_no || "—" },
+      { label: "Sub Total",     value: fmtMoney(p.sub_total, currency) },
+      { label: "Tax Amount",    value: fmtMoney(p.tax_amount, currency) },
+      { label: "Discount",      value: fmtMoney(p.discount_amount, currency) },
+      { label: "Adjustment",    value: fmtMoney(p.adjustment_amount, currency) },
+      { label: "Grand Total",   value: fmtMoney(p.grand_total, currency) },
+      ...(p.narration ? [{ label: "Narration", value: p.narration }] : []),
+    ],
+
+    // ── Details panel (item rows table) ──────────────────────────────────
+    details: p.items.map((item) => ({
+      date:    fmtDate(p.purchase_date || p.created_at),
+      product: item.product_name,
+      code:    item.product_code || "—",
+      qty:     String(item.qty),
+      unit:    item.unit || "Nos",
+      rate:    fmtMoney(item.rate, currency),
+      dis:     `${item.discount_pct}%`,
+      tax:     `${item.tax_pct}%`,
+      total:   fmtMoney(item.amount, currency),
+      vat:     fmtMoney(item.tax_amt, currency),
+      net:     fmtMoney(item.total, currency),
+    })),
+  };
+}
+
+// ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function PurchaseHistoryPage() {
 
-  // ✅ TABLE FILTER
-  const {
-    filteredData,
-    applyFilter,
-  } = useTableFilter(
-    purchaseHistoryData
-  );
+  const [purchases, setPurchases] = useState<PurchaseRow[]>([]);
+  const [loading, setLoading]     = useState(true);
 
-  // ✅ FILTER COLUMNS
-  const filterColumns =
-    purchaseColumns
-      .filter(
-        (col) => col.key && col.label
-      )
-      .map((col) => ({
-        key: col.key as string,
-        label: col.label as string,
-      }));
+  // ── Load all purchases on mount ───────────────────────────────────────────
+  const loadPurchases = (params?: { from_date?: string; to_date?: string }) => {
+    setLoading(true);
+    getAllPurchases(params)
+      .then((res) => {
+        const raw: PurchaseOut[] = res?.data?.data ?? [];
+        setPurchases(raw.map(mapPurchase));
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadPurchases();
+  }, []);
+
+  // ── Table filter (column search) ──────────────────────────────────────────
+  const { filteredData, applyFilter } = useTableFilter(purchases);
+
+  const filterColumns = purchaseColumns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({
+      key:   col.key as string,
+      label: col.label as string,
+    }));
 
   return (
     <Layout>
       <div className="space-y-2">
 
-        {/* BREADCRUMB */}
-        <Breadcrumb
-          type="purchase_history"
-        />
-
-        {/* MODULE TABS */}
+        <Breadcrumb type="purchase_history" />
         <ModuleTabs type="inventory" />
 
         <div className="bg-white rounded-xl shadow">
 
-          {/* HEADER */}
-          <BillingHeaderCard
-            type="purchase_history"
-          />
+          <BillingHeaderCard type="purchase_history" />
 
-          {/* SEARCH */}
+          {/* SEARCH + DATE FILTER */}
           <SearchAndNavigateRow
             columns={filterColumns}
             showDate
-            onFilter={(filters) =>
-              applyFilter({
-                ...filters,
-
-                // ✅ CHANGE DATE FIELD
-                dateKey: "date",
-              })
-            }
+            onFilter={(filters) => {
+              // Date filter → re-fetch from backend with date params
+              if (filters.from_date || filters.to_date) {
+                loadPurchases({
+                  from_date: filters.from_date,
+                  to_date:   filters.to_date,
+                });
+              } else {
+                // Column text filter → client-side via useTableFilter
+                applyFilter({ ...filters, dateKey: "date" });
+              }
+            }}
           />
 
-          {/* TABLE */}
           <div className="p-4 space-y-4">
-
-            <NormalTable
-              columns={purchaseColumns}
-              data={filteredData}
-              expandable
-              pagination={true}
-              actions={{
-                print: true,
-                edit: false,
-                delete: false,
-              }}
-            />
-
+            {loading ? (
+              <div className="py-10 text-center text-gray-400 text-sm">
+                Loading purchase history...
+              </div>
+            ) : (
+              <NormalTable
+                columns={purchaseColumns}
+                data={filteredData}
+                expandable
+                pagination={true}
+                actions={{
+                  print:  true,
+                  edit:   false,
+                  delete: false,
+                }}
+              />
+            )}
           </div>
-        </div>
 
+        </div>
       </div>
     </Layout>
   );

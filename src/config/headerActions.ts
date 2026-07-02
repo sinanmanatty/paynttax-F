@@ -60,17 +60,34 @@ export const headerActions = {
   ],
 
   purchase: [
+<<<<<<< HEAD
     { label: "New Product", action: "new_product" },
     { label: "Drafts", action: "drafts" },
     { label: "Quick Create", action: "quick_create" },
     { label: "Refresh", action: "refresh" },
+=======
+    { label: "Custom Fields",        icon: "settings",   variant: "outline" },
+    { label: "Create Purchase From", icon: "file-plus",  variant: "primary"  },
+    { label: "More Info",            icon: "info-circle", variant: "outline" },
+    { label: "Print",                icon: "printer",    variant: "outline"  },
+    { label: "Settings",             icon: "settings",   variant: "outline"  },
+>>>>>>> 8fe604ede6a5eed211ac21991c06f39ac2947593
   ],
 
   purchase_return: HISTORY_ACTIONS,
+
   purchase_order: [
+<<<<<<< HEAD
     { label: "History", action: "history" },
     { label: "Refresh", action: "refresh" },
+=======
+    { label: "Custom Fields", icon: "settings",   variant: "outline" },
+    { label: "More Info",     icon: "info-circle", variant: "outline" },
+    { label: "Print",         icon: "printer",    variant: "outline" },
+    { label: "Settings",      icon: "settings",   variant: "outline" },
+>>>>>>> 8fe604ede6a5eed211ac21991c06f39ac2947593
   ],
+
   purchase_history: EXPORT_ACTION,
   ledger_fund: EXPORT_ACTION,
   user_activity_report: EXPORT_ACTION,

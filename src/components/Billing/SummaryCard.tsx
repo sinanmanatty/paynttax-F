@@ -1,257 +1,137 @@
-// components/Billing/SummaryCard.tsx
-
 import { useState } from "react";
-
 import type { PageType } from "../../types/pageTypes";
-
 import { summaryData } from "../../data/Billing/summaryData";
-
-import SummaryButtons from "./SummaryButtons";
-
 import { DiscountModal } from "../POS/DiscountModal";
-
 import { AdditionalChargeModal } from "../POS/AdditionalChargeModal";
-
 import { CirclePlus } from "lucide-react";
 
 interface SummaryProps {
-  type?: PageType;
+  type?:              PageType;
+  subTotal?:          number;
+  taxAmount?:         number;
+  discountAmount?:    number;
+  adjustmentAmount?:  number;
+  grandTotal?:        number;
 }
 
 export default function SummaryCard({
-  type = "billing",
+  type             = "billing",
+  subTotal         = 0,
+  taxAmount        = 0,
+  discountAmount   = 0,
+  adjustmentAmount = 0,
+  grandTotal       = 0,
 }: SummaryProps) {
 
   const data = summaryData[type];
 
-  const [showDiscount, setShowDiscount] =
-    useState(false);
-
-  const [showAdjustment, setShowAdjustment] =
-    useState(false);
+  const [showDiscount,   setShowDiscount]   = useState(false);
+  const [showAdjustment, setShowAdjustment] = useState(false);
 
   if (!data) return null;
 
-  return (
+  const fmt = (n: number) => n.toFixed(2);
 
+  // ── Resolve live value for each row type ──────────────────────────────────
+  const liveValue = (rowType: string): string => {
+    switch (rowType) {
+      case "subTotal":   return fmt(subTotal);
+      case "taxAmt":     return fmt(taxAmount);
+      case "discount":   return fmt(discountAmount);
+      case "adjustment": return fmt(adjustmentAmount);
+      case "grandTotal": return fmt(grandTotal);
+      default:           return "0.00";
+    }
+  };
+
+  return (
     <div className="bg-white rounded-xl overflow-hidden border border-gray-300">
 
-      {/* ================================= */}
-      {/* ROWS */}
-      {/* ================================= */}
-
       <div>
-
         {data.rows.map((row, index) => (
-
           <div
             key={index}
-            className="
-              grid grid-cols-2
-              border-b border-gray-200
-              min-h-[40px]
-            "
+            className="grid grid-cols-2 border-b border-gray-200 min-h-[40px]"
           >
-
             {/* LEFT */}
-
             <div className="bg-[#eef3f8] px-5 flex items-center">
 
-              {/* TAX */}
-
               {row.type === "tax" ? (
-
                 <div className="flex items-center gap-4 w-full">
-
-                  <button
-                    className="
-                      bg-[#0070c9]
-                      text-white
-                      px-2 py-0.5
-                      rounded-lg
-                      font-semibold
-                    "
-                  >
+                  <button className="bg-[#0070c9] text-white px-2 py-0.5 rounded-lg font-semibold">
                     Tax Exc
                   </button>
-
-                  <span className="text-[#1b2b52] text-[15px]">
-                    Tax
-                  </span>
-
+                  <span className="text-[#1b2b52] text-[15px]">Tax</span>
                 </div>
 
               ) : row.type === "adjustment" ? (
-
-                /* ADJUSTMENT */
-
                 <button
-                  onClick={() =>
-                    setShowAdjustment(true)
-                  }
-                  className="
-                    flex items-center gap-3
-                    text-[#1b2b52]
-                    text-[15px]
-                  "
+                  onClick={() => setShowAdjustment(true)}
+                  className="flex items-center gap-3 text-[#1b2b52] text-[15px]"
                 >
-
-                  <CirclePlus
-                    size={22}
-                    strokeWidth={1.7}
-                  />
-
+                  <CirclePlus size={22} strokeWidth={1.7} />
                   Adjustment Entry
-
                 </button>
 
               ) : row.type === "discount" ? (
-
-                /* DISCOUNT */
-
                 <button
-                  onClick={() =>
-                    setShowDiscount(true)
-                  }
-                  className="
-                    flex items-center gap-4 w-full
-                  "
+                  onClick={() => setShowDiscount(true)}
+                  className="flex items-center gap-4 w-full"
                 >
-
-                  <div
-                    className="
-                      bg-[#0070c9]
-                      text-white
-                      rounded-lg
-                      w-[36px]
-                      h-7
-                      flex items-center justify-center
-                      text-lg
-                    "
-                  >
+                  <div className="bg-[#0070c9] text-white rounded-lg w-[36px] h-7 flex items-center justify-center text-lg">
                     +
                   </div>
-
                   <span className="text-[#1b2b52] text-[15px]">
-
-                    Discount: 0.00 %
-
+                    Discount: {fmt(discountAmount)} %
                   </span>
-
                 </button>
 
               ) : row.type === "grandTotal" ? (
-
-                <span className="text-[17px] font-bold text-[#1b2b52]">
-
-                  {row.label}
-
-                </span>
+                <span className="text-[17px] font-bold text-[#1b2b52]">{row.label}</span>
 
               ) : (
-
-                <span className="text-[#1b2b52] text-[16px]">
-
-                  {row.label}
-
-                </span>
-
+                <span className="text-[#1b2b52] text-[16px]">{row.label}</span>
               )}
 
             </div>
 
             {/* RIGHT */}
-
             <div className="px-5 flex items-center justify-end">
 
               {row.type === "tax" ? (
-
-                <select
-                  className="
-                    w-full border-none
-                    focus:outline-none
-                    text-gray-400
-                    bg-transparent
-                  "
-                >
-
+                <select className="w-full border-none focus:outline-none text-gray-400 bg-transparent">
                   <option> </option>
-
                 </select>
 
               ) : row.type === "grandTotal" ? (
-
                 <span className="text-[16px] font-bold text-[#1b2b52]">
-
-                  {row.value}
-
+                  {fmt(grandTotal)}
                 </span>
 
               ) : (
-
-                <span
-                  className={`
-                    text-[15px]
-                    ${row.className || "text-[#1b2b52]"}
-                  `}
-                >
-
-                  {row.value}
-
+                <span className={`text-[15px] ${row.className || "text-[#1b2b52]"}`}>
+                  {liveValue(row.type ?? "")}
                 </span>
-
               )}
 
             </div>
-
           </div>
-
         ))}
-
       </div>
-
-      {/* ================================= */}
-      {/* BUTTONS */}
-      {/* ================================= */}
-
-      <div className="p-2">
-
-        <SummaryButtons
-          buttons={data.buttons}
-        />
-
-      </div>
-
-      {/* ================================= */}
-      {/* DISCOUNT MODAL */}
-      {/* ================================= */}
 
       <DiscountModal
         open={showDiscount}
-        onClose={() =>
-          setShowDiscount(false)
-        }
-        onDone={() =>
-          setShowDiscount(false)
-        }
-        subTotal={0}
+        onClose={() => setShowDiscount(false)}
+        onDone={() => setShowDiscount(false)}
+        subTotal={subTotal}
       />
-
-      {/* ================================= */}
-      {/* ADDITIONAL CHARGE MODAL */}
-      {/* ================================= */}
 
       <AdditionalChargeModal
         open={showAdjustment}
-        onClose={() =>
-          setShowAdjustment(false)
-        }
-        onDone={() =>
-          setShowAdjustment(false)
-        }
+        onClose={() => setShowAdjustment(false)}
+        onDone={() => setShowAdjustment(false)}
       />
 
     </div>
-
   );
 }

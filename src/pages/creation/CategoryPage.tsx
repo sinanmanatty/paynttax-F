@@ -1,6 +1,4 @@
-// pages/creation/CategoryPage.tsx
-
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -9,29 +7,66 @@ import MineWhiteBody from "../../components/common/mineWhiteBody";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
 import NormalTable from "../../components/Billing/NormalTable";
 import RightDrawer from "../../components/common/RightDrawer";
-
-import { categoryData } from "../../data/creations/categoryData";
-import { categoryColumns } from "../../components/creation/categoryColumns";
-
-import type { Category } from "../../types/creationTable";
-
+import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import CategoryForm from "../../components/creation/CategoryForm";
-
+import { categoryColumns } from "../../components/creation/categoryColumns";
+import {
+  getCategories,
+  createCategory,
+  updateCategory,
+  checkCategoryEditable,
+} from "../../services/creations/categoryService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
+import type { Category } from "../../types/creationTable";
 
 export default function CategoryPage() {
+  const [categories, setCategories] = useState<Category[]>([]);
   const [openDrawer, setOpenDrawer] = useState(false);
-  const { openPrintForm } = usePrintModal();
+  const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
+  const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
+  const [formData, setFormData] = useState<any>(null);
+  const [errorPopup, setErrorPopup] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
-  const { filteredData, applyFilter } = useTableFilter(categoryData);
+  const { openPrintForm } = usePrintModal();
+  const { filteredData, applyFilter } = useTableFilter(categories);
+
+  const loadCategories = async () => {
+    try {
+      const res = await getCategories();
+      setCategories(res.data.data);
+    } catch (err) {
+      console.log(err);
+    }
+  };
+
+  useEffect(() => {
+    loadCategories();
+  }, []);
 
   const filterColumns = categoryColumns
     .filter((col) => col.key && col.label)
-    .map((col) => ({
-      key: col.key as string,
-      label: col.label as string,
-    }));
+    .map((col) => ({ key: col.key as string, label: col.label as string }));
+
+  const handleCreateCategory = () => {
+    setDrawerMode("create");
+    setSelectedCategory(null);
+    setFormData(null);
+    setOpenDrawer(true);
+  };
+
+  const handleEditCategory = async (category: Category) => {
+    try {
+      await checkCategoryEditable(category.id);
+      setDrawerMode("edit");
+      setSelectedCategory(category);
+      setOpenDrawer(true);
+    } catch (error: any) {
+      setErrorMessage(error?.response?.data?.detail || "Something went wrong");
+      setErrorPopup(true);
+    }
+  };
 
   const handlePrintClick = () => {
     openPrintForm("category", {
@@ -39,6 +74,39 @@ export default function CategoryPage() {
       columns: filterColumns,
       rows: filteredData,
     });
+  };
+
+  const handlePrintRow = (row: Category) => {
+    openPrintForm("category", {
+      title: "Category",
+      columns: filterColumns,
+      rows: [row],
+    });
+  };
+
+  const handleSubmit = async () => {
+    try {
+      const payload = {
+        name: formData?.name || "",
+        local_name: formData?.local_name || "",
+        parent_category: formData?.parent_category || "",
+        image: formData?.image || "",
+        is_online: formData?.is_online ?? false,
+      };
+
+      if (drawerMode === "create") {
+        await createCategory(payload);
+      } else {
+        if (!selectedCategory) return;
+        await updateCategory(selectedCategory.id, payload);
+      }
+
+      loadCategories();
+      setOpenDrawer(false);
+    } catch (error: any) {
+      setErrorMessage(error?.response?.data?.detail || "Something went wrong");
+      setErrorPopup(true);
+    }
   };
 
   return (
@@ -49,7 +117,7 @@ export default function CategoryPage() {
         <MineWhiteBody>
           <BillingHeaderCard
             type="category"
-            onCreateClick={() => setOpenDrawer(true)}
+            onCreateClick={handleCreateCategory}
             onPrintClick={handlePrintClick}
           />
 
@@ -62,7 +130,12 @@ export default function CategoryPage() {
             <NormalTable<Category>
               columns={categoryColumns}
               data={filteredData}
-              pagination={true}
+              pagination
+              actions={{ edit: true, print: true }}
+              onActionClick={(type, row) => {
+                if (type === "edit") handleEditCategory(row);
+                if (type === "print") handlePrintRow(row);
+              }}
             />
           </div>
         </MineWhiteBody>
@@ -71,10 +144,24 @@ export default function CategoryPage() {
       <RightDrawer
         open={openDrawer}
         onClose={() => setOpenDrawer(false)}
-        title="Create Category"
+        title={drawerMode === "create" ? "Create Category" : "Edit Category"}
+        submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
+        onSubmit={handleSubmit}
       >
-        <CategoryForm />
+        <CategoryForm
+          mode={drawerMode}
+          initialData={selectedCategory}
+          setFormData={setFormData}
+        />
       </RightDrawer>
+
+      <DeleteConfirmPopup
+        open={errorPopup}
+        title="Error"
+        message={errorMessage}
+        onClose={() => setErrorPopup(false)}
+        onConfirm={() => setErrorPopup(false)}
+      />
     </Layout>
   );
 }

@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 export type Customer = {
   id: number;
   ledger_name: string;
@@ -64,6 +66,8 @@ export type Employee = {
 };
 
 export type Bank = {
+  is_primary: any;
+  is_default: any;
   id: number;
   name: string;
   account: string;
@@ -113,6 +117,8 @@ export type Ledger = {
 };
 
 export type AccountGroup = {
+  is_system: any;
+  account_type: ReactNode;
   id: number;
   name: string;
   parent: string;
@@ -181,3 +187,51 @@ export type User = {
   email: string;
   branch: string;
 };
+
+
+// ─── Opening stock entry ──────────────────────────────────────────────────────
+export interface OpeningStockEntry {
+  id: number;
+  product_id: number;
+  location_id: number;
+  unit_id: number;
+  quantity: number;
+  purchase_cost: number;
+  created_at: string;
+}
+
+// ─── Product ──────────────────────────────────────────────────────────────────
+export interface Product {
+  id: number;
+  admin_id: number;
+  item_type: string;
+  category_id: number | null;
+  name: string;
+  code: string | null;
+  local_name: string | null;
+  manufacturer_id: number | null;
+  unit_id: number | null;
+  barcode: string | null;
+  is_non_inventory: boolean;
+
+  sale_tax_id: number | null;
+  purchase_tax_id: number | null;
+  purchase_cost: number;
+  margin_percent: number;
+  margin_amount: number;
+  selling_price_exc_tax: number;
+  selling_price_inc_tax: number;
+  min_selling_rate: number;
+  max_selling_rate: number;
+
+  min_stock_qty: number;
+  max_stock_qty: number;
+  reorder_level: number;
+  stock_unit_id: number | null;
+
+  image_url: string | null;
+  created_at: string;
+  updated_at: string;
+
+  opening_stocks: OpeningStockEntry[];
+}
