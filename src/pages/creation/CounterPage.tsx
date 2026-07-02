@@ -11,27 +11,21 @@ import NormalTable from "../../components/Billing/NormalTable";
 import RightDrawer from "../../components/common/RightDrawer";
 
 import { counterData } from "../../data/creations/counterData";
-
 import { counterColumns } from "../../components/creation/counterColumns";
 
 import type { Counter } from "../../types/creationTable";
 
 import CounterForm from "../../components/creation/CounterForm";
 
-// ✅ REUSABLE FILTER HOOK
 import { useTableFilter } from "../../components/hooks/useTableFilter";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 export default function CounterPage() {
-  const [openDrawer, setOpenDrawer] =
-    useState(false);
+  const [openDrawer, setOpenDrawer] = useState(false);
+  const { openPrintForm } = usePrintModal();
 
-  // ✅ TABLE FILTER
-  const {
-    filteredData,
-    applyFilter,
-  } = useTableFilter(counterData);
+  const { filteredData, applyFilter } = useTableFilter(counterData);
 
-  // ✅ FILTER OPTIONS
   const filterColumns = counterColumns
     .filter((col) => col.key && col.label)
     .map((col) => ({
@@ -39,29 +33,31 @@ export default function CounterPage() {
       label: col.label as string,
     }));
 
+  const handlePrintClick = () => {
+    openPrintForm("counter", {
+      title: "Counters",
+      columns: filterColumns,
+      rows: filteredData,
+    });
+  };
+
   return (
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="counter" />
 
         <MineWhiteBody>
-          {/* HEADER */}
           <BillingHeaderCard
             type="counter"
-            onCreateClick={() =>
-              setOpenDrawer(true)
-            }
+            onCreateClick={() => setOpenDrawer(true)}
+            onPrintClick={handlePrintClick}
           />
 
-          {/* SEARCH */}
           <SearchAndNavigateRow
             columns={filterColumns}
-            onFilter={(filters) =>
-              applyFilter(filters)
-            }
+            onFilter={(filters) => applyFilter(filters)}
           />
 
-          {/* TABLE */}
           <div className="p-4">
             <NormalTable<Counter>
               columns={counterColumns}
@@ -72,12 +68,9 @@ export default function CounterPage() {
         </MineWhiteBody>
       </div>
 
-      {/* DRAWER */}
       <RightDrawer
         open={openDrawer}
-        onClose={() =>
-          setOpenDrawer(false)
-        }
+        onClose={() => setOpenDrawer(false)}
         title="Create Counter"
       >
         <CounterForm />

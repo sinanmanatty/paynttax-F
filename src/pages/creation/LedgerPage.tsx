@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
@@ -6,11 +7,14 @@ import MineWhiteBody from "../../components/common/mineWhiteBody";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
 import NormalTable from "../../components/Billing/NormalTable";
 import RightDrawer from "../../components/common/RightDrawer";
+import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
+
 import { useAuthStore } from "../../store/authStore";
 import type { Ledger } from "../../types/creationTable";
 import LedgerForm from "../../components/creation/LedgerForm";
 import { ledgerColumns } from "../../components/creation/ledgerColumns";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 import {
   getAllLedgers,
@@ -19,7 +23,6 @@ import {
 } from "../../services/ledgerService";
 import { getCustomerById, updateCustomer } from "../../services/customerService";
 import { getSupplierById, updateSupplier } from "../../services/supplierService";
-import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import CustomerForm from "../../components/creation/CustomerForm";
 
 export default function LedgerPage() {
@@ -31,9 +34,35 @@ export default function LedgerPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
   const [errorPopup, setErrorPopup] = useState(false);
-  const [selectedLedger, setSelectedLedger] = useState<Ledger | null>(null);
+  const [selectedLedger, setSelectedLedger] = useState<any>(null);
+  const [editSource, setEditSource] = useState<
+    "ledger" | "customer" | "supplier"
+  >("ledger");
+
+  const { openPrintForm } = usePrintModal();
   const { filteredData, applyFilter } = useTableFilter(ledgers);
-  const [editSource, setEditSource] = useState<"ledger" | "customer" | "supplier">("ledger");
+
+  const role = useAuthStore((state) => state.role);
+  const isAdmin = role === "admin";
+  const columns = ledgerColumns(isAdmin);
+
+  const filterColumns = columns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({
+      key: col.key as string,
+      label: col.label as string,
+    }));
+
+  const printColumns = [
+    { key: "ledger_name", label: "Ledger Name" },
+    { key: "ledger_code", label: "Ledger Code" },
+    { key: "account_group", label: "Account Group" },
+    { key: "opening_type", label: "Opening Type" },
+    { key: "opening_balance", label: "Opening Balance" },
+    { key: "phone_number", label: "Phone Number" },
+    { key: "email", label: "Email" },
+    { key: "status", label: "Status" },
+  ];
 
   const loadLedgers = async () => {
     try {
@@ -44,10 +73,27 @@ export default function LedgerPage() {
     }
   };
 
+  const handlePrintLedgers = () => {
+    openPrintForm("ledger", {
+      title: "Ledgers",
+      columns: printColumns,
+      rows: filteredData,
+    });
+  };
+
+  const handlePrintSingleLedger = (ledger: Ledger) => {
+    openPrintForm("ledger", {
+      title: "Ledger",
+      columns: printColumns,
+      rows: [ledger],
+    });
+  };
+
   const handleCreateLedger = () => {
     setDrawerMode("create");
     setSelectedLedger(null);
     setFormData(null);
+    setEditSource("ledger");
     setOpenDrawer(true);
   };
 
@@ -55,28 +101,20 @@ export default function LedgerPage() {
     setDrawerMode("edit");
 
     try {
-
       if (ledger.customer_id) {
-
         const res = await getCustomerById(ledger.customer_id);
         setEditSource("customer");
-        setSelectedLedger(res.data.data); // full customer record
-
+        setSelectedLedger(res.data.data);
       } else if (ledger.supplier_id) {
-
         const res = await getSupplierById(ledger.supplier_id);
         setEditSource("supplier");
-        setSelectedLedger(res.data.data); // full supplier record
-
+        setSelectedLedger(res.data.data);
       } else {
-
         setEditSource("ledger");
         setSelectedLedger(ledger);
-
       }
 
       setOpenDrawer(true);
-
     } catch (err) {
       console.log(err);
     }
@@ -84,28 +122,20 @@ export default function LedgerPage() {
 
   const handleSubmit = async () => {
     try {
-
       if (editSource === "customer") {
-
         await updateCustomer(selectedLedger.id, formData);
-
       } else if (editSource === "supplier") {
-
         await updateSupplier(selectedLedger.id, formData);
-
       } else {
-
         if (drawerMode === "create") {
           await createLedger(formData);
         } else {
           await updateLedger(selectedLedger.id, formData);
         }
-
       }
 
       loadLedgers();
       setOpenDrawer(false);
-
     } catch (error: any) {
       const message = error?.response?.data?.detail || "Something went wrong";
       setErrorMessage(message);
@@ -115,23 +145,16 @@ export default function LedgerPage() {
 
   const handleConfirmStatus = async () => {
     try {
-
       if (!selectedLedger) return;
 
-      await updateLedger(
-        selectedLedger.id,
-        {
-          ...selectedLedger,
-          status: pendingStatus,
-        }
-      );
+      await updateLedger(selectedLedger.id, {
+        ...selectedLedger,
+        status: pendingStatus,
+      });
 
       loadLedgers();
-
       setOpenStatusPopup(false);
-
       setOpenDrawer(false);
-
     } catch (error) {
       console.log(error);
     }
@@ -146,35 +169,19 @@ export default function LedgerPage() {
     loadLedgers();
   }, []);
 
-  const role = useAuthStore((state) => state.role);
-
-  const isAdmin = role === "admin";
-
-  const columns = ledgerColumns(isAdmin);
-
-  const filterColumns = columns
-    .filter((col) => col.key && col.label)
-    .map((col) => ({
-      key: col.key as string,
-      label: col.label as string,
-    }));
-
   return (
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="ledger" />
 
         <MineWhiteBody>
-
           <BillingHeaderCard
             type="ledger"
             onCreateClick={handleCreateLedger}
+            onPrintClick={handlePrintLedgers}
           />
 
-          <SearchAndNavigateRow
-            columns={filterColumns}
-            onFilter={applyFilter}
-          />
+          <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
 
           <div className="p-4">
             <NormalTable<Ledger>
@@ -190,10 +197,13 @@ export default function LedgerPage() {
                 if (type === "edit") {
                   handleEditLedger(row);
                 }
+
+                if (type === "print") {
+                  handlePrintSingleLedger(row);
+                }
               }}
             />
           </div>
-
         </MineWhiteBody>
       </div>
 
@@ -202,10 +212,16 @@ export default function LedgerPage() {
         onClose={() => setOpenDrawer(false)}
         title={
           editSource === "customer"
-            ? (drawerMode === "create" ? "Create Customer" : "Edit Customer")
+            ? drawerMode === "create"
+              ? "Create Customer"
+              : "Edit Customer"
             : editSource === "supplier"
-              ? (drawerMode === "create" ? "Create Supplier" : "Edit Supplier")
-              : (drawerMode === "create" ? "Create Ledger" : "Edit Ledger")
+            ? drawerMode === "create"
+              ? "Create Supplier"
+              : "Edit Supplier"
+            : drawerMode === "create"
+            ? "Create Ledger"
+            : "Edit Ledger"
         }
         submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
         onSubmit={handleSubmit}
@@ -236,11 +252,7 @@ export default function LedgerPage() {
 
       <DeleteConfirmPopup
         open={openStatusPopup}
-        title={
-          pendingStatus === "Suspended"
-            ? "Suspend Ledger"
-            : "Activate Ledger"
-        }
+        title={pendingStatus === "Suspended" ? "Suspend Ledger" : "Activate Ledger"}
         message={
           pendingStatus === "Suspended"
             ? "Are you sure you want to suspend this ledger?"

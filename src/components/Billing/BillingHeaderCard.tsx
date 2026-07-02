@@ -6,49 +6,55 @@ import ActionButton from "../common/ActionButton";
 interface Props {
   type?: PageType;
   onCreateClick?: () => void;
+  onPrintClick?: () => void;
   title?: string;
 }
 
 export default function BillingHeaderCard({
   type = "billing",
   onCreateClick,
+  onPrintClick,
   title,
 }: Props) {
-  const actions = headerActions[type] || [];
+  const actions = headerActions[type as keyof typeof headerActions] || [];
+  const pageTitle = pageTitles[type as keyof typeof pageTitles] || "";
 
   return (
     <div className="flex justify-between items-start p-4 border-b border-gray-200">
-
-      {/* LEFT */}
       <div>
-        <h2 className="text-lg font-semibold">
-          {title || pageTitles[type]}
-        </h2>
-
-        <p className="text-sm text-gray-600">
-          ABC Trading Co.
-        </p>
-
+        <h2 className="text-lg font-semibold">{title || pageTitle}</h2>
+        <p className="text-sm text-gray-600">ABC Trading Co.</p>
         <p className="text-xs text-gray-500">
           Branch: Dubai Main · +971 4 000 000
         </p>
       </div>
 
-      {/* RIGHT */}
       <div className="flex gap-2 flex-wrap">
-        {actions.map((btn, i) => (
-          <ActionButton
-            key={i}
-            label={btn.label}
-            icon={btn.icon}
-            variant={btn.variant}
-            onClick={
-              btn.label === "Create"
-                ? onCreateClick
-                : undefined
-            }
-          />
-        ))}
+        {actions.map((btn, i) => {
+          const icon = "icon" in btn ? btn.icon : undefined;
+
+          const variant =
+            "variant" in btn &&
+            (btn.variant === "primary" || btn.variant === "outline")
+              ? btn.variant
+              : undefined;
+
+          return (
+            <ActionButton
+              key={i}
+              label={btn.label}
+              icon={icon}
+              variant={variant}
+              onClick={
+                btn.label === "Create"
+                  ? onCreateClick
+                  : btn.label === "Print"
+                    ? onPrintClick
+                    : undefined
+              }
+            />
+          );
+        })}
       </div>
     </div>
   );

@@ -117,6 +117,35 @@ export default function NormalTable<T extends object>({
 
         {/* ── BODY ── */}
         <tbody>
+
+              {paginatedData.length === 0 && (
+    <tr>
+      <td
+        colSpan={columns.length + (showActions ? 1 : 0)}
+        className="py-10"
+      >
+      <div className="flex flex-col items-center justify-center gap-2 py-10">
+
+  {/* subtle icon */}
+  <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center">
+    <FileText className="text-gray-400" size={22} />
+  </div>
+
+  {/* main text */}
+  <p className="text-gray-700 text-sm font-medium">
+    No records found
+  </p>
+
+  {/* helper text */}
+  <p className="text-gray-400 text-xs text-center">
+    There is no data to display at the moment
+  </p>
+
+</div>
+      </td>
+    </tr>
+  )}
+
           {showTotal && totalKeys && (
             <tr className="bg-gray-300 font-semibold border-b border-gray-300">
               {columns.map((col, i) => {
@@ -144,7 +173,8 @@ export default function NormalTable<T extends object>({
               {showActions && <td className="td"></td>}
             </tr>
           )}
-          {paginatedData.map((row, i) => (
+          {paginatedData.length > 0 &&
+  paginatedData.map((row, i) => (
             <React.Fragment
               key={(row as any).id || i}
             >
@@ -216,7 +246,12 @@ export default function NormalTable<T extends object>({
 
 
                       {/* 🔹 OLD ACTIONS (OPTIONAL) */}
-                      {actions.print && <Printer className="icon cursor-pointer" />}
+                      {actions.print && (
+  <Printer
+    onClick={() => onActionClick?.("print", row)}
+    className="icon cursor-pointer hover:text-blue-600"
+  />
+)}
 
 
                       {actions.edit && (
@@ -449,44 +484,69 @@ export default function NormalTable<T extends object>({
         </tbody>
 
       </table>
-      {pagination && (
-        <div className="flex border-t border-gray-300 justify-end items-center gap-2 px-3 py-2 text-[11px] text-gray-600">
+     {pagination && (
+  <div className="flex border-t border-gray-300 justify-end items-center gap-2 px-3 py-2 text-[11px] text-gray-600">
 
-          <span>Items</span>
+    <span>Items</span>
 
-          <select
-            value={limit}
-            onChange={(e) => {
-              setLimit(Number(e.target.value));
-              setPage(1);
-            }}
-            className="border border-gray-300 rounded px-2 py-1 text-[11px]"
-          >
-            <option value={5}>5</option>
-            <option value={10}>10</option>
-            <option value={50}>50</option>
-          </select>
+    <select
+      value={limit}
+      onChange={(e) => {
+        setLimit(Number(e.target.value));
+        setPage(1);
+      }}
+      className="border border-gray-300 rounded px-2 py-1 text-[11px]"
+    >
+      <option value={5}>5</option>
+      <option value={10}>10</option>
+      <option value={50}>50</option>
+    </select>
 
-          <button
-            onClick={() => setPage(p => p - 1)}
-            disabled={page === 1}
-          >
-            {"<"}
-          </button>
+    {/* PREV */}
+    <button
+      onClick={() => setPage(p => Math.max(p - 1, 1))}
+      disabled={page === 1 || totalPages === 0}
+      className="px-2 py-1 rounded hover:bg-gray-200 disabled:opacity-40 disabled:hover:bg-transparent"
+    >
+      {"<"}
+    </button>
 
-          <span className="bg-gray-200 px-2 py-1 rounded">
-            {page}
-          </span>
+    {/* PREVIOUS PAGE */}
+    {totalPages > 1 && page > 1 && (
+      <button
+        onClick={() => setPage(page - 1)}
+        className="px-2 py-1 rounded hover:bg-gray-200"
+      >
+        {page - 1}
+      </button>
+    )}
 
-          <button
-            onClick={() => setPage(p => p + 1)}
-            disabled={page === totalPages}
-          >
-            {">"}
-          </button>
+    {/* CURRENT PAGE */}
+    <span className="bg-gray-200 px-2 py-1 rounded font-medium">
+      {totalPages === 0 ? 1 : page}
+    </span>
 
-        </div>
-      )}
+    {/* NEXT PAGE */}
+    {totalPages > 1 && page < totalPages && (
+      <button
+        onClick={() => setPage(page + 1)}
+        className="px-2 py-1 rounded hover:bg-gray-200"
+      >
+        {page + 1}
+      </button>
+    )}
+
+    {/* NEXT */}
+    <button
+      onClick={() => setPage(p => Math.min(p + 1, totalPages))}
+      disabled={page === totalPages || totalPages === 0}
+      className="px-2 py-1 rounded hover:bg-gray-200 disabled:opacity-40 disabled:hover:bg-transparent"
+    >
+      {">"}
+    </button>
+
+  </div>
+)}
     </div>
   );
 }

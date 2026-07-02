@@ -11,27 +11,21 @@ import NormalTable from "../../components/Billing/NormalTable";
 import RightDrawer from "../../components/common/RightDrawer";
 
 import { departmentData } from "../../data/creations/departmentData";
-
 import { departmentColumns } from "../../components/creation/departmentColumns";
 
 import type { Department } from "../../types/creationTable";
 
 import DepartmentForm from "../../components/creation/DepartmentForm";
 
-// ✅ REUSABLE FILTER HOOK
 import { useTableFilter } from "../../components/hooks/useTableFilter";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 export default function DepartmentPage() {
-  const [openDrawer, setOpenDrawer] =
-    useState(false);
+  const [openDrawer, setOpenDrawer] = useState(false);
+  const { openPrintForm } = usePrintModal();
 
-  // ✅ TABLE FILTER
-  const {
-    filteredData,
-    applyFilter,
-  } = useTableFilter(departmentData);
+  const { filteredData, applyFilter } = useTableFilter(departmentData);
 
-  // ✅ FILTER OPTIONS
   const filterColumns = departmentColumns
     .filter((col) => col.key && col.label)
     .map((col) => ({
@@ -39,29 +33,31 @@ export default function DepartmentPage() {
       label: col.label as string,
     }));
 
+  const handlePrintClick = () => {
+    openPrintForm("department", {
+      title: "Departments",
+      columns: filterColumns,
+      rows: filteredData,
+    });
+  };
+
   return (
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="department" />
 
         <MineWhiteBody>
-          {/* HEADER */}
           <BillingHeaderCard
             type="department"
-            onCreateClick={() =>
-              setOpenDrawer(true)
-            }
+            onCreateClick={() => setOpenDrawer(true)}
+            onPrintClick={handlePrintClick}
           />
 
-          {/* SEARCH */}
           <SearchAndNavigateRow
             columns={filterColumns}
-            onFilter={(filters) =>
-              applyFilter(filters)
-            }
+            onFilter={(filters) => applyFilter(filters)}
           />
 
-          {/* TABLE */}
           <div className="p-4">
             <NormalTable<Department>
               columns={departmentColumns}
@@ -72,12 +68,9 @@ export default function DepartmentPage() {
         </MineWhiteBody>
       </div>
 
-      {/* DRAWER */}
       <RightDrawer
         open={openDrawer}
-        onClose={() =>
-          setOpenDrawer(false)
-        }
+        onClose={() => setOpenDrawer(false)}
         title="Create Department"
       >
         <DepartmentForm />

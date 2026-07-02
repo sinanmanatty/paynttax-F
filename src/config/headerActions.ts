@@ -1,5 +1,4 @@
 // config/headerActions.ts
-
 import {
   CRUD_ACTIONS,
   BILLING_ACTIONS,
@@ -7,66 +6,70 @@ import {
   CRUD_ACTIONS_2,
   SIMPLE_CREATE,
   EXPORT_ACTION,
-  EXPORT_CREATE_ACTION
+  EXPORT_CREATE_ACTION,
 } from "./commonActions";
 
 export const headerActions = {
-  billing: BILLING_ACTIONS,
+  billing: [
+    { label: "Print", action: "print" },
+    ...BILLING_ACTIONS,
+  ],
+
   sales_return: HISTORY_ACTIONS,
 
   quotation: [
-    { label: "New Product" },
-    { label: "History" },
-    { label: "Drafts" },
-    { label: "Quick Create" },
+    { label: "New Product", action: "new_product" },
+    { label: "History", action: "history" },
+    { label: "Drafts", action: "drafts" },
+    { label: "Quick Create", action: "quick_create" },
   ],
 
   sales_order: [
-    { label: "History" },
-    { label: "Drafts" },
-    { label: "Quick Create" },
-    { label: "Refresh" },
+    { label: "History", action: "history" },
+    { label: "Drafts", action: "drafts" },
+    { label: "Quick Create", action: "quick_create" },
+    { label: "Refresh", action: "refresh" },
   ],
 
   delivery_note: [
-    { label: "History" },
-    { label: "Drafts" },
-    { label: "Quick Create" },
-    { label: "Refresh" },
+    { label: "History", action: "history" },
+    { label: "Drafts", action: "drafts" },
+    { label: "Quick Create", action: "quick_create" },
+    { label: "Refresh", action: "refresh" },
   ],
 
   proforma_invoice: [
-    { label: "History" },
-    { label: "Drafts" },
-    { label: "Quick Create" },
-    { label: "Refresh" },
+    { label: "History", action: "history" },
+    { label: "Drafts", action: "drafts" },
+    { label: "Quick Create", action: "quick_create" },
+    { label: "Refresh", action: "refresh" },
   ],
 
   credit_note: [
-    { label: "History" },
-    { label: "Customer Summary" },
-    { label: "Quick Create" },
-    { label: "Refresh" },
+    { label: "History", action: "history" },
+    { label: "Customer Summary", action: "customer_summary" },
+    { label: "Quick Create", action: "quick_create" },
+    { label: "Refresh", action: "refresh" },
   ],
 
   debit_note: [
-    { label: "History" },
-    { label: "Supplier Summary" },
-    { label: "Quick Create" },
-    { label: "Refresh" },
+    { label: "History", action: "history" },
+    { label: "Supplier Summary", action: "supplier_summary" },
+    { label: "Quick Create", action: "quick_create" },
+    { label: "Refresh", action: "refresh" },
   ],
 
   purchase: [
-    { label: "New Product" },
-    { label: "Drafts" },
-    { label: "Quick Create" },
-    { label: "Refresh" },
+    { label: "New Product", action: "new_product" },
+    { label: "Drafts", action: "drafts" },
+    { label: "Quick Create", action: "quick_create" },
+    { label: "Refresh", action: "refresh" },
   ],
 
   purchase_return: HISTORY_ACTIONS,
   purchase_order: [
-    { label: "History" },
-    { label: "Refresh" },
+    { label: "History", action: "history" },
+    { label: "Refresh", action: "refresh" },
   ],
   purchase_history: EXPORT_ACTION,
   ledger_fund: EXPORT_ACTION,
@@ -83,17 +86,17 @@ export const headerActions = {
   A_plan: EXPORT_CREATE_ACTION,
 
   transaction_history: [
-    { label: "Export" },
-    { label: "Send" },
-    { label: "Refresh" },
+    { label: "Export", action: "export" },
+    { label: "Send", action: "send" },
+    { label: "Refresh", action: "refresh" },
   ],
 
   add_product: [
-    { label: "Create", variant: "primary" },
-    { label: "Drafts" },
-    { label: "Export" },
-    { label: "Quick Create" },
-    { label: "Refresh" },
+    { label: "Create", action: "create", variant: "primary" },
+    { label: "Drafts", action: "drafts" },
+    { label: "Export", action: "export" },
+    { label: "Quick Create", action: "quick_create" },
+    { label: "Refresh", action: "refresh" },
   ],
 
   stock: CRUD_ACTIONS_2,
@@ -101,7 +104,7 @@ export const headerActions = {
   tax_report: CRUD_ACTIONS_2,
   ledger_report: CRUD_ACTIONS_2,
   user: SIMPLE_CREATE,
-  // 🔥 MASTER PAGES (REUSED)
+
   customer: CRUD_ACTIONS,
   supplier: CRUD_ACTIONS,
   employee: CRUD_ACTIONS,
@@ -119,4 +122,6 @@ export const headerActions = {
   purchase_return_report: CRUD_ACTIONS,
   sales_report: CRUD_ACTIONS,
   sales_return_report: CRUD_ACTIONS,
+
+  settings: [],
 };

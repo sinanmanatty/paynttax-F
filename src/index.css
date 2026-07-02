@@ -125,3 +125,30 @@
   animation:
     slideInRight 0.35s ease;
 }
+
+.scrollbar-hide {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+.designer-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.designer-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.designer-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.designer-scroll::-webkit-scrollbar {
+  display: none;
+}

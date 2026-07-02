@@ -1,107 +1,128 @@
+import { useNavigate } from "react-router-dom";
+
 import Layout from "../../components/layout/Layout";
-
 import Breadcrumb from "../../components/common/Breadcrumb";
-
 import MineWhiteBody from "../../components/common/mineWhiteBody";
-
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
-
 import NormalTable from "../../components/Billing/NormalTable";
-
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 
 import { salesReturnReportColumns } from "../../components/columns/salesReturnReportColumns";
-
 import { salesReturnData } from "../../data/Reports/salesReturnReportData";
 
-import { useNavigate } from "react-router-dom";
-
 import { useTableFilter } from "../../components/hooks/useTableFilter";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 export default function SalesReturnReportPage() {
+  const navigate = useNavigate();
+  const { openPrintForm } = usePrintModal();
 
-    const navigate =
-        useNavigate();
+  const { filteredData, applyFilter } = useTableFilter(salesReturnData);
 
-    // ✅ TABLE FILTER
-    const {
-        filteredData,
-        applyFilter,
-    } = useTableFilter(
-        salesReturnData
-    );
+  const filterColumns = salesReturnReportColumns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({
+      key: col.key as string,
+      label: col.label as string,
+    }));
 
-    // ✅ FILTER COLUMNS
-    const filterColumns =
-        salesReturnReportColumns
-            .filter(
-                (col) => col.key && col.label
-            )
-            .map((col) => ({
-                key: col.key as string,
-                label: col.label,
-            }));
+  const amountKeys = ["netValue", "taxAmount", "netAmount"];
 
-    return (
-        <Layout>
-            <div className="space-y-3">
+  const printColumns = salesReturnReportColumns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({
+      key: col.key as string,
+      label: col.label as string,
+      align: amountKeys.includes(col.key as string)
+        ? ("right" as const)
+        : ("left" as const),
+      format:
+        col.key === "salesReturnDate"
+          ? ("date" as const)
+          : amountKeys.includes(col.key as string)
+          ? ("currency" as const)
+          : ("text" as const),
+    }));
 
-                <Breadcrumb
-                    type="sales_return_report"
-                />
+  const totals = {
+    netValue: filteredData.reduce(
+      (sum, row) => sum + Number(row.netValue || 0),
+      0
+    ),
+    taxAmount: filteredData.reduce(
+      (sum, row) => sum + Number(row.taxAmount || 0),
+      0
+    ),
+    netAmount: filteredData.reduce(
+      (sum, row) => sum + Number(row.netAmount || 0),
+      0
+    ),
+  };
 
-                <MineWhiteBody>
+  const handlePrintReport = () => {
+    openPrintForm("report", {
+      title: "Sales Return Report",
+      subtitle: "Sales return transaction summary",
+      columns: printColumns,
+      rows: filteredData,
+      totals,
+    });
+  };
 
-                    {/* HEADER */}
-                    <BillingHeaderCard
-                        type="sales_return_report"
-                        onCreateClick={() =>
-                            navigate(
-                                "/user/billing/return"
-                            )
-                        }
-                    />
+  const handlePrintSingleRow = (row: any) => {
+    openPrintForm("report", {
+      title: "Sales Return Report",
+      subtitle: "Selected sales return transaction",
+      columns: printColumns,
+      rows: [row],
+    });
+  };
 
-                    {/* SEARCH */}
-                    <SearchAndNavigateRow
-                        columns={filterColumns}
-                        showDate
-                        onFilter={(filters) =>
-                            applyFilter({
-                                ...filters,
+  return (
+    <Layout>
+      <div className="space-y-3">
+        <Breadcrumb type="sales_return_report" />
 
-                                // ✅ REAL DATE FIELD
-                                dateKey: "salesReturnDate",
-                            })
-                        }
-                    />
+        <MineWhiteBody>
+          <BillingHeaderCard
+            type="sales_return_report"
+            onCreateClick={() => navigate("/user/billing/return")}
+            onPrintClick={handlePrintReport}
+          />
 
-                    {/* TABLE */}
-                    <div className="p-4">
+          <SearchAndNavigateRow
+            columns={filterColumns}
+            showDate
+            onFilter={(filters) =>
+              applyFilter({
+                ...filters,
+                dateKey: "salesReturnDate",
+              })
+            }
+          />
 
-                        <NormalTable
-                            columns={
-                                salesReturnReportColumns
-                            }
-                            data={filteredData}
-                            expandable
-                            showActions
-                            pagination={true}
-                            actions={{
-                                print: true,
-                                delete: true,
-                            }}
-                            showTotal
-                            totalKeys={[
-                                "netValue",
-                                "taxAmount",
-                                "netAmount",
-                            ]}
-                        />
-
-                    </div>
-                </MineWhiteBody>
-            </div>
-        </Layout>
-    );
+          <div className="p-4">
+            <NormalTable
+              columns={salesReturnReportColumns}
+              data={filteredData}
+              expandable
+              showActions
+              pagination={true}
+              actions={{
+                print: true,
+                delete: true,
+              }}
+              onActionClick={(type, row) => {
+                if (type === "print") {
+                  handlePrintSingleRow(row);
+                }
+              }}
+              showTotal
+              totalKeys={["netValue", "taxAmount", "netAmount"]}
+            />
+          </div>
+        </MineWhiteBody>
+      </div>
+    </Layout>
+  );
 }

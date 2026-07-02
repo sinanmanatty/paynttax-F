@@ -1,53 +1,55 @@
-import React, { useState } from "react";
-import { Search, Bell } from "lucide-react";
+import React, { useState, useEffect } from "react";
 import ProfileDrawer from "./ProfileDrawer";
+import { useAuthStore } from "../../store/authStore";
+import { getMyProfile } from "../../services/profileService";
 
 export const Header: React.FC = () => {
-      const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [profile, setProfile] = useState<any>(null);
+
+  const { role } = useAuthStore();
+
+  // LOAD PROFILE (for username)
+  useEffect(() => {
+    getMyProfile()
+      .then((res) => setProfile(res.data))
+      .catch(() => setProfile(null));
+  }, []);
 
   return (
     <>
-    <header className="h-14 bg-white border-b border-gray-200 px-6 flex items-center justify-between sticky top-0 z-10">
-      
-      {/* LEFT */}
-      <h1 className="text-xl font-semibold text-gray-800">
-        PAYNTTAX
-      </h1>
+      <header className="h-14 bg-white border-b border-gray-200 px-6 flex items-center justify-between sticky top-0 z-10">
 
-      {/* RIGHT */}
-      <div className="flex items-center gap-4">
+        {/* LEFT */}
+        <h1 className="text-xl font-semibold text-gray-800">
+          PAYNTTAX
+        </h1>
 
-        {/* SEARCH */}
-        <div className="relative h-8 w-64">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+        {/* RIGHT */}
+        <div className="flex items-center gap-3">
 
-          <input
-            type="text"
-            placeholder="Search..."
-            className="h-8 w-full bg-gray-50 border border-gray-200 rounded-full pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-          />
-        </div>
+          {/* ROLE + USERNAME */}
+          <div className="text-right leading-tight">
+            <p className="text-[15px] text-gray-600 capitalize">
+              {role || "—"}
+            </p>
 
-        {/* NOTIFICATION */}
-        <button className="p-2 text-gray-500 hover:bg-gray-100 rounded-full relative">
-          <Bell className="w-5 h-5" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border-2 border-white"></span>
-        </button>
+            <p className="text-[12px] text-gray-400">
+              {profile?.username || "Loading..."}
+            </p>
+          </div>
 
-        {/* DIVIDER */}
-        <div className="h-6 w-px bg-gray-200"></div>
-
-        {/* USER */}
-        {/* PROFILE */}
+          {/* AVATAR */}
           <div
             onClick={() => setOpen(true)}
-            className="w-8 h-8 rounded-full bg-blue-100 cursor-pointer"
-          ></div>
+            className="w-8 h-8 rounded-full bg-blue-100 cursor-pointer hover:bg-blue-200 transition"
+          />
 
-      </div>
-    </header>
-    {/* DRAWER */}
+        </div>
+      </header>
+
+      {/* DRAWER */}
       <ProfileDrawer open={open} onClose={() => setOpen(false)} />
-      </>
+    </>
   );
 };

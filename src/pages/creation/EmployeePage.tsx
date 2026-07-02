@@ -12,27 +12,21 @@ import NormalTable from "../../components/Billing/NormalTable";
 import RightDrawer from "../../components/common/RightDrawer";
 
 import { employeeData } from "../../data/creations/employeeData";
-
 import { employeeColumns } from "../../components/creation/employeeColumns";
 
 import type { Employee } from "../../types/creationTable";
 
 import EmployeeForm from "../../components/creation/employeeForm";
-
-// ✅ REUSABLE FILTER HOOK
 import { useTableFilter } from "../../components/hooks/useTableFilter";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 export default function EmployeePage() {
-  const [openDrawer, setOpenDrawer] =
-    useState(false);
+  const [openDrawer, setOpenDrawer] = useState(false);
 
-  // ✅ TABLE FILTER
-  const {
-    filteredData,
-    applyFilter,
-  } = useTableFilter(employeeData);
+  const { openPrintForm } = usePrintModal();
 
-  // ✅ FILTER OPTIONS
+  const { filteredData, applyFilter } = useTableFilter(employeeData);
+
   const filterColumns = employeeColumns
     .filter((col) => col.key && col.label)
     .map((col) => ({
@@ -40,37 +34,36 @@ export default function EmployeePage() {
       label: col.label as string,
     }));
 
+  const handlePrintEmployees = () => {
+    openPrintForm("employee", {
+      title: "Employees",
+      columns: filterColumns,
+      rows: filteredData,
+    });
+  };
+
   return (
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="employee" />
 
         <MineWhiteBody>
-          {/* HEADER */}
           <BillingHeaderCard
             type="employee"
-            onCreateClick={() =>
-              setOpenDrawer(true)
-            }
+            onCreateClick={() => setOpenDrawer(true)}
+            onPrintClick={handlePrintEmployees}
           />
 
-          {/* CARDS */}
-          <div className="p-4 border-b border-gray-200">
-            <CreditSummaryCards
-              type="employee"
-            />
+          <div className="border-b border-gray-200 p-4">
+            <CreditSummaryCards type="employee" />
           </div>
 
-          {/* SEARCH */}
           <SearchAndNavigateRow
             columns={filterColumns}
-            onFilter={(filters) =>
-              applyFilter(filters)
-            }
+            onFilter={(filters) => applyFilter(filters)}
           />
 
-          {/* TABLE */}
-          <div className="p-4 space-y-4">
+          <div className="space-y-4 p-4">
             <NormalTable<Employee>
               columns={employeeColumns}
               data={filteredData}
@@ -80,12 +73,9 @@ export default function EmployeePage() {
         </MineWhiteBody>
       </div>
 
-      {/* DRAWER */}
       <RightDrawer
         open={openDrawer}
-        onClose={() =>
-          setOpenDrawer(false)
-        }
+        onClose={() => setOpenDrawer(false)}
         title="Create Employee"
       >
         <EmployeeForm />

@@ -11,27 +11,21 @@ import NormalTable from "../../components/Billing/NormalTable";
 import RightDrawer from "../../components/common/RightDrawer";
 
 import { warehouseData } from "../../data/creations/warehouseData";
-
 import { warehouseColumns } from "../../components/creation/warehouseColumns";
 
 import type { Warehouse } from "../../types/creationTable";
 
 import WarehouseForm from "../../components/creation/WarehouseForm";
 
-// ✅ REUSABLE FILTER HOOK
 import { useTableFilter } from "../../components/hooks/useTableFilter";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 export default function WarehousePage() {
-  const [openDrawer, setOpenDrawer] =
-    useState(false);
+  const [openDrawer, setOpenDrawer] = useState(false);
+  const { openPrintForm } = usePrintModal();
 
-  // ✅ TABLE FILTER
-  const {
-    filteredData,
-    applyFilter,
-  } = useTableFilter(warehouseData);
+  const { filteredData, applyFilter } = useTableFilter(warehouseData);
 
-  // ✅ FILTER OPTIONS
   const filterColumns = warehouseColumns
     .filter((col) => col.key && col.label)
     .map((col) => ({
@@ -39,29 +33,31 @@ export default function WarehousePage() {
       label: col.label as string,
     }));
 
+  const handlePrintClick = () => {
+    openPrintForm("warehouse", {
+      title: "Warehouses",
+      columns: filterColumns,
+      rows: filteredData,
+    });
+  };
+
   return (
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="warehouse" />
 
         <MineWhiteBody>
-          {/* HEADER */}
           <BillingHeaderCard
             type="warehouse"
-            onCreateClick={() =>
-              setOpenDrawer(true)
-            }
+            onCreateClick={() => setOpenDrawer(true)}
+            onPrintClick={handlePrintClick}
           />
 
-          {/* SEARCH */}
           <SearchAndNavigateRow
             columns={filterColumns}
-            onFilter={(filters) =>
-              applyFilter(filters)
-            }
+            onFilter={(filters) => applyFilter(filters)}
           />
 
-          {/* TABLE */}
           <div className="p-4">
             <NormalTable<Warehouse>
               columns={warehouseColumns}
@@ -72,12 +68,9 @@ export default function WarehousePage() {
         </MineWhiteBody>
       </div>
 
-      {/* DRAWER */}
       <RightDrawer
         open={openDrawer}
-        onClose={() =>
-          setOpenDrawer(false)
-        }
+        onClose={() => setOpenDrawer(false)}
         title="Create Warehouse"
       >
         <WarehouseForm />

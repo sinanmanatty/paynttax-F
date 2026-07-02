@@ -11,27 +11,21 @@ import NormalTable from "../../components/Billing/NormalTable";
 import RightDrawer from "../../components/common/RightDrawer";
 
 import { vehicleData } from "../../data/creations/vehicleData";
-
 import { vehicleColumns } from "../../components/creation/vehicleColumns";
 
 import type { Vehicle } from "../../types/creationTable";
 
 import VehicleForm from "../../components/creation/VehicleForm";
 
-// ✅ REUSABLE FILTER HOOK
 import { useTableFilter } from "../../components/hooks/useTableFilter";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 export default function VehiclePage() {
-  const [openDrawer, setOpenDrawer] =
-    useState(false);
+  const [openDrawer, setOpenDrawer] = useState(false);
+  const { openPrintForm } = usePrintModal();
 
-  // ✅ TABLE FILTER
-  const {
-    filteredData,
-    applyFilter,
-  } = useTableFilter(vehicleData);
+  const { filteredData, applyFilter } = useTableFilter(vehicleData);
 
-  // ✅ FILTER OPTIONS
   const filterColumns = vehicleColumns
     .filter((col) => col.key && col.label)
     .map((col) => ({
@@ -39,29 +33,31 @@ export default function VehiclePage() {
       label: col.label as string,
     }));
 
+  const handlePrintClick = () => {
+    openPrintForm("vehicle", {
+      title: "Vehicles",
+      columns: filterColumns,
+      rows: filteredData,
+    });
+  };
+
   return (
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="vehicle" />
 
         <MineWhiteBody>
-          {/* HEADER */}
           <BillingHeaderCard
             type="vehicle"
-            onCreateClick={() =>
-              setOpenDrawer(true)
-            }
+            onCreateClick={() => setOpenDrawer(true)}
+            onPrintClick={handlePrintClick}
           />
 
-          {/* SEARCH */}
           <SearchAndNavigateRow
             columns={filterColumns}
-            onFilter={(filters) =>
-              applyFilter(filters)
-            }
+            onFilter={(filters) => applyFilter(filters)}
           />
 
-          {/* TABLE */}
           <div className="p-4">
             <NormalTable<Vehicle>
               columns={vehicleColumns}
@@ -72,12 +68,9 @@ export default function VehiclePage() {
         </MineWhiteBody>
       </div>
 
-      {/* DRAWER */}
       <RightDrawer
         open={openDrawer}
-        onClose={() =>
-          setOpenDrawer(false)
-        }
+        onClose={() => setOpenDrawer(false)}
         title="Create Vehicle"
       >
         <VehicleForm />

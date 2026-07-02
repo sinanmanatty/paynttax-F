@@ -1,5 +1,7 @@
 // pages/creation/UserPage.tsx
+
 import { useEffect, useState } from "react";
+
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
@@ -7,6 +9,8 @@ import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
 import NormalTable from "../../components/Billing/NormalTable";
 import RightDrawer from "../../components/common/RightDrawer";
+import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
+
 import { userColumns } from "../../components/creation/userColumns";
 import {
   getAllUsers,
@@ -15,10 +19,9 @@ import {
 } from "../../services/userService";
 import UserForm from "../../components/creation/UserForm";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
-import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 export default function UserPage() {
-
   const [openDrawer, setOpenDrawer] = useState(false);
   const [users, setUsers] = useState<any[]>([]);
   const [formData, setFormData] = useState<any>(null);
@@ -26,9 +29,11 @@ export default function UserPage() {
   const [selectedUser, setSelectedUser] = useState<any>(null);
   const [errorPopup, setErrorPopup] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const { filteredData, applyFilter, } = useTableFilter(users);
   const [openStatusPopup, setOpenStatusPopup] = useState(false);
   const [pendingStatus, setPendingStatus] = useState("");
+
+  const { openPrintForm } = usePrintModal();
+  const { filteredData, applyFilter } = useTableFilter(users);
 
   const filterColumns = userColumns
     .filter((col) => col.key && col.label)
@@ -37,67 +42,85 @@ export default function UserPage() {
       label: col.label as string,
     }));
 
+  const printColumns = [
+    { key: "username", label: "Username" },
+    { key: "fullName", label: "Full Name" },
+    { key: "email", label: "Email" },
+    { key: "branch_name", label: "Branch" },
+    { key: "rolesText", label: "Roles" },
+    { key: "status", label: "Status" },
+    { key: "createdAtText", label: "Joining Date" },
+  ];
+
   const loadUsers = async () => {
     try {
-      const response =
-        await getAllUsers();
-      const formattedData =
-        (response.data.data || []).map(
-          (user: any) => ({
-            ...user,
+      const response = await getAllUsers();
 
-            roles:
-              user.roles ||
-              user.permissions ||
-              [],
-            fullName: user.full_name,
-            branch_name:
-              user.branch_name ||
-              user.branch?.name ||
-              "",
-            info: [
-              {
-                label: "Username",
-                value: user.username,
-              },
-              {
-                label: "Full Name",
-                value: user.full_name,
-              },
-              {
-                label: "Email",
-                value: user.email,
-              },
-              {
-                label: "Branch",
-                value:
-                  user.branch_name ||
-                  user.branch?.name ||
-                  "",
-              },
-              {
-                label: "Status",
-                value: user.status,
-              },
-              {
-                label: "Roles",
-                value: user.roles?.join(", ") || "-"
-              },
-              {
-                label: "Joining Date",
-                value: user.created_at
-                  ? new Date(user.created_at).toLocaleString()
-                  : "-",
-              },
+      const formattedData = (response.data.data || []).map((user: any) => ({
+        ...user,
 
-            ],
-          })
-        );
+        roles: user.roles || user.permissions || [],
+        rolesText: (user.roles || user.permissions || []).join(", ") || "-",
+        fullName: user.full_name,
+        branch_name: user.branch_name || user.branch?.name || "",
+        createdAtText: user.created_at
+          ? new Date(user.created_at).toLocaleString()
+          : "-",
+
+        info: [
+          {
+            label: "Username",
+            value: user.username,
+          },
+          {
+            label: "Full Name",
+            value: user.full_name,
+          },
+          {
+            label: "Email",
+            value: user.email,
+          },
+          {
+            label: "Branch",
+            value: user.branch_name || user.branch?.name || "",
+          },
+          {
+            label: "Status",
+            value: user.status,
+          },
+          {
+            label: "Roles",
+            value: user.roles?.join(", ") || "-",
+          },
+          {
+            label: "Joining Date",
+            value: user.created_at
+              ? new Date(user.created_at).toLocaleString()
+              : "-",
+          },
+        ],
+      }));
+
       setUsers(formattedData);
-      console.log(formattedData);
     } catch (error) {
       console.log(error);
     }
+  };
+
+  const handlePrintUsers = () => {
+    openPrintForm("user", {
+      title: "Users",
+      columns: printColumns,
+      rows: filteredData,
+    });
+  };
+
+  const handlePrintSingleUser = (user: any) => {
+    openPrintForm("user", {
+      title: "User",
+      columns: printColumns,
+      rows: [user],
+    });
   };
 
   useEffect(() => {
@@ -111,78 +134,65 @@ export default function UserPage() {
     setOpenDrawer(true);
   };
 
-  const handleEditUser = (
-    user: any
-  ) => {
+  const handleEditUser = (user: any) => {
     setDrawerMode("edit");
     setSelectedUser(user);
     setOpenDrawer(true);
   };
 
+  const handleSubmit = async () => {
+    try {
+      const payload = {
+        username: formData?.username,
+        full_name: formData?.fullName,
+        password: formData?.password,
+        email: formData?.email,
+        branch_id: Number(formData?.branch_id),
+        roles: formData?.roles || [],
+        status: formData?.status,
+      };
 
-  const handleSubmit =
-    async () => {
-      try {
-        const payload = {
-          username: formData?.username,
-          full_name: formData?.fullName,
-          password: formData?.password,
-          email: formData?.email,
-          branch_id: Number(formData?.branch_id),
-          roles: formData?.roles || [],
-          status: formData?.status,
-        };
-        console.log("Payload:", payload);
-        if (
-          drawerMode === "create"
-        ) {
-          await createUser(
-            payload
-          );
-        } else {
-          await updateUser(
-            selectedUser.id,
-            payload
-          );
-        }
-        loadUsers();
-        setOpenDrawer(false);
-      } catch (error: any) {
-        const detail = error?.response?.data?.detail;
-        let message = "Something went wrong";
-        if (Array.isArray(detail)) {
-          message = detail.map((e: any) => e.msg).join(", ");
-        } else if (typeof detail === "string") {
-          message = detail;
-        }
-        setErrorMessage(message);
-        setErrorPopup(true);
+      if (drawerMode === "create") {
+        await createUser(payload);
+      } else {
+        await updateUser(selectedUser.id, payload);
       }
-    };
 
-  const handleStatusChange = (
-    status: string
-  ) => {
+      loadUsers();
+      setOpenDrawer(false);
+    } catch (error: any) {
+      const detail = error?.response?.data?.detail;
+      let message = "Something went wrong";
+
+      if (Array.isArray(detail)) {
+        message = detail.map((e: any) => e.msg).join(", ");
+      } else if (typeof detail === "string") {
+        message = detail;
+      }
+
+      setErrorMessage(message);
+      setErrorPopup(true);
+    }
+  };
+
+  const handleStatusChange = (status: string) => {
     setPendingStatus(status);
     setOpenStatusPopup(true);
   };
 
-  const handleConfirmStatus =
-    async () => {
-      try {
-        await updateUser(
-          selectedUser.id,
-          {
-            status: pendingStatus,
-          }
-        );
-        loadUsers();
-        setOpenStatusPopup(false);
-        setOpenDrawer(false);
-      } catch (error) {
-        console.log(error);
-      }
-    };
+  const handleConfirmStatus = async () => {
+    try {
+      await updateUser(selectedUser.id, {
+        status: pendingStatus,
+      });
+
+      loadUsers();
+      setOpenStatusPopup(false);
+      setOpenDrawer(false);
+    } catch (error) {
+      console.log(error);
+    }
+  };
 
   return (
     <Layout>
@@ -190,21 +200,17 @@ export default function UserPage() {
         <Breadcrumb type="user" />
 
         <MineWhiteBody>
-          {/* HEADER */}
           <BillingHeaderCard
             type="user"
             onCreateClick={handleCreateUser}
+            onPrintClick={handlePrintUsers}
           />
 
-          {/* SEARCH */}
           <SearchAndNavigateRow
             columns={filterColumns}
-            onFilter={(filters) =>
-              applyFilter(filters)
-            }
+            onFilter={(filters) => applyFilter(filters)}
           />
 
-          {/* TABLE */}
           <div className="p-4">
             <NormalTable
               columns={userColumns}
@@ -215,37 +221,25 @@ export default function UserPage() {
                 edit: true,
                 print: true,
               }}
-              onActionClick={(
-                type,
-                row
-              ) => {
-
+              onActionClick={(type, row) => {
                 if (type === "edit") {
                   handleEditUser(row);
                 }
 
+                if (type === "print") {
+                  handlePrintSingleUser(row);
+                }
               }}
             />
           </div>
         </MineWhiteBody>
       </div>
 
-      {/* DRAWER */}
       <RightDrawer
         open={openDrawer}
-        onClose={() =>
-          setOpenDrawer(false)
-        }
-        title={
-          drawerMode === "create"
-            ? "Create User"
-            : "Edit User"
-        }
-        submitLabel={
-          drawerMode === "create"
-            ? "CREATE"
-            : "UPDATE"
-        }
+        onClose={() => setOpenDrawer(false)}
+        title={drawerMode === "create" ? "Create User" : "Edit User"}
+        submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
         onSubmit={handleSubmit}
       >
         <UserForm
@@ -253,42 +247,28 @@ export default function UserPage() {
           initialData={selectedUser}
           setFormData={setFormData}
           onStatusChange={handleStatusChange}
-
         />
       </RightDrawer>
-
 
       <DeleteConfirmPopup
         open={errorPopup}
         title="Error"
         message={errorMessage}
-        onClose={() =>
-          setErrorPopup(false)
-        }
-        onConfirm={() =>
-          setErrorPopup(false)
-        }
+        onClose={() => setErrorPopup(false)}
+        onConfirm={() => setErrorPopup(false)}
       />
 
       <DeleteConfirmPopup
         open={openStatusPopup}
-        title={
-          pendingStatus === "Suspended"
-            ? "Suspend User"
-            : "Activate User"
-        }
+        title={pendingStatus === "Suspended" ? "Suspend User" : "Activate User"}
         message={
           pendingStatus === "Suspended"
             ? "Are you sure you want to suspend this user?"
             : "Are you sure you want to activate this user?"
         }
-        onClose={() =>
-          setOpenStatusPopup(false)
-        }
-        onConfirm={
-          handleConfirmStatus
-        }
+        onClose={() => setOpenStatusPopup(false)}
+        onConfirm={handleConfirmStatus}
       />
     </Layout>
   );
-} 
+}

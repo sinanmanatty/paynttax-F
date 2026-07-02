@@ -11,27 +11,21 @@ import NormalTable from "../../components/Billing/NormalTable";
 import RightDrawer from "../../components/common/RightDrawer";
 
 import { categoryData } from "../../data/creations/categoryData";
-
 import { categoryColumns } from "../../components/creation/categoryColumns";
 
 import type { Category } from "../../types/creationTable";
 
 import CategoryForm from "../../components/creation/CategoryForm";
 
-// ✅ REUSABLE FILTER HOOK
 import { useTableFilter } from "../../components/hooks/useTableFilter";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 export default function CategoryPage() {
-  const [openDrawer, setOpenDrawer] =
-    useState(false);
+  const [openDrawer, setOpenDrawer] = useState(false);
+  const { openPrintForm } = usePrintModal();
 
-  // ✅ TABLE FILTER
-  const {
-    filteredData,
-    applyFilter,
-  } = useTableFilter(categoryData);
+  const { filteredData, applyFilter } = useTableFilter(categoryData);
 
-  // ✅ FILTER OPTIONS
   const filterColumns = categoryColumns
     .filter((col) => col.key && col.label)
     .map((col) => ({
@@ -39,29 +33,31 @@ export default function CategoryPage() {
       label: col.label as string,
     }));
 
+  const handlePrintClick = () => {
+    openPrintForm("category", {
+      title: "Categories",
+      columns: filterColumns,
+      rows: filteredData,
+    });
+  };
+
   return (
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="category" />
 
         <MineWhiteBody>
-          {/* HEADER */}
           <BillingHeaderCard
             type="category"
-            onCreateClick={() =>
-              setOpenDrawer(true)
-            }
+            onCreateClick={() => setOpenDrawer(true)}
+            onPrintClick={handlePrintClick}
           />
 
-          {/* SEARCH */}
           <SearchAndNavigateRow
             columns={filterColumns}
-            onFilter={(filters) =>
-              applyFilter(filters)
-            }
+            onFilter={(filters) => applyFilter(filters)}
           />
 
-          {/* TABLE */}
           <div className="p-4">
             <NormalTable<Category>
               columns={categoryColumns}
@@ -72,12 +68,9 @@ export default function CategoryPage() {
         </MineWhiteBody>
       </div>
 
-      {/* DRAWER */}
       <RightDrawer
         open={openDrawer}
-        onClose={() =>
-          setOpenDrawer(false)
-        }
+        onClose={() => setOpenDrawer(false)}
         title="Create Category"
       >
         <CategoryForm />
