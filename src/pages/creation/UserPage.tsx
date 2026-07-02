@@ -216,6 +216,7 @@ export default function UserPage() {
               columns={userColumns}
               data={filteredData}
               pagination
+              fillHeight
               expandable
               actions={{
                 edit: true,
