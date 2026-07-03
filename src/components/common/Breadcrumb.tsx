@@ -140,11 +140,13 @@ export default function Breadcrumb({
                                                                                               ? "Administrator Reports"
                                                                                               : type === "A_plan"
                                                                                                 ? "Plans"
-                                                                                                : type === "SettingsPage"
+                                                                                                : type === "settings"
                                                                                                   ? "Settings"
                                                                                                   : type === "Admin_Requests"
                                                                                                     ? "Admins Requests"
-                                                                                                    : "Billing";
+                                                                                                    : type === "kot"
+                                                                                                      ? "KOT"
+                                                                                                      : "Billing";
 
   return (
     <div className="flex items-center gap-2 text-sm text-gray-500">

@@ -31,6 +31,20 @@ const standardCols: ColDef[] = [
   { key: "_action", label: "",                  width: "w-14", isAction: true       },
 ];
 
+// No-discount column set — matches the KOTItem model exactly (kitchen tickets
+// don't discount food, so there's no Dis % / Dis Amt column here).
+const kotCols: ColDef[] = [
+  { key: "code",    label: "Code Or Item Name", width: "w-56", inputType: "product" },
+  { key: "qty",     label: "Qty",               width: "w-16", inputType: "number"  },
+  { key: "unit",    label: "Unit",              width: "w-24", inputType: "select"  },
+  { key: "rate",    label: "Rate",              width: "w-20", inputType: "number"  },
+  { key: "amount",  label: "Amount",            width: "w-20", readOnly: true       },
+  { key: "tax_pct", label: "Tax %",             width: "w-16", inputType: "number"  },
+  { key: "tax_amt", label: "Tax Amt",           width: "w-24", readOnly: true       },
+  { key: "total",   label: "Total",             width: "w-24", readOnly: true       },
+  { key: "_action", label: "",                  width: "w-14", isAction: true       },
+];
+
 // Same column shape, but with a leading checkbox column instead of trailing delete —
 // used for purchase_return preset-items mode.
 const presetCols: ColDef[] = [
@@ -57,6 +71,7 @@ const columnConfig: Record<string, ColDef[]> = {
   sales_return:     standardCols,
   delivery_note:    standardCols,
   proforma_invoice: standardCols,
+  kot:              kotCols,
 
   credit_note: [
     { key: "total_qty", label: "Total Qty",   width: "w-20", readOnly: true       },
@@ -140,6 +155,19 @@ export interface PresetItem {
   sub_label?:    string;     // small grey text under the product name (e.g. "Purchased 10 · Returned 2")
 }
 
+// ─── Initial item (free-entry mode prefill, e.g. from a merged Quotation) ─────
+
+export interface InitialItem {
+  product_id?:   number;
+  product_name:  string;
+  product_code?: string;
+  qty:           number;
+  unit?:         string;
+  rate:          number;
+  discount_pct?: number;
+  tax_pct?:      number;
+}
+
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 interface Props {
@@ -165,6 +193,16 @@ interface Props {
   loadingMessage?:   string;
   /** Notifies parent how many preset rows are currently checked + qty>0. */
   onSelectedCountChange?: (count: number) => void;
+
+  /**
+   * Free-entry mode only. Seeds the table's editable rows from an external
+   * source (e.g. items merged from one or more Quotations). Rows remain
+   * fully editable afterwards — this only sets the starting values.
+   * Re-seeds whenever this array's identity changes (e.g. after loading a
+   * new Quotation), replacing whatever rows are currently in the table.
+   * Ignored entirely when presetItems is set.
+   */
+  initialItems?:     InitialItem[];
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -180,6 +218,7 @@ export default function ProductTable({
   loadingPreset = false,
   loadingMessage = "Loading items...",
   onSelectedCountChange,
+  initialItems,
 }: Props) {
 
   const isPresetMode = presetItems !== undefined;
@@ -211,6 +250,32 @@ export default function ProductTable({
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetItems, isPresetMode]);
+
+  // ── Seed rows from initialItems (free-entry mode only) ───────────────────
+  // Replaces current rows whenever a new initialItems array arrives (e.g.
+  // after loading/merging Quotation(s)). Rows are plain editable rows
+  // afterwards, same as manually-added ones.
+  useEffect(() => {
+    if (isPresetMode) return;
+    if (!initialItems || initialItems.length === 0) return;
+    setRows(
+      initialItems.map((it) =>
+        calcRow({
+          ...makeEmptyRow(),
+          product_id:   it.product_id ?? 0,
+          product_name: it.product_name,
+          product_code: it.product_code ?? "",
+          code:         it.product_name,
+          qty:          it.qty,
+          unit:         it.unit || (units[0]?.name ?? "Nos"),
+          rate:         it.rate,
+          dis_pct:      it.discount_pct ?? 0,
+          tax_pct:      it.tax_pct ?? 0,
+        })
+      )
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialItems, isPresetMode]);
 
   // ── Expose getItems to parent ─────────────────────────────────────────────
   useEffect(() => {

@@ -31,6 +31,17 @@ import ProformaInvoicePage from "../pages/billing/ProformaInvoicePage";
 import LedgerFundPage from "../pages/billing/LedgerFundPage";
 import CreditNotePage from "../pages/billing/CreditNotePage";
 
+import KOTListPage from "../pages/billing/KotListPage";
+import KOTPage from "../pages/billing/KotPage";
+
+import FloorPage from "../pages/billing/kot-masters/FloorPage";
+import SectionPage from "../pages/billing/kot-masters/SectionPage";
+import TablePage from "../pages/billing/kot-masters/TablePage";
+import ChairPage from "../pages/billing/kot-masters/ChairPage";
+import KitchenPage from "../pages/billing/kot-masters/KitchenPage";
+import OrderTypePage from "../pages/billing/kot-masters/OrderTypePage";
+import PreparationMessagePage from "../pages/billing/kot-masters/PreparationMessagePage";
+
 // ======================================================
 // LEDGER
 // ======================================================
@@ -290,6 +301,91 @@ export default function AppRoutes() {
         }
       />
 
+
+      <Route
+        path="/billing/kot"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT">
+            <KOTListPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/kot/new"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT">
+            <KOTPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* ── KOT Masters ── */}
+
+      <Route
+        path="/billing/kot-masters/floors"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+            <FloorPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/kot-masters/sections"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+            <SectionPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/kot-masters/tables"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+            <TablePage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/kot-masters/chairs"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+            <ChairPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/kot-masters/kitchens"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+            <KitchenPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/kot-masters/order-type"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+            <OrderTypePage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/kot-masters/preparation-message"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+            <PreparationMessagePage />
+          </ProtectedRoute>
+        }
+      />
+
+
       {/* ====================================================== */}
       {/* INVENTORY */}
       {/* ====================================================== */}
@@ -481,17 +577,17 @@ export default function AppRoutes() {
         }
       />
 
-     <Route
-  path="/creation/counter"
-  element={
-    <ProtectedRoute
-      allowedRoles={["user", "admin"]}
-      permission="COUNTRIES"
-    >
-      <CounterPage />
-    </ProtectedRoute>
-  }
-/>
+      <Route
+        path="/creation/counter"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="COUNTRIES"
+          >
+            <CounterPage />
+          </ProtectedRoute>
+        }
+      />
 
       <Route
         path="/creation/departments"
@@ -717,16 +813,16 @@ export default function AppRoutes() {
       />
 
       <Route
-  path="/settings/print/dot-matrix-templates"
-  element={
-    <ProtectedRoute
-      allowedRoles={["admin", "user"]}
-      permission="SETTINGS"
-    >
-      <ChooseDotMatrixTemplatePage />
-    </ProtectedRoute>
-  }
-/>
+        path="/settings/print/dot-matrix-templates"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="SETTINGS"
+          >
+            <ChooseDotMatrixTemplatePage />
+          </ProtectedRoute>
+        }
+      />
 
       {/* ====================================================== */}
       {/* ADMIN */}

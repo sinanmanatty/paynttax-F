@@ -531,6 +531,7 @@ export default function PurchasePage() {
                 <SummaryCard
                   type="purchase"
                   subTotal={subTotal}
+                  
                   taxAmount={taxAmount}
                   grandTotal={grandTotal}
                 />

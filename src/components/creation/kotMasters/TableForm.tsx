@@ -1,0 +1,116 @@
+import { useEffect, useState } from "react";
+import { getFloors, getSections } from "../../../services/creations/kotMasterService";
+
+interface TableFormProps {
+  mode?: "create" | "edit";
+  initialData?: any;
+  setFormData?: (data: any) => void;
+}
+
+export default function TableForm({
+  mode = "create",
+  initialData,
+  setFormData,
+}: TableFormProps) {
+  const [floors, setFloors] = useState<any[]>([]);
+  const [sections, setSections] = useState<any[]>([]);
+  const [form, setForm] = useState({
+    name: "",
+    local_name: "",
+    floor_id: "",
+    section_id: "",
+    number_of_chairs: 4,
+  });
+
+  useEffect(() => {
+    getFloors().then((res) => setFloors(res.data.data)).catch(() => setFloors([]));
+    getSections().then((res) => setSections(res.data.data)).catch(() => setSections([]));
+  }, []);
+
+  useEffect(() => {
+    if (mode === "edit" && initialData) {
+      setForm({
+        name: initialData.name ?? "",
+        local_name: initialData.local_name ?? "",
+        floor_id: initialData.floor_id ? String(initialData.floor_id) : "",
+        section_id: initialData.section_id ? String(initialData.section_id) : "",
+        number_of_chairs: initialData.number_of_chairs ?? 4,
+      });
+    }
+  }, [mode, initialData]);
+
+  useEffect(() => {
+    setFormData?.(form);
+  }, [form, setFormData]);
+
+  const handleChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
+  ) => {
+    const { name, value } = e.target;
+    setForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const sectionsForFloor = form.floor_id
+    ? sections.filter((s) => String(s.floor_id) === form.floor_id)
+    : sections;
+
+  return (
+    <div className="flex flex-col h-full">
+      <div className="flex-1 px-5 overflow-y-auto pb-4 space-y-4 text-sm">
+        <div>
+          <label className="block mb-1">Table Name</label>
+          <input
+            name="name"
+            className="input"
+            placeholder="Enter Table Name"
+            value={form.name}
+            onChange={handleChange}
+          />
+        </div>
+
+        <div>
+          <label className="block mb-1">Table Local Name</label>
+          <input
+            name="local_name"
+            className="input"
+            placeholder="Enter local name"
+            value={form.local_name}
+            onChange={handleChange}
+          />
+        </div>
+
+        <div>
+          <label className="block mb-1">Floor</label>
+          <select name="floor_id" className="input" value={form.floor_id} onChange={handleChange}>
+            <option value="">Select Floor</option>
+            {floors.map((f) => (
+              <option key={f.id} value={f.id}>{f.name}</option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block mb-1">Section</label>
+          <select name="section_id" className="input" value={form.section_id} onChange={handleChange}>
+            <option value="">Select Section</option>
+            {sectionsForFloor.map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block mb-1">Number of Chairs</label>
+          <input
+            type="number"
+            min={0}
+            name="number_of_chairs"
+            className="input"
+            value={form.number_of_chairs}
+            onChange={handleChange}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

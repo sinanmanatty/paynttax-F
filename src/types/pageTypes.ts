@@ -47,5 +47,6 @@ export type PageType =
   |"A_report"
   |"A_plan"
   |"settings"
-  |"Admin_Requests";
+  |"Admin_Requests"
+  |"kot";
   

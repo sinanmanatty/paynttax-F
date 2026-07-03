@@ -12,6 +12,7 @@ const billingTabs = [
   { name: "Proforma Invoice", path: "/billing/proforma", permission: "PROFORMA_INVOICE" },
   { name: "Ledger Fund", path: "/billing/ledger", permission: "LEDGER_FUND" },
   { name: "Credit Note", path: "/billing/credit-note", permission: "CREDIT_NOTE" },
+  { name: "KOT", path: "/billing/kot", permission: "KOT" },
 ];
 
 const inventoryTabs = [

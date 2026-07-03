@@ -1,351 +1,171 @@
 // data/Billing/summaryData.ts
 
 export interface SummaryRow {
-
-  label: string;
-
-  value?: string;
-
-  type?: "text" | "subTotal" | "tax" | "taxAmt" | "adjustment" | "discount" | "grandTotal";
-
+  label:      string;
+  value?:     string;
+  type?:      "text" | "subTotal" | "tax" | "taxAmt" | "adjustment" | "discount" | "grandTotal";
   className?: string;
 }
 
 export interface SummaryConfig {
-
-  rows: SummaryRow[];
-
+  rows:    SummaryRow[];
   buttons: string[];
 }
 
 export const summaryData: Record<string, SummaryConfig> = {
 
   /* ====================================== */
-  /* BILLING */
+  /* BILLING                                */
   /* ====================================== */
 
   billing: {
-
     rows: [
-
-      {
-        label: "Sub Total",
-        value: "Enter Sub Total Value",
-        type: "text",
-      },
-
-      {
-        label: "Tax",
-        type: "tax",
-      },
-
-      {
-        label: "Tax Amt",
-        value: "0.00",
-        type: "text",
-      },
-
-      {
-        label: "Adjustment Entry",
-        value: "0.00",
-        type: "adjustment",
-      },
-
-      {
-        label: "Discount Amount",
-        value: "0",
-        type: "discount",
-      },
-
-      {
-        label: "Grand Total (AED)",
-        value: "0.00",
-        type: "grandTotal",
-      },
-
+      { label: "Sub Total",        type: "subTotal"   },
+      { label: "Tax",              type: "tax"        },
+      { label: "Tax Amt",          type: "taxAmt"     },
+      { label: "Adjustment Entry", type: "adjustment" },
+      { label: "Discount Amount",  type: "discount"   },
+      { label: "Grand Total",      type: "grandTotal" },
     ],
-
     buttons: ["draft", "submit"],
   },
 
   /* ====================================== */
-  /* SALES RETURN */
+  /* SALES RETURN                           */
   /* ====================================== */
 
   sales_return: {
-
     rows: [
-
-      {
-        label: "Sub Total",
-        value: "Enter Sub Total Value",
-        type: "text",
-      },
-
-      {
-        label: "Tax",
-        type: "tax",
-      },
-
-      {
-        label: "Tax Amt",
-        value: "0.00",
-        type: "text",
-      },
-
-      {
-        label: "Grand Total",
-        value: "0.00",
-        type: "grandTotal",
-      },
-
+      { label: "Sub Total",   type: "subTotal"   },
+      { label: "Tax",         type: "tax"        },
+      { label: "Tax Amt",     type: "taxAmt"     },
+      { label: "Grand Total", type: "grandTotal" },
     ],
-
     buttons: ["submit"],
   },
 
   /* ====================================== */
-  /* QUOTATION */
+  /* QUOTATION                              */
   /* ====================================== */
 
   quotation: {
-
     rows: [
-
-      {
-        label: "Sub Total",
-        value: "Enter Sub Total Value",
-        type: "text",
-      },
-
-      {
-        label: "Tax",
-        type: "tax",
-      },
-
-      {
-        label: "Tax Amt",
-        value: "0.00",
-        type: "text",
-      },
-
-      {
-        label: "Adjustment Entry",
-        value: "0.00",
-        type: "adjustment",
-      },
-
-      {
-        label: "Discount Amount",
-        value: "0",
-        type: "discount",
-      },
-
-      {
-        label: "Grand Total",
-        value: "0.00",
-        type: "grandTotal",
-      },
-
+      { label: "Sub Total",        type: "subTotal"   },
+      { label: "Tax",              type: "tax"        },
+      { label: "Tax Amt",          type: "taxAmt"     },
+      { label: "Adjustment Entry", type: "adjustment" },
+      { label: "Discount Amount",  type: "discount"   },
+      { label: "Grand Total",      type: "grandTotal" },
     ],
-
     buttons: ["draft", "submit"],
   },
 
   /* ====================================== */
-  /* SALES ORDER */
+  /* SALES ORDER                            */
   /* ====================================== */
 
   sales_order: {
-
     rows: [
-
-      {
-        label: "Sub Total",
-        value: "Enter Sub Total Value",
-        type: "text",
-      },
-
-      {
-        label: "Tax",
-        type: "tax",
-      },
-
-      {
-        label: "Tax Amt",
-        value: "0.00",
-        type: "text",
-      },
-
-      {
-        label: "Grand Total (AED)",
-        value: "0.00",
-        type: "grandTotal",
-      },
-
+      { label: "Sub Total",   type: "subTotal"   },
+      { label: "Tax",         type: "tax"        },
+      { label: "Tax Amt",     type: "taxAmt"     },
+      { label: "Grand Total", type: "grandTotal" },
     ],
-
     buttons: ["draft", "submit"],
   },
 
   /* ====================================== */
-  /* DELIVERY NOTE */
+  /* DELIVERY NOTE                          */
   /* ====================================== */
 
   delivery_note: {
-
     rows: [
-
-      {
-        label: "Sub Total",
-        value: "Enter Sub Total Value",
-        type: "text",
-      },
-
-      {
-        label: "Tax",
-        type: "tax",
-      },
-
-      {
-        label: "Tax Amt",
-        value: "0.00",
-        type: "text",
-      },
-
-      {
-        label: "Grand Total (AED)",
-        value: "0.00",
-        type: "grandTotal",
-      },
-
+      { label: "Sub Total",   type: "subTotal"   },
+      { label: "Tax",         type: "tax"        },
+      { label: "Tax Amt",     type: "taxAmt"     },
+      { label: "Grand Total", type: "grandTotal" },
     ],
-
     buttons: ["draft", "submit"],
   },
 
   /* ====================================== */
-  /* PROFORMA INVOICE */
+  /* PROFORMA INVOICE                       */
   /* ====================================== */
 
   proforma_invoice: {
-
     rows: [
-
-      {
-        label: "Sub Total",
-        value: "Enter Sub Total Value",
-        type: "text",
-      },
-
-      {
-        label: "Tax",
-        type: "tax",
-      },
-
-      {
-        label: "Tax Amt",
-        value: "0.00",
-        type: "text",
-      },
-
-      {
-        label: "Adjustment Entry",
-        value: "0.00",
-        type: "adjustment",
-      },
-
-      {
-        label: "Grand Total (AED)",
-        value: "0.00",
-        type: "grandTotal",
-      },
-
+      { label: "Sub Total",        type: "subTotal"   },
+      { label: "Tax",              type: "tax"        },
+      { label: "Tax Amt",          type: "taxAmt"     },
+      { label: "Adjustment Entry", type: "adjustment" },
+      { label: "Grand Total",      type: "grandTotal" },
     ],
-
     buttons: ["draft", "submit"],
   },
 
   /* ====================================== */
-  /* CREDIT NOTE */
+  /* CREDIT NOTE                            */
   /* ====================================== */
 
   credit_note: {
-
     rows: [
-
-      {
-        label: "Grand Total",
-        value: "0.00",
-        type: "grandTotal",
-      },
-
+      { label: "Grand Total", type: "grandTotal" },
     ],
-
     buttons: ["submit"],
   },
 
   /* ====================================== */
-  /* PURCHASE */
+  /* PURCHASE                               */
   /* ====================================== */
 
   purchase: {
     rows: [
-      { type: "subTotal", label: "Sub Total", value: "0.00" },
-      { type: "tax", label: "Tax Exc", },
-      { type: "taxAmt", label: "Tax Amount", value: "0.00" },
-      { type: "adjustment", label: "Adjustment Entry", value: "0.00" },
-      { type: "grandTotal", label: "Grand Total (INR)", value: "0.00" },
+      { label: "Sub Total",        type: "subTotal"   },
+      { label: "Tax",              type: "tax"        },
+      { label: "Tax Amt",          type: "taxAmt"     },
+      { label: "Adjustment Entry", type: "adjustment" },
+      { label: "Grand Total",      type: "grandTotal" },
     ],
     buttons: ["Print Barcode Label", "Reset", "Save & Print", "Save"],
   },
 
   /* ====================================== */
-  /* PURCHASE RETURN */
+  /* PURCHASE RETURN                        */
   /* ====================================== */
 
   purchase_return: {
-
     rows: [
-      { label: "Sub Total", type: "subTotal" },
-      { label: "Tax", type: "tax" },
-      { label: "Tax Amt", type: "taxAmt" },
+      { label: "Sub Total",        type: "subTotal"   },
+      { label: "Tax",              type: "tax"        },
+      { label: "Tax Amt",          type: "taxAmt"     },
       { label: "Adjustment Entry", type: "adjustment" },
+      { label: "Grand Total",      type: "grandTotal" },
+    ],
+    buttons: ["Reset", "Save & Print", "Save"],
+  },
+
+  /* ====================================== */
+  /* PURCHASE ORDER                         */
+  /* ====================================== */
+
+  purchase_order: {
+    rows: [
+      { label: "Sub Total",   type: "subTotal"   },
+      { label: "Tax",         type: "tax"        },
+      { label: "Tax Amt",     type: "taxAmt"     },
       { label: "Grand Total", type: "grandTotal" },
     ],
     buttons: ["Reset", "Save & Print", "Save"],
   },
 
   /* ====================================== */
-  /* PURCHASE ORDER */
-  /* ====================================== */
-
-  purchase_order: {
-    rows: [
-      { type: "subTotal", label: "Sub Total", value: "0.00" },
-      { type: "tax", label: "Tax Exc", },
-      { type: "taxAmt", label: "Tax Amt", value: "0.00" },
-      { type: "grandTotal", label: "Grand Total", value: "0.00" },
-    ],
-    buttons: ["Reset", "Save & Print", "Save"],
-  },
-
-  /* ====================================== */
-  /* DEBIT NOTE */
+  /* DEBIT NOTE                             */
   /* ====================================== */
 
   debit_note: {
-
     rows: [
-
-      {
-        label: "Grand Total",
-        value: "0.00",
-        type: "grandTotal",
-      },
-
+      { label: "Grand Total", type: "grandTotal" },
     ],
-
     buttons: ["submit"],
   },
 

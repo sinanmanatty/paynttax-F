@@ -7,6 +7,11 @@ interface Props {
   type?: PageType;
   onCreateClick?: () => void;
   onPrintClick?: () => void;
+  /** Fires for the "From Quotation" header button (action: "from_quotation"). */
+  onFromQuotationClick?: () => void;
+  /** Fallback for any other header action not explicitly wired above.
+   *  Called with the action's `action` key (e.g. "history", "drafts", "refresh"). */
+  onAction?: (action: string) => void;
   title?: string;
 }
 
@@ -14,10 +19,21 @@ export default function BillingHeaderCard({
   type = "billing",
   onCreateClick,
   onPrintClick,
+  onFromQuotationClick,
+  onAction,
   title,
 }: Props) {
   const actions = headerActions[type as keyof typeof headerActions] || [];
   const pageTitle = pageTitles[type as keyof typeof pageTitles] || "";
+
+  const handleClick = (btn: (typeof actions)[number]) => {
+    const action = "action" in btn ? btn.action : undefined;
+
+    if (btn.label === "Create") return onCreateClick?.();
+    if (btn.label === "Print") return onPrintClick?.();
+    if (action === "from_quotation") return onFromQuotationClick?.();
+    if (action) return onAction?.(action);
+  };
 
   return (
     <div className="flex justify-between items-start p-4 border-b border-gray-200">
@@ -45,13 +61,7 @@ export default function BillingHeaderCard({
               label={btn.label}
               icon={icon}
               variant={variant}
-              onClick={
-                btn.label === "Create"
-                  ? onCreateClick
-                  : btn.label === "Print"
-                    ? onPrintClick
-                    : undefined
-              }
+              onClick={() => handleClick(btn)}
             />
           );
         })}

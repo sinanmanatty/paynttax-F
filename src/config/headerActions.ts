@@ -10,7 +10,10 @@ import {
 } from "./commonActions";
 
 export const headerActions = {
-  billing: [{ label: "Print", action: "print" }, ...BILLING_ACTIONS],
+  billing: [
+    { label: "Print", action: "print" }, 
+    { label: "Create Invoice From", action: "create_invoice_from" }, 
+    ...BILLING_ACTIONS],
 
   sales_return: HISTORY_ACTIONS,
 
@@ -26,6 +29,8 @@ export const headerActions = {
     { label: "Drafts", action: "drafts" },
     { label: "Quick Create", action: "quick_create" },
     { label: "Refresh", action: "refresh" },
+    { label: "From Quotation", action: "from_quotation" },
+
   ],
 
   delivery_note: [
@@ -33,6 +38,7 @@ export const headerActions = {
     { label: "Drafts", action: "drafts" },
     { label: "Quick Create", action: "quick_create" },
     { label: "Refresh", action: "refresh" },
+    { label: "Create Delivery Note From", action: "delivery_note_form" },
   ],
 
   proforma_invoice: [

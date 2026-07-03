@@ -114,6 +114,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           path: "/billing/credit-note",
           permission: "CREDIT_NOTE",
         },
+        {
+          name: "KOT",
+          path: "/billing/kot",
+          permission: "KOT",
+        },
       ],
     },
 

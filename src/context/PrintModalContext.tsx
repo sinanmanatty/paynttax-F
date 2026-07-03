@@ -28,7 +28,15 @@ export type PrintType =
   | "purchase"
   | "sales_return"
   | "purchase_return"
-  | "stock";
+  | "stock"
+  | "kot"
+  | "floor"
+  | "section"
+  | "table"
+  | "chair"
+  | "order-type"
+  | "kitchen"
+  | "preparation-message";;
 
 type PrintModalContextType = {
   isOpen: boolean;
