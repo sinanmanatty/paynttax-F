@@ -13,6 +13,7 @@ interface Props {
    *  Called with the action's `action` key (e.g. "history", "drafts", "refresh"). */
   onAction?: (action: string) => void;
   title?: string;
+  docNo?: string;
 }
 
 export default function BillingHeaderCard({
@@ -22,6 +23,7 @@ export default function BillingHeaderCard({
   onFromQuotationClick,
   onAction,
   title,
+  docNo,
 }: Props) {
   const actions = headerActions[type as keyof typeof headerActions] || [];
   const pageTitle = pageTitles[type as keyof typeof pageTitles] || "";
@@ -38,7 +40,14 @@ export default function BillingHeaderCard({
   return (
     <div className="flex justify-between items-start p-4 border-b border-gray-200">
       <div>
-        <h2 className="text-lg font-semibold">{title || pageTitle}</h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-lg font-semibold">{title || pageTitle}</h2>
+          {docNo && (
+            <span className="text-sm font-medium text-blue-600 bg-blue-50 border border-blue-200 rounded-md px-2 py-0.5">
+              {docNo}
+            </span>
+          )}
+        </div>
         <p className="text-sm text-gray-600">ABC Trading Co.</p>
         <p className="text-xs text-gray-500">
           Branch: Dubai Main · +971 4 000 000

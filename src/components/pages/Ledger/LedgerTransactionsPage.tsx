@@ -1,28 +1,27 @@
-// pages/billing/LedgerTransactionsPage.tsx
+// pages/billing/LedgerTransactionsPage.tsx — BACKEND ONLY (no mock data)
+//
+// ⚠️ IMPORTANT: rename your service file to remove the trailing space:
+//    "services/billing/Ledgerservice .ts"  →  "services/billing/ledgerService.ts"
+// and update the import below to match.
 
 import { useParams } from "react-router-dom";
 import { useState, useEffect } from "react";
 
 import Layout from "../../../components/layout/Layout";
-
 import Breadcrumb from "../../../components/common/Breadcrumb";
-
 import ModuleTabs from "../../../components/common/ModuleTabs";
-
 import NormalTable from "../../../components/Billing/NormalTable";
-
 import SearchAndNavigateRow from "../../../components/Billing/SearchAndNavigateRow";
-
 import BillingHeaderCard from "../../../components/Billing/BillingHeaderCard";
 
 import { useTableFilter } from "../../hooks/useTableFilter";
 
 import {
-  customerCashData,
-  customerCreditData,
-  supplierCashData,
-  supplierCreditData,
-} from "../../../data/Billing/TransactionData";
+  getCustomerCashTransactions,
+  getCustomerCreditTransactions,
+  getSupplierCashTransactions,
+  getSupplierCreditTransactions,
+} from "../../../services/billing/Ledgerservice ";
 
 import {
   cashTransactionColumns,
@@ -30,103 +29,100 @@ import {
 } from "./TransactionColumns";
 
 export default function LedgerTransactionsPage() {
-
   const { type } = useParams();
+  const isCustomer = type === "customer";
 
-  const isCustomer =
-    type === "customer";
+  const [tab, setTab] = useState<"cash" | "credit">("cash");
+  const [transactionData, setTransactionData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  // ✅ TAB STATE
-  const [tab, setTab] =
-    useState<"cash" | "credit">(
-      "cash"
-    );
-
-  // ✅ DYNAMIC DATA
-  const rawData = isCustomer
-    ? tab === "cash"
-      ? customerCashData
-      : customerCreditData
-    : tab === "cash"
-      ? supplierCashData
-      : supplierCreditData;
-
-  // ✅ FILTER HOOK
-  const {
-    filteredData,
-    applyFilter,
-  } = useTableFilter(rawData);
-
-  // ✅ RESET FILTER
+  // ─── FETCH FROM BACKEND ─────────────────────────────────────────────────
   useEffect(() => {
-    applyFilter();
-  }, [tab, type]);
+    let cancelled = false;
 
-  // ✅ TABLE COLUMNS
+    const fetchTransactions = async () => {
+      setLoading(true);
+      setError(null);
+
+      try {
+        const response = isCustomer
+          ? tab === "cash"
+            ? await getCustomerCashTransactions()
+            : await getCustomerCreditTransactions()
+          : tab === "cash"
+            ? await getSupplierCashTransactions()
+            : await getSupplierCreditTransactions();
+
+        if (cancelled) return;
+
+        if (response.data.success) {
+          setTransactionData(response.data.data);
+        } else {
+          setTransactionData([]);
+          setError(response.data.detail || "Failed to load transactions");
+        }
+      } catch (err: any) {
+        if (cancelled) return;
+        setTransactionData([]);
+        setError(
+          err.response?.data?.detail ||
+            err.message ||
+            "Error loading transactions"
+        );
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    fetchTransactions();
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, isCustomer]);
+
+  // ─── FILTER ─────────────────────────────────────────────────────────────
+  const { filteredData, applyFilter } = useTableFilter(transactionData);
+
   const tableColumns =
-    tab === "cash"
-      ? cashTransactionColumns
-      : creditTransactionColumns;
+    tab === "cash" ? cashTransactionColumns : creditTransactionColumns;
 
-  // ✅ FILTER COLUMNS
-  const filterColumns =
-    tableColumns
-      .filter(
-        (col) => col.key && col.label
-      )
-      .map((col) => ({
-        key: col.key as string,
-        label: col.label,
-      }));
+  const filterColumns = tableColumns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({ key: col.key as string, label: col.label }));
 
-  // ✅ TITLE
   const title = isCustomer
     ? "Customer Fund Transactions"
     : "Supplier Fund Transactions";
 
+  // ─── RENDER ─────────────────────────────────────────────────────────────
   return (
     <Layout>
       <div className="space-y-2">
-
-        {/* BREADCRUMB */}
         <Breadcrumb
           type="ledger_fund"
-          parent={{
-            label: "Ledger Fund",
-            path:
-              "/billing/ledger",
-          }}
-          label={
-            isCustomer
-              ? "Customer Transactions"
-              : "Supplier Transactions"
-          }
+          parent={{ label: "Ledger Fund", path: "/billing/ledger" }}
+          label={isCustomer ? "Customer Transactions" : "Supplier Transactions"}
         />
 
-        {/* MODULE TABS */}
         <ModuleTabs type="billing" />
 
+        {error && (
+          <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-4">
+            <p className="text-sm text-red-700">⚠ {error}</p>
+          </div>
+        )}
+
         <div className="bg-white rounded-xl shadow">
-
           <div className="space-y-2">
-
-            {/* HEADER */}
-            <BillingHeaderCard
-              type="ledger_fund"
-              title={title}
-            />
+            <BillingHeaderCard type="ledger_fund" title={title} />
 
             {/* TAB SWITCH */}
             <div className="px-4">
               <div className="flex justify-between items-center">
-
                 <div className="flex border-b border-gray-300 gap-6 text-xs">
-
-                  {/* CASH */}
                   <button
-                    onClick={() =>
-                      setTab("cash")
-                    }
+                    onClick={() => setTab("cash")}
                     className={`pb-1 ${
                       tab === "cash"
                         ? "border-b-2 border-blue-600 text-blue-600"
@@ -135,12 +131,8 @@ export default function LedgerTransactionsPage() {
                   >
                     Cash Statement
                   </button>
-
-                  {/* CREDIT */}
                   <button
-                    onClick={() =>
-                      setTab("credit")
-                    }
+                    onClick={() => setTab("credit")}
                     className={`pb-1 ${
                       tab === "credit"
                         ? "border-b-2 border-blue-600 text-blue-600"
@@ -149,41 +141,29 @@ export default function LedgerTransactionsPage() {
                   >
                     Credit Statement
                   </button>
-
                 </div>
               </div>
             </div>
 
-            {/* SEARCH */}
             <SearchAndNavigateRow
               columns={filterColumns}
               showDate
               onFilter={(filters) =>
-                applyFilter({
-                  ...filters,
-
-                  // ✅ DATE FIELD
-                  dateKey: "date",
-                })
+                applyFilter({ ...filters, dateKey: "date" })
               }
             />
 
-            {/* TABLE */}
             <div className="p-4 pt-0 overflow-x-auto">
-
               <NormalTable
                 columns={tableColumns}
                 data={filteredData}
                 pagination
+                loading={loading}
                 showTotal
-                totalKeys={[
-                  "payments",
-                ]}
+                totalKeys={["payments"]}
                 showActions={false}
               />
-
             </div>
-
           </div>
         </div>
       </div>

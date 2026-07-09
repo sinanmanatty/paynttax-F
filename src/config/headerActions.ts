@@ -11,11 +11,13 @@ import {
 
 export const headerActions = {
   billing: [
-    { label: "Print", action: "print" }, 
-    { label: "Create Invoice From", action: "create_invoice_from" }, 
+    { label: "Print", action: "print" },
+    { label: "Create Invoice From", action: "create_invoice_from" },
     ...BILLING_ACTIONS],
 
-  sales_return: HISTORY_ACTIONS,
+  sales_return: [
+    { label: "From Invoice", action: "create_invoice_from" },
+    ...HISTORY_ACTIONS],
 
   quotation: [
     { label: "New Product", action: "new_product" },
@@ -130,6 +132,8 @@ export const headerActions = {
   purchase_return_report: CRUD_ACTIONS,
   sales_report: CRUD_ACTIONS,
   sales_return_report: CRUD_ACTIONS,
+
+  kot: CRUD_ACTIONS,
 
   settings: [],
 };

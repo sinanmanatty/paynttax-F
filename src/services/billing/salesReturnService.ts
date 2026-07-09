@@ -1,0 +1,86 @@
+// NOTE: adjust this import to match whatever axios instance invoiceService.ts
+// actually imports (e.g. "../axiosInstance" or "../../lib/api"). Kept as a
+// relative guess here so the file is self-contained.
+import api from "../../api/api";
+
+// ─── Types ─────────────────────────────────────────────────────────────────
+
+export type SalesReturnSourceType = "invoice" | "delivery_note";
+
+export interface SalesReturnItemCreate {
+    product_id?: number | null;
+    product_name: string;
+    product_code?: string | null;
+    qty: number;
+    unit?: string;
+    rate: number;
+    discount_pct?: number;
+    tax_pct?: number;
+}
+
+export interface SalesReturnCreate {
+    customer_id?: number | null;
+    customer_name?: string;
+    trn_no?: string;
+    phone?: string;
+    email?: string;
+    employee_id?: number | null;
+    return_date?: string;
+    branch_id?: number | null;
+    branch_name?: string;
+    currency?: string;
+    tax_mode?: string;
+    refund_method?: "CASH" | "BANK" | "CREDIT_NOTE";
+    discount_amount?: number;
+    adjustment_amount?: number;
+    reason?: string;
+    narration?: string;
+    source_type?: SalesReturnSourceType | null;
+    source_id?: number | null;
+    source_no?: string | null;
+    items: SalesReturnItemCreate[];
+}
+
+// ─── Endpoints ───────────────────────────────────────────────────────────────
+
+export const getNextReturnNo = () =>
+    api.get("/sales-return/next-no");
+
+export const createSalesReturn = (data: SalesReturnCreate) =>
+    api.post("/sales-return", data);
+
+export const getAllSalesReturns = () =>
+    api.get("/sales-return");
+
+export const getSalesReturnById = (returnId: number) =>
+    api.get(`/sales-return/${returnId}`);
+
+export const getSalesReturnFromSource = (
+    sourceType: SalesReturnSourceType,
+    sourceId: number
+) =>
+    api.get("/sales-return/from-source", {
+        params: { source_type: sourceType, source_id: sourceId },
+    });
+
+export const getInvoicesByCustomer = (customerId: number) =>
+    api.get("/sales-return/invoices-by-customer", {
+        params: { customer_id: customerId },
+    });
+
+export const getDeliveryNotesByCustomer = (customerId: number) =>
+    api.get("/sales-return/delivery-notes-by-customer", {
+        params: { customer_id: customerId },
+    });
+    
+export const postSalesReturn = (returnId: number) =>
+    api.post(`/sales-return/${returnId}/post`);
+
+export const refundSalesReturn = (returnId: number) =>
+    api.post(`/sales-return/${returnId}/refund`);
+
+export const cancelSalesReturn = (returnId: number) =>
+    api.post(`/sales-return/${returnId}/cancel`);
+
+export const getSalesReturnSummary = () =>
+    api.get("/sales-return/summary");

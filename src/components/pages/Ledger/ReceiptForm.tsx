@@ -1,25 +1,316 @@
+// components/pages/Ledger/LedgerForm_FIXED.tsx
+
+import { useState, useEffect } from "react";
+import {
+  getCustomerInvoices,
+  getSupplierBills,
+  createReceipt,
+  createPayment,
+  type ReceiptCreate,
+  type PaymentCreate,
+  type InvoiceForReceipt,
+  type BillForPayment,
+  PAYMENT_TYPES,
+} from "../../../services/billing/Ledgerservice "; // ✅ FIXED IMPORT PATH
+
 type Props = {
   type: "customer" | "supplier";
   data?: any;
+  onSuccess?: () => void;
 };
 
-export default function LedgerForm({ type, data }: Props) {
-  const isCustomer = type === "customer";
+export default function LedgerForm({
+  type,
+  data,
+  onSuccess,
+}: Props) {
+  const isCustomer =
+    type === "customer";
+
+  // ════════════════════════════════════════════════════════════════════════════
+  // STATE
+  // ════════════════════════════════════════════════════════════════════════════
+
+  const [documents, setDocuments] =
+    useState<
+      (InvoiceForReceipt | BillForPayment)[]
+    >([]);
+  const [loading, setLoading] =
+    useState(false);
+  const [error, setError] = useState<
+    string | null
+  >(null);
+  const [submitting, setSubmitting] =
+    useState(false);
+  const [success, setSuccess] =
+    useState(false);
+
+  // Form state
+  const [formData, setFormData] = useState({
+    selectedDocument: null as number | null,
+    amount: "",
+    paymentType: "Cash" as
+      | "Cash"
+      | "Bank Transfer"
+      | "Cheque"
+      | "Online",
+    remarks: "",
+  });
+
+  // ════════════════════════════════════════════════════════════════════════════
+  // FETCH INVOICES/BILLS
+  // ════════════════════════════════════════════════════════════════════════════
+
+  useEffect(() => {
+    if (!data?.id) return;
+
+    const fetchDocuments = async () => {
+      setLoading(true);
+      setError(null);
+
+      try {
+        const response = isCustomer
+          ? await getCustomerInvoices(
+              data.id
+            )
+          : await getSupplierBills(data.id);
+
+        if (response.data.success) {
+          setDocuments(response.data.data);
+        } else {
+          setError(
+            "Failed to load invoices/bills"
+          );
+        }
+      } catch (err: any) {
+        const errorMsg =
+          err.response?.data?.detail ||
+          err.message ||
+          "Error loading documents";
+        setError(errorMsg);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchDocuments();
+  }, [data?.id, isCustomer]);
+
+  // Clear success message after 2 seconds
+  useEffect(() => {
+    if (success) {
+      const timer = setTimeout(() => {
+        setSuccess(false);
+        if (onSuccess) {
+          onSuccess();
+        }
+      }, 2000);
+      return () => clearTimeout(timer);
+    }
+  }, [success, onSuccess]);
+
+  // ════════════════════════════════════════════════════════════════════════════
+  // COMPUTED
+  // ════════════════════════════════════════════════════════════════════════════
+
+  const selectedDocument = documents.find(
+    (doc: any) =>
+      doc.id === formData.selectedDocument
+  );
+
+  const remainingBalance =
+    selectedDocument
+      ? selectedDocument.remaining_balance
+      : data?.balance || 0;
+
+  const documentLabel = isCustomer
+    ? "INVOICE"
+    : "BILL";
+
+  const documentNoKey = isCustomer
+    ? "invoice_no"
+    : "purchase_no";
+
+  // ════════════════════════════════════════════════════════════════════════════
+  // HANDLERS
+  // ════════════════════════════════════════════════════════════════════════════
+
+  const handleInputChange = (
+    e: React.ChangeEvent<
+      HTMLInputElement |
+      HTMLSelectElement |
+      HTMLTextAreaElement
+    >
+  ) => {
+    const { name, value } = e.target;
+
+    if (name === "selectedDocument") {
+      setFormData((prev) => ({
+        ...prev,
+        selectedDocument: value
+          ? parseInt(value)
+          : null,
+      }));
+      setError(null);
+    } else if (name === "amount") {
+      setFormData((prev) => ({
+        ...prev,
+        amount: value,
+      }));
+      setError(null);
+    } else {
+      setFormData((prev) => ({
+        ...prev,
+        [name]: value,
+      }));
+    }
+  };
+
+  const validateForm = (): boolean => {
+    if (!data?.id) {
+      setError(
+        `No ${
+          isCustomer
+            ? "customer"
+            : "supplier"
+        } selected`
+      );
+      return false;
+    }
+
+    if (
+      !formData.amount ||
+      parseFloat(formData.amount) <= 0
+    ) {
+      setError(
+        "Please enter a valid amount"
+      );
+      return false;
+    }
+
+    const amount = parseFloat(
+      formData.amount
+    );
+    if (
+      amount > remainingBalance
+    ) {
+      setError(
+        `Amount cannot exceed remaining balance of ₹${remainingBalance.toFixed(
+          2
+        )}`
+      );
+      return false;
+    }
+
+    return true;
+  };
+
+  const handleSubmit = async () => {
+    if (!validateForm()) return;
+
+    setSubmitting(true);
+    setError(null);
+
+    try {
+      const amount = parseFloat(
+        formData.amount
+      );
+
+      if (isCustomer) {
+        const payload: ReceiptCreate = {
+          customer_id: data.id,
+          invoice_id:
+            formData.selectedDocument ||
+            undefined,
+          amount,
+          payment_type:
+            formData.paymentType,
+          remarks:
+            formData.remarks || undefined,
+        };
+
+        const response =
+          await createReceipt(payload);
+
+        if (response.data.success) {
+          setSuccess(true);
+          // Reset form
+          setFormData({
+            selectedDocument: null,
+            amount: "",
+            paymentType: "Cash",
+            remarks: "",
+          });
+        } else {
+          setError(
+            response.data.detail ||
+            "Failed to create receipt"
+          );
+        }
+      } else {
+        const payload: PaymentCreate = {
+          supplier_id: data.id,
+          bill_id:
+            formData.selectedDocument ||
+            undefined,
+          amount,
+          payment_type:
+            formData.paymentType,
+          remarks:
+            formData.remarks || undefined,
+        };
+
+        const response =
+          await createPayment(payload);
+
+        if (response.data.success) {
+          setSuccess(true);
+          // Reset form
+          setFormData({
+            selectedDocument: null,
+            amount: "",
+            paymentType: "Cash",
+            remarks: "",
+          });
+        } else {
+          setError(
+            response.data.detail ||
+            "Failed to create payment"
+          );
+        }
+      }
+    } catch (err: any) {
+      const errorMsg =
+        err.response?.data?.detail ||
+        err.message ||
+        "Error submitting form";
+      setError(errorMsg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // ════════════════════════════════════════════════════════════════════════════
+  // RENDER
+  // ════════════════════════════════════════════════════════════════════════════
 
   return (
     <div className="p-4 space-y-4">
-
       {/* TITLE */}
       <h2 className="text-center font-semibold text-lg">
-        Ledger Fund | {isCustomer ? "Customer | Receipt" : "Supplier | Payment"}
+        Ledger Fund |{" "}
+        {isCustomer
+          ? "Customer | Receipt"
+          : "Supplier | Payment"}
       </h2>
 
       <div className="border-t border-gray-300 pt-4 grid grid-cols-2 gap-4">
-
         {/* NAME */}
         <div>
           <label className="text-xs font-medium">
-            {isCustomer ? "CUSTOMER NAME" : "SUPPLIER NAME"}
+            {isCustomer
+              ? "CUSTOMER NAME"
+              : "SUPPLIER NAME"}
           </label>
           <input
             value={data?.name || ""}
@@ -30,30 +321,75 @@ export default function LedgerForm({ type, data }: Props) {
 
         {/* TOTAL DUE */}
         <div>
-          <label className="text-xs font-medium">TOTAL DUE</label>
+          <label className="text-xs font-medium">
+            TOTAL DUE
+          </label>
           <input
-            value={data?.balance || 0}
+            value={`₹ ${remainingBalance.toFixed(
+              2
+            )}`}
             disabled
             className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-gray-100"
           />
         </div>
 
-        {/* INVOICE SELECT */}
+        {/* INVOICE/BILL SELECT */}
         <div>
           <label className="text-xs font-medium">
-            {isCustomer ? "SELECT INVOICE NO" : "BILL NO"}
+            SELECT {documentLabel} NO
           </label>
-          <select className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm">
-            <option>
-              {isCustomer ? "Select Transaction ID" : "Select Invoice No"}
-            </option>
-          </select>
+          {loading ? (
+            <div className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm text-gray-500 bg-gray-50">
+              Loading...
+            </div>
+          ) : documents.length === 0 ? (
+            <div className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm text-gray-500 bg-gray-50">
+              No pending{" "}
+              {isCustomer
+                ? "invoices"
+                : "bills"}
+            </div>
+          ) : (
+            <select
+              name="selectedDocument"
+              value={
+                formData.selectedDocument ||
+                ""
+              }
+              onChange={handleInputChange}
+              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
+            >
+              <option value="">
+                Select {documentLabel}
+              </option>
+              {documents.map((doc: any) => (
+                <option
+                  key={doc.id}
+                  value={doc.id}
+                >
+                  {doc[documentNoKey]} - ₹
+                  {doc.remaining_balance.toFixed(
+                    2
+                  )}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
-        {/* INVOICE DUE */}
+        {/* INVOICE/BILL DUE */}
         <div>
-          <label className="text-xs font-medium">INVOICE DUE</label>
+          <label className="text-xs font-medium">
+            {documentLabel} DUE
+          </label>
           <input
+            value={
+              selectedDocument
+                ? `₹ ${selectedDocument.remaining_balance.toFixed(
+                    2
+                  )}`
+                : "₹ 0.00"
+            }
             disabled
             className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-gray-100"
           />
@@ -61,43 +397,92 @@ export default function LedgerForm({ type, data }: Props) {
 
         {/* AMOUNT */}
         <div>
-          <label className="text-xs font-medium">AMOUNT</label>
+          <label className="text-xs font-medium">
+            AMOUNT
+          </label>
           <input
-            placeholder="AMOUNT"
+            type="number"
+            name="amount"
+            placeholder="0.00"
+            value={formData.amount}
+            onChange={handleInputChange}
+            max={remainingBalance}
             className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
           />
         </div>
 
         {/* PAYMENT TYPE */}
         <div>
-          <label className="text-xs font-medium">PAYMENT TYPE</label>
-          <select className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm">
-            <option>Select Payment Option</option>
-            <option>Cash</option>
-            <option>Bank Transfer</option>
-            <option>Cheque</option>
-            <option>Online</option>
+          <label className="text-xs font-medium">
+            PAYMENT TYPE
+          </label>
+          <select
+            name="paymentType"
+            value={formData.paymentType}
+            onChange={handleInputChange}
+            className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
+          >
+            {PAYMENT_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {type}
+              </option>
+            ))}
           </select>
         </div>
-
       </div>
 
       {/* REMARKS */}
       <div>
-        <label className="text-xs font-medium">REMARKS</label>
+        <label className="text-xs font-medium">
+          REMARKS
+        </label>
         <textarea
+          name="remarks"
           placeholder="Enter Remarks"
+          value={formData.remarks}
+          onChange={handleInputChange}
           className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
         />
       </div>
 
+      {/* ERROR */}
+      {error && (
+        <div className="bg-red-50 border border-red-200 rounded p-3">
+          <p className="text-sm text-red-700">
+            ⚠ {error}
+          </p>
+        </div>
+      )}
+
+      {/* SUCCESS */}
+      {success && (
+        <div className="bg-green-50 border border-green-200 rounded p-3">
+          <p className="text-sm text-green-700">
+            ✓{" "}
+            {isCustomer
+              ? "Receipt"
+              : "Payment"}{" "}
+            created successfully!
+          </p>
+        </div>
+      )}
+
       {/* SUBMIT */}
       <div className="flex justify-center">
-        <button className="bg-[#0146AD] text-white px-6 py-2 rounded text-sm">
-          SUBMIT
+        <button
+          onClick={handleSubmit}
+          disabled={submitting || loading}
+          className={`px-6 py-2 rounded text-sm font-semibold transition-all ${
+            submitting || loading
+              ? "bg-gray-400 text-gray-600 cursor-not-allowed"
+              : "bg-[#0146AD] text-white hover:bg-[#0133a0]"
+          }`}
+        >
+          {submitting
+            ? "SUBMITTING..."
+            : "SUBMIT"}
         </button>
       </div>
-
     </div>
   );
 }

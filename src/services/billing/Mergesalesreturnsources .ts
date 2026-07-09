@@ -1,0 +1,67 @@
+import {
+  getSalesReturnFromSource,
+  type SalesReturnSourceType,
+} from "./salesReturnService";
+
+// Shape consumed directly by SalesReturnPage's setFormState / prefillItems.
+// Mirrors loadInvoiceFromSource's return shape from Mergeinvoicesources.ts.
+export interface LoadedSalesReturnSource {
+  customer_id: number | null;
+  customer_name: string;
+  trn_no: string;
+  phone: string;
+  email: string;
+  employee_id: number | null;
+  branch_id: number | null;
+  branch_name: string;
+  currency: string;
+  tax_mode: string;
+  source_type: SalesReturnSourceType;
+  source_id: number;
+  source_no: string;
+  items: Array<{
+    product_id: number | null;
+    product_name: string;
+    product_code: string | null;
+    qty: number;
+    unit: string;
+    rate: number;
+    discount_pct: number;
+    tax_pct: number;
+  }>;
+}
+
+export async function loadSalesReturnFromSource(
+  sourceType: SalesReturnSourceType,
+  sourceId: number
+): Promise<LoadedSalesReturnSource | null> {
+  const res = await getSalesReturnFromSource(sourceType, sourceId);
+  const data = res?.data?.data;
+  if (!data) return null;
+
+  return {
+    customer_id: data.customer_id ?? null,
+    customer_name: data.customer_name ?? "",
+    trn_no: data.trn_no ?? "",
+    phone: data.phone ?? "",
+    email: data.email ?? "",
+    employee_id: data.employee_id ?? null,
+    branch_id: data.branch_id ?? null,
+    branch_name: data.branch_name ?? "",
+    currency: data.currency ?? "INR",
+    tax_mode: data.tax_mode ?? "exclusive",
+    source_type: data.source_type,
+    source_id: data.source_id,
+    source_no: data.source_no ?? "",
+    items: (data.items ?? []).map((i: any) => ({
+      product_id: i.product_id ?? null,
+      product_name: i.product_name,
+      product_code: i.product_code ?? null,
+      qty: Number(i.qty ?? 0),
+      unit: i.unit ?? "Nos",
+      rate: Number(i.rate ?? 0),
+      discount_pct: Number(i.discount_pct ?? 0),
+      tax_pct: Number(i.tax_pct ?? 0),
+    })),
+  };
+}

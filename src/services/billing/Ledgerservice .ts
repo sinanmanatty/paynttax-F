@@ -1,0 +1,288 @@
+// services/billing/ledgerService.ts
+// ⚠️ Save with EXACTLY this name (your old file was "Ledgerservice .ts"
+//    with a trailing space — delete it and update all imports to:
+//    import { ... } from "../../../services/billing/ledgerService";
+//
+// URLs updated to the new /ledger-fund prefix so the Ledger Fund module
+// (customer receipts / supplier payments shortcut) never collides with
+// the accounting ledger CRUD routes (/ledger/{ledger_id}).
+
+import api from "../../api/api";
+
+// ═════════════════════════════════════════════════════════════════════════════
+// TYPES / INTERFACES
+// ═════════════════════════════════════════════════════════════════════════════
+
+export interface CustomerLedger {
+  id: number;
+  name: string;
+  email?: string;
+  phone?: string;
+  trn_no?: string;
+  totalSale: number;
+  received: number;
+  balance: number;
+}
+
+export interface SupplierLedger {
+  id: number;
+  name: string;
+  email?: string;
+  phone?: string;
+  registration_no?: string;
+  totalPurchase: number;
+  paid: number;
+  balance: number;
+}
+
+export interface InvoiceForReceipt {
+  id: number;
+  invoice_no: string;
+  invoice_date: string;
+  total_amount: number;
+  received_amount: number;
+  remaining_balance: number;
+}
+
+export interface BillForPayment {
+  id: number;
+  purchase_no: string;
+  purchase_date: string;
+  total_amount: number;
+  paid_amount: number;
+  remaining_balance: number;
+}
+
+export interface ReceiptCreate {
+  customer_id: number;
+  invoice_id?: number;
+  amount: number;
+  payment_type: "Cash" | "Bank Transfer" | "Cheque" | "Online";
+  remarks?: string;
+  payment_date?: string;
+}
+
+export interface PaymentCreate {
+  supplier_id: number;
+  bill_id?: number;
+  amount: number;
+  payment_type: "Cash" | "Bank Transfer" | "Cheque" | "Online";
+  remarks?: string;
+  payment_date?: string;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// CONSTANTS
+// ═════════════════════════════════════════════════════════════════════════════
+
+export const PAYMENT_TYPES = [
+  "Cash",
+  "Bank Transfer",
+  "Cheque",
+  "Online",
+] as const;
+
+// ═════════════════════════════════════════════════════════════════════════════
+// LEDGER FUND — main page (customer sales / supplier purchases)
+// ═════════════════════════════════════════════════════════════════════════════
+
+/** All customers with total_sale / received_amount / balance */
+export const getCustomerLedgerFund = () =>
+  api.get("/ledger-fund/customer");
+
+/** All suppliers with total_purchase / paid_amount / balance */
+export const getSupplierLedgerFund = () =>
+  api.get("/ledger-fund/supplier");
+
+// ═════════════════════════════════════════════════════════════════════════════
+// RECEIPT API CALLS (unchanged — /receipt routes have no conflict)
+// ═════════════════════════════════════════════════════════════════════════════
+
+/** Pending invoices for a customer (Receipt form dropdown) */
+export const getCustomerInvoices = (customerId: number) =>
+  api.get(`/receipt/customer/${customerId}/invoices`);
+
+/** Create a receipt (payment from customer) */
+export const createReceipt = (data: ReceiptCreate) =>
+  api.post("/receipt", data);
+
+export const getReceiptsByCustomer = (customerId: number) =>
+  api.get(`/receipt/customer/${customerId}`);
+
+export const getReceiptById = (receiptId: number) =>
+  api.get(`/receipt/${receiptId}`);
+
+export const getReceiptSummary = () =>
+  api.get("/receipt/summary");
+
+// ═════════════════════════════════════════════════════════════════════════════
+// PAYMENT API CALLS (unchanged — /payment routes have no conflict)
+// ═════════════════════════════════════════════════════════════════════════════
+
+/** Pending bills for a supplier (Payment form dropdown) */
+export const getSupplierBills = (supplierId: number) =>
+  api.get(`/payment/supplier/${supplierId}/bills`);
+
+/** Create a payment (payment to supplier) */
+export const createPayment = (data: PaymentCreate) =>
+  api.post("/payment", data);
+
+export const getPaymentsBySupplier = (supplierId: number) =>
+  api.get(`/payment/supplier/${supplierId}`);
+
+export const getPaymentById = (paymentId: number) =>
+  api.get(`/payment/${paymentId}`);
+
+export const getPaymentSummary = () =>
+  api.get("/payment/summary");
+
+// ═════════════════════════════════════════════════════════════════════════════
+// TRANSACTION API CALLS — new /ledger-fund prefix
+// ═════════════════════════════════════════════════════════════════════════════
+
+export const getCustomerCashTransactions = () =>
+  api.get("/ledger-fund/customer/transactions/cash");
+
+export const getCustomerCreditTransactions = () =>
+  api.get("/ledger-fund/customer/transactions/credit");
+
+export const getSupplierCashTransactions = () =>
+  api.get("/ledger-fund/supplier/transactions/cash");
+
+export const getSupplierCreditTransactions = () =>
+  api.get("/ledger-fund/supplier/transactions/credit");
+
+// ═════════════════════════════════════════════════════════════════════════════
+// VOUCHER API CALLS — new /ledger-fund prefix
+// ═════════════════════════════════════════════════════════════════════════════
+
+export const getCustomerVouchers = () =>
+  api.get("/ledger-fund/customer/vouchers");
+
+export const getSupplierVouchers = () =>
+  api.get("/ledger-fund/supplier/vouchers");
+
+export const getLedgerVouchers = () =>
+  api.get("/ledger-fund/vouchers");
+
+// ═════════════════════════════════════════════════════════════════════════════
+// REPORT API CALLS — new /ledger-fund prefix
+// ═════════════════════════════════════════════════════════════════════════════
+
+export const getCustomerLedgerReport = () =>
+  api.get("/ledger-fund/customer/report");
+
+export const getSupplierLedgerReport = () =>
+  api.get("/ledger-fund/supplier/report");
+
+// ═════════════════════════════════════════════════════════════════════════════
+// DATA TRANSFORMERS
+// ═════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Transform API customer response to component format.
+ * Handles API field names (total_sale / received_amount) and computes balance.
+ */
+export function transformCustomerLedgers(
+  apiData: any[]
+): CustomerLedger[] {
+  if (!Array.isArray(apiData)) {
+    return [];
+  }
+
+  return apiData.map((item) => {
+    const totalSale = parseFloat(item.total_sale || 0);
+    const received = parseFloat(item.received_amount || 0);
+
+    return {
+      id: item.id,
+      name: item.name || item.ledger_name || "Unknown",
+      email: item.email,
+      phone: item.phone,
+      trn_no: item.trn_no,
+      totalSale,
+      received,
+      balance:
+        item.balance !== undefined
+          ? parseFloat(item.balance)
+          : totalSale - received,
+    };
+  });
+}
+
+/**
+ * Transform API supplier response to component format.
+ * Handles API field names (total_purchase / paid_amount) and computes balance.
+ */
+export function transformSupplierLedgers(
+  apiData: any[]
+): SupplierLedger[] {
+  if (!Array.isArray(apiData)) {
+    return [];
+  }
+
+  return apiData.map((item) => {
+    const totalPurchase = parseFloat(item.total_purchase || 0);
+    const paid = parseFloat(item.paid_amount || 0);
+
+    return {
+      id: item.id,
+      name: item.name || item.ledger_name || "Unknown",
+      email: item.email,
+      phone: item.phone,
+      registration_no: item.registration_no,
+      totalPurchase,
+      paid,
+      balance:
+        item.balance !== undefined
+          ? parseFloat(item.balance)
+          : totalPurchase - paid,
+    };
+  });
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// EXPORT ALL
+// ═════════════════════════════════════════════════════════════════════════════
+
+export default {
+  // Ledger Fund
+  getCustomerLedgerFund,
+  getSupplierLedgerFund,
+
+  // Receipts
+  getCustomerInvoices,
+  createReceipt,
+  getReceiptsByCustomer,
+  getReceiptById,
+  getReceiptSummary,
+
+  // Payments
+  getSupplierBills,
+  createPayment,
+  getPaymentsBySupplier,
+  getPaymentById,
+  getPaymentSummary,
+
+  // Transactions
+  getCustomerCashTransactions,
+  getCustomerCreditTransactions,
+  getSupplierCashTransactions,
+  getSupplierCreditTransactions,
+
+  // Vouchers
+  getCustomerVouchers,
+  getSupplierVouchers,
+  getLedgerVouchers,
+
+  // Reports
+  getCustomerLedgerReport,
+  getSupplierLedgerReport,
+
+  // Transformers
+  transformCustomerLedgers,
+  transformSupplierLedgers,
+
+  // Constants
+  PAYMENT_TYPES,
+};

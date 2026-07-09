@@ -22,7 +22,7 @@ import Dashboard from "../pages/dashboards/Dashboard";
 
 import POSPage from "../pages/billing/pos";
 import BillingPage from "../pages/billing/billingPage";
-import TransactionHistoryPage from "../pages/billing/TransactionHistory";
+import TransactionHistoryPage from "../pages/billing/TransactionHistoryPage";
 import SalesReturnPage from "../pages/billing/salesReturnPage";
 import QuotationPage from "../pages/billing/QuotationPage";
 import SalesOrderPage from "../pages/billing/SalesOrderPage";

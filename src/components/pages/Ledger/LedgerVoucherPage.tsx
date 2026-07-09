@@ -1,93 +1,116 @@
-// pages/Billing/LedgerVoucherPage.tsx
+// pages/billing/LedgerVoucherPage.tsx — BACKEND ONLY (no mock data)
+
+import { useParams } from "react-router-dom";
+import { useState, useEffect } from "react";
 
 import Layout from "../../../components/layout/Layout";
-
 import Breadcrumb from "../../../components/common/Breadcrumb";
-
 import ModuleTabs from "../../../components/common/ModuleTabs";
-
 import NormalTable from "../../../components/Billing/NormalTable";
-
 import BillingHeaderCard from "../../../components/Billing/BillingHeaderCard";
-
 import SearchAndNavigateRow from "../../../components/Billing/SearchAndNavigateRow";
 
 import { useTableFilter } from "../../hooks/useTableFilter";
 
 import {
-  ledgerVoucherColumns,
-} from "../../../components/pages/Ledger/ledgerVoucherColumns";
+  getCustomerVouchers,
+  getSupplierVouchers,
+  getLedgerVouchers,
+} from "../../../services/billing/Ledgerservice ";
 
-import {
-  ledgerVoucherData,
-} from "../../../data/Billing/ledgerVoucherData";
+import { ledgerVoucherColumns } from "./ledgerVoucherColumns";
 
 export default function LedgerVoucherPage() {
+  const { type } = useParams();
+  const isCustomer = type === "customer";
 
-  // ✅ TABLE FILTER
-  const {
-    filteredData,
-    applyFilter,
-  } = useTableFilter(
-    ledgerVoucherData
-  );
+  const [voucherData, setVoucherData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  // ✅ FILTER COLUMNS
-  const filterColumns =
-    ledgerVoucherColumns
-      .filter(
-        (col) => col.key && col.label
-      )
-      .map((col) => ({
-        key: col.key as string,
-        label: col.label,
-      }));
+  // ─── FETCH FROM BACKEND ─────────────────────────────────────────────────
+  useEffect(() => {
+    let cancelled = false;
 
+    const fetchVouchers = async () => {
+      setLoading(true);
+      setError(null);
+
+      try {
+        const response = type
+          ? isCustomer
+            ? await getCustomerVouchers()
+            : await getSupplierVouchers()
+          : await getLedgerVouchers();
+
+        if (cancelled) return;
+
+        if (response.data.success) {
+          setVoucherData(response.data.data);
+        } else {
+          setVoucherData([]);
+          setError(response.data.detail || "Failed to load vouchers");
+        }
+      } catch (err: any) {
+        if (cancelled) return;
+        setVoucherData([]);
+        setError(
+          err.response?.data?.detail ||
+            err.message ||
+            "Error loading vouchers"
+        );
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    fetchVouchers();
+    return () => {
+      cancelled = true;
+    };
+  }, [type, isCustomer]);
+
+  // ─── FILTER ─────────────────────────────────────────────────────────────
+  const { filteredData, applyFilter } = useTableFilter(voucherData);
+
+  const filterColumns = ledgerVoucherColumns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({ key: col.key as string, label: col.label }));
+
+  // ─── RENDER ─────────────────────────────────────────────────────────────
   return (
     <Layout>
       <div className="space-y-2">
-
-        {/* BREADCRUMB */}
         <Breadcrumb
           type="ledger_fund"
-          parent={{
-            label: "Ledger Fund",
-            path:
-              "/billing/ledger",
-          }}
+          parent={{ label: "Ledger Fund", path: "/billing/ledger" }}
           label="Voucher"
         />
 
-        {/* MODULE TABS */}
         <ModuleTabs type="billing" />
 
-        <div className="bg-white rounded-xl shadow">
+        {error && (
+          <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-4">
+            <p className="text-sm text-red-700">⚠ {error}</p>
+          </div>
+        )}
 
-          {/* HEADER */}
-          <BillingHeaderCard
-            type="ledger_fund"
-            title="Ledger Voucher"
-          />
+        <div className="bg-white rounded-xl shadow">
+          <BillingHeaderCard type="ledger_fund" title="Ledger Voucher" />
 
           <div className="space-y-4">
-
-            {/* SEARCH */}
             <SearchAndNavigateRow
               columns={filterColumns}
               onFilter={applyFilter}
             />
 
-            {/* TABLE */}
             <div className="p-4 pt-0 overflow-x-auto">
-
               <NormalTable
-                columns={
-                  ledgerVoucherColumns
-                }
+                columns={ledgerVoucherColumns}
                 data={filteredData}
-                actions={{
-                  print: true,
-                }}
+                pagination
+                loading={loading}
+                actions={{ print: true }}
               />
             </div>
           </div>
