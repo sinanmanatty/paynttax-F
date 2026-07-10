@@ -1,0 +1,559 @@
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Home, Search, Utensils, X } from "lucide-react";
+import toast from "react-hot-toast";
+
+import {
+  buildKotDetailPayload,
+  emptyKotDetails,
+  fallbackOrderTypes,
+  responseList,
+} from "../../../components/Billing/kotMasters/KotDetailsModal";
+import KotDetailsModal from "../../../components/Billing/kotMasters/KotDetailsModal";
+import type { KotDetails } from "../../../components/Billing/kotMasters/KotDetailsModal";
+import {
+  createKot,
+  getFloors,
+  getOrderTypes,
+  getSections,
+  getTables,
+} from "../../../services/creations/kotMasterService";
+import { getProducts } from "../../../services/creations/productService";
+
+const normalizeProduct = (product: any) => {
+  const rate =
+    Number(
+      product.rate ??
+        product.selling_price_exc_tax ??
+        product.selling_price_inc_tax ??
+        product.selling_price ??
+        product.selling_price_ex_tax ??
+        product.sales_rate ??
+        product.sales_price ??
+        product.sale_price ??
+        product.retail_price ??
+        product.price ??
+        product.mrp ??
+        product.purchase_cost ??
+        0,
+    ) || 0;
+
+  return {
+    ...product,
+    id: product.id,
+    name: product.name ?? product.product_name ?? product.item_name ?? "",
+    product_name: product.product_name ?? product.name ?? product.item_name ?? "",
+    product_code: product.product_code ?? product.code ?? "",
+    category: product.category_name ?? product.category ?? "General",
+    unit: product.unit_name ?? product.unit ?? "Nos",
+    rate,
+    tax_pct: Number(product.tax_pct ?? product.tax_rate ?? product.vat ?? 0) || 0,
+  };
+};
+
+const getTableStatusLabel = (status?: string | null) => {
+  const normalized = String(status || "available").toLowerCase();
+
+  if (normalized === "occupied") return "Occupied";
+  if (normalized === "reserved") return "Reserved";
+  if (normalized === "inactive") return "Inactive";
+
+  return "Available";
+};
+
+interface CartItem {
+  product_id?: number | null;
+  product_name: string;
+  product_code?: string | null;
+  qty: number;
+  unit: string;
+  rate: number;
+  tax_pct: number;
+}
+
+type PosState = {
+  source?: string;
+  customer?: any;
+  employee?: any;
+  salesInfo?: any;
+  cart?: CartItem[];
+};
+
+type KotSaveItem = {
+  product_id: number | null;
+  product_name: string;
+  product_code: string | null;
+  qty: number;
+  unit: string;
+  rate: number;
+  tax_pct: number;
+};
+
+type KotSavePayload = {
+  customer_id: number | null;
+  customer_name: string | null;
+  phone: string | null;
+  email: string | null;
+  employee_id: number | null;
+  order_type_id: number | null;
+  order_type_name: string | null;
+  floor_id: number | null;
+  floor_name: string | null;
+  section_id: number | null;
+  section_name: string | null;
+  table_id: number | null;
+  table_name: string | null;
+  table_no: string | null;
+  currency: string;
+  tax_mode: string;
+  narration: string | null;
+  items: KotSaveItem[];
+};
+
+export default function KOTPage() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const posState = location.state as PosState | undefined;
+
+  const [products, setProducts] = useState<any[]>([]);
+  const [categories, setCategories] = useState<string[]>(["All", "General"]);
+  const [activeCategory, setActiveCategory] = useState("All");
+  const [search, setSearch] = useState("");
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [kotDetails, setKotDetails] = useState<KotDetails>(emptyKotDetails);
+  const [orderTypes, setOrderTypes] = useState<any[]>(fallbackOrderTypes);
+  const [floors, setFloors] = useState<any[]>([]);
+  const [sections, setSections] = useState<any[]>([]);
+  const [tables, setTables] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (posState?.source !== "pos" || !Array.isArray(posState.cart)) return;
+
+    setCart(
+      posState.cart
+        .map((item) => ({
+          product_id: item.product_id,
+          product_name: item.product_name || "Unnamed Item",
+          product_code: item.product_code || "",
+          qty: Number(item.qty || 0),
+          unit: item.unit || "Nos",
+          rate: Number(item.rate || 0),
+          tax_pct: Number(item.tax_pct || 0),
+        }))
+        .filter((item) => item.qty > 0),
+    );
+  }, [posState?.source, posState?.cart]);
+
+  useEffect(() => {
+    getProducts()
+      .then((res) => {
+        const data = (res?.data?.data || [])
+          .map(normalizeProduct)
+          .filter((product: any) => product.id && product.name);
+
+        setProducts(data);
+
+        const cats = Array.from(
+          new Set(data.map((p: any) => p.category || "General")),
+        ) as string[];
+
+        setCategories(["All", ...new Set(["General", ...cats])]);
+      })
+      .catch(() => {
+        setProducts([]);
+        setCategories(["All", "General"]);
+      });
+  }, []);
+
+  const loadKotMasters = () => {
+    Promise.allSettled([
+      getOrderTypes(),
+      getFloors(),
+      getSections(),
+      getTables(),
+    ]).then(([orderTypeResult, floorResult, sectionResult, tableResult]) => {
+      const loadedOrderTypes = responseList(orderTypeResult);
+
+      setOrderTypes(
+        loadedOrderTypes.length > 0 ? loadedOrderTypes : fallbackOrderTypes,
+      );
+
+      setFloors(responseList(floorResult));
+      setSections(responseList(sectionResult));
+      setTables(responseList(tableResult));
+    });
+  };
+
+  useEffect(() => {
+    loadKotMasters();
+  }, []);
+
+  const filteredProducts = products.filter((p) => {
+    const name = p.name || p.product_name || "";
+    const matchesCategory =
+      activeCategory === "All" || (p.category || "General") === activeCategory;
+    const matchesSearch = name.toLowerCase().includes(search.toLowerCase());
+
+    return matchesCategory && matchesSearch;
+  });
+
+  const addToCart = (p: any) => {
+    setCart((prev) => {
+      const existing = prev.find((c) => c.product_id === p.id);
+
+      if (existing) {
+        return prev.map((c) =>
+          c.product_id === p.id ? { ...c, qty: c.qty + 1 } : c,
+        );
+      }
+
+      return [
+        ...prev,
+        {
+          product_id: p.id,
+          product_name: p.name || p.product_name || "Unnamed Item",
+          product_code: p.product_code || "",
+          qty: 1,
+          unit: p.unit || "Nos",
+          rate: Number(p.rate || 0),
+          tax_pct: Number(p.tax_pct || 0),
+        },
+      ];
+    });
+  };
+
+  const updateQty = (index: number, qty: number) => {
+    setCart((prev) =>
+      prev.map((c, i) => (i === index ? { ...c, qty: Math.max(qty, 0) } : c)),
+    );
+  };
+
+  const removeFromCart = (index: number) => {
+    setCart((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const cartTotal = cart.reduce((sum, c) => sum + c.qty * c.rate, 0);
+
+  const selectedTable = tables.find(
+    (table) => String(table.id) === String(kotDetails.table_id),
+  );
+
+  const selectedTableStatus = String(
+    selectedTable?.status || "available",
+  ).toLowerCase();
+
+  const selectedTableStatusLabel = getTableStatusLabel(selectedTableStatus);
+
+  const selectedInfo = [
+    kotDetails.order_type_name,
+    kotDetails.floor_name,
+    kotDetails.section_name,
+    kotDetails.table_name
+      ? `${kotDetails.table_name} (${selectedTableStatusLabel})`
+      : "",
+  ].filter(Boolean);
+
+  const handleSaveKot = async () => {
+    if (cart.length === 0) {
+      toast.error("Please add at least one item");
+      return;
+    }
+
+    const validCart = cart.filter((item) => Number(item.qty || 0) > 0);
+
+    if (validCart.length === 0) {
+      toast.error("Please add at least one item with quantity greater than 0");
+      return;
+    }
+
+    if (selectedTableStatus === "inactive") {
+      toast.error("Selected table is inactive. Please choose another table.");
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      const detailPayload = buildKotDetailPayload(kotDetails);
+
+      const payload: KotSavePayload = {
+        customer_id: posState?.customer?.id ?? null,
+        customer_name:
+          posState?.customer?.name ??
+          posState?.customer?.ledger_name ??
+          posState?.customer?.customer_name ??
+          (posState?.source === "pos" ? "Cash Sale" : null),
+        phone:
+          posState?.customer?.phone ??
+          posState?.customer?.phone_number ??
+          null,
+        email: posState?.customer?.email ?? null,
+        employee_id: posState?.employee?.id ?? null,
+        order_type_id: detailPayload.order_type_id ?? null,
+        order_type_name: detailPayload.order_type_name ?? null,
+        floor_id: detailPayload.floor_id ?? null,
+        floor_name: detailPayload.floor_name ?? null,
+        section_id: detailPayload.section_id ?? null,
+        section_name: detailPayload.section_name ?? null,
+        table_id: detailPayload.table_id ?? null,
+        table_name: detailPayload.table_name ?? null,
+        table_no: detailPayload.table_no ?? null,
+        currency: "INR",
+        tax_mode: "exclusive",
+        narration:
+          posState?.source === "pos"
+            ? `Created from POS${
+                posState?.salesInfo?.series ? ` - ${posState.salesInfo.series}` : ""
+              }`
+            : null,
+        items: validCart.map((c) => ({
+          product_id: c.product_id ?? null,
+          product_name: c.product_name,
+          product_code: c.product_code || null,
+          qty: c.qty,
+          unit: c.unit,
+          rate: c.rate,
+          tax_pct: c.tax_pct,
+        })),
+      };
+
+      await createKot(payload);
+
+      toast.success("KOT saved");
+
+      setCart([]);
+      setKotDetails(emptyKotDetails);
+
+      // Refresh table status after save.
+      // Example: selected table should change available → occupied.
+      loadKotMasters();
+    } catch (err: any) {
+      console.log(err);
+      console.log(err?.response?.data);
+      console.log(err?.response?.status);
+
+      toast.error(
+        err?.response?.data?.detail || err?.message || "Failed to save KOT",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-100 p-3 text-slate-900">
+      <div className="mb-3 flex h-16 items-center justify-between rounded-lg border border-slate-200 bg-white px-5 shadow-sm">
+        <div className="flex items-center gap-4 text-slate-600">
+          <button
+            type="button"
+            onClick={() => navigate("/dashboard")}
+            className="flex h-9 w-9 items-center justify-center rounded-md hover:bg-slate-100"
+            title="Dashboard"
+          >
+            <Home size={22} fill="currentColor" />
+          </button>
+
+          <button
+            type="button"
+            className="flex h-9 w-9 items-center justify-center rounded-md hover:bg-slate-100"
+            title="KOT"
+          >
+            <Utensils size={22} />
+          </button>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            className="rounded-md border border-[#820911] bg-white px-5 py-2 text-sm font-semibold text-[#820911] transition hover:bg-[#fff4f5]"
+            onClick={() => setDetailsOpen(true)}
+          >
+            More info
+          </button>
+
+          <button
+            type="button"
+            className="rounded-md bg-[#820911] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#6f0710] disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={handleSaveKot}
+            disabled={saving || cart.length === 0}
+          >
+            {saving ? "Saving..." : "Save KOT"}
+          </button>
+        </div>
+      </div>
+
+      <div className="grid min-h-[calc(100vh-6.5rem)] grid-cols-[345px_minmax(0,1fr)_548px] gap-3">
+        <aside className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
+          <h2 className="mb-4 text-base font-semibold text-slate-900">
+            Categories
+          </h2>
+
+          <div className="space-y-2">
+            {categories.map((category) => (
+              <button
+                key={category}
+                type="button"
+                onClick={() => setActiveCategory(category)}
+                className={`h-9 w-full rounded-md px-4 text-left text-sm font-semibold transition ${
+                  activeCategory === category
+                    ? "bg-[#820911] text-white"
+                    : "border border-slate-200 bg-white text-slate-900 hover:bg-slate-50"
+                }`}
+              >
+                {category}
+              </button>
+            ))}
+          </div>
+        </aside>
+
+        <main className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
+          <label className="relative block">
+            <Search
+              size={18}
+              className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
+            />
+
+            <input
+              className="h-11 w-full rounded-md border border-slate-300 bg-white pl-12 pr-4 text-sm outline-none placeholder:text-slate-400 focus:border-[#820911] focus:ring-1 focus:ring-[#820911]"
+              placeholder="Search items"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
+
+          {filteredProducts.length === 0 ? (
+            <EmptyItemsState />
+          ) : (
+            <div className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-3">
+              {filteredProducts.map((product) => {
+                const name =
+                  product.name || product.product_name || "Unnamed Item";
+                const rate = Number(product.rate || 0);
+
+                return (
+                  <button
+                    key={product.id}
+                    type="button"
+                    onClick={() => addToCart(product)}
+                    className="rounded-lg border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#820911] hover:shadow-md"
+                  >
+                    <div className="text-sm font-semibold text-slate-900">
+                      {name}
+                    </div>
+
+                    <div className="mt-2 text-xs text-slate-500">
+                      Rs. {rate.toFixed(2)}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </main>
+
+        <aside className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+          <h2 className="mb-4 text-base font-semibold text-[#820911]">Cart</h2>
+
+          {selectedInfo.length > 0 && (
+            <div className="mb-4 rounded-md border border-[#f0d4d7] bg-[#fff8f8] px-3 py-2 text-xs font-semibold text-[#820911]">
+              {selectedInfo.join(" / ")}
+
+              {selectedTableStatus === "occupied" && (
+                <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-700">
+                  This table already has an active KOT. You can still add
+                  another KOT for extra orders.
+                </p>
+              )}
+
+              {selectedTableStatus === "reserved" && (
+                <p className="mt-2 rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700">
+                  This table is reserved. Confirm before creating a new KOT.
+                </p>
+              )}
+
+              {selectedTableStatus === "inactive" && (
+                <p className="mt-2 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-700">
+                  This table is inactive. Please select another table.
+                </p>
+              )}
+            </div>
+          )}
+
+          {cart.length === 0 ? (
+            <p className="text-base text-slate-500">
+              No items yet. Add items from the grid.
+            </p>
+          ) : (
+            <div className="flex h-full flex-col">
+              <div className="space-y-3 overflow-y-auto pr-1">
+                {cart.map((item, index) => (
+                  <div
+                    key={`${item.product_id}-${index}`}
+                    className="rounded-lg border border-slate-200 p-3"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="text-sm font-semibold text-slate-900">
+                          {item.product_name}
+                        </div>
+
+                        <div className="mt-1 text-xs text-slate-500">
+                          Rs. {item.rate.toFixed(2)} x {item.qty}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => removeFromCart(index)}
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-red-600 hover:bg-red-50"
+                        title="Remove"
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+
+                    <input
+                      type="number"
+                      min={0}
+                      className="mt-3 h-9 w-20 rounded-md border border-slate-300 text-center text-sm outline-none focus:border-[#820911]"
+                      value={item.qty}
+                      onChange={(e) => updateQty(index, Number(e.target.value))}
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-4 border-t border-slate-200 pt-4">
+                <div className="flex justify-between text-base font-semibold">
+                  <span>Total</span>
+                  <span>Rs. {cartTotal.toFixed(2)}</span>
+                </div>
+              </div>
+            </div>
+          )}
+        </aside>
+      </div>
+
+      <KotDetailsModal
+        open={detailsOpen}
+        value={kotDetails}
+        orderTypes={orderTypes}
+        floors={floors}
+        sections={sections}
+        tables={tables}
+        onChange={setKotDetails}
+        onClose={() => setDetailsOpen(false)}
+      />
+    </div>
+  );
+}
+
+function EmptyItemsState() {
+  return (
+    <div className="flex h-[420px] items-center justify-center text-sm font-medium text-slate-400">
+      No data available
+    </div>
+  );
+}

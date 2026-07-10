@@ -18,8 +18,8 @@ export default function PrintSettingsPanel() {
   ] as const;
 
   return (
-    <div className="space-y-5">
-      <div className="flex justify-center">
+    <div className="space-y-4">
+      <div className="flex items-center justify-center">
         <div className="relative w-full max-w-md">
           <Search
             size={18}
@@ -31,12 +31,12 @@ export default function PrintSettingsPanel() {
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search by option name..."
-            className="h-12 w-full rounded-lg border border-gray-300 bg-white pl-11 pr-4 text-sm outline-none focus:border-[#0146AD]"
+            className="h-10 w-full rounded-lg border border-gray-300 bg-white pl-11 pr-4 text-[13px] outline-none focus:border-[#0146AD]"
           />
         </div>
       </div>
 
-      <div className="mb-6 flex justify-center gap-2">
+      <div className="mb-5 flex justify-center gap-2">
         {tabs.map((tab) => {
           const active = settings.printMode === tab.value;
 
@@ -45,7 +45,7 @@ export default function PrintSettingsPanel() {
               key={tab.value}
               type="button"
               onClick={() => updateSetting("printMode", tab.value)}
-              className={`h-10 rounded-lg border px-6 text-sm font-semibold transition ${
+              className={`h-9 rounded-lg border px-6 text-[13px] font-semibold transition ${
                 active
                   ? "border-[#2f73d8] bg-[#2f73d8] text-white"
                   : "border-gray-300 bg-white text-gray-600 hover:border-[#2f73d8]"

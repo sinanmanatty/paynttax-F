@@ -8,10 +8,7 @@ interface RowProps {
   }[];
 }
 
-export default function SummaryRows({
-  rows,
-}: RowProps) {
-
+export default function SummaryRows({ rows }: RowProps) {
   return (
     <>
       {rows.map((row, index) => (

@@ -26,7 +26,9 @@ export function DiscountModal({
   const handleAmountChange = (val: string) => {
     setDiscountAmount(val);
     const amt = parseFloat(val) || 0;
-    setDiscountPercent(subTotal > 0 ? ((amt / subTotal) * 100).toFixed(2) : "0");
+    setDiscountPercent(
+      subTotal > 0 ? ((amt / subTotal) * 100).toFixed(2) : "0",
+    );
   };
 
   const handleDone = () => {

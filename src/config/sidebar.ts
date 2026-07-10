@@ -8,7 +8,9 @@ import {
   Package,
   Building2,
   Ticket,
+  WalletCards,
 } from "lucide-react";
+
 import type { SidebarItem } from "../types/sidebar";
 
 export const sidebarConfig: Record<string, SidebarItem[]> = {
@@ -115,9 +117,56 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "CREDIT_NOTE",
         },
         {
-          name: "KOT",
-          path: "/billing/kot",
-          permission: "KOT",
+          name: "KOT Master",
+          path: "#",
+          permission: "BILLING",
+          children: [
+            {
+              name: "KOT",
+              path: "/billing/kot/new",
+              permission: "BILLING",
+            },
+            {
+              name: "Order Type",
+              path: "/billing/kot-masters/order-type",
+              permission: "BILLING",
+            },
+            {
+              name: "KOT List",
+              path: "/billing/kot-masters/kot-list",
+              permission: "BILLING",
+            },
+            {
+              name: "Kitchen Master",
+              path: "/billing/kot-masters/kitchens",
+              permission: "BILLING",
+            },
+            {
+              name: "Floor Master",
+              path: "/billing/kot-masters/floors",
+              permission: "BILLING",
+            },
+            {
+              name: "Section Master",
+              path: "/billing/kot-masters/sections",
+              permission: "BILLING",
+            },
+            {
+              name: "Table Master",
+              path: "/billing/kot-masters/tables",
+              permission: "BILLING",
+            },
+            {
+              name: "Chair Master",
+              path: "/billing/kot-masters/chairs",
+              permission: "BILLING",
+            },
+            {
+              name: "Preparation Message Master",
+              path: "/billing/kot-masters/preparation-message",
+              permission: "BILLING",
+            },
+          ],
         },
       ],
     },
@@ -160,6 +209,25 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         },
       ],
     },
+
+    // ======================================================
+// ACCOUNTING
+// ======================================================
+{
+  name: "Accounting",
+  icon: WalletCards,
+  path: "#",
+  children: [
+    {
+      name: "Payment",
+      path: "/accounting/payment",
+    },
+    {
+      name: "Receipt",
+      path: "/accounting/receipt",
+    },
+  ],
+},
 
     // ======================================================
     // CREATION  (USER ALL ACTIVITIES)
@@ -397,6 +465,58 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           path: "/billing/credit-note",
           permission: "CREDIT_NOTE",
         },
+        {
+          name: "KOT Master",
+          path: "#",
+          permission: "BILLING",
+          children: [
+            {
+              name: "KOT",
+              path: "/billing/kot/new",
+              permission: "BILLING",
+            },
+            {
+              name: "Order Type",
+              path: "/billing/kot-masters/order-type",
+              permission: "BILLING",
+            },
+            {
+              name: "KOT List",
+              path: "/billing/kot-masters/kot-list",
+              permission: "BILLING",
+            },
+            {
+              name: "Kitchen Master",
+              path: "/billing/kot-masters/kitchens",
+              permission: "BILLING",
+            },
+            {
+              name: "Floor Master",
+              path: "/billing/kot-masters/floors",
+              permission: "BILLING",
+            },
+            {
+              name: "Section Master",
+              path: "/billing/kot-masters/sections",
+              permission: "BILLING",
+            },
+            {
+              name: "Table Master",
+              path: "/billing/kot-masters/tables",
+              permission: "BILLING",
+            },
+            {
+              name: "Chair Master",
+              path: "/billing/kot-masters/chairs",
+              permission: "BILLING",
+            },
+            {
+              name: "Preparation Message Master",
+              path: "/billing/kot-masters/preparation-message",
+              permission: "BILLING",
+            },
+          ],
+        },
       ],
     },
 
@@ -435,6 +555,25 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         },
       ],
     },
+
+   // ======================================================
+// ACCOUNTING
+// ======================================================
+{
+  name: "Accounting",
+  icon: WalletCards,
+  path: "#",
+  children: [
+    {
+      name: "Payment",
+      path: "/accounting/payment",
+    },
+    {
+      name: "Receipt",
+      path: "/accounting/receipt",
+    },
+  ],
+},
 
     {
       name: "Creation",

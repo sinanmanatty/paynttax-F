@@ -16,10 +16,16 @@ export default function ThermalTemplate(props: InvoiceTemplateProps) {
       </div>
 
       <div className="text-left">
-        <p><b>Customer:</b> {props.customerName}</p>
+        <p>
+          <b>Customer:</b> {props.customerName}
+        </p>
         <p>{props.customerPhone}</p>
-        <p><b>Payment:</b> {props.paymentMode}</p>
-        <p><b>Salesman:</b> {props.salesman}</p>
+        <p>
+          <b>Payment:</b> {props.paymentMode}
+        </p>
+        <p>
+          <b>Salesman:</b> {props.salesman}
+        </p>
       </div>
 
       <div className="my-3 border-t border-dashed border-black" />

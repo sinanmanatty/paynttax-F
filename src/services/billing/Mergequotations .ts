@@ -36,12 +36,16 @@ export interface MergedSalesOrderPrefill {
  * customer. Items from every selected quotation are concatenated.
  */
 export async function mergeQuotationsIntoSalesOrder(
-  quotationIds: number[]
+  quotationIds: number[],
 ): Promise<MergedSalesOrderPrefill | null> {
   if (quotationIds.length === 0) return null;
 
-  const responses = await Promise.all(quotationIds.map((id) => getQuotationById(id)));
-  const quotations = responses.map((res) => res?.data?.data ?? res?.data).filter(Boolean);
+  const responses = await Promise.all(
+    quotationIds.map((id) => getQuotationById(id)),
+  );
+  const quotations = responses
+    .map((res) => res?.data?.data ?? res?.data)
+    .filter(Boolean);
 
   if (quotations.length === 0) return null;
 
@@ -57,7 +61,7 @@ export async function mergeQuotationsIntoSalesOrder(
       rate: item.rate,
       discount_pct: item.discount_pct,
       tax_pct: item.tax_pct,
-    }))
+    })),
   );
 
   return {

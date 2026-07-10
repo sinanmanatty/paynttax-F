@@ -1,6 +1,6 @@
-import KotMasterListPage from "../../../components/creation/kotMasters/KotMasterListPage";
-import TableForm from "../../../components/creation/kotMasters/TableForm";
-import { tableColumns } from "../../../components/creation/kotMasters/kotMasterColumns";
+import KotMasterListPage from "../../../components/Billing/kotMasters/KotMasterListPage";
+import TableForm from "../../../components/Billing/kotMasters/TableForm";
+import { tableColumns } from "../../../components/Billing/kotMasters/kotMasterColumns";
 import {
   getTables,
   createTable,
@@ -26,6 +26,10 @@ export default function TablePage() {
         floor_id: f?.floor_id ? Number(f.floor_id) : null,
         section_id: f?.section_id ? Number(f.section_id) : null,
         number_of_chairs: Number(f?.number_of_chairs || 0),
+
+        // Optional. Backend defaults to "available".
+        // If TableForm does not send status, this will stay available.
+        status: f?.status || "available",
       })}
     />
   );

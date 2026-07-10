@@ -1,6 +1,6 @@
-import KotMasterListPage from "../../../components/creation/kotMasters/KotMasterListPage";
-import KitchenForm from "../../../components/creation/kotMasters/KitchenForm";
-import { kitchenColumns } from "../../../components/creation/kotMasters/kotMasterColumns";
+import KotMasterListPage from "../../../components/Billing/kotMasters/KotMasterListPage";
+import KitchenForm from "../../../components/Billing/kotMasters/KitchenForm";
+import { kitchenColumns } from "../../../components/Billing/kotMasters/kotMasterColumns";
 import {
   getKitchens,
   createKitchen,
@@ -20,13 +20,13 @@ export default function KitchenPage() {
       update={updateKitchen}
       checkEditable={checkKitchenEditable}
       FormComponent={KitchenForm}
-      buildPayload={(f) => ({
-        name: f?.name || "",
-        local_name: f?.local_name || "",
-        category: f?.category || "",
-        printer_name: f?.printer_name || "",
-        printer_address: f?.printer_address || "",
-        order_type_id: f?.order_type_id ? Number(f.order_type_id) : null,
+      buildPayload={(form) => ({
+        name: form?.name || "",
+        local_name: form?.local_name || "",
+        category: form?.category || "",
+        printer_name: form?.printer_name || "",
+        printer_address: form?.printer_address || "",
+        order_type_id: form?.order_type_id ? Number(form.order_type_id) : null,
       })}
     />
   );

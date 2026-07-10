@@ -13,11 +13,13 @@ export const headerActions = {
   billing: [
     { label: "Print", action: "print" },
     { label: "Create Invoice From", action: "create_invoice_from" },
-    ...BILLING_ACTIONS],
+    ...BILLING_ACTIONS,
+  ],
 
   sales_return: [
     { label: "From Invoice", action: "create_invoice_from" },
-    ...HISTORY_ACTIONS],
+    ...HISTORY_ACTIONS,
+  ],
 
   quotation: [
     { label: "New Product", action: "new_product" },
@@ -32,7 +34,6 @@ export const headerActions = {
     { label: "Quick Create", action: "quick_create" },
     { label: "Refresh", action: "refresh" },
     { label: "From Quotation", action: "from_quotation" },
-
   ],
 
   delivery_note: [
@@ -55,6 +56,14 @@ export const headerActions = {
     { label: "Customer Summary", action: "customer_summary" },
     { label: "Quick Create", action: "quick_create" },
     { label: "Refresh", action: "refresh" },
+  ],
+
+  kot: [
+    { label: "Print", action: "print" },
+    { label: "Export", action: "export" },
+    { label: "Send", action: "send" },
+    { label: "Refresh", action: "refresh" },
+    { label: "Create", action: "create", variant: "primary" },
   ],
 
   debit_note: [
@@ -132,8 +141,7 @@ export const headerActions = {
   purchase_return_report: CRUD_ACTIONS,
   sales_report: CRUD_ACTIONS,
   sales_return_report: CRUD_ACTIONS,
-
-  kot: CRUD_ACTIONS,
+  kot_report: CRUD_ACTIONS,
 
   settings: [],
 };

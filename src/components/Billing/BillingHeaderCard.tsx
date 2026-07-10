@@ -31,8 +31,8 @@ export default function BillingHeaderCard({
   const handleClick = (btn: (typeof actions)[number]) => {
     const action = "action" in btn ? btn.action : undefined;
 
-    if (btn.label === "Create") return onCreateClick?.();
-    if (btn.label === "Print") return onPrintClick?.();
+    if (btn.label === "Create" || action === "create") return onCreateClick?.();
+    if (btn.label === "Print" || action === "print") return onPrintClick?.();
     if (action === "from_quotation") return onFromQuotationClick?.();
     if (action) return onAction?.(action);
   };

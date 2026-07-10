@@ -4,10 +4,7 @@ import StockTableLayout from "../../components/pages/StockTableLayout";
 export default function StockPage() {
   return (
     <Layout>
-      <StockTableLayout
-        breadcrumbType="stock"
-        showTabs={true} 
-      />
+      <StockTableLayout breadcrumbType="stock" showTabs={true} />
     </Layout>
   );
 }

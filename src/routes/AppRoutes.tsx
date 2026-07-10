@@ -31,8 +31,9 @@ import ProformaInvoicePage from "../pages/billing/ProformaInvoicePage";
 import LedgerFundPage from "../pages/billing/LedgerFundPage";
 import CreditNotePage from "../pages/billing/CreditNotePage";
 
-import KOTListPage from "../pages/billing/KotListPage";
-import KOTPage from "../pages/billing/KotPage";
+import KOTListPage from "../pages/billing/kot-masters/KotListPage";
+import KOTPage from "../pages/billing/kot-masters/KotPage";
+import KotDetailPage from "../pages/billing/kot-masters/KotDetailPage";
 
 import FloorPage from "../pages/billing/kot-masters/FloorPage";
 import SectionPage from "../pages/billing/kot-masters/SectionPage";
@@ -49,6 +50,13 @@ import PreparationMessagePage from "../pages/billing/kot-masters/PreparationMess
 import LedgerTransactionsPage from "../components/pages/Ledger/LedgerTransactionsPage";
 import LedgerFundReport from "../components/pages/Ledger/LedgerFundReportPage";
 import LedgerFundVoucher from "../components/pages/Ledger/LedgerVoucherPage";
+
+// ======================================================
+// ACCOUNTING
+// ======================================================
+
+import PaymentPage from "../pages/accounting/PaymentPage";
+import ReceiptPage from "../pages/accounting/ReceiptPage";
 
 // ======================================================
 // INVENTORY
@@ -301,11 +309,19 @@ export default function AppRoutes() {
         }
       />
 
-
       <Route
         path="/billing/kot"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT">
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="BILLING">
+            <KOTListPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/kot-masters/kot-list"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="BILLING">
             <KOTListPage />
           </ProtectedRoute>
         }
@@ -314,8 +330,17 @@ export default function AppRoutes() {
       <Route
         path="/billing/kot/new"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT">
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="BILLING">
             <KOTPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/kot/:kotId"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="BILLING">
+            <KotDetailPage />
           </ProtectedRoute>
         }
       />
@@ -325,7 +350,10 @@ export default function AppRoutes() {
       <Route
         path="/billing/kot-masters/floors"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="BILLING"
+          >
             <FloorPage />
           </ProtectedRoute>
         }
@@ -334,7 +362,10 @@ export default function AppRoutes() {
       <Route
         path="/billing/kot-masters/sections"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="BILLING"
+          >
             <SectionPage />
           </ProtectedRoute>
         }
@@ -343,7 +374,10 @@ export default function AppRoutes() {
       <Route
         path="/billing/kot-masters/tables"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="BILLING"
+          >
             <TablePage />
           </ProtectedRoute>
         }
@@ -352,7 +386,10 @@ export default function AppRoutes() {
       <Route
         path="/billing/kot-masters/chairs"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="BILLING"
+          >
             <ChairPage />
           </ProtectedRoute>
         }
@@ -361,7 +398,10 @@ export default function AppRoutes() {
       <Route
         path="/billing/kot-masters/kitchens"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="BILLING"
+          >
             <KitchenPage />
           </ProtectedRoute>
         }
@@ -370,7 +410,10 @@ export default function AppRoutes() {
       <Route
         path="/billing/kot-masters/order-type"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="BILLING"
+          >
             <OrderTypePage />
           </ProtectedRoute>
         }
@@ -379,12 +422,14 @@ export default function AppRoutes() {
       <Route
         path="/billing/kot-masters/preparation-message"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="BILLING"
+          >
             <PreparationMessagePage />
           </ProtectedRoute>
         }
       />
-
 
       {/* ====================================================== */}
       {/* INVENTORY */}
@@ -464,6 +509,28 @@ export default function AppRoutes() {
             permission="DEBIT_NOTE"
           >
             <DebitNotePage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* ====================================================== */}
+      {/* ACCOUNTING */}
+      {/* ====================================================== */}
+
+      <Route
+        path="/accounting/payment"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]}>
+            <PaymentPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/accounting/receipt"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]}>
+            <ReceiptPage />
           </ProtectedRoute>
         }
       />
@@ -926,3 +993,4 @@ export default function AppRoutes() {
     </Routes>
   );
 }
+

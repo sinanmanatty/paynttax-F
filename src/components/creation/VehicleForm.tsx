@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import Select from "react-select";
 import { Plus } from "lucide-react";
-import { getEmployees, createEmployee } from "../../services/creations/employeeService";
+import {
+  getEmployees,
+  createEmployee,
+} from "../../services/creations/employeeService";
+import { getResponseList } from "../../utils/apiResponse";
 import RightDrawer from "../common/RightDrawer";
 import EmployeeForm from "./employeeForm";
 
@@ -26,14 +30,16 @@ export default function VehicleForm({
     additional_info: "",
   });
 
-  const [employeeOptions, setEmployeeOptions] = useState<{ value: string; label: string }[]>([]);
+  const [employeeOptions, setEmployeeOptions] = useState<
+    { value: string; label: string }[]
+  >([]);
   const [openEmployeeDrawer, setOpenEmployeeDrawer] = useState(false);
   const [employeeFormData, setEmployeeFormData] = useState<any>(null);
 
   const loadEmployees = async () => {
     try {
       const res = await getEmployees();
-      const options = res.data.data.map((emp: any) => ({
+      const options = getResponseList<any>(res).map((emp) => ({
         value: emp.name,
         label: emp.name,
       }));
@@ -76,7 +82,9 @@ export default function VehicleForm({
   }, [form, setFormData]);
 
   const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
+    e: React.ChangeEvent<
+      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+    >,
   ) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
@@ -105,20 +113,37 @@ export default function VehicleForm({
   return (
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-y-auto space-y-4 text-sm">
-
         <div>
           <label className="block mb-1">Vehicle Name</label>
-          <input name="name" className="input" placeholder="Enter vehicle name" value={form.name} onChange={handleChange} />
+          <input
+            name="name"
+            className="input"
+            placeholder="Enter vehicle name"
+            value={form.name}
+            onChange={handleChange}
+          />
         </div>
 
         <div>
           <label className="block mb-1">Vehicle No</label>
-          <input name="number" className="input" placeholder="e.g. MH 12 AB 1234" value={form.number} onChange={handleChange} />
+          <input
+            name="number"
+            className="input"
+            placeholder="e.g. MH 12 AB 1234"
+            value={form.number}
+            onChange={handleChange}
+          />
         </div>
 
         <div>
           <label className="block mb-1">Driver</label>
-          <input name="driver" className="input" placeholder="Enter driver name" value={form.driver} onChange={handleChange} />
+          <input
+            name="driver"
+            className="input"
+            placeholder="Enter driver name"
+            value={form.driver}
+            onChange={handleChange}
+          />
         </div>
 
         {/* EMPLOYEE WITH PLUS BUTTON */}
@@ -131,9 +156,14 @@ export default function VehicleForm({
                 placeholder="Select Employee"
                 isSearchable
                 isClearable
-                value={employeeOptions.find((o) => o.value === form.employee) || null}
+                value={
+                  employeeOptions.find((o) => o.value === form.employee) || null
+                }
                 onChange={(selected) =>
-                  setForm((prev) => ({ ...prev, employee: selected?.value || "" }))
+                  setForm((prev) => ({
+                    ...prev,
+                    employee: selected?.value || "",
+                  }))
                 }
               />
             </div>
@@ -149,19 +179,36 @@ export default function VehicleForm({
 
         <div>
           <label className="block mb-1">Series</label>
-          <input name="series" className="input" placeholder="Enter series" value={form.series} onChange={handleChange} />
+          <input
+            name="series"
+            className="input"
+            placeholder="Enter series"
+            value={form.series}
+            onChange={handleChange}
+          />
         </div>
 
         <div>
           <label className="block mb-1">RTO</label>
-          <input name="rto" className="input" placeholder="Enter RTO code" value={form.rto} onChange={handleChange} />
+          <input
+            name="rto"
+            className="input"
+            placeholder="Enter RTO code"
+            value={form.rto}
+            onChange={handleChange}
+          />
         </div>
 
         <div>
           <label className="block mb-1">Additional Info</label>
-          <textarea name="additional_info" className="input h-20 resize-none" placeholder="Enter any additional details" value={form.additional_info} onChange={handleChange} />
+          <textarea
+            name="additional_info"
+            className="input h-20 resize-none"
+            placeholder="Enter any additional details"
+            value={form.additional_info}
+            onChange={handleChange}
+          />
         </div>
-
       </div>
 
       {/* NESTED EMPLOYEE DRAWER */}
@@ -172,12 +219,8 @@ export default function VehicleForm({
         submitLabel="CREATE"
         onSubmit={handleCreateEmployee}
       >
-        <EmployeeForm
-          mode="create"
-          setFormData={setEmployeeFormData}
-        />
+        <EmployeeForm mode="create" setFormData={setEmployeeFormData} />
       </RightDrawer>
-
     </div>
   );
 }

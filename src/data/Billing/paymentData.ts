@@ -1,7 +1,6 @@
 // data/paymentData.ts
 
 export const paymentData = {
-
   billing: {
     methods: ["CASH", "BANK", "CARD"],
     showPaymentMethod: true,
@@ -58,8 +57,6 @@ export const paymentData = {
     methods: ["CREDIT", "CASH", "BANK", "CHEQUE", "UPI"],
   },
 
-
-
   purchase_return: {
     methods: ["CASH", "BANK", "CARD"],
     showPaymentMethod: true,
@@ -83,7 +80,4 @@ export const paymentData = {
     showAttachment: true,
     showNarration: true,
   },
-
-
-
 };

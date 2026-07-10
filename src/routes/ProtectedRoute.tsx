@@ -6,14 +6,9 @@ export default function ProtectedRoute({
   allowedRoles,
   permission,
 }: any) {
+  const { role, permissions } = useAuthStore();
 
-  const { role, permissions } =
-    useAuthStore();
-
-  if (
-    !role ||
-    !allowedRoles.includes(role)
-  ) {
+  if (!role || !allowedRoles.includes(role)) {
     return <Navigate to="/" />;
   }
 
@@ -22,12 +17,7 @@ export default function ProtectedRoute({
     !permissions.includes("ALL") &&
     !permissions.includes(permission)
   ) {
-    return (
-      <Navigate
-        to="/dashboard"
-        replace
-      />
-    );
+    return <Navigate to="/dashboard" replace />;
   }
 
   return children;

@@ -17,11 +17,7 @@ import { reportColumns } from "../../components/superAdmin/reportColumns";
 import { reportData } from "../../data/superAdmin/reportData";
 
 export default function ReportsPage() {
-
-  const {
-    filteredData,
-    applyFilter,
-  } = useTableFilter(reportData);
+  const { filteredData, applyFilter } = useTableFilter(reportData);
 
   const filterColumns = reportColumns
     .filter((col) => col.key && col.label)
@@ -32,30 +28,22 @@ export default function ReportsPage() {
 
   return (
     <Layout>
-
       <div className="space-y-3">
-
         {/* BREADCRUMB */}
         <Breadcrumb type="SA_report" />
 
         <MineWhiteBody>
-
           {/* HEADER */}
-          <BillingHeaderCard
-            type="SA_report"
-          />
+          <BillingHeaderCard type="SA_report" />
 
           {/* FILTER */}
           <SearchAndNavigateRow
             columns={filterColumns}
-            onFilter={(filters) =>
-              applyFilter(filters)
-            }
+            onFilter={(filters) => applyFilter(filters)}
           />
 
           {/* TABLE */}
           <div className="p-4">
-
             <NormalTable
               columns={reportColumns}
               data={filteredData}
@@ -67,13 +55,9 @@ export default function ReportsPage() {
                 delete: false,
               }}
             />
-
           </div>
-
         </MineWhiteBody>
-
       </div>
-
     </Layout>
   );
 }

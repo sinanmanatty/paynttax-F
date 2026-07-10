@@ -1,59 +1,30 @@
-// components/columns/ledgerReportColumns.tsx
-
 import type { Column } from "../Billing/NormalTable";
 
-export type LedgerReportRow = {
-  id: number;
-  sl: number;
-  date: string;
-  transactionType: string;
-  details: string;
-  payments: number;
-  userId?: string;
-};
+export const ledgerReportColumns: Column<any>[] = [
+  { key: "date", label: "DATE" },
+  { key: "voucherNo", label: "VOUCHER NO" },
+  { key: "voucherType", label: "VOUCHER TYPE" },
+  { key: "ledgerName", label: "LEDGER NAME" },
 
-export const ledgerReportColumns: Column<LedgerReportRow>[] = [
   {
-    key: "sl",
-    label: "SL",
+    key: "debit",
+    label: "DEBIT",
+    render: (row) => (row.debit ? `₹ ${row.debit}` : "-"),
   },
-
   {
-    key: "date",
-    label: "DATE",
+    key: "credit",
+    label: "CREDIT",
+    render: (row) => (row.credit ? `₹ ${row.credit}` : "-"),
   },
-
   {
-    key: "transactionType",
-    label: "TRANSACTION TYPE",
+    key: "balance",
+    label: "BALANCE",
     render: (row) => (
-      <span className="text-xs font-semibold text-blue-600">
-        {row.transactionType}
+      <span
+        className={row.balanceType === "CR" ? "text-red-500" : "text-green-600"}
+      >
+        ₹ {row.balance} {row.balanceType}
       </span>
     ),
-  },
-
-  {
-    key: "details",
-    label: "DETAILS",
-  },
-
-  {
-    key: "payments",
-    label: "PAYMENTS",
-    render: (row) => (
-      <span className="font-semibold text-blue-700">
-        ₹{" "}
-        {row.payments.toLocaleString("en-IN", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })}
-      </span>
-    ),
-  },
-
-  {
-    key: "userId",
-    label: "DESK USER ID",
   },
 ];

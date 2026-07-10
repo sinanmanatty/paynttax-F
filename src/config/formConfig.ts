@@ -78,8 +78,8 @@ export const formConfig = {
   purchase_order: {
     grid: 4,
     fields: [
-      { type: "input", placeholder: "Bill Number", readOnly: true },   // auto PO-0001
-      { type: "select", placeholder: "Select Supplier" },                      // SupplierSelect
+      { type: "input", placeholder: "Bill Number", readOnly: true }, // auto PO-0001
+      { type: "select", placeholder: "Select Supplier" }, // SupplierSelect
       { type: "input", placeholder: "Delivery Date", inputType: "date" },
       { type: "input", placeholder: "Comment" },
     ],
@@ -88,15 +88,14 @@ export const formConfig = {
   purchase: {
     grid: 4,
     fields: [
-      { type: "input", placeholder: "Bill Number", readOnly: true },   // auto PINV-0001
-      { type: "select", placeholder: "Select Supplier" },                      // SupplierSelect
+      { type: "input", placeholder: "Bill Number", readOnly: true }, // auto PINV-0001
+      { type: "select", placeholder: "Select Supplier" }, // SupplierSelect
       { type: "input", placeholder: "Invoice Number" },
       { type: "input", placeholder: "Invoice Date", inputType: "date" },
       { type: "input", placeholder: "Purchase Order Number" },
       { type: "input", placeholder: "Purchase Order Date", inputType: "date" },
     ],
   },
-
 
   purchase_return: {
     grid: 4,
@@ -108,9 +107,7 @@ export const formConfig = {
         ],
       },
       {
-        fields: [
-          { type: "checkbox", label: "Generate Debit Note" },
-        ],
+        fields: [{ type: "checkbox", label: "Generate Debit Note" }],
       },
     ],
   },
@@ -125,9 +122,7 @@ export const formConfig = {
         ],
       },
       {
-        fields: [
-          { type: "checkbox", label: "Create Credit Note" },
-        ],
+        fields: [{ type: "checkbox", label: "Create Credit Note" }],
       },
     ],
   },

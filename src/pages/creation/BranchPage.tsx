@@ -239,7 +239,9 @@ export default function BranchPage() {
 
       <DeleteConfirmPopup
         open={openStatusPopup}
-        title={pendingStatus === "Suspended" ? "Suspend Branch" : "Activate Branch"}
+        title={
+          pendingStatus === "Suspended" ? "Suspend Branch" : "Activate Branch"
+        }
         message={
           pendingStatus === "Suspended"
             ? "Are you sure you want to suspend this branch?"

@@ -11,9 +11,8 @@ export default function LedgerForm({
   mode,
   initialData,
   setFormData,
-  onStatusChange
+  onStatusChange,
 }: LedgerFormProps) {
-
   const [formData, setForm] = useState({
     ledger_name: "",
     ledger_code: "",
@@ -27,15 +26,13 @@ export default function LedgerForm({
   });
 
   const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
   ) => {
     const { name, value, type } = e.target;
     setForm({
       ...formData,
       [name]:
-        type === "checkbox"
-          ? (e.target as HTMLInputElement).checked
-          : value
+        type === "checkbox" ? (e.target as HTMLInputElement).checked : value,
     });
   };
 
@@ -53,9 +50,7 @@ export default function LedgerForm({
 
   return (
     <div className="space-y-4 text-xs">
-
       <div className="space-y-3">
-
         <div>
           <p className="text-gray-600 mb-1">Ledger Name</p>
           <input
@@ -105,7 +100,6 @@ export default function LedgerForm({
             <option>Bank Accounts</option>
           </select>
         </div>
-
       </div>
 
       <label className="flex items-center gap-2">
@@ -174,7 +168,6 @@ export default function LedgerForm({
           )}
         </div>
       )}
-
     </div>
   );
 }

@@ -48,7 +48,12 @@ export const dashboardConfig: Record<Role, DashboardRoleConfig> = {
     ],
     stats: [
       { title: "Today Sales", value: "12,450.00", change: "+8%", trend: "up" },
-      { title: "Today Purchase", value: "8,320.00", change: "+3%", trend: "up" },
+      {
+        title: "Today Purchase",
+        value: "8,320.00",
+        change: "+3%",
+        trend: "up",
+      },
       { title: "Today Receipts", value: "0.00", change: "0%", trend: "up" },
       { title: "Today Payments", value: "0.00", change: "0%", trend: "up" },
     ],
@@ -56,8 +61,16 @@ export const dashboardConfig: Record<Role, DashboardRoleConfig> = {
     overviewItems: [
       { label: "Open Invoices", value: "7 Invoices", color: "text-blue-600" },
       { label: "Low Stock Alerts", value: "5 Items", color: "text-red-500" },
-      { label: "Pending Returns", value: "2 Returns", color: "text-orange-500" },
-      { label: "Today's Customers", value: "34 Visits", color: "text-green-600" },
+      {
+        label: "Pending Returns",
+        value: "2 Returns",
+        color: "text-orange-500",
+      },
+      {
+        label: "Today's Customers",
+        value: "34 Visits",
+        color: "text-green-600",
+      },
       { label: "Cash in Hand", value: "AED 4,200", color: "text-purple-500" },
     ],
     tableType: "transaction",
@@ -86,8 +99,16 @@ export const dashboardConfig: Record<Role, DashboardRoleConfig> = {
       { label: "Active Users", value: "18 Online", color: "text-green-600" },
       { label: "Pending Orders", value: "26 Orders", color: "text-orange-500" },
       { label: "Low Stock Products", value: "12 Items", color: "text-red-500" },
-      { label: "Reports Generated", value: "48 Reports", color: "text-blue-500" },
-      { label: "Total Branches", value: "3 Branches", color: "text-purple-500" },
+      {
+        label: "Reports Generated",
+        value: "48 Reports",
+        color: "text-blue-500",
+      },
+      {
+        label: "Total Branches",
+        value: "3 Branches",
+        color: "text-purple-500",
+      },
     ],
     tableType: "transaction",
   },
@@ -95,7 +116,7 @@ export const dashboardConfig: Record<Role, DashboardRoleConfig> = {
   // =========================================
   // SUPER ADMIN
   // =========================================
-  "superAdmin": {
+  superAdmin: {
     actions: [
       { title: "Create Admin", icon: UserPlus },
       { title: "Create Company", icon: Building2 },
@@ -103,17 +124,39 @@ export const dashboardConfig: Record<Role, DashboardRoleConfig> = {
     stats: [
       { title: "Total Admins", value: "30", change: "+12%", trend: "up" },
       { title: "Total Companies", value: "72", change: "+18%", trend: "up" },
-      { title: "Active Subscriptions", value: "58", change: "+10%", trend: "up" },
+      {
+        title: "Active Subscriptions",
+        value: "58",
+        change: "+10%",
+        trend: "up",
+      },
       { title: "Expired Plans", value: "7", change: "-3%", trend: "down" },
       { title: "Total Users", value: "1,248", change: "+22%", trend: "up" },
-      { title: "Monthly Revenue", value: "AED 48K", change: "+15%", trend: "up" },
+      {
+        title: "Monthly Revenue",
+        value: "AED 48K",
+        change: "+15%",
+        trend: "up",
+      },
     ],
     overviewTitle: "Super User Overview",
     overviewItems: [
       { label: "Top Country", value: "UAE", color: "text-blue-600" },
-      { label: "Most Active Admin", value: "Admin-12", color: "text-green-600" },
-      { label: "Pending Renewals", value: "14 Requests", color: "text-orange-500" },
-      { label: "Blocked Companies", value: "3 Companies", color: "text-red-500" },
+      {
+        label: "Most Active Admin",
+        value: "Admin-12",
+        color: "text-green-600",
+      },
+      {
+        label: "Pending Renewals",
+        value: "14 Requests",
+        color: "text-orange-500",
+      },
+      {
+        label: "Blocked Companies",
+        value: "3 Companies",
+        color: "text-red-500",
+      },
       { label: "System Health", value: "98.9%", color: "text-purple-500" },
     ],
     tableType: "superAdmin",
@@ -122,7 +165,7 @@ export const dashboardConfig: Record<Role, DashboardRoleConfig> = {
   // =========================================
   // ADMINISTRATOR
   // =========================================
-  "administrator": {
+  administrator: {
     actions: [],
 
     stats: [

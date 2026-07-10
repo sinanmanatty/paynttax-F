@@ -1,6 +1,12 @@
 import {
-  X, Pencil, Building2, LogOut,
-  User2, Mail, Phone, ShieldCheck,
+  X,
+  Pencil,
+  Building2,
+  LogOut,
+  User2,
+  Mail,
+  Phone,
+  ShieldCheck,
 } from "lucide-react";
 
 import { useNavigate } from "react-router-dom";
@@ -25,7 +31,6 @@ type Props = {
 };
 
 export default function ProfileDrawer({ open, onClose }: Props) {
-
   const [profile, setProfile] = useState<any>(null);
   const [openEditDrawer, setOpenEditDrawer] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
@@ -40,8 +45,8 @@ export default function ProfileDrawer({ open, onClose }: Props) {
   useEffect(() => {
     if (open) {
       getMyProfile()
-        .then(res => setProfile(res.data))
-        .catch(err => console.log(err));
+        .then((res) => setProfile(res.data))
+        .catch((err) => console.log(err));
     }
   }, [open]);
 
@@ -60,8 +65,10 @@ export default function ProfileDrawer({ open, onClose }: Props) {
   // GET FORM DATA BY ROLE
   // ─────────────────────────────────────
   const getFormData = () => {
-    if (role === "superAdmin") return (window as any).superAdminProfileSubmit?.();
-    if (role === "administrator") return (window as any).administratorProfileSubmit?.();
+    if (role === "superAdmin")
+      return (window as any).superAdminProfileSubmit?.();
+    if (role === "administrator")
+      return (window as any).administratorProfileSubmit?.();
     if (role === "admin") return (window as any).companyProfileSubmit?.();
   };
 
@@ -69,7 +76,6 @@ export default function ProfileDrawer({ open, onClose }: Props) {
   // BUILD PAYLOAD BY ROLE
   // ─────────────────────────────────────
   const buildPayload = (role: string, formData: any) => {
-
     // administrator: full_name, username, email, phone, company_address
     if (role === "administrator") {
       return {
@@ -116,7 +122,6 @@ export default function ProfileDrawer({ open, onClose }: Props) {
   // ─────────────────────────────────────
   const handleSubmitProfile = async () => {
     try {
-
       const formData = await getFormData();
 
       // PASSWORD CHANGE
@@ -138,7 +143,6 @@ export default function ProfileDrawer({ open, onClose }: Props) {
       setSuccessMessage("Profile Updated Successfully");
       setTimeout(() => setSuccessMessage(""), 3000);
       setOpenEditDrawer(false);
-
     } catch (error: any) {
       const message = error?.response?.data?.detail || "Update failed";
       (window as any).setAdministratorErrors?.({ currentPassword: message });
@@ -149,7 +153,6 @@ export default function ProfileDrawer({ open, onClose }: Props) {
   // RENDER FORM BY ROLE
   // ─────────────────────────────────────
   const renderEditForm = () => {
-
     const commonKey = `${role}-${profile?.id}-${openEditDrawer}`;
 
     if (role === "superAdmin") {
@@ -209,12 +212,9 @@ export default function ProfileDrawer({ open, onClose }: Props) {
     }
   };
 
-
   return (
     <>
-      {successMessage && (
-        <Toast message={successMessage} type="success" />
-      )}
+      {successMessage && <Toast message={successMessage} type="success" />}
 
       <div
         onClick={onClose}
@@ -222,7 +222,6 @@ export default function ProfileDrawer({ open, onClose }: Props) {
       />
 
       <div className="fixed top-0 right-0 h-full w-[350px] bg-white shadow-2xl z-50 overflow-y-auto text-[13px]">
-
         {/* HEADER */}
         <div className="p-5 border-b border-gray-200">
           <div className="flex items-start justify-between">
@@ -272,7 +271,6 @@ export default function ProfileDrawer({ open, onClose }: Props) {
                   ? profile?.company_name || "No Company"
                   : "PAYNTTAX ERP"}
               </p>
-
             </div>
           </div>
         </div>
@@ -292,14 +290,18 @@ export default function ProfileDrawer({ open, onClose }: Props) {
             <Mail size={15} className="text-orange-500" />
             <div>
               <p className="font-medium text-slate-800 text-[12px]">Email</p>
-              <p className="text-gray-500 text-[11px]">{profile?.email || "—"}</p>
+              <p className="text-gray-500 text-[11px]">
+                {profile?.email || "—"}
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             <Phone size={15} className="text-purple-500" />
             <div>
               <p className="font-medium text-slate-800 text-[12px]">Phone</p>
-              <p className="text-gray-500 text-[11px]">{profile?.phone || "No Phone"}</p>
+              <p className="text-gray-500 text-[11px]">
+                {profile?.phone || "No Phone"}
+              </p>
             </div>
           </div>
         </div>
@@ -313,15 +315,12 @@ export default function ProfileDrawer({ open, onClose }: Props) {
             >
               <div className="flex items-center gap-2">
                 <Pencil size={14} className="text-blue-600" />
-                <span className="text-[12px] font-medium">
-                  Edit Profile
-                </span>
+                <span className="text-[12px] font-medium">Edit Profile</span>
               </div>
               <Pencil size={12} />
             </button>
           </div>
         )}
-
       </div>
 
       {/* EDIT DRAWER */}

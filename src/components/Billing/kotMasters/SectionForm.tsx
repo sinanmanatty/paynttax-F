@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getFloors } from "../../../services/creations/kotMasterService";
+import { getResponseList } from "../../../utils/apiResponse";
 
 interface SectionFormProps {
   mode?: "create" | "edit";
@@ -21,7 +22,7 @@ export default function SectionForm({
 
   useEffect(() => {
     getFloors()
-      .then((res) => setFloors(res.data.data))
+      .then((res) => setFloors(getResponseList(res)))
       .catch(() => setFloors([]));
   }, []);
 
@@ -40,7 +41,7 @@ export default function SectionForm({
   }, [form, setFormData]);
 
   const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
   ) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));

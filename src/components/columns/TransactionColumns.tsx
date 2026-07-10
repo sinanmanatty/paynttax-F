@@ -2,105 +2,95 @@ import type { Column } from "../Billing/NormalTable";
 import { CreditCard } from "lucide-react";
 
 export type TransactionRow = {
-    id: number;
-    invoice: string;
-    date: string;
-    customer: string;
-    initials: string;
-    total: string;
-    discount: string;
-    vat: string;
-    net: string;
-    status: string;
+  id: number;
+  invoice: string;
+  date: string;
+  customer: string;
+  initials: string;
+  total: string;
+  discount: string;
+  vat: string;
+  net: string;
+  status: string;
 
-    info?: { label: string; value: string }[];
-    details?: any[];
+  info?: { label: string; value: string }[];
+  details?: any[];
 };
 
 export const transactionColumns: Column<TransactionRow>[] = [
-    {
-        key: "invoice",
-        label: "INVOICE NO",
-        render: (row) => (
-            <span className="text-blue-600 font-medium">
-                {row.invoice}
-            </span>
-        ),
-    },
+  {
+    key: "invoice",
+    label: "INVOICE NO",
+    render: (row) => (
+      <span className="text-blue-600 font-medium">{row.invoice}</span>
+    ),
+  },
 
-    {
-        key: "date",
-        label: "DATE & TIME",
-        render: (row) => (
-            <span className="text-gray-500">
-                {row.date}
-            </span>
-        ),
-    },
+  {
+    key: "date",
+    label: "DATE & TIME",
+    render: (row) => <span className="text-gray-500">{row.date}</span>,
+  },
 
-    {
-        key: "customer",
-        label: "CUSTOMER",
-        render: (row) => (
-            <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-full bg-gray-200 flex items-center justify-center text-xs">
-                    {row.initials}
-                </div>
-                <span>{row.customer}</span>
-            </div>
-        ),
-    },
+  {
+    key: "customer",
+    label: "CUSTOMER",
+    render: (row) => (
+      <div className="flex items-center gap-2">
+        <div className="w-7 h-7 rounded-full bg-gray-200 flex items-center justify-center text-xs">
+          {row.initials}
+        </div>
+        <span>{row.customer}</span>
+      </div>
+    ),
+  },
 
-    {
-        key: "method",
-        label: "METHOD",
-        render: () => (
-            <div className="flex justify-center">
-                <CreditCard className="w-4 h-4 text-gray-500" />
-            </div>
-        ),
-    },
+  {
+    key: "method",
+    label: "METHOD",
+    render: () => (
+      <div className="flex justify-center">
+        <CreditCard className="w-4 h-4 text-gray-500" />
+      </div>
+    ),
+  },
 
-    {
-        key: "total",
-        label: "TOTAL",
-    },
+  {
+    key: "total",
+    label: "TOTAL",
+  },
 
-    {
-        key: "discount",
-        label: "DISCOUNT",
-    },
+  {
+    key: "discount",
+    label: "DISCOUNT",
+  },
 
-    {
-        key: "vat",
-        label: "VAT",
-    },
+  {
+    key: "vat",
+    label: "VAT",
+  },
 
-    {
-        key: "net",
-        label: "NET TOTAL",
-        render: (row) => (
-            <span className="font-semibold">
-                {row.net}
-            </span>
-        ),
-    },
+  {
+    key: "net",
+    label: "NET TOTAL",
+    render: (row) => <span className="font-semibold">{row.net}</span>,
+  },
 
-    {
-        key: "status",
-        label: "STATUS",
-        render: (row) => (
-            <span
-                className={
-                    row.status === "PAID"
-                        ? "px-2 py-1 rounded text-xs bg-green-100 text-green-600"
-                        : row.status === "PENDING"
-                            ? "px-2 py-1 rounded text-xs bg-orange-100 text-orange-600"
-                            : "px-2 py-1 rounded text-xs bg-red-100 text-red-600"
-                }
-            >
-                {row.status}
-            </span>
-        ),
-    },
+  {
+    key: "status",
+    label: "STATUS",
+    render: (row) => (
+      <span
+        className={
+          row.status === "PAID"
+            ? "px-2 py-1 rounded text-xs bg-green-100 text-green-600"
+            : row.status === "PENDING"
+              ? "px-2 py-1 rounded text-xs bg-orange-100 text-orange-600"
+              : "px-2 py-1 rounded text-xs bg-red-100 text-red-600"
+        }
+      >
+        {row.status}
+      </span>
+    ),
+  },
 ];

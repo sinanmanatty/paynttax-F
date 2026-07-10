@@ -13,9 +13,8 @@ export default function CustomerForm({
   formType = "customer",
   initialData,
   setFormData,
-  onStatusChange
+  onStatusChange,
 }: CustomerFormProps) {
-
   const isSupplierForm = formType === "supplier";
 
   const [formData, setForm] = useState({
@@ -44,15 +43,15 @@ export default function CustomerForm({
   });
 
   const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
+    e: React.ChangeEvent<
+      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+    >,
   ) => {
     const { name, value, type } = e.target;
     setForm({
       ...formData,
       [name]:
-        type === "checkbox"
-          ? (e.target as HTMLInputElement).checked
-          : value
+        type === "checkbox" ? (e.target as HTMLInputElement).checked : value,
     });
   };
 
@@ -67,7 +66,9 @@ export default function CustomerForm({
         ledger_name: initialData.ledger_name ?? "",
         ledger_code: initialData.ledger_code ?? "",
         ledger_local_name: initialData.ledger_local_name ?? "",
-        account_group: initialData.account_group ?? (isSupplierForm ? "SUNDRY CREDITORS" : "SUNDRY DEBTORS"),
+        account_group:
+          initialData.account_group ??
+          (isSupplierForm ? "SUNDRY CREDITORS" : "SUNDRY DEBTORS"),
         maintain_billwise: initialData.maintain_billwise ?? false,
         is_vendor: initialData.is_vendor ?? initialData.is_customer ?? false,
         is_customer: initialData.is_customer ?? initialData.is_vendor ?? false,
@@ -92,10 +93,8 @@ export default function CustomerForm({
 
   return (
     <div className="space-y-4 text-xs">
-
       {/* 🔹 BASIC INFO */}
       <div className="space-y-3">
-
         <div>
           <p className="text-gray-600 mb-1">Ledger Name</p>
           <input
@@ -144,12 +143,10 @@ export default function CustomerForm({
             )}
           </select>
         </div>
-
       </div>
 
       {/* 🔹 CHECKBOX */}
       <div className="space-y-2">
-
         <label className="flex items-center gap-2">
           <input
             type="checkbox"
@@ -182,7 +179,6 @@ export default function CustomerForm({
             This customer is also a supplier
           </label>
         )}
-
       </div>
 
       {/* 🔹 OPENING BALANCE */}
@@ -213,7 +209,6 @@ export default function CustomerForm({
 
       {/* 🔹 CONTACT */}
       <div className="space-y-3">
-
         <div>
           <p className="text-gray-600 mb-1">Phone Number</p>
           <input
@@ -246,7 +241,6 @@ export default function CustomerForm({
           />
           Sub Ledger
         </label>
-
       </div>
 
       {/* 🔹 TABS */}
@@ -261,7 +255,6 @@ export default function CustomerForm({
 
       {/* 🔹 ADDRESS */}
       <div className="space-y-3">
-
         <div>
           <p className="text-gray-600 mb-1">Address</p>
           <textarea
@@ -384,9 +377,7 @@ export default function CustomerForm({
             )}
           </div>
         )}
-
       </div>
-
     </div>
   );
 }

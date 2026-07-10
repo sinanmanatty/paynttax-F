@@ -2,7 +2,6 @@ import type { Column } from "../Billing/NormalTable";
 import type { Supplier } from "../../types/creationTable";
 
 export const supplierColumns = (isAdmin: boolean): Column<Supplier>[] => {
-
   const columns: Column<Supplier>[] = [
     {
       key: "ledger_name",
@@ -31,7 +30,9 @@ export const supplierColumns = (isAdmin: boolean): Column<Supplier>[] => {
       render: (row) => (
         <>
           <p>{row.address || "-"}</p>
-          <p className="text-[10px] text-gray-400">{row.phone || row.mobile || "-"}</p>
+          <p className="text-[10px] text-gray-400">
+            {row.phone || row.mobile || "-"}
+          </p>
         </>
       ),
     },
@@ -49,7 +50,8 @@ export const supplierColumns = (isAdmin: boolean): Column<Supplier>[] => {
       label: "OPENING BALANCE",
       render: (row) => (
         <span>
-          {row.opening_balance ?? 0} {row.opening_type ? `(${row.opening_type})` : ""}
+          {row.opening_balance ?? 0}{" "}
+          {row.opening_type ? `(${row.opening_type})` : ""}
         </span>
       ),
     },

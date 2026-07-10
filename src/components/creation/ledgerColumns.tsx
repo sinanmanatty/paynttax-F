@@ -2,7 +2,6 @@ import type { Column } from "../Billing/NormalTable";
 import type { Ledger } from "../../types/creationTable";
 
 export const ledgerColumns = (isAdmin: boolean): Column<Ledger>[] => {
-
   const columns: Column<Ledger>[] = [
     {
       key: "ledger_name",
@@ -15,10 +14,10 @@ export const ledgerColumns = (isAdmin: boolean): Column<Ledger>[] => {
               {row.is_customer && row.is_supplier
                 ? "Customer & Supplier"
                 : row.is_customer
-                ? "Customer"
-                : row.is_supplier
-                ? "Supplier"
-                : "General Ledger"}
+                  ? "Customer"
+                  : row.is_supplier
+                    ? "Supplier"
+                    : "General Ledger"}
             </p>
           </div>
         </div>
@@ -42,7 +41,8 @@ export const ledgerColumns = (isAdmin: boolean): Column<Ledger>[] => {
       label: "OPENING BALANCE",
       render: (row) => (
         <span>
-          {row.opening_balance ?? 0} {row.opening_type ? `(${row.opening_type})` : ""}
+          {row.opening_balance ?? 0}{" "}
+          {row.opening_type ? `(${row.opening_type})` : ""}
         </span>
       ),
     },

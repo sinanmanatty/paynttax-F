@@ -7,7 +7,7 @@ export const taxReportData = [
     type: "SALES",
     taxableValue: 1000,
     taxPercent: 18,
-    taxAmount: 180, 
+    taxAmount: 180,
     netAmount: 1180,
   },
 

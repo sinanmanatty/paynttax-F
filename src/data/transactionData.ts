@@ -106,8 +106,7 @@ export const transactionData = [
         vat: "AED 0.952",
         net: "AED 20,000",
         credit: "AED",
-      }
-    ]
+      },
+    ],
   },
 ];
-

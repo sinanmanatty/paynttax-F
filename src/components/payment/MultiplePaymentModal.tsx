@@ -64,7 +64,9 @@ export function PaymentModeModal({
         >
           <option value=""></option>
           {paymentModes.map((m) => (
-            <option key={m} value={m}>{m}</option>
+            <option key={m} value={m}>
+              {m}
+            </option>
           ))}
         </select>
       </div>
@@ -101,14 +103,19 @@ export function PaymentModeModal({
 
       {/* Totals */}
       <div className="flex justify-between mt-3 text-sm font-semibold">
-        <span className="text-teal-600">Sale Total : {saleTotal.toFixed(2)}</span>
+        <span className="text-teal-600">
+          Sale Total : {saleTotal.toFixed(2)}
+        </span>
         <span className="text-teal-600">Total : {paidTotal.toFixed(2)}</span>
       </div>
 
       {/* Footer */}
       <div className="flex justify-end gap-2 mt-4">
         <button
-          onClick={() => { setPayments([]); onClose(); }}
+          onClick={() => {
+            setPayments([]);
+            onClose();
+          }}
           className="px-5 py-1.5 bg-red-500 text-white text-sm rounded hover:bg-red-600 transition"
         >
           Cancel

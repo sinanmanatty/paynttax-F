@@ -12,14 +12,18 @@ import type { PageType } from "../../types/pageTypes";
 // ── Updated Props interface ───────────────────────────────────────────────────
 
 interface Props {
-  type:          PageType;
-  formState?:    Record<string, any>;
+  type: PageType;
+  formState?: Record<string, any>;
   onFormChange?: (key: string, value: any) => void;
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export default function FilterForm({ type, formState = {}, onFormChange }: Props) {
+export default function FilterForm({
+  type,
+  formState = {},
+  onFormChange,
+}: Props) {
   const config = formConfig[type] || formConfig.billing;
 
   // Stock has its own custom layout — no generic form fields
@@ -34,8 +38,12 @@ export default function FilterForm({ type, formState = {}, onFormChange }: Props
           </div>
         </div>
         <div className="grid grid-cols-4 gap-3">
-          <select className="input"><option>Category</option></select>
-          <select className="input"><option>Status</option></select>
+          <select className="input">
+            <option>Category</option>
+          </select>
+          <select className="input">
+            <option>Status</option>
+          </select>
         </div>
       </div>
     );

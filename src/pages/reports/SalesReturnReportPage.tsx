@@ -40,22 +40,22 @@ export default function SalesReturnReportPage() {
         col.key === "salesReturnDate"
           ? ("date" as const)
           : amountKeys.includes(col.key as string)
-          ? ("currency" as const)
-          : ("text" as const),
+            ? ("currency" as const)
+            : ("text" as const),
     }));
 
   const totals = {
     netValue: filteredData.reduce(
       (sum, row) => sum + Number(row.netValue || 0),
-      0
+      0,
     ),
     taxAmount: filteredData.reduce(
       (sum, row) => sum + Number(row.taxAmount || 0),
-      0
+      0,
     ),
     netAmount: filteredData.reduce(
       (sum, row) => sum + Number(row.netAmount || 0),
-      0
+      0,
     ),
   };
 

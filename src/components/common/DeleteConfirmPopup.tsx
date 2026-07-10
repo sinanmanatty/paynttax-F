@@ -2,31 +2,30 @@ import { useEffect } from "react";
 import { CheckCircle, X } from "lucide-react";
 
 type Props = {
-  open:      boolean;
-  title?:    string;
-  message?:  string;
-  onClose:   () => void;
+  open: boolean;
+  title?: string;
+  message?: string;
+  onClose: () => void;
   onConfirm: () => void;
 
   // ── Success toast props (optional) ───────────────────────────────────────
-  successOpen?:     boolean;
-  successMessage?:  string;
+  successOpen?: boolean;
+  successMessage?: string;
   successDuration?: number;
-  onSuccessClose?:  () => void;
+  onSuccessClose?: () => void;
 };
 
 export default function DeleteConfirmPopup({
   open,
-  title    = "Delete",
-  message  = "Are you sure?",
+  title = "Delete",
+  message = "Are you sure?",
   onClose,
   onConfirm,
-  successOpen     = false,
-  successMessage  = "Saved successfully!",
+  successOpen = false,
+  successMessage = "Saved successfully!",
   successDuration = 3000,
   onSuccessClose,
 }: Props) {
-
   // Auto-close success toast
   useEffect(() => {
     if (!successOpen) return;
@@ -40,7 +39,6 @@ export default function DeleteConfirmPopup({
       {open && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
           <div className="bg-white rounded-xl w-[350px] p-5 space-y-4">
-
             <h2 className="text-lg font-semibold">{title}</h2>
 
             <p className="text-sm text-gray-500">{message}</p>
@@ -59,7 +57,6 @@ export default function DeleteConfirmPopup({
                 Yes
               </button>
             </div>
-
           </div>
         </div>
       )}
@@ -82,7 +79,9 @@ export default function DeleteConfirmPopup({
           <div className="h-1 bg-green-300 rounded-b-xl overflow-hidden">
             <div
               className="h-full bg-green-600 rounded-b-xl"
-              style={{ animation: `shrink ${successDuration}ms linear forwards` }}
+              style={{
+                animation: `shrink ${successDuration}ms linear forwards`,
+              }}
             />
           </div>
 

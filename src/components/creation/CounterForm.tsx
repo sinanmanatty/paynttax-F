@@ -44,22 +44,38 @@ export default function CounterForm({
   return (
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-y-auto p-4 space-y-4 text-sm">
-
         <div>
           <label className="block mb-1">Counter Name</label>
-          <input name="name" className="input" placeholder="e.g. Main Registry Alpha" value={form.name} onChange={handleChange} />
+          <input
+            name="name"
+            className="input"
+            placeholder="e.g. Main Registry Alpha"
+            value={form.name}
+            onChange={handleChange}
+          />
         </div>
 
         <div>
           <label className="block mb-1">Counter Local Name</label>
-          <input name="local_name" className="input" placeholder="e.g. Counter-01" value={form.local_name} onChange={handleChange} />
+          <input
+            name="local_name"
+            className="input"
+            placeholder="e.g. Counter-01"
+            value={form.local_name}
+            onChange={handleChange}
+          />
         </div>
 
         <div>
           <label className="block mb-1">Display Order</label>
-          <input name="display_order" type="number" className="input" value={form.display_order} onChange={handleChange} />
+          <input
+            name="display_order"
+            type="number"
+            className="input"
+            value={form.display_order}
+            onChange={handleChange}
+          />
         </div>
-
       </div>
     </div>
   );

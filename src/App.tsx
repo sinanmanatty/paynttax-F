@@ -1,4 +1,5 @@
 import { BrowserRouter } from "react-router-dom";
+import { Toaster } from "react-hot-toast";
 
 import AppRoutes from "./routes/AppRoutes";
 import { PrintModalProvider } from "./context/PrintModalContext";
@@ -12,6 +13,7 @@ function App() {
         <PrintModalProvider>
           <AppRoutes />
           <PrintPopupForm />
+          <Toaster position="top-right" />
         </PrintModalProvider>
       </PrintSettingsProvider>
     </BrowserRouter>

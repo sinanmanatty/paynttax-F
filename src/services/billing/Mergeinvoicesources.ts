@@ -35,7 +35,7 @@ export interface InvoiceSourcePrefill {
  */
 export async function loadInvoiceFromSource(
   sourceType: InvoiceSourceType,
-  sourceId: number
+  sourceId: number,
 ): Promise<InvoiceSourcePrefill | null> {
   const res = await getInvoiceFromSource(sourceType, sourceId);
   const data = res?.data?.data;

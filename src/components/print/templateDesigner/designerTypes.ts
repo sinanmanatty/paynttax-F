@@ -1,9 +1,5 @@
 export type DesignerSection =
-  | "general"
-  | "document"
-  | "lineItems"
-  | "payment"
-  | "footer";
+  "general" | "document" | "lineItems" | "payment" | "footer";
 
 export type DesignerPreset =
   | "minimal"
@@ -47,6 +43,84 @@ export type DesignerPaymentFieldSetting = {
   label: string;
 };
 
+export type DesignerPaymentContainerStyle = {
+  backgroundColor: string;
+  padding: number;
+  borderEnabled: boolean;
+  borderWidth: number;
+  borderStyle: "solid" | "dashed" | "dotted";
+  borderColor: string;
+  borderRadius: number;
+  shadowIntensity: number;
+};
+
+export type DesignerPaymentTypographyStyle = {
+  fontFamily: "Arial" | "Inter" | "Roboto";
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  labelSize: number;
+  valueSize: number;
+  labelColor: string;
+  valueColor: string;
+};
+
+export type DesignerPaymentTableStyle = {
+  enabled: boolean;
+  borderStyle: "solid" | "dashed" | "dotted";
+  borderWidth: number;
+  cellPadding: number;
+  borderColor: string;
+  showHorizontalLines: boolean;
+  showVerticalLines: boolean;
+};
+
+export type DesignerPaymentStyles = {
+  totals: {
+    layoutType: "table" | "stack";
+    width: number;
+    alignment: "left" | "center" | "right";
+    table: DesignerPaymentTableStyle;
+    rowHeight: number;
+    rowSpacing: number;
+    alternateRowColors: boolean;
+    container: DesignerPaymentContainerStyle;
+    typography: DesignerPaymentTypographyStyle;
+  };
+  terms: {
+    container: DesignerPaymentContainerStyle;
+    typography: DesignerPaymentTypographyStyle;
+    title: {
+      alignment: "left" | "center" | "right";
+      bold: boolean;
+      italic: boolean;
+      underline: boolean;
+      size: number;
+      bottomSpacing: number;
+      color: string;
+    };
+  };
+  bank: {
+    container: DesignerPaymentContainerStyle;
+    typography: DesignerPaymentTypographyStyle;
+    layout: {
+      columns: "single" | "two";
+      labelPosition: "left" | "top";
+      fieldSpacing: number;
+    };
+    table: DesignerPaymentTableStyle & {
+      rowHeight: number;
+      rowSpacing: number;
+      firstColumnWidth: number;
+      secondColumnWidth: number;
+      headerBackgroundColor: string;
+      headerTextColor: string;
+      headerFontSize: number;
+      headerFontWeight: "normal" | "bold";
+    };
+  };
+};
+
 export type DesignerTotalFieldKey =
   | "subtotal"
   | "discount"
@@ -57,12 +131,7 @@ export type DesignerTotalFieldKey =
   | "netAmount";
 
 export type DesignerBankFieldKey =
-  | "accountName"
-  | "bank"
-  | "account"
-  | "swiftCode"
-  | "iban"
-  | "branch";
+  "accountName" | "bank" | "account" | "swiftCode" | "iban" | "branch";
 
 export type DesignerSettings = {
   templateName: string;
@@ -164,15 +233,15 @@ export type DesignerSettings = {
   documentLayoutRowSpacing: number;
 
   documentTableBackgroundColor: string;
-documentTableWidth: number;
-documentTableHeight: number;
-documentTablePadding: number;
-documentTableBorderRadius: number;
-documentTableBorderEnabled: boolean;
-documentTableLayoutEnabled: boolean;
-documentTableSpacingPadding: number;
-documentTableSpacingMargin: number;
-documentTableShadowEnabled: boolean;
+  documentTableWidth: number;
+  documentTableHeight: number;
+  documentTablePadding: number;
+  documentTableBorderRadius: number;
+  documentTableBorderEnabled: boolean;
+  documentTableLayoutEnabled: boolean;
+  documentTableSpacingPadding: number;
+  documentTableSpacingMargin: number;
+  documentTableShadowEnabled: boolean;
 
   tableWidth: number;
   lineItemColumns: DesignerLineItemColumn[];
@@ -293,21 +362,20 @@ documentTableShadowEnabled: boolean;
   customerEmailOpacity: number;
 
   showPaymode: boolean;
-showNarration: boolean;
-showGrandTotalInWords: boolean;
+  showNarration: boolean;
+  showPreviousBalance: boolean;
+  showGrandTotalInWords: boolean;
 
-totalFieldSettings: Record<DesignerTotalFieldKey, DesignerPaymentFieldSetting>;
-bankFieldSettings: Record<DesignerBankFieldKey, DesignerPaymentFieldSetting>;
+  totalFieldSettings: Record<
+    DesignerTotalFieldKey,
+    DesignerPaymentFieldSetting
+  >;
+  bankFieldSettings: Record<DesignerBankFieldKey, DesignerPaymentFieldSetting>;
+  paymentStyles: DesignerPaymentStyles;
 };
 
 export type DesignerFieldType =
-  | "text"
-  | "textarea"
-  | "number"
-  | "date"
-  | "color"
-  | "select"
-  | "toggle";
+  "text" | "textarea" | "number" | "date" | "color" | "select" | "toggle";
 
 export type DesignerField = {
   key: keyof DesignerSettings;

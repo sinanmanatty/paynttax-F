@@ -30,7 +30,7 @@ export function CustomerModal({
   const [search, setSearch] = useState("");
 
   const filtered = customers.filter((c) =>
-    c.name.toLowerCase().includes(search.toLowerCase())
+    c.name.toLowerCase().includes(search.toLowerCase()),
   );
 
   return (

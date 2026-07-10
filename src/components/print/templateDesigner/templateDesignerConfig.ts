@@ -1,4 +1,8 @@
-import type { DesignerSectionConfig, DesignerSettings } from "./designerTypes";
+import type {
+  DesignerPaymentStyles,
+  DesignerSectionConfig,
+  DesignerSettings,
+} from "./designerTypes";
 
 export const defaultDesignerSettings: DesignerSettings = {
   templateName: "Complete Invoice Template",
@@ -236,9 +240,9 @@ export const defaultDesignerSettings: DesignerSettings = {
       italic: false,
     },
     currency: {
-      enabled: true,
+      enabled: false,
       label: "Currency",
-      showField: true,
+      showField: false,
       fontSize: 14,
       color: "#000000",
       alignment: "left",
@@ -246,9 +250,9 @@ export const defaultDesignerSettings: DesignerSettings = {
       italic: false,
     },
     contractNo: {
-      enabled: true,
+      enabled: false,
       label: "Contract No",
-      showField: true,
+      showField: false,
       fontSize: 14,
       color: "#000000",
       alignment: "left",
@@ -282,7 +286,7 @@ export const defaultDesignerSettings: DesignerSettings = {
 
   tableWidth: 100,
   lineItemColumns: [
-    { id: "sl", label: "Sl", width: 50, visible: true, align: "center" },
+    { id: "sl", label: "SI", width: 50, visible: true, align: "center" },
     {
       id: "itemCode",
       label: "Item Code",
@@ -350,6 +354,7 @@ export const defaultDesignerSettings: DesignerSettings = {
 
   showPaymode: true,
   showNarration: true,
+  showPreviousBalance: false,
   showGrandTotalInWords: false,
 
   totalFieldSettings: {
@@ -369,6 +374,121 @@ export const defaultDesignerSettings: DesignerSettings = {
     swiftCode: { enabled: true, label: "SWIFT Code" },
     iban: { enabled: true, label: "IBAN" },
     branch: { enabled: true, label: "BRANCH" },
+  },
+
+  paymentStyles: {
+    totals: {
+      layoutType: "table",
+      width: 300,
+      alignment: "right",
+      table: {
+        enabled: true,
+        borderStyle: "solid",
+        borderWidth: 1,
+        cellPadding: 12,
+        borderColor: "#cbd5e1",
+        showHorizontalLines: true,
+        showVerticalLines: false,
+      },
+      rowHeight: 40,
+      rowSpacing: 0,
+      alternateRowColors: false,
+      container: {
+        backgroundColor: "#ffffff",
+        padding: 2,
+        borderEnabled: false,
+        borderWidth: 0,
+        borderStyle: "solid",
+        borderColor: "#e2e8f0",
+        borderRadius: 0,
+        shadowIntensity: 0,
+      },
+      typography: {
+        fontFamily: "Arial",
+        bold: false,
+        italic: false,
+        underline: false,
+        labelSize: 14,
+        valueSize: 14,
+        labelColor: "#1e293b",
+        valueColor: "#0f172a",
+      },
+    },
+    terms: {
+      container: {
+        backgroundColor: "#ffffff",
+        padding: 2,
+        borderEnabled: false,
+        borderWidth: 0,
+        borderStyle: "solid",
+        borderColor: "#e2e8f0",
+        borderRadius: 0,
+        shadowIntensity: 0,
+      },
+      typography: {
+        fontFamily: "Arial",
+        bold: false,
+        italic: false,
+        underline: false,
+        labelSize: 14,
+        valueSize: 14,
+        labelColor: "#1e293b",
+        valueColor: "#0f172a",
+      },
+      title: {
+        alignment: "left",
+        bold: true,
+        italic: false,
+        underline: false,
+        size: 16,
+        bottomSpacing: 8,
+        color: "#1e293b",
+      },
+    },
+    bank: {
+      container: {
+        backgroundColor: "#ffffff",
+        padding: 2,
+        borderEnabled: false,
+        borderWidth: 0,
+        borderStyle: "solid",
+        borderColor: "#e2e8f0",
+        borderRadius: 0,
+        shadowIntensity: 0,
+      },
+      typography: {
+        fontFamily: "Arial",
+        bold: false,
+        italic: false,
+        underline: false,
+        labelSize: 14,
+        valueSize: 14,
+        labelColor: "#1e293b",
+        valueColor: "#0f172a",
+      },
+      layout: {
+        columns: "single",
+        labelPosition: "left",
+        fieldSpacing: 14,
+      },
+      table: {
+        enabled: true,
+        borderStyle: "solid",
+        borderWidth: 1,
+        cellPadding: 1,
+        borderColor: "#cbd5e1",
+        showHorizontalLines: true,
+        showVerticalLines: true,
+        rowHeight: 32,
+        rowSpacing: 0,
+        firstColumnWidth: 40,
+        secondColumnWidth: 60,
+        headerBackgroundColor: "#ffffff",
+        headerTextColor: "#1e293b",
+        headerFontSize: 12,
+        headerFontWeight: "bold",
+      },
+    },
   },
 
   totalSubtotal: true,
@@ -501,3 +621,305 @@ export const templateDesignerSections: DesignerSectionConfig[] = [
     ],
   },
 ];
+
+export function normalizeDesignerSettings(
+  settings: Partial<DesignerSettings> | null | undefined,
+): DesignerSettings {
+  const incoming = settings || {};
+  const defaultPaymentStyles = defaultDesignerSettings.paymentStyles;
+  const incomingPaymentStyles: Partial<DesignerPaymentStyles> =
+    incoming.paymentStyles || {};
+
+  return {
+    ...defaultDesignerSettings,
+    ...incoming,
+    paymentStyles: {
+      totals: {
+        ...defaultPaymentStyles.totals,
+        ...incomingPaymentStyles.totals,
+        table: {
+          ...defaultPaymentStyles.totals.table,
+          ...incomingPaymentStyles.totals?.table,
+        },
+        container: {
+          ...defaultPaymentStyles.totals.container,
+          ...incomingPaymentStyles.totals?.container,
+        },
+        typography: {
+          ...defaultPaymentStyles.totals.typography,
+          ...incomingPaymentStyles.totals?.typography,
+        },
+      },
+      terms: {
+        ...defaultPaymentStyles.terms,
+        ...incomingPaymentStyles.terms,
+        container: {
+          ...defaultPaymentStyles.terms.container,
+          ...incomingPaymentStyles.terms?.container,
+        },
+        typography: {
+          ...defaultPaymentStyles.terms.typography,
+          ...incomingPaymentStyles.terms?.typography,
+        },
+        title: {
+          ...defaultPaymentStyles.terms.title,
+          ...incomingPaymentStyles.terms?.title,
+        },
+      },
+      bank: {
+        ...defaultPaymentStyles.bank,
+        ...incomingPaymentStyles.bank,
+        container: {
+          ...defaultPaymentStyles.bank.container,
+          ...incomingPaymentStyles.bank?.container,
+        },
+        typography: {
+          ...defaultPaymentStyles.bank.typography,
+          ...incomingPaymentStyles.bank?.typography,
+        },
+        layout: {
+          ...defaultPaymentStyles.bank.layout,
+          ...incomingPaymentStyles.bank?.layout,
+        },
+        table: {
+          ...defaultPaymentStyles.bank.table,
+          ...incomingPaymentStyles.bank?.table,
+        },
+      },
+    },
+  };
+}
+
+export function applyPresetToDesignerSettings(
+  settings: DesignerSettings,
+  preset: DesignerSettings["preset"],
+): DesignerSettings {
+  const presets: Record<
+    DesignerSettings["preset"],
+    {
+      accent: string;
+      background: string;
+      borderColor: string;
+      customerBackground: string;
+      fontFamily: DesignerSettings["customerNameFontFamily"];
+      fontSize: number;
+      headingColor: string;
+      paymentBackground: string;
+      radius: number;
+      shadow: number;
+      tableHeaderBackground: string;
+      tableHeaderColor: string;
+      textColor: string;
+    }
+  > = {
+    minimal: {
+      accent: "#111827",
+      background: "#ffffff",
+      borderColor: "#d1d5db",
+      customerBackground: "#f8fafc",
+      fontFamily: "arial",
+      fontSize: 12,
+      headingColor: "#061b3a",
+      paymentBackground: "#ffffff",
+      radius: 4,
+      shadow: 0,
+      tableHeaderBackground: "#f7f7f7",
+      tableHeaderColor: "#111827",
+      textColor: "#334155",
+    },
+    modern: {
+      accent: "#0072bc",
+      background: "#ffffff",
+      borderColor: "#bfdbfe",
+      customerBackground: "#f1f7ff",
+      fontFamily: "inter",
+      fontSize: 13,
+      headingColor: "#06345f",
+      paymentBackground: "#f8fbff",
+      radius: 12,
+      shadow: 12,
+      tableHeaderBackground: "#0072bc",
+      tableHeaderColor: "#ffffff",
+      textColor: "#1f2d3d",
+    },
+    minimalist: {
+      accent: "#111827",
+      background: "#ffffff",
+      borderColor: "#e5e7eb",
+      customerBackground: "#ffffff",
+      fontFamily: "arial",
+      fontSize: 12,
+      headingColor: "#111827",
+      paymentBackground: "#ffffff",
+      radius: 0,
+      shadow: 0,
+      tableHeaderBackground: "#ffffff",
+      tableHeaderColor: "#111827",
+      textColor: "#111827",
+    },
+    professional: {
+      accent: "#1d4ed8",
+      background: "#ffffff",
+      borderColor: "#cbd5e1",
+      customerBackground: "#f8fafc",
+      fontFamily: "inter",
+      fontSize: 13,
+      headingColor: "#172554",
+      paymentBackground: "#ffffff",
+      radius: 8,
+      shadow: 8,
+      tableHeaderBackground: "#1d4ed8",
+      tableHeaderColor: "#ffffff",
+      textColor: "#1e293b",
+    },
+    squadraBusiness: {
+      accent: "#6d28d9",
+      background: "#fdfcff",
+      borderColor: "#ddd6fe",
+      customerBackground: "#f5f3ff",
+      fontFamily: "inter",
+      fontSize: 13,
+      headingColor: "#312e81",
+      paymentBackground: "#ffffff",
+      radius: 12,
+      shadow: 14,
+      tableHeaderBackground: "#6d28d9",
+      tableHeaderColor: "#ffffff",
+      textColor: "#312e81",
+    },
+    dotMatrix: {
+      accent: "#111827",
+      background: "#fffef7",
+      borderColor: "#111827",
+      customerBackground: "#fffef7",
+      fontFamily: "arial",
+      fontSize: 11,
+      headingColor: "#111827",
+      paymentBackground: "#fffef7",
+      radius: 0,
+      shadow: 0,
+      tableHeaderBackground: "#fffef7",
+      tableHeaderColor: "#111827",
+      textColor: "#111827",
+    },
+  };
+
+  const style = presets[preset];
+  const borderEnabled = preset !== "minimalist" && preset !== "minimal";
+  const dashedBorder = preset === "dotMatrix";
+  const tableStyle = dashedBorder ? "minimal" : settings.tableStyle;
+
+  return normalizeDesignerSettings({
+    ...settings,
+    preset,
+    primaryColor: style.accent,
+    fontSize: style.fontSize,
+    borderRadius: style.radius,
+    companyDetailsBackgroundColor: style.background,
+    companyDetailsBorderEnabled: borderEnabled,
+    companyDetailsBorderRadius: style.radius,
+    companyDetailsShadowEnabled: style.shadow > 0,
+    companyNameColor: style.headingColor,
+    companyAddressColor: style.textColor,
+    customerDetailsBackgroundColor: style.customerBackground,
+    customerDetailsBorderEnabled: borderEnabled,
+    customerDetailsBorderRadius: style.radius,
+    customerDetailsShadowEnabled: style.shadow > 8,
+    customerNameColor: style.headingColor,
+    customerAddressColor: style.textColor,
+    customerTaxIdColor: style.textColor,
+    customerAccountNoColor: style.textColor,
+    customerPhoneColor: style.textColor,
+    customerEmailColor: style.textColor,
+    customerNameFontFamily: style.fontFamily,
+    customerAddressFontFamily: style.fontFamily,
+    customerTaxIdFontFamily: style.fontFamily,
+    customerAccountNoFontFamily: style.fontFamily,
+    customerPhoneFontFamily: style.fontFamily,
+    customerEmailFontFamily: style.fontFamily,
+    documentLayoutBackgroundColor: style.background,
+    documentLayoutBorderEnabled: borderEnabled,
+    documentLayoutBorderRadius: style.radius,
+    documentLayoutBoxShadow: style.shadow > 0 ? "sm" : "none",
+    documentFieldSettings: Object.fromEntries(
+      Object.entries(settings.documentFieldSettings).map(([key, field]) => [
+        key,
+        {
+          ...field,
+          color: style.textColor,
+          fontSize: style.fontSize + 1,
+        },
+      ]),
+    ) as DesignerSettings["documentFieldSettings"],
+    tableStyle,
+    paymentStyles: {
+      totals: {
+        ...settings.paymentStyles.totals,
+        container: {
+          ...settings.paymentStyles.totals.container,
+          backgroundColor: style.paymentBackground,
+          borderColor: style.borderColor,
+          borderEnabled,
+          borderRadius: style.radius,
+          shadowIntensity: style.shadow,
+        },
+        table: {
+          ...settings.paymentStyles.totals.table,
+          borderColor: style.borderColor,
+          borderStyle: dashedBorder ? "dashed" : "solid",
+        },
+        typography: {
+          ...settings.paymentStyles.totals.typography,
+          fontFamily: style.fontFamily === "inter" ? "Inter" : "Arial",
+          labelColor: style.textColor,
+          valueColor: style.headingColor,
+        },
+      },
+      terms: {
+        ...settings.paymentStyles.terms,
+        container: {
+          ...settings.paymentStyles.terms.container,
+          backgroundColor: style.background,
+          borderColor: style.borderColor,
+          borderEnabled: dashedBorder,
+          borderRadius: style.radius,
+          shadowIntensity: 0,
+        },
+        typography: {
+          ...settings.paymentStyles.terms.typography,
+          fontFamily: style.fontFamily === "inter" ? "Inter" : "Arial",
+          labelColor: style.textColor,
+          valueColor: style.textColor,
+        },
+        title: {
+          ...settings.paymentStyles.terms.title,
+          color: style.headingColor,
+        },
+      },
+      bank: {
+        ...settings.paymentStyles.bank,
+        container: {
+          ...settings.paymentStyles.bank.container,
+          backgroundColor: style.background,
+          borderColor: style.borderColor,
+          borderEnabled: false,
+          borderRadius: style.radius,
+          shadowIntensity: 0,
+        },
+        table: {
+          ...settings.paymentStyles.bank.table,
+          borderColor: style.borderColor,
+          borderStyle: dashedBorder ? "dashed" : "solid",
+          headerBackgroundColor: style.tableHeaderBackground,
+          headerTextColor: style.tableHeaderColor,
+        },
+        typography: {
+          ...settings.paymentStyles.bank.typography,
+          fontFamily: style.fontFamily === "inter" ? "Inter" : "Arial",
+          labelColor: style.textColor,
+          valueColor: style.headingColor,
+        },
+      },
+    },
+  });
+}

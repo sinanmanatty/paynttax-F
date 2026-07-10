@@ -72,7 +72,6 @@ export type Bank = {
   name: string;
   account: string;
   branch: string;
-
 };
 
 export type Unit = {
@@ -177,7 +176,6 @@ export type Department = {
   createdDate: string;
 };
 
-
 // types/creationTable.ts
 
 export type User = {
@@ -187,7 +185,6 @@ export type User = {
   email: string;
   branch: string;
 };
-
 
 // ─── Opening stock entry ──────────────────────────────────────────────────────
 export interface OpeningStockEntry {

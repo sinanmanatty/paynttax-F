@@ -93,7 +93,6 @@ export interface SalesReportRow {
   };
 }
 
-
 export interface SalesReturnRow {
   id: number;
 
@@ -134,15 +133,15 @@ export interface SalesReturnRow {
 }
 
 export interface StockRow {
-  id:           number;
-  itemName:     string;
-  itemCode:     string;
-  barCode:      string;
-  category:     string;
+  id: number;
+  itemName: string;
+  itemCode: string;
+  barCode: string;
+  category: string;
   sellingPrice: number;
-  vat:          number;
-  cost:         number;
-  stock:        number;
-  stockValue:   number;
-  status:       "IN STOCK" | "LOW STOCK" | "OUT OF STOCK";
+  vat: number;
+  cost: number;
+  stock: number;
+  stockValue: number;
+  status: "IN STOCK" | "LOW STOCK" | "OUT OF STOCK";
 }

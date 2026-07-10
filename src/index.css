@@ -100,30 +100,22 @@
   @apply block text-[10px] font-semibold text-gray-500 mb-1 uppercase;
 }
 
-
 @keyframes slideInRight {
-
   from {
-
     opacity: 0;
 
-    transform:
-      translateX(100%);
+    transform: translateX(100%);
   }
 
   to {
-
     opacity: 1;
 
-    transform:
-      translateX(0);
+    transform: translateX(0);
   }
 }
 
 .animate-slideInRight {
-
-  animation:
-    slideInRight 0.35s ease;
+  animation: slideInRight 0.35s ease;
 }
 
 .scrollbar-hide {

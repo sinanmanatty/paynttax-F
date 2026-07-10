@@ -17,6 +17,7 @@ import {
 } from "../../services/creations/accountGroupService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
+import { getResponseList } from "../../utils/apiResponse";
 import type { AccountGroup } from "../../types/creationTable";
 
 export default function AccountGroupPage() {
@@ -34,9 +35,10 @@ export default function AccountGroupPage() {
   const loadAccountGroups = async () => {
     try {
       const res = await getAccountGroups();
-      setAccountGroups(res.data.data);
+      setAccountGroups(getResponseList<AccountGroup>(res));
     } catch (err) {
       console.log(err);
+      setAccountGroups([]);
     }
   };
 
@@ -144,7 +146,9 @@ export default function AccountGroupPage() {
         open={openDrawer}
         onClose={() => setOpenDrawer(false)}
         title={
-          drawerMode === "create" ? "Create Account Group" : "Edit Account Group"
+          drawerMode === "create"
+            ? "Create Account Group"
+            : "Edit Account Group"
         }
         submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
         onSubmit={handleSubmit}

@@ -2,10 +2,10 @@ import type { AccountGroup } from "../../types/creationTable";
 import type { Column } from "../Billing/NormalTable";
 
 const typeColors: Record<string, string> = {
-  ASSET:       "bg-blue-100 text-blue-600",
+  ASSET: "bg-blue-100 text-blue-600",
   LIABILITIES: "bg-orange-100 text-orange-600",
-  INCOME:      "bg-green-100 text-green-600",
-  EXPENSE:     "bg-red-100 text-red-600",
+  INCOME: "bg-green-100 text-green-600",
+  EXPENSE: "bg-red-100 text-red-600",
 };
 
 export const accountGroupColumns: Column<AccountGroup>[] = [
@@ -25,7 +25,9 @@ export const accountGroupColumns: Column<AccountGroup>[] = [
     key: "account_type",
     label: "ACCOUNT TYPE",
     render: (row) => (
-      <span className={`px-2 py-1 rounded text-xs ${typeColors[row.account_type] ?? "bg-gray-100 text-gray-600"}`}>
+      <span
+        className={`px-2 py-1 rounded text-xs ${typeColors[row.account_type] ?? "bg-gray-100 text-gray-600"}`}
+      >
         {row.account_type}
       </span>
     ),

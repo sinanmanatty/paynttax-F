@@ -1,5 +1,17 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
+
+import {
+  getPrintSettings,
+  savePrintSettings,
+} from "../services/printSettingsService";
 
 export type PrintMode = "regular" | "thermal" | "dot_matrix";
 export type PaperSize = "A4" | "A5" | "Letter" | "80mm" | "58mm";
@@ -64,9 +76,10 @@ type PrintSettings = {
 
 type PrintSettingsContextType = {
   settings: PrintSettings;
+  saveStatus: "idle" | "loading" | "saving" | "saved" | "error";
   updateSetting: <K extends keyof PrintSettings>(
     key: K,
-    value: PrintSettings[K]
+    value: PrintSettings[K],
   ) => void;
 };
 
@@ -115,11 +128,14 @@ const defaultSettings: PrintSettings = {
   thermalShowQrCode: false,
 };
 
-const PrintSettingsContext = createContext<PrintSettingsContextType | undefined>(
-  undefined
-);
+const PrintSettingsContext = createContext<
+  PrintSettingsContextType | undefined
+>(undefined);
 
 export function PrintSettingsProvider({ children }: { children: ReactNode }) {
+  const hydrated = useRef(false);
+  const saveTimer = useRef<number | undefined>(undefined);
+
   const [settings, setSettings] = useState<PrintSettings>(() => {
     const saved = localStorage.getItem("printSettings");
 
@@ -130,14 +146,65 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
       ...JSON.parse(saved),
     };
   });
+  const [saveStatus, setSaveStatus] =
+    useState<PrintSettingsContextType["saveStatus"]>("loading");
+
+  useEffect(() => {
+    let mounted = true;
+
+    getPrintSettings()
+      .then((response) => {
+        const savedSettings =
+          response.data.data?.regular_settings?.global_settings;
+
+        if (!mounted || !savedSettings) return;
+
+        setSettings((prev) => ({
+          ...prev,
+          ...savedSettings,
+        }));
+      })
+      .catch(() => {
+        // Local storage remains the offline/dev fallback.
+      })
+      .finally(() => {
+        hydrated.current = true;
+        setSaveStatus("idle");
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     localStorage.setItem("printSettings", JSON.stringify(settings));
+
+    if (!hydrated.current) return;
+
+    setSaveStatus("saving");
+    window.clearTimeout(saveTimer.current);
+
+    savePrintSettings({
+      print_mode: settings.printMode,
+      regular_settings: {
+        global_settings: settings as unknown as Record<string, unknown>,
+      },
+    })
+      .then(() => {
+        setSaveStatus("saved");
+        saveTimer.current = window.setTimeout(() => {
+          setSaveStatus("idle");
+        }, 2000);
+      })
+      .catch(() => {
+        setSaveStatus("error");
+      });
   }, [settings]);
 
   const updateSetting = <K extends keyof PrintSettings>(
     key: K,
-    value: PrintSettings[K]
+    value: PrintSettings[K],
   ) => {
     setSettings((prev) => ({
       ...prev,
@@ -148,9 +215,10 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       settings,
+      saveStatus,
       updateSetting,
     }),
-    [settings]
+    [settings, saveStatus],
   );
 
   return (
@@ -164,7 +232,9 @@ export function usePrintSettings() {
   const context = useContext(PrintSettingsContext);
 
   if (!context) {
-    throw new Error("usePrintSettings must be used inside PrintSettingsProvider");
+    throw new Error(
+      "usePrintSettings must be used inside PrintSettingsProvider",
+    );
   }
 
   return context;

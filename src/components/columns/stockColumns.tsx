@@ -1,7 +1,6 @@
 import type { StockRow } from "../../types/reportsPageType";
 import type { Column } from "../Billing/NormalTable";
 
-
 export const stockColumns: Column<StockRow>[] = [
   { key: "itemName", label: "ITEM NAME" },
   { key: "itemCode", label: "ITEM CODE" },
@@ -15,9 +14,7 @@ export const stockColumns: Column<StockRow>[] = [
     key: "stock",
     label: "STOCK",
     render: (row) => (
-      <span className="text-green-600 font-medium">
-        {row.stock} Nos
-      </span>
+      <span className="text-green-600 font-medium">{row.stock} Nos</span>
     ),
   },
 

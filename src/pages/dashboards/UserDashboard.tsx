@@ -1,7 +1,7 @@
 import DashboardLayout from "../../components/Dashboard/DashboardLayout";
 import { dashboardConfig } from "../../config/dashboardConfig";
 import { useNavigate } from "react-router-dom";
- 
+
 const routeMap: Record<string, string> = {
   POS: "/billing/pos",
   Billing: "/billing",
@@ -9,7 +9,7 @@ const routeMap: Record<string, string> = {
   "Sales Return": "/billing/return",
   "Purchase Return": "/inventory/purchase-return",
 };
- 
+
 export function UserDashboard() {
   const navigate = useNavigate();
   return (

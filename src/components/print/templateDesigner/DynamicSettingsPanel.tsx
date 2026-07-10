@@ -3,7 +3,7 @@ import type {
   DesignerSectionConfig,
   DesignerSettings,
 } from "./designerTypes";
-import DocumentInfoPanel from "./settingsPanels/DocumentInfopanel";
+import DocumentInfoPanel from "./settingsPanels/DocumentInfoPanel";
 import LineItemsPanel from "./settingsPanels/LineItemsPanel";
 import PaymentDetailsPanel from "./settingsPanels/PaymentDetailsPanel";
 
@@ -35,12 +35,12 @@ export default function DynamicSettingsPanel(props: Props) {
 
   return (
     <div>
-      <h2 className="text-lg font-semibold text-slate-700">{config.title}</h2>
+      <h2 className="text-base font-semibold text-slate-700">{config.title}</h2>
 
       <div className="mt-5 space-y-5">
         {config.groups.map((group) => (
           <section key={group.title}>
-            <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-slate-500">
+            <h3 className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-500">
               {group.title}
             </h3>
 
@@ -79,7 +79,7 @@ export function DynamicField({
         onClick={() => onChange(!checked as never)}
         className="flex w-full items-center justify-between rounded-xl border border-gray-200 bg-white px-4 py-3 transition hover:border-[#0072bc]"
       >
-        <span className="text-sm font-semibold text-slate-700">
+        <span className="text-[13px] font-semibold text-slate-700">
           {field.label}
         </span>
 
@@ -99,14 +99,14 @@ export function DynamicField({
   if (field.type === "select") {
     return (
       <label className="block">
-        <span className="mb-2 block text-sm font-semibold text-slate-600">
+        <span className="mb-2 block text-xs font-semibold text-slate-600">
           {field.label}
         </span>
 
         <select
           value={String(value)}
           onChange={(event) => onChange(event.target.value as never)}
-          className="h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm outline-none focus:border-[#0072bc]"
+          className="h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-[13px] outline-none focus:border-[#0072bc]"
         >
           {field.options?.map((option) => (
             <option key={option} value={option}>
@@ -121,7 +121,7 @@ export function DynamicField({
   if (field.type === "textarea") {
     return (
       <label className="block">
-        <span className="mb-2 block text-sm font-semibold text-slate-600">
+        <span className="mb-2 block text-xs font-semibold text-slate-600">
           {field.label}
         </span>
 
@@ -129,7 +129,7 @@ export function DynamicField({
           value={String(value)}
           placeholder={field.placeholder}
           onChange={(event) => onChange(event.target.value as never)}
-          className="min-h-[90px] w-full resize-none rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-[#0072bc]"
+          className="min-h-22.5 w-full resize-none rounded-lg border border-gray-300 px-3 py-2 text-[13px] outline-none focus:border-[#0072bc]"
         />
       </label>
     );
@@ -137,7 +137,7 @@ export function DynamicField({
 
   return (
     <label className="block">
-      <span className="mb-2 block text-sm font-semibold text-slate-600">
+      <span className="mb-2 block text-xs font-semibold text-slate-600">
         {field.label}
       </span>
 
@@ -156,13 +156,13 @@ export function DynamicField({
 
             onChange(nextValue as never);
           }}
-          className={`h-11 rounded-lg border border-gray-300 px-3 text-sm outline-none focus:border-[#0072bc] ${
+          className={`h-11 rounded-lg border border-gray-300 px-3 text-[13px] outline-none focus:border-[#0072bc] ${
             field.type === "color" ? "w-16 p-1" : "w-full"
           }`}
         />
 
         {field.type === "color" && (
-          <span className="text-sm font-semibold text-slate-500">
+          <span className="text-xs font-semibold text-slate-500">
             {String(value)}
           </span>
         )}

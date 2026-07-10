@@ -25,19 +25,25 @@ export const bankColumns: Column<Bank>[] = [
   {
     key: "is_primary",
     label: "PRIMARY",
-    render: (row) => (
-      row.is_primary
-        ? <span className="bg-green-100 text-green-600 px-2 py-1 rounded text-xs">Primary</span>
-        : <span className="text-gray-300 text-xs">—</span>
-    ),
+    render: (row) =>
+      row.is_primary ? (
+        <span className="bg-green-100 text-green-600 px-2 py-1 rounded text-xs">
+          Primary
+        </span>
+      ) : (
+        <span className="text-gray-300 text-xs">—</span>
+      ),
   },
   {
     key: "is_default",
     label: "INVOICE DEFAULT",
-    render: (row) => (
-      row.is_default
-        ? <span className="bg-blue-100 text-blue-600 px-2 py-1 rounded text-xs">Default</span>
-        : <span className="text-gray-300 text-xs">—</span>
-    ),
+    render: (row) =>
+      row.is_default ? (
+        <span className="bg-blue-100 text-blue-600 px-2 py-1 rounded text-xs">
+          Default
+        </span>
+      ) : (
+        <span className="text-gray-300 text-xs">—</span>
+      ),
   },
 ];

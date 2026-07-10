@@ -1,5 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+
+import {
+  getPrintSettings,
+  savePrintSettings,
+} from "../../../../services/printSettingsService";
 
 type DotMatrixSettingItem =
   | {
@@ -62,6 +67,7 @@ export default function DotMatrixPrintSettings({
   search?: string;
 }) {
   const navigate = useNavigate();
+  const hydrated = useRef(false);
 
   const [settings, setSettings] =
     useState<DotMatrixSettingsState>(defaultSettings);
@@ -69,20 +75,52 @@ export default function DotMatrixPrintSettings({
   useEffect(() => {
     const saved = localStorage.getItem("dotMatrixPrintSettings");
 
-    if (!saved) return;
+    if (saved) {
+      const parsed = JSON.parse(saved);
 
-    const parsed = JSON.parse(saved);
+      setSettings({
+        toggles: {
+          ...defaultSettings.toggles,
+          ...(parsed.toggles || {}),
+        },
+      });
+    }
 
-    setSettings({
-      toggles: {
-        ...defaultSettings.toggles,
-        ...(parsed.toggles || {}),
-      },
-    });
+    getPrintSettings()
+      .then((response) => {
+        const backendSettings = response.data.data?.dot_matrix_settings
+          ?.dot_matrix_panel as Partial<DotMatrixSettingsState> | undefined;
+
+        if (!backendSettings) return;
+
+        setSettings({
+          toggles: {
+            ...defaultSettings.toggles,
+            ...(backendSettings.toggles || {}),
+          },
+        });
+      })
+      .catch(() => {
+        // Local storage remains the offline/dev fallback.
+      })
+      .finally(() => {
+        hydrated.current = true;
+      });
   }, []);
 
   useEffect(() => {
     localStorage.setItem("dotMatrixPrintSettings", JSON.stringify(settings));
+
+    if (!hydrated.current) return;
+
+    savePrintSettings({
+      print_mode: "dot_matrix",
+      dot_matrix_settings: {
+        dot_matrix_panel: settings as unknown as Record<string, unknown>,
+      },
+    }).catch(() => {
+      // Local save has already succeeded.
+    });
   }, [settings]);
 
   const filteredItems = dotMatrixItems.filter((item) =>
@@ -99,15 +137,15 @@ export default function DotMatrixPrintSettings({
   };
 
   return (
-    <div className="mx-auto max-w-7xl space-y-2">
+    <div className="mx-auto max-w-[1210px] space-y-2">
       {filteredItems.map((item) => {
         if (item.type === "template") {
           return (
             <div
               key={item.label}
-              className="flex min-h-[56px] items-center justify-between rounded-xl border-l-4 border-green-500 bg-white px-4 py-2 shadow-sm"
+              className="flex min-h-[48px] items-center justify-between rounded-xl border-l-4 border-green-500 bg-white px-4 py-1.5 shadow-sm"
             >
-              <span className="text-sm font-semibold text-[#061b44]">
+              <span className="text-[13px] font-semibold text-[#061b44]">
                 {item.label}
               </span>
 
@@ -117,7 +155,7 @@ export default function DotMatrixPrintSettings({
                   onClick={() =>
                     navigate("/settings/print/dot-matrix-templates")
                   }
-                  className="text-sm font-semibold text-[#0073c8]"
+                  className="text-xs font-semibold text-[#0073c8]"
                 >
                   Select
                 </button>
@@ -127,7 +165,7 @@ export default function DotMatrixPrintSettings({
                   onClick={() =>
                     navigate("/settings/print/dot-matrix-designer")
                   }
-                  className="h-10 rounded-lg border border-[#0073c8] px-5 text-sm font-semibold text-[#0073c8] hover:bg-blue-50"
+                  className="h-8 rounded-lg border border-[#0073c8] px-4 text-xs font-semibold text-[#0073c8] hover:bg-blue-50"
                 >
                   Open Dot Matrix Designer
                 </button>
@@ -141,7 +179,7 @@ export default function DotMatrixPrintSettings({
         return (
           <div
             key={item.label}
-            className={`flex min-h-[56px] items-center justify-between rounded-xl border-l-4 bg-white px-4 py-2 shadow-sm ${
+            className={`flex min-h-[48px] items-center justify-between rounded-xl border-l-4 bg-white px-4 py-1.5 shadow-sm ${
               enabled ? "border-green-500" : "border-red-500"
             }`}
           >
@@ -149,6 +187,7 @@ export default function DotMatrixPrintSettings({
               className={`text-sm font-semibold ${
                 enabled ? "text-[#061b44]" : "text-gray-600"
               }`}
+              style={{ fontSize: 13 }}
             >
               {item.label}
             </span>

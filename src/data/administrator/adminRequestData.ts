@@ -1,34 +1,25 @@
 // src/data/administrator/adminRequestData.ts
 
 export const adminRequestData = [
-
   {
     id: 1,
 
-    superAdmin:
-      "Ahmed Super",
+    superAdmin: "Ahmed Super",
 
-    adminId:
-      "ADM-1001",
+    adminId: "ADM-1001",
 
-    country:
-      "UAE",
+    country: "UAE",
 
-    company:
-      "ABC Trading",
+    company: "ABC Trading",
 
-    email:
-      "admin1@test.com",
+    email: "admin1@test.com",
 
-    duration:
-      "1 Year",
+    duration: "1 Year",
 
-    status:
-      "Requested",
+    status: "Requested",
 
     // 🔹 INFO TAB
     info: [
-
       {
         label: "Company Name",
         value: "ABC Trading",
@@ -94,30 +85,22 @@ export const adminRequestData = [
   {
     id: 2,
 
-    superAdmin:
-      "Rashid Super",
+    superAdmin: "Rashid Super",
 
-    adminId:
-      "ADM-1002",
+    adminId: "ADM-1002",
 
-    country:
-      "Qatar",
+    country: "Qatar",
 
-    company:
-      "Dubai Hyper Market",
+    company: "Dubai Hyper Market",
 
-    email:
-      "admin2@test.com",
+    email: "admin2@test.com",
 
-    duration:
-      "6 Months",
+    duration: "6 Months",
 
-    status:
-      "Requested",
+    status: "Requested",
 
     // 🔹 INFO TAB
     info: [
-
       {
         label: "Company Name",
         value: "Dubai Hyper Market",
@@ -178,6 +161,5 @@ export const adminRequestData = [
         value: "Retail Hyper Market",
       },
     ],
-
   },
 ];

@@ -18,13 +18,16 @@ import {
 } from "../../services/creations/categoryService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
+import { getResponseList } from "../../utils/apiResponse";
 import type { Category } from "../../types/creationTable";
 
 export default function CategoryPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [openDrawer, setOpenDrawer] = useState(false);
   const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
-  const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<Category | null>(
+    null,
+  );
   const [formData, setFormData] = useState<any>(null);
   const [errorPopup, setErrorPopup] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -35,9 +38,10 @@ export default function CategoryPage() {
   const loadCategories = async () => {
     try {
       const res = await getCategories();
-      setCategories(res.data.data);
+      setCategories(getResponseList<Category>(res));
     } catch (err) {
       console.log(err);
+      setCategories([]);
     }
   };
 

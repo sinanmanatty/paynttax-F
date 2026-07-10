@@ -34,12 +34,10 @@ export default function CreditSummaryCards({
   summary?: CustomerSummary | SupplierSummary | EmployeeSummary;
   onFilterClick?: (status: string) => void;
 }) {
-
   // ✅ CREDIT NOTE (7 columns)
   if (type === "credit_note") {
     return (
       <div className="grid grid-cols-7 gap-3 text-xs">
-
         <div className="card">
           <p className="text-gray-400">Customer Name</p>
           <p className="font-semibold">John Doe</p>
@@ -82,7 +80,6 @@ export default function CreditSummaryCards({
   if (type === "debit_note") {
     return (
       <div className="grid grid-cols-6 gap-3 text-xs">
-
         <div className="card">
           <p className="text-gray-400">Supplier Name</p>
           <p className="font-semibold">John Doe</p>
@@ -112,16 +109,13 @@ export default function CreditSummaryCards({
           <p className="text-gray-400">Balance Due</p>
           <p className="font-semibold">$0.00</p>
         </div>
-
       </div>
     );
   }
 
-
   if (type === "stock") {
     return (
       <div className="grid grid-cols-5 gap-4">
-
         {/* IN STOCK */}
         <div
           onClick={() => onFilterClick?.("IN STOCK")}
@@ -146,7 +140,9 @@ export default function CreditSummaryCards({
           </div>
           <div>
             <p className="text-xs text-gray-400">LOW STOCK</p>
-            <p className="text-lg font-semibold text-orange-500">{counts.lowStock}</p>
+            <p className="text-lg font-semibold text-orange-500">
+              {counts.lowStock}
+            </p>
           </div>
         </div>
 
@@ -160,22 +156,20 @@ export default function CreditSummaryCards({
           </div>
           <div>
             <p className="text-xs text-gray-400">OUT OF STOCK</p>
-            <p className="text-lg font-semibold text-red-500">{counts.outStock}</p>
+            <p className="text-lg font-semibold text-red-500">
+              {counts.outStock}
+            </p>
           </div>
         </div>
-
       </div>
     );
   }
 
-
   if (type === "customer") {
-
     const s = summary as CustomerSummary | undefined;
 
     return (
       <div className="grid grid-cols-4 gap-4">
-
         {/* TOTAL */}
         <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
           <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-blue-100">
@@ -183,9 +177,7 @@ export default function CreditSummaryCards({
           </div>
 
           <div>
-            <p className="text-[11px] text-gray-400">
-              TOTAL CUSTOMERS
-            </p>
+            <p className="text-[11px] text-gray-400">TOTAL CUSTOMERS</p>
 
             <p className="text-lg font-semibold text-gray-800">
               {s?.total_customers ?? 0}
@@ -200,16 +192,11 @@ export default function CreditSummaryCards({
           </div>
 
           <div>
-            <p className="text-[11px] text-gray-400">
-              ACTIVE CUSTOMERS
-            </p>
+            <p className="text-[11px] text-gray-400">ACTIVE CUSTOMERS</p>
 
-            <p className="text-lg font-semibold">
-              {s?.active_customers ?? 0}
-            </p>
+            <p className="text-lg font-semibold">{s?.active_customers ?? 0}</p>
           </div>
         </div>
-
 
         {/* CREDIT */}
         <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
@@ -218,28 +205,22 @@ export default function CreditSummaryCards({
           </div>
 
           <div>
-            <p className="text-[11px] text-gray-400">
-              CREDIT CUSTOMERS
-            </p>
+            <p className="text-[11px] text-gray-400">CREDIT CUSTOMERS</p>
 
             <p className="text-lg font-semibold text-orange-500">
               {s?.credit_customers ?? 0}
             </p>
           </div>
         </div>
-
       </div>
     );
   }
 
-
   if (type === "supplier") {
-
     const s = summary as SupplierSummary | undefined;
 
     return (
       <div className="grid grid-cols-5 gap-4">
-
         {/* TOTAL SUPPLIERS */}
         <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
           <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-blue-100">
@@ -247,7 +228,9 @@ export default function CreditSummaryCards({
           </div>
           <div>
             <p className="text-[11px] text-gray-400">TOTAL SUPPLIERS</p>
-            <p className="text-lg font-semibold text-gray-800">{s?.total_suppliers ?? 0}</p>
+            <p className="text-lg font-semibold text-gray-800">
+              {s?.total_suppliers ?? 0}
+            </p>
           </div>
         </div>
 
@@ -258,7 +241,9 @@ export default function CreditSummaryCards({
           </div>
           <div>
             <p className="text-[11px] text-gray-400">ACTIVE SUPPLIERS</p>
-            <p className="text-lg font-semibold text-gray-800">{s?.active_suppliers ?? 0}</p>
+            <p className="text-lg font-semibold text-gray-800">
+              {s?.active_suppliers ?? 0}
+            </p>
           </div>
         </div>
 
@@ -269,7 +254,9 @@ export default function CreditSummaryCards({
           </div>
           <div>
             <p className="text-[11px] text-gray-400">CREDIT SUPPLIERS</p>
-            <p className="text-lg font-semibold text-orange-500">{s?.credit_suppliers ?? 0}</p>
+            <p className="text-lg font-semibold text-orange-500">
+              {s?.credit_suppliers ?? 0}
+            </p>
           </div>
         </div>
       </div>
@@ -281,17 +268,17 @@ export default function CreditSummaryCards({
 
     return (
       <div className="grid grid-cols-4 gap-4">
-
         <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
           <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-blue-100">
             <Users className="w-5 h-5 text-blue-600" />
           </div>
           <div>
             <p className="text-[11px] text-gray-400">TOTAL EMPLOYEES</p>
-            <p className="text-lg font-semibold text-gray-800">{s?.total_employees ?? 0}</p>
+            <p className="text-lg font-semibold text-gray-800">
+              {s?.total_employees ?? 0}
+            </p>
           </div>
         </div>
-
       </div>
     );
   }

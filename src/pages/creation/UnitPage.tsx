@@ -13,6 +13,7 @@ import UnitForm from "../../components/creation/unitiForm";
 import { unitColumns } from "../../components/creation/unitColumns";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
+import { getResponseList } from "../../utils/apiResponse";
 import type { Unit } from "../../types/creationTable";
 
 import {
@@ -60,9 +61,10 @@ export default function UnitPage() {
   const loadUnits = async () => {
     try {
       const res = await getUnits();
-      setUnits(res.data);
+      setUnits(getResponseList<Unit>(res));
     } catch (err) {
       console.log(err);
+      setUnits([]);
     }
   };
 
@@ -128,7 +130,10 @@ export default function UnitPage() {
             onPrintClick={handlePrintUnits}
           />
 
-          <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
+          <SearchAndNavigateRow
+            columns={filterColumns}
+            onFilter={applyFilter}
+          />
 
           <div className="p-4">
             <NormalTable<Unit>

@@ -1,5 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+
+import {
+  getPrintSettings,
+  savePrintSettings,
+} from "../../../../services/printSettingsService";
 
 type ThermalSettingItem =
   | {
@@ -38,7 +43,7 @@ const defaultSettings: ThermalSettingsState = {
   toggles: Object.fromEntries(
     thermalItems
       .filter((item) => item.type === "toggle")
-      .map((item) => [item.label, false])
+      .map((item) => [item.label, false]),
   ),
 };
 
@@ -76,6 +81,7 @@ export default function ThermalPrintSettings({
   search?: string;
 }) {
   const navigate = useNavigate();
+  const hydrated = useRef(false);
 
   const [settings, setSettings] =
     useState<ThermalSettingsState>(defaultSettings);
@@ -83,24 +89,56 @@ export default function ThermalPrintSettings({
   useEffect(() => {
     const saved = localStorage.getItem("thermalPrintSettings");
 
-    if (!saved) return;
+    if (saved) {
+      const parsed = JSON.parse(saved);
 
-    const parsed = JSON.parse(saved);
+      setSettings({
+        toggles: {
+          ...defaultSettings.toggles,
+          ...(parsed.toggles || {}),
+        },
+      });
+    }
 
-    setSettings({
-      toggles: {
-        ...defaultSettings.toggles,
-        ...(parsed.toggles || {}),
-      },
-    });
+    getPrintSettings()
+      .then((response) => {
+        const backendSettings = response.data.data?.thermal_settings
+          ?.thermal_panel as Partial<ThermalSettingsState> | undefined;
+
+        if (!backendSettings) return;
+
+        setSettings({
+          toggles: {
+            ...defaultSettings.toggles,
+            ...(backendSettings.toggles || {}),
+          },
+        });
+      })
+      .catch(() => {
+        // Local storage remains the offline/dev fallback.
+      })
+      .finally(() => {
+        hydrated.current = true;
+      });
   }, []);
 
   useEffect(() => {
     localStorage.setItem("thermalPrintSettings", JSON.stringify(settings));
+
+    if (!hydrated.current) return;
+
+    savePrintSettings({
+      print_mode: "thermal",
+      thermal_settings: {
+        thermal_panel: settings as unknown as Record<string, unknown>,
+      },
+    }).catch(() => {
+      // Local save has already succeeded.
+    });
   }, [settings]);
 
   const filteredItems = thermalItems.filter((item) =>
-    item.label.toLowerCase().includes(search.trim().toLowerCase())
+    item.label.toLowerCase().includes(search.trim().toLowerCase()),
   );
 
   const updateToggle = (label: string) => {
@@ -113,15 +151,15 @@ export default function ThermalPrintSettings({
   };
 
   return (
-    <div className="mx-auto max-w-7xl space-y-2">
+    <div className="mx-auto max-w-[1210px] space-y-2">
       {filteredItems.map((item) => {
         if (item.type === "template") {
           return (
             <div
               key={item.label}
-              className="flex min-h-[56px] items-center justify-between rounded-xl border-l-4 border-green-500 bg-white px-4 py-2 shadow-sm"
+              className="flex min-h-[48px] items-center justify-between rounded-xl border-l-4 border-green-500 bg-white px-4 py-1.5 shadow-sm"
             >
-              <span className="text-sm font-semibold text-[#061b44]">
+              <span className="text-[13px] font-semibold text-[#061b44]">
                 {item.label}
               </span>
 
@@ -129,7 +167,7 @@ export default function ThermalPrintSettings({
                 <button
                   type="button"
                   onClick={() => navigate("/settings/print/thermal-templates")}
-                  className="text-sm font-semibold text-[#0073c8]"
+                  className="text-xs font-semibold text-[#0073c8]"
                 >
                   Select
                 </button>
@@ -137,7 +175,7 @@ export default function ThermalPrintSettings({
                 <button
                   type="button"
                   onClick={() => navigate("/settings/print/thermal-designer")}
-                  className="h-10 rounded-lg border border-[#0073c8] px-5 text-sm font-semibold text-[#0073c8] hover:bg-blue-50"
+                  className="h-8 rounded-lg border border-[#0073c8] px-4 text-xs font-semibold text-[#0073c8] hover:bg-blue-50"
                 >
                   Open Thermal Designer
                 </button>
@@ -151,7 +189,7 @@ export default function ThermalPrintSettings({
         return (
           <div
             key={item.label}
-            className={`flex min-h-[56px] items-center justify-between rounded-xl border-l-4 bg-white px-4 py-2 shadow-sm ${
+            className={`flex min-h-[48px] items-center justify-between rounded-xl border-l-4 bg-white px-4 py-1.5 shadow-sm ${
               enabled ? "border-green-500" : "border-red-500"
             }`}
           >
@@ -159,6 +197,7 @@ export default function ThermalPrintSettings({
               className={`text-sm font-semibold ${
                 enabled ? "text-[#061b44]" : "text-gray-600"
               }`}
+              style={{ fontSize: 13 }}
             >
               {item.label}
             </span>

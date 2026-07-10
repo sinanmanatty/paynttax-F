@@ -1,12 +1,8 @@
 import type { Column } from "../Billing/NormalTable";
 import type { Customer } from "../../types/creationTable";
 
-export const customerColumns = (
-  isAdmin: boolean
-): Column<Customer>[] => {
-
+export const customerColumns = (isAdmin: boolean): Column<Customer>[] => {
   const columns: Column<Customer>[] = [
-
     {
       key: "ledger_name",
       label: "CUSTOMER NAME",
@@ -45,9 +41,7 @@ export const customerColumns = (
     {
       key: "phone",
       label: "PHONE",
-      render: (row) => (
-        <span>{row.phone || row.mobile || "-"}</span>
-      ),
+      render: (row) => <span>{row.phone || row.mobile || "-"}</span>,
     },
 
     {
@@ -65,7 +59,6 @@ export const customerColumns = (
         </span>
       ),
     },
-
   ];
 
   if (isAdmin) {

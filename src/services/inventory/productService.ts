@@ -37,23 +37,18 @@ export const createProduct = (data: ProductCreate) =>
   api.post("/product", data);
 
 // Get All Products
-export const getAllProducts = () =>
-  api.get("/product");
+export const getAllProducts = () => api.get("/product");
 
 // Product Summary
-export const getProductSummary = () =>
-  api.get("/product/summary");
+export const getProductSummary = () => api.get("/product/summary");
 
 // Edit Check
 export const checkProductEdit = (id: number) =>
   api.get(`/product/${id}/edit-check`);
 
 // Get Product By ID
-export const getProductById = (id: number) =>
-  api.get(`/product/${id}`);
+export const getProductById = (id: number) => api.get(`/product/${id}`);
 
 // Update Product
-export const updateProduct = (
-  id: number,
-  data: ProductUpdate
-) => api.put(`/product/${id}`, data);
+export const updateProduct = (id: number, data: ProductUpdate) =>
+  api.put(`/product/${id}`, data);

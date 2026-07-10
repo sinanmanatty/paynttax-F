@@ -21,92 +21,53 @@ const Login = () => {
   const [error, setError] = useState("");
 
   const handleLogin = async () => {
-
     setError("");
 
     if (!email.trim()) {
-
       setError("Email or Username required");
 
       return;
     }
 
     if (!password.trim()) {
-
       setError("Password required");
 
       return;
     }
 
     try {
-
       setLoading(true);
 
       try {
+        const data = await administratorLogin(email, password);
 
-        const data = await administratorLogin(
-          email,
-          password
-        );
+        localStorage.setItem("token", data.access_token);
 
-        localStorage.setItem(
-          "token",
-          data.access_token
-        );
+        localStorage.setItem("user", JSON.stringify(data.administrator));
 
-        localStorage.setItem(
-          "user",
-          JSON.stringify(data.administrator)
-        );
-
-        login(
-          data.administrator.full_name,
-          "administrator",
-          ["ALL"]
-        );
+        login(data.administrator.full_name, "administrator", ["ALL"]);
 
         navigate("/dashboard");
 
         return;
-
-      } catch { }
+      } catch {}
 
       try {
+        const data = await superAdminLogin(email, password);
 
-        const data = await superAdminLogin(
-          email,
-          password
-        );
+        localStorage.setItem("token", data.access_token);
 
-        localStorage.setItem(
-          "token",
-          data.access_token
-        );
+        localStorage.setItem("user", JSON.stringify(data.super_admin));
 
-        localStorage.setItem(
-          "user",
-          JSON.stringify(data.super_admin)
-        );
-
-        login(
-          data.super_admin.full_name,
-          "superAdmin",
-          ["ALL"]
-        );
+        login(data.super_admin.full_name, "superAdmin", ["ALL"]);
 
         navigate("/dashboard");
 
         return;
-
       } catch (err: any) {
+        const message = err?.response?.data?.detail;
 
-        const message =
-          err?.response?.data?.detail;
-
-        if (
-          message === "Account Disabled"
-        ) {
-
+        if (message === "Account Disabled") {
           setError(message);
 
           return;
@@ -114,118 +75,68 @@ const Login = () => {
       }
 
       try {
+        const data = await adminLogin(email, password);
 
-        const data = await adminLogin(
-          email,
-          password
-        );
+        localStorage.setItem("token", data.token);
 
-        localStorage.setItem(
-          "token",
-          data.token
-        );
+        localStorage.setItem("user", JSON.stringify(data.data));
 
-        localStorage.setItem(
-          "user",
-          JSON.stringify(data.data)
-        );
-
-        login(
-          data.data.company_name,
-          "admin",
-          data.data.custom_roles || []
-        );
+        login(data.data.company_name, "admin", data.data.custom_roles || []);
 
         navigate("/dashboard");
 
         return;
-
       } catch (err: any) {
+        const message = err?.response?.data?.detail;
 
-        const message =
-          err?.response?.data?.detail;
-
-        if (
-          message === "Admin Not Approved"
-        ) {
-
+        if (message === "Admin Not Approved") {
           setError(message);
 
           return;
         }
       }
       try {
-
         const data = await userLogin(
-
           email,
 
-          password
-
+          password,
         );
 
-        localStorage.setItem(
-          "token",
-          data.token
-        );
+        localStorage.setItem("token", data.token);
 
-        localStorage.setItem(
-          "user",
-          JSON.stringify(data.user)
-        );
+        localStorage.setItem("user", JSON.stringify(data.user));
 
-        login(
-          data.user.username,
-          "user",
-          data.user.permissions || []
-        );
+        login(data.user.username, "user", data.user.permissions || []);
 
         navigate("/dashboard");
 
         return;
-
       } catch (err: any) {
+        const message = err?.response?.data?.detail;
 
-        const message =
-          err?.response?.data?.detail;
-
-        if (
-          message === "User Suspended"
-        ) {
-
+        if (message === "User Suspended") {
           setError(message);
 
           return;
         }
       }
 
-      setError(
-        "Invalid credentials"
-      );
-
+      setError("Invalid credentials");
     } catch (error) {
-
       console.log(error);
 
-      setError(
-        "Login failed"
-      );
-
+      setError("Login failed");
     } finally {
-
       setLoading(false);
     }
   };
 
   return (
     <div className="h-screen flex items-center justify-center bg-white">
-
       {/* MAIN CONTAINER */}
       <div className="w-[900px] h-[500px] bg-white shadow-2xl rounded-xl overflow-hidden flex">
-
         {/* LEFT BLUE */}
         <div className="w-1/2 bg-linear-to-br from-blue-700 to-blue-900 text-white flex flex-col justify-center items-center p-8">
-
           <div className="bg-white/20 p-6 rounded-xl w-64 mb-6">
             <div className="h-12 bg-white/30 rounded mb-4"></div>
             <div className="h-3 bg-white/30 rounded mb-2"></div>
@@ -237,14 +148,13 @@ const Login = () => {
           </h2>
 
           <p className="text-sm opacity-80 text-center">
-            Access all modules through a single secure portal.
-            Our system automatically redirects you to your dashboard.
+            Access all modules through a single secure portal. Our system
+            automatically redirects you to your dashboard.
           </p>
         </div>
 
         {/* RIGHT SIDE */}
         <div className="flex-1 flex flex-col p-5 relative">
-
           {/* LOGO */}
           <div className="flex justify-end mb-3">
             <span className="text-2xl font-black tracking-tight text-slate-900">
@@ -283,7 +193,10 @@ const Login = () => {
                   </label>
 
                   <div className="relative mt-2">
-                    <Mail className="absolute left-3 top-3 text-slate-400" size={18} />
+                    <Mail
+                      className="absolute left-3 top-3 text-slate-400"
+                      size={18}
+                    />
 
                     <input
                       type="text"
@@ -293,10 +206,11 @@ const Login = () => {
                         setError("");
                       }}
                       placeholder="Email or Username"
-                      className={`w-full pl-10 pr-4 py-3 bg-slate-50 border rounded-lg focus:ring-2 outline-none ${error
-                        ? "border-red-500 focus:ring-red-500"
-                        : "border-slate-200 focus:ring-blue-500"
-                        }`}
+                      className={`w-full pl-10 pr-4 py-3 bg-slate-50 border rounded-lg focus:ring-2 outline-none ${
+                        error
+                          ? "border-red-500 focus:ring-red-500"
+                          : "border-slate-200 focus:ring-blue-500"
+                      }`}
                     />
                   </div>
                 </div>
@@ -313,7 +227,10 @@ const Login = () => {
                   </div>
 
                   <div className="relative mt-2">
-                    <Lock className="absolute left-3 top-3 text-slate-400" size={18} />
+                    <Lock
+                      className="absolute left-3 top-3 text-slate-400"
+                      size={18}
+                    />
 
                     <input
                       type={showPassword ? "text" : "password"}
@@ -323,10 +240,11 @@ const Login = () => {
                         setError("");
                       }}
                       placeholder="••••••••"
-                      className={`w-full pl-10 pr-10 py-3 bg-slate-50 border rounded-lg focus:ring-2 outline-none ${error
-                        ? "border-red-500 focus:ring-red-500"
-                        : "border-slate-200 focus:ring-blue-500"
-                        }`}
+                      className={`w-full pl-10 pr-10 py-3 bg-slate-50 border rounded-lg focus:ring-2 outline-none ${
+                        error
+                          ? "border-red-500 focus:ring-red-500"
+                          : "border-slate-200 focus:ring-blue-500"
+                      }`}
                     />
 
                     <button

@@ -14,13 +14,7 @@ type Props = {
   onDelete: (item: HoldItem) => void;
 };
 
-export function RecallHoldModal({
-  open,
-  onClose,
-  onRecall,
-  onDelete,
-}: Props) {
-
+export function RecallHoldModal({ open, onClose, onRecall, onDelete }: Props) {
   const holds: HoldItem[] = [
     {
       id: 1,
@@ -41,10 +35,8 @@ export function RecallHoldModal({
       title="Hold List"
       width="max-w-3xl"
     >
-
       {/* DATE FILTERS */}
       <div className="grid grid-cols-2 gap-3 mb-4">
-
         <input
           type="date"
           className="border border-gray-300 rounded-lg px-3 py-2"
@@ -54,19 +46,12 @@ export function RecallHoldModal({
           type="date"
           className="border border-gray-300 rounded-lg px-3 py-2"
         />
-
       </div>
 
       {/* HOLD LIST */}
       <div className="space-y-3 min-h-[250px]">
-
         {holds.map((hold) => (
-
-          <div
-            key={hold.id}
-            className="flex gap-3"
-          >
-
+          <div key={hold.id} className="flex gap-3">
             {/* INFO */}
             <div className="flex-1 border border-gray-300 rounded-lg px-4 py-3 text-lg">
               {hold.invoiceNo} - {hold.customerName}
@@ -87,25 +72,19 @@ export function RecallHoldModal({
             >
               Delete
             </button>
-
           </div>
-
         ))}
-
       </div>
 
       {/* FOOTER */}
       <div className="flex justify-end mt-6">
-
         <button
           onClick={onClose}
           className="bg-red-500 text-white px-6 py-2 rounded-lg"
         >
           Close
         </button>
-
       </div>
-
     </CommonModal>
   );
 }

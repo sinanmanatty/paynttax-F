@@ -4,33 +4,27 @@ import type { PageType } from "../../types/pageTypes";
 export default function Breadcrumb({
   type,
   label,
-  parent,   // ✅ NEW
+  parent,
 }: {
   type: PageType;
   label?: string;
-  parent?: { label: string; path?: string }; // ✅ NEW
+  parent?: { label: string; path?: string };
 }) {
-
   const navigate = useNavigate();
   const location = useLocation();
 
-  // 🔹 Detect module from URL
-  const module =
-    location.pathname.includes("/inventory")
-      ? "Inventory"
+  const module = location.pathname.includes("/inventory")
+    ? "Inventory"
+    : location.pathname.includes("/accounting")
+      ? "Accounting"
       : location.pathname.includes("/creation")
         ? "Creation"
-
-        // ✅ BILLING REPORT PAGES
         : location.pathname.includes("/ledger")
           ? "Billing"
           : location.pathname.includes("/billing")
             ? "Billing"
-
-            // ✅ ONLY REAL REPORT MODULE
             : location.pathname.includes("/report")
               ? "Reports"
-
               : location.pathname.includes("/admins")
                 ? ""
                 : location.pathname.includes("/companies")
@@ -45,8 +39,10 @@ export default function Breadcrumb({
                           ? ""
                           : location.pathname.includes("/SettingsPage")
                             ? ""
-                            : "Billing";
-  // 🔹 Page Name Mapping
+                            : location.pathname.includes("/settings")
+                              ? "Settings"
+                              : "Billing";
+
   const pageName =
     type === "billing"
       ? "Billing"
@@ -75,86 +71,88 @@ export default function Breadcrumb({
                             : type === "debit_note"
                               ? "Debit Note"
                               : type === "add_product"
-                                ? "Item "
+                                ? "Item"
                                 : type === "stock"
                                   ? "Stock"
                                   : type === "purchase_history"
                                     ? "Purchase History"
-                                    : type === "customer"
-                                      ? "Customer"
-                                      : type === "supplier"
-                                        ? "Supplier"
-                                        : type === "employee"
-                                          ? "Employee"
-                                          : type === "bank"
-                                            ? "Bank"
-                                            : type === "unit"
-                                              ? "Unit"
-                                              : type === "category"
-                                                ? "Category"
-                                                : type === "ledger"
-                                                  ? "Ledger"
-                                                  : type === "account_group"
-                                                    ? "Account Group"
-                                                    : type === "branch"
-                                                      ? "Branch"
-                                                      : type === "vehicle"
-                                                        ? "Vehicle"
-                                                        : type === "warehouse"
-                                                          ? "Warehouse"
-                                                          : type === "counter"
-                                                            ? "Counter"
-                                                            : type === "department"
-                                                              ? "Department"
-                                                              : type === "purchase_report"
-                                                                ? "Purchase Report"
-                                                                : type === "purchase_return_report"
-                                                                  ? "Purchase Return Report"
-                                                                  : type === "sales_report"
-                                                                    ? "Sales Report"
-                                                                    : type === "sales_return_report"
-                                                                      ? "Sales Return Report"
-                                                                      : type === "stock_report"
-                                                                        ? "Stock Report"
-                                                                        : type === "tax_report"
-                                                                          ? "Tax Report"
-                                                                          : type === "ledger_report"
-                                                                            ? "Ledger Report"
-                                                                            : type === "user"
-                                                                              ? "User"
-                                                                              : type === "user_activity_report"
-                                                                                ? "User Activity Report"
-                                                                                : type === "audit_report"
-                                                                                  ? "Audit Report"
-                                                                                  : type === "branch_report"
-                                                                                    ? "Branch Report"
-                                                                                    : type === "admin"
-                                                                                      ? "Admins"
-                                                                                      : type === "SA_company"
-                                                                                        ? "Companies"
-                                                                                        : type === "SA_report"
-                                                                                          ? "Super User Reports"
-                                                                                          : type === "Super_Admin"
-                                                                                            ? "Super Admin"
-                                                                                            : type === "A_report"
-                                                                                              ? "Administrator Reports"
-                                                                                              : type === "A_plan"
-                                                                                                ? "Plans"
-                                                                                                : type === "settings"
-                                                                                                  ? "Settings"
-                                                                                                  : type === "Admin_Requests"
-                                                                                                    ? "Admins Requests"
-                                                                                                    : type === "kot"
-                                                                                                      ? "KOT"
-                                                                                                      : "Billing";
+                                    : type === "payment"
+                                      ? "Payment"
+                                      : type === "receipt"
+                                        ? "Receipt"
+                                        : type === "customer"
+                                          ? "Customer"
+                                          : type === "supplier"
+                                            ? "Supplier"
+                                            : type === "employee"
+                                              ? "Employee"
+                                              : type === "bank"
+                                                ? "Bank"
+                                                : type === "unit"
+                                                  ? "Unit"
+                                                  : type === "category"
+                                                    ? "Category"
+                                                    : type === "ledger"
+                                                      ? "Ledger"
+                                                      : type === "account_group"
+                                                        ? "Account Group"
+                                                        : type === "branch"
+                                                          ? "Branch"
+                                                          : type === "vehicle"
+                                                            ? "Vehicle"
+                                                            : type === "warehouse"
+                                                              ? "Warehouse"
+                                                              : type === "counter"
+                                                                ? "Counter"
+                                                                : type === "department"
+                                                                  ? "Department"
+                                                                  : type === "purchase_report"
+                                                                    ? "Purchase Report"
+                                                                    : type === "purchase_return_report"
+                                                                      ? "Purchase Return Report"
+                                                                      : type === "sales_report"
+                                                                        ? "Sales Report"
+                                                                        : type === "sales_return_report"
+                                                                          ? "Sales Return Report"
+                                                                          : type === "stock_report"
+                                                                            ? "Stock Report"
+                                                                            : type === "tax_report"
+                                                                              ? "Tax Report"
+                                                                              : type === "ledger_report"
+                                                                                ? "Ledger Report"
+                                                                                : type === "user"
+                                                                                  ? "User"
+                                                                                  : type === "user_activity_report"
+                                                                                    ? "User Activity Report"
+                                                                                    : type === "audit_report"
+                                                                                      ? "Audit Report"
+                                                                                      : type === "branch_report"
+                                                                                        ? "Branch Report"
+                                                                                        : type === "admin"
+                                                                                          ? "Admins"
+                                                                                          : type === "SA_company"
+                                                                                            ? "Companies"
+                                                                                            : type === "SA_report"
+                                                                                              ? "Super User Reports"
+                                                                                              : type === "Super_Admin"
+                                                                                                ? "Super Admin"
+                                                                                                : type === "A_report"
+                                                                                                  ? "Administrator Reports"
+                                                                                                  : type === "A_plan"
+                                                                                                    ? "Plans"
+                                                                                                    : type === "settings"
+                                                                                                      ? "Settings"
+                                                                                                      : type === "Admin_Requests"
+                                                                                                        ? "Admins Requests"
+                                                                                                        : type === "kot"
+                                                                                                          ? "KOT"
+                                                                                                          : "Billing";
 
   return (
     <div className="flex items-center gap-2 text-sm text-gray-500">
-
-      {/* BACK */}
       <span
         onClick={() => navigate(-1)}
-        className="cursor-pointer flex items-center gap-1"
+        className="flex cursor-pointer items-center gap-1"
       >
         ← Back
       </span>
@@ -166,14 +164,11 @@ export default function Breadcrumb({
         </>
       )}
 
-
-      {/* ✅ PARENT (NEW) */}
       {parent && (
         <>
           <span>›</span>
           <span
-            className={`${parent.path ? "cursor-pointer text-gray-600" : ""
-              }`}
+            className={`${parent.path ? "cursor-pointer text-gray-600" : ""}`}
             onClick={() => parent.path && navigate(parent.path)}
           >
             {parent.label}
@@ -183,11 +178,7 @@ export default function Breadcrumb({
 
       <span>›</span>
 
-      {/* PAGE */}
-      <span className="text-[#0146AD] font-medium">
-        {label || pageName}
-      </span>
-
+      <span className="font-medium text-[#0146AD]">{label || pageName}</span>
     </div>
   );
 }

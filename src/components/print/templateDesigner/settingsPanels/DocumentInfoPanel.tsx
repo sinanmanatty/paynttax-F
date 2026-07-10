@@ -61,7 +61,7 @@ export default function DocumentInfoPanel({
 
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-semibold text-slate-700">{config.title}</h2>
+      <h2 className="text-base font-semibold text-slate-700">{config.title}</h2>
 
       {config.groups.map((group) => {
         const open = openGroup === group.title;
@@ -73,7 +73,7 @@ export default function DocumentInfoPanel({
               onClick={() => setOpenGroup(open ? "" : group.title)}
               className="flex h-14 w-full items-center justify-between rounded-xl bg-white px-4 text-left text-slate-600 shadow-sm"
             >
-              <span className="flex items-center gap-3 text-base font-medium">
+              <span className="flex items-center gap-3 text-sm font-medium">
                 {getGroupIcon(group.title)}
                 {group.title}
               </span>
@@ -251,7 +251,7 @@ function DocumentFieldCard({
 }) {
   return (
     <section className="rounded-xl border border-slate-200 bg-white px-5 py-6 shadow-md">
-      <h3 className="mb-7 text-base font-medium text-slate-600">{title}</h3>
+      <h3 className="mb-7 text-sm font-medium text-slate-600">{title}</h3>
 
       <SwitchRow
         label={toggleLabel}
@@ -267,11 +267,11 @@ function DocumentFieldCard({
         <input
           value={value.label}
           onChange={(event) => onChange({ label: event.target.value })}
-          className="h-14 w-full rounded-lg border border-slate-300 px-4 text-sm outline-none"
+          className="h-14 w-full rounded-lg border border-slate-300 px-4 text-[13px] outline-none"
         />
       </label>
 
-      <p className="mt-2 text-sm font-semibold text-slate-400">
+      <p className="mt-2 text-xs font-semibold text-slate-400">
         Customize the display text for this field
       </p>
 
@@ -336,7 +336,7 @@ function LayoutSettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
   return (
     <div className="space-y-8">
       <section className="rounded-xl border border-slate-200 bg-white px-5 py-6 shadow-md">
-        <h3 className="mb-6 text-base font-medium text-slate-600">
+        <h3 className="mb-6 text-sm font-medium text-slate-600">
           Container Styles
         </h3>
 
@@ -397,7 +397,7 @@ function LayoutSettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
       </section>
 
       <section className="rounded-xl border border-slate-200 bg-white px-5 py-6 shadow-md">
-        <h3 className="mb-6 text-base font-medium text-slate-600">
+        <h3 className="mb-6 text-sm font-medium text-slate-600">
           Layout Options
         </h3>
 
@@ -458,7 +458,7 @@ function LayoutSettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
 function TableSettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
   return (
     <section className="rounded-xl border border-slate-200 bg-white px-5 py-6 shadow-md">
-      <h3 className="mb-7 text-base font-medium text-slate-600">
+      <h3 className="mb-7 text-sm font-medium text-slate-600">
         Table Container
       </h3>
 
@@ -500,7 +500,7 @@ function TableSettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
 
       <DividerLine />
 
-      <h3 className="mb-4 text-base font-medium text-slate-600">
+      <h3 className="mb-4 text-sm font-medium text-slate-600">
         Border Settings
       </h3>
 
@@ -517,7 +517,7 @@ function TableSettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
 
       <DividerLine />
 
-      <h3 className="mb-4 text-base font-medium text-slate-600">
+      <h3 className="mb-4 text-sm font-medium text-slate-600">
         Table Settings
       </h3>
 
@@ -534,7 +534,7 @@ function TableSettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
 
       <div className="mt-8 rounded-xl border border-slate-200 bg-white p-5">
         <div className="mb-6 flex items-center justify-between">
-          <h3 className="font-semibold text-slate-700">Spacing</h3>
+          <h3 className="text-sm font-semibold text-slate-700">Spacing</h3>
           <span className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-400 text-xs font-bold text-slate-700">
             ?
           </span>
@@ -565,7 +565,7 @@ function TableSettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
 
       <div className="mt-8 rounded-xl border border-slate-200 bg-white p-5">
         <div className="mb-6 flex items-center justify-between">
-          <h3 className="font-semibold text-slate-700">Shadow</h3>
+          <h3 className="text-sm font-semibold text-slate-700">Shadow</h3>
           <span className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-400 text-xs font-bold text-slate-700">
             ?
           </span>
@@ -606,7 +606,7 @@ function DocumentSubDropdown({
         onClick={onClick}
         className="flex h-20 w-full items-center justify-between bg-white px-1 text-left text-slate-600"
       >
-        <span className="flex items-center gap-3 text-base font-medium">
+        <span className="flex items-center gap-3 text-sm font-medium">
           {icon}
           {title}
         </span>

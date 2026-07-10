@@ -19,6 +19,7 @@ import {
 } from "../../services/creations/employeeService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
+import { getResponseList, getResponseObject } from "../../utils/apiResponse";
 import type { Employee } from "../../types/creationTable";
 
 export default function EmployeePage() {
@@ -41,16 +42,17 @@ export default function EmployeePage() {
   const loadEmployees = async () => {
     try {
       const res = await getEmployees();
-      setEmployees(res.data.data);
+      setEmployees(getResponseList<Employee>(res));
     } catch (err) {
       console.log(err);
+      setEmployees([]);
     }
   };
 
   const loadSummary = async () => {
     try {
       const res = await getEmployeeSummary();
-      setSummary(res.data.data);
+      setSummary(getResponseObject(res, { total_employees: 0 }));
     } catch (err) {
       console.log(err);
     }

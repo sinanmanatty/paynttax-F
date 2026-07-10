@@ -14,7 +14,9 @@ export function DetailsTable({ columns, data }: any) {
           {data.map((row: any, i: number) => (
             <tr key={i} className="border-t">
               {Object.values(row).map((val: any, j) => (
-                <td key={j} className="td">{val}</td>
+                <td key={j} className="td">
+                  {val}
+                </td>
               ))}
             </tr>
           ))}

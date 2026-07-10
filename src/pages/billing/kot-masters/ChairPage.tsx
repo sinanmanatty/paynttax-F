@@ -1,6 +1,6 @@
-import KotMasterListPage from "../../../components/creation/kotMasters/KotMasterListPage";
-import ChairForm from "../../../components/creation/kotMasters/ChairForm";
-import { chairColumns } from "../../../components/creation/kotMasters/kotMasterColumns";
+import KotMasterListPage from "../../../components/Billing/kotMasters/KotMasterListPage";
+import ChairForm from "../../../components/Billing/kotMasters/ChairForm";
+import { chairColumns } from "../../../components/Billing/kotMasters/kotMasterColumns";
 import {
   getChairs,
   createChair,

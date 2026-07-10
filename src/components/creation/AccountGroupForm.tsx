@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Select from "react-select";
 import { getParentAccountGroups } from "../../services/creations/accountGroupService";
+import { getResponseList } from "../../utils/apiResponse";
 
 interface AccountGroupFormProps {
   mode?: "create" | "edit";
@@ -28,14 +29,19 @@ export default function AccountGroupForm({
     is_default: false,
   });
 
-  const [parentOptions, setParentOptions] = useState<{ value: string; label: string }[]>([]);
+  const [parentOptions, setParentOptions] = useState<
+    { value: string; label: string }[]
+  >([]);
 
   useEffect(() => {
     getParentAccountGroups()
       .then((res) =>
         setParentOptions(
-          res.data.data.map((g: any) => ({ value: g.name, label: g.name }))
-        )
+          getResponseList<any>(res).map((g) => ({
+            value: g.name,
+            label: g.name,
+          })),
+        ),
       )
       .catch(console.log);
   }, []);
@@ -50,7 +56,13 @@ export default function AccountGroupForm({
         is_default: initialData.is_default ?? false,
       });
     } else if (mode === "create") {
-      setForm({ name: "", local_name: "", parent: "", account_type: "", is_default: false });
+      setForm({
+        name: "",
+        local_name: "",
+        parent: "",
+        account_type: "",
+        is_default: false,
+      });
     }
   }, [mode, initialData]);
 
@@ -60,32 +72,55 @@ export default function AccountGroupForm({
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, type, value, checked } = e.target;
-    setForm((prev) => ({ ...prev, [name]: type === "checkbox" ? checked : value }));
+    setForm((prev) => ({
+      ...prev,
+      [name]: type === "checkbox" ? checked : value,
+    }));
   };
 
   return (
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-y-auto p-4 space-y-4 text-sm">
-
         <div>
-          <label className="block mb-1">Account Group Name <span className="text-red-500">*</span></label>
-          <input name="name" className="input" placeholder="Enter group name" value={form.name} onChange={handleChange} />
+          <label className="block mb-1">
+            Account Group Name <span className="text-red-500">*</span>
+          </label>
+          <input
+            name="name"
+            className="input"
+            placeholder="Enter group name"
+            value={form.name}
+            onChange={handleChange}
+          />
         </div>
 
         <div>
           <label className="block mb-1">Local Account Group Name</label>
-          <input name="local_name" className="input" placeholder="Enter local group name" value={form.local_name} onChange={handleChange} />
+          <input
+            name="local_name"
+            className="input"
+            placeholder="Enter local group name"
+            value={form.local_name}
+            onChange={handleChange}
+          />
         </div>
 
         <div>
-          <label className="block mb-1">Account Type <span className="text-red-500">*</span></label>
+          <label className="block mb-1">
+            Account Type <span className="text-red-500">*</span>
+          </label>
           <Select
             options={ACCOUNT_TYPES}
             placeholder="Select Account Type"
             isClearable
-            value={ACCOUNT_TYPES.find((t) => t.value === form.account_type) || null}
+            value={
+              ACCOUNT_TYPES.find((t) => t.value === form.account_type) || null
+            }
             onChange={(selected) =>
-              setForm((prev) => ({ ...prev, account_type: selected?.value || "" }))
+              setForm((prev) => ({
+                ...prev,
+                account_type: selected?.value || "",
+              }))
             }
           />
         </div>
@@ -105,10 +140,14 @@ export default function AccountGroupForm({
         </div>
 
         <div className="flex items-center gap-2 text-xs">
-          <input type="checkbox" name="is_default" checked={form.is_default} onChange={handleChange} />
+          <input
+            type="checkbox"
+            name="is_default"
+            checked={form.is_default}
+            onChange={handleChange}
+          />
           Default
         </div>
-
       </div>
     </div>
   );

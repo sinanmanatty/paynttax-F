@@ -12,9 +12,7 @@ export const customerLedgerColumns: Column<any>[] = [
   {
     key: "received",
     label: "RECEIVED",
-    render: (row) => (
-      <span className="text-green-600">₹ {row.received}</span>
-    ),
+    render: (row) => <span className="text-green-600">₹ {row.received}</span>,
   },
 
   {

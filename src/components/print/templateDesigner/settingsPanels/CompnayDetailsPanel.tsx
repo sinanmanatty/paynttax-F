@@ -57,6 +57,13 @@ export default function CompanyDetailsPanel({
             }
           />
 
+          {settings.showCompanyFieldLabels && (
+            <p className="text-[13px] font-medium uppercase leading-6 text-slate-500">
+              Labels will be displayed before each field. You can customize each
+              label's text and style in the respective field settings below.
+            </p>
+          )}
+
           <ColorBox
             label="Background"
             value={settings.companyDetailsBackgroundColor}
@@ -228,7 +235,9 @@ export default function CompanyDetailsPanel({
           updateSetting("showCompanyName", !settings.showCompanyName)
         }
         fontSize={settings.companyNameFontSize}
-        onFontSizeChange={(value) => updateSetting("companyNameFontSize", value)}
+        onFontSizeChange={(value) =>
+          updateSetting("companyNameFontSize", value)
+        }
         style={settings.companyNameTextStyle}
         onStyleChange={(value) => updateSetting("companyNameTextStyle", value)}
         align={settings.companyNameAlignment}
@@ -246,7 +255,9 @@ export default function CompanyDetailsPanel({
           updateSetting("companyNameLineHeight", value)
         }
         textCase={settings.companyNameTextCase}
-        onTextCaseChange={(value) => updateSetting("companyNameTextCase", value)}
+        onTextCaseChange={(value) =>
+          updateSetting("companyNameTextCase", value)
+        }
         margin={settings.companyNameMargin}
         onMarginChange={(value) => updateSetting("companyNameMargin", value)}
         padding={settings.companyNamePadding}
@@ -274,9 +285,7 @@ export default function CompanyDetailsPanel({
           updateSetting("companyLocalNameAlignment", value)
         }
         color={settings.companyLocalNameColor}
-        onColorChange={(value) =>
-          updateSetting("companyLocalNameColor", value)
-        }
+        onColorChange={(value) => updateSetting("companyLocalNameColor", value)}
         opacity={settings.companyLocalNameOpacity}
         onOpacityChange={(value) =>
           updateSetting("companyLocalNameOpacity", value)
@@ -342,9 +351,7 @@ export default function CompanyDetailsPanel({
         title="Local CR No Settings"
         label="Show LocalCrNo"
         checked={settings.showLocalCrNo}
-        onChange={() =>
-          updateSetting("showLocalCrNo", !settings.showLocalCrNo)
-        }
+        onChange={() => updateSetting("showLocalCrNo", !settings.showLocalCrNo)}
       />
 
       <SmallToggleSection
@@ -378,9 +385,7 @@ function TextSettingsBlock({
   onShowChange,
   fontSize,
   onFontSizeChange,
-  style,
   onStyleChange,
-  align,
   onAlignChange,
   color,
   onColorChange,
@@ -438,7 +443,7 @@ function TextSettingsBlock({
           onChange={onShowChange}
         />
 
-        <h4 className="mb-3 mt-7 text-base font-bold text-slate-900">
+        <h4 className="mb-3 mt-7 text-sm font-bold text-slate-900">
           Typography
         </h4>
 
@@ -457,7 +462,7 @@ function TextSettingsBlock({
           />
         </div>
 
-        <h4 className="mb-3 mt-7 text-base font-bold text-slate-900">
+        <h4 className="mb-3 mt-7 text-sm font-bold text-slate-900">
           Text Style
         </h4>
 
@@ -479,7 +484,7 @@ function TextSettingsBlock({
           </button>
         </div>
 
-        <h4 className="mb-3 mt-7 text-base font-bold text-slate-900">
+        <h4 className="mb-3 mt-7 text-sm font-bold text-slate-900">
           Alignment
         </h4>
 
@@ -499,7 +504,7 @@ function TextSettingsBlock({
 
         {color && onColorChange && (
           <>
-            <h4 className="mb-3 mt-7 text-base font-bold text-slate-900">
+            <h4 className="mb-3 mt-7 text-sm font-bold text-slate-900">
               Color & Opacity
             </h4>
             <ColorBox label="" value={color} onChange={onColorChange} />
@@ -539,7 +544,7 @@ function TextSettingsBlock({
 
         {textCase && onTextCaseChange && (
           <>
-            <h4 className="mb-3 mt-7 text-base font-bold text-slate-900">
+            <h4 className="mb-3 mt-7 text-sm font-bold text-slate-900">
               Advanced
             </h4>
 

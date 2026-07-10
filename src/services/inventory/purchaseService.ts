@@ -3,99 +3,96 @@ import api from "../../api/api";
 // ─── Request Types ────────────────────────────────────────────────────────────
 
 export interface PurchaseItemCreate {
-  product_id:    number;
-  product_name:  string;
+  product_id: number;
+  product_name: string;
   product_code?: string;
-  qty:           number;
-  unit:          string;
-  rate:          number;
-  discount_pct:  number;
-  tax_pct:       number;
+  qty: number;
+  unit: string;
+  rate: number;
+  discount_pct: number;
+  tax_pct: number;
 }
 
 export interface PurchaseCreate {
-  supplier_id:        number;
-  invoice_number?:    string;
-  invoice_date?:      string;
-  purchase_date?:     string;
+  supplier_id: number;
+  invoice_number?: string;
+  invoice_date?: string;
+  purchase_date?: string;
   purchase_order_id?: number;
   purchase_order_no?: string;
-  employee_id?:       number;
+  employee_id?: number;
   stock_location_id?: number;
-  currency:           string;
-  tax_mode:           string;
-  payment_method:     string;
-  adjustment_amount:  number;
-  narration?:         string;
-  items:              PurchaseItemCreate[];
+  currency: string;
+  tax_mode: string;
+  payment_method: string;
+  adjustment_amount: number;
+  narration?: string;
+  items: PurchaseItemCreate[];
 }
 
 // ─── Response Types ───────────────────────────────────────────────────────────
 // Used by PurchaseHistoryPage to type the data returned from GET /purchase
 
 export interface PurchaseItemOut {
-  id:            number;
-  product_id:    number;
-  product_name:  string;
+  id: number;
+  product_id: number;
+  product_name: string;
   product_code?: string;
-  qty:           number;
-  unit:          string;
-  rate:          number;
-  amount:        number;
-  discount_pct:  number;
-  discount_amt:  number;
-  tax_pct:       number;
-  tax_amt:       number;
-  total:         number;
+  qty: number;
+  unit: string;
+  rate: number;
+  amount: number;
+  discount_pct: number;
+  discount_amt: number;
+  tax_pct: number;
+  tax_amt: number;
+  total: number;
 }
 
 export interface PurchaseOut {
-  id:                 number;
-  admin_id:           number;
-  purchase_no:        string;
-  invoice_number?:    string;
-  invoice_date?:      string;
-  purchase_date?:     string;
+  id: number;
+  admin_id: number;
+  purchase_no: string;
+  invoice_number?: string;
+  invoice_date?: string;
+  purchase_date?: string;
   purchase_order_id?: number;
   purchase_order_no?: string;
-  supplier_id:        number;
-  supplier_name?:     string;
-  phone?:             string;
-  employee_id?:       number;
+  supplier_id: number;
+  supplier_name?: string;
+  phone?: string;
+  employee_id?: number;
   stock_location_id?: number;
-  currency:           string;
-  tax_mode:           string;
-  payment_method:     string;
-  sub_total:          number;
-  tax_amount:         number;
-  discount_amount:    number;
-  adjustment_amount:  number;
-  grand_total:        number;
-  narration?:         string;
-  status:             string;
-  created_at:         string;
-  items:              PurchaseItemOut[];
+  currency: string;
+  tax_mode: string;
+  payment_method: string;
+  sub_total: number;
+  tax_amount: number;
+  discount_amount: number;
+  adjustment_amount: number;
+  grand_total: number;
+  narration?: string;
+  status: string;
+  created_at: string;
+  items: PurchaseItemOut[];
 }
 
 // ─── API Calls ────────────────────────────────────────────────────────────────
 
-export const getNextPurchaseNo = () =>
-  api.get("/purchase/next-no");
+export const getNextPurchaseNo = () => api.get("/purchase/next-no");
 
 export const createPurchase = (data: PurchaseCreate) =>
   api.post("/purchase", data);
 
 export const getAllPurchases = (params?: {
   supplier_id?: number;
-  from_date?:   string;
-  to_date?:     string;
+  from_date?: string;
+  to_date?: string;
 }) => api.get("/purchase", { params });
 
-export const getPurchaseById = (id: number) =>
-  api.get(`/purchase/${id}`);
+export const getPurchaseById = (id: number) => api.get(`/purchase/${id}`);
 
 export const getPurchaseFromPO = (po_id: number) =>
   api.get(`/purchase/from-po/${po_id}`);
 
-export const getPurchaseSummary = () =>
-  api.get("/purchase/summary");
+export const getPurchaseSummary = () => api.get("/purchase/summary");

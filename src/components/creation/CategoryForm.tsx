@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { getParentCategories } from "../../services/creations/categoryService";
+import { getResponseList } from "../../utils/apiResponse";
 import Select from "react-select";
 
 interface CategoryFormProps {
   mode?: "create" | "edit";
   initialData?: any;
   setFormData?: (data: any) => void;
-  onSuccess?: () => void;   // ✅ added
+  onSuccess?: () => void; // ✅ added
 }
 
 export default function CategoryForm({
@@ -29,7 +30,7 @@ export default function CategoryForm({
 
   useEffect(() => {
     getParentCategories()
-      .then((res) => setParentCategories(res.data.data))
+      .then((res) => setParentCategories(getResponseList(res)))
       .catch(console.log);
   }, []);
 
@@ -88,7 +89,8 @@ export default function CategoryForm({
             isSearchable
             isClearable
             value={
-              parentOptions.find((o) => o.value === form.parent_category) || null
+              parentOptions.find((o) => o.value === form.parent_category) ||
+              null
             }
             onChange={(selected) =>
               setForm((prev) => ({

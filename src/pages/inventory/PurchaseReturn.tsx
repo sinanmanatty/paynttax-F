@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 
-import Layout             from "../../components/layout/Layout";
-import Breadcrumb         from "../../components/common/Breadcrumb";
-import ModuleTabs         from "../../components/common/ModuleTabs";
-import BillingHeaderCard  from "../../components/Billing/BillingHeaderCard";
-import ProductTable, { type PresetItem } from "../../components/Billing/ProductTable";
-import PaymentSection     from "../../components/Billing/PaymentSection";
-import SummaryCard        from "../../components/Billing/SummaryCard";
+import Layout from "../../components/layout/Layout";
+import Breadcrumb from "../../components/common/Breadcrumb";
+import ModuleTabs from "../../components/common/ModuleTabs";
+import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
+import ProductTable, {
+  type PresetItem,
+} from "../../components/Billing/ProductTable";
+import PaymentSection from "../../components/Billing/PaymentSection";
+import SummaryCard from "../../components/Billing/SummaryCard";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 
 import {
@@ -23,7 +25,13 @@ import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseO
 
 // ─── Labelled field wrapper ───────────────────────────────────────────────────
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-1">
       <label className="text-xs font-medium text-gray-500">{label}</label>
@@ -43,32 +51,36 @@ function toPresetItems(items: ReturnableItem[]): PresetItem[] {
   return items
     .filter((i) => i.returnable_qty > 0)
     .map((i) => ({
-      product_id:   i.product_id,
+      product_id: i.product_id,
       product_name: i.product_name,
       product_code: i.product_code,
-      qty:          i.returnable_qty,   // max selectable qty
-      unit:         i.unit,
-      rate:         i.rate,
-      tax_pct:      i.tax_pct,
-      sub_label:    `${i.product_code ? i.product_code + " · " : ""}Purchased ${i.purchased_qty} · Returned ${i.already_returned_qty} · Max ${i.returnable_qty}`,
+      qty: i.returnable_qty, // max selectable qty
+      unit: i.unit,
+      rate: i.rate,
+      tax_pct: i.tax_pct,
+      sub_label: `${i.product_code ? i.product_code + " · " : ""}Purchased ${i.purchased_qty} · Returned ${i.already_returned_qty} · Max ${i.returnable_qty}`,
     }));
 }
 
 // ─── Purchase Return Form ──────────────────────────────────────────────────────
 
 interface ReturnFormProps {
-  formState:        Record<string, any>;
-  onFormChange:     (key: string, value: any) => void;
-  purchases:        any[];
+  formState: Record<string, any>;
+  onFormChange: (key: string, value: any) => void;
+  purchases: any[];
   onSelectPurchase: (purchaseId: string) => void;
 }
 
-function PurchaseReturnForm({ formState, onFormChange, purchases, onSelectPurchase }: ReturnFormProps) {
+function PurchaseReturnForm({
+  formState,
+  onFormChange,
+  purchases,
+  onSelectPurchase,
+}: ReturnFormProps) {
   const h = (key: string, val: any) => onFormChange(key, val);
 
   return (
     <div className="grid grid-cols-4 gap-4">
-
       <Field label="Return No">
         <input
           readOnly
@@ -109,7 +121,6 @@ function PurchaseReturnForm({ formState, onFormChange, purchases, onSelectPurcha
           className={`${inputCls} bg-gray-50 text-gray-500 cursor-not-allowed`}
         />
       </Field>
-
     </div>
   );
 }
@@ -117,27 +128,28 @@ function PurchaseReturnForm({ formState, onFormChange, purchases, onSelectPurcha
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function PurchaseReturnPage() {
-
   const navigate = useNavigate();
 
   const [formState, setFormState] = useState<Record<string, any>>({
     return_date: new Date().toISOString().split("T")[0],
   });
 
-  const [purchases, setPurchases]         = useState<any[]>([]);
-  const [presetItems, setPresetItems]     = useState<PresetItem[] | undefined>(undefined);
-  const [loadingItems, setLoadingItems]   = useState(false);
+  const [purchases, setPurchases] = useState<any[]>([]);
+  const [presetItems, setPresetItems] = useState<PresetItem[] | undefined>(
+    undefined,
+  );
+  const [loadingItems, setLoadingItems] = useState(false);
   const [selectedCount, setSelectedCount] = useState(0);
 
   const [generateDebitNote, setGenerateDebitNote] = useState(true);
-  const [saving, setSaving]         = useState(false);
-  const [subTotal, setSubTotal]     = useState(0);
-  const [taxAmount, setTaxAmount]   = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [subTotal, setSubTotal] = useState(0);
+  const [taxAmount, setTaxAmount] = useState(0);
   const [grandTotal, setGrandTotal] = useState(0);
 
   // ── Popup state ───────────────────────────────────────────────────────────
-  const [confirmOpen, setConfirmOpen]     = useState(false);
-  const [successOpen, setSuccessOpen]     = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [successOpen, setSuccessOpen] = useState(false);
   const [savedReturnNo, setSavedReturnNo] = useState("");
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
@@ -167,7 +179,12 @@ export default function PurchaseReturnPage() {
 
   // ── Load returnable items when a purchase is selected ───────────────────
   const handleSelectPurchase = (purchaseId: string) => {
-    setFormState((prev) => ({ ...prev, purchase_id: purchaseId, supplier_id: undefined, supplier_name: "" }));
+    setFormState((prev) => ({
+      ...prev,
+      purchase_id: purchaseId,
+      supplier_id: undefined,
+      supplier_name: "",
+    }));
     setPresetItems(undefined);
 
     if (!purchaseId) return;
@@ -189,11 +206,16 @@ export default function PurchaseReturnPage() {
         setPresetItems(mapped);
 
         if (mapped.length === 0) {
-          toast("All items from this purchase have already been fully returned.", { icon: "ℹ️" });
+          toast(
+            "All items from this purchase have already been fully returned.",
+            { icon: "ℹ️" },
+          );
         }
       })
       .catch((err) => {
-        toast.error(err?.response?.data?.detail || "Failed to load purchase items");
+        toast.error(
+          err?.response?.data?.detail || "Failed to load purchase items",
+        );
       })
       .finally(() => setLoadingItems(false));
   };
@@ -220,25 +242,25 @@ export default function PurchaseReturnPage() {
 
     try {
       const items: PurchaseReturnItemCreate[] = tableItems.map((r) => ({
-        product_id:    r.product_id,
-        product_name:  r.product_name,
-        product_code:  r.product_code,
+        product_id: r.product_id,
+        product_name: r.product_name,
+        product_code: r.product_code,
         purchased_qty: 0, // backend re-derives this from purchase_id
-        qty:           r.qty,
-        unit:          r.unit,
-        rate:          r.rate,
-        discount_pct:  r.discount_pct,
-        tax_pct:       r.tax_pct,
+        qty: r.qty,
+        unit: r.unit,
+        rate: r.rate,
+        discount_pct: r.discount_pct,
+        tax_pct: r.tax_pct,
       }));
 
       await createPurchaseReturn({
-        purchase_id:         Number(formState.purchase_id),
-        receipt_no:          formState.purchase_no,
-        supplier_id:         formState.supplier_id ?? 0,
-        return_date:         formState.return_date,
-        discount_amount:     0,
+        purchase_id: Number(formState.purchase_id),
+        receipt_no: formState.purchase_no,
+        supplier_id: formState.supplier_id ?? 0,
+        return_date: formState.return_date,
+        discount_amount: 0,
         generate_debit_note: generateDebitNote,
-        narration:           formState.narration || undefined,
+        narration: formState.narration || undefined,
         items,
       });
 
@@ -255,9 +277,10 @@ export default function PurchaseReturnPage() {
 
       // Auto-load next return number immediately after save
       loadNextReturnNo();
-
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Failed to create Purchase Return");
+      toast.error(
+        err?.response?.data?.detail || "Failed to create Purchase Return",
+      );
     } finally {
       setSaving(false);
     }
@@ -274,16 +297,13 @@ export default function PurchaseReturnPage() {
   return (
     <Layout>
       <div className="space-y-2">
-
         <Breadcrumb type="purchase_return" />
         <ModuleTabs type="inventory" />
 
         <div className="bg-white rounded-xl shadow">
-
           <BillingHeaderCard type="purchase_return" title="Purchase Return" />
 
           <div className="p-4 space-y-4">
-
             <PurchaseReturnForm
               formState={formState}
               onFormChange={handleFormChange}
@@ -315,7 +335,9 @@ export default function PurchaseReturnPage() {
                   ? "No returnable items found for this purchase — everything has already been returned."
                   : "Select a Purchase Invoice above to load its items here."
               }
-              onGetItems={(fn) => { getItemsRef.current = fn; }}
+              onGetItems={(fn) => {
+                getItemsRef.current = fn;
+              }}
               onTotalChange={setGrandTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}
@@ -335,7 +357,6 @@ export default function PurchaseReturnPage() {
                 />
               </div>
             </div>
-
           </div>
 
           {/* Footer */}
@@ -350,9 +371,7 @@ export default function PurchaseReturnPage() {
               >
                 Reset
               </button>
-              <button
-                className="px-4 h-9 rounded-lg border border-blue-600 text-blue-600 text-sm hover:bg-blue-50 transition-colors"
-              >
+              <button className="px-4 h-9 rounded-lg border border-blue-600 text-blue-600 text-sm hover:bg-blue-50 transition-colors">
                 Save &amp; Print
               </button>
               <button
@@ -364,7 +383,6 @@ export default function PurchaseReturnPage() {
               </button>
             </div>
           </div>
-
         </div>
       </div>
 
@@ -378,9 +396,11 @@ export default function PurchaseReturnPage() {
         successOpen={successOpen}
         successMessage={`✓ Purchase Return ${savedReturnNo} saved! Stock updated${generateDebitNote ? " and Debit Note generated." : "."}`}
         successDuration={3000}
-        onSuccessClose={() => { setSuccessOpen(false); navigate("/inventory/purchase-return"); }}
+        onSuccessClose={() => {
+          setSuccessOpen(false);
+          navigate("/inventory/purchase-return");
+        }}
       />
-
     </Layout>
   );
 }

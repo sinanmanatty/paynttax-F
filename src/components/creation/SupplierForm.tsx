@@ -3,5 +3,5 @@ export default function SupplierForm() {
     <div>
       <h1>Supplier Form</h1>
     </div>
-  )
+  );
 }

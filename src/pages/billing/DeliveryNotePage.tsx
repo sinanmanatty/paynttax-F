@@ -6,7 +6,9 @@ import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
-import ProductTable, { type InitialItem } from "../../components/Billing/ProductTable";
+import ProductTable, {
+  type InitialItem,
+} from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
@@ -21,14 +23,23 @@ import {
   type DeliveryNoteItemCreate,
 } from "../../services/billing/deliveryNoteService";
 import { mergeSourcesIntoDeliveryNote } from "../../services/billing/Mergedeliverynotesources";
-import { getAllCustomers, createCustomer } from "../../services/creations/customerService";
+import {
+  getAllCustomers,
+  createCustomer,
+} from "../../services/creations/customerService";
 import { getEmployees } from "../../services/creations/employeeService";
 import { getAllBranches } from "../../services/creations/branchService";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 
 // ─── Labelled field wrapper ───────────────────────────────────────────────────
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-1">
       <label className="text-xs font-medium text-gray-500">{label}</label>
@@ -53,9 +64,12 @@ interface DeliveryNoteFormProps {
 }
 
 function DeliveryNoteForm({
-  formState, onFormChange, noteNo, noteDate, onDateChange,
+  formState,
+  onFormChange,
+  noteNo,
+  noteDate,
+  onDateChange,
 }: DeliveryNoteFormProps) {
-
   const [customers, setCustomers] = useState<any[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
@@ -69,15 +83,18 @@ function DeliveryNoteForm({
     getAllCustomers()
       .then((res) => {
         const raw = res?.data?.data ?? res?.data ?? [];
-        setCustomers(raw.map((c: any) => ({
-          id: c.id,
-          name: c.name ?? c.ledger_name ?? c.customer_name ?? `Customer #${c.id}`,
-          trn: c.trn ?? c.trn_no ?? "",
-          phone: c.phone ?? c.mobile ?? c.phone_number ?? "",
-          email: c.email ?? "",
-        })));
+        setCustomers(
+          raw.map((c: any) => ({
+            id: c.id,
+            name:
+              c.name ?? c.ledger_name ?? c.customer_name ?? `Customer #${c.id}`,
+            trn: c.trn ?? c.trn_no ?? "",
+            phone: c.phone ?? c.mobile ?? c.phone_number ?? "",
+            email: c.email ?? "",
+          })),
+        );
       })
-      .catch(() => { });
+      .catch(() => {});
   };
 
   useEffect(() => {
@@ -85,17 +102,25 @@ function DeliveryNoteForm({
     getEmployees()
       .then((res) => {
         const raw = res?.data?.data ?? res?.data ?? [];
-        setEmployees(raw.map((e: any) => ({
-          id: e.id, name: e.name ?? e.employee_name ?? `Employee #${e.id}`,
-        })));
-      }).catch(() => { });
+        setEmployees(
+          raw.map((e: any) => ({
+            id: e.id,
+            name: e.name ?? e.employee_name ?? `Employee #${e.id}`,
+          })),
+        );
+      })
+      .catch(() => {});
     getAllBranches()
       .then((res) => {
         const raw = res?.data?.data ?? res?.data ?? [];
-        setBranches(raw.map((b: any) => ({
-          id: b.id, name: b.name ?? b.branch_name ?? `Branch #${b.id}`,
-        })));
-      }).catch(() => { });
+        setBranches(
+          raw.map((b: any) => ({
+            id: b.id,
+            name: b.name ?? b.branch_name ?? `Branch #${b.id}`,
+          })),
+        );
+      })
+      .catch(() => {});
   }, []);
 
   // Auto-fill when customer selected
@@ -164,7 +189,6 @@ function DeliveryNoteForm({
   return (
     <>
       <div className="grid grid-cols-4 gap-4">
-
         {/* Row 1 */}
         <Field label="Note No">
           <input
@@ -191,7 +215,9 @@ function DeliveryNoteForm({
           >
             <option value="">Select Branch</option>
             {branches.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
             ))}
           </select>
         </Field>
@@ -204,7 +230,9 @@ function DeliveryNoteForm({
           >
             <option value="">Select Employee</option>
             {employees.map((e) => (
-              <option key={e.id} value={e.id}>{e.name}</option>
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
             ))}
           </select>
         </Field>
@@ -212,7 +240,9 @@ function DeliveryNoteForm({
         {/* Row 2 — customer */}
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-medium text-gray-500">Customer *</label>
+            <label className="text-xs font-medium text-gray-500">
+              Customer *
+            </label>
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -228,7 +258,9 @@ function DeliveryNoteForm({
           >
             <option value="">Select Customer</option>
             {customers.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
             ))}
           </select>
         </div>
@@ -259,12 +291,14 @@ function DeliveryNoteForm({
             className={`${inputCls} bg-gray-50 text-gray-500 cursor-not-allowed`}
           />
         </Field>
-
       </div>
 
       <RightDrawer
         open={drawerOpen}
-        onClose={() => { setDrawerOpen(false); setNewFormData(null); }}
+        onClose={() => {
+          setDrawerOpen(false);
+          setNewFormData(null);
+        }}
         title="Create Customer"
         submitLabel={saving ? "CREATING..." : "CREATE"}
         onSubmit={handleCreateCustomer}
@@ -274,7 +308,7 @@ function DeliveryNoteForm({
           mode="create"
           initialData={null}
           setFormData={setNewFormData}
-          onStatusChange={() => { }}
+          onStatusChange={() => {}}
         />
       </RightDrawer>
     </>
@@ -284,12 +318,13 @@ function DeliveryNoteForm({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function DeliveryNotePage() {
-
   const navigate = useNavigate();
   const type = "delivery_note";
 
   const [noteNo, setNoteNo] = useState("");
-  const [noteDate, setNoteDate] = useState(new Date().toISOString().split("T")[0]);
+  const [noteDate, setNoteDate] = useState(
+    new Date().toISOString().split("T")[0],
+  );
   const [formState, setFormState] = useState<Record<string, any>>({});
   const [saving, setSaving] = useState(false);
   const [showFromSource, setShowFromSource] = useState(false);
@@ -314,10 +349,12 @@ export default function DeliveryNotePage() {
   const loadNextNo = () => {
     getNextDeliveryNoteNo()
       .then((res) => setNoteNo(res.data?.data?.note_no ?? "DN-0001"))
-      .catch(() => { });
+      .catch(() => {});
   };
 
-  useEffect(() => { loadNextNo(); }, []);
+  useEffect(() => {
+    loadNextNo();
+  }, []);
 
   const handleFormChange = (key: string, value: any) =>
     setFormState((prev) => ({ ...prev, [key]: value }));
@@ -326,7 +363,7 @@ export default function DeliveryNotePage() {
   const handleLoadFromSource = async (
     sourceType: "sales_order" | "quotation",
     _customerId: number,
-    sourceIds: number[]
+    sourceIds: number[],
   ) => {
     setLoadingSource(true);
     try {
@@ -390,9 +427,13 @@ export default function DeliveryNotePage() {
         trn_no: formState.trn_no || undefined,
         phone: formState.phone || undefined,
         email: formState.email || undefined,
-        employee_id: formState.employee_id ? Number(formState.employee_id) : undefined,
+        employee_id: formState.employee_id
+          ? Number(formState.employee_id)
+          : undefined,
         note_date: noteDate,
-        branch_id: formState.branch_id ? Number(formState.branch_id) : undefined,
+        branch_id: formState.branch_id
+          ? Number(formState.branch_id)
+          : undefined,
         branch_name: formState.branch_name || undefined,
         currency: formState.currency || "INR",
         tax_mode: formState.tax_mode || "exclusive",
@@ -401,7 +442,9 @@ export default function DeliveryNotePage() {
         narration: formState.narration || undefined,
         source_type: formState.source_type || undefined,
         source_ids: formState.source_ids || undefined,
-        source_nos: formState.source_nos ? String(formState.source_nos).split(", ") : undefined,
+        source_nos: formState.source_nos
+          ? String(formState.source_nos).split(", ")
+          : undefined,
         items: validItems.map((i): DeliveryNoteItemCreate => ({
           product_id: i.product_id,
           product_name: i.product_name,
@@ -426,9 +469,10 @@ export default function DeliveryNotePage() {
       setTaxAmount(0);
       setGrandTotal(0);
       loadNextNo();
-
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Failed to create Delivery Note");
+      toast.error(
+        err?.response?.data?.detail || "Failed to create Delivery Note",
+      );
     } finally {
       setSaving(false);
     }
@@ -445,12 +489,10 @@ export default function DeliveryNotePage() {
   return (
     <Layout>
       <div className="space-y-2">
-
         <Breadcrumb type={type} />
         <ModuleTabs type="billing" />
 
         <div className="bg-white rounded-xl shadow">
-
           <BillingHeaderCard
             type={type}
             onAction={(action) => {
@@ -465,7 +507,6 @@ export default function DeliveryNotePage() {
           )}
 
           <div className="p-4 space-y-4">
-
             <DeliveryNoteForm
               formState={formState}
               onFormChange={handleFormChange}
@@ -481,18 +522,22 @@ export default function DeliveryNotePage() {
                 <button
                   onClick={() => handleFormChange("tax_mode", "exclusive")}
                   className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors
-                    ${formState.tax_mode !== "inclusive"
-                      ? "bg-blue-600 text-white"
-                      : "border border-gray-300 text-gray-600"}`}
+                    ${
+                      formState.tax_mode !== "inclusive"
+                        ? "bg-blue-600 text-white"
+                        : "border border-gray-300 text-gray-600"
+                    }`}
                 >
                   Tax Excluded
                 </button>
                 <button
                   onClick={() => handleFormChange("tax_mode", "inclusive")}
                   className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors
-                    ${formState.tax_mode === "inclusive"
-                      ? "bg-blue-600 text-white"
-                      : "border border-gray-300 text-gray-600"}`}
+                    ${
+                      formState.tax_mode === "inclusive"
+                        ? "bg-blue-600 text-white"
+                        : "border border-gray-300 text-gray-600"
+                    }`}
                 >
                   Tax Included
                 </button>
@@ -502,7 +547,9 @@ export default function DeliveryNotePage() {
             <ProductTable
               type="delivery_note"
               initialItems={prefillItems ?? undefined}
-              onGetItems={(fn) => { getItemsRef.current = fn; }}
+              onGetItems={(fn) => {
+                getItemsRef.current = fn;
+              }}
               onTotalChange={setGrandTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}
@@ -521,14 +568,17 @@ export default function DeliveryNotePage() {
                 />
               </div>
             </div>
-
           </div>
 
           {/* Footer */}
           <div className="border-t border-gray-200 px-4 py-3 flex items-center justify-between bg-gray-50 rounded-b-xl">
             <div className="space-y-0.5">
-              <p className="text-sm font-medium text-gray-700">Grand Total : INR {grandTotal.toFixed(2)}</p>
-              <p className="text-xs text-gray-400">Tax Amount : INR {taxAmount.toFixed(2)}</p>
+              <p className="text-sm font-medium text-gray-700">
+                Grand Total : INR {grandTotal.toFixed(2)}
+              </p>
+              <p className="text-xs text-gray-400">
+                Tax Amount : INR {taxAmount.toFixed(2)}
+              </p>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -549,7 +599,6 @@ export default function DeliveryNotePage() {
               </button>
             </div>
           </div>
-
         </div>
       </div>
 
@@ -569,9 +618,11 @@ export default function DeliveryNotePage() {
         successOpen={successOpen}
         successMessage={`✓ Delivery Note ${savedNoteNo} created successfully!`}
         successDuration={3000}
-        onSuccessClose={() => { setSuccessOpen(false); navigate("/billing/delivery"); }}
+        onSuccessClose={() => {
+          setSuccessOpen(false);
+          navigate("/billing/delivery");
+        }}
       />
-
     </Layout>
   );
 }

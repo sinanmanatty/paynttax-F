@@ -17,7 +17,7 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
       >
         <Header />
 
-        <div className="p-2 bg-gray-100 min-h-[calc(100vh-56px)]">
+        <div className="min-h-[calc(100vh-56px)] bg-gray-100 p-2 text-sm text-slate-900">
           {children}
         </div>
       </div>

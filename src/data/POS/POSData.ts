@@ -1,5 +1,4 @@
 export const posProducts = [
-
   // DRINKS
   {
     id: 1,
@@ -129,5 +128,4 @@ export const posProducts = [
     price: 90,
     category: "Ice Cream",
   },
-
 ];

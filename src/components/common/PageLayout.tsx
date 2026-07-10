@@ -17,9 +17,7 @@ const PageLayout = ({ title, children }: Props) => {
       </div>
 
       {/* CONTENT */}
-      <div className="bg-white rounded-xl shadow p-4">
-        {children}
-      </div>
+      <div className="bg-white rounded-xl shadow p-4">{children}</div>
     </Layout>
   );
 };

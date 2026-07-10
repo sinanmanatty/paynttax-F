@@ -2,16 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 
-import Layout                   from "../../components/layout/Layout";
-import Breadcrumb               from "../../components/common/Breadcrumb";
-import ModuleTabs               from "../../components/common/ModuleTabs";
-import BillingHeaderCard        from "../../components/Billing/BillingHeaderCard";
-import ProductTable, { type InitialItem } from "../../components/Billing/ProductTable";
-import PaymentSection           from "../../components/Billing/PaymentSection";
-import SummaryCard              from "../../components/Billing/SummaryCard";
-import DeleteConfirmPopup       from "../../components/common/DeleteConfirmPopup";
-import RightDrawer              from "../../components/common/RightDrawer";
-import CustomerForm             from "../../components/creation/CustomerForm";
+import Layout from "../../components/layout/Layout";
+import Breadcrumb from "../../components/common/Breadcrumb";
+import ModuleTabs from "../../components/common/ModuleTabs";
+import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
+import ProductTable, {
+  type InitialItem,
+} from "../../components/Billing/ProductTable";
+import PaymentSection from "../../components/Billing/PaymentSection";
+import SummaryCard from "../../components/Billing/SummaryCard";
+import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
+import RightDrawer from "../../components/common/RightDrawer";
+import CustomerForm from "../../components/creation/CustomerForm";
 import CreateSalesOrderFromModal from "../../components/billing&inventory/CreateSalesOrderFrommodal";
 
 import {
@@ -21,14 +23,23 @@ import {
   type SalesOrderItemCreate,
 } from "../../services/billing/salesOrderService";
 import { mergeQuotationsIntoSalesOrder } from "../../services/billing/Mergequotations ";
-import { getAllCustomers, createCustomer } from "../../services/creations/customerService";
-import { getEmployees }   from "../../services/creations/employeeService";
-import { getAllBranches }  from "../../services/creations/branchService";
+import {
+  getAllCustomers,
+  createCustomer,
+} from "../../services/creations/customerService";
+import { getEmployees } from "../../services/creations/employeeService";
+import { getAllBranches } from "../../services/creations/branchService";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 
 // ─── Labelled field wrapper ───────────────────────────────────────────────────
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-1">
       <label className="text-xs font-medium text-gray-500">{label}</label>
@@ -45,23 +56,26 @@ const selectCls =
 // ─── Sales Order Form ─────────────────────────────────────────────────────────
 
 interface SalesOrderFormProps {
-  formState:    Record<string, any>;
+  formState: Record<string, any>;
   onFormChange: (key: string, value: any) => void;
-  orderNo:      string;
-  orderDate:    string;
+  orderNo: string;
+  orderDate: string;
   onDateChange: (d: string) => void;
 }
 
 function SalesOrderForm({
-  formState, onFormChange, orderNo, orderDate, onDateChange,
+  formState,
+  onFormChange,
+  orderNo,
+  orderDate,
+  onDateChange,
 }: SalesOrderFormProps) {
-
-  const [customers,   setCustomers]   = useState<any[]>([]);
-  const [employees,   setEmployees]   = useState<any[]>([]);
-  const [branches,    setBranches]    = useState<any[]>([]);
-  const [drawerOpen,  setDrawerOpen]  = useState(false);
+  const [customers, setCustomers] = useState<any[]>([]);
+  const [employees, setEmployees] = useState<any[]>([]);
+  const [branches, setBranches] = useState<any[]>([]);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [newFormData, setNewFormData] = useState<any>(null);
-  const [saving,      setSaving]      = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const h = (key: string, val: any) => onFormChange(key, val);
 
@@ -69,13 +83,16 @@ function SalesOrderForm({
     getAllCustomers()
       .then((res) => {
         const raw = res?.data?.data ?? res?.data ?? [];
-        setCustomers(raw.map((c: any) => ({
-          id:    c.id,
-          name:  c.name ?? c.ledger_name ?? c.customer_name ?? `Customer #${c.id}`,
-          trn:   c.trn ?? c.trn_no ?? "",
-          phone: c.phone ?? c.mobile ?? c.phone_number ?? "",
-          email: c.email ?? "",
-        })));
+        setCustomers(
+          raw.map((c: any) => ({
+            id: c.id,
+            name:
+              c.name ?? c.ledger_name ?? c.customer_name ?? `Customer #${c.id}`,
+            trn: c.trn ?? c.trn_no ?? "",
+            phone: c.phone ?? c.mobile ?? c.phone_number ?? "",
+            email: c.email ?? "",
+          })),
+        );
       })
       .catch(() => {});
   };
@@ -85,32 +102,40 @@ function SalesOrderForm({
     getEmployees()
       .then((res) => {
         const raw = res?.data?.data ?? res?.data ?? [];
-        setEmployees(raw.map((e: any) => ({
-          id: e.id, name: e.name ?? e.employee_name ?? `Employee #${e.id}`,
-        })));
-      }).catch(() => {});
+        setEmployees(
+          raw.map((e: any) => ({
+            id: e.id,
+            name: e.name ?? e.employee_name ?? `Employee #${e.id}`,
+          })),
+        );
+      })
+      .catch(() => {});
     getAllBranches()
       .then((res) => {
         const raw = res?.data?.data ?? res?.data ?? [];
-        setBranches(raw.map((b: any) => ({
-          id: b.id, name: b.name ?? b.branch_name ?? `Branch #${b.id}`,
-        })));
-      }).catch(() => {});
+        setBranches(
+          raw.map((b: any) => ({
+            id: b.id,
+            name: b.name ?? b.branch_name ?? `Branch #${b.id}`,
+          })),
+        );
+      })
+      .catch(() => {});
   }, []);
 
   // Auto-fill when customer selected
   const handleCustomerChange = (id: string) => {
     const found = customers.find((c) => String(c.id) === id);
-    h("customer_id",   id);
-    h("customer_name", found?.name  || "");
-    h("trn_no",        found?.trn   || "");
-    h("phone",         found?.phone || "");
-    h("email",         found?.email || "");
+    h("customer_id", id);
+    h("customer_name", found?.name || "");
+    h("trn_no", found?.trn || "");
+    h("phone", found?.phone || "");
+    h("email", found?.email || "");
   };
 
   const handleBranchChange = (id: string) => {
     const found = branches.find((b) => String(b.id) === id);
-    h("branch_id",   id);
+    h("branch_id", id);
     h("branch_name", found?.name || "");
   };
 
@@ -119,40 +144,40 @@ function SalesOrderForm({
     setSaving(true);
     try {
       const payload = {
-        ledger_name:       newFormData?.ledger_name       || "",
-        ledger_code:       newFormData?.ledger_code       || "",
+        ledger_name: newFormData?.ledger_name || "",
+        ledger_code: newFormData?.ledger_code || "",
         ledger_local_name: newFormData?.ledger_local_name || "",
-        account_group:     newFormData?.account_group     || "SUNDRY DEBTORS",
-        maintain_billwise: newFormData?.maintain_billwise  || false,
-        is_customer:       true,
-        is_vendor:         newFormData?.is_vendor          || false,
-        opening_type:      newFormData?.opening_type       || "Debit",
-        opening_balance:   Number(newFormData?.opening_balance || 0),
-        phone_number:      newFormData?.phone_number       || "",
-        pricelist:         newFormData?.pricelist          || "",
-        sub_ledger:        newFormData?.sub_ledger         || false,
-        address:           newFormData?.address            || "",
-        local_address:     newFormData?.local_address      || "",
-        trn:               newFormData?.trn                || "",
-        zipcode:           newFormData?.zipcode            || "",
-        phone:             newFormData?.phone              || "",
-        mobile:            newFormData?.mobile             || "",
-        email:             newFormData?.email              || "",
-        country:           newFormData?.country            || "",
-        state:             newFormData?.state              || "",
-        status:            newFormData?.status             || "Active",
+        account_group: newFormData?.account_group || "SUNDRY DEBTORS",
+        maintain_billwise: newFormData?.maintain_billwise || false,
+        is_customer: true,
+        is_vendor: newFormData?.is_vendor || false,
+        opening_type: newFormData?.opening_type || "Debit",
+        opening_balance: Number(newFormData?.opening_balance || 0),
+        phone_number: newFormData?.phone_number || "",
+        pricelist: newFormData?.pricelist || "",
+        sub_ledger: newFormData?.sub_ledger || false,
+        address: newFormData?.address || "",
+        local_address: newFormData?.local_address || "",
+        trn: newFormData?.trn || "",
+        zipcode: newFormData?.zipcode || "",
+        phone: newFormData?.phone || "",
+        mobile: newFormData?.mobile || "",
+        email: newFormData?.email || "",
+        country: newFormData?.country || "",
+        state: newFormData?.state || "",
+        status: newFormData?.status || "Active",
       };
-      const res   = await createCustomer(payload);
+      const res = await createCustomer(payload);
       const newId = res?.data?.data?.id;
       loadCustomers();
       setDrawerOpen(false);
       setNewFormData(null);
       if (newId) {
-        h("customer_id",   String(newId));
+        h("customer_id", String(newId));
         h("customer_name", payload.ledger_name);
-        h("trn_no",        payload.trn);
-        h("phone",         payload.phone || payload.mobile);
-        h("email",         payload.email);
+        h("trn_no", payload.trn);
+        h("phone", payload.phone || payload.mobile);
+        h("email", payload.email);
       }
     } catch (err: any) {
       alert(err?.response?.data?.detail || "Failed to create customer");
@@ -164,7 +189,6 @@ function SalesOrderForm({
   return (
     <>
       <div className="grid grid-cols-4 gap-4">
-
         {/* Row 1 */}
         <Field label="Order No">
           <input
@@ -191,7 +215,9 @@ function SalesOrderForm({
           >
             <option value="">Select Branch</option>
             {branches.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
             ))}
           </select>
         </Field>
@@ -204,7 +230,9 @@ function SalesOrderForm({
           >
             <option value="">Select Employee</option>
             {employees.map((e) => (
-              <option key={e.id} value={e.id}>{e.name}</option>
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
             ))}
           </select>
         </Field>
@@ -212,7 +240,9 @@ function SalesOrderForm({
         {/* Row 2 — customer */}
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-medium text-gray-500">Customer *</label>
+            <label className="text-xs font-medium text-gray-500">
+              Customer *
+            </label>
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -228,7 +258,9 @@ function SalesOrderForm({
           >
             <option value="">Select Customer</option>
             {customers.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
             ))}
           </select>
         </div>
@@ -259,12 +291,14 @@ function SalesOrderForm({
             className={`${inputCls} bg-gray-50 text-gray-500 cursor-not-allowed`}
           />
         </Field>
-
       </div>
 
       <RightDrawer
         open={drawerOpen}
-        onClose={() => { setDrawerOpen(false); setNewFormData(null); }}
+        onClose={() => {
+          setDrawerOpen(false);
+          setNewFormData(null);
+        }}
         title="Create Customer"
         submitLabel={saving ? "CREATING..." : "CREATE"}
         onSubmit={handleCreateCustomer}
@@ -284,28 +318,29 @@ function SalesOrderForm({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function SalesOrderPage() {
+  const navigate = useNavigate();
 
-  const navigate      = useNavigate();
-
-  const [orderNo,   setOrderNo]   = useState("");
-  const [orderDate, setOrderDate] = useState(new Date().toISOString().split("T")[0]);
+  const [orderNo, setOrderNo] = useState("");
+  const [orderDate, setOrderDate] = useState(
+    new Date().toISOString().split("T")[0],
+  );
   const [formState, setFormState] = useState<Record<string, any>>({});
-  const [saving,    setSaving]    = useState(false);
+  const [saving, setSaving] = useState(false);
   const [showFromQ, setShowFromQ] = useState(false);
-  const [loadingQ,  setLoadingQ]  = useState(false);
+  const [loadingQ, setLoadingQ] = useState(false);
 
   // Items merged in from selected quotation(s), fed into ProductTable as a starting point
   const [prefillItems, setPrefillItems] = useState<InitialItem[] | null>(null);
 
   // ── Totals ────────────────────────────────────────────────────────────────
-  const [subTotal,   setSubTotal]   = useState(0);
-  const [taxAmount,  setTaxAmount]  = useState(0);
+  const [subTotal, setSubTotal] = useState(0);
+  const [taxAmount, setTaxAmount] = useState(0);
   const [grandTotal, setGrandTotal] = useState(0);
 
   // ── Popups ────────────────────────────────────────────────────────────────
-  const [confirmOpen,   setConfirmOpen]   = useState(false);
-  const [successOpen,   setSuccessOpen]   = useState(false);
-  const [savedOrderNo,  setSavedOrderNo]  = useState("");
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [successOpen, setSuccessOpen] = useState(false);
+  const [savedOrderNo, setSavedOrderNo] = useState("");
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
 
@@ -316,13 +351,18 @@ export default function SalesOrderPage() {
       .catch(() => {});
   };
 
-  useEffect(() => { loadNextNo(); }, []);
+  useEffect(() => {
+    loadNextNo();
+  }, []);
 
   const handleFormChange = (key: string, value: any) =>
     setFormState((prev) => ({ ...prev, [key]: value }));
 
   // ── Load from Quotation(s) — supports merging multiple quotations ─────────
-  const handleLoadFromQuotations = async (_customerId: number, quotationIds: number[]) => {
+  const handleLoadFromQuotations = async (
+    _customerId: number,
+    quotationIds: number[],
+  ) => {
     setLoadingQ(true);
     try {
       const merged = await mergeQuotationsIntoSalesOrder(quotationIds);
@@ -332,18 +372,18 @@ export default function SalesOrderPage() {
       }
       setFormState((prev) => ({
         ...prev,
-        customer_id:   merged.customer_id,
+        customer_id: merged.customer_id,
         customer_name: merged.customer_name,
-        trn_no:        merged.trn_no,
-        phone:         merged.phone,
-        email:         merged.email,
-        employee_id:   merged.employee_id,
-        branch_id:     merged.branch_id,
-        branch_name:   merged.branch_name,
-        currency:      merged.currency,
-        tax_mode:      merged.tax_mode,
-        quotation_id:  merged.quotation_ids[0],
-        quotation_no:  merged.quotation_nos.join(", "),
+        trn_no: merged.trn_no,
+        phone: merged.phone,
+        email: merged.email,
+        employee_id: merged.employee_id,
+        branch_id: merged.branch_id,
+        branch_name: merged.branch_name,
+        currency: merged.currency,
+        tax_mode: merged.tax_mode,
+        quotation_id: merged.quotation_ids[0],
+        quotation_no: merged.quotation_nos.join(", "),
       }));
       setPrefillItems(merged.items as InitialItem[]);
       toast.success(`Loaded ${merged.quotation_nos.length} quotation(s)`);
@@ -360,7 +400,7 @@ export default function SalesOrderPage() {
       toast.error("Please select a Customer");
       return;
     }
-    const items      = getItemsRef.current ? getItemsRef.current() : [];
+    const items = getItemsRef.current ? getItemsRef.current() : [];
     const validItems = items.filter((i) => i.product_id && i.product_id !== 0);
     if (validItems.length === 0) {
       toast.error("Please add at least one item");
@@ -373,37 +413,43 @@ export default function SalesOrderPage() {
     setConfirmOpen(false);
     setSaving(true);
 
-    const items      = getItemsRef.current ? getItemsRef.current() : [];
+    const items = getItemsRef.current ? getItemsRef.current() : [];
     const validItems = items.filter((i) => i.product_id && i.product_id !== 0);
 
     try {
       const payload: SalesOrderCreate = {
-        customer_id:       Number(formState.customer_id),
-        customer_name:     formState.customer_name     || undefined,
-        trn_no:            formState.trn_no            || undefined,
-        phone:             formState.phone             || undefined,
-        email:             formState.email             || undefined,
-        employee_id:       formState.employee_id       ? Number(formState.employee_id)  : undefined,
-        order_date:        orderDate,
-        branch_id:         formState.branch_id         ? Number(formState.branch_id)    : undefined,
-        branch_name:       formState.branch_name       || undefined,
-        currency:          formState.currency          || "INR",
-        tax_mode:          formState.tax_mode          || "exclusive",
-        payment_method:    formState.payment_method    || "CREDIT",
-        discount_amount:   0,
+        customer_id: Number(formState.customer_id),
+        customer_name: formState.customer_name || undefined,
+        trn_no: formState.trn_no || undefined,
+        phone: formState.phone || undefined,
+        email: formState.email || undefined,
+        employee_id: formState.employee_id
+          ? Number(formState.employee_id)
+          : undefined,
+        order_date: orderDate,
+        branch_id: formState.branch_id
+          ? Number(formState.branch_id)
+          : undefined,
+        branch_name: formState.branch_name || undefined,
+        currency: formState.currency || "INR",
+        tax_mode: formState.tax_mode || "exclusive",
+        payment_method: formState.payment_method || "CREDIT",
+        discount_amount: 0,
         adjustment_amount: 0,
-        narration:         formState.narration         || undefined,
-        quotation_id:      formState.quotation_id      ? Number(formState.quotation_id) : undefined,
-        quotation_no:      formState.quotation_no      || undefined,
+        narration: formState.narration || undefined,
+        quotation_id: formState.quotation_id
+          ? Number(formState.quotation_id)
+          : undefined,
+        quotation_no: formState.quotation_no || undefined,
         items: validItems.map((i): SalesOrderItemCreate => ({
-          product_id:   i.product_id,
+          product_id: i.product_id,
           product_name: i.product_name,
           product_code: i.product_code,
-          qty:          i.qty,
-          unit:         i.unit,
-          rate:         i.rate,
+          qty: i.qty,
+          unit: i.unit,
+          rate: i.rate,
           discount_pct: i.discount_pct,
-          tax_pct:      i.tax_pct,
+          tax_pct: i.tax_pct,
         })),
       };
 
@@ -419,9 +465,10 @@ export default function SalesOrderPage() {
       setTaxAmount(0);
       setGrandTotal(0);
       loadNextNo();
-
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Failed to create Sales Order");
+      toast.error(
+        err?.response?.data?.detail || "Failed to create Sales Order",
+      );
     } finally {
       setSaving(false);
     }
@@ -438,12 +485,10 @@ export default function SalesOrderPage() {
   return (
     <Layout>
       <div className="space-y-2">
-
         <Breadcrumb type="sales_order" />
         <ModuleTabs type="billing" />
 
         <div className="bg-white rounded-xl shadow">
-
           <BillingHeaderCard
             type="sales_order"
             onFromQuotationClick={() => setShowFromQ(true)}
@@ -456,7 +501,6 @@ export default function SalesOrderPage() {
           )}
 
           <div className="p-4 space-y-4">
-
             <SalesOrderForm
               formState={formState}
               onFormChange={handleFormChange}
@@ -472,18 +516,22 @@ export default function SalesOrderPage() {
                 <button
                   onClick={() => handleFormChange("tax_mode", "exclusive")}
                   className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors
-                    ${formState.tax_mode !== "inclusive"
-                      ? "bg-blue-600 text-white"
-                      : "border border-gray-300 text-gray-600"}`}
+                    ${
+                      formState.tax_mode !== "inclusive"
+                        ? "bg-blue-600 text-white"
+                        : "border border-gray-300 text-gray-600"
+                    }`}
                 >
                   Tax Excluded
                 </button>
                 <button
                   onClick={() => handleFormChange("tax_mode", "inclusive")}
                   className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors
-                    ${formState.tax_mode === "inclusive"
-                      ? "bg-blue-600 text-white"
-                      : "border border-gray-300 text-gray-600"}`}
+                    ${
+                      formState.tax_mode === "inclusive"
+                        ? "bg-blue-600 text-white"
+                        : "border border-gray-300 text-gray-600"
+                    }`}
                 >
                   Tax Included
                 </button>
@@ -493,7 +541,9 @@ export default function SalesOrderPage() {
             <ProductTable
               type="sales_order"
               initialItems={prefillItems ?? undefined}
-              onGetItems={(fn) => { getItemsRef.current = fn; }}
+              onGetItems={(fn) => {
+                getItemsRef.current = fn;
+              }}
               onTotalChange={setGrandTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}
@@ -512,14 +562,17 @@ export default function SalesOrderPage() {
                 />
               </div>
             </div>
-
           </div>
 
           {/* Footer */}
           <div className="border-t border-gray-200 px-4 py-3 flex items-center justify-between bg-gray-50 rounded-b-xl">
             <div className="space-y-0.5">
-              <p className="text-sm font-medium text-gray-700">Grand Total : INR {grandTotal.toFixed(2)}</p>
-              <p className="text-xs text-gray-400">Tax Amount : INR {taxAmount.toFixed(2)}</p>
+              <p className="text-sm font-medium text-gray-700">
+                Grand Total : INR {grandTotal.toFixed(2)}
+              </p>
+              <p className="text-xs text-gray-400">
+                Tax Amount : INR {taxAmount.toFixed(2)}
+              </p>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -540,7 +593,6 @@ export default function SalesOrderPage() {
               </button>
             </div>
           </div>
-
         </div>
       </div>
 
@@ -560,9 +612,11 @@ export default function SalesOrderPage() {
         successOpen={successOpen}
         successMessage={`✓ Sales Order ${savedOrderNo} created successfully!`}
         successDuration={3000}
-        onSuccessClose={() => { setSuccessOpen(false); navigate("/billing/order"); }}
+        onSuccessClose={() => {
+          setSuccessOpen(false);
+          navigate("/billing/order");
+        }}
       />
-
     </Layout>
   );
 }

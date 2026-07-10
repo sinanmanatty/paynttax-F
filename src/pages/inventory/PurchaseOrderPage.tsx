@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 
-import Layout            from "../../components/layout/Layout";
-import Breadcrumb        from "../../components/common/Breadcrumb";
-import ModuleTabs        from "../../components/common/ModuleTabs";
+import Layout from "../../components/layout/Layout";
+import Breadcrumb from "../../components/common/Breadcrumb";
+import ModuleTabs from "../../components/common/ModuleTabs";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
-import ProductTable      from "../../components/Billing/ProductTable";
-import PaymentSection    from "../../components/Billing/PaymentSection";
-import SummaryCard       from "../../components/Billing/SummaryCard";
+import ProductTable from "../../components/Billing/ProductTable";
+import PaymentSection from "../../components/Billing/PaymentSection";
+import SummaryCard from "../../components/Billing/SummaryCard";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 
 import {
@@ -17,15 +17,24 @@ import {
   type PurchaseOrderCreate,
   type PurchaseOrderItemCreate,
 } from "../../services/inventory/purchaseOrderService";
-import { getAllSuppliers, createSupplier } from "../../services/creations/supplierService";
-import { getEmployees }   from "../../services/creations/employeeService";
-import { getAllBranches }  from "../../services/creations/branchService";
-import RightDrawer   from "../../components/common/RightDrawer";
-import CustomerForm  from "../../components/creation/CustomerForm";
+import {
+  getAllSuppliers,
+  createSupplier,
+} from "../../services/creations/supplierService";
+import { getEmployees } from "../../services/creations/employeeService";
+import { getAllBranches } from "../../services/creations/branchService";
+import RightDrawer from "../../components/common/RightDrawer";
+import CustomerForm from "../../components/creation/CustomerForm";
 
 // ─── Labelled field wrapper ───────────────────────────────────────────────────
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-1">
       <label className="text-xs font-medium text-gray-500">{label}</label>
@@ -42,17 +51,17 @@ const selectCls =
 // ─── Purchase Order Form ──────────────────────────────────────────────────────
 
 interface POFormProps {
-  formState:    Record<string, any>;
+  formState: Record<string, any>;
   onFormChange: (key: string, value: any) => void;
 }
 
 function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
-  const [suppliers,   setSuppliers]   = useState<any[]>([]);
-  const [employees,   setEmployees]   = useState<any[]>([]);
-  const [branches,    setBranches]    = useState<any[]>([]);
-  const [drawerOpen,  setDrawerOpen]  = useState(false);
+  const [suppliers, setSuppliers] = useState<any[]>([]);
+  const [employees, setEmployees] = useState<any[]>([]);
+  const [branches, setBranches] = useState<any[]>([]);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [newFormData, setNewFormData] = useState<any>(null);
-  const [saving,      setSaving]      = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const h = (key: string, val: any) => onFormChange(key, val);
 
@@ -62,9 +71,10 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
         const raw = res?.data?.data ?? res?.data ?? [];
         setSuppliers(
           raw.map((s: any) => ({
-            id:   s.id,
-            name: s.name ?? s.ledger_name ?? s.supplier_name ?? `Supplier #${s.id}`,
-          }))
+            id: s.id,
+            name:
+              s.name ?? s.ledger_name ?? s.supplier_name ?? `Supplier #${s.id}`,
+          })),
         );
       })
       .catch(() => {});
@@ -76,20 +86,24 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
     getEmployees()
       .then((res) => {
         const raw = res?.data?.data ?? res?.data ?? [];
-        setEmployees(raw.map((e: any) => ({
-          id:   e.id,
-          name: e.name ?? e.employee_name ?? `Employee #${e.id}`,
-        })));
+        setEmployees(
+          raw.map((e: any) => ({
+            id: e.id,
+            name: e.name ?? e.employee_name ?? `Employee #${e.id}`,
+          })),
+        );
       })
       .catch(() => {});
 
     getAllBranches()
       .then((res) => {
         const raw = res?.data?.data ?? res?.data ?? [];
-        setBranches(raw.map((b: any) => ({
-          id:   b.id,
-          name: b.name ?? b.branch_name ?? `Branch #${b.id}`,
-        })));
+        setBranches(
+          raw.map((b: any) => ({
+            id: b.id,
+            name: b.name ?? b.branch_name ?? `Branch #${b.id}`,
+          })),
+        );
       })
       .catch(() => {});
   }, []);
@@ -99,28 +113,28 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
     setSaving(true);
     try {
       const payload = {
-        ledger_name:       newFormData?.ledger_name       || "",
-        ledger_code:       newFormData?.ledger_code       || "",
+        ledger_name: newFormData?.ledger_name || "",
+        ledger_code: newFormData?.ledger_code || "",
         ledger_local_name: newFormData?.ledger_local_name || "",
-        account_group:     newFormData?.account_group     || "SUNDRY CREDITORS",
-        maintain_billwise: newFormData?.maintain_billwise  || false,
-        is_customer:       newFormData?.is_customer        || false,
-        is_vendor:         newFormData?.is_vendor          || false,
-        opening_type:      newFormData?.opening_type       || "Credit",
-        opening_balance:   Number(newFormData?.opening_balance || 0),
-        phone_number:      newFormData?.phone_number       || "",
-        pricelist:         newFormData?.pricelist          || "",
-        sub_ledger:        newFormData?.sub_ledger         || false,
-        address:           newFormData?.address            || "",
-        local_address:     newFormData?.local_address      || "",
-        trn:               newFormData?.trn                || "",
-        zipcode:           newFormData?.zipcode            || "",
-        phone:             newFormData?.phone              || "",
-        mobile:            newFormData?.mobile             || "",
-        email:             newFormData?.email              || "",
-        country:           newFormData?.country            || "",
-        state:             newFormData?.state              || "",
-        status:            newFormData?.status             || "Active",
+        account_group: newFormData?.account_group || "SUNDRY CREDITORS",
+        maintain_billwise: newFormData?.maintain_billwise || false,
+        is_customer: newFormData?.is_customer || false,
+        is_vendor: newFormData?.is_vendor || false,
+        opening_type: newFormData?.opening_type || "Credit",
+        opening_balance: Number(newFormData?.opening_balance || 0),
+        phone_number: newFormData?.phone_number || "",
+        pricelist: newFormData?.pricelist || "",
+        sub_ledger: newFormData?.sub_ledger || false,
+        address: newFormData?.address || "",
+        local_address: newFormData?.local_address || "",
+        trn: newFormData?.trn || "",
+        zipcode: newFormData?.zipcode || "",
+        phone: newFormData?.phone || "",
+        mobile: newFormData?.mobile || "",
+        email: newFormData?.email || "",
+        country: newFormData?.country || "",
+        state: newFormData?.state || "",
+        status: newFormData?.status || "Active",
       };
 
       const res = await createSupplier(payload);
@@ -129,7 +143,7 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
       setDrawerOpen(false);
       setNewFormData(null);
       if (newId) {
-        h("supplier_id",   String(newId));
+        h("supplier_id", String(newId));
         h("supplier_name", payload.ledger_name);
       }
     } catch (err: any) {
@@ -142,7 +156,6 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
   return (
     <>
       <div className="grid grid-cols-4 gap-4">
-
         {/* Row 1 */}
         <Field label="Order No">
           <input
@@ -169,7 +182,9 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
           >
             <option value="">Select Employee</option>
             {employees.map((e) => (
-              <option key={e.id} value={e.id}>{e.name}</option>
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
             ))}
           </select>
         </Field>
@@ -182,7 +197,9 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
           >
             <option value="">Select Branch</option>
             {branches.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
             ))}
           </select>
         </Field>
@@ -190,7 +207,9 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
         {/* Row 2 — Vendor with New Supplier button */}
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-medium text-gray-500">Vendor Name *</label>
+            <label className="text-xs font-medium text-gray-500">
+              Vendor Name *
+            </label>
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -202,15 +221,19 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
           <select
             value={formState.supplier_id || ""}
             onChange={(e) => {
-              const found = suppliers.find((s) => String(s.id) === e.target.value);
-              h("supplier_id",   e.target.value);
+              const found = suppliers.find(
+                (s) => String(s.id) === e.target.value,
+              );
+              h("supplier_id", e.target.value);
               h("supplier_name", found?.name || "");
             }}
             className={selectCls}
           >
             <option value="">Select Supplier</option>
             {suppliers.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
             ))}
           </select>
         </div>
@@ -232,13 +255,15 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
             className={inputCls}
           />
         </Field>
-
       </div>
 
       {/* New Supplier Drawer */}
       <RightDrawer
         open={drawerOpen}
-        onClose={() => { setDrawerOpen(false); setNewFormData(null); }}
+        onClose={() => {
+          setDrawerOpen(false);
+          setNewFormData(null);
+        }}
         title="Create Supplier"
         submitLabel={saving ? "CREATING..." : "CREATE"}
         onSubmit={handleCreateSupplier}
@@ -255,25 +280,23 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
   );
 }
 
-
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function PurchaseOrderPage() {
-
   const navigate = useNavigate();
 
-  const [formState,  setFormState]  = useState<Record<string, any>>({
+  const [formState, setFormState] = useState<Record<string, any>>({
     order_date: new Date().toISOString().split("T")[0],
   });
-  const [saving,     setSaving]     = useState(false);
-  const [subTotal,   setSubTotal]   = useState(0);
-  const [taxAmount,  setTaxAmount]  = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [subTotal, setSubTotal] = useState(0);
+  const [taxAmount, setTaxAmount] = useState(0);
   const [grandTotal, setGrandTotal] = useState(0);
 
   // ── Popup state ───────────────────────────────────────────────────────────
-  const [confirmOpen,  setConfirmOpen]  = useState(false);   // "Are you sure?"
-  const [successOpen,  setSuccessOpen]  = useState(false);   // "Saved!"
-  const [savedOrderNo, setSavedOrderNo] = useState("");      // show in success
+  const [confirmOpen, setConfirmOpen] = useState(false); // "Are you sure?"
+  const [successOpen, setSuccessOpen] = useState(false); // "Saved!"
+  const [savedOrderNo, setSavedOrderNo] = useState(""); // show in success
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
 
@@ -300,7 +323,7 @@ export default function PurchaseOrderPage() {
       toast.error("Please select a Supplier");
       return;
     }
-    const items      = getItemsRef.current ? getItemsRef.current() : [];
+    const items = getItemsRef.current ? getItemsRef.current() : [];
     const validItems = items.filter((i) => i.product_id && i.product_id !== 0);
     if (validItems.length === 0) {
       toast.error("Please add at least one item");
@@ -314,21 +337,25 @@ export default function PurchaseOrderPage() {
     setConfirmOpen(false);
     setSaving(true);
 
-    const items      = getItemsRef.current ? getItemsRef.current() : [];
+    const items = getItemsRef.current ? getItemsRef.current() : [];
     const validItems = items.filter((i) => i.product_id && i.product_id !== 0);
 
     try {
       const payload: PurchaseOrderCreate = {
-        supplier_id:       Number(formState.supplier_id),
-        order_date:        formState.order_date,
-        delivery_date:     formState.delivery_date     || undefined,
-        employee_id:       formState.employee_id       ? Number(formState.employee_id)       : undefined,
-        stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
-        currency:          formState.currency          || "INR",
-        tax_mode:          formState.tax_mode          || "exclusive",
-        comment:           formState.comment           || undefined,
-        narration:         formState.narration         || undefined,
-        items:             validItems,
+        supplier_id: Number(formState.supplier_id),
+        order_date: formState.order_date,
+        delivery_date: formState.delivery_date || undefined,
+        employee_id: formState.employee_id
+          ? Number(formState.employee_id)
+          : undefined,
+        stock_location_id: formState.stock_location_id
+          ? Number(formState.stock_location_id)
+          : undefined,
+        currency: formState.currency || "INR",
+        tax_mode: formState.tax_mode || "exclusive",
+        comment: formState.comment || undefined,
+        narration: formState.narration || undefined,
+        items: validItems,
       };
 
       await createPurchaseOrder(payload);
@@ -346,9 +373,10 @@ export default function PurchaseOrderPage() {
 
       // ✅ Auto-load next order number immediately after save
       loadNextOrderNo();
-
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Failed to create Purchase Order");
+      toast.error(
+        err?.response?.data?.detail || "Failed to create Purchase Order",
+      );
     } finally {
       setSaving(false);
     }
@@ -364,16 +392,13 @@ export default function PurchaseOrderPage() {
   return (
     <Layout>
       <div className="space-y-2">
-
         <Breadcrumb type="purchase_order" />
         <ModuleTabs type="inventory" />
 
         <div className="bg-white rounded-xl shadow">
-
           <BillingHeaderCard type="purchase_order" />
 
           <div className="p-4 space-y-4">
-
             <PurchaseOrderForm
               formState={formState}
               onFormChange={handleFormChange}
@@ -381,23 +406,29 @@ export default function PurchaseOrderPage() {
 
             {/* Tax mode + Currency */}
             <div className="flex items-center gap-4 text-sm">
-              <span className="text-gray-500 font-medium">Purchase Rate Is</span>
+              <span className="text-gray-500 font-medium">
+                Purchase Rate Is
+              </span>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => handleFormChange("tax_mode", "exclusive")}
                   className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors
-                    ${formState.tax_mode !== "inclusive"
-                      ? "bg-blue-600 text-white"
-                      : "border border-gray-300 text-gray-600"}`}
+                    ${
+                      formState.tax_mode !== "inclusive"
+                        ? "bg-blue-600 text-white"
+                        : "border border-gray-300 text-gray-600"
+                    }`}
                 >
                   Tax Excluded
                 </button>
                 <button
                   onClick={() => handleFormChange("tax_mode", "inclusive")}
                   className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors
-                    ${formState.tax_mode === "inclusive"
-                      ? "bg-blue-600 text-white"
-                      : "border border-gray-300 text-gray-600"}`}
+                    ${
+                      formState.tax_mode === "inclusive"
+                        ? "bg-blue-600 text-white"
+                        : "border border-gray-300 text-gray-600"
+                    }`}
                 >
                   Tax Included
                 </button>
@@ -406,7 +437,9 @@ export default function PurchaseOrderPage() {
 
             <ProductTable
               type="purchase_order"
-              onGetItems={(fn) => { getItemsRef.current = fn; }}
+              onGetItems={(fn) => {
+                getItemsRef.current = fn;
+              }}
               onTotalChange={setGrandTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}
@@ -425,7 +458,6 @@ export default function PurchaseOrderPage() {
                 />
               </div>
             </div>
-
           </div>
 
           {/* Footer */}
@@ -440,9 +472,7 @@ export default function PurchaseOrderPage() {
               >
                 Reset
               </button>
-              <button
-                className="px-4 h-9 rounded-lg border border-blue-600 text-blue-600 text-sm hover:bg-blue-50 transition-colors"
-              >
+              <button className="px-4 h-9 rounded-lg border border-blue-600 text-blue-600 text-sm hover:bg-blue-50 transition-colors">
                 Save &amp; Print
               </button>
               <button
@@ -454,7 +484,6 @@ export default function PurchaseOrderPage() {
               </button>
             </div>
           </div>
-
         </div>
       </div>
 
@@ -468,11 +497,11 @@ export default function PurchaseOrderPage() {
         successOpen={successOpen}
         successMessage={`✓ Purchase Order ${savedOrderNo} saved successfully!`}
         successDuration={3000}
-        onSuccessClose={() => { setSuccessOpen(false); navigate("/inventory/purchase-order"); }}
+        onSuccessClose={() => {
+          setSuccessOpen(false);
+          navigate("/inventory/purchase-order");
+        }}
       />
-
-
-
     </Layout>
   );
 }

@@ -3,97 +3,94 @@ import api from "../../api/api";
 // ─── Request Types ────────────────────────────────────────────────────────────
 
 export interface SalesOrderItemCreate {
-  product_id?:   number;
-  product_name:  string;
+  product_id?: number;
+  product_name: string;
   product_code?: string;
-  qty:           number;
-  unit:          string;
-  rate:          number;
-  discount_pct:  number;
-  tax_pct:       number;
+  qty: number;
+  unit: string;
+  rate: number;
+  discount_pct: number;
+  tax_pct: number;
 }
 
 export interface SalesOrderCreate {
-  customer_id?:       number;
-  customer_name?:     string;
-  trn_no?:            string;
-  phone?:             string;
-  email?:             string;
-  employee_id?:       number;
-  order_date?:        string;
-  branch_id?:         number;
-  branch_name?:       string;
-  currency?:          string;
-  tax_mode?:          string;
-  payment_method?:    string;
-  discount_amount?:   number;
+  customer_id?: number;
+  customer_name?: string;
+  trn_no?: string;
+  phone?: string;
+  email?: string;
+  employee_id?: number;
+  order_date?: string;
+  branch_id?: number;
+  branch_name?: string;
+  currency?: string;
+  tax_mode?: string;
+  payment_method?: string;
+  discount_amount?: number;
   adjustment_amount?: number;
-  narration?:         string;
-  quotation_id?:      number;
-  quotation_no?:      string;
-  items:              SalesOrderItemCreate[];
+  narration?: string;
+  quotation_id?: number;
+  quotation_no?: string;
+  items: SalesOrderItemCreate[];
 }
 
 // ─── Response Types ───────────────────────────────────────────────────────────
 
 export interface SalesOrderItemOut {
-  id:            number;
-  product_id?:   number;
-  product_name:  string;
+  id: number;
+  product_id?: number;
+  product_name: string;
   product_code?: string;
-  qty:           number;
-  unit:          string;
-  rate:          number;
-  amount:        number;
-  discount_pct:  number;
-  discount_amt:  number;
-  tax_pct:       number;
-  tax_amt:       number;
-  total:         number;
+  qty: number;
+  unit: string;
+  rate: number;
+  amount: number;
+  discount_pct: number;
+  discount_amt: number;
+  tax_pct: number;
+  tax_amt: number;
+  total: number;
 }
 
 export interface SalesOrderOut {
-  id:                number;
-  admin_id:          number;
-  order_no:          string;
-  order_date:        string;
-  customer_id?:      number;
-  customer_name?:    string;
-  trn_no?:           string;
-  phone?:            string;
-  email?:            string;
-  employee_id?:      number;
-  branch_id?:        number;
-  branch_name?:      string;
-  currency:          string;
-  tax_mode:          string;
-  payment_method:    string;
-  sub_total:         number;
-  tax_amount:        number;
-  discount_amount:   number;
+  id: number;
+  admin_id: number;
+  order_no: string;
+  order_date: string;
+  customer_id?: number;
+  customer_name?: string;
+  trn_no?: string;
+  phone?: string;
+  email?: string;
+  employee_id?: number;
+  branch_id?: number;
+  branch_name?: string;
+  currency: string;
+  tax_mode: string;
+  payment_method: string;
+  sub_total: number;
+  tax_amount: number;
+  discount_amount: number;
   adjustment_amount: number;
-  grand_total:       number;
-  narration?:        string;
-  status:            string;
-  quotation_id?:     number;
-  quotation_no?:     string;
-  created_at:        string;
-  items:             SalesOrderItemOut[];
+  grand_total: number;
+  narration?: string;
+  status: string;
+  quotation_id?: number;
+  quotation_no?: string;
+  created_at: string;
+  items: SalesOrderItemOut[];
 }
 
 // ─── API Calls ────────────────────────────────────────────────────────────────
 
-export const getNextSalesOrderNo = () =>
-  api.get("/sales-order/next-no");
+export const getNextSalesOrderNo = () => api.get("/sales-order/next-no");
 
 export const createSalesOrder = (data: SalesOrderCreate) =>
   api.post("/sales-order", data);
 
-export const getAllSalesOrders = () =>
-  api.get("/sales-order");
+export const getAllSalesOrders = () => api.get("/sales-order");
 
-export const getSalesOrderById = (id: number) =>
-  api.get(`/sales-order/${id}`);
+export const getSalesOrderById = (id: number) => api.get(`/sales-order/${id}`);
 
 export const getSalesOrderFromQuotation = (quotationId: number) =>
   api.get(`/sales-order/from-quotation/${quotationId}`);
@@ -104,5 +101,4 @@ export const confirmSalesOrder = (id: number) =>
 export const cancelSalesOrder = (id: number) =>
   api.put(`/sales-order/${id}/cancel`);
 
-export const getSalesOrderSummary = () =>
-  api.get("/sales-order/summary");
+export const getSalesOrderSummary = () => api.get("/sales-order/summary");
