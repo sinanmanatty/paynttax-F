@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   Eye,
@@ -11,7 +11,14 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+
+import {
+  createPrintTemplate,
+  getPrintTemplate,
+  savePrintSettings,
+  updatePrintTemplate,
+} from "../../../services/printSettingsService";
 
 type ElementType = "text" | "image" | "line" | "table" | "qr";
 
@@ -192,7 +199,14 @@ const defaultTemplate: ThermalTemplateState = {
       width: 4,
       fontSize: 7,
     },
-    { id: "line-2", type: "line", label: "line", x: 0.25, y: 11.55, width: 7.5 },
+    {
+      id: "line-2",
+      type: "line",
+      label: "line",
+      x: 0.25,
+      y: 11.55,
+      width: 7.5,
+    },
     {
       id: "items-table",
       type: "table",
@@ -214,7 +228,13 @@ const defaultTemplate: ThermalTemplateState = {
           width: 3.8,
         },
         { id: "qty", header: "Qty", binding: "qty", offsetX: 3.8, width: 1 },
-        { id: "rate", header: "Rate", binding: "rate", offsetX: 4.8, width: 1.4 },
+        {
+          id: "rate",
+          header: "Rate",
+          binding: "rate",
+          offsetX: 4.8,
+          width: 1.4,
+        },
         {
           id: "total",
           header: "Total",
@@ -323,29 +343,49 @@ function loadTemplate(): ThermalTemplateState {
 
 export default function ThermalDesignerPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const editingTemplateId = Number(searchParams.get("templateId"));
 
   const [template, setTemplate] = useState<ThermalTemplateState>(() =>
-    loadTemplate()
+    loadTemplate(),
   );
   const [selectedId, setSelectedId] = useState("items-table");
   const [mode, setMode] = useState<"design" | "preview">("design");
   const [zoom, setZoom] = useState(100);
+  const [saveStatus, setSaveStatus] = useState<
+    "idle" | "saving" | "saved" | "error"
+  >("idle");
 
   const selectedElement = useMemo(
     () => template.elements.find((element) => element.id === selectedId),
-    [template.elements, selectedId]
+    [template.elements, selectedId],
   );
+
+  useEffect(() => {
+    if (!Number.isFinite(editingTemplateId) || editingTemplateId <= 0) return;
+
+    getPrintTemplate(editingTemplateId)
+      .then((response) => {
+        setTemplate({
+          ...defaultTemplate,
+          ...(response.data.data.settings as Partial<ThermalTemplateState>),
+        });
+      })
+      .catch(() => {
+        setSaveStatus("error");
+      });
+  }, [editingTemplateId]);
 
   const updateTemplate = <K extends keyof ThermalTemplateState>(
     key: K,
-    value: ThermalTemplateState[K]
+    value: ThermalTemplateState[K],
   ) => {
     setTemplate((prev) => ({ ...prev, [key]: value }));
   };
 
   const updateElement = <K extends keyof ThermalElement>(
     key: K,
-    value: ThermalElement[K]
+    value: ThermalElement[K],
   ) => {
     if (!selectedElement) return;
 
@@ -354,7 +394,7 @@ export default function ThermalDesignerPage() {
       elements: prev.elements.map((element) =>
         element.id === selectedElement.id
           ? { ...element, [key]: value }
-          : element
+          : element,
       ),
     }));
   };
@@ -362,15 +402,15 @@ export default function ThermalDesignerPage() {
   const updateTableColumn = <K extends keyof TableColumn>(
     columnId: string,
     key: K,
-    value: TableColumn[K]
+    value: TableColumn[K],
   ) => {
     if (!selectedElement || selectedElement.type !== "table") return;
 
     updateElement(
       "columns",
       (selectedElement.columns || []).map((column) =>
-        column.id === columnId ? { ...column, [key]: value } : column
-      )
+        column.id === columnId ? { ...column, [key]: value } : column,
+      ),
     );
   };
 
@@ -394,7 +434,9 @@ export default function ThermalDesignerPage() {
 
     updateElement(
       "columns",
-      (selectedElement.columns || []).filter((column) => column.id !== columnId)
+      (selectedElement.columns || []).filter(
+        (column) => column.id !== columnId,
+      ),
     );
   };
 
@@ -431,8 +473,60 @@ export default function ThermalDesignerPage() {
     setSelectedId(template.elements[0]?.id || "");
   };
 
+  const clearCanvas = () => {
+    const confirmed = window.confirm("Clear everything?");
+
+    if (!confirmed) return;
+
+    const clearedTemplate = {
+      ...template,
+      elements: [],
+    };
+
+    setTemplate(clearedTemplate);
+    setSelectedId("");
+    localStorage.removeItem("thermalLayoutDesigner");
+  };
+
   const publishTemplate = () => {
     localStorage.setItem("thermalLayoutDesigner", JSON.stringify(template));
+    setSaveStatus("saving");
+
+    const payload = {
+      template_name: template.name || "Custom Thermal Receipt",
+      print_type: "receipt",
+      print_mode: "thermal",
+      selected_template: "thermal_custom",
+      settings: template as unknown as Record<string, unknown>,
+      is_default: true,
+    };
+
+    const saveTemplate =
+      Number.isFinite(editingTemplateId) && editingTemplateId > 0
+        ? updatePrintTemplate(editingTemplateId, {
+            ...payload,
+            note: "Thermal template edited",
+          })
+        : createPrintTemplate(payload);
+
+    saveTemplate
+      .then((templateResponse) => {
+        return savePrintSettings({
+          print_mode: "thermal",
+          selected_template: `custom:thermal:${templateResponse.data.data.id}`,
+        });
+      })
+      .then(() => {
+        setSaveStatus("saved");
+        localStorage.removeItem("thermalLayoutDesigner");
+        setTemplate(defaultTemplate);
+        navigate("/settings/print/thermal-templates", {
+          state: { toast: "Successfully saved" },
+        });
+      })
+      .catch(() => {
+        setSaveStatus("error");
+      });
   };
 
   return (
@@ -484,14 +578,30 @@ export default function ThermalDesignerPage() {
 
           <button
             type="button"
-            onClick={removeSelected}
+            onClick={clearCanvas}
             className="px-4 py-3 text-red-500"
+            title="Clear everything"
+            aria-label="Clear everything"
           >
             <Trash2 size={19} />
           </button>
         </div>
 
         <div className="flex items-center gap-4">
+          {saveStatus !== "idle" && (
+            <span
+              className={`text-sm font-semibold ${
+                saveStatus === "error" ? "text-red-600" : "text-slate-500"
+              }`}
+            >
+              {saveStatus === "saving"
+                ? "Saving..."
+                : saveStatus === "saved"
+                  ? "Saved"
+                  : "Save failed"}
+            </span>
+          )}
+
           <div className="flex overflow-hidden rounded-lg border border-gray-300">
             <button
               type="button"
@@ -535,9 +645,9 @@ export default function ThermalDesignerPage() {
             <button
               type="button"
               onClick={addTextElement}
-              className="flex w-full items-center justify-center gap-3 rounded-lg border border-[#0073c8] py-3 font-semibold text-[#0073c8] hover:bg-blue-50"
+              className="flex w-full items-center justify-center gap-3 rounded-lg border border-[#0073c8] py-3 text-sm font-semibold text-[#0073c8] hover:bg-blue-50"
             >
-              <Plus size={20} />
+              <Plus size={18} />
               Add Element
             </button>
           </div>
@@ -556,30 +666,32 @@ export default function ThermalDesignerPage() {
                     key={element.id}
                     type="button"
                     onClick={() => setSelectedId(element.id)}
-                    className={`flex w-full items-center gap-4 rounded-lg px-3 py-3 text-left font-semibold ${
+                    className={`flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-[13px] font-semibold ${
                       active
                         ? "bg-blue-50 text-slate-800 ring-1 ring-blue-200"
                         : "text-slate-600 hover:bg-slate-50"
                     }`}
                   >
                     {element.type === "image" || element.type === "qr" ? (
-                      <Image size={18} className="text-purple-500" />
+                      <Image size={17} className="shrink-0 text-purple-500" />
                     ) : element.type === "table" ? (
-                      <span className="text-lg font-black text-emerald-500">
+                      <span className="shrink-0 text-lg font-black text-emerald-500">
                         |||
                       </span>
                     ) : (
-                      <Type size={18} className="text-blue-500" />
+                      <Type size={17} className="shrink-0 text-blue-500" />
                     )}
 
-                    <span className="truncate">{element.label}</span>
+                    <span className="min-w-0 truncate whitespace-nowrap">
+                      {element.label}
+                    </span>
                   </button>
                 );
               })}
             </div>
 
-            <button className="mt-8 flex items-center gap-3 font-semibold text-slate-500">
-              <Grid3X3 size={20} />
+            <button className="mt-8 flex items-center gap-3 text-sm font-semibold text-slate-500">
+              <Grid3X3 size={18} />
               Load Preset
             </button>
           </div>
@@ -656,12 +768,16 @@ export default function ThermalDesignerPage() {
                             <span className="h-2 w-2 bg-slate-300" />
                             <span className="h-2 w-2 bg-slate-400" />
                           </div>
-                          <span className="mt-1 text-[10px]">{element.label}</span>
+                          <span className="mt-1 text-[10px]">
+                            {element.label}
+                          </span>
                         </>
                       ) : (
                         <>
                           <Image size={22} />
-                          <span className="mt-1 text-[10px]">{element.label}</span>
+                          <span className="mt-1 text-[10px]">
+                            {element.label}
+                          </span>
                         </>
                       )}
                     </button>
@@ -720,13 +836,13 @@ export default function ThermalDesignerPage() {
         </main>
 
         <aside className="overflow-auto border-l border-gray-200 bg-white">
-          <div className="border-b border-gray-200 p-6">
-            <h2 className="font-bold">Properties</h2>
+          <div className="border-b border-gray-200 p-5">
+            <h2 className="text-sm font-bold">Properties</h2>
           </div>
 
-          <div className="space-y-8 p-6">
+          <div className="space-y-6 p-5 text-sm">
             <section>
-              <h3 className="mb-4 text-sm font-bold uppercase text-slate-500">
+              <h3 className="mb-3 text-xs font-bold uppercase text-slate-500">
                 Page Layout
               </h3>
 
@@ -736,7 +852,7 @@ export default function ThermalDesignerPage() {
                 onChange={(value) => updateTemplate("name", value)}
               />
 
-              <div className="mt-4 grid grid-cols-2 gap-4">
+              <div className="mt-3 grid grid-cols-2 gap-3">
                 <NumberField
                   label="Width (cm)"
                   value={template.widthCm}
@@ -753,7 +869,7 @@ export default function ThermalDesignerPage() {
 
             {selectedElement && selectedElement.type === "table" && (
               <section>
-                <h3 className="mb-4 flex items-center justify-between text-sm font-bold uppercase text-slate-500">
+                <h3 className="mb-3 flex items-center justify-between text-xs font-bold uppercase text-slate-500">
                   Table Columns
                   <button
                     type="button"
@@ -770,7 +886,7 @@ export default function ThermalDesignerPage() {
                   onChange={(value) => updateElement("label", value)}
                 />
 
-                <div className="mt-4 grid grid-cols-2 gap-4">
+                <div className="mt-3 grid grid-cols-2 gap-3">
                   <NumberField
                     label="X Position (cm)"
                     value={selectedElement.x}
@@ -800,10 +916,10 @@ export default function ThermalDesignerPage() {
                   {(selectedElement.columns || []).map((column) => (
                     <div
                       key={column.id}
-                      className="rounded-2xl border border-gray-200 bg-slate-50 p-4 shadow-sm"
+                      className="rounded-xl border border-gray-200 bg-slate-50 p-3 shadow-sm"
                     >
                       <div className="mb-3 flex items-center justify-between">
-                        <p className="font-semibold text-slate-600">
+                        <p className="text-sm font-semibold text-slate-600">
                           {column.header}
                         </p>
 
@@ -858,9 +974,9 @@ export default function ThermalDesignerPage() {
                 <button
                   type="button"
                   onClick={addTableColumn}
-                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-[#0073c8] py-3 font-semibold text-[#0073c8] hover:bg-blue-50"
+                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-[#0073c8] py-2.5 text-sm font-semibold text-[#0073c8] hover:bg-blue-50"
                 >
-                  <Plus size={18} />
+                  <Plus size={16} />
                   Add Column
                 </button>
               </section>
@@ -868,7 +984,7 @@ export default function ThermalDesignerPage() {
 
             {selectedElement && selectedElement.type !== "table" && (
               <section>
-                <h3 className="mb-4 flex items-center justify-between text-sm font-bold uppercase text-slate-500">
+                <h3 className="mb-3 flex items-center justify-between text-xs font-bold uppercase text-slate-500">
                   Content & Placement
                   <button
                     type="button"
@@ -879,7 +995,7 @@ export default function ThermalDesignerPage() {
                   </button>
                 </h3>
 
-                <p className="mb-4 font-semibold text-slate-400">
+                <p className="mb-3 text-xs font-semibold text-slate-400">
                   {selectedElement.type.toUpperCase()}: {selectedElement.id}
                 </p>
 
@@ -906,7 +1022,7 @@ export default function ThermalDesignerPage() {
                   />
                 </div>
 
-                <div className="mt-4 grid grid-cols-2 gap-4">
+                <div className="mt-3 grid grid-cols-2 gap-3">
                   <NumberField
                     label="X Position (cm)"
                     value={selectedElement.x}
@@ -932,7 +1048,7 @@ export default function ThermalDesignerPage() {
                   />
                 </div>
 
-                <div className="mt-4 grid grid-cols-2 gap-4">
+                <div className="mt-3 grid grid-cols-2 gap-3">
                   <SelectField
                     label="Align"
                     value={selectedElement.align || "left"}
@@ -940,7 +1056,7 @@ export default function ThermalDesignerPage() {
                     onChange={(value) =>
                       updateElement(
                         "align",
-                        value as "left" | "center" | "right"
+                        value as "left" | "center" | "right",
                       )
                     }
                   />
@@ -948,7 +1064,9 @@ export default function ThermalDesignerPage() {
                   <ToggleField
                     label="Bold"
                     checked={Boolean(selectedElement.bold)}
-                    onChange={() => updateElement("bold", !selectedElement.bold)}
+                    onChange={() =>
+                      updateElement("bold", !selectedElement.bold)
+                    }
                   />
                 </div>
               </section>
@@ -973,7 +1091,7 @@ function InputField({
 }) {
   return (
     <label className="block">
-      <span className="mb-2 block text-xs font-medium text-slate-500">
+      <span className="mb-1.5 block text-[11px] font-medium text-slate-500">
         {label}
       </span>
 
@@ -981,7 +1099,7 @@ function InputField({
         value={value}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
-        className="h-11 w-full rounded-lg border border-gray-300 px-4 outline-none focus:border-[#0073c8]"
+        className="h-10 w-full rounded-lg border border-gray-300 px-3 text-sm outline-none focus:border-[#0073c8]"
       />
     </label>
   );
@@ -998,7 +1116,7 @@ function NumberField({
 }) {
   return (
     <label className="block">
-      <span className="mb-2 block text-xs font-medium text-slate-500">
+      <span className="mb-1.5 block text-[11px] font-medium text-slate-500">
         {label}
       </span>
 
@@ -1007,7 +1125,7 @@ function NumberField({
         step="0.1"
         value={value}
         onChange={(event) => onChange(Number(event.target.value))}
-        className="h-11 w-full rounded-lg border border-gray-300 px-4 outline-none focus:border-[#0073c8]"
+        className="h-10 w-full rounded-lg border border-gray-300 px-3 text-sm outline-none focus:border-[#0073c8]"
       />
     </label>
   );
@@ -1026,14 +1144,14 @@ function SelectField({
 }) {
   return (
     <label className="block">
-      <span className="mb-2 block text-xs font-medium text-slate-500">
+      <span className="mb-1.5 block text-[11px] font-medium text-slate-500">
         {label}
       </span>
 
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-11 w-full rounded-lg border border-gray-300 bg-white px-4 outline-none focus:border-[#0073c8]"
+        className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm outline-none focus:border-[#0073c8]"
       >
         {options.map((option) => (
           <option key={option} value={option}>
@@ -1058,10 +1176,14 @@ function ToggleField({
     <button
       type="button"
       onClick={onChange}
-      className="flex h-11 w-full items-center justify-between rounded-lg border border-gray-300 px-4"
+      className="flex h-10 w-full items-center justify-between rounded-lg border border-gray-300 px-3"
     >
-      <span className="text-xs font-medium text-slate-500">{label}</span>
-      <span className={checked ? "font-bold text-green-600" : "text-gray-400"}>
+      <span className="text-[11px] font-medium text-slate-500">{label}</span>
+      <span
+        className={
+          checked ? "text-sm font-bold text-green-600" : "text-sm text-gray-400"
+        }
+      >
         {checked ? "ON" : "OFF"}
       </span>
     </button>

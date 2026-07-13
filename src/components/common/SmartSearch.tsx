@@ -8,12 +8,16 @@ type Column = {
 };
 
 type Props = {
-  columns: Column[];  // ← dynamic columns passed from parent
+  columns: Column[]; // ← dynamic columns passed from parent
   onFilter: (filters: any) => void;
   showDate?: boolean;
 };
 
-export default function SmartSearch({ columns, onFilter, showDate = false }: Props) {
+export default function SmartSearch({
+  columns,
+  onFilter,
+  showDate = false,
+}: Props) {
   const [type, setType] = useState("");
   const [value, setValue] = useState("");
   const [fromDate, setFromDate] = useState("");
@@ -33,18 +37,22 @@ export default function SmartSearch({ columns, onFilter, showDate = false }: Pro
 
   return (
     <div className="flex items-end gap-2 flex-wrap flex-1">
-
       {/* SEARCH BY — options come from the page's table columns */}
       <div className="flex flex-col gap-1">
         <p className="text-[10px] text-gray-500">Search By</p>
         <select
           value={type}
-          onChange={(e) => { setType(e.target.value); setValue(""); }}
+          onChange={(e) => {
+            setType(e.target.value);
+            setValue("");
+          }}
           className="h-7 px-2 text-xs border border-gray-300 rounded-lg bg-gray-50 outline-none"
         >
           <option value="">Select</option>
           {columns.map((col) => (
-            <option key={col.key} value={col.key}>{col.label}</option>
+            <option key={col.key} value={col.key}>
+              {col.label}
+            </option>
           ))}
         </select>
       </div>
@@ -66,7 +74,6 @@ export default function SmartSearch({ columns, onFilter, showDate = false }: Pro
           </div>
         </div>
       )}
-
 
       {showDate && (
         <>

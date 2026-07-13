@@ -2,14 +2,14 @@ import { useEffect, useState } from "react";
 import { getUnits } from "../../services/creations/unitService";
 
 export interface Unit {
-  id:        number;
-  name:      string;
-  symbol?:   string;
+  id: number;
+  name: string;
+  symbol?: string;
   short_name?: string;
 }
 
 export function useUnits() {
-  const [units,   setUnits]   = useState<Unit[]>([]);
+  const [units, setUnits] = useState<Unit[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {

@@ -37,24 +37,24 @@ export default function TaxReportPage() {
         col.key === "date"
           ? ("date" as const)
           : col.key === "taxPercent"
-          ? ("number" as const)
-          : amountKeys.includes(col.key as string)
-          ? ("currency" as const)
-          : ("text" as const),
+            ? ("number" as const)
+            : amountKeys.includes(col.key as string)
+              ? ("currency" as const)
+              : ("text" as const),
     }));
 
   const totals = {
     taxPercent: filteredData.reduce(
       (sum, row) => sum + Number(row.taxPercent || 0),
-      0
+      0,
     ),
     taxAmount: filteredData.reduce(
       (sum, row) => sum + Number(row.taxAmount || 0),
-      0
+      0,
     ),
     netAmount: filteredData.reduce(
       (sum, row) => sum + Number(row.netAmount || 0),
-      0
+      0,
     ),
   };
 

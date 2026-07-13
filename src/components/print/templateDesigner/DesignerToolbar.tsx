@@ -1,21 +1,52 @@
-import { Home, Maximize, RotateCcw, Save } from "lucide-react";
+import { ArrowLeft, Home, Maximize, RotateCcw, Save } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 type Props = {
   onReset: () => void;
   onSave: () => void;
+  saveStatus?: "idle" | "saving" | "saved" | "error";
 };
 
-export default function DesignerToolbar({ onReset, onSave }: Props) {
+export default function DesignerToolbar({
+  onReset,
+  onSave,
+  saveStatus = "idle",
+}: Props) {
   const navigate = useNavigate();
 
   return (
     <div className="flex h-[70px] items-center justify-between border-b bg-white px-6">
-      <h1 className="text-[16px] font-semibold text-slate-600">
-        Template Designer
-      </h1>
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 text-slate-700 transition hover:bg-slate-100 hover:text-[#0072bc]"
+          title="Back"
+          aria-label="Back"
+        >
+          <ArrowLeft size={18} />
+        </button>
+
+        <h1 className="text-[16px] font-semibold text-slate-600">
+          Template Designer
+        </h1>
+      </div>
 
       <div className="flex items-center gap-5">
+        {saveStatus !== "idle" && (
+          <span
+            className={`text-sm font-semibold ${
+              saveStatus === "error" ? "text-red-600" : "text-slate-500"
+            }`}
+          >
+            {saveStatus === "saving"
+              ? "Saving..."
+              : saveStatus === "saved"
+                ? "Saved"
+                : "Save failed"}
+          </span>
+        )}
+
         <button
           type="button"
           onClick={() => navigate("/settings/print/templates")}

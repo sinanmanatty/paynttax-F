@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   Banknote,
   Building2,
@@ -10,10 +11,15 @@ import {
 
 import type {
   DesignerBankFieldKey,
+  DesignerPaymentContainerStyle,
   DesignerPaymentFieldSetting,
+  DesignerPaymentStyles,
+  DesignerPaymentTableStyle,
+  DesignerPaymentTypographyStyle,
   DesignerSettings,
   DesignerTotalFieldKey,
 } from "../designerTypes";
+import { normalizeDesignerSettings } from "../templateDesignerConfig";
 import { SwitchRow } from "./SettingsControls";
 
 type Props = {
@@ -49,10 +55,25 @@ const bankFields: {
   { key: "branch", title: "BRANCH" },
 ];
 
+const swatchColors = [
+  "#ffffff",
+  "#f8fafc",
+  "#e2e8f0",
+  "#cbd5e1",
+  "#94a3b8",
+  "#64748b",
+  "#334155",
+  "#1e293b",
+  "#0f172a",
+];
+
 export default function PaymentDetailsPanel({
-  settings,
+  settings: rawSettings,
   updateSetting,
 }: Props) {
+  const settings = normalizeDesignerSettings(rawSettings);
+  const [openStyleRow, setOpenStyleRow] = useState("totals-layout");
+
   const updateTotalField = (
     key: DesignerTotalFieldKey,
     patch: Partial<DesignerPaymentFieldSetting>,
@@ -74,6 +95,42 @@ export default function PaymentDetailsPanel({
       ...settings.bankFieldSettings,
       [key]: {
         ...settings.bankFieldSettings[key],
+        ...patch,
+      },
+    });
+  };
+
+  const updatePaymentStyles = (nextStyles: DesignerPaymentStyles) => {
+    updateSetting("paymentStyles", nextStyles);
+  };
+
+  const updateTotalsStyle = (
+    patch: Partial<DesignerPaymentStyles["totals"]>,
+  ) => {
+    updatePaymentStyles({
+      ...settings.paymentStyles,
+      totals: {
+        ...settings.paymentStyles.totals,
+        ...patch,
+      },
+    });
+  };
+
+  const updateTermsStyle = (patch: Partial<DesignerPaymentStyles["terms"]>) => {
+    updatePaymentStyles({
+      ...settings.paymentStyles,
+      terms: {
+        ...settings.paymentStyles.terms,
+        ...patch,
+      },
+    });
+  };
+
+  const updateBankStyle = (patch: Partial<DesignerPaymentStyles["bank"]>) => {
+    updatePaymentStyles({
+      ...settings.paymentStyles,
+      bank: {
+        ...settings.paymentStyles.bank,
         ...patch,
       },
     });
@@ -117,6 +174,16 @@ export default function PaymentDetailsPanel({
           }
         />
         <ToggleLine
+          muted
+          icon={<Building2 size={18} />}
+          label="Show Previous Balance"
+          checked={settings.showPreviousBalance}
+          onChange={() =>
+            updateSetting("showPreviousBalance", !settings.showPreviousBalance)
+          }
+        />
+        <ToggleLine
+          muted
           icon={<Calendar size={18} />}
           label="Show Grand Total in Words"
           checked={settings.showGrandTotalInWords}
@@ -130,25 +197,352 @@ export default function PaymentDetailsPanel({
       </Panel>
 
       <Panel title="Totals Styling" icon={<Calculator size={18} />}>
-        {["Layout Settings", "Table Style", "Row Style", "Container Style", "Typography"].map(
-          (label) => (
-            <CollapsedRow key={label} label={label} />
-          ),
-        )}
+        <StyleDropdown
+          id="totals-layout"
+          title="Layout Settings"
+          open={openStyleRow === "totals-layout"}
+          onClick={() =>
+            setOpenStyleRow(
+              openStyleRow === "totals-layout" ? "" : "totals-layout",
+            )
+          }
+        >
+          <SelectBox
+            label="Layout Type"
+            value={settings.paymentStyles.totals.layoutType}
+            options={["table", "stack"]}
+            onChange={(value) =>
+              updateTotalsStyle({
+                layoutType:
+                  value as DesignerPaymentStyles["totals"]["layoutType"],
+              })
+            }
+          />
+          <div className="grid grid-cols-2 gap-5">
+            <UnitBox
+              label="Width"
+              value={settings.paymentStyles.totals.width}
+              onChange={(width) => updateTotalsStyle({ width })}
+            />
+            <SelectBox
+              label="Alignment"
+              value={settings.paymentStyles.totals.alignment}
+              options={["left", "center", "right"]}
+              onChange={(value) =>
+                updateTotalsStyle({
+                  alignment:
+                    value as DesignerPaymentStyles["totals"]["alignment"],
+                })
+              }
+            />
+          </div>
+        </StyleDropdown>
+
+        <StyleDropdown
+          id="totals-table-style"
+          title="Table Style"
+          open={openStyleRow === "totals-table-style"}
+          onClick={() =>
+            setOpenStyleRow(
+              openStyleRow === "totals-table-style" ? "" : "totals-table-style",
+            )
+          }
+        >
+          <div className="grid grid-cols-2 gap-5">
+            <SelectBox
+              label="Enable Table Layout"
+              value={settings.paymentStyles.totals.table.enabled ? "Yes" : "No"}
+              options={["Yes", "No"]}
+              onChange={(value) =>
+                updateTotalsStyle({
+                  table: {
+                    ...settings.paymentStyles.totals.table,
+                    enabled: value === "Yes",
+                  },
+                })
+              }
+            />
+            <SelectBox
+              label="Border Style"
+              value={settings.paymentStyles.totals.table.borderStyle}
+              options={["solid", "dashed", "dotted"]}
+              onChange={(value) =>
+                updateTotalsStyle({
+                  table: {
+                    ...settings.paymentStyles.totals.table,
+                    borderStyle:
+                      value as DesignerPaymentTableStyle["borderStyle"],
+                  },
+                })
+              }
+            />
+            <UnitBox
+              label="Border Width"
+              value={settings.paymentStyles.totals.table.borderWidth}
+              onChange={(borderWidth) =>
+                updateTotalsStyle({
+                  table: {
+                    ...settings.paymentStyles.totals.table,
+                    borderWidth,
+                  },
+                })
+              }
+            />
+            <UnitBox
+              label="Cell Padding"
+              value={settings.paymentStyles.totals.table.cellPadding}
+              onChange={(cellPadding) =>
+                updateTotalsStyle({
+                  table: {
+                    ...settings.paymentStyles.totals.table,
+                    cellPadding,
+                  },
+                })
+              }
+            />
+          </div>
+
+          <div>
+            <h4 className="mb-3 text-xs font-medium uppercase text-slate-600">
+              Border Color
+            </h4>
+            <ColorSwatches
+              value={settings.paymentStyles.totals.table.borderColor}
+              onChange={(borderColor) =>
+                updateTotalsStyle({
+                  table: {
+                    ...settings.paymentStyles.totals.table,
+                    borderColor,
+                  },
+                })
+              }
+            />
+          </div>
+
+          <div>
+            <h4 className="mb-3 text-xs font-medium uppercase text-slate-600">
+              Border Options
+            </h4>
+            <div className="space-y-3">
+              <SwitchRow
+                label="Show Horizontal Lines"
+                checked={
+                  settings.paymentStyles.totals.table.showHorizontalLines
+                }
+                onChange={() =>
+                  updateTotalsStyle({
+                    table: {
+                      ...settings.paymentStyles.totals.table,
+                      showHorizontalLines:
+                        !settings.paymentStyles.totals.table
+                          .showHorizontalLines,
+                    },
+                  })
+                }
+              />
+              <SwitchRow
+                label="Show Vertical Lines"
+                checked={settings.paymentStyles.totals.table.showVerticalLines}
+                onChange={() =>
+                  updateTotalsStyle({
+                    table: {
+                      ...settings.paymentStyles.totals.table,
+                      showVerticalLines:
+                        !settings.paymentStyles.totals.table.showVerticalLines,
+                    },
+                  })
+                }
+              />
+            </div>
+          </div>
+        </StyleDropdown>
+
+        <StyleDropdown
+          id="totals-row-style"
+          title="Row Style"
+          open={openStyleRow === "totals-row-style"}
+          onClick={() =>
+            setOpenStyleRow(
+              openStyleRow === "totals-row-style" ? "" : "totals-row-style",
+            )
+          }
+        >
+          <div className="grid grid-cols-2 gap-5">
+            <UnitBox
+              label="Row Height"
+              value={settings.paymentStyles.totals.rowHeight}
+              onChange={(rowHeight) => updateTotalsStyle({ rowHeight })}
+            />
+            <UnitBox
+              label="Row Spacing"
+              value={settings.paymentStyles.totals.rowSpacing}
+              onChange={(rowSpacing) => updateTotalsStyle({ rowSpacing })}
+            />
+          </div>
+
+          <SwitchRow
+            label="Enable Alternate Row Colors"
+            checked={settings.paymentStyles.totals.alternateRowColors}
+            onChange={() =>
+              updateTotalsStyle({
+                alternateRowColors:
+                  !settings.paymentStyles.totals.alternateRowColors,
+              })
+            }
+          />
+        </StyleDropdown>
+
+        <StyleDropdown
+          id="totals-container-style"
+          title="Container Style"
+          open={openStyleRow === "totals-container-style"}
+          onClick={() =>
+            setOpenStyleRow(
+              openStyleRow === "totals-container-style"
+                ? ""
+                : "totals-container-style",
+            )
+          }
+        >
+          <ContainerStyleContent
+            value={settings.paymentStyles.totals.container}
+            onChange={(container) => updateTotalsStyle({ container })}
+          />
+        </StyleDropdown>
+
+        <StyleDropdown
+          id="totals-typography"
+          title="Typography"
+          open={openStyleRow === "totals-typography"}
+          onClick={() =>
+            setOpenStyleRow(
+              openStyleRow === "totals-typography" ? "" : "totals-typography",
+            )
+          }
+        >
+          <TypographyContent
+            value={settings.paymentStyles.totals.typography}
+            onChange={(typography) => updateTotalsStyle({ typography })}
+          />
+        </StyleDropdown>
       </Panel>
 
       <Panel title="Terms & Conditions Styling" icon={<FileText size={18} />}>
-        {["Container Style", "Typography", "Title Style"].map((label) => (
-          <CollapsedRow key={label} label={label} />
-        ))}
+        <StyleDropdown
+          id="terms-container-style"
+          title="Container Style"
+          open={openStyleRow === "terms-container-style"}
+          onClick={() =>
+            setOpenStyleRow(
+              openStyleRow === "terms-container-style"
+                ? ""
+                : "terms-container-style",
+            )
+          }
+        >
+          <ContainerStyleContent
+            value={settings.paymentStyles.terms.container}
+            onChange={(container) => updateTermsStyle({ container })}
+          />
+        </StyleDropdown>
+
+        <StyleDropdown
+          id="terms-typography"
+          title="Typography"
+          open={openStyleRow === "terms-typography"}
+          onClick={() =>
+            setOpenStyleRow(
+              openStyleRow === "terms-typography" ? "" : "terms-typography",
+            )
+          }
+        >
+          <TypographyContent
+            value={settings.paymentStyles.terms.typography}
+            onChange={(typography) => updateTermsStyle({ typography })}
+          />
+        </StyleDropdown>
+
+        <StyleDropdown
+          id="terms-title-style"
+          title="Title Style"
+          open={openStyleRow === "terms-title-style"}
+          onClick={() =>
+            setOpenStyleRow(
+              openStyleRow === "terms-title-style" ? "" : "terms-title-style",
+            )
+          }
+        >
+          <TitleStyleContent
+            value={settings.paymentStyles.terms.title}
+            onChange={(title) => updateTermsStyle({ title })}
+          />
+        </StyleDropdown>
       </Panel>
 
       <Panel title="Bank Details Styling" icon={<Building2 size={18} />}>
-        {["Container Style", "Typography", "Layout", "Table Style"].map(
-          (label) => (
-            <CollapsedRow key={label} label={label} />
-          ),
-        )}
+        <StyleDropdown
+          id="bank-container-style"
+          title="Container Style"
+          open={openStyleRow === "bank-container-style"}
+          onClick={() =>
+            setOpenStyleRow(
+              openStyleRow === "bank-container-style"
+                ? ""
+                : "bank-container-style",
+            )
+          }
+        >
+          <ContainerStyleContent
+            value={settings.paymentStyles.bank.container}
+            onChange={(container) => updateBankStyle({ container })}
+          />
+        </StyleDropdown>
+
+        <StyleDropdown
+          id="bank-typography"
+          title="Typography"
+          open={openStyleRow === "bank-typography"}
+          onClick={() =>
+            setOpenStyleRow(
+              openStyleRow === "bank-typography" ? "" : "bank-typography",
+            )
+          }
+        >
+          <TypographyContent
+            value={settings.paymentStyles.bank.typography}
+            onChange={(typography) => updateBankStyle({ typography })}
+          />
+        </StyleDropdown>
+
+        <StyleDropdown
+          id="bank-layout"
+          title="Layout"
+          open={openStyleRow === "bank-layout"}
+          onClick={() =>
+            setOpenStyleRow(openStyleRow === "bank-layout" ? "" : "bank-layout")
+          }
+        >
+          <BankLayoutContent
+            value={settings.paymentStyles.bank.layout}
+            onChange={(layout) => updateBankStyle({ layout })}
+          />
+        </StyleDropdown>
+
+        <StyleDropdown
+          id="bank-table-style"
+          title="Table Style"
+          open={openStyleRow === "bank-table-style"}
+          onClick={() =>
+            setOpenStyleRow(
+              openStyleRow === "bank-table-style" ? "" : "bank-table-style",
+            )
+          }
+        >
+          <BankTableStyleContent
+            value={settings.paymentStyles.bank.table}
+            onChange={(table) => updateBankStyle({ table })}
+          />
+        </StyleDropdown>
       </Panel>
 
       <Panel title="Totals Field Controls" icon={<Calculator size={18} />}>
@@ -193,7 +587,7 @@ function Panel({
     <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
       <div className="flex h-16 items-center gap-3 border-b border-slate-200 px-5 text-slate-600">
         <span className="text-[#0072bc]">{icon}</span>
-        <h3 className="text-base font-medium">{title}</h3>
+        <h3 className="text-sm font-medium">{title}</h3>
       </div>
       {children}
     </section>
@@ -205,16 +599,24 @@ function ToggleLine({
   label,
   checked,
   onChange,
+  muted = false,
 }: {
   icon: React.ReactNode;
   label: string;
   checked: boolean;
   onChange: () => void;
+  muted?: boolean;
 }) {
   return (
     <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5 last:border-b-0">
-      <span className="flex items-center gap-4 text-sm font-semibold text-slate-900">
-        <span className="text-[#0072bc]">{icon}</span>
+      <span
+        className={`flex items-center gap-4 text-[13px] font-semibold ${
+          muted ? "text-slate-500" : "text-slate-900"
+        }`}
+      >
+        <span className={muted ? "text-slate-400" : "text-[#0072bc]"}>
+          {icon}
+        </span>
         {label}
       </span>
       <SwitchRow label="" checked={checked} onChange={onChange} />
@@ -222,15 +624,631 @@ function ToggleLine({
   );
 }
 
-function CollapsedRow({ label }: { label: string }) {
+function StyleDropdown({
+  title,
+  open,
+  onClick,
+  children,
+}: {
+  id: string;
+  title: string;
+  open: boolean;
+  onClick: () => void;
+  children?: React.ReactNode;
+}) {
   return (
-    <button
-      type="button"
-      className="flex h-14 w-full items-center justify-between px-5 text-sm font-medium uppercase text-slate-600"
-    >
-      {label}
-      <ChevronDown size={18} className="text-slate-700" />
-    </button>
+    <div>
+      <button
+        type="button"
+        onClick={onClick}
+        className="flex h-14 w-full items-center justify-between px-5 text-xs font-medium uppercase text-slate-600"
+      >
+        {title}
+        <ChevronDown
+          size={18}
+          className={`text-slate-700 transition ${open ? "rotate-180" : ""}`}
+        />
+      </button>
+
+      {open && children && (
+        <div className="space-y-5 px-5 pb-5">{children}</div>
+      )}
+    </div>
+  );
+}
+
+function SelectBox({
+  label,
+  value,
+  options = [value],
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options?: string[];
+  onChange?: (value: string) => void;
+}) {
+  return (
+    <label className="relative block">
+      <span className="absolute -top-2 left-3 bg-white px-1 text-xs text-slate-500">
+        {label}
+      </span>
+      <select
+        value={value}
+        onChange={(event) => onChange?.(event.target.value)}
+        className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-[13px] text-slate-900 outline-none"
+      >
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function UnitBox({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange?: (value: number) => void;
+}) {
+  return (
+    <label className="relative block">
+      <span className="absolute -top-2 left-3 bg-white px-1 text-xs text-slate-500">
+        {label}
+      </span>
+      <div className="flex h-11 rounded-xl border border-slate-300 bg-white px-3">
+        <input
+          type="number"
+          value={value}
+          onChange={(event) => onChange?.(Number(event.target.value))}
+          className="w-full text-[13px] outline-none"
+        />
+        <span className="flex items-center text-[13px] text-slate-500">px</span>
+      </div>
+    </label>
+  );
+}
+
+function ColorSwatches({
+  value = swatchColors[0],
+  onChange,
+}: {
+  value?: string;
+  onChange?: (value: string) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-3">
+      {swatchColors.map((color) => (
+        <button
+          key={color}
+          type="button"
+          onClick={() => onChange?.(color)}
+          className={`h-9 w-9 rounded-lg border shadow-sm ${
+            color.toLowerCase() === value.toLowerCase()
+              ? "border-[#0072bc] ring-1 ring-[#0072bc]"
+              : "border-slate-300"
+          }`}
+          style={{ backgroundColor: color }}
+          aria-label={`Border color ${color}`}
+        />
+      ))}
+    </div>
+  );
+}
+
+function ContainerStyleContent({
+  value,
+  onChange,
+}: {
+  value: DesignerPaymentContainerStyle;
+  onChange: (value: DesignerPaymentContainerStyle) => void;
+}) {
+  const patch = (patchValue: Partial<DesignerPaymentContainerStyle>) =>
+    onChange({ ...value, ...patchValue });
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h4 className="mb-3 text-xs font-medium uppercase text-slate-600">
+          Background Color
+        </h4>
+        <ColorSwatches
+          value={value.backgroundColor}
+          onChange={(backgroundColor) => patch({ backgroundColor })}
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-5">
+        <UnitBox
+          label="Padding"
+          value={value.padding}
+          onChange={(padding) => patch({ padding })}
+        />
+        <UnitBox
+          label="Border Width"
+          value={value.borderWidth}
+          onChange={(borderWidth) => patch({ borderWidth })}
+        />
+        <SelectBox
+          label="Enable Border"
+          value={value.borderEnabled ? "Yes" : "No"}
+          options={["Yes", "No"]}
+          onChange={(borderEnabled) =>
+            patch({ borderEnabled: borderEnabled === "Yes" })
+          }
+        />
+        <SelectBox
+          label="Border Style"
+          value={value.borderStyle}
+          options={["solid", "dashed", "dotted"]}
+          onChange={(borderStyle) =>
+            patch({
+              borderStyle:
+                borderStyle as DesignerPaymentContainerStyle["borderStyle"],
+            })
+          }
+        />
+      </div>
+
+      <div>
+        <h4 className="mb-3 text-xs font-medium uppercase text-slate-600">
+          Border Color
+        </h4>
+        <ColorSwatches
+          value={value.borderColor}
+          onChange={(borderColor) => patch({ borderColor })}
+        />
+      </div>
+
+      <SliderBox
+        label="Border Radius"
+        value={value.borderRadius}
+        onChange={(borderRadius) => patch({ borderRadius })}
+      />
+      <SliderBox
+        label="Shadow Intensity"
+        value={value.shadowIntensity}
+        onChange={(shadowIntensity) => patch({ shadowIntensity })}
+      />
+    </div>
+  );
+}
+
+function TypographyContent({
+  value,
+  onChange,
+}: {
+  value: DesignerPaymentTypographyStyle;
+  onChange: (value: DesignerPaymentTypographyStyle) => void;
+}) {
+  const patch = (patchValue: Partial<DesignerPaymentTypographyStyle>) =>
+    onChange({ ...value, ...patchValue });
+
+  return (
+    <div className="space-y-6">
+      <SelectBox
+        label="Font Family"
+        value={value.fontFamily}
+        options={["Arial", "Inter", "Roboto"]}
+        onChange={(fontFamily) =>
+          patch({
+            fontFamily:
+              fontFamily as DesignerPaymentTypographyStyle["fontFamily"],
+          })
+        }
+      />
+
+      <div>
+        <h4 className="mb-4 text-xs font-medium uppercase text-slate-600">
+          Text Formatting
+        </h4>
+
+        <div className="inline-flex overflow-hidden rounded-xl border border-slate-200">
+          {[
+            { key: "bold", label: "B" },
+            { key: "italic", label: "I" },
+            { key: "underline", label: "U" },
+          ].map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() =>
+                patch({
+                  [item.key]:
+                    !value[item.key as keyof DesignerPaymentTypographyStyle],
+                } as Partial<DesignerPaymentTypographyStyle>)
+              }
+              className={`h-11 w-11 text-lg font-bold text-[#0072bc] ${
+                item.key === "italic"
+                  ? "italic"
+                  : item.key === "underline"
+                    ? "underline"
+                    : ""
+              } ${
+                value[item.key as keyof DesignerPaymentTypographyStyle]
+                  ? "bg-sky-50"
+                  : ""
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-5">
+        <UnitBox
+          label="Label Size"
+          value={value.labelSize}
+          onChange={(labelSize) => patch({ labelSize })}
+        />
+        <UnitBox
+          label="Value Size"
+          value={value.valueSize}
+          onChange={(valueSize) => patch({ valueSize })}
+        />
+      </div>
+
+      <div>
+        <h4 className="mb-3 text-xs font-medium uppercase text-slate-600">
+          Label Color
+        </h4>
+        <ColorSwatches
+          value={value.labelColor}
+          onChange={(labelColor) => patch({ labelColor })}
+        />
+      </div>
+
+      <div>
+        <h4 className="mb-3 text-xs font-medium uppercase text-slate-600">
+          Value Color
+        </h4>
+        <ColorSwatches
+          value={value.valueColor}
+          onChange={(valueColor) => patch({ valueColor })}
+        />
+      </div>
+    </div>
+  );
+}
+
+function TitleStyleContent({
+  value,
+  onChange,
+}: {
+  value: DesignerPaymentStyles["terms"]["title"];
+  onChange: (value: DesignerPaymentStyles["terms"]["title"]) => void;
+}) {
+  const patch = (
+    patchValue: Partial<DesignerPaymentStyles["terms"]["title"]>,
+  ) => onChange({ ...value, ...patchValue });
+
+  return (
+    <div className="space-y-6">
+      <SelectBox
+        label="Title Alignment"
+        value={value.alignment}
+        options={["left", "center", "right"]}
+        onChange={(alignment) =>
+          patch({
+            alignment:
+              alignment as DesignerPaymentStyles["terms"]["title"]["alignment"],
+          })
+        }
+      />
+
+      <div>
+        <h4 className="mb-4 text-xs font-medium uppercase text-slate-600">
+          Text Formatting
+        </h4>
+
+        <div className="inline-flex overflow-hidden rounded-xl border border-slate-200">
+          {[
+            { key: "bold", label: "B" },
+            { key: "italic", label: "I" },
+            { key: "underline", label: "U" },
+          ].map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() =>
+                patch({
+                  [item.key]:
+                    !value[
+                      item.key as keyof DesignerPaymentStyles["terms"]["title"]
+                    ],
+                } as Partial<DesignerPaymentStyles["terms"]["title"]>)
+              }
+              className={`h-11 w-11 text-lg font-bold text-[#0072bc] ${
+                item.key === "italic"
+                  ? "italic"
+                  : item.key === "underline"
+                    ? "underline"
+                    : ""
+              } ${
+                value[item.key as keyof DesignerPaymentStyles["terms"]["title"]]
+                  ? "bg-sky-50"
+                  : ""
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-5">
+        <UnitBox
+          label="Title Size"
+          value={value.size}
+          onChange={(size) => patch({ size })}
+        />
+        <UnitBox
+          label="Bottom Spacing"
+          value={value.bottomSpacing}
+          onChange={(bottomSpacing) => patch({ bottomSpacing })}
+        />
+      </div>
+
+      <div>
+        <h4 className="mb-3 text-xs font-medium uppercase text-slate-600">
+          Title Color
+        </h4>
+        <ColorSwatches
+          value={value.color}
+          onChange={(color) => patch({ color })}
+        />
+      </div>
+    </div>
+  );
+}
+
+function BankLayoutContent({
+  value,
+  onChange,
+}: {
+  value: DesignerPaymentStyles["bank"]["layout"];
+  onChange: (value: DesignerPaymentStyles["bank"]["layout"]) => void;
+}) {
+  const patch = (
+    patchValue: Partial<DesignerPaymentStyles["bank"]["layout"]>,
+  ) => onChange({ ...value, ...patchValue });
+
+  return (
+    <div className="space-y-6">
+      <SelectBox
+        label="Columns"
+        value={value.columns}
+        options={["single", "two"]}
+        onChange={(columns) =>
+          patch({
+            columns:
+              columns as DesignerPaymentStyles["bank"]["layout"]["columns"],
+          })
+        }
+      />
+      <SelectBox
+        label="Label Position"
+        value={value.labelPosition}
+        options={["left", "top"]}
+        onChange={(labelPosition) =>
+          patch({
+            labelPosition:
+              labelPosition as DesignerPaymentStyles["bank"]["layout"]["labelPosition"],
+          })
+        }
+      />
+      <SliderBox
+        label="Field Spacing"
+        value={value.fieldSpacing}
+        onChange={(fieldSpacing) => patch({ fieldSpacing })}
+      />
+    </div>
+  );
+}
+
+function BankTableStyleContent({
+  value,
+  onChange,
+}: {
+  value: DesignerPaymentStyles["bank"]["table"];
+  onChange: (value: DesignerPaymentStyles["bank"]["table"]) => void;
+}) {
+  const patch = (patchValue: Partial<DesignerPaymentStyles["bank"]["table"]>) =>
+    onChange({ ...value, ...patchValue });
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 gap-5">
+        <SelectBox
+          label="Enable Table Layout"
+          value={value.enabled ? "Yes" : "No"}
+          options={["Yes", "No"]}
+          onChange={(enabled) => patch({ enabled: enabled === "Yes" })}
+        />
+        <SelectBox
+          label="Border Style"
+          value={value.borderStyle}
+          options={["solid", "dashed", "dotted"]}
+          onChange={(borderStyle) =>
+            patch({
+              borderStyle:
+                borderStyle as DesignerPaymentTableStyle["borderStyle"],
+            })
+          }
+        />
+        <UnitBox
+          label="Border Width"
+          value={value.borderWidth}
+          onChange={(borderWidth) => patch({ borderWidth })}
+        />
+        <UnitBox
+          label="Cell Padding"
+          value={value.cellPadding}
+          onChange={(cellPadding) => patch({ cellPadding })}
+        />
+        <UnitBox
+          label="Row Height"
+          value={value.rowHeight}
+          onChange={(rowHeight) => patch({ rowHeight })}
+        />
+        <UnitBox
+          label="Row Spacing"
+          value={value.rowSpacing}
+          onChange={(rowSpacing) => patch({ rowSpacing })}
+        />
+        <PercentBox
+          label="First Column Width"
+          value={value.firstColumnWidth}
+          onChange={(firstColumnWidth) => patch({ firstColumnWidth })}
+        />
+        <PercentBox
+          label="Second Column Width"
+          value={value.secondColumnWidth}
+          onChange={(secondColumnWidth) => patch({ secondColumnWidth })}
+        />
+      </div>
+
+      <div>
+        <h4 className="mb-3 text-xs font-medium uppercase text-slate-600">
+          Border Color
+        </h4>
+        <ColorSwatches
+          value={value.borderColor}
+          onChange={(borderColor) => patch({ borderColor })}
+        />
+      </div>
+
+      <div>
+        <h4 className="mb-3 text-xs font-medium uppercase text-slate-600">
+          Border Options
+        </h4>
+        <div className="space-y-3">
+          <SwitchRow
+            label="Show Horizontal Lines"
+            checked={value.showHorizontalLines}
+            onChange={() =>
+              patch({ showHorizontalLines: !value.showHorizontalLines })
+            }
+          />
+          <SwitchRow
+            label="Show Vertical Lines"
+            checked={value.showVerticalLines}
+            onChange={() =>
+              patch({ showVerticalLines: !value.showVerticalLines })
+            }
+          />
+        </div>
+      </div>
+
+      <div>
+        <h4 className="mb-4 text-sm font-medium text-slate-600">
+          Header Style
+        </h4>
+
+        <div className="space-y-5">
+          <div>
+            <h5 className="mb-3 text-xs font-medium uppercase text-slate-600">
+              Background Color
+            </h5>
+            <ColorSwatches
+              value={value.headerBackgroundColor}
+              onChange={(headerBackgroundColor) =>
+                patch({ headerBackgroundColor })
+              }
+            />
+          </div>
+
+          <div>
+            <h5 className="mb-3 text-xs font-medium uppercase text-slate-600">
+              Text Color
+            </h5>
+            <ColorSwatches
+              value={value.headerTextColor}
+              onChange={(headerTextColor) => patch({ headerTextColor })}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-5">
+            <UnitBox
+              label="Font Size"
+              value={value.headerFontSize}
+              onChange={(headerFontSize) => patch({ headerFontSize })}
+            />
+            <SelectBox
+              label="Font Weight"
+              value={value.headerFontWeight}
+              options={["normal", "bold"]}
+              onChange={(headerFontWeight) =>
+                patch({
+                  headerFontWeight:
+                    headerFontWeight as DesignerPaymentStyles["bank"]["table"]["headerFontWeight"],
+                })
+              }
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PercentBox({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange?: (value: number) => void;
+}) {
+  return (
+    <label className="relative block">
+      <span className="absolute -top-2 left-3 bg-white px-1 text-xs text-slate-500">
+        {label}
+      </span>
+      <div className="flex h-11 rounded-xl border border-slate-300 bg-white px-3">
+        <input
+          type="number"
+          value={value}
+          onChange={(event) => onChange?.(Number(event.target.value))}
+          className="w-full text-[13px] outline-none"
+        />
+        <span className="flex items-center text-[13px] text-slate-500">%</span>
+      </div>
+    </label>
+  );
+}
+
+function SliderBox({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange?: (value: number) => void;
+}) {
+  return (
+    <label className="block">
+      <span className="mb-3 block text-xs font-medium uppercase text-slate-600">
+        {label}
+      </span>
+      <input
+        type="range"
+        min={0}
+        max={32}
+        value={value}
+        onChange={(event) => onChange?.(Number(event.target.value))}
+        className="w-full accent-[#0072bc]"
+      />
+    </label>
   );
 }
 
@@ -246,7 +1264,7 @@ function PaymentFieldCard({
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5">
       <div className="mb-5 flex items-center justify-between">
-        <h4 className="text-base font-medium text-slate-600">{title}</h4>
+        <h4 className="text-sm font-medium text-slate-600">{title}</h4>
         <SwitchRow
           label=""
           checked={value.enabled}
@@ -261,7 +1279,7 @@ function PaymentFieldCard({
         <input
           value={value.label}
           onChange={(event) => onChange({ label: event.target.value })}
-          className="h-11 w-full rounded-lg border border-slate-300 px-4 text-sm outline-none"
+          className="h-11 w-full rounded-lg border border-slate-300 px-4 text-[13px] outline-none"
         />
       </label>
     </section>

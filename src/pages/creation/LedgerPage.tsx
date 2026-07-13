@@ -16,6 +16,7 @@ import CustomerForm from "../../components/creation/CustomerForm";
 import { ledgerColumns } from "../../components/creation/ledgerColumns";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
+import { getResponseList, getResponseObject } from "../../utils/apiResponse";
 
 import {
   getAllLedgers,
@@ -73,9 +74,10 @@ export default function LedgerPage() {
   const loadLedgers = async () => {
     try {
       const res = await getAllLedgers();
-      setLedgers(res.data.data);
+      setLedgers(getResponseList<Ledger>(res));
     } catch (err) {
       console.log(err);
+      setLedgers([]);
     }
   };
 
@@ -110,11 +112,11 @@ export default function LedgerPage() {
       if (ledger.customer_id) {
         const res = await getCustomerById(ledger.customer_id);
         setEditSource("customer");
-        setSelectedLedger(res.data.data);
+        setSelectedLedger(getResponseObject(res, ledger));
       } else if (ledger.supplier_id) {
         const res = await getSupplierById(ledger.supplier_id);
         setEditSource("supplier");
-        setSelectedLedger(res.data.data);
+        setSelectedLedger(getResponseObject(res, ledger));
       } else {
         setEditSource("ledger");
         setSelectedLedger(ledger);
@@ -185,7 +187,10 @@ export default function LedgerPage() {
             onPrintClick={handlePrintLedgers}
           />
 
-          <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
+          <SearchAndNavigateRow
+            columns={filterColumns}
+            onFilter={applyFilter}
+          />
 
           <div className="p-4">
             <NormalTable<Ledger>
@@ -246,7 +251,9 @@ export default function LedgerPage() {
 
       <DeleteConfirmPopup
         open={openStatusPopup}
-        title={pendingStatus === "Suspended" ? "Suspend Ledger" : "Activate Ledger"}
+        title={
+          pendingStatus === "Suspended" ? "Suspend Ledger" : "Activate Ledger"
+        }
         message={
           pendingStatus === "Suspended"
             ? "Are you sure you want to suspend this ledger?"

@@ -20,28 +20,20 @@ export const purchaseColumns: Column<PurchaseRow>[] = [
     key: "invoice",
     label: "INVOICE NO",
     render: (row) => (
-      <span className="text-blue-600 font-medium">
-        {row.invoice}
-      </span>
+      <span className="text-blue-600 font-medium">{row.invoice}</span>
     ),
   },
 
   {
     key: "date",
     label: "DATE & TIME",
-    render: (row) => (
-      <span className="text-gray-500">
-        {row.date}
-      </span>
-    ),
+    render: (row) => <span className="text-gray-500">{row.date}</span>,
   },
 
   {
     key: "supplier",
     label: "SUPPLIER",
-    render: (row) => (
-      <span className="font-medium">{row.supplier}</span>
-    ),
+    render: (row) => <span className="font-medium">{row.supplier}</span>,
   },
 
   {
@@ -67,9 +59,7 @@ export const purchaseColumns: Column<PurchaseRow>[] = [
   {
     key: "grand",
     label: "GRAND TOTAL",
-    render: (row) => (
-      <span className="font-semibold">{row.grand}</span>
-    ),
+    render: (row) => <span className="font-semibold">{row.grand}</span>,
   },
 
   {

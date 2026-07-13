@@ -19,14 +19,23 @@ import {
   type QuotationCreate,
   type QuotationItemCreate,
 } from "../../services/billing/quotationService";
-import { getAllCustomers, createCustomer } from "../../services/creations/customerService";
+import {
+  getAllCustomers,
+  createCustomer,
+} from "../../services/creations/customerService";
 import { getEmployees } from "../../services/creations/employeeService";
 import { getAllBranches } from "../../services/creations/branchService";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 
 // ─── Labelled field wrapper ───────────────────────────────────────────────────
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-1">
       <label className="text-xs font-medium text-gray-500">{label}</label>
@@ -51,9 +60,12 @@ interface QuotationFormProps {
 }
 
 function QuotationForm({
-  formState, onFormChange, quotationNo, quotationDate, onDateChange,
+  formState,
+  onFormChange,
+  quotationNo,
+  quotationDate,
+  onDateChange,
 }: QuotationFormProps) {
-
   const [customers, setCustomers] = useState<any[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
@@ -74,7 +86,7 @@ function QuotationForm({
             trn: c.trn ?? c.trn_no ?? "",
             phone: c.phone ?? c.mobile ?? c.phone_number ?? "",
             email: c.email ?? "",
-          }))
+          })),
         );
       })
       .catch(() => { });
@@ -173,7 +185,6 @@ function QuotationForm({
   return (
     <>
       <div className="grid grid-cols-4 gap-4">
-
         {/* Row 1 */}
         <Field label="Quotation No">
           <input
@@ -201,7 +212,9 @@ function QuotationForm({
           >
             <option value="">Select Branch</option>
             {branches.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
             ))}
           </select>
         </Field>
@@ -214,7 +227,9 @@ function QuotationForm({
           >
             <option value="">Select Employee</option>
             {employees.map((e) => (
-              <option key={e.id} value={e.id}>{e.name}</option>
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
             ))}
           </select>
         </Field>
@@ -222,7 +237,9 @@ function QuotationForm({
         {/* Row 2 — customer */}
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-medium text-gray-500">Customer *</label>
+            <label className="text-xs font-medium text-gray-500">
+              Customer *
+            </label>
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -238,7 +255,9 @@ function QuotationForm({
           >
             <option value="">Select Customer</option>
             {customers.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
             ))}
           </select>
         </div>
@@ -251,13 +270,15 @@ function QuotationForm({
             className={inputCls}
           />
         </Field>
-
       </div>
 
       {/* New Customer Drawer */}
       <RightDrawer
         open={drawerOpen}
-        onClose={() => { setDrawerOpen(false); setNewFormData(null); }}
+        onClose={() => {
+          setDrawerOpen(false);
+          setNewFormData(null);
+        }}
         title="Create Customer"
         submitLabel={saving ? "CREATING..." : "CREATE"}
         onSubmit={handleCreateCustomer}
@@ -305,7 +326,9 @@ export default function QuotationPage() {
       .catch(() => { });
   };
 
-  useEffect(() => { loadNextNo(); }, []);
+  useEffect(() => {
+    loadNextNo();
+  }, []);
 
   const handleFormChange = (key: string, value: any) =>
     setFormState((prev) => ({ ...prev, [key]: value }));
@@ -374,7 +397,6 @@ export default function QuotationPage() {
       setTaxAmount(0);
       setGrandTotal(0);
       loadNextNo();
-
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || "Failed to create Quotation");
     } finally {
@@ -392,16 +414,13 @@ export default function QuotationPage() {
   return (
     <Layout>
       <div className="space-y-2">
-
         <Breadcrumb type="quotation" />
         <ModuleTabs type="billing" />
 
         <div className="bg-white rounded-xl shadow">
-
           <BillingHeaderCard type="quotation" />
 
           <div className="p-4 space-y-4">
-
             <QuotationForm
               formState={formState}
               onFormChange={handleFormChange}
@@ -417,18 +436,22 @@ export default function QuotationPage() {
                 <button
                   onClick={() => handleFormChange("tax_mode", "exclusive")}
                   className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors
-                    ${formState.tax_mode !== "inclusive"
-                      ? "bg-blue-600 text-white"
-                      : "border border-gray-300 text-gray-600"}`}
+                    ${
+                      formState.tax_mode !== "inclusive"
+                        ? "bg-blue-600 text-white"
+                        : "border border-gray-300 text-gray-600"
+                    }`}
                 >
                   Tax Excluded
                 </button>
                 <button
                   onClick={() => handleFormChange("tax_mode", "inclusive")}
                   className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors
-                    ${formState.tax_mode === "inclusive"
-                      ? "bg-blue-600 text-white"
-                      : "border border-gray-300 text-gray-600"}`}
+                    ${
+                      formState.tax_mode === "inclusive"
+                        ? "bg-blue-600 text-white"
+                        : "border border-gray-300 text-gray-600"
+                    }`}
                 >
                   Tax Included
                 </button>
@@ -437,7 +460,9 @@ export default function QuotationPage() {
 
             <ProductTable
               type="quotation"
-              onGetItems={(fn) => { getItemsRef.current = fn; }}
+              onGetItems={(fn) => {
+                getItemsRef.current = fn;
+              }}
               onTotalChange={setGrandTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}
@@ -460,14 +485,17 @@ export default function QuotationPage() {
                 />
               </div>
             </div>
-
           </div>
 
           {/* Footer */}
           <div className="border-t border-gray-200 px-4 py-3 flex items-center justify-between bg-gray-50 rounded-b-xl">
             <div className="space-y-0.5">
-              <p className="text-sm font-medium text-gray-700">Grand Total : INR {grandTotal.toFixed(2)}</p>
-              <p className="text-xs text-gray-400">Tax Amount : INR {taxAmount.toFixed(2)}</p>
+              <p className="text-sm font-medium text-gray-700">
+                Grand Total : INR {grandTotal.toFixed(2)}
+              </p>
+              <p className="text-xs text-gray-400">
+                Tax Amount : INR {taxAmount.toFixed(2)}
+              </p>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -488,7 +516,6 @@ export default function QuotationPage() {
               </button>
             </div>
           </div>
-
         </div>
       </div>
 
@@ -501,9 +528,11 @@ export default function QuotationPage() {
         successOpen={successOpen}
         successMessage={`✓ Quotation ${savedQuotationNo} created successfully!`}
         successDuration={3000}
-        onSuccessClose={() => { setSuccessOpen(false); navigate("/billing/quotation"); }}
+        onSuccessClose={() => {
+          setSuccessOpen(false);
+          navigate("/billing/quotation");
+        }}
       />
-
     </Layout>
   );
 }

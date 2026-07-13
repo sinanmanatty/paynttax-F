@@ -1,5 +1,4 @@
 export const adminRequestColumns = [
-
   {
     key: "superAdmin",
     label: "Super Admin",
@@ -11,19 +10,11 @@ export const adminRequestColumns = [
     label: "Country",
 
     render: (row: any) => {
-
       return (
-
         <div className="flex items-center gap-2">
+          <span className="text-lg">{row.flag}</span>
 
-          <span className="text-lg">
-            {row.flag}
-          </span>
-
-          <span>
-            {row.country}
-          </span>
-
+          <span>{row.country}</span>
         </div>
       );
     },
@@ -50,24 +41,17 @@ export const adminRequestColumns = [
     label: "Status",
 
     render: (row: any) => {
-
       const styles: any = {
+        Requested: "bg-yellow-100 text-yellow-700 border border-yellow-200",
 
-        Requested:
-          "bg-yellow-100 text-yellow-700 border border-yellow-200",
+        Suspended: "bg-orange-100 text-orange-700 border border-orange-200",
 
-        Suspended:
-          "bg-orange-100 text-orange-700 border border-orange-200",
+        Active: "bg-green-100 text-green-700 border border-green-200",
 
-        Active:
-          "bg-green-100 text-green-700 border border-green-200",
-
-        Rejected:
-          "bg-red-100 text-red-700 border border-red-200",
+        Rejected: "bg-red-100 text-red-700 border border-red-200",
       };
 
       return (
-
         <div
           className={`
             inline-flex
@@ -82,9 +66,7 @@ export const adminRequestColumns = [
             ${styles[row.status]}
           `}
         >
-
           {row.status}
-
         </div>
       );
     },
@@ -97,18 +79,12 @@ export const adminRequestColumns = [
     label: "Actions",
 
     render: (row: any) => {
-
       return (
-
         <div className="flex items-center gap-2">
-
           {row.status === "Requested" && (
-
             <>
               <button
-                onClick={() =>
-                  row.onAction("accept", row)
-                }
+                onClick={() => row.onAction("accept", row)}
                 className="
         px-2
         py-1
@@ -122,9 +98,7 @@ export const adminRequestColumns = [
               </button>
 
               <button
-                onClick={() =>
-                  row.onAction("reject", row)
-                }
+                onClick={() => row.onAction("reject", row)}
                 className="
         px-2
         py-1
@@ -140,15 +114,9 @@ export const adminRequestColumns = [
           )}
 
           {row.status === "Active" && (
-
             <>
               <button
-                onClick={() =>
-                  row.onAction(
-                    "suspend",
-                    row
-                  )
-                }
+                onClick={() => row.onAction("suspend", row)}
                 className="
                   px-2
                   py-1
@@ -158,23 +126,14 @@ export const adminRequestColumns = [
                   text-orange-700
                 "
               >
-
                 Suspend
-
               </button>
-
             </>
           )}
 
           {row.status === "Suspended" && (
-
             <button
-              onClick={() =>
-                row.onAction(
-                  "unsuspend",
-                  row
-                )
-              }
+              onClick={() => row.onAction("unsuspend", row)}
               className="
                 px-2
                 py-1
@@ -184,12 +143,9 @@ export const adminRequestColumns = [
                 text-green-700
               "
             >
-
               Unsuspend
-
             </button>
           )}
-
         </div>
       );
     },

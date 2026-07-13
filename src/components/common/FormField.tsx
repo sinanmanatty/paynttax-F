@@ -30,7 +30,9 @@ function CustomerSelect({
   value: any;
   onChange: (val: any, extra: any) => void;
 }) {
-  const [options, setOptions] = useState<{ value: number; label: string }[]>([]);
+  const [options, setOptions] = useState<{ value: number; label: string }[]>(
+    [],
+  );
 
   useEffect(() => {
     getAllCustomers()
@@ -40,7 +42,7 @@ function CustomerSelect({
           data.map((c: any) => ({
             value: c.id,
             label: c.name || c.customer_name || `Customer #${c.id}`,
-          }))
+          })),
         );
       })
       .catch(() => {});
@@ -65,7 +67,9 @@ function EmployeeSelect({
   value: any;
   onChange: (val: any, extra: any) => void;
 }) {
-  const [options, setOptions] = useState<{ value: number; label: string }[]>([]);
+  const [options, setOptions] = useState<{ value: number; label: string }[]>(
+    [],
+  );
 
   useEffect(() => {
     getEmployees()
@@ -75,7 +79,7 @@ function EmployeeSelect({
           data.map((e: any) => ({
             value: e.id,
             label: e.name || e.employee_name || `Employee #${e.id}`,
-          }))
+          })),
         );
       })
       .catch(() => {});
@@ -93,8 +97,11 @@ function EmployeeSelect({
 
 // ─── Main FormField ───────────────────────────────────────────────────────────
 
-export default function FormField({ field, formState = {}, onFormChange }: Props) {
-
+export default function FormField({
+  field,
+  formState = {},
+  onFormChange,
+}: Props) {
   const handle = (key: string, val: any) => onFormChange?.(key, val);
 
   // ── Supplier — full popup with code + closing balance + New Vendor button
@@ -104,16 +111,15 @@ export default function FormField({ field, formState = {}, onFormChange }: Props
         value={formState.supplier_id ?? null}
         label={formState.supplier_name ?? ""}
         onChange={(id, supplier) => {
-          handle("supplier_id",   id);
+          handle("supplier_id", id);
           handle("supplier_name", supplier.name);
-          handle("phone",         supplier.phone ?? "");
+          handle("phone", supplier.phone ?? "");
         }}
         onClear={() => {
-          handle("supplier_id",   null);
+          handle("supplier_id", null);
           handle("supplier_name", "");
-          handle("phone",         "");
+          handle("phone", "");
         }}
-    
       />
     );
   }
@@ -124,7 +130,7 @@ export default function FormField({ field, formState = {}, onFormChange }: Props
       <CustomerSelect
         value={formState.customer_id ?? null}
         onChange={(val, opt) => {
-          handle("customer_id",   val);
+          handle("customer_id", val);
           handle("customer_name", opt.label);
         }}
       />
@@ -137,7 +143,7 @@ export default function FormField({ field, formState = {}, onFormChange }: Props
       <EmployeeSelect
         value={formState.employee_id ?? null}
         onChange={(val, opt) => {
-          handle("employee_id",   val);
+          handle("employee_id", val);
           handle("employee_name", opt.label);
         }}
       />
@@ -146,7 +152,8 @@ export default function FormField({ field, formState = {}, onFormChange }: Props
 
   // ── Input (supports readOnly and inputType)
   if (field.type === "input") {
-    const key = field.placeholder?.toLowerCase().replace(/\s+/g, "_") ?? "field";
+    const key =
+      field.placeholder?.toLowerCase().replace(/\s+/g, "_") ?? "field";
     return (
       <input
         className={`w-full h-9 px-3 border border-gray-300 rounded-lg text-sm

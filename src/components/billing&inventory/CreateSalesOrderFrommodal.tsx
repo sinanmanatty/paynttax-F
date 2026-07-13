@@ -43,13 +43,16 @@ export default function CreateSalesOrderFromModal({
   const [query, setQuery] = useState("");
   const [allCustomers, setAllCustomers] = useState<CustomerOption[]>([]);
   const [loadingCustomers, setLoadingCustomers] = useState(false);
-  const [selectedCustomer, setSelectedCustomer] = useState<CustomerOption | null>(null);
+  const [selectedCustomer, setSelectedCustomer] =
+    useState<CustomerOption | null>(null);
   const [showDropdown, setShowDropdown] = useState(false);
 
   // Step 2 — quotations for that customer
   const [quotations, setQuotations] = useState<QuotationOption[]>([]);
   const [loadingQuotations, setLoadingQuotations] = useState(false);
-  const [selectedQuotationIds, setSelectedQuotationIds] = useState<Set<number>>(new Set());
+  const [selectedQuotationIds, setSelectedQuotationIds] = useState<Set<number>>(
+    new Set(),
+  );
 
   // Reset everything whenever the modal is (re)opened
   useEffect(() => {
@@ -72,8 +75,9 @@ export default function CreateSalesOrderFromModal({
         setAllCustomers(
           raw.map((c: any) => ({
             id: c.id,
-            name: c.name ?? c.ledger_name ?? c.customer_name ?? `Customer #${c.id}`,
-          }))
+            name:
+              c.name ?? c.ledger_name ?? c.customer_name ?? `Customer #${c.id}`,
+          })),
         );
       })
       .catch(() => {})
@@ -83,7 +87,9 @@ export default function CreateSalesOrderFromModal({
   const filteredCustomers = useMemo(() => {
     if (!query.trim()) return [];
     const q = query.trim().toLowerCase();
-    return allCustomers.filter((c) => c.name.toLowerCase().includes(q)).slice(0, 20);
+    return allCustomers
+      .filter((c) => c.name.toLowerCase().includes(q))
+      .slice(0, 20);
   }, [query, allCustomers]);
 
   const handlePickCustomer = async (customer: CustomerOption) => {
@@ -101,7 +107,7 @@ export default function CreateSalesOrderFromModal({
           quotation_no: q.quotation_no ?? `Quot.No : ${q.id}`,
           date: q.quotation_date ?? q.date ?? "",
           amount: Number(q.grand_total ?? q.amount ?? 0),
-        }))
+        })),
       );
     } catch {
       setQuotations([]);
@@ -138,7 +144,9 @@ export default function CreateSalesOrderFromModal({
       <div className="bg-white rounded-xl shadow-xl w-[560px] max-h-[80vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-          <h3 className="text-base font-semibold text-gray-800">Create Sales Order From</h3>
+          <h3 className="text-base font-semibold text-gray-800">
+            Create Sales Order From
+          </h3>
           <button
             onClick={onClose}
             className="w-7 h-7 flex items-center justify-center rounded-full bg-red-500 text-white hover:bg-red-600 transition-colors"
@@ -184,11 +192,17 @@ export default function CreateSalesOrderFromModal({
               {showDropdown && (
                 <div className="border border-gray-200 rounded-lg mt-1 max-h-60 overflow-y-auto">
                   {loadingCustomers ? (
-                    <div className="px-4 py-3 text-sm text-gray-400">Loading customers...</div>
+                    <div className="px-4 py-3 text-sm text-gray-400">
+                      Loading customers...
+                    </div>
                   ) : !query.trim() ? (
-                    <div className="px-4 py-3 text-sm text-gray-400">Type to search</div>
+                    <div className="px-4 py-3 text-sm text-gray-400">
+                      Type to search
+                    </div>
                   ) : filteredCustomers.length === 0 ? (
-                    <div className="px-4 py-3 text-sm text-gray-400">No customers found</div>
+                    <div className="px-4 py-3 text-sm text-gray-400">
+                      No customers found
+                    </div>
                   ) : (
                     filteredCustomers.map((c) => (
                       <button
@@ -211,11 +225,17 @@ export default function CreateSalesOrderFromModal({
                 <label className="text-sm font-medium text-gray-700">
                   Customer Name <span className="text-red-500">*</span>
                 </label>
-                <input readOnly value={selectedCustomer?.name || ""} className={`${inputCls} bg-gray-50 text-gray-600 mt-1`} />
+                <input
+                  readOnly
+                  value={selectedCustomer?.name || ""}
+                  className={`${inputCls} bg-gray-50 text-gray-600 mt-1`}
+                />
               </div>
 
               {loadingQuotations ? (
-                <div className="px-2 py-6 text-sm text-gray-400 text-center">Loading quotations...</div>
+                <div className="px-2 py-6 text-sm text-gray-400 text-center">
+                  Loading quotations...
+                </div>
               ) : quotations.length === 0 ? (
                 <div className="px-2 py-6 text-sm text-gray-400 text-center">
                   No quotations found for this customer.

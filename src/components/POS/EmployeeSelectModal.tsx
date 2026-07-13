@@ -27,7 +27,7 @@ export function EmployeeModal({
   const [search, setSearch] = useState("");
 
   const filtered = employees.filter((e) =>
-    e.name.toLowerCase().includes(search.toLowerCase())
+    e.name.toLowerCase().includes(search.toLowerCase()),
   );
 
   return (

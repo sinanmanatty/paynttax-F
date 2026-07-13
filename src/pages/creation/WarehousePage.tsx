@@ -17,14 +17,16 @@ import {
 } from "../../services/creations/warehouseService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
+import { getResponseList } from "../../utils/apiResponse";
 import type { Warehouse } from "../../types/creationTable";
 
 export default function WarehousePage() {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [openDrawer, setOpenDrawer] = useState(false);
   const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
-  const [selectedWarehouse, setSelectedWarehouse] =
-    useState<Warehouse | null>(null);
+  const [selectedWarehouse, setSelectedWarehouse] = useState<Warehouse | null>(
+    null,
+  );
   const [formData, setFormData] = useState<any>(null);
   const [errorPopup, setErrorPopup] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -35,9 +37,10 @@ export default function WarehousePage() {
   const loadWarehouses = async () => {
     try {
       const res = await getWarehouses();
-      setWarehouses(res.data.data);
+      setWarehouses(getResponseList<Warehouse>(res));
     } catch (err) {
       console.log(err);
+      setWarehouses([]);
     }
   };
 

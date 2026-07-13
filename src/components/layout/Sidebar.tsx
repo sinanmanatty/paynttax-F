@@ -25,7 +25,10 @@ type MenuItem = {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function clampTop(rawTop: number, popupHeight: number): number {
   const margin = 8;
-  return Math.min(Math.max(margin, rawTop), window.innerHeight - popupHeight - margin);
+  return Math.min(
+    Math.max(margin, rawTop),
+    window.innerHeight - popupHeight - margin,
+  );
 }
 
 function getCenteredTop(el: HTMLElement, popupHeight: number): number {
@@ -33,7 +36,12 @@ function getCenteredTop(el: HTMLElement, popupHeight: number): number {
   return clampTop(rect.top + rect.height / 2 - popupHeight / 2, popupHeight);
 }
 
-function getSmartLeft(anchorLeft: number, anchorWidth: number, popupWidth: number, gap = 4): number {
+function getSmartLeft(
+  anchorLeft: number,
+  anchorWidth: number,
+  popupWidth: number,
+  gap = 4,
+): number {
   const rightLeft = anchorLeft + anchorWidth + gap;
   if (rightLeft + popupWidth + 8 <= window.innerWidth) return rightLeft;
   return Math.max(8, anchorLeft - popupWidth - gap);
@@ -52,15 +60,30 @@ type L3FlyoutProps = {
   onClose: () => void;
 };
 
-const L3Flyout = ({ sub, anchorEl, onMouseEnter, onMouseLeave, onClose }: L3FlyoutProps) => {
-  const FLYOUT_H = Math.min((sub.children?.length ?? 0) * 40 + 44, window.innerHeight - 16);
+const L3Flyout = ({
+  sub,
+  anchorEl,
+  onMouseEnter,
+  onMouseLeave,
+  onClose,
+}: L3FlyoutProps) => {
+  const FLYOUT_H = Math.min(
+    (sub.children?.length ?? 0) * 40 + 44,
+    window.innerHeight - 16,
+  );
   const top = getCenteredTop(anchorEl, FLYOUT_H);
   const left = getSmartLeft(SIDEBAR_W, L2_W, L3_W) - 10;
 
   return createPortal(
     <div
       className="fixed z-9999 bg-white border border-gray-200 rounded-xl shadow-2xl overflow-hidden"
-      style={{ left, top, width: L3_W, maxHeight: window.innerHeight - top - 8, overflowY: "auto" }}
+      style={{
+        left,
+        top,
+        width: L3_W,
+        maxHeight: window.innerHeight - top - 8,
+        overflowY: "auto",
+      }}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
@@ -68,13 +91,17 @@ const L3Flyout = ({ sub, anchorEl, onMouseEnter, onMouseLeave, onClose }: L3Flyo
         {sub.name}
       </div>
       {sub.children?.map((leaf) => (
-        <Link key={leaf.name} to={leaf.path} onClick={onClose}
-          className="flex items-center px-4 py-1.5 text-sm font-medium text-gray-600 hover:bg-blue-50 hover:text-[#0146AD] transition-colors">
+        <Link
+          key={leaf.name}
+          to={leaf.path}
+          onClick={onClose}
+          className="flex items-center px-4 py-1.5 text-sm font-medium text-gray-600 hover:bg-blue-50 hover:text-[#0146AD] transition-colors"
+        >
           {leaf.name}
         </Link>
       ))}
     </div>,
-    document.body
+    document.body,
   );
 };
 
@@ -87,7 +114,13 @@ type L2PopupProps = {
   onMouseLeave: () => void;
 };
 
-const L2Popup = ({ item, anchorEl, onClose, onMouseEnter, onMouseLeave }: L2PopupProps) => {
+const L2Popup = ({
+  item,
+  anchorEl,
+  onClose,
+  onMouseEnter,
+  onMouseLeave,
+}: L2PopupProps) => {
   const [hoveredSub, setHoveredSub] = useState<string | null>(null);
   const subRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -104,16 +137,19 @@ const L2Popup = ({ item, anchorEl, onClose, onMouseEnter, onMouseLeave }: L2Popu
     }
   }, []);
 
-  const maybeCloseL3 = useCallback((subName: string) => {
-    cancelL3Close();
-    l3CloseTimer.current = setTimeout(() => {
-      // Only close if mouse is in neither zone AND this sub is still the active one
-      if (!mouseInL2Row.current && !mouseInL3.current) {
-        setHoveredSub((prev) => (prev === subName ? null : prev));
-        activeSubRef.current = null;
-      }
-    }, 80);
-  }, [cancelL3Close]);
+  const maybeCloseL3 = useCallback(
+    (subName: string) => {
+      cancelL3Close();
+      l3CloseTimer.current = setTimeout(() => {
+        // Only close if mouse is in neither zone AND this sub is still the active one
+        if (!mouseInL2Row.current && !mouseInL3.current) {
+          setHoveredSub((prev) => (prev === subName ? null : prev));
+          activeSubRef.current = null;
+        }
+      }, 80);
+    },
+    [cancelL3Close],
+  );
 
   // ✅ Force-close L3 immediately — used when hovering a DIFFERENT L2 row
   const forceCloseL3 = useCallback(() => {
@@ -124,7 +160,10 @@ const L2Popup = ({ item, anchorEl, onClose, onMouseEnter, onMouseLeave }: L2Popu
     setHoveredSub(null);
   }, [cancelL3Close]);
 
-  const POPUP_H = Math.min(44 + (item.children?.length ?? 0) * 40, window.innerHeight - 16);
+  const POPUP_H = Math.min(
+    44 + (item.children?.length ?? 0) * 40,
+    window.innerHeight - 16,
+  );
   const top = getCenteredTop(anchorEl, POPUP_H);
   const left = getSmartLeft(0, SIDEBAR_W, L2_W);
 
@@ -135,8 +174,10 @@ const L2Popup = ({ item, anchorEl, onClose, onMouseEnter, onMouseLeave }: L2Popu
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
-      <div className="bg-white border border-gray-200 rounded-xl shadow-2xl overflow-hidden"
-        style={{ maxHeight: window.innerHeight - top - 8, overflowY: "auto" }}>
+      <div
+        className="bg-white border border-gray-200 rounded-xl shadow-2xl overflow-hidden"
+        style={{ maxHeight: window.innerHeight - top - 8, overflowY: "auto" }}
+      >
         <div className="px-4 py-1 text-xs font-bold text-[#0146AD] uppercase tracking-wider border-b border-gray-100 bg-blue-50">
           {item.name}
         </div>
@@ -148,7 +189,9 @@ const L2Popup = ({ item, anchorEl, onClose, onMouseEnter, onMouseLeave }: L2Popu
           return (
             <div
               key={sub.name}
-              ref={(el) => { subRefs.current[sub.name] = el; }}
+              ref={(el) => {
+                subRefs.current[sub.name] = el;
+              }}
               className="relative"
               onMouseEnter={() => {
                 if (hasKids) {
@@ -170,13 +213,21 @@ const L2Popup = ({ item, anchorEl, onClose, onMouseEnter, onMouseLeave }: L2Popu
               }}
             >
               {hasKids ? (
-                <div className={`flex items-center justify-between px-4 py-1.5 text-sm font-medium cursor-default select-none transition-colors ${isL3Open ? "bg-blue-50 text-[#0146AD]" : "text-gray-600 hover:bg-blue-50 hover:text-[#0146AD]"}`}>
+                <div
+                  className={`flex items-center justify-between px-4 py-1.5 text-sm font-medium cursor-default select-none transition-colors ${isL3Open ? "bg-blue-50 text-[#0146AD]" : "text-gray-600 hover:bg-blue-50 hover:text-[#0146AD]"}`}
+                >
                   <span>{sub.name}</span>
-                  <ChevronRight size={14} className={isL3Open ? "text-[#0146AD]" : "text-gray-400"} />
+                  <ChevronRight
+                    size={14}
+                    className={isL3Open ? "text-[#0146AD]" : "text-gray-400"}
+                  />
                 </div>
               ) : (
-                <Link to={sub.path} onClick={onClose}
-                  className="flex items-center px-4 py-1.5 text-sm font-medium text-gray-600 hover:bg-blue-50 hover:text-[#0146AD] transition-colors">
+                <Link
+                  to={sub.path}
+                  onClick={onClose}
+                  className="flex items-center px-4 py-1.5 text-sm font-medium text-gray-600 hover:bg-blue-50 hover:text-[#0146AD] transition-colors"
+                >
                   {sub.name}
                 </Link>
               )}
@@ -201,7 +252,7 @@ const L2Popup = ({ item, anchorEl, onClose, onMouseEnter, onMouseLeave }: L2Popu
         })}
       </div>
     </div>,
-    document.body
+    document.body,
   );
 };
 
@@ -223,16 +274,37 @@ const ExpandedMenu = ({ menu, location }: ExpandedMenuProps) => {
         return (
           <div key={item.name}>
             {item.children ? (
-              <div onClick={() => { setOpenL1(l1Open ? null : item.name); setOpenL2(null); }}
-                className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-gray-100">
-                <div className="flex items-center border-[#0146AD] justify-center text-[#0146AD]"><item.icon size={20} /></div>
-                <span className="flex-1 text-sm font-bold text-gray-500">{item.name}</span>
-                <ChevronRight size={14} className={`text-gray-400 transition-transform ${l1Open ? "rotate-90" : ""}`} />
+              <div
+                onClick={() => {
+                  setOpenL1(l1Open ? null : item.name);
+                  setOpenL2(null);
+                }}
+                className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-gray-100"
+              >
+                <div className="flex items-center border-[#0146AD] justify-center text-[#0146AD]">
+                  <item.icon size={20} />
+                </div>
+                <span className="flex-1 text-sm font-bold text-gray-500">
+                  {item.name}
+                </span>
+                <ChevronRight
+                  size={14}
+                  className={`text-gray-400 transition-transform ${l1Open ? "rotate-90" : ""}`}
+                />
               </div>
             ) : (
-              <Link to={item.path} className="flex items-center gap-3 px-3 py-2 hover:bg-gray-100">
-                <div className="flex items-center border-[#0146AD] justify-center text-[#0146AD]"><item.icon size={20} /></div>
-                <span className={`text-sm font-bold ${isActive ? "text-[#0146AD]" : "text-gray-500"}`}>{item.name}</span>
+              <Link
+                to={item.path}
+                className="flex items-center gap-3 px-3 py-2 hover:bg-gray-100"
+              >
+                <div className="flex items-center border-[#0146AD] justify-center text-[#0146AD]">
+                  <item.icon size={20} />
+                </div>
+                <span
+                  className={`text-sm font-bold ${isActive ? "text-[#0146AD]" : "text-gray-500"}`}
+                >
+                  {item.name}
+                </span>
               </Link>
             )}
             {l1Open && item.children && (
@@ -243,21 +315,32 @@ const ExpandedMenu = ({ menu, location }: ExpandedMenuProps) => {
                   return (
                     <div key={sub.name}>
                       {hasKids ? (
-                        <div onClick={() => setOpenL2(l2Open ? null : sub.name)}
-                          className="flex items-center justify-between px-3 py-1.5 text-sm text-gray-600 hover:text-[#0146AD] cursor-pointer hover:bg-gray-50 rounded">
+                        <div
+                          onClick={() => setOpenL2(l2Open ? null : sub.name)}
+                          className="flex items-center justify-between px-3 py-1.5 text-sm text-gray-600 hover:text-[#0146AD] cursor-pointer hover:bg-gray-50 rounded"
+                        >
                           <span className="font-medium">{sub.name}</span>
-                          <ChevronRight size={13} className={`text-gray-400 transition-transform ${l2Open ? "rotate-90" : ""}`} />
+                          <ChevronRight
+                            size={13}
+                            className={`text-gray-400 transition-transform ${l2Open ? "rotate-90" : ""}`}
+                          />
                         </div>
                       ) : (
-                        <Link to={sub.path} className="block px-3 py-2 text-sm text-gray-600 hover:text-[#0146AD] hover:bg-gray-50 rounded">
+                        <Link
+                          to={sub.path}
+                          className="block px-3 py-2 text-sm text-gray-600 hover:text-[#0146AD] hover:bg-gray-50 rounded"
+                        >
                           {sub.name}
                         </Link>
                       )}
                       {l2Open && hasKids && (
                         <div className="ml-3 border-l border-gray-100 pl-2 pb-1">
                           {sub.children!.map((leaf) => (
-                            <Link key={leaf.name} to={leaf.path}
-                              className="block px-3 py-1.5 text-sm text-gray-500 hover:text-[#0146AD] hover:bg-gray-50 rounded">
+                            <Link
+                              key={leaf.name}
+                              to={leaf.path}
+                              className="block px-3 py-1.5 text-sm text-gray-500 hover:text-[#0146AD] hover:bg-gray-50 rounded"
+                            >
                               {leaf.name}
                             </Link>
                           ))}
@@ -308,50 +391,39 @@ const Sidebar = () => {
     }, 80);
   }, [cancelClose]);
 
-  const filterMenuByPermission = (
-    items: any[],
-    permissions: string[]
-  ) => {
+  const filterMenuByPermission = (items: any[], permissions: string[]) => {
     return items
       .filter(
-        (item) =>
-          !item.permission ||
-          permissions.includes(item.permission)
+        (item) => !item.permission || permissions.includes(item.permission),
       )
       .map((item) => ({
         ...item,
         children: item.children
-          ? filterMenuByPermission(
-            item.children,
-            permissions
-          )
+          ? filterMenuByPermission(item.children, permissions)
           : undefined,
       }));
   };
 
-  const rawMenu = (
-    sidebarConfig[
-    role as keyof typeof sidebarConfig
-    ] || []
-  ) as MenuItem[];
+  const rawMenu = (sidebarConfig[role as keyof typeof sidebarConfig] ||
+    []) as MenuItem[];
 
   const menu = permissions?.includes("ALL")
     ? rawMenu
-    : filterMenuByPermission(
-      rawMenu,
-      permissions || []
-    );
-    
-  const handleSidebarItemEnter = useCallback((itemName: string) => {
-    if (!collapsed) return;
-    mouseInSidebar.current = true;
-    cancelClose();
-    const el = menuItemRefs.current[itemName];
-    if (el) {
-      setHoveredAnchor(el);
-      setHoveredL1(itemName);
-    }
-  }, [collapsed, cancelClose]);
+    : filterMenuByPermission(rawMenu, permissions || []);
+
+  const handleSidebarItemEnter = useCallback(
+    (itemName: string) => {
+      if (!collapsed) return;
+      mouseInSidebar.current = true;
+      cancelClose();
+      const el = menuItemRefs.current[itemName];
+      if (el) {
+        setHoveredAnchor(el);
+        setHoveredL1(itemName);
+      }
+    },
+    [collapsed, cancelClose],
+  );
 
   const handleSidebarItemLeave = useCallback(() => {
     mouseInSidebar.current = false;
@@ -377,37 +449,54 @@ const Sidebar = () => {
   }, [cancelClose]);
 
   return (
-    <div className={`fixed top-0 left-0 h-screen bg-white border-r border-gray-200 flex flex-col transition-all duration-200 ${collapsed ? "w-24" : "w-64"}`}>
+    <div
+      className={`fixed top-0 left-0 h-screen bg-white border-r border-gray-200 flex flex-col transition-all duration-200 ${collapsed ? "w-24" : "w-64"}`}
+    >
       <div className="p-3 text-center shrink-0">
         <h1 className="text-lg font-bold">TT</h1>
         <div className="h-px bg-gray-200 mt-3.5" />
       </div>
 
-      <div className={`flex-1 ${collapsed ? "overflow-hidden" : "overflow-y-auto"}`}>
+      <div
+        className={`flex-1 ${collapsed ? "overflow-hidden" : "overflow-y-auto"}`}
+      >
         {collapsed ? (
           menu.map((item) => {
             const isActive = location.pathname === item.path;
             return (
               <div
                 key={item.name}
-                ref={(el) => { menuItemRefs.current[item.name] = el; }}
+                ref={(el) => {
+                  menuItemRefs.current[item.name] = el;
+                }}
                 onMouseEnter={() => handleSidebarItemEnter(item.name)}
                 onMouseLeave={handleSidebarItemLeave}
                 className="relative"
               >
                 {item.children ? (
                   <div className="flex flex-col items-center justify-center py-3 cursor-pointer hover:bg-gray-100">
-                    <div className={`flex items-center justify-center w-9 h-9 rounded-full border border-[#0146AD] ${isActive ? "bg-[#0146AD] text-white" : "text-[#0146AD]"}`}>
+                    <div
+                      className={`flex items-center justify-center w-9 h-9 rounded-full border border-[#0146AD] ${isActive ? "bg-[#0146AD] text-white" : "text-[#0146AD]"}`}
+                    >
                       <item.icon size={20} />
                     </div>
-                    <span className="text-[10px] mt-1 font-bold text-gray-700 text-center">{item.name}</span>
+                    <span className="text-[10px] mt-1 font-bold text-gray-700 text-center">
+                      {item.name}
+                    </span>
                   </div>
                 ) : (
-                  <Link to={item.path} className="flex flex-col items-center justify-center py-1.5 hover:bg-gray-100">
-                    <div className={`flex items-center justify-center w-9 h-9 rounded-full border border-[#0146AD] ${isActive ? "bg-[#0146AD] text-white" : "text-[#0146AD]"}`}>
+                  <Link
+                    to={item.path}
+                    className="flex flex-col items-center justify-center py-1.5 hover:bg-gray-100"
+                  >
+                    <div
+                      className={`flex items-center justify-center w-9 h-9 rounded-full border border-[#0146AD] ${isActive ? "bg-[#0146AD] text-white" : "text-[#0146AD]"}`}
+                    >
                       <item.icon size={20} />
                     </div>
-                    <span className="text-[10px] font-bold mt-1 text-gray-700 text-center">{item.name}</span>
+                    <span className="text-[10px] font-bold mt-1 text-gray-700 text-center">
+                      {item.name}
+                    </span>
                   </Link>
                 )}
 
@@ -430,8 +519,10 @@ const Sidebar = () => {
 
       <div className="p-2 shrink-0">
         <div className="h-px bg-gray-300 mb-3" />
-        <button onClick={toggleSidebar}
-          className={`w-full flex ${collapsed ? "justify-center" : "items-center gap-2"} p-2 hover:bg-gray-100`}>
+        <button
+          onClick={toggleSidebar}
+          className={`w-full flex ${collapsed ? "justify-center" : "items-center gap-2"} p-2 hover:bg-gray-100`}
+        >
           <ChevronLeft className={collapsed ? "size-3 rotate-180" : "size-3"} />
           {!collapsed && <span className="text-xs">Collapse Menu</span>}
         </button>

@@ -28,7 +28,7 @@ export default function SearchableSelect({
   const selected = options.find((o) => o.value === value);
 
   const filtered = options.filter((o) =>
-    o.label.toLowerCase().includes(search.toLowerCase())
+    o.label.toLowerCase().includes(search.toLowerCase()),
   );
 
   // Close on outside click
@@ -91,7 +91,9 @@ export default function SearchableSelect({
                     setSearch("");
                   }}
                   className={`px-3 py-2 text-sm cursor-pointer hover:bg-blue-50 hover:text-blue-700 ${
-                    o.value === value ? "bg-blue-50 text-blue-700 font-medium" : "text-gray-700"
+                    o.value === value
+                      ? "bg-blue-50 text-blue-700 font-medium"
+                      : "text-gray-700"
                   }`}
                 >
                   {o.label}

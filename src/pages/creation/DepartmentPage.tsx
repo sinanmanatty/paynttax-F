@@ -17,6 +17,7 @@ import {
 } from "../../services/creations/departmentService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
+import { getResponseList } from "../../utils/apiResponse";
 import type { Department } from "../../types/creationTable";
 
 export default function DepartmentPage() {
@@ -35,9 +36,10 @@ export default function DepartmentPage() {
   const loadDepartments = async () => {
     try {
       const res = await getDepartments();
-      setDepartments(res.data.data);
+      setDepartments(getResponseList<Department>(res));
     } catch (err) {
       console.log(err);
+      setDepartments([]);
     }
   };
 

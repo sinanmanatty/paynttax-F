@@ -1,6 +1,6 @@
-import KotMasterListPage from "../../../components/creation/kotMasters/KotMasterListPage";
-import FloorForm from "../../../components/creation/kotMasters/FloorForm";
-import { floorColumns } from "../../../components/creation/kotMasters/kotMasterColumns";
+import KotMasterListPage from "../../../components/Billing/kotMasters/KotMasterListPage";
+import FloorForm from "../../../components/Billing/kotMasters/FloorForm";
+import { floorColumns } from "../../../components/Billing/kotMasters/kotMasterColumns";
 import {
   getFloors,
   createFloor,

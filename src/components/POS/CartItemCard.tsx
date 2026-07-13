@@ -8,10 +8,11 @@ export default function CartItemCard({ item, index, updateQty }: Props) {
   return (
     <div className="border border-gray-300 rounded p-2 text-xs">
       <div className="flex justify-between mt-1">
-
         {/* LEFT */}
         <div className="flex flex-col justify-between gap-1">
-          <p>#{index + 1}. {item.name}</p>
+          <p>
+            #{index + 1}. {item.name}
+          </p>
 
           <div className="flex items-center gap-1">
             <div className="border border-gray-300 rounded-sm p-1 bg-gray-200">
@@ -53,7 +54,6 @@ export default function CartItemCard({ item, index, updateQty }: Props) {
             </button>
           </div>
         </div>
-
       </div>
     </div>
   );

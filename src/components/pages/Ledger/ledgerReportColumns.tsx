@@ -30,9 +30,7 @@ export const ledgerReportColumns: Column<any>[] = [
     key: "payments",
     label: "PAYMENTS",
     render: (row) => (
-      <span className="font-semibold text-blue-700">
-        ₹ {row.payments}
-      </span>
+      <span className="font-semibold text-blue-700">₹ {row.payments}</span>
     ),
   },
 

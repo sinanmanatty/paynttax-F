@@ -10,8 +10,8 @@ export default function ThermalReceiptPreview() {
     settings.thermalFontSize === "small"
       ? "text-[8px]"
       : settings.thermalFontSize === "large"
-      ? "text-[10px]"
-      : "text-[9px]";
+        ? "text-[10px]"
+        : "text-[9px]";
 
   return (
     <div className="flex justify-center bg-[#f4f7fb] p-5">
@@ -44,9 +44,7 @@ export default function ThermalReceiptPreview() {
             </p>
 
             {settings.thermalShowTax && (
-              <p className="mt-3 text-[8px] font-bold">
-                COMPANYDETAILS.TAXNO
-              </p>
+              <p className="mt-3 text-[8px] font-bold">COMPANYDETAILS.TAXNO</p>
             )}
           </div>
         )}
@@ -95,25 +93,25 @@ export default function ThermalReceiptPreview() {
         </div>
 
         <div className="border-t-2 border-slate-700 pt-3">
-  <div className="space-y-3">
-    <div className="grid grid-cols-[1fr_1fr] gap-2">
-      <span className="font-semibold">GROSS TOTAL:</span>
-      <span className="text-right font-bold">DETAILS.GROSSAMOUNT</span>
-    </div>
+          <div className="space-y-3">
+            <div className="grid grid-cols-[1fr_1fr] gap-2">
+              <span className="font-semibold">GROSS TOTAL:</span>
+              <span className="text-right font-bold">DETAILS.GROSSAMOUNT</span>
+            </div>
 
-    {settings.thermalShowTax && (
-      <div className="grid grid-cols-[1fr_1fr] gap-2">
-        <span>VAT (15%):</span>
-        <span className="text-right">DETAILS.TAXAMOUNT</span>
-      </div>
-    )}
+            {settings.thermalShowTax && (
+              <div className="grid grid-cols-[1fr_1fr] gap-2">
+                <span>VAT (15%):</span>
+                <span className="text-right">DETAILS.TAXAMOUNT</span>
+              </div>
+            )}
 
-    <div className="grid grid-cols-[1fr_1fr] gap-2 pt-2">
-      <span className="font-bold">NET AMOUNT:</span>
-      <span className="text-right font-bold">DETAILS.NETAMOUNT</span>
-    </div>
-  </div>
-</div>
+            <div className="grid grid-cols-[1fr_1fr] gap-2 pt-2">
+              <span className="font-bold">NET AMOUNT:</span>
+              <span className="text-right font-bold">DETAILS.NETAMOUNT</span>
+            </div>
+          </div>
+        </div>
 
         {settings.thermalShowQrCode && (
           <div className="mt-8 flex justify-center">

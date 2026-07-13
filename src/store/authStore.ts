@@ -8,11 +8,7 @@ interface AuthState {
   role: Role | null;
   permissions: string[];
 
-  login: (
-    user: string,
-    role: Role,
-    permissions: string[]
-  ) => void;
+  login: (user: string, role: Role, permissions: string[]) => void;
 
   logout: () => void;
 }
@@ -29,6 +25,6 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: "auth-storage", // localStorage key
-    }
-  )
+    },
+  ),
 );

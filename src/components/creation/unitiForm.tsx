@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { getParentUnits } from "../../services/creations/unitService";
+import { getResponseList } from "../../utils/apiResponse";
 import Select from "react-select";
 
 interface UnitFormProps {
   mode?: "create" | "edit";
   initialData?: any;
   setFormData?: (data: any) => void;
-  onSuccess?: () => void;   // ✅ added
+  onSuccess?: () => void; // ✅ added
 }
 
 export default function UnitForm({
@@ -37,14 +38,14 @@ export default function UnitForm({
   const loadParentUnits = async () => {
     try {
       const res = await getParentUnits();
-      setParentUnits(res.data);
+      setParentUnits(getResponseList(res));
     } catch (err) {
       console.log(err);
     }
   };
 
   const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
   ) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
@@ -71,7 +72,6 @@ export default function UnitForm({
   return (
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-y-auto p-4 space-y-4 text-sm">
-
         <div>
           <label className="block mb-1">Unit Name</label>
           <input
@@ -113,10 +113,15 @@ export default function UnitForm({
             isSearchable
             isClearable
             value={
-              parentUnitOptions.find((item) => item.value === form.parent_unit) || null
+              parentUnitOptions.find(
+                (item) => item.value === form.parent_unit,
+              ) || null
             }
             onChange={(selected) =>
-              setForm((prev) => ({ ...prev, parent_unit: selected?.value || "" }))
+              setForm((prev) => ({
+                ...prev,
+                parent_unit: selected?.value || "",
+              }))
             }
           />
         </div>
@@ -139,7 +144,6 @@ export default function UnitForm({
             </p>
           )}
         </div>
-
       </div>
     </div>
   );

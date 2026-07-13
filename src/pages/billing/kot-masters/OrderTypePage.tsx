@@ -1,6 +1,6 @@
-import KotMasterListPage from "../../../components/creation/kotMasters/KotMasterListPage";
-import OrderTypeForm from "../../../components/creation/kotMasters/OrderTypeForm";
-import { orderTypeColumns } from "../../../components/creation/kotMasters/kotMasterColumns";
+import KotMasterListPage from "../../../components/Billing/kotMasters/KotMasterListPage";
+import OrderTypeForm from "../../../components/Billing/kotMasters/OrderTypeForm";
+import { orderTypeColumns } from "../../../components/Billing/kotMasters/kotMasterColumns";
 import {
   getOrderTypes,
   createOrderType,

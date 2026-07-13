@@ -1,8 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Minus, Pencil, Plus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import { usePrintSettings } from "../../../../context/PrintSettingsContext";
+import {
+  getPrintSettings,
+  savePrintSettings,
+} from "../../../../services/printSettingsService";
 
 type SettingItem =
   | { type: "toggle"; label: string; buttonLabel?: string }
@@ -11,25 +15,46 @@ type SettingItem =
   | { type: "select"; label: string; key: "posPaperType" | "paperSize" };
 
 type RegularPrintSettingsState = {
+  actionTexts: Record<string, string>;
   copiesInSalesPrint: number;
   toggles: Record<string, boolean>;
 };
 
 const settingItems: SettingItem[] = [
-  { type: "action", label: "Choose Invoice Design", actionLabel: "Choose Invoice Design" },
+  {
+    type: "action",
+    label: "Choose Invoice Design",
+    actionLabel: "Choose Invoice Design",
+  },
   { type: "select", label: "Default Paper Type In POS", key: "posPaperType" },
   { type: "select", label: "Paper Size", key: "paperSize" },
   { type: "toggle", label: "Enable T&C in Sales" },
   { type: "toggle", label: "Enable T&C In POS" },
   { type: "toggle", label: "Enable T&C in Service" },
-  { type: "toggle", label: "Enable T&C in Quotation", buttonLabel: "Terms & Condition" },
+  {
+    type: "toggle",
+    label: "Enable T&C in Quotation",
+    buttonLabel: "Terms & Condition",
+  },
   { type: "toggle", label: "Enable T & C In Service Quotation" },
-  { type: "toggle", label: "Enable T&C in Delivery Note", buttonLabel: "Terms & Condition" },
+  {
+    type: "toggle",
+    label: "Enable T&C in Delivery Note",
+    buttonLabel: "Terms & Condition",
+  },
   { type: "toggle", label: "Enable T&C in Sales Order" },
   { type: "toggle", label: "Footer Message in Sales Print" },
   { type: "toggle", label: "Footer Message in Service Print" },
-  { type: "toggle", label: "Footer Message Quotation in Print", buttonLabel: "Footer Message" },
-  { type: "toggle", label: "Footer Message DeliveryNote in Print", buttonLabel: "Footer Message" },
+  {
+    type: "toggle",
+    label: "Footer Message Quotation in Print",
+    buttonLabel: "Footer Message",
+  },
+  {
+    type: "toggle",
+    label: "Footer Message DeliveryNote in Print",
+    buttonLabel: "Footer Message",
+  },
   { type: "toggle", label: "Narration in Sales Print" },
   { type: "toggle", label: "Narration in Service Print" },
   { type: "toggle", label: "Hide Header" },
@@ -83,15 +108,22 @@ const settingItems: SettingItem[] = [
 ];
 
 const defaultSettings: RegularPrintSettingsState = {
+  actionTexts: {},
   copiesInSalesPrint: 1,
   toggles: Object.fromEntries(
     settingItems
       .filter((item) => item.type === "toggle")
-      .map((item) => [item.label, false])
+      .map((item) => [item.label, false]),
   ),
 };
 
-function ToggleSwitch({ checked, onChange }: { checked: boolean; onChange: () => void }) {
+function ToggleSwitch({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: () => void;
+}) {
   return (
     <button
       type="button"
@@ -105,40 +137,90 @@ function ToggleSwitch({ checked, onChange }: { checked: boolean; onChange: () =>
           checked ? "translate-x-7" : "translate-x-0"
         }`}
       />
-      <span className={checked ? "-ml-5" : "ml-1"}>{checked ? "ON" : "OFF"}</span>
+      <span className={checked ? "-ml-5" : "ml-1"}>
+        {checked ? "ON" : "OFF"}
+      </span>
     </button>
   );
 }
 
-export default function RegularPrintSettings({ search = "" }: { search?: string }) {
+export default function RegularPrintSettings({
+  search = "",
+}: {
+  search?: string;
+}) {
   const navigate = useNavigate();
   const { settings: printSettings, updateSetting } = usePrintSettings();
+  const hydrated = useRef(false);
 
   const [settings, setSettings] =
     useState<RegularPrintSettingsState>(defaultSettings);
 
   useEffect(() => {
     const saved = localStorage.getItem("regularPrintSettings");
-    if (!saved) return;
+    if (saved) {
+      const parsed = JSON.parse(saved);
 
-    const parsed = JSON.parse(saved);
+      setSettings({
+        actionTexts: {
+          ...defaultSettings.actionTexts,
+          ...(parsed.actionTexts || {}),
+        },
+        copiesInSalesPrint:
+          parsed.copiesInSalesPrint || defaultSettings.copiesInSalesPrint,
+        toggles: {
+          ...defaultSettings.toggles,
+          ...(parsed.toggles || {}),
+        },
+      });
+    }
 
-    setSettings({
-      copiesInSalesPrint:
-        parsed.copiesInSalesPrint || defaultSettings.copiesInSalesPrint,
-      toggles: {
-        ...defaultSettings.toggles,
-        ...(parsed.toggles || {}),
-      },
-    });
+    getPrintSettings()
+      .then((response) => {
+        const backendSettings = response.data.data?.regular_settings
+          ?.regular_panel as Partial<RegularPrintSettingsState> | undefined;
+
+        if (!backendSettings) return;
+
+        setSettings({
+          actionTexts: {
+            ...defaultSettings.actionTexts,
+            ...(backendSettings.actionTexts || {}),
+          },
+          copiesInSalesPrint:
+            backendSettings.copiesInSalesPrint ||
+            defaultSettings.copiesInSalesPrint,
+          toggles: {
+            ...defaultSettings.toggles,
+            ...(backendSettings.toggles || {}),
+          },
+        });
+      })
+      .catch(() => {
+        // Local storage remains the offline/dev fallback.
+      })
+      .finally(() => {
+        hydrated.current = true;
+      });
   }, []);
 
   useEffect(() => {
     localStorage.setItem("regularPrintSettings", JSON.stringify(settings));
+
+    if (!hydrated.current) return;
+
+    savePrintSettings({
+      print_mode: "regular",
+      regular_settings: {
+        regular_panel: settings as unknown as Record<string, unknown>,
+      },
+    }).catch(() => {
+      // Local save has already succeeded.
+    });
   }, [settings]);
 
   const filteredItems = settingItems.filter((item) =>
-    item.label.toLowerCase().includes(search.trim().toLowerCase())
+    item.label.toLowerCase().includes(search.trim().toLowerCase()),
   );
 
   const updateToggle = (label: string) => {
@@ -161,17 +243,37 @@ export default function RegularPrintSettings({ search = "" }: { search?: string 
     }));
   };
 
+  const updateActionText = (label: string) => {
+    const currentValue = settings.actionTexts[label] || "";
+    const nextValue = window.prompt(label, currentValue);
+
+    if (nextValue === null) return;
+
+    setSettings((prev) => ({
+      ...prev,
+      actionTexts: {
+        ...prev.actionTexts,
+        [label]: nextValue,
+      },
+    }));
+  };
+
   return (
-    <div className="mx-auto max-w-7xl space-y-2">
+    <div className="mx-auto max-w-[1210px] space-y-2">
       {filteredItems.map((item) => {
         if (item.type === "action") {
           return (
-            <div key={item.label} className="flex min-h-[56px] items-center justify-between rounded-xl border-l-4 border-green-500 bg-white px-4 py-2 shadow-sm">
-              <span className="text-sm font-semibold text-[#061b44]">{item.label}</span>
+            <div
+              key={item.label}
+              className="flex min-h-[48px] items-center justify-between rounded-xl border-l-4 border-green-500 bg-white px-4 py-1.5 shadow-sm"
+            >
+              <span className="text-[13px] font-semibold text-[#061b44]">
+                {item.label}
+              </span>
               <button
                 type="button"
                 onClick={() => navigate("/settings/print/templates")}
-                className="h-9 rounded-md bg-[#0073c8] px-5 text-sm font-semibold text-white hover:bg-[#005fa6]"
+                className="h-8 rounded-md bg-[#0073c8] px-4 text-xs font-semibold text-white hover:bg-[#005fa6]"
               >
                 {item.actionLabel}
               </button>
@@ -186,12 +288,19 @@ export default function RegularPrintSettings({ search = "" }: { search?: string 
               : printSettings.paperSize;
 
           return (
-            <div key={item.label} className="flex min-h-[56px] items-center justify-between rounded-xl border-l-4 border-green-500 bg-white px-4 py-2 shadow-sm">
-              <span className="text-sm font-semibold text-[#061b44]">{item.label}</span>
+            <div
+              key={item.label}
+              className="flex min-h-[48px] items-center justify-between rounded-xl border-l-4 border-green-500 bg-white px-4 py-1.5 shadow-sm"
+            >
+              <span className="text-[13px] font-semibold text-[#061b44]">
+                {item.label}
+              </span>
               <select
                 value={value}
-                onChange={(event) => updateSetting(item.key, event.target.value as any)}
-                className="h-9 w-[200px] rounded-lg border border-gray-300 bg-white px-3 text-sm text-[#061b44]"
+                onChange={(event) =>
+                  updateSetting(item.key, event.target.value as any)
+                }
+                className="h-8 w-[225px] rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-[#061b44]"
               >
                 {item.key === "posPaperType" ? (
                   <>
@@ -212,13 +321,18 @@ export default function RegularPrintSettings({ search = "" }: { search?: string 
 
         if (item.type === "copies") {
           return (
-            <div key={item.label} className="flex min-h-[56px] items-center justify-between rounded-xl border-l-4 border-green-500 bg-white px-4 py-2 shadow-sm">
-              <span className="text-sm font-semibold text-[#061b44]">{item.label}</span>
+            <div
+              key={item.label}
+              className="flex min-h-[48px] items-center justify-between rounded-xl border-l-4 border-green-500 bg-white px-4 py-1.5 shadow-sm"
+            >
+              <span className="text-[13px] font-semibold text-[#061b44]">
+                {item.label}
+              </span>
               <div className="flex items-center gap-5 text-[#0146AD]">
                 <button type="button" onClick={() => updateCopies("dec")}>
                   <Minus size={18} />
                 </button>
-                <span className="min-w-5 text-center text-sm font-semibold">
+                <span className="min-w-5 text-center text-[13px] font-semibold">
                   {settings.copiesInSalesPrint}
                 </span>
                 <button type="button" onClick={() => updateCopies("inc")}>
@@ -234,11 +348,13 @@ export default function RegularPrintSettings({ search = "" }: { search?: string 
         return (
           <div
             key={item.label}
-            className={`flex min-h-[56px] items-center justify-between rounded-xl border-l-4 bg-white px-4 py-2 shadow-sm ${
+            className={`flex min-h-[48px] items-center justify-between rounded-xl border-l-4 bg-white px-4 py-1.5 shadow-sm ${
               enabled ? "border-green-500" : "border-red-500"
             }`}
           >
-            <span className={`text-sm font-semibold ${enabled ? "text-[#061b44]" : "text-gray-600"}`}>
+            <span
+              className={`text-[13px] font-semibold ${enabled ? "text-[#061b44]" : "text-gray-600"}`}
+            >
               {item.label}
             </span>
 
@@ -246,14 +362,18 @@ export default function RegularPrintSettings({ search = "" }: { search?: string 
               {item.buttonLabel && enabled && (
                 <button
                   type="button"
-                  className="flex h-10 items-center gap-2 rounded-md bg-orange-500 px-5 text-sm font-semibold text-white shadow hover:bg-orange-600"
+                  onClick={() => updateActionText(item.buttonLabel)}
+                  className="flex h-8 items-center gap-2 rounded-md bg-orange-500 px-4 text-xs font-semibold text-white shadow hover:bg-orange-600"
                 >
                   <Pencil size={15} />
                   {item.buttonLabel}
                 </button>
               )}
 
-              <ToggleSwitch checked={enabled} onChange={() => updateToggle(item.label)} />
+              <ToggleSwitch
+                checked={enabled}
+                onChange={() => updateToggle(item.label)}
+              />
             </div>
           </div>
         );

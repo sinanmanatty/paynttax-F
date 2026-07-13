@@ -23,7 +23,13 @@ import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseO
 
 // ─── Labelled field wrapper ───────────────────────────────────────────────────
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-1">
       <label className="text-xs font-medium text-gray-500">{label}</label>
@@ -63,12 +69,16 @@ interface ReturnFormProps {
   onSelectPurchase: (purchaseId: string) => void;
 }
 
-function PurchaseReturnForm({ formState, onFormChange, purchases, onSelectPurchase }: ReturnFormProps) {
+function PurchaseReturnForm({
+  formState,
+  onFormChange,
+  purchases,
+  onSelectPurchase,
+}: ReturnFormProps) {
   const h = (key: string, val: any) => onFormChange(key, val);
 
   return (
     <div className="grid grid-cols-4 gap-4">
-
       <Field label="Return No">
         <input
           readOnly
@@ -109,7 +119,6 @@ function PurchaseReturnForm({ formState, onFormChange, purchases, onSelectPurcha
           className={`${inputCls} bg-gray-50 text-gray-500 cursor-not-allowed`}
         />
       </Field>
-
     </div>
   );
 }
@@ -117,7 +126,6 @@ function PurchaseReturnForm({ formState, onFormChange, purchases, onSelectPurcha
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function PurchaseReturnPage() {
-
   const navigate = useNavigate();
 
   const [formState, setFormState] = useState<Record<string, any>>({
@@ -166,7 +174,12 @@ export default function PurchaseReturnPage() {
 
   // ── Load returnable items when a purchase is selected ───────────────────
   const handleSelectPurchase = (purchaseId: string) => {
-    setFormState((prev) => ({ ...prev, purchase_id: purchaseId, supplier_id: undefined, supplier_name: "" }));
+    setFormState((prev) => ({
+      ...prev,
+      purchase_id: purchaseId,
+      supplier_id: undefined,
+      supplier_name: "",
+    }));
     setPresetItems(undefined);
 
     if (!purchaseId) return;
@@ -188,11 +201,16 @@ export default function PurchaseReturnPage() {
         setPresetItems(mapped);
 
         if (mapped.length === 0) {
-          toast("All items from this purchase have already been fully returned.", { icon: "ℹ️" });
+          toast(
+            "All items from this purchase have already been fully returned.",
+            { icon: "ℹ️" },
+          );
         }
       })
       .catch((err) => {
-        toast.error(err?.response?.data?.detail || "Failed to load purchase items");
+        toast.error(
+          err?.response?.data?.detail || "Failed to load purchase items",
+        );
       })
       .finally(() => setLoadingItems(false));
   };
@@ -253,9 +271,10 @@ export default function PurchaseReturnPage() {
 
       // Auto-load next return number immediately after save
       loadNextReturnNo();
-
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Failed to create Purchase Return");
+      toast.error(
+        err?.response?.data?.detail || "Failed to create Purchase Return",
+      );
     } finally {
       setSaving(false);
     }
@@ -272,16 +291,13 @@ export default function PurchaseReturnPage() {
   return (
     <Layout>
       <div className="space-y-2">
-
         <Breadcrumb type="purchase_return" />
         <ModuleTabs type="inventory" />
 
         <div className="bg-white rounded-xl shadow">
-
           <BillingHeaderCard type="purchase_return" title="Purchase Return" />
 
           <div className="p-4 space-y-4">
-
             <PurchaseReturnForm
               formState={formState}
               onFormChange={handleFormChange}
@@ -301,7 +317,9 @@ export default function PurchaseReturnPage() {
                   ? "No returnable items found for this purchase — everything has already been returned."
                   : "Select a Purchase Invoice above to load its items here."
               }
-              onGetItems={(fn) => { getItemsRef.current = fn; }}
+              onGetItems={(fn) => {
+                getItemsRef.current = fn;
+              }}
               onTotalChange={setGrandTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}
@@ -326,7 +344,6 @@ export default function PurchaseReturnPage() {
                 />
               </div>
             </div>
-
           </div>
 
           {/* Footer */}
@@ -341,9 +358,7 @@ export default function PurchaseReturnPage() {
               >
                 Reset
               </button>
-              <button
-                className="px-4 h-9 rounded-lg border border-blue-600 text-blue-600 text-sm hover:bg-blue-50 transition-colors"
-              >
+              <button className="px-4 h-9 rounded-lg border border-blue-600 text-blue-600 text-sm hover:bg-blue-50 transition-colors">
                 Save &amp; Print
               </button>
               <button
@@ -355,7 +370,6 @@ export default function PurchaseReturnPage() {
               </button>
             </div>
           </div>
-
         </div>
       </div>
 
@@ -369,7 +383,6 @@ export default function PurchaseReturnPage() {
         successMessage={`✓ Purchase Return ${savedReturnNo} saved! Stock updated.`} successDuration={3000}
         onSuccessClose={() => { setSuccessOpen(false); navigate("/inventory/purchase-return"); }}
       />
-
     </Layout>
   );
 }

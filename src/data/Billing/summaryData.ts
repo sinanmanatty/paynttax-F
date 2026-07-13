@@ -1,31 +1,37 @@
 // data/Billing/summaryData.ts
 
 export interface SummaryRow {
-  label:      string;
-  value?:     string;
-  type?:      "text" | "subTotal" | "tax" | "taxAmt" | "adjustment" | "discount" | "grandTotal";
+  label: string;
+  value?: string;
+  type?:
+    | "text"
+    | "subTotal"
+    | "tax"
+    | "taxAmt"
+    | "adjustment"
+    | "discount"
+    | "grandTotal";
   className?: string;
 }
 
 export interface SummaryConfig {
-  rows:    SummaryRow[];
+  rows: SummaryRow[];
   buttons: string[];
 }
 
 export const summaryData: Record<string, SummaryConfig> = {
-
   /* ====================================== */
   /* BILLING                                */
   /* ====================================== */
 
   billing: {
     rows: [
-      { label: "Sub Total",        type: "subTotal"   },
-      { label: "Tax",              type: "tax"        },
-      { label: "Tax Amt",          type: "taxAmt"     },
+      { label: "Sub Total", type: "subTotal" },
+      { label: "Tax", type: "tax" },
+      { label: "Tax Amt", type: "taxAmt" },
       { label: "Adjustment Entry", type: "adjustment" },
-      { label: "Discount Amount",  type: "discount"   },
-      { label: "Grand Total",      type: "grandTotal" },
+      { label: "Discount Amount", type: "discount" },
+      { label: "Grand Total", type: "grandTotal" },
     ],
     buttons: ["draft", "submit"],
   },
@@ -36,9 +42,9 @@ export const summaryData: Record<string, SummaryConfig> = {
 
   sales_return: {
     rows: [
-      { label: "Sub Total",   type: "subTotal"   },
-      { label: "Tax",         type: "tax"        },
-      { label: "Tax Amt",     type: "taxAmt"     },
+      { label: "Sub Total", type: "subTotal" },
+      { label: "Tax", type: "tax" },
+      { label: "Tax Amt", type: "taxAmt" },
       { label: "Grand Total", type: "grandTotal" },
     ],
     buttons: ["submit"],
@@ -50,12 +56,12 @@ export const summaryData: Record<string, SummaryConfig> = {
 
   quotation: {
     rows: [
-      { label: "Sub Total",        type: "subTotal"   },
-      { label: "Tax",              type: "tax"        },
-      { label: "Tax Amt",          type: "taxAmt"     },
+      { label: "Sub Total", type: "subTotal" },
+      { label: "Tax", type: "tax" },
+      { label: "Tax Amt", type: "taxAmt" },
       { label: "Adjustment Entry", type: "adjustment" },
-      { label: "Discount Amount",  type: "discount"   },
-      { label: "Grand Total",      type: "grandTotal" },
+      { label: "Discount Amount", type: "discount" },
+      { label: "Grand Total", type: "grandTotal" },
     ],
     buttons: ["draft", "submit"],
   },
@@ -66,9 +72,9 @@ export const summaryData: Record<string, SummaryConfig> = {
 
   sales_order: {
     rows: [
-      { label: "Sub Total",   type: "subTotal"   },
-      { label: "Tax",         type: "tax"        },
-      { label: "Tax Amt",     type: "taxAmt"     },
+      { label: "Sub Total", type: "subTotal" },
+      { label: "Tax", type: "tax" },
+      { label: "Tax Amt", type: "taxAmt" },
       { label: "Grand Total", type: "grandTotal" },
     ],
     buttons: ["draft", "submit"],
@@ -80,9 +86,9 @@ export const summaryData: Record<string, SummaryConfig> = {
 
   delivery_note: {
     rows: [
-      { label: "Sub Total",   type: "subTotal"   },
-      { label: "Tax",         type: "tax"        },
-      { label: "Tax Amt",     type: "taxAmt"     },
+      { label: "Sub Total", type: "subTotal" },
+      { label: "Tax", type: "tax" },
+      { label: "Tax Amt", type: "taxAmt" },
       { label: "Grand Total", type: "grandTotal" },
     ],
     buttons: ["draft", "submit"],
@@ -94,11 +100,11 @@ export const summaryData: Record<string, SummaryConfig> = {
 
   proforma_invoice: {
     rows: [
-      { label: "Sub Total",        type: "subTotal"   },
-      { label: "Tax",              type: "tax"        },
-      { label: "Tax Amt",          type: "taxAmt"     },
+      { label: "Sub Total", type: "subTotal" },
+      { label: "Tax", type: "tax" },
+      { label: "Tax Amt", type: "taxAmt" },
       { label: "Adjustment Entry", type: "adjustment" },
-      { label: "Grand Total",      type: "grandTotal" },
+      { label: "Grand Total", type: "grandTotal" },
     ],
     buttons: ["draft", "submit"],
   },
@@ -108,9 +114,7 @@ export const summaryData: Record<string, SummaryConfig> = {
   /* ====================================== */
 
   credit_note: {
-    rows: [
-      { label: "Grand Total", type: "grandTotal" },
-    ],
+    rows: [{ label: "Grand Total", type: "grandTotal" }],
     buttons: ["submit"],
   },
 
@@ -120,11 +124,11 @@ export const summaryData: Record<string, SummaryConfig> = {
 
   purchase: {
     rows: [
-      { label: "Sub Total",        type: "subTotal"   },
-      { label: "Tax",              type: "tax"        },
-      { label: "Tax Amt",          type: "taxAmt"     },
+      { label: "Sub Total", type: "subTotal" },
+      { label: "Tax", type: "tax" },
+      { label: "Tax Amt", type: "taxAmt" },
       { label: "Adjustment Entry", type: "adjustment" },
-      { label: "Grand Total",      type: "grandTotal" },
+      { label: "Grand Total", type: "grandTotal" },
     ],
     buttons: ["Print Barcode Label", "Reset", "Save & Print", "Save"],
   },
@@ -135,11 +139,11 @@ export const summaryData: Record<string, SummaryConfig> = {
 
   purchase_return: {
     rows: [
-      { label: "Sub Total",        type: "subTotal"   },
-      { label: "Tax",              type: "tax"        },
-      { label: "Tax Amt",          type: "taxAmt"     },
+      { label: "Sub Total", type: "subTotal" },
+      { label: "Tax", type: "tax" },
+      { label: "Tax Amt", type: "taxAmt" },
       { label: "Adjustment Entry", type: "adjustment" },
-      { label: "Grand Total",      type: "grandTotal" },
+      { label: "Grand Total", type: "grandTotal" },
     ],
     buttons: ["Reset", "Save & Print", "Save"],
   },
@@ -150,9 +154,9 @@ export const summaryData: Record<string, SummaryConfig> = {
 
   purchase_order: {
     rows: [
-      { label: "Sub Total",   type: "subTotal"   },
-      { label: "Tax",         type: "tax"        },
-      { label: "Tax Amt",     type: "taxAmt"     },
+      { label: "Sub Total", type: "subTotal" },
+      { label: "Tax", type: "tax" },
+      { label: "Tax Amt", type: "taxAmt" },
       { label: "Grand Total", type: "grandTotal" },
     ],
     buttons: ["Reset", "Save & Print", "Save"],
@@ -163,10 +167,7 @@ export const summaryData: Record<string, SummaryConfig> = {
   /* ====================================== */
 
   debit_note: {
-    rows: [
-      { label: "Grand Total", type: "grandTotal" },
-    ],
+    rows: [{ label: "Grand Total", type: "grandTotal" }],
     buttons: ["submit"],
   },
-
 };

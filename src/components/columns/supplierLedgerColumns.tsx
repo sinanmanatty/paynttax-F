@@ -12,9 +12,7 @@ export const supplierLedgerColumns: Column<any>[] = [
   {
     key: "paid",
     label: "PAID",
-    render: (row) => (
-      <span className="text-green-600">₹ {row.paid}</span>
-    ),
+    render: (row) => <span className="text-green-600">₹ {row.paid}</span>,
   },
 
   {

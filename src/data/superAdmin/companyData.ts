@@ -409,5 +409,4 @@ export const companyData = [
 
     status: "Active",
   },
-
 ];

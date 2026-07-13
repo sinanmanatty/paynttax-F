@@ -5,7 +5,6 @@ import { useNavigate } from "react-router-dom";
 const superUserRouteMap: Record<string, string> = {
   "Create Admin": "/admins",
   "Create Company": "/companies",
-  
 };
 
 export function SuperAdminDashboard() {
@@ -16,8 +15,7 @@ export function SuperAdminDashboard() {
       config={dashboardConfig["superAdmin"]}
       hideActions
       onAction={(action) =>
-        superUserRouteMap[action] &&
-        navigate(superUserRouteMap[action])
+        superUserRouteMap[action] && navigate(superUserRouteMap[action])
       }
     />
   );

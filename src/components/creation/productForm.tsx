@@ -4,6 +4,7 @@ import CategoryForm from "./CategoryForm";
 import UnitForm from "./unitiForm";
 import { getParentCategories } from "../../services/creations/categoryService";
 import { getParentUnits } from "../../services/creations/unitService";
+import { getResponseList } from "../../utils/apiResponse";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -96,7 +97,7 @@ export default function ProductForm({
   const loadCategories = async () => {
     try {
       const res = await getParentCategories();
-      setCategories(res.data.data ?? res.data ?? []);
+      setCategories(getResponseList(res));
     } catch (err) {
       console.error("Failed to load categories", err);
     }
@@ -105,7 +106,7 @@ export default function ProductForm({
   const loadUnits = async () => {
     try {
       const res = await getParentUnits();
-      setUnits(res.data.data ?? res.data ?? []);
+      setUnits(getResponseList(res));
     } catch (err) {
       console.error("Failed to load units", err);
     }
@@ -156,12 +157,16 @@ export default function ProductForm({
       name: form.name,
       code: form.code,
       local_name: form.local_name,
-      manufacturer_id: form.manufacturer_id ? Number(form.manufacturer_id) : null,
+      manufacturer_id: form.manufacturer_id
+        ? Number(form.manufacturer_id)
+        : null,
       unit_id: form.unit_id ? Number(form.unit_id) : null,
       barcode: form.barcode,
       is_non_inventory: form.is_non_inventory,
       sale_tax_id: form.sale_tax_id ? Number(form.sale_tax_id) : null,
-      purchase_tax_id: form.purchase_tax_id ? Number(form.purchase_tax_id) : null,
+      purchase_tax_id: form.purchase_tax_id
+        ? Number(form.purchase_tax_id)
+        : null,
       purchase_cost: parseFloat(form.purchase_cost) || 0,
       margin_percent: parseFloat(form.margin_percent) || 0,
       margin_amount: parseFloat(form.margin_amount) || 0,
@@ -174,13 +179,17 @@ export default function ProductForm({
       reorder_level: parseFloat(form.reorder_level) || 0,
       stock_unit_id: form.stock_unit_id ? Number(form.stock_unit_id) : null,
       image_url: form.image_url || null,
-      opening_stocks: openingStocks.map(({ location_label, unit_label, ...rest }) => rest),
+      opening_stocks: openingStocks.map(
+        ({ location_label, unit_label, ...rest }) => rest,
+      ),
     });
   }, [form, openingStocks, setFormData]);
 
   // ── Handlers ────────────────────────────────────────────────────────────────
   const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
+    e: React.ChangeEvent<
+      HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+    >,
   ) => {
     const { name } = e.target;
     const target = e.target as HTMLInputElement;
@@ -195,13 +204,18 @@ export default function ProductForm({
     const { name, value } = e.target;
     setForm((prev) => {
       const updated = { ...prev, [name]: value };
-      const cost = parseFloat(name === "purchase_cost" ? value : prev.purchase_cost) || 0;
-      const pct  = parseFloat(name === "margin_percent" ? value : prev.margin_percent) || 0;
+      const cost =
+        parseFloat(name === "purchase_cost" ? value : prev.purchase_cost) || 0;
+      const pct =
+        parseFloat(name === "margin_percent" ? value : prev.margin_percent) ||
+        0;
       const marginAmt = parseFloat(((cost * pct) / 100).toFixed(2));
       return {
         ...updated,
         margin_amount: String(marginAmt),
-        selling_price_exc_tax: String(parseFloat((cost + marginAmt).toFixed(2))),
+        selling_price_exc_tax: String(
+          parseFloat((cost + marginAmt).toFixed(2)),
+        ),
       };
     });
   };
@@ -209,12 +223,16 @@ export default function ProductForm({
   return (
     <div className="space-y-4">
       <div className="space-y-4 text-sm">
-
         {/* ROW 1 — Item Type + Category */}
         <div className="flex gap-4">
           <div className="w-1/2">
             <label className="label">Item Type</label>
-            <select name="item_type" className="input" value={form.item_type} onChange={handleChange}>
+            <select
+              name="item_type"
+              className="input"
+              value={form.item_type}
+              onChange={handleChange}
+            >
               <option value="product">Product</option>
               <option value="service">Service</option>
             </select>
@@ -223,7 +241,12 @@ export default function ProductForm({
           <div className="w-1/2 flex gap-2">
             <div className="flex-1">
               <label className="label">Product Category</label>
-              <select name="category_id" className="input" value={form.category_id} onChange={handleChange}>
+              <select
+                name="category_id"
+                className="input"
+                value={form.category_id}
+                onChange={handleChange}
+              >
                 <option value="">Select</option>
                 {categories.map((cat) => (
                   <option key={cat.id} value={cat.id}>
@@ -244,19 +267,37 @@ export default function ProductForm({
         {/* Product Name */}
         <div>
           <label className="label">Product Name</label>
-          <input name="name" className="input" placeholder="Product Name" value={form.name} onChange={handleChange} />
+          <input
+            name="name"
+            className="input"
+            placeholder="Product Name"
+            value={form.name}
+            onChange={handleChange}
+          />
         </div>
 
         {/* Product Code */}
         <div>
           <label className="label">Product Code</label>
-          <input name="code" className="input" placeholder="Product Code" value={form.code} onChange={handleChange} />
+          <input
+            name="code"
+            className="input"
+            placeholder="Product Code"
+            value={form.code}
+            onChange={handleChange}
+          />
         </div>
 
         {/* Local Name */}
         <div>
           <label className="label">Product Local Name</label>
-          <input name="local_name" className="input" placeholder="Product Local Name" value={form.local_name} onChange={handleChange} />
+          <input
+            name="local_name"
+            className="input"
+            placeholder="Product Local Name"
+            value={form.local_name}
+            onChange={handleChange}
+          />
         </div>
 
         {/* ROW — Manufacturer + Unit */}
@@ -264,7 +305,12 @@ export default function ProductForm({
           <div className="w-1/2 flex gap-2">
             <div className="flex-1">
               <label className="label">Manufacturer</label>
-              <select name="manufacturer_id" className="input" value={form.manufacturer_id} onChange={handleChange}>
+              <select
+                name="manufacturer_id"
+                className="input"
+                value={form.manufacturer_id}
+                onChange={handleChange}
+              >
                 <option value="">Select</option>
                 {/* TODO: load manufacturers from API */}
               </select>
@@ -274,7 +320,12 @@ export default function ProductForm({
           <div className="w-1/2 flex gap-2">
             <div className="flex-1">
               <label className="label">Unit</label>
-              <select name="unit_id" className="input" value={form.unit_id} onChange={handleChange}>
+              <select
+                name="unit_id"
+                className="input"
+                value={form.unit_id}
+                onChange={handleChange}
+              >
                 <option value="">Select</option>
                 {units.map((unit) => (
                   <option key={unit.id} value={unit.id}>
@@ -295,7 +346,13 @@ export default function ProductForm({
         {/* Barcode */}
         <div>
           <label className="label">Barcode</label>
-          <input name="barcode" className="input" placeholder="Barcode" value={form.barcode} onChange={handleChange} />
+          <input
+            name="barcode"
+            className="input"
+            placeholder="Barcode"
+            value={form.barcode}
+            onChange={handleChange}
+          />
         </div>
 
         {/* Non-Inventory */}
@@ -319,7 +376,11 @@ export default function ProductForm({
                 subTab === t ? "bg-[#0146AD] text-white" : "bg-gray-100"
               }`}
             >
-              {t === "OPENING" ? "OPENING STOCK" : t === "STOCK" ? "STOCK LEVEL" : t}
+              {t === "OPENING"
+                ? "OPENING STOCK"
+                : t === "STOCK"
+                  ? "STOCK LEVEL"
+                  : t}
             </button>
           ))}
         </div>
@@ -329,43 +390,110 @@ export default function ProductForm({
           <div className="grid grid-cols-2 gap-4 mt-4 text-sm">
             <div>
               <label className="block mb-1 text-gray-600">Sale Tax</label>
-              <select name="sale_tax_id" className="input" value={form.sale_tax_id} onChange={handleChange}>
+              <select
+                name="sale_tax_id"
+                className="input"
+                value={form.sale_tax_id}
+                onChange={handleChange}
+              >
                 <option value="">Tax 0</option>
               </select>
             </div>
             <div>
               <label className="block mb-1 text-gray-600">Purchase Tax</label>
-              <select name="purchase_tax_id" className="input" value={form.purchase_tax_id} onChange={handleChange}>
+              <select
+                name="purchase_tax_id"
+                className="input"
+                value={form.purchase_tax_id}
+                onChange={handleChange}
+              >
                 <option value="">Tax 0</option>
               </select>
             </div>
             <div>
               <label className="block mb-1 text-gray-600">Purchase Cost</label>
-              <input name="purchase_cost" type="number" className="input" placeholder="0" value={form.purchase_cost} onChange={handleCostOrMarginChange} />
+              <input
+                name="purchase_cost"
+                type="number"
+                className="input"
+                placeholder="0"
+                value={form.purchase_cost}
+                onChange={handleCostOrMarginChange}
+              />
             </div>
             <div>
               <label className="block mb-1 text-gray-600">Margin %</label>
-              <input name="margin_percent" type="number" className="input" placeholder="0" value={form.margin_percent} onChange={handleCostOrMarginChange} />
+              <input
+                name="margin_percent"
+                type="number"
+                className="input"
+                placeholder="0"
+                value={form.margin_percent}
+                onChange={handleCostOrMarginChange}
+              />
             </div>
             <div>
               <label className="block mb-1 text-gray-600">Margin Amount</label>
-              <input name="margin_amount" type="number" className="input bg-gray-50" placeholder="0" value={form.margin_amount} readOnly />
+              <input
+                name="margin_amount"
+                type="number"
+                className="input bg-gray-50"
+                placeholder="0"
+                value={form.margin_amount}
+                readOnly
+              />
             </div>
             <div>
-              <label className="block mb-1 text-gray-600">Selling Price (Tax Exc)</label>
-              <input name="selling_price_exc_tax" type="number" className="input" placeholder="0" value={form.selling_price_exc_tax} onChange={handleChange} />
+              <label className="block mb-1 text-gray-600">
+                Selling Price (Tax Exc)
+              </label>
+              <input
+                name="selling_price_exc_tax"
+                type="number"
+                className="input"
+                placeholder="0"
+                value={form.selling_price_exc_tax}
+                onChange={handleChange}
+              />
             </div>
             <div>
-              <label className="block mb-1 text-gray-600">Selling Price (Tax Inc)</label>
-              <input name="selling_price_inc_tax" type="number" className="input" placeholder="0" value={form.selling_price_inc_tax} onChange={handleChange} />
+              <label className="block mb-1 text-gray-600">
+                Selling Price (Tax Inc)
+              </label>
+              <input
+                name="selling_price_inc_tax"
+                type="number"
+                className="input"
+                placeholder="0"
+                value={form.selling_price_inc_tax}
+                onChange={handleChange}
+              />
             </div>
             <div>
-              <label className="block mb-1 text-gray-600">Minimum Selling Rate</label>
-              <input name="min_selling_rate" type="number" className="input" placeholder="0" value={form.min_selling_rate} onChange={handleChange} />
+              <label className="block mb-1 text-gray-600">
+                Minimum Selling Rate
+              </label>
+              <input
+                name="min_selling_rate"
+                type="number"
+                className="input"
+                placeholder="0"
+                value={form.min_selling_rate}
+                onChange={handleChange}
+              />
             </div>
             <div>
-              <label className="block mb-1 text-gray-600">Maximum Selling Rate</label>
-              <input name="max_selling_rate" type="number" className="input" placeholder="0" value={form.max_selling_rate} onChange={handleChange} />
+              <label className="block mb-1 text-gray-600">
+                Maximum Selling Rate
+              </label>
+              <input
+                name="max_selling_rate"
+                type="number"
+                className="input"
+                placeholder="0"
+                value={form.max_selling_rate}
+                onChange={handleChange}
+              />
             </div>
           </div>
         )}
@@ -384,19 +512,45 @@ export default function ProductForm({
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
               <label className="label">Minimum Stock Qty</label>
-              <input name="min_stock_qty" type="number" className="input" placeholder="0" value={form.min_stock_qty} onChange={handleChange} />
+              <input
+                name="min_stock_qty"
+                type="number"
+                className="input"
+                placeholder="0"
+                value={form.min_stock_qty}
+                onChange={handleChange}
+              />
             </div>
             <div>
               <label className="label">Maximum Stock Qty</label>
-              <input name="max_stock_qty" type="number" className="input" placeholder="0" value={form.max_stock_qty} onChange={handleChange} />
+              <input
+                name="max_stock_qty"
+                type="number"
+                className="input"
+                placeholder="0"
+                value={form.max_stock_qty}
+                onChange={handleChange}
+              />
             </div>
             <div>
               <label className="label">Re Order Level</label>
-              <input name="reorder_level" type="number" className="input" placeholder="0" value={form.reorder_level} onChange={handleChange} />
+              <input
+                name="reorder_level"
+                type="number"
+                className="input"
+                placeholder="0"
+                value={form.reorder_level}
+                onChange={handleChange}
+              />
             </div>
             <div>
               <label className="label">Unit</label>
-              <select name="stock_unit_id" className="input" value={form.stock_unit_id} onChange={handleChange}>
+              <select
+                name="stock_unit_id"
+                className="input"
+                value={form.stock_unit_id}
+                onChange={handleChange}
+              >
                 <option value="">Select</option>
                 {units.map((unit) => (
                   <option key={unit.id} value={unit.id}>
@@ -412,7 +566,11 @@ export default function ProductForm({
         {subTab === "IMAGE" && (
           <div className="flex flex-col items-center gap-4 mt-6">
             {form.image_url && (
-              <img src={form.image_url} alt="product" className="w-32 h-32 object-cover rounded border" />
+              <img
+                src={form.image_url}
+                alt="product"
+                className="w-32 h-32 object-cover rounded border"
+              />
             )}
             <label className="border px-6 py-3 rounded flex items-center gap-2 cursor-pointer">
               ☁️ Choose File
@@ -430,17 +588,33 @@ export default function ProductForm({
             </label>
           </div>
         )}
-
       </div>
 
       {/* ── DRAWERS ────────────────────────────────────────────────────────────── */}
-      <RightDrawer open={openCategory} onClose={() => setOpenCategory(false)} title="Create Category">
-        <CategoryForm onSuccess={() => { setOpenCategory(false); loadCategories(); }} />
+      <RightDrawer
+        open={openCategory}
+        onClose={() => setOpenCategory(false)}
+        title="Create Category"
+      >
+        <CategoryForm
+          onSuccess={() => {
+            setOpenCategory(false);
+            loadCategories();
+          }}
+        />
       </RightDrawer>
-      <RightDrawer open={openUnit} onClose={() => setOpenUnit(false)} title="Create Unit">
-        <UnitForm onSuccess={() => { setOpenUnit(false); loadUnits(); }} />
+      <RightDrawer
+        open={openUnit}
+        onClose={() => setOpenUnit(false)}
+        title="Create Unit"
+      >
+        <UnitForm
+          onSuccess={() => {
+            setOpenUnit(false);
+            loadUnits();
+          }}
+        />
       </RightDrawer>
-
     </div>
   );
 }
@@ -473,7 +647,10 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
         unit_label: selectedUnit?.name ?? unitId,
       },
     ]);
-    setLocationId(""); setUnitId(""); setQty(""); setCost("");
+    setLocationId("");
+    setUnitId("");
+    setQty("");
+    setCost("");
   };
 
   const handleRemove = (index: number) =>
@@ -484,14 +661,22 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
       <div className="grid grid-cols-2 gap-4 text-sm">
         <div>
           <label className="label">Stock Location</label>
-          <select className="input" value={locationId} onChange={(e) => setLocationId(e.target.value)}>
+          <select
+            className="input"
+            value={locationId}
+            onChange={(e) => setLocationId(e.target.value)}
+          >
             <option value="">Select</option>
             {/* TODO: load locations from API */}
           </select>
         </div>
         <div>
           <label className="label">Opening Unit</label>
-          <select className="input" value={unitId} onChange={(e) => setUnitId(e.target.value)}>
+          <select
+            className="input"
+            value={unitId}
+            onChange={(e) => setUnitId(e.target.value)}
+          >
             <option value="">Select</option>
             {units.map((unit) => (
               <option key={unit.id} value={unit.id}>
@@ -502,15 +687,30 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
         </div>
         <div>
           <label className="label">Opening Stock</label>
-          <input className="input" type="number" placeholder="Opening Stock" value={qty} onChange={(e) => setQty(e.target.value)} />
+          <input
+            className="input"
+            type="number"
+            placeholder="Opening Stock"
+            value={qty}
+            onChange={(e) => setQty(e.target.value)}
+          />
         </div>
         <div>
           <label className="label">Purchase Cost (Single Unit)</label>
-          <input className="input" type="number" placeholder="Purchase Cost" value={cost} onChange={(e) => setCost(e.target.value)} />
+          <input
+            className="input"
+            type="number"
+            placeholder="Purchase Cost"
+            value={cost}
+            onChange={(e) => setCost(e.target.value)}
+          />
         </div>
       </div>
 
-      <button onClick={handleAdd} className="bg-[#0146AD] text-white px-4 py-1 rounded">
+      <button
+        onClick={handleAdd}
+        className="bg-[#0146AD] text-white px-4 py-1 rounded"
+      >
         Add
       </button>
 
@@ -539,7 +739,10 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
                 <td className="p-2">{e.unit_label ?? e.unit_id}</td>
                 <td className="p-2">{e.purchase_cost}</td>
                 <td className="p-2">
-                  <button onClick={() => handleRemove(i)} className="text-red-500 hover:underline text-xs">
+                  <button
+                    onClick={() => handleRemove(i)}
+                    className="text-red-500 hover:underline text-xs"
+                  >
                     ✕
                   </button>
                 </td>

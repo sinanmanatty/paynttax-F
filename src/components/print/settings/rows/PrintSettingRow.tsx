@@ -22,7 +22,9 @@ export default function PrintSettingsRow({
   return (
     <div
       className={`flex min-h-[72px] flex-col gap-4 rounded-xl border border-gray-100 bg-[#fafafa] px-5 py-4 sm:flex-row sm:items-center sm:justify-between ${
-        isActive ? "border-l-4 border-l-green-500" : "border-l-4 border-l-red-500"
+        isActive
+          ? "border-l-4 border-l-green-500"
+          : "border-l-4 border-l-red-500"
       }`}
     >
       <h3 className="text-[15px] font-semibold text-slate-700">{title}</h3>

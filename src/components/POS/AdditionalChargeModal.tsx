@@ -69,7 +69,9 @@ export function AdditionalChargeModal({
         >
           <option value="">Ledger</option>
           {ledgerOptions.map((l) => (
-            <option key={l} value={l}>{l}</option>
+            <option key={l} value={l}>
+              {l}
+            </option>
           ))}
         </select>
 
@@ -80,7 +82,9 @@ export function AdditionalChargeModal({
         >
           <option value=""></option>
           {typeOptions.map((t) => (
-            <option key={t} value={t}>{t}</option>
+            <option key={t} value={t}>
+              {t}
+            </option>
           ))}
         </select>
       </div>
@@ -124,7 +128,10 @@ export function AdditionalChargeModal({
       {/* Footer */}
       <div className="flex justify-end gap-2 mt-4">
         <button
-          onClick={() => { setCharges([]); onClose(); }}
+          onClick={() => {
+            setCharges([]);
+            onClose();
+          }}
           className="px-5 py-1.5 bg-red-500 text-white text-sm rounded hover:bg-red-600 transition"
         >
           Cancel

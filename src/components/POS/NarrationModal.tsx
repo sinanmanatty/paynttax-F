@@ -7,7 +7,6 @@ interface NarrationModalProps {
   onDone: (text: string) => void;
   initialValue?: string;
   onSave?: (value: string) => void;
-
 }
 
 export function NarrationModal({
@@ -20,13 +19,11 @@ export function NarrationModal({
   const [text, setText] = useState(initialValue);
 
   const handleDone = () => {
-
     onDone(text);
 
     onSave?.(text);
 
     onClose();
-
   };
   return (
     <CommonModal open={open} onClose={onClose} title="Narration">

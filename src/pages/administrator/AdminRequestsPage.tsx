@@ -8,327 +8,246 @@ import NormalTable from "../../components/Billing/NormalTable";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { adminRequestColumns } from "../../components/administrator/adminRequestColumns";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
-import {
-    getAllAdmins,
-    updateAdmin,
-} from "../../services/adminService";
+import { getAllAdmins, updateAdmin } from "../../services/adminService";
 
 export default function AdminRequestsPage() {
+  const [requests, setRequests] = useState<any[]>([]);
+  const [openSuspendPopup, setOpenSuspendPopup] = useState(false);
+  const [selectedSuspendRequest, setSelectedSuspendRequest] =
+    useState<any>(null);
 
-    const [requests, setRequests] = useState<any[]>([]);
-    const [openSuspendPopup, setOpenSuspendPopup] = useState(false);
-    const [selectedSuspendRequest, setSelectedSuspendRequest] = useState<any>(null);
+  // LOAD REQUESTS
+  const loadRequests = async () => {
+    try {
+      const response = await getAllAdmins();
 
-    // LOAD REQUESTS
-    const loadRequests = async () => {
+      const formattedData = (response.data || []).map((admin: any) => ({
+        ...admin,
 
-        try {
+        // SUPER ADMIN
+        superAdmin: admin.created_by_super_admin || "-",
 
-            const response = await getAllAdmins();
+        // ADMIN
+        company: admin.company_name,
 
-            const formattedData = (response.data || []).map(
-                (admin: any) => ({
+        // EXPIRY
+        duration: admin.expiry,
 
-                    ...admin,
+        // COUNTRY
+        country: admin.country,
 
-                    // SUPER ADMIN
-                    superAdmin:
-                        admin.created_by_super_admin || "-",
+        // FLAG
+        flag: admin.flag || "🌍",
 
-                    // ADMIN
-                    company:
-                        admin.company_name,
+        // ACTION FUNCTION
+        onAction: handleAction,
 
-                    // EXPIRY
-                    duration:
-                        admin.expiry,
+        // EXPANDABLE DETAILS
+        info: [
+          {
+            label: "Company Name",
+            value: admin.company_name,
+          },
 
-                    // COUNTRY
-                    country:
-                        admin.country,
+          {
+            label: "Admin Name",
+            value: admin.admin_name,
+          },
 
-                    // FLAG
-                    flag:
-                        admin.flag || "🌍",
+          {
+            label: "Username",
+            value: admin.username,
+          },
 
-                    // ACTION FUNCTION
-                    onAction:
-                        handleAction,
+          {
+            label: "Email",
+            value: admin.email,
+          },
 
-                    // EXPANDABLE DETAILS
-                    info: [
+          {
+            label: "Phone",
+            value: admin.phone,
+          },
 
-                        {
-                            label: "Company Name",
-                            value: admin.company_name,
-                        },
+          {
+            label: "Country",
+            value: admin.country,
+          },
 
-                        {
-                            label: "Admin Name",
-                            value: admin.admin_name,
-                        },
+          {
+            label: "City",
+            value: admin.city,
+          },
 
-                        {
-                            label: "Username",
-                            value: admin.username,
-                        },
+          {
+            label: "Address",
+            value: admin.address,
+          },
 
-                        {
-                            label: "Email",
-                            value: admin.email,
-                        },
+          {
+            label: "Tax Number",
+            value: admin.tax_number,
+          },
 
-                        {
-                            label: "Phone",
-                            value: admin.phone,
-                        },
+          {
+            label: "Plan",
+            value: admin.plan,
+          },
 
-                        {
-                            label: "Country",
-                            value: admin.country,
-                        },
+          {
+            label: "Allowed Users",
+            value: admin.allowed_users,
+          },
 
-                        {
-                            label: "City",
-                            value: admin.city,
-                        },
+          {
+            label: "Allowed Branches",
+            value: admin.allowed_branches,
+          },
 
-                        {
-                            label: "Address",
-                            value: admin.address,
-                        },
+          {
+            label: "Expiry",
+            value: admin.expiry,
+          },
 
-                        {
-                            label: "Tax Number",
-                            value: admin.tax_number,
-                        },
+          {
+            label: "Roles",
+            value: admin.custom_roles?.join(", "),
+          },
 
-                        {
-                            label: "Plan",
-                            value: admin.plan,
-                        },
+          {
+            label: "Status",
+            value: admin.status,
+          },
+        ],
+      }));
 
-                        {
-                            label: "Allowed Users",
-                            value: admin.allowed_users,
-                        },
+      setRequests(formattedData);
+    } catch (error) {
+      console.log(error);
+    }
+  };
 
-                        {
-                            label: "Allowed Branches",
-                            value: admin.allowed_branches,
-                        },
+  useEffect(() => {
+    loadRequests();
+  }, []);
 
-                        {
-                            label: "Expiry",
-                            value: admin.expiry,
-                        },
+  // ACTIONS
+  const handleAction = async (type: string, row: any) => {
+    try {
+      // ACCEPT
+      if (type === "accept") {
+        await updateAdmin(row.id, {
+          status: "Active",
+        });
+      }
 
-                        {
-                            label: "Roles",
-                            value:
-                                admin.custom_roles?.join(", "),
-                        },
+      // REJECT
+      if (type === "reject") {
+        await updateAdmin(row.id, {
+          status: "Rejected",
+        });
+      }
 
-                        {
-                            label: "Status",
-                            value: admin.status,
-                        },
-                    ],
-                })
-            );
-
-            setRequests(formattedData);
-
-        } catch (error) {
-
-            console.log(error);
-        }
-    };
-
-    useEffect(() => {
-
-        loadRequests();
-
-    }, []);
-
-    // ACTIONS
-    const handleAction = async (
-        type: string,
-        row: any
-    ) => {
-
-        try {
-
-            // ACCEPT
-            if (type === "accept") {
-
-                await updateAdmin(
-                    row.id,
-                    {
-                        status: "Active",
-                    }
-                );
-            }
-
-            // REJECT
-            if (type === "reject") {
-
-                await updateAdmin(
-                    row.id,
-                    {
-                        status: "Rejected",
-                    }
-                );
-            }
-
-            // SUSPEND
-            if (type === "suspend") {
-
-                setSelectedSuspendRequest(row);
-
-                setOpenSuspendPopup(true);
-
-                return;
-            }
-
-            // UNSUSPEND
-            if (type === "unsuspend") {
-
-                await updateAdmin(
-                    row.id,
-                    {
-                        status: "Active",
-                    }
-                );
-            }
-
-            // RELOAD
-            loadRequests();
-
-        } catch (error) {
-
-            console.log(error);
-        }
-    };
-
-    // FILTER
-    const {
-        filteredData,
-        applyFilter,
-    } = useTableFilter(requests);
-
-    // FILTER OPTIONS
-    const filterColumns = adminRequestColumns
-
-        .filter(
-            (col) =>
-                col.key &&
-                col.label
-        )
-
-        .map((col) => ({
-
-            key:
-                col.key as string,
-
-            label:
-                col.label as string,
-        }));
-
-
-
-    const handleSuspendRequest = (
-        row: any
-    ) => {
-
+      // SUSPEND
+      if (type === "suspend") {
         setSelectedSuspendRequest(row);
 
         setOpenSuspendPopup(true);
-    };
 
-    const handleConfirmSuspend =
-        async () => {
+        return;
+      }
 
-            try {
+      // UNSUSPEND
+      if (type === "unsuspend") {
+        await updateAdmin(row.id, {
+          status: "Active",
+        });
+      }
 
-                await updateAdmin(
-                    selectedSuspendRequest.id,
-                    {
-                        status: "Suspended",
-                    }
-                );
+      // RELOAD
+      loadRequests();
+    } catch (error) {
+      console.log(error);
+    }
+  };
 
-                setOpenSuspendPopup(false);
+  // FILTER
+  const { filteredData, applyFilter } = useTableFilter(requests);
 
-                loadRequests();
+  // FILTER OPTIONS
+  const filterColumns = adminRequestColumns
 
-            } catch (error) {
+    .filter((col) => col.key && col.label)
 
-                console.log(error);
-            }
-        };
+    .map((col) => ({
+      key: col.key as string,
 
-    return (
+      label: col.label as string,
+    }));
 
-        <Layout>
+  const handleSuspendRequest = (row: any) => {
+    setSelectedSuspendRequest(row);
 
-            <div className="space-y-3">
+    setOpenSuspendPopup(true);
+  };
 
-                {/* BREADCRUMB */}
-                <Breadcrumb type="Admin_Requests" />
+  const handleConfirmSuspend = async () => {
+    try {
+      await updateAdmin(selectedSuspendRequest.id, {
+        status: "Suspended",
+      });
 
-                <MineWhiteBody>
+      setOpenSuspendPopup(false);
 
-                    {/* HEADER */}
-                    <BillingHeaderCard
-                        type="Admin_Requests"
-                    />
+      loadRequests();
+    } catch (error) {
+      console.log(error);
+    }
+  };
 
-                    {/* SEARCH */}
-                    <SearchAndNavigateRow
-                        columns={filterColumns}
-                        onFilter={(filters) =>
-                            applyFilter(filters)
-                        }
-                    />
+  return (
+    <Layout>
+      <div className="space-y-3">
+        {/* BREADCRUMB */}
+        <Breadcrumb type="Admin_Requests" />
 
-                    {/* TABLE */}
-                    <div className="p-4">
+        <MineWhiteBody>
+          {/* HEADER */}
+          <BillingHeaderCard type="Admin_Requests" />
 
-                        <NormalTable
-                            columns={adminRequestColumns}
-                            data={filteredData}
-                            pagination
-                            expandable
-                            actions={{
-                                print: true,
-                            }}
-                            onActionClick={(type, row) => {
+          {/* SEARCH */}
+          <SearchAndNavigateRow
+            columns={filterColumns}
+            onFilter={(filters) => applyFilter(filters)}
+          />
 
-                                if (type === "suspend") {
-
-                                    handleSuspendRequest(row);
-                                }
-                            }}
-                        />
-
-                    </div>
-
-                </MineWhiteBody>
-
-            </div>
-
-
-            <DeleteConfirmPopup
-                open={openSuspendPopup}
-                title="Suspend Admin"
-                message="Are you sure you want to suspend this admin?"
-                onClose={() =>
-                    setOpenSuspendPopup(false)
+          {/* TABLE */}
+          <div className="p-4">
+            <NormalTable
+              columns={adminRequestColumns}
+              data={filteredData}
+              pagination
+              expandable
+              actions={{
+                print: true,
+              }}
+              onActionClick={(type, row) => {
+                if (type === "suspend") {
+                  handleSuspendRequest(row);
                 }
-                onConfirm={handleConfirmSuspend}
+              }}
             />
+          </div>
+        </MineWhiteBody>
+      </div>
 
-        </Layout>
-    );
+      <DeleteConfirmPopup
+        open={openSuspendPopup}
+        title="Suspend Admin"
+        message="Are you sure you want to suspend this admin?"
+        onClose={() => setOpenSuspendPopup(false)}
+        onConfirm={handleConfirmSuspend}
+      />
+    </Layout>
+  );
 }

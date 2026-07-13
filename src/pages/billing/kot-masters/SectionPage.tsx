@@ -1,6 +1,6 @@
-import KotMasterListPage from "../../../components/creation/kotMasters/KotMasterListPage";
-import SectionForm from "../../../components/creation/kotMasters/SectionForm";
-import { sectionColumns } from "../../../components/creation/kotMasters/kotMasterColumns";
+import KotMasterListPage from "../../../components/Billing/kotMasters/KotMasterListPage";
+import SectionForm from "../../../components/Billing/kotMasters/SectionForm";
+import { sectionColumns } from "../../../components/Billing/kotMasters/kotMasterColumns";
 import {
   getSections,
   createSection,

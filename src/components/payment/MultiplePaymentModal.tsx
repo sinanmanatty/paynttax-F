@@ -72,7 +72,9 @@ export function PaymentModeModal({
         >
           <option value="">Select payment mode</option>
           {paymentModes.map((m) => (
-            <option key={m} value={m}>{m}</option>
+            <option key={m} value={m}>
+              {m}
+            </option>
           ))}
         </select>
       </div>

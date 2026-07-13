@@ -47,7 +47,9 @@ export default function WarehouseForm({
   }, [form, setFormData]);
 
   const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
+    e: React.ChangeEvent<
+      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+    >,
   ) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
@@ -56,30 +58,58 @@ export default function WarehouseForm({
   return (
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-y-auto space-y-4 text-sm">
-
         <div>
           <label className="block mb-1">Warehouse Name</label>
-          <input name="name" className="input" placeholder="Enter Warehouse name" value={form.name} onChange={handleChange} />
+          <input
+            name="name"
+            className="input"
+            placeholder="Enter Warehouse name"
+            value={form.name}
+            onChange={handleChange}
+          />
         </div>
 
         <div>
           <label className="block mb-1">Warehouse Code</label>
-          <input name="code" className="input" placeholder="e.g. WH-001" value={form.code} onChange={handleChange} />
+          <input
+            name="code"
+            className="input"
+            placeholder="e.g. WH-001"
+            value={form.code}
+            onChange={handleChange}
+          />
         </div>
 
         <div>
           <label className="block mb-1">Warehouse Local Name</label>
-          <input name="local_name" className="input" placeholder="Enter Warehouse Local name" value={form.local_name} onChange={handleChange} />
+          <input
+            name="local_name"
+            className="input"
+            placeholder="Enter Warehouse Local name"
+            value={form.local_name}
+            onChange={handleChange}
+          />
         </div>
 
         <div>
           <label className="block mb-1">Location</label>
-          <input name="location" className="input" placeholder="Enter Location" value={form.location} onChange={handleChange} />
+          <input
+            name="location"
+            className="input"
+            placeholder="Enter Location"
+            value={form.location}
+            onChange={handleChange}
+          />
         </div>
 
         <div>
           <label className="block mb-1">Category</label>
-          <select name="category" className="input" value={form.category} onChange={handleChange}>
+          <select
+            name="category"
+            className="input"
+            value={form.category}
+            onChange={handleChange}
+          >
             <option value="">Select Category</option>
             <option value="Storage">Storage</option>
             <option value="Distribution">Distribution</option>
@@ -88,9 +118,14 @@ export default function WarehouseForm({
 
         <div>
           <label className="block mb-1">Additional Info</label>
-          <textarea name="additional_info" className="input h-20 resize-none" placeholder="Enter any additional details" value={form.additional_info} onChange={handleChange} />
+          <textarea
+            name="additional_info"
+            className="input h-20 resize-none"
+            placeholder="Enter any additional details"
+            value={form.additional_info}
+            onChange={handleChange}
+          />
         </div>
-
       </div>
     </div>
   );

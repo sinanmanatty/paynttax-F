@@ -36,19 +36,13 @@ export default function LedgerReportPage() {
         col.key === "date"
           ? ("date" as const)
           : col.key === "debit" || col.key === "credit"
-          ? ("currency" as const)
-          : ("text" as const),
+            ? ("currency" as const)
+            : ("text" as const),
     }));
 
   const totals = {
-    debit: filteredData.reduce(
-      (sum, row) => sum + Number(row.debit || 0),
-      0
-    ),
-    credit: filteredData.reduce(
-      (sum, row) => sum + Number(row.credit || 0),
-      0
-    ),
+    debit: filteredData.reduce((sum, row) => sum + Number(row.debit || 0), 0),
+    credit: filteredData.reduce((sum, row) => sum + Number(row.credit || 0), 0),
   };
 
   const handlePrintReport = () => {

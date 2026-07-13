@@ -1,7 +1,7 @@
 export const stockData = [
   {
     id: 1,
-    itemName: "MacBook Pro M3 14\"",
+    itemName: 'MacBook Pro M3 14"',
     itemCode: "MBP-14-M3-001",
     barCode: "23DS33HT66J",
     category: "Electronics",
@@ -16,7 +16,7 @@ export const stockData = [
     status: "IN STOCK",
 
     info: [
-      { label: "Product Name", value: "MacBook Pro M3 14\"" },
+      { label: "Product Name", value: 'MacBook Pro M3 14"' },
       { label: "Product Code", value: "MBP-14-M3-001" },
       { label: "Category", value: "Electronics" },
       { label: "Stock", value: "33 Nos" },

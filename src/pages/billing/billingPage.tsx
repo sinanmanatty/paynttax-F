@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
-import ProductTable, { type InitialItem } from "../../components/Billing/ProductTable";
+import ProductTable, {
+  type InitialItem,
+} from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
@@ -22,14 +24,67 @@ import {
   type InvoiceSourceType,
 } from "../../services/billing/invoiceService";
 import { loadInvoiceFromSource } from "../../services/billing/Mergeinvoicesources";
-import { getAllCustomers, createCustomer } from "../../services/creations/customerService";
+import {
+  getAllCustomers,
+  createCustomer,
+} from "../../services/creations/customerService";
 import { getEmployees } from "../../services/creations/employeeService";
 import { getAllBranches } from "../../services/creations/branchService";
+import { updateKotStatus } from "../../services/creations/kotMasterService";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
+
+type KotInvoiceState =
+  | {
+      source: "kot";
+      kotIds: number[];
+      kots: Record<string, any>[];
+      items: InitialItem[];
+      kotId?: number;
+      kot?: Record<string, any>;
+    }
+  | {
+      source: "kot-merge";
+      kotIds: number[];
+      kots: Record<string, any>[];
+      items: InitialItem[];
+    };
+
+type PendingKotInvoice = {
+  ids: number[];
+  statusAfterSave: "billed";
+};
+
+function mapKotItemToInitialItem(item: Record<string, any>): InitialItem {
+  return {
+    product_id: item.product_id ?? undefined,
+    product_name: item.product_name || "KOT Item",
+    product_code: item.product_code || "",
+    qty: Number(item.qty || 0),
+    unit: item.unit || "Nos",
+    rate: Number(item.rate || 0),
+    discount_pct: Number(item.discount_pct || 0),
+    tax_pct: Number(item.tax_pct || 0),
+  };
+}
+
+function isValidInvoiceItem(item: PurchaseOrderItemCreate) {
+  const hasProductId = Boolean(item.product_id && Number(item.product_id) !== 0);
+  const hasNamedItem = Boolean(
+    item.product_name && String(item.product_name).trim() && Number(item.qty || 0) > 0,
+  );
+
+  return hasProductId || hasNamedItem;
+}
 
 // ─── Labelled field wrapper ───────────────────────────────────────────────────
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-1">
       <label className="text-xs font-medium text-gray-500">{label}</label>
@@ -54,9 +109,12 @@ interface InvoiceFormProps {
 }
 
 function InvoiceForm({
-  formState, onFormChange, invoiceNo, invoiceDate, onDateChange,
+  formState,
+  onFormChange,
+  invoiceNo,
+  invoiceDate,
+  onDateChange,
 }: InvoiceFormProps) {
-
   const [customers, setCustomers] = useState<any[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
@@ -70,15 +128,18 @@ function InvoiceForm({
     getAllCustomers()
       .then((res) => {
         const raw = res?.data?.data ?? res?.data ?? [];
-        setCustomers(raw.map((c: any) => ({
-          id: c.id,
-          name: c.name ?? c.ledger_name ?? c.customer_name ?? `Customer #${c.id}`,
-          trn: c.trn ?? c.trn_no ?? "",
-          phone: c.phone ?? c.mobile ?? c.phone_number ?? "",
-          email: c.email ?? "",
-        })));
+        setCustomers(
+          raw.map((c: any) => ({
+            id: c.id,
+            name:
+              c.name ?? c.ledger_name ?? c.customer_name ?? `Customer #${c.id}`,
+            trn: c.trn ?? c.trn_no ?? "",
+            phone: c.phone ?? c.mobile ?? c.phone_number ?? "",
+            email: c.email ?? "",
+          })),
+        );
       })
-      .catch(() => { });
+      .catch(() => {});
   };
 
   useEffect(() => {
@@ -86,17 +147,25 @@ function InvoiceForm({
     getEmployees()
       .then((res) => {
         const raw = res?.data?.data ?? res?.data ?? [];
-        setEmployees(raw.map((e: any) => ({
-          id: e.id, name: e.name ?? e.employee_name ?? `Employee #${e.id}`,
-        })));
-      }).catch(() => { });
+        setEmployees(
+          raw.map((e: any) => ({
+            id: e.id,
+            name: e.name ?? e.employee_name ?? `Employee #${e.id}`,
+          })),
+        );
+      })
+      .catch(() => {});
     getAllBranches()
       .then((res) => {
         const raw = res?.data?.data ?? res?.data ?? [];
-        setBranches(raw.map((b: any) => ({
-          id: b.id, name: b.name ?? b.branch_name ?? `Branch #${b.id}`,
-        })));
-      }).catch(() => { });
+        setBranches(
+          raw.map((b: any) => ({
+            id: b.id,
+            name: b.name ?? b.branch_name ?? `Branch #${b.id}`,
+          })),
+        );
+      })
+      .catch(() => {});
   }, []);
 
   // Auto-fill when customer selected
@@ -165,7 +234,6 @@ function InvoiceForm({
   return (
     <>
       <div className="grid grid-cols-4 gap-4">
-
         {/* Row 1 */}
         <Field label="Invoice No">
           <input
@@ -192,7 +260,9 @@ function InvoiceForm({
           >
             <option value="">Select Branch</option>
             {branches.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
             ))}
           </select>
         </Field>
@@ -205,7 +275,9 @@ function InvoiceForm({
           >
             <option value="">Select Employee</option>
             {employees.map((e) => (
-              <option key={e.id} value={e.id}>{e.name}</option>
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
             ))}
           </select>
         </Field>
@@ -213,7 +285,9 @@ function InvoiceForm({
         {/* Row 2 — customer */}
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-medium text-gray-500">Customer *</label>
+            <label className="text-xs font-medium text-gray-500">
+              Customer *
+            </label>
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -229,7 +303,9 @@ function InvoiceForm({
           >
             <option value="">Select Customer</option>
             {customers.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
             ))}
           </select>
         </div>
@@ -260,12 +336,14 @@ function InvoiceForm({
             className={`${inputCls} bg-gray-50 text-gray-500 cursor-not-allowed`}
           />
         </Field>
-
       </div>
 
       <RightDrawer
         open={drawerOpen}
-        onClose={() => { setDrawerOpen(false); setNewFormData(null); }}
+        onClose={() => {
+          setDrawerOpen(false);
+          setNewFormData(null);
+        }}
         title="Create Customer"
         submitLabel={saving ? "CREATING..." : "CREATE"}
         onSubmit={handleCreateCustomer}
@@ -275,7 +353,7 @@ function InvoiceForm({
           mode="create"
           initialData={null}
           setFormData={setNewFormData}
-          onStatusChange={() => { }}
+          onStatusChange={() => {}}
         />
       </RightDrawer>
     </>
@@ -285,12 +363,14 @@ function InvoiceForm({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function BillingPage() {
-
   const navigate = useNavigate();
+  const location = useLocation();
   const type = "billing";
 
   const [invoiceNo, setInvoiceNo] = useState("");
-  const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().split("T")[0]);
+  const [invoiceDate, setInvoiceDate] = useState(
+    new Date().toISOString().split("T")[0],
+  );
   const [formState, setFormState] = useState<Record<string, any>>({});
   const [saving, setSaving] = useState(false);
   const [showFromSource, setShowFromSource] = useState(false);
@@ -308,17 +388,103 @@ export default function BillingPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
   const [savedInvoiceNo, setSavedInvoiceNo] = useState("");
+  const [pendingKotInvoice, setPendingKotInvoice] =
+    useState<PendingKotInvoice | null>(null);
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
+  const loadedRouteStateRef = useRef(false);
 
   // ── Load next invoice number ────────────────────────────────────────────
   const loadNextNo = () => {
     getNextInvoiceNo()
       .then((res) => setInvoiceNo(res.data?.data?.invoice_no ?? "INV-0001"))
-      .catch(() => { });
+      .catch(() => {});
   };
 
-  useEffect(() => { loadNextNo(); }, []);
+  useEffect(() => {
+    loadNextNo();
+  }, []);
+
+  useEffect(() => {
+    if (loadedRouteStateRef.current) return;
+
+    const state = location.state as KotInvoiceState | null;
+    if (!state || (state.source !== "kot" && state.source !== "kot-merge")) {
+      return;
+    }
+
+    loadedRouteStateRef.current = true;
+
+    if (state.source === "kot") {
+      const kots = state.kots?.length ? state.kots : state.kot ? [state.kot] : [];
+      const kot = kots[0] ?? {};
+      const kotIds = state.kotIds?.length
+        ? state.kotIds
+        : state.kotId
+          ? [state.kotId]
+          : kots.map((item) => item.id).filter(Boolean);
+      const sourceNos = kots.map((item) => item.kot_no).filter(Boolean);
+      const items =
+        state.items && state.items.length > 0
+          ? state.items
+          : kots.flatMap((item) =>
+              (item.items ?? []).map(mapKotItemToInitialItem),
+            );
+
+      setFormState((prev) => ({
+        ...prev,
+        customer_id: kot.customer_id || "",
+        customer_name: kot.customer_name || "Cash Sale",
+        trn_no: kot.trn_no || "",
+        phone: kot.phone || "",
+        email: kot.email || "",
+        employee_id: kot.employee_id || "",
+        branch_id: kot.branch_id || "",
+        branch_name: kot.branch_name || "",
+        currency: kot.currency || "INR",
+        tax_mode: kot.tax_mode || "exclusive",
+        narration: kot.narration || "",
+        source_type: "kot",
+        source_id: kot.id,
+        source_no: sourceNos.join(", ") || kot.kot_no,
+      }));
+
+      setPrefillItems(items);
+      setPendingKotInvoice({ ids: kotIds, statusAfterSave: "billed" });
+      toast.success(`Loaded ${kotIds.length || 1} KOT into invoice`);
+      return;
+    }
+
+    const firstKot = state.kots[0] ?? {};
+    const sourceNos = state.kots.map((kot) => kot.kot_no).filter(Boolean);
+    const items =
+      state.items && state.items.length > 0
+        ? state.items
+        : state.kots.flatMap((kot) =>
+            (kot.items ?? []).map(mapKotItemToInitialItem),
+          );
+
+    setFormState((prev) => ({
+      ...prev,
+      customer_id: firstKot.customer_id || "",
+      customer_name: firstKot.customer_name || "Cash Sale",
+      trn_no: firstKot.trn_no || "",
+      phone: firstKot.phone || "",
+      email: firstKot.email || "",
+      employee_id: firstKot.employee_id || "",
+      branch_id: firstKot.branch_id || "",
+      branch_name: firstKot.branch_name || "",
+      currency: firstKot.currency || "INR",
+      tax_mode: firstKot.tax_mode || "exclusive",
+      source_type: "kot",
+      source_id: state.kotIds[0],
+      source_no: sourceNos.join(", "),
+    }));
+
+    setPrefillItems(items);
+    setPendingKotInvoice({ ids: state.kotIds, statusAfterSave: "billed" });
+    toast.success(`Loaded ${state.kotIds.length} KOTs into invoice`);
+  }, [location.state]);
 
   const handleFormChange = (key: string, value: any) =>
     setFormState((prev) => ({ ...prev, [key]: value }));
@@ -327,7 +493,7 @@ export default function BillingPage() {
   const handleLoadFromSource = async (
     sourceType: InvoiceSourceType,
     _customerId: number,
-    sourceId: number
+    sourceId: number,
   ) => {
     setLoadingSource(true);
     try {
@@ -363,12 +529,14 @@ export default function BillingPage() {
 
   // ── Save ──────────────────────────────────────────────────────────────────
   const handleSaveClick = () => {
-    if (!formState.customer_id) {
+    if (!formState.customer_id && !pendingKotInvoice) {
       toast.error("Please select a Customer");
       return;
     }
+
     const items = getItemsRef.current ? getItemsRef.current() : [];
-    const validItems = items.filter((i) => i.product_id && i.product_id !== 0);
+    const validItems = items.filter(isValidInvoiceItem);
+
     if (validItems.length === 0) {
       toast.error("Please add at least one item");
       return;
@@ -389,7 +557,7 @@ export default function BillingPage() {
     setSaving(true);
 
     const items = getItemsRef.current ? getItemsRef.current() : [];
-    const validItems = items.filter((i) => i.product_id && i.product_id !== 0);
+    const validItems = items.filter(isValidInvoiceItem);
 
     // ── NEW 1: read the splits from formState ──
     const splits: { id: number; mode: string; amount: number }[] =
@@ -397,14 +565,20 @@ export default function BillingPage() {
 
     try {
       const payload: InvoiceCreate = {
-        customer_id: Number(formState.customer_id),
+        customer_id: formState.customer_id
+          ? Number(formState.customer_id)
+          : undefined,
         customer_name: formState.customer_name || undefined,
         trn_no: formState.trn_no || undefined,
         phone: formState.phone || undefined,
         email: formState.email || undefined,
-        employee_id: formState.employee_id ? Number(formState.employee_id) : undefined,
+        employee_id: formState.employee_id
+          ? Number(formState.employee_id)
+          : undefined,
         invoice_date: invoiceDate,
-        branch_id: formState.branch_id ? Number(formState.branch_id) : undefined,
+        branch_id: formState.branch_id
+          ? Number(formState.branch_id)
+          : undefined,
         branch_name: formState.branch_name || undefined,
         currency: formState.currency || "INR",
         tax_mode: formState.tax_mode || "exclusive",
@@ -425,30 +599,40 @@ export default function BillingPage() {
         source_id: formState.source_id || undefined,
         source_no: formState.source_no || undefined,
         items: validItems.map((i): InvoiceItemCreate => ({
-          product_id: i.product_id,
-          product_name: i.product_name,
-          product_code: i.product_code,
-          qty: i.qty,
-          unit: i.unit,
-          rate: i.rate,
-          discount_pct: i.discount_pct,
-          tax_pct: i.tax_pct,
+          product_id: i.product_id || undefined,
+          product_name: i.product_name || "KOT Item",
+          product_code: i.product_code || "",
+          qty: Number(i.qty || 0),
+          unit: i.unit || "Nos",
+          rate: Number(i.rate || 0),
+          discount_pct: Number(i.discount_pct || 0),
+          tax_pct: Number(i.tax_pct || 0),
         })),
       };
 
       await createInvoice(payload);
+
+      if (pendingKotInvoice) {
+        await Promise.all(
+          pendingKotInvoice.ids.map((id) =>
+            updateKotStatus(id, pendingKotInvoice.statusAfterSave),
+          ),
+        );
+
+        toast.success("Related KOTs marked as billed");
+      }
 
       setSavedInvoiceNo(invoiceNo);
       setSuccessOpen(true);
 
       setFormState({});
       setPrefillItems(null);
+      setPendingKotInvoice(null);
       setInvoiceDate(new Date().toISOString().split("T")[0]);
       setSubTotal(0);
       setTaxAmount(0);
       setGrandTotal(0);
       loadNextNo();
-
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || "Failed to create Invoice");
     } finally {
@@ -459,6 +643,7 @@ export default function BillingPage() {
   const handleReset = () => {
     setFormState({});
     setPrefillItems(null);
+    setPendingKotInvoice(null);
     setSubTotal(0);
     setTaxAmount(0);
     setGrandTotal(0);
@@ -467,12 +652,10 @@ export default function BillingPage() {
   return (
     <Layout>
       <div className="space-y-2">
-
         <Breadcrumb type={type} />
         <ModuleTabs type="billing" />
 
         <div className="bg-white rounded-xl shadow">
-
           <BillingHeaderCard
             type={type}
             onAction={(action) => {
@@ -487,7 +670,6 @@ export default function BillingPage() {
           )}
 
           <div className="p-4 space-y-4">
-
             <InvoiceForm
               formState={formState}
               onFormChange={handleFormChange}
@@ -503,18 +685,22 @@ export default function BillingPage() {
                 <button
                   onClick={() => handleFormChange("tax_mode", "exclusive")}
                   className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors
-                    ${formState.tax_mode !== "inclusive"
-                      ? "bg-blue-600 text-white"
-                      : "border border-gray-300 text-gray-600"}`}
+                    ${
+                      formState.tax_mode !== "inclusive"
+                        ? "bg-blue-600 text-white"
+                        : "border border-gray-300 text-gray-600"
+                    }`}
                 >
                   Tax Excluded
                 </button>
                 <button
                   onClick={() => handleFormChange("tax_mode", "inclusive")}
                   className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors
-                    ${formState.tax_mode === "inclusive"
-                      ? "bg-blue-600 text-white"
-                      : "border border-gray-300 text-gray-600"}`}
+                    ${
+                      formState.tax_mode === "inclusive"
+                        ? "bg-blue-600 text-white"
+                        : "border border-gray-300 text-gray-600"
+                    }`}
                 >
                   Tax Included
                 </button>
@@ -524,7 +710,9 @@ export default function BillingPage() {
             <ProductTable
               type="billing"
               initialItems={prefillItems ?? undefined}
-              onGetItems={(fn) => { getItemsRef.current = fn; }}
+              onGetItems={(fn) => {
+                getItemsRef.current = fn;
+              }}
               onTotalChange={setGrandTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}
@@ -552,14 +740,17 @@ export default function BillingPage() {
                 />
               </div>
             </div>
-
           </div>
 
           {/* Footer */}
           <div className="border-t border-gray-200 px-4 py-3 flex items-center justify-between bg-gray-50 rounded-b-xl">
             <div className="space-y-0.5">
-              <p className="text-sm font-medium text-gray-700">Grand Total : INR {grandTotal.toFixed(2)}</p>
-              <p className="text-xs text-gray-400">Tax Amount : INR {taxAmount.toFixed(2)}</p>
+              <p className="text-sm font-medium text-gray-700">
+                Grand Total : INR {grandTotal.toFixed(2)}
+              </p>
+              <p className="text-xs text-gray-400">
+                Tax Amount : INR {taxAmount.toFixed(2)}
+              </p>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -580,7 +771,6 @@ export default function BillingPage() {
               </button>
             </div>
           </div>
-
         </div>
       </div>
 

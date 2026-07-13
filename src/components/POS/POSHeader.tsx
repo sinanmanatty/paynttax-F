@@ -22,17 +22,12 @@ export default function POSHeader({
   setSelectedCategory,
   categories,
 }: Props) {
-
   return (
-
     <div className="flex gap-2 mb-3">
-
       {/* SEARCH */}
       <input
         value={search}
-        onChange={(e) =>
-          setSearch(e.target.value)
-        }
+        onChange={(e) => setSearch(e.target.value)}
         placeholder="Search item..."
         className="flex-1 border border-gray-300 rounded-md px-3 py-2 text-sm bg-white"
       />
@@ -40,34 +35,23 @@ export default function POSHeader({
       {/* CATEGORY */}
       <select
         value={selectedCategory}
-        onChange={(e) =>
-          setSelectedCategory(e.target.value)
-        }
+        onChange={(e) => setSelectedCategory(e.target.value)}
         className="border border-gray-300 px-4 rounded-md text-sm bg-white min-w-[180px]"
       >
-
-        <option value="">
-          All Categories
-        </option>
+        <option value="">All Categories</option>
 
         {categories.map((cat) => (
-          <option
-            key={cat}
-            value={cat}
-          >
+          <option key={cat} value={cat}>
             {cat}
           </option>
         ))}
-
       </select>
 
       <button
         onClick={onFullscreen}
         className="bg-gray-800 text-white px-4 rounded-md text-sm"
       >
-        {isFullscreen
-          ? "Exit Fullscreen"
-          : "Fullscreen"}
+        {isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
       </button>
 
       {/* ADD ITEM */}
@@ -77,7 +61,6 @@ export default function POSHeader({
       >
         Add Item
       </button>
-
     </div>
   );
 }

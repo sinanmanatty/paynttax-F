@@ -82,8 +82,8 @@ export default function ReportPrintForm({ data }: ReportPrintFormProps) {
                   column.align === "right"
                     ? "text-right"
                     : column.align === "center"
-                    ? "text-center"
-                    : "text-left"
+                      ? "text-center"
+                      : "text-left"
                 }`}
               >
                 {column.label}
@@ -103,8 +103,8 @@ export default function ReportPrintForm({ data }: ReportPrintFormProps) {
                       column.align === "right"
                         ? "text-right"
                         : column.align === "center"
-                        ? "text-center"
-                        : "text-left"
+                          ? "text-center"
+                          : "text-left"
                     }`}
                   >
                     {formatValue(row[column.key], column)}
@@ -137,8 +137,8 @@ export default function ReportPrintForm({ data }: ReportPrintFormProps) {
                   {index === 0
                     ? "Total"
                     : totals[column.key] !== undefined
-                    ? totals[column.key]
-                    : ""}
+                      ? totals[column.key]
+                      : ""}
                 </td>
               ))}
             </tr>

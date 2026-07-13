@@ -5,43 +5,35 @@ type FilterStore = {
 
   setFilteredData: (data: any[]) => void;
 
-  applyFilter: (
-    data: any[],
-    filters: any
-  ) => void;
+  applyFilter: (data: any[], filters: any) => void;
 
   resetFilter: (data: any[]) => void;
 };
 
-export const useFilterStore =
-  create<FilterStore>((set) => ({
-    filteredData: [],
+export const useFilterStore = create<FilterStore>((set) => ({
+  filteredData: [],
 
-    setFilteredData: (data) =>
-      set({ filteredData: data }),
+  setFilteredData: (data) => set({ filteredData: data }),
 
-    resetFilter: (data) =>
-      set({ filteredData: data }),
+  resetFilter: (data) => set({ filteredData: data }),
 
-    applyFilter: (data, filters) => {
-      if (!filters) {
-        set({ filteredData: data });
-        return;
-      }
+  applyFilter: (data, filters) => {
+    if (!filters) {
+      set({ filteredData: data });
+      return;
+    }
 
-      let result = [...data];
+    let result = [...data];
 
-      if (filters.type && filters.value) {
-        result = result.filter((item: any) =>
-          item[filters.type]
-            ?.toString()
-            .toLowerCase()
-            .includes(
-              filters.value.toLowerCase()
-            )
-        );
-      }
+    if (filters.type && filters.value) {
+      result = result.filter((item: any) =>
+        item[filters.type]
+          ?.toString()
+          .toLowerCase()
+          .includes(filters.value.toLowerCase()),
+      );
+    }
 
-      set({ filteredData: result });
-    },
-  }));
+    set({ filteredData: result });
+  },
+}));

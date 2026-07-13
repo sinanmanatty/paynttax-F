@@ -14,11 +14,10 @@ import {
   getAllAdmins,
   createAdmin,
   updateAdmin,
-  changeAdminPassword
+  changeAdminPassword,
 } from "../../services/adminService";
 
 export default function AdminPage() {
-
   const [admins, setAdmins] = useState<any[]>([]);
   const [formData, setFormData] = useState<any>(null);
   const [openDrawer, setOpenDrawer] = useState(false);
@@ -29,137 +28,102 @@ export default function AdminPage() {
   const [errorMessage, setErrorMessage] = useState<string>("");
   const [openErrorPopup, setOpenErrorPopup] = useState(false);
 
-
   // LOAD ADMINS
-  const loadAdmins =
-    async () => {
+  const loadAdmins = async () => {
+    try {
+      const response = await getAllAdmins();
 
-      try {
+      const formattedData = (response.data || []).map((admin: any) => ({
+        ...admin,
 
-        const response =
-          await getAllAdmins();
+        info: [
+          {
+            label: "Company Name",
+            value: admin.company_name,
+          },
 
-        const formattedData =
-          (response.data || []).map(
-            (admin: any) => ({
+          {
+            label: "Admin Name",
+            value: admin.admin_name,
+          },
 
-              ...admin,
+          {
+            label: "Username",
+            value: admin.username,
+          },
 
-              info: [
+          {
+            label: "Email",
+            value: admin.email,
+          },
 
-                {
-                  label: "Company Name",
-                  value:
-                    admin.company_name,
-                },
+          {
+            label: "Phone",
+            value: admin.phone,
+          },
 
-                {
-                  label: "Admin Name",
-                  value:
-                    admin.admin_name,
-                },
+          {
+            label: "City",
+            value: admin.city,
+          },
 
-                {
-                  label: "Username",
-                  value:
-                    admin.username,
-                },
+          {
+            label: "Address",
+            value: admin.address,
+          },
 
-                {
-                  label: "Email",
-                  value:
-                    admin.email,
-                },
+          {
+            label: "Tax Number",
+            value: admin.tax_number,
+          },
 
-                {
-                  label: "Phone",
-                  value:
-                    admin.phone,
-                },
+          {
+            label: "Plan",
+            value: admin.plan,
+          },
 
-                {
-                  label: "City",
-                  value:
-                    admin.city,
-                },
+          {
+            label: "Allowed Users",
+            value: admin.allowed_users,
+          },
 
-                {
-                  label: "Address",
-                  value:
-                    admin.address,
-                },
+          {
+            label: "Allowed Branches",
+            value: admin.allowed_branches,
+          },
 
-                {
-                  label: "Tax Number",
-                  value:
-                    admin.tax_number,
-                },
+          {
+            label: "Expiry",
+            value: admin.expiry,
+          },
 
-                {
-                  label: "Plan",
-                  value:
-                    admin.plan,
-                },
+          {
+            label: "Status",
+            value: admin.status,
+          },
 
-                {
-                  label: "Allowed Users",
-                  value:
-                    admin.allowed_users,
-                },
+          {
+            label: "Roles",
+            value: admin.custom_roles?.join(", "),
+          },
+        ],
+      }));
 
-                {
-                  label: "Allowed Branches",
-                  value:
-                    admin.allowed_branches,
-                },
-
-                {
-                  label: "Expiry",
-                  value:
-                    admin.expiry,
-                },
-
-                {
-                  label: "Status",
-                  value:
-                    admin.status,
-                },
-
-                {
-                  label: "Roles",
-                  value:
-                    admin.custom_roles?.join(", "),
-                },
-              ],
-            })
-          );
-
-        setAdmins(formattedData);
-
-      } catch (error) {
-
-        console.log(error);
-      }
-    };
-
+      setAdmins(formattedData);
+    } catch (error) {
+      console.log(error);
+    }
+  };
 
   useEffect(() => {
-
     loadAdmins();
-
   }, []);
 
-
   // FILTER
-  const {
-    filteredData,
-    applyFilter,
-  } = useTableFilter(admins);
-
+  const { filteredData, applyFilter } = useTableFilter(admins);
 
   // CREATE
   const handleCreateAdmin = () => {
-
     setDrawerMode("create");
 
     setSelectedAdmin(null);
@@ -169,12 +133,8 @@ export default function AdminPage() {
     setOpenDrawer(true);
   };
 
-
   // EDIT
-  const handleEditAdmin = (
-    admin: any
-  ) => {
-
+  const handleEditAdmin = (admin: any) => {
     setDrawerMode("edit");
 
     setSelectedAdmin(admin);
@@ -182,12 +142,9 @@ export default function AdminPage() {
     setOpenDrawer(true);
   };
 
-
   // SUBMIT
   const handleSubmit = async () => {
-
     try {
-
       // REQUIRED FIELD VALIDATION
       if (
         !formData?.email ||
@@ -198,9 +155,8 @@ export default function AdminPage() {
         !formData?.allowedBranches ||
         !formData?.expiryDate
       ) {
-
         setErrorMessage(
-          "Please fill all required (*) fields before submitting."
+          "Please fill all required (*) fields before submitting.",
         );
 
         setOpenErrorPopup(true);
@@ -209,58 +165,37 @@ export default function AdminPage() {
       }
 
       const payload: any = {
+        company_name: formData.companyName || "",
 
-        company_name:
-          formData.companyName || "",
+        admin_name: formData.adminName || "",
 
-        admin_name:
-          formData.adminName || "",
+        email: formData.email || "",
 
-        email:
-          formData.email || "",
+        phone: formData.phone || "",
 
-        phone:
-          formData.phone || "",
+        city: formData.city || "",
 
-        city:
-          formData.city || "",
+        address: formData.address || "",
 
-        address:
-          formData.address || "",
+        tax_number: formData.taxNumber || "",
 
-        tax_number:
-          formData.taxNumber || "",
+        username: formData.username || "",
 
-        username:
-          formData.username || "",
+        password: formData.password || "",
 
-        password:
-          formData.password || "",
+        custom_roles: formData.selectedRoles || [],
 
-        custom_roles:
-          formData.selectedRoles || [],
+        allowed_users: Number(formData.allowedUsers),
 
-        allowed_users:
-          Number(formData.allowedUsers),
+        allowed_branches: Number(formData.allowedBranches),
 
-        allowed_branches:
-          Number(formData.allowedBranches),
-
-        expiry:
-          formData.expiryDate,
+        expiry: formData.expiryDate,
       };
 
       // CREATE
       if (drawerMode === "create") {
-
-        if (
-          formData.password !==
-          formData.confirmPassword
-        ) {
-
-          setErrorMessage(
-            "Passwords do not match."
-          );
+        if (formData.password !== formData.confirmPassword) {
+          setErrorMessage("Passwords do not match.");
 
           setOpenErrorPopup(true);
 
@@ -268,20 +203,11 @@ export default function AdminPage() {
         }
 
         await createAdmin(payload);
-
       } else {
-
         // EDIT
         if (formData.newPassword) {
-
-          if (
-            formData.newPassword !==
-            formData.confirmNewPassword
-          ) {
-
-            setErrorMessage(
-              "New passwords do not match."
-            );
+          if (formData.newPassword !== formData.confirmNewPassword) {
+            setErrorMessage("New passwords do not match.");
 
             setOpenErrorPopup(true);
 
@@ -289,17 +215,10 @@ export default function AdminPage() {
           }
         }
 
-        await updateAdmin(
-          selectedAdmin.id,
-          payload
-        );
+        await updateAdmin(selectedAdmin.id, payload);
 
         if (formData.newPassword) {
-
-          await changeAdminPassword(
-            selectedAdmin.id,
-            formData.newPassword
-          );
+          await changeAdminPassword(selectedAdmin.id, formData.newPassword);
         }
       }
 
@@ -310,20 +229,14 @@ export default function AdminPage() {
       setOpenSuspendPopup(false);
 
       setPendingStatus("");
-
     } catch (error: any) {
+      const detail = error?.response?.data?.detail;
 
-      const detail =
-        error?.response?.data?.detail;
-
-      setErrorMessage(
-        detail || "Something went wrong"
-      );
+      setErrorMessage(detail || "Something went wrong");
 
       setOpenErrorPopup(true);
     }
   };
-
 
   const handleConfirmStatusChange = async () => {
     try {
@@ -340,7 +253,7 @@ export default function AdminPage() {
         allowed_users: Number(formData.allowedUsers || 0),
         allowed_branches: Number(formData.allowedBranches || 0),
         expiry: formData.expiryDate || null,
-        status: pendingStatus
+        status: pendingStatus,
       };
 
       await updateAdmin(selectedAdmin.id, payload);
@@ -348,7 +261,6 @@ export default function AdminPage() {
       loadAdmins();
       setOpenSuspendPopup(false);
       setOpenDrawer(false);
-
     } catch (error: any) {
       setOpenSuspendPopup(false);
       const detail = error?.response?.data?.detail;
@@ -357,56 +269,38 @@ export default function AdminPage() {
     }
   };
 
-
   // FILTER OPTIONS
   const filterColumns = companyColumns
 
-    .filter(
-      (col) =>
-        col.key &&
-        col.label
-    )
+    .filter((col) => col.key && col.label)
 
     .map((col) => ({
+      key: col.key as string,
 
-      key:
-        col.key as string,
-
-      label:
-        col.label as string,
+      label: col.label as string,
     }));
 
-
   return (
-
     <Layout>
-
       <div className="space-y-3">
-
         {/* BREADCRUMB */}
         <Breadcrumb type="SA_company" />
 
         <MineWhiteBody>
-
           {/* HEADER */}
           <BillingHeaderCard
             type="SA_company"
-            onCreateClick={
-              handleCreateAdmin
-            }
+            onCreateClick={handleCreateAdmin}
           />
 
           {/* SEARCH */}
           <SearchAndNavigateRow
             columns={filterColumns}
-            onFilter={(filters) =>
-              applyFilter(filters)
-            }
+            onFilter={(filters) => applyFilter(filters)}
           />
 
           {/* TABLE */}
           <div className="px-4 pt-2 pb-4">
-
             <NormalTable
               columns={companyColumns}
               data={filteredData}
@@ -417,54 +311,29 @@ export default function AdminPage() {
                 print: true,
               }}
 
-              onActionClick={(
-                type,
-                row
-              ) => {
-
+              onActionClick={(type, row) => {
                 // EDIT
-                if (
-                  type === "edit"
-                ) {
-
-                  handleEditAdmin(
-                    row
-                  );
+                if (type === "edit") {
+                  handleEditAdmin(row);
                 }
               }}
             />
-
           </div>
-
         </MineWhiteBody>
-
       </div>
-
 
       {/* DRAWER */}
       <RightDrawer
-
         open={openDrawer}
 
-        onClose={() =>
-          setOpenDrawer(false)
-        }
+        onClose={() => setOpenDrawer(false)}
 
-        title={
-          drawerMode === "create"
-            ? "Create Admin"
-            : "Edit Admin"
-        }
+        title={drawerMode === "create" ? "Create Admin" : "Edit Admin"}
 
-        submitLabel={
-          drawerMode === "create"
-            ? "CREATE"
-            : "UPDATE"
-        }
+        submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
 
         onSubmit={handleSubmit}
       >
-
         <CompanyForm
           mode={drawerMode}
           initialData={selectedAdmin}
@@ -474,9 +343,7 @@ export default function AdminPage() {
             setOpenSuspendPopup(true);
           }}
         />
-
       </RightDrawer>
-
 
       <DeleteConfirmPopup
         open={openSuspendPopup}
@@ -506,7 +373,6 @@ export default function AdminPage() {
         onClose={() => setOpenErrorPopup(false)}
         onConfirm={() => setOpenErrorPopup(false)}
       />
-
     </Layout>
   );
 }

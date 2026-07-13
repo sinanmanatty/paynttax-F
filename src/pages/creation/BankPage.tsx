@@ -17,6 +17,7 @@ import {
 } from "../../services/creations/bankService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
+import { getResponseList } from "../../utils/apiResponse";
 import type { Bank } from "../../types/creationTable";
 
 export default function BankPage() {
@@ -34,9 +35,18 @@ export default function BankPage() {
   const loadBanks = async () => {
     try {
       const res = await getBanks();
-      setBanks(res.data.data);
+      const rows = getResponseList<Bank>(res);
+      if (import.meta.env.DEV) {
+        console.log("[BankPage] raw response:", res);
+        console.log("[BankPage] parsed rows:", rows.length, rows);
+      }
+      setBanks(rows);
     } catch (err) {
       console.log(err);
+      if (import.meta.env.DEV) {
+        console.error("[BankPage] load failed:", err);
+      }
+      setBanks([]);
     }
   };
 

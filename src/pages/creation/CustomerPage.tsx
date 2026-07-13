@@ -13,6 +13,7 @@ import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import { useAuthStore } from "../../store/authStore";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
+import { getResponseList, getResponseObject } from "../../utils/apiResponse";
 
 import type { Customer, Supplier } from "../../types/creationTable";
 
@@ -73,16 +74,23 @@ export default function CustomerPage() {
   const loadCustomers = async () => {
     try {
       const res = await getAllCustomers({ direct_only: true });
-      setCustomers(res.data);
+      setCustomers(getResponseList<Customer>(res));
     } catch (err) {
       console.log(err);
+      setCustomers([]);
     }
   };
 
   const loadSummary = async () => {
     try {
       const res = await getCustomerSummary();
-      setSummary(res.data);
+      setSummary(
+        getResponseObject(res, {
+          total_customers: 0,
+          active_customers: 0,
+          credit_customers: 0,
+        }),
+      );
     } catch (err) {
       console.log(err);
     }
@@ -149,7 +157,8 @@ export default function CustomerPage() {
         if (!selectedCustomer) return;
 
         const isSupplierRow =
-          "is_customer" in selectedCustomer && !("is_vendor" in selectedCustomer);
+          "is_customer" in selectedCustomer &&
+          !("is_vendor" in selectedCustomer);
 
         if (isSupplierRow) {
           await updateSupplier(selectedCustomer.id, {
@@ -217,7 +226,10 @@ export default function CustomerPage() {
             <CreditSummaryCards type="customer" summary={summary} />
           </div>
 
-          <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
+          <SearchAndNavigateRow
+            columns={filterColumns}
+            onFilter={applyFilter}
+          />
 
           <div className="p-4">
             <NormalTable<Customer>
@@ -254,7 +266,9 @@ export default function CustomerPage() {
       <DeleteConfirmPopup
         open={openStatusPopup}
         title={
-          pendingStatus === "Suspended" ? "Suspend Customer" : "Activate Customer"
+          pendingStatus === "Suspended"
+            ? "Suspend Customer"
+            : "Activate Customer"
         }
         message={
           pendingStatus === "Suspended"

@@ -17,6 +17,7 @@ import {
 } from "../../services/creations/vehicleService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
+import { getResponseList } from "../../utils/apiResponse";
 import type { Vehicle } from "../../types/creationTable";
 
 export default function VehiclePage() {
@@ -34,9 +35,18 @@ export default function VehiclePage() {
   const loadVehicles = async () => {
     try {
       const res = await getVehicles();
-      setVehicles(res.data.data);
+      const rows = getResponseList<Vehicle>(res);
+      if (import.meta.env.DEV) {
+        console.log("[VehiclePage] raw response:", res);
+        console.log("[VehiclePage] parsed rows:", rows.length, rows);
+      }
+      setVehicles(rows);
     } catch (err) {
       console.log(err);
+      if (import.meta.env.DEV) {
+        console.error("[VehiclePage] load failed:", err);
+      }
+      setVehicles([]);
     }
   };
 

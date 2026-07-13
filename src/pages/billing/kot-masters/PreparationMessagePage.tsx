@@ -1,6 +1,6 @@
-import KotMasterListPage from "../../../components/creation/kotMasters/KotMasterListPage";
-import PreparationMessageForm from "../../../components/creation/kotMasters/PreparationMessageForm";
-import { preparationMessageColumns } from "../../../components/creation/kotMasters/kotMasterColumns";
+import KotMasterListPage from "../../../components/Billing/kotMasters/KotMasterListPage";
+import PreparationMessageForm from "../../../components/Billing/kotMasters/PreparationMessageForm";
+import { preparationMessageColumns } from "../../../components/Billing/kotMasters/kotMasterColumns";
 import {
   getPreparationMessages,
   createPreparationMessage,
@@ -23,6 +23,10 @@ export default function PreparationMessagePage() {
       buildPayload={(f) => ({
         message: f?.message || "",
       })}
+      headerActions="createOnly"
+      showFilters={false}
+      emptyStateVariant="illustration"
+      emptyStateHeightClassName="min-h-[390px]"
     />
   );
 }

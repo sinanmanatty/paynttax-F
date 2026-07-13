@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { getFloors, getSections } from "../../../services/creations/kotMasterService";
+import {
+  getFloors,
+  getSections,
+} from "../../../services/creations/kotMasterService";
+import { getResponseList } from "../../../utils/apiResponse";
 
 interface TableFormProps {
   mode?: "create" | "edit";
@@ -23,8 +27,12 @@ export default function TableForm({
   });
 
   useEffect(() => {
-    getFloors().then((res) => setFloors(res.data.data)).catch(() => setFloors([]));
-    getSections().then((res) => setSections(res.data.data)).catch(() => setSections([]));
+    getFloors()
+      .then((res) => setFloors(getResponseList(res)))
+      .catch(() => setFloors([]));
+    getSections()
+      .then((res) => setSections(getResponseList(res)))
+      .catch(() => setSections([]));
   }, []);
 
   useEffect(() => {
@@ -33,7 +41,9 @@ export default function TableForm({
         name: initialData.name ?? "",
         local_name: initialData.local_name ?? "",
         floor_id: initialData.floor_id ? String(initialData.floor_id) : "",
-        section_id: initialData.section_id ? String(initialData.section_id) : "",
+        section_id: initialData.section_id
+          ? String(initialData.section_id)
+          : "",
         number_of_chairs: initialData.number_of_chairs ?? 4,
       });
     }
@@ -44,7 +54,7 @@ export default function TableForm({
   }, [form, setFormData]);
 
   const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
   ) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
@@ -81,20 +91,34 @@ export default function TableForm({
 
         <div>
           <label className="block mb-1">Floor</label>
-          <select name="floor_id" className="input" value={form.floor_id} onChange={handleChange}>
+          <select
+            name="floor_id"
+            className="input"
+            value={form.floor_id}
+            onChange={handleChange}
+          >
             <option value="">Select Floor</option>
             {floors.map((f) => (
-              <option key={f.id} value={f.id}>{f.name}</option>
+              <option key={f.id} value={f.id}>
+                {f.name}
+              </option>
             ))}
           </select>
         </div>
 
         <div>
           <label className="block mb-1">Section</label>
-          <select name="section_id" className="input" value={form.section_id} onChange={handleChange}>
+          <select
+            name="section_id"
+            className="input"
+            value={form.section_id}
+            onChange={handleChange}
+          >
             <option value="">Select Section</option>
             {sectionsForFloor.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
             ))}
           </select>
         </div>

@@ -15,12 +15,10 @@ import {
   createSuperAdmin,
   updateSuperAdmin,
   deleteSuperAdmin,
-  changeSuperAdminPassword
+  changeSuperAdminPassword,
 } from "../../services/superAdminService";
 
-
 export default function SuperAdminPage() {
-
   const [superAdmins, setSuperAdmins] = useState<any[]>([]);
   const [openDrawer, setOpenDrawer] = useState(false);
   const [formMode, setFormMode] = useState<"create" | "edit">("create");
@@ -30,44 +28,31 @@ export default function SuperAdminPage() {
   const [openStatusPopup, setOpenStatusPopup] = useState(false);
   const [pendingStatus, setPendingStatus] = useState("");
   const [deleteMessage, setDeleteMessage] = useState(
-    "Are you sure you want to delete this Super Admin?"
+    "Are you sure you want to delete this Super Admin?",
   );
   const [errorPopup, setErrorPopup] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
   // FETCH
-  const fetchSuperAdmins =
-    async () => {
-
-      try {
-        const response =
-          await getAllSuperAdmins();
-        setSuperAdmins(
-          response.data
-        );
-      } catch (error) {
-        console.log(error);
-      }
-    };
+  const fetchSuperAdmins = async () => {
+    try {
+      const response = await getAllSuperAdmins();
+      setSuperAdmins(response.data);
+    } catch (error) {
+      console.log(error);
+    }
+  };
   useEffect(() => {
     fetchSuperAdmins();
   }, []);
-  const {
-    filteredData,
-    applyFilter,
-  } = useTableFilter(superAdmins);
+  const { filteredData, applyFilter } = useTableFilter(superAdmins);
 
-  const filterColumns =
-    superAdminColumns
-      .filter(
-        (col) =>
-          col.key &&
-          col.label
-      )
-      .map((col) => ({
-        key: col.key as string,
-        label: col.label as string,
-      }));
+  const filterColumns = superAdminColumns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({
+      key: col.key as string,
+      label: col.label as string,
+    }));
 
   // CREATE BUTTON
   const handleCreateClick = () => {
@@ -78,10 +63,7 @@ export default function SuperAdminPage() {
   };
 
   // TABLE ACTIONS
-  const handleActionClick = (
-    type: string,
-    row: any
-  ) => {
+  const handleActionClick = (type: string, row: any) => {
     // EDIT
     if (type === "edit") {
       setFormMode("edit");
@@ -101,86 +83,63 @@ export default function SuperAdminPage() {
     if (type === "delete") {
       setSelectedSuperAdmin(row);
 
-      setDeleteMessage(
-        "Are you sure you want to delete this Super Admin?"
-      );
+      setDeleteMessage("Are you sure you want to delete this Super Admin?");
 
       setOpenDeletePopup(true);
     }
-
   };
 
-
   // SUBMIT
-  const handleSubmit =
-    async () => {
-
-      try {
-        // CREATE
-        if (formMode === "create") {
-          await createSuperAdmin({
-            full_name:
-              formData.fullName,
-            username:
-              formData.username,
-            email:
-              formData.email,
-            phone:
-              formData.phone,
-            password:
-              formData.password,
-            country:
-              formData.country,
-          });
-        }
-
-        // UPDATE
-        else {
-
-          // UPDATE DETAILS
-          await updateSuperAdmin(
-            selectedSuperAdmin.id,
-            {
-              full_name: formData.fullName,
-              username: formData.username,
-              email: formData.email,
-              phone: formData.phone,
-              country: formData.country,
-              status: formData.status,
-            }
-          );
-
-
-          // CHANGE PASSWORD
-          if (formData.password) {
-
-            await changeSuperAdminPassword(
-
-              selectedSuperAdmin.id,
-
-              formData.password
-            );
-          }
-        }
-        fetchSuperAdmins();
-        setSelectedSuperAdmin(null);
-        setFormData(null);
-        setFormMode("create");
-        setOpenDrawer(false);
-      } catch (error: any) {
-
-        const message =
-          error?.response?.data?.detail ||
-          "Something went wrong.";
-
-        setErrorMessage(message);
-
-        setErrorPopup(true);
-
-        console.log(error);
+  const handleSubmit = async () => {
+    try {
+      // CREATE
+      if (formMode === "create") {
+        await createSuperAdmin({
+          full_name: formData.fullName,
+          username: formData.username,
+          email: formData.email,
+          phone: formData.phone,
+          password: formData.password,
+          country: formData.country,
+        });
       }
-    };
 
+      // UPDATE
+      else {
+        // UPDATE DETAILS
+        await updateSuperAdmin(selectedSuperAdmin.id, {
+          full_name: formData.fullName,
+          username: formData.username,
+          email: formData.email,
+          phone: formData.phone,
+          country: formData.country,
+          status: formData.status,
+        });
+
+        // CHANGE PASSWORD
+        if (formData.password) {
+          await changeSuperAdminPassword(
+            selectedSuperAdmin.id,
+
+            formData.password,
+          );
+        }
+      }
+      fetchSuperAdmins();
+      setSelectedSuperAdmin(null);
+      setFormData(null);
+      setFormMode("create");
+      setOpenDrawer(false);
+    } catch (error: any) {
+      const message = error?.response?.data?.detail || "Something went wrong.";
+
+      setErrorMessage(message);
+
+      setErrorPopup(true);
+
+      console.log(error);
+    }
+  };
 
   // DELETE
   const handleDelete = async () => {
@@ -190,32 +149,25 @@ export default function SuperAdminPage() {
       fetchSuperAdmins();
 
       setOpenDeletePopup(false);
-
     } catch (error: any) {
-
       setDeleteMessage(
-        error?.response?.data?.detail ||
-        "Something went wrong."
+        error?.response?.data?.detail || "Something went wrong.",
       );
     }
   };
 
-  const handleConfirmStatus =
-    async () => {
-      try {
-        await updateSuperAdmin(
-          selectedSuperAdmin.id,
-          {
-            status: pendingStatus,
-          }
-        );
-        setOpenStatusPopup(false);
-        setOpenDrawer(false);
-        fetchSuperAdmins();
-      } catch (error) {
-        console.log(error);
-      }
-    };
+  const handleConfirmStatus = async () => {
+    try {
+      await updateSuperAdmin(selectedSuperAdmin.id, {
+        status: pendingStatus,
+      });
+      setOpenStatusPopup(false);
+      setOpenDrawer(false);
+      fetchSuperAdmins();
+    } catch (error) {
+      console.log(error);
+    }
+  };
 
   const isCreateValid =
     formData?.username?.trim() &&
@@ -223,93 +175,58 @@ export default function SuperAdminPage() {
     formData?.country?.trim() &&
     formData?.password?.trim() &&
     formData?.confirmPassword?.trim() &&
-    formData?.password ===
-    formData?.confirmPassword;
+    formData?.password === formData?.confirmPassword;
 
   return (
-
     <Layout>
-
       <div className="space-y-3">
-
-        <Breadcrumb
-          type="Super_Admin"
-        />
+        <Breadcrumb type="Super_Admin" />
 
         <MineWhiteBody>
-
           {/* HEADER */}
           <BillingHeaderCard
             type="Super_Admin"
-            onCreateClick={
-              handleCreateClick
-            }
+            onCreateClick={handleCreateClick}
           />
 
           {/* SEARCH */}
           <SearchAndNavigateRow
             columns={filterColumns}
-            onFilter={(filters) =>
-              applyFilter(filters)
-            }
+            onFilter={(filters) => applyFilter(filters)}
           />
 
           {/* TABLE */}
           <div className="p-4">
-
             <NormalTable
-
-              columns={
-                superAdminColumns
-              }
+              columns={superAdminColumns}
 
               data={filteredData}
 
               pagination={true}
 
               actions={{
-
                 edit: true,
 
                 delete: true,
               }}
 
-              onActionClick={
-                handleActionClick
-              }
+              onActionClick={handleActionClick}
             />
-
           </div>
-
         </MineWhiteBody>
-
       </div>
-
 
       {/* DRAWER */}
       <RightDrawer
-
         open={openDrawer}
-        onClose={() =>
-          setOpenDrawer(false)
-        }
+        onClose={() => setOpenDrawer(false)}
         title={
-          formMode === "create"
-            ? "Create Super Admin"
-            : "Edit Super Admin"
+          formMode === "create" ? "Create Super Admin" : "Edit Super Admin"
         }
         onSubmit={handleSubmit}
-        submitLabel={
-          formMode === "create"
-            ? "CREATE"
-            : "UPDATE"
-        }
+        submitLabel={formMode === "create" ? "CREATE" : "UPDATE"}
 
-        submitDisabled={
-          formMode === "create"
-            ? !isCreateValid
-            : false
-        }
+        submitDisabled={formMode === "create" ? !isCreateValid : false}
       >
         <SuperAdminForm
           key={formMode}
@@ -321,9 +238,7 @@ export default function SuperAdminPage() {
             setOpenStatusPopup(true);
           }}
         />
-
       </RightDrawer>
-
 
       {/* DELETE POPUP */}
       <DeleteConfirmPopup
@@ -357,7 +272,6 @@ export default function SuperAdminPage() {
         onClose={() => setErrorPopup(false)}
         onConfirm={() => setErrorPopup(false)}
       />
-
     </Layout>
   );
 }

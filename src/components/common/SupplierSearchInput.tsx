@@ -1,23 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Plus, X } from "lucide-react";
-import { getAllSuppliers, createSupplier } from "../../services/creations/supplierService";
+import {
+  getAllSuppliers,
+  createSupplier,
+} from "../../services/creations/supplierService";
 import RightDrawer from "../../components/common/RightDrawer";
 import CustomerForm from "../../components/creation/CustomerForm";
 
 interface Supplier {
-  id:               number;
-  name:             string;
-  code?:            string;
-  phone?:           string;
+  id: number;
+  name: string;
+  code?: string;
+  phone?: string;
   closing_balance?: number;
-  balance_type?:    string;
-  category?:        string;
+  balance_type?: string;
+  category?: string;
 }
 
 interface Props {
-  value?:   number | null;
-  label?:   string;
+  value?: number | null;
+  label?: string;
   onChange: (id: number, supplier: Supplier) => void;
   onClear?: () => void;
 }
@@ -29,18 +32,18 @@ export default function SupplierSearchInput({
   onClear,
 }: Props) {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
-  const [filtered,  setFiltered]  = useState<Supplier[]>([]);
-  const [search,    setSearch]    = useState(label || "");
-  const [open,      setOpen]      = useState(false);
-  const [loading,   setLoading]   = useState(false);
-  const [dropPos,   setDropPos]   = useState({ top: 0, left: 0, width: 0 });
+  const [filtered, setFiltered] = useState<Supplier[]>([]);
+  const [search, setSearch] = useState(label || "");
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [dropPos, setDropPos] = useState({ top: 0, left: 0, width: 0 });
 
   // ── Drawer state ──────────────────────────────────────────────────────────
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [formData,   setFormData]   = useState<any>(null);
-  const [saving,     setSaving]     = useState(false);
+  const [formData, setFormData] = useState<any>(null);
+  const [saving, setSaving] = useState(false);
 
-  const inputRef     = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // ── Fetch suppliers ───────────────────────────────────────────────────────
@@ -58,13 +61,20 @@ export default function SupplierSearchInput({
         const data: Supplier[] = raw
           .filter((s: any) => s != null)
           .map((s: any) => ({
-            id:              s.id,
-            name:            s.name ?? s.supplier_name ?? s.company_name ?? s.ledger_name ?? `Supplier #${s.id}`,
-            code:            s.code ?? s.supplier_code ?? s.ledger_code ?? undefined,
-            phone:           s.phone ?? s.mobile ?? s.phone_number ?? undefined,
-            closing_balance: s.closing_balance ?? s.balance ?? s.opening_balance ?? undefined,
-            balance_type:    s.balance_type ?? s.opening_type ?? undefined,
-            category:        s.category ?? s.group_name ?? s.account_group ?? undefined,
+            id: s.id,
+            name:
+              s.name ??
+              s.supplier_name ??
+              s.company_name ??
+              s.ledger_name ??
+              `Supplier #${s.id}`,
+            code: s.code ?? s.supplier_code ?? s.ledger_code ?? undefined,
+            phone: s.phone ?? s.mobile ?? s.phone_number ?? undefined,
+            closing_balance:
+              s.closing_balance ?? s.balance ?? s.opening_balance ?? undefined,
+            balance_type: s.balance_type ?? s.opening_type ?? undefined,
+            category:
+              s.category ?? s.group_name ?? s.account_group ?? undefined,
           }))
           .filter((s: Supplier) => s.name);
 
@@ -74,7 +84,9 @@ export default function SupplierSearchInput({
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { loadSuppliers(); }, []);
+  useEffect(() => {
+    loadSuppliers();
+  }, []);
 
   // ── Sync label ────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -93,9 +105,9 @@ export default function SupplierSearchInput({
         .filter(
           (s) =>
             (s.name ?? "").toLowerCase().includes(q) ||
-            (s.code ?? "").toLowerCase().includes(q)
+            (s.code ?? "").toLowerCase().includes(q),
         )
-        .slice(0, 10)
+        .slice(0, 10),
     );
   }, [search, suppliers]);
 
@@ -104,8 +116,8 @@ export default function SupplierSearchInput({
     if (inputRef.current) {
       const rect = inputRef.current.getBoundingClientRect();
       setDropPos({
-        top:   rect.bottom + window.scrollY + 4,
-        left:  rect.left   + window.scrollX,
+        top: rect.bottom + window.scrollY + 4,
+        left: rect.left + window.scrollX,
         width: rect.width,
       });
     }
@@ -119,7 +131,7 @@ export default function SupplierSearchInput({
   // ── Close on outside click ────────────────────────────────────────────────
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      const target   = e.target as Node;
+      const target = e.target as Node;
       const portalEl = document.getElementById("supplier-search-portal");
       if (
         containerRef.current &&
@@ -165,28 +177,28 @@ export default function SupplierSearchInput({
     setSaving(true);
     try {
       const payload = {
-        ledger_name:       formData?.ledger_name       || "",
-        ledger_code:       formData?.ledger_code        || "",
-        ledger_local_name: formData?.ledger_local_name  || "",
-        account_group:     formData?.account_group      || "SUNDRY CREDITORS",
-        maintain_billwise: formData?.maintain_billwise   || false,
-        is_customer:       formData?.is_customer         || false,
-        is_vendor:         formData?.is_vendor           || false,
-        opening_type:      formData?.opening_type        || "Credit",
-        opening_balance:   Number(formData?.opening_balance || 0),
-        phone_number:      formData?.phone_number        || "",
-        pricelist:         formData?.pricelist           || "",
-        sub_ledger:        formData?.sub_ledger          || false,
-        address:           formData?.address             || "",
-        local_address:     formData?.local_address       || "",
-        trn:               formData?.trn                 || "",
-        zipcode:           formData?.zipcode             || "",
-        phone:             formData?.phone               || "",
-        mobile:            formData?.mobile              || "",
-        email:             formData?.email               || "",
-        country:           formData?.country             || "",
-        state:             formData?.state               || "",
-        status:            formData?.status              || "Active",
+        ledger_name: formData?.ledger_name || "",
+        ledger_code: formData?.ledger_code || "",
+        ledger_local_name: formData?.ledger_local_name || "",
+        account_group: formData?.account_group || "SUNDRY CREDITORS",
+        maintain_billwise: formData?.maintain_billwise || false,
+        is_customer: formData?.is_customer || false,
+        is_vendor: formData?.is_vendor || false,
+        opening_type: formData?.opening_type || "Credit",
+        opening_balance: Number(formData?.opening_balance || 0),
+        phone_number: formData?.phone_number || "",
+        pricelist: formData?.pricelist || "",
+        sub_ledger: formData?.sub_ledger || false,
+        address: formData?.address || "",
+        local_address: formData?.local_address || "",
+        trn: formData?.trn || "",
+        zipcode: formData?.zipcode || "",
+        phone: formData?.phone || "",
+        mobile: formData?.mobile || "",
+        email: formData?.email || "",
+        country: formData?.country || "",
+        state: formData?.state || "",
+        status: formData?.status || "Active",
       };
 
       const res = await createSupplier(payload);
@@ -197,19 +209,18 @@ export default function SupplierSearchInput({
       setFormData(null);
 
       // Auto-select the newly created supplier
-      const newId   = res?.data?.data?.id;
+      const newId = res?.data?.data?.id;
       const newName = payload.ledger_name;
       if (newId) {
         setSearch(newName);
         onChange(newId, {
-          id:       newId,
-          name:     newName,
-          code:     payload.ledger_code,
-          phone:    payload.phone,
+          id: newId,
+          name: newName,
+          code: payload.ledger_code,
+          phone: payload.phone,
           category: payload.account_group,
         });
       }
-
     } catch (err: any) {
       alert(err?.response?.data?.detail || "Failed to create supplier");
     } finally {
@@ -221,60 +232,78 @@ export default function SupplierSearchInput({
     type === "CR" ? "text-red-500" : "text-green-600";
 
   // ── Portal dropdown ───────────────────────────────────────────────────────
-  const dropdown = open ? createPortal(
-    <div
-      id="supplier-search-portal"
-      style={{
-        position: "absolute",
-        top:      dropPos.top,
-        left:     dropPos.left,
-        width:    dropPos.width,
-        zIndex:   9999,
-      }}
-      className="bg-white border border-gray-200 rounded-lg shadow-xl max-h-72 overflow-y-auto"
-    >
-      {loading ? (
-        <div className="px-4 py-3 text-sm text-gray-400 text-center">Loading...</div>
-      ) : suppliers.length === 0 ? (
-        <div className="px-4 py-3 text-sm text-gray-400 text-center">No suppliers found</div>
-      ) : filtered.length === 0 ? (
-        <div className="px-4 py-3 text-sm text-gray-400 text-center">No match for "{search}"</div>
-      ) : (
-        filtered.map((s) => (
-          <div
-            key={s.id}
-            onMouseDown={(e) => { e.preventDefault(); handleSelect(s); }}
-            className={`px-4 py-3 cursor-pointer border-b border-gray-100 last:border-0
+  const dropdown = open
+    ? createPortal(
+        <div
+          id="supplier-search-portal"
+          style={{
+            position: "absolute",
+            top: dropPos.top,
+            left: dropPos.left,
+            width: dropPos.width,
+            zIndex: 9999,
+          }}
+          className="bg-white border border-gray-200 rounded-lg shadow-xl max-h-72 overflow-y-auto"
+        >
+          {loading ? (
+            <div className="px-4 py-3 text-sm text-gray-400 text-center">
+              Loading...
+            </div>
+          ) : suppliers.length === 0 ? (
+            <div className="px-4 py-3 text-sm text-gray-400 text-center">
+              No suppliers found
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="px-4 py-3 text-sm text-gray-400 text-center">
+              No match for "{search}"
+            </div>
+          ) : (
+            filtered.map((s) => (
+              <div
+                key={s.id}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  handleSelect(s);
+                }}
+                className={`px-4 py-3 cursor-pointer border-b border-gray-100 last:border-0
               hover:bg-blue-50 transition-colors
               ${value === s.id ? "bg-blue-50" : ""}`}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <span className="text-sm font-semibold text-gray-800">{s.name}</span>
-              {s.category && (
-                <span className="text-[11px] text-[#0146AD] font-medium uppercase tracking-wide shrink-0">
-                  {s.category}
-                </span>
-              )}
-            </div>
-            {s.code && (
-              <p className="text-xs font-medium text-gray-600 mt-0.5">CODE : {s.code}</p>
-            )}
-            {s.closing_balance !== undefined && (
-              <p className={`text-xs font-medium mt-0.5 ${balanceColor(s.balance_type)}`}>
-                CLOSING BALANCE: INR {Math.abs(s.closing_balance).toFixed(2)} {s.balance_type || "DR"}
-              </p>
-            )}
-          </div>
-        ))
-      )}
-    </div>,
-    document.body
-  ) : null;
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-sm font-semibold text-gray-800">
+                    {s.name}
+                  </span>
+                  {s.category && (
+                    <span className="text-[11px] text-[#0146AD] font-medium uppercase tracking-wide shrink-0">
+                      {s.category}
+                    </span>
+                  )}
+                </div>
+                {s.code && (
+                  <p className="text-xs font-medium text-gray-600 mt-0.5">
+                    CODE : {s.code}
+                  </p>
+                )}
+                {s.closing_balance !== undefined && (
+                  <p
+                    className={`text-xs font-medium mt-0.5 ${balanceColor(s.balance_type)}`}
+                  >
+                    CLOSING BALANCE: INR{" "}
+                    {Math.abs(s.closing_balance).toFixed(2)}{" "}
+                    {s.balance_type || "DR"}
+                  </p>
+                )}
+              </div>
+            ))
+          )}
+        </div>,
+        document.body,
+      )
+    : null;
 
   return (
     <>
       <div className="space-y-1">
-
         {/* Label + New Vendor button */}
         <div className="flex items-center justify-between">
           <label className="text-sm font-medium text-gray-700">
@@ -315,7 +344,10 @@ export default function SupplierSearchInput({
             {search && (
               <button
                 type="button"
-                onMouseDown={(e) => { e.preventDefault(); handleClear(); }}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  handleClear();
+                }}
                 className="px-2 text-gray-400 hover:text-gray-600"
               >
                 <X className="w-4 h-4" />
@@ -324,13 +356,15 @@ export default function SupplierSearchInput({
           </div>
           {dropdown}
         </div>
-
       </div>
 
       {/* Right Drawer with supplier creation form */}
       <RightDrawer
         open={drawerOpen}
-        onClose={() => { setDrawerOpen(false); setFormData(null); }}
+        onClose={() => {
+          setDrawerOpen(false);
+          setFormData(null);
+        }}
         title="Create Supplier"
         submitLabel={saving ? "CREATING..." : "CREATE"}
         onSubmit={handleCreateSupplier}

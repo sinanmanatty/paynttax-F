@@ -10,6 +10,12 @@ type Props = {
   cancelLabel?: string;
   showFooter?: boolean;
   submitDisabled?: boolean;
+  widthClassName?: string;
+  headerClassName?: string;
+  bodyClassName?: string;
+  footerClassName?: string;
+  submitClassName?: string;
+  cancelClassName?: string;
 };
 
 export default function RightDrawer({
@@ -22,47 +28,55 @@ export default function RightDrawer({
   cancelLabel = "CANCEL",
   showFooter = true,
   submitDisabled = false,
+  widthClassName = "w-[470px]",
+  headerClassName = "bg-[#0146AD]",
+  bodyClassName = "p-4",
+  footerClassName = "border-t border-gray-300 bg-white",
+  submitClassName = "bg-[#0146AD] text-white",
+  cancelClassName = "bg-gray-300 text-gray-700",
 }: Props) {
   return (
     <>
       {/* OVERLAY */}
       {open && (
-        <div
-          onClick={onClose}
-          className="fixed inset-0 bg-black/30 z-40"
-        />
+        <div onClick={onClose} className="fixed inset-0 bg-black/30 z-40" />
       )}
 
       {/* DRAWER */}
       <div
-        className={`fixed top-0 right-0 h-full w-[470px] bg-white shadow-xl z-50 transform transition-transform duration-300 ${
+        className={`fixed top-0 right-0 h-full ${widthClassName} bg-white shadow-xl z-50 transform transition-transform duration-300 ${
           open ? "translate-x-0" : "translate-x-full"
         }`}
       >
         {/* HEADER */}
-        <div className="flex justify-between items-center bg-[#0146AD] text-white px-4 py-3">
+        <div
+          className={`flex justify-between items-center text-white px-4 py-3 ${headerClassName}`}
+        >
           <h2 className="text-sm font-semibold">{title}</h2>
           <X className="cursor-pointer" onClick={onClose} />
         </div>
 
         {/* BODY */}
-        <div className="overflow-y-auto h-[calc(100%-120px)] p-4">
+        <div
+          className={`overflow-y-auto h-[calc(100%-120px)] ${bodyClassName}`}
+        >
           {children}
         </div>
 
         {/* ✅ FOOTER (REUSABLE BUTTONS) */}
         {showFooter && (
-          <div className="p-4 border-t border-gray-300 bg-white flex gap-3">
+          <div className={`p-4 flex gap-3 ${footerClassName}`}>
             <button
               onClick={onSubmit}
-              className="flex-1 bg-[#0146AD] text-white py-2 rounded-md"
+              disabled={submitDisabled}
+              className={`flex-1 py-2 rounded-md disabled:cursor-not-allowed disabled:opacity-60 ${submitClassName}`}
             >
               {submitLabel}
             </button>
 
             <button
               onClick={onClose}
-              className="flex-1 bg-gray-300 text-gray-700 py-2 rounded-md"
+              className={`flex-1 py-2 rounded-md ${cancelClassName}`}
             >
               {cancelLabel}
             </button>

@@ -36,7 +36,7 @@ export type PrintType =
   | "chair"
   | "order-type"
   | "kitchen"
-  | "preparation-message";;
+  | "preparation-message";
 
 type PrintModalContextType = {
   isOpen: boolean;
@@ -47,7 +47,7 @@ type PrintModalContextType = {
 };
 
 const PrintModalContext = createContext<PrintModalContextType | undefined>(
-  undefined
+  undefined,
 );
 
 export function PrintModalProvider({ children }: { children: ReactNode }) {
@@ -75,7 +75,7 @@ export function PrintModalProvider({ children }: { children: ReactNode }) {
       openPrintForm,
       closePrintForm,
     }),
-    [isOpen, printType, printData, openPrintForm, closePrintForm]
+    [isOpen, printType, printData, openPrintForm, closePrintForm],
   );
 
   return (

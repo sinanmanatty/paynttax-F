@@ -25,14 +25,14 @@ export default function PresetPicker({
         </span>
 
         <div>
-          <p className="text-sm font-bold text-slate-700">Design Presets</p>
+          <p className="text-[13px] font-bold text-slate-700">Design Presets</p>
           <p className="text-xs font-semibold uppercase text-slate-500">
             Choose template style
           </p>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 p-3">
+      <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 p-2">
         {presets.map((preset) => {
           const active = preset.value === value;
 
@@ -41,23 +41,23 @@ export default function PresetPicker({
               key={preset.value}
               type="button"
               onClick={() => onChange(preset.value)}
-              className={`rounded-xl border p-3 text-left transition ${
+              className={`rounded-lg border p-2 text-left transition ${
                 active
                   ? "border-[#0072bc] bg-blue-50 shadow-sm"
                   : "border-slate-200 bg-white hover:border-[#0072bc]"
               }`}
             >
-              <div className="flex h-[90px] items-center justify-center rounded-lg bg-slate-100 text-sm text-slate-600">
+              <div className="flex h-[70px] items-center justify-center rounded-md bg-slate-100 text-[12px] text-slate-600">
                 {preset.label}
               </div>
 
-              <div className="mt-3 flex items-center justify-between">
-                <span className="text-xs font-bold uppercase text-slate-600">
+              <div className="mt-2 flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase text-slate-600">
                   {preset.label}
                 </span>
 
                 {active && (
-                  <span className="h-3 w-3 rounded-full bg-[#0072bc]" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#0072bc]" />
                 )}
               </div>
             </button>

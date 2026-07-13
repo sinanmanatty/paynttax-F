@@ -6,7 +6,6 @@ type Props = {
 };
 
 export default function AdminProfileForm({ initialData }: Props) {
-
   const [formData, setFormData] = useState<any>(null);
 
   // Register submit function on window so ProfileDrawer can call it

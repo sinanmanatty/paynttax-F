@@ -1,4 +1,4 @@
-import type { Column } from "../../Billing/NormalTable";
+import type { Column } from "../NormalTable";
 import type {
   Floor,
   Section,
@@ -9,6 +9,31 @@ import type {
   PreparationMessage,
 } from "../../../types/kotMasterTypes";
 
+function EmptyText() {
+  return <span className="text-gray-300 text-xs">—</span>;
+}
+
+function TableStatusBadge({ status }: { status?: string | null }) {
+  const normalized = String(status || "available").toLowerCase();
+
+  const styles: Record<string, string> = {
+    available: "bg-emerald-50 text-emerald-700 border-emerald-100",
+    occupied: "bg-amber-50 text-amber-700 border-amber-100",
+    reserved: "bg-blue-50 text-blue-700 border-blue-100",
+    inactive: "bg-red-50 text-red-700 border-red-100",
+  };
+
+  return (
+    <span
+      className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold capitalize ${
+        styles[normalized] || "bg-slate-100 text-slate-700 border-slate-200"
+      }`}
+    >
+      {normalized}
+    </span>
+  );
+}
+
 // =====================================================================
 // FLOOR
 // =====================================================================
@@ -17,7 +42,7 @@ export const floorColumns: Column<Floor>[] = [
   {
     key: "local_name",
     label: "LOCAL NAME",
-    render: (row) => row.local_name || <span className="text-gray-300 text-xs">—</span>,
+    render: (row) => row.local_name || <EmptyText />,
   },
 ];
 
@@ -29,12 +54,12 @@ export const sectionColumns: Column<Section>[] = [
   {
     key: "floor_name",
     label: "FLOOR",
-    render: (row) => row.floor_name || <span className="text-gray-300 text-xs">—</span>,
+    render: (row) => row.floor_name || <EmptyText />,
   },
   {
     key: "local_name",
     label: "LOCAL NAME",
-    render: (row) => row.local_name || <span className="text-gray-300 text-xs">—</span>,
+    render: (row) => row.local_name || <EmptyText />,
   },
 ];
 
@@ -46,14 +71,23 @@ export const tableColumns: Column<DiningTable>[] = [
   {
     key: "floor_name",
     label: "FLOOR",
-    render: (row) => row.floor_name || <span className="text-gray-300 text-xs">—</span>,
+    render: (row) => row.floor_name || <EmptyText />,
   },
   {
     key: "section_name",
     label: "SECTION",
-    render: (row) => row.section_name || <span className="text-gray-300 text-xs">—</span>,
+    render: (row) => row.section_name || <EmptyText />,
   },
-  { key: "number_of_chairs", label: "CHAIRS" },
+  {
+    key: "number_of_chairs",
+    label: "CHAIRS",
+    render: (row) => row.number_of_chairs ?? 0,
+  },
+  {
+    key: "status",
+    label: "STATUS",
+    render: (row) => <TableStatusBadge status={row.status} />,
+  },
 ];
 
 // =====================================================================
@@ -64,17 +98,17 @@ export const chairColumns: Column<Chair>[] = [
   {
     key: "floor_name",
     label: "FLOOR",
-    render: (row) => row.floor_name || <span className="text-gray-300 text-xs">—</span>,
+    render: (row) => row.floor_name || <EmptyText />,
   },
   {
     key: "section_name",
     label: "SECTION",
-    render: (row) => row.section_name || <span className="text-gray-300 text-xs">—</span>,
+    render: (row) => row.section_name || <EmptyText />,
   },
   {
     key: "table_name",
     label: "TABLE",
-    render: (row) => row.table_name || <span className="text-gray-300 text-xs">—</span>,
+    render: (row) => row.table_name || <EmptyText />,
   },
 ];
 
@@ -83,15 +117,6 @@ export const chairColumns: Column<Chair>[] = [
 // =====================================================================
 export const orderTypeColumns: Column<OrderType>[] = [
   { key: "name", label: "NAME" },
-  {
-    key: "order_mode",
-    label: "ORDER MODE",
-    render: (row) => (
-      <span className="bg-blue-100 text-blue-600 px-2 py-1 rounded text-xs">
-        {row.order_mode}
-      </span>
-    ),
-  },
 ];
 
 // =====================================================================
@@ -102,17 +127,17 @@ export const kitchenColumns: Column<Kitchen>[] = [
   {
     key: "category",
     label: "CATEGORY",
-    render: (row) => row.category || <span className="text-gray-300 text-xs">—</span>,
+    render: (row) => row.category || <EmptyText />,
   },
   {
     key: "printer_name",
     label: "PRINTER",
-    render: (row) => row.printer_name || <span className="text-gray-300 text-xs">—</span>,
+    render: (row) => row.printer_name || <EmptyText />,
   },
   {
     key: "order_type_name",
     label: "ORDER TYPE",
-    render: (row) => row.order_type_name || <span className="text-gray-300 text-xs">—</span>,
+    render: (row) => row.order_type_name || <EmptyText />,
   },
 ];
 

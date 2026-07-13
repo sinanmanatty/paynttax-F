@@ -326,7 +326,6 @@ function CustomerDropdown({
 }
 
 function CustomerTextSettings({
-  title,
   showLabel,
   showKey,
   alignmentKey,
@@ -363,7 +362,7 @@ function CustomerTextSettings({
 }) {
   return (
     <div className="space-y-5 rounded-lg bg-white px-1 py-2">
-      <label className="flex items-center gap-3 text-sm font-medium text-slate-700">
+      <label className="flex items-center gap-3 text-[13px] font-medium text-slate-700">
         <input
           type="checkbox"
           checked={Boolean(settings[showKey])}
@@ -466,7 +465,7 @@ function CustomerTextSettings({
             onChange={(event) =>
               updateSetting(fontFamilyKey, event.target.value as never)
             }
-            className="h-10 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#0072bc]"
+            className="h-10 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-[13px] outline-none focus:border-[#0072bc]"
           >
             <option value="arial">Arial</option>
             <option value="inter">Inter</option>
@@ -479,7 +478,7 @@ function CustomerTextSettings({
           onChange={(event) =>
             updateSetting(textStyleKey, event.target.value as never)
           }
-          className="mt-4 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#0072bc]"
+          className="mt-4 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-[13px] outline-none focus:border-[#0072bc]"
         >
           <option value="normal">Normal</option>
           <option value="bold">Bold</option>
@@ -659,7 +658,7 @@ function TextInput({
       <input
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#0072bc]"
+        className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-[13px] outline-none focus:border-[#0072bc]"
       />
     </label>
   );
@@ -687,7 +686,7 @@ function AlignmentButton({
           active ? "border-[#0072bc] bg-[#0072bc]" : "border-slate-500"
         }`}
       />
-      <span className="text-lg">|||</span>
+      <span className="text-base">|||</span>
       <span className="sr-only">{label}</span>
     </button>
   );
@@ -710,7 +709,7 @@ function StyleButton({
     <button
       type="button"
       onClick={onClick}
-      className={`text-lg font-bold ${italic ? "italic" : ""} ${
+      className={`text-base font-bold ${italic ? "italic" : ""} ${
         underline ? "underline" : ""
       } ${active ? "text-[#0072bc]" : "text-slate-700"}`}
     >
@@ -757,13 +756,7 @@ function Divider() {
   return <div className="h-px w-full bg-slate-200" />;
 }
 
-function CardBox({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}) {
+function CardBox({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-5">
       <div className="mb-5 flex items-center justify-between">
@@ -803,7 +796,7 @@ function RangeWithScale({
         className="w-full accent-[#0072bc]"
       />
 
-      <div className="mt-2 flex justify-between text-sm text-slate-500">
+      <div className="mt-2 flex justify-between text-xs text-slate-500">
         <span>0px</span>
         <span>16px</span>
         <span>32px</span>

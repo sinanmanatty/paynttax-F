@@ -10,9 +10,7 @@ export default function AdministratorProfileForm({
   initialData,
   onSubmit,
 }: Props) {
-
   const [form, setForm] = useState({
-
     fullName: "",
     username: "",
     email: "",
@@ -26,111 +24,71 @@ export default function AdministratorProfileForm({
 
   // INPUT ERRORS
   const [errors, setErrors] = useState({
-
     currentPassword: "",
 
     confirmPassword: "",
   });
 
-
   // LOAD INITIAL DATA
   useEffect(() => {
-
     if (initialData) {
-
       setForm({
+        fullName: initialData.fullName || "",
 
-        fullName:
-          initialData.fullName || "",
+        username: initialData.username || "",
 
-        username:
-          initialData.username || "",
+        email: initialData.email || "",
 
-        email:
-          initialData.email || "",
+        phone: initialData.phone || "",
 
-        phone:
-          initialData.phone || "",
-
-        companyAddress:
-          initialData.companyAddress || "",
+        companyAddress: initialData.companyAddress || "",
 
         currentPassword: "",
         password: "",
         confirmPassword: "",
       });
     }
-
   }, [initialData]);
 
   // HANDLE INPUT CHANGE
   const handleChange = (
-    e: React.ChangeEvent<
-      HTMLInputElement |
-      HTMLTextAreaElement
-    >
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
   ) => {
-
     setForm({
-
       ...form,
 
-      [e.target.name]:
-        e.target.value,
+      [e.target.name]: e.target.value,
     });
   };
 
   // SUBMIT DATA
   useEffect(() => {
-
-    (
-      window as any
-    ).administratorProfileSubmit = () => {
-
+    (window as any).administratorProfileSubmit = () => {
       return form;
     };
 
     return () => {
-
-      delete (
-        window as any
-      ).administratorProfileSubmit;
+      delete (window as any).administratorProfileSubmit;
     };
-
   }, [form, onSubmit]);
 
   // INPUT ERROR HANDLER
   useEffect(() => {
+    (window as any).setAdministratorErrors = (newErrors: any) => {
+      setErrors({
+        currentPassword: newErrors.currentPassword || "",
 
-    (
-      window as any
-    ).setAdministratorErrors = (
-      newErrors: any
-    ) => {
-
-        setErrors({
-
-          currentPassword:
-            newErrors.currentPassword || "",
-
-          confirmPassword:
-            newErrors.confirmPassword || "",
-        });
-      };
-
-    return () => {
-
-      delete (
-        window as any
-      ).setAdministratorErrors;
+        confirmPassword: newErrors.confirmPassword || "",
+      });
     };
 
+    return () => {
+      delete (window as any).setAdministratorErrors;
+    };
   }, []);
 
   return (
-
     <div className="flex flex-col h-full bg-white">
-
       <div
         className="
           flex-1
@@ -140,13 +98,9 @@ export default function AdministratorProfileForm({
           text-sm
         "
       >
-
         {/* FULL NAME */}
         <div className="space-y-1">
-
-          <label className="text-slate-700 font-medium">
-            Full Name
-          </label>
+          <label className="text-slate-700 font-medium">Full Name</label>
 
           <input
             type="text"
@@ -156,15 +110,11 @@ export default function AdministratorProfileForm({
             className="input"
             onChange={handleChange}
           />
-
         </div>
 
         {/* USERNAME */}
         <div className="space-y-1">
-
-          <label className="text-slate-700 font-medium">
-            Username
-          </label>
+          <label className="text-slate-700 font-medium">Username</label>
 
           <input
             type="text"
@@ -174,15 +124,11 @@ export default function AdministratorProfileForm({
             className="input"
             onChange={handleChange}
           />
-
         </div>
 
         {/* EMAIL */}
         <div className="space-y-1">
-
-          <label className="text-slate-700 font-medium">
-            Email Address
-          </label>
+          <label className="text-slate-700 font-medium">Email Address</label>
 
           <input
             type="email"
@@ -192,15 +138,11 @@ export default function AdministratorProfileForm({
             className="input"
             onChange={handleChange}
           />
-
         </div>
 
         {/* PHONE */}
         <div className="space-y-1">
-
-          <label className="text-slate-700 font-medium">
-            Phone Number
-          </label>
+          <label className="text-slate-700 font-medium">Phone Number</label>
 
           <input
             type="text"
@@ -210,15 +152,11 @@ export default function AdministratorProfileForm({
             className="input"
             onChange={handleChange}
           />
-
         </div>
 
         {/* COMPANY ADDRESS */}
         <div className="space-y-1">
-
-          <label className="text-slate-700 font-medium">
-            Company Address
-          </label>
+          <label className="text-slate-700 font-medium">Company Address</label>
 
           <textarea
             name="companyAddress"
@@ -232,13 +170,9 @@ export default function AdministratorProfileForm({
             "
             onChange={handleChange}
           />
-
         </div>
 
-    
-
         <PasswordChangeSection
-
           form={form}
 
           setForm={setForm}
@@ -248,7 +182,6 @@ export default function AdministratorProfileForm({
           showCurrentPassword={true}
         />
       </div>
-
     </div>
   );
 }

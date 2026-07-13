@@ -1,8 +1,6 @@
 import DashboardLayout from "../../components/Dashboard/DashboardLayout";
 
-import {
-  dashboardConfig,
-} from "../../config/dashboardConfig";
+import { dashboardConfig } from "../../config/dashboardConfig";
 
 export function AdministratorDashboard() {
   return (

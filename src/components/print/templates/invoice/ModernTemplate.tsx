@@ -55,8 +55,12 @@ export default function ModernTemplate(props: InvoiceTemplateProps) {
                   <div className="text-slate-500">{item.description}</div>
                 </td>
                 <td className="px-3 py-3 text-right">{item.qty}</td>
-                <td className="px-3 py-3 text-right">{formatMoney(item.price)}</td>
-                <td className="px-3 py-3 text-right">{formatMoney(item.tax)}</td>
+                <td className="px-3 py-3 text-right">
+                  {formatMoney(item.price)}
+                </td>
+                <td className="px-3 py-3 text-right">
+                  {formatMoney(item.tax)}
+                </td>
                 <td className="px-3 py-3 text-right font-semibold">
                   {formatMoney(item.total)}
                 </td>
@@ -86,7 +90,13 @@ export default function ModernTemplate(props: InvoiceTemplateProps) {
   );
 }
 
-function InfoCard({ title, children }: { title: string; children: React.ReactNode }) {
+function InfoCard({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="rounded-xl bg-slate-50 p-4">
       <h3 className="mb-2 font-bold">{title}</h3>

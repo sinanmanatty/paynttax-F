@@ -25,7 +25,13 @@ import CustomerForm from "../../components/creation/CustomerForm";
 
 // ─── Labelled field wrapper ───────────────────────────────────────────────────
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-1">
       <label className="text-xs font-medium text-gray-500">{label}</label>
@@ -142,7 +148,6 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
   return (
     <>
       <div className="grid grid-cols-4 gap-4">
-
         {/* Row 1 */}
         <Field label="Order No">
           <input
@@ -169,7 +174,9 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
           >
             <option value="">Select Employee</option>
             {employees.map((e) => (
-              <option key={e.id} value={e.id}>{e.name}</option>
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
             ))}
           </select>
         </Field>
@@ -182,7 +189,9 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
           >
             <option value="">Select Branch</option>
             {branches.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
             ))}
           </select>
         </Field>
@@ -190,7 +199,9 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
         {/* Row 2 — Vendor with New Supplier button */}
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-medium text-gray-500">Vendor Name *</label>
+            <label className="text-xs font-medium text-gray-500">
+              Vendor Name *
+            </label>
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -210,7 +221,9 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
           >
             <option value="">Select Supplier</option>
             {suppliers.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
             ))}
           </select>
         </div>
@@ -232,13 +245,15 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
             className={inputCls}
           />
         </Field>
-
       </div>
 
       {/* New Supplier Drawer */}
       <RightDrawer
         open={drawerOpen}
-        onClose={() => { setDrawerOpen(false); setNewFormData(null); }}
+        onClose={() => {
+          setDrawerOpen(false);
+          setNewFormData(null);
+        }}
         title="Create Supplier"
         submitLabel={saving ? "CREATING..." : "CREATE"}
         onSubmit={handleCreateSupplier}
@@ -255,11 +270,9 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
   );
 }
 
-
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function PurchaseOrderPage() {
-
   const navigate = useNavigate();
 
   const [formState, setFormState] = useState<Record<string, any>>({
@@ -346,9 +359,10 @@ export default function PurchaseOrderPage() {
 
       // ✅ Auto-load next order number immediately after save
       loadNextOrderNo();
-
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Failed to create Purchase Order");
+      toast.error(
+        err?.response?.data?.detail || "Failed to create Purchase Order",
+      );
     } finally {
       setSaving(false);
     }
@@ -364,16 +378,13 @@ export default function PurchaseOrderPage() {
   return (
     <Layout>
       <div className="space-y-2">
-
         <Breadcrumb type="purchase_order" />
         <ModuleTabs type="inventory" />
 
         <div className="bg-white rounded-xl shadow">
-
           <BillingHeaderCard type="purchase_order" />
 
           <div className="p-4 space-y-4">
-
             <PurchaseOrderForm
               formState={formState}
               onFormChange={handleFormChange}
@@ -381,23 +392,29 @@ export default function PurchaseOrderPage() {
 
             {/* Tax mode + Currency */}
             <div className="flex items-center gap-4 text-sm">
-              <span className="text-gray-500 font-medium">Purchase Rate Is</span>
+              <span className="text-gray-500 font-medium">
+                Purchase Rate Is
+              </span>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => handleFormChange("tax_mode", "exclusive")}
                   className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors
-                    ${formState.tax_mode !== "inclusive"
-                      ? "bg-blue-600 text-white"
-                      : "border border-gray-300 text-gray-600"}`}
+                    ${
+                      formState.tax_mode !== "inclusive"
+                        ? "bg-blue-600 text-white"
+                        : "border border-gray-300 text-gray-600"
+                    }`}
                 >
                   Tax Excluded
                 </button>
                 <button
                   onClick={() => handleFormChange("tax_mode", "inclusive")}
                   className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors
-                    ${formState.tax_mode === "inclusive"
-                      ? "bg-blue-600 text-white"
-                      : "border border-gray-300 text-gray-600"}`}
+                    ${
+                      formState.tax_mode === "inclusive"
+                        ? "bg-blue-600 text-white"
+                        : "border border-gray-300 text-gray-600"
+                    }`}
                 >
                   Tax Included
                 </button>
@@ -406,7 +423,9 @@ export default function PurchaseOrderPage() {
 
             <ProductTable
               type="purchase_order"
-              onGetItems={(fn) => { getItemsRef.current = fn; }}
+              onGetItems={(fn) => {
+                getItemsRef.current = fn;
+              }}
               onTotalChange={setGrandTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}
@@ -430,7 +449,6 @@ export default function PurchaseOrderPage() {
                 />
               </div>
             </div>
-
           </div>
 
           {/* Footer */}
@@ -445,9 +463,7 @@ export default function PurchaseOrderPage() {
               >
                 Reset
               </button>
-              <button
-                className="px-4 h-9 rounded-lg border border-blue-600 text-blue-600 text-sm hover:bg-blue-50 transition-colors"
-              >
+              <button className="px-4 h-9 rounded-lg border border-blue-600 text-blue-600 text-sm hover:bg-blue-50 transition-colors">
                 Save &amp; Print
               </button>
               <button
@@ -459,7 +475,6 @@ export default function PurchaseOrderPage() {
               </button>
             </div>
           </div>
-
         </div>
       </div>
 
@@ -473,11 +488,11 @@ export default function PurchaseOrderPage() {
         successOpen={successOpen}
         successMessage={`✓ Purchase Order ${savedOrderNo} saved successfully!`}
         successDuration={3000}
-        onSuccessClose={() => { setSuccessOpen(false); navigate("/inventory/purchase-order"); }}
+        onSuccessClose={() => {
+          setSuccessOpen(false);
+          navigate("/inventory/purchase-order");
+        }}
       />
-
-
-
     </Layout>
   );
 }

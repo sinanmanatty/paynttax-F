@@ -35,7 +35,7 @@ export interface MergedDeliveryNotePrefill {
  */
 export async function mergeSourcesIntoDeliveryNote(
   sourceType: "sales_order" | "quotation",
-  sourceIds: number[]
+  sourceIds: number[],
 ): Promise<MergedDeliveryNotePrefill | null> {
   if (sourceIds.length === 0) return null;
 

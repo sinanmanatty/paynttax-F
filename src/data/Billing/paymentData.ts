@@ -5,7 +5,6 @@
 // this `methods` list).
 
 export const paymentData = {
-
   billing: {
     methods: ["CASH", "CREDIT"],
     showPaymentMethod: true,

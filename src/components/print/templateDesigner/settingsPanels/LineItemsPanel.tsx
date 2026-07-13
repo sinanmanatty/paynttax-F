@@ -1,6 +1,10 @@
 import { ChevronDown, Eye, EyeOff, GripVertical, Table2 } from "lucide-react";
+
 import { DynamicField } from "../DynamicSettingsPanel";
-import type { DesignerLineItemColumn, DesignerSettings } from "../designerTypes";
+import type {
+  DesignerLineItemColumn,
+  DesignerSettings,
+} from "../designerTypes";
 
 type Props = {
   settings: DesignerSettings;
@@ -15,18 +19,24 @@ export default function LineItemsPanel({ settings, updateSetting }: Props) {
     updateSetting(
       "lineItemColumns",
       settings.lineItemColumns.map((column) =>
-        column.id === id ? { ...column, ...patch } : column,
+        column.id === id
+          ? {
+              ...column,
+              ...patch,
+            }
+          : column,
       ),
     );
   };
 
   return (
     <div>
-      <h2 className="text-lg font-semibold text-slate-700">Line Items</h2>
+      <h2 className="text-base font-semibold text-slate-700">Line Items</h2>
 
       <div className="mt-5 rounded-xl border border-slate-200 bg-white p-4">
-        <div className="rounded-3xl border border-slate-300 bg-slate-100 p-7">
-          <div className="mb-5 flex items-center gap-3 text-sm font-bold text-slate-600">
+        {/* Table Width */}
+        <div className="rounded-3xl border border-slate-300 bg-slate-100 p-5">
+          <div className="mb-5 flex items-center gap-3 text-xs font-bold text-slate-600">
             <Table2 size={18} />
             Table Width
           </div>
@@ -38,45 +48,62 @@ export default function LineItemsPanel({ settings, updateSetting }: Props) {
               onChange={(event) =>
                 updateSetting("tableWidth", Number(event.target.value))
               }
-              className="w-full text-sm outline-none"
+              className="w-full text-[13px] outline-none"
             />
-            <span className="text-sm font-semibold text-slate-400">%</span>
+
+            <span className="text-xs font-semibold text-slate-400">%</span>
           </div>
         </div>
 
-        <div className="mt-7 rounded-3xl border border-slate-300 bg-slate-100 p-7">
-          <div className="mb-5 flex items-center gap-3 text-sm font-bold text-slate-600">
+        {/* Column Management */}
+        <div className="mt-7 rounded-3xl border border-slate-300 bg-slate-100 p-5">
+          <div className="mb-5 flex items-center gap-3 text-xs font-bold text-slate-600">
             <Table2 size={18} />
             Column Management
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-3">
             {settings.lineItemColumns.map((column) => (
               <div
                 key={column.id}
-                className="grid grid-cols-[22px_26px_1fr_112px_52px] items-center gap-1 rounded-xl bg-white px-2 py-1"
+                className="
+                  grid grid-cols-[18px_24px_minmax(0,1fr)_88px_84px]
+                  items-center gap-2 rounded-2xl bg-white px-3 py-2
+                "
               >
+                {/* Drag Icon */}
                 <GripVertical size={16} className="text-slate-400" />
 
+                {/* Visibility */}
                 <button
                   type="button"
+                  aria-label="Toggle column visibility"
                   onClick={() =>
-                    updateColumn(column.id, { visible: !column.visible })
+                    updateColumn(column.id, {
+                      visible: !column.visible,
+                    })
                   }
                   className="flex h-9 items-center justify-center text-[#0072bc]"
                 >
                   {column.visible ? <Eye size={17} /> : <EyeOff size={17} />}
                 </button>
 
+                {/* Column Label */}
                 <input
                   value={column.label}
                   onChange={(event) =>
-                    updateColumn(column.id, { label: event.target.value })
+                    updateColumn(column.id, {
+                      label: event.target.value,
+                    })
                   }
-                  className="h-11 min-w-0 rounded-lg border border-slate-300 px-2 text-sm outline-none focus:border-[#0072bc]"
+                  className="
+                    h-11 min-w-0 rounded-xl border border-slate-300
+                    px-3 text-[13px] outline-none focus:border-[#0072bc]
+                  "
                 />
 
-                <div className="flex h-11 items-center rounded-lg border border-slate-300 bg-white px-2">
+                {/* Width */}
+                <div className="relative h-11 min-w-0">
                   <input
                     type="number"
                     value={column.width}
@@ -85,20 +112,31 @@ export default function LineItemsPanel({ settings, updateSetting }: Props) {
                         width: Number(event.target.value),
                       })
                     }
-                    className="w-full text-center text-sm outline-none"
+                    className="
+                      h-full w-full rounded-xl border border-slate-300
+                      px-2 pr-7 text-center text-[13px] outline-none
+                      focus:border-[#0072bc]
+                    "
                   />
-                  <span className="text-sm text-slate-400">PX</span>
+
+                  <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-slate-400">
+                    PX
+                  </span>
                 </div>
 
+                {/* Alignment */}
                 <select
                   value={column.align}
                   onChange={(event) =>
                     updateColumn(column.id, {
-                      align:
-                        event.target.value as DesignerLineItemColumn["align"],
+                      align: event.target
+                        .value as DesignerLineItemColumn["align"],
                     })
                   }
-                  className="h-11 rounded-lg border border-slate-300 bg-white px-1 text-xs outline-none focus:border-[#0072bc]"
+                  className="
+                    h-11 min-w-0 rounded-xl border border-slate-300
+                    bg-white px-2 text-xs outline-none focus:border-[#0072bc]
+                  "
                 >
                   <option value="left">Left</option>
                   <option value="center">Center</option>
@@ -109,8 +147,9 @@ export default function LineItemsPanel({ settings, updateSetting }: Props) {
           </div>
         </div>
 
+        {/* Layout Settings */}
         <div className="mt-7 rounded-xl bg-white px-3 py-4">
-          <div className="flex items-center justify-between text-sm font-medium text-slate-700">
+          <div className="flex items-center justify-between text-[13px] font-medium text-slate-700">
             <span>Layout Settings</span>
             <ChevronDown size={18} />
           </div>
@@ -124,7 +163,12 @@ export default function LineItemsPanel({ settings, updateSetting }: Props) {
                 options: ["standard", "compact", "detailed"],
               }}
               value={settings.tableLayout}
-              onChange={(value) => updateSetting("tableLayout", value as never)}
+              onChange={(value) =>
+                updateSetting(
+                  "tableLayout",
+                  value as DesignerSettings["tableLayout"],
+                )
+              }
             />
 
             <DynamicField
@@ -135,7 +179,12 @@ export default function LineItemsPanel({ settings, updateSetting }: Props) {
                 options: ["bordered", "minimal", "striped"],
               }}
               value={settings.tableStyle}
-              onChange={(value) => updateSetting("tableStyle", value as never)}
+              onChange={(value) =>
+                updateSetting(
+                  "tableStyle",
+                  value as DesignerSettings["tableStyle"],
+                )
+              }
             />
           </div>
         </div>

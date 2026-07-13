@@ -3,13 +3,8 @@ type Props = {
   type?: "success" | "error";
 };
 
-export default function Toast({
-  message,
-  type = "success",
-}: Props) {
-
+export default function Toast({ message, type = "success" }: Props) {
   return (
-
     <div
       className={`
         fixed
@@ -26,14 +21,9 @@ export default function Toast({
         flex
         items-center
         gap-3
-        ${
-          type === "success"
-            ? "bg-green-600"
-            : "bg-red-500"
-        }
+        ${type === "success" ? "bg-green-600" : "bg-red-500"}
       `}
     >
-
       {/* ICON */}
       <div
         className="
@@ -48,22 +38,11 @@ export default function Toast({
           font-bold
         "
       >
-
-        {
-          type === "success"
-            ? "✓"
-            : "!"
-        }
-
+        {type === "success" ? "✓" : "!"}
       </div>
 
       {/* MESSAGE */}
-      <p className="text-sm font-medium">
-
-        {message}
-
-      </p>
-
+      <p className="text-sm font-medium">{message}</p>
     </div>
   );
 }

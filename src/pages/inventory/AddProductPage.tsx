@@ -31,19 +31,40 @@ const formatProduct = (p: any) => ({
     { label: "Barcode", value: p.barcode ?? "-" },
     { label: "Local Name", value: p.local_name ?? "-" },
     { label: "Non-Inventory", value: p.is_non_inventory ? "Yes" : "No" },
-    { label: "Sale Tax", value: p.sale_tax_id ? `Tax ID: ${p.sale_tax_id}` : "0 %" },
-    { label: "Purchase Tax", value: p.purchase_tax_id ? `Tax ID: ${p.purchase_tax_id}` : "0 %" },
+    {
+      label: "Sale Tax",
+      value: p.sale_tax_id ? `Tax ID: ${p.sale_tax_id}` : "0 %",
+    },
+    {
+      label: "Purchase Tax",
+      value: p.purchase_tax_id ? `Tax ID: ${p.purchase_tax_id}` : "0 %",
+    },
     { label: "Landing Cost", value: `${(p.purchase_cost ?? 0).toFixed(2)}` },
-    { label: "Selling Rate (Exc Tax)", value: `${(p.selling_price_exc_tax ?? 0).toFixed(2)}` },
-    { label: "Selling Rate (Inc Tax)", value: `${(p.selling_price_inc_tax ?? 0).toFixed(2)}` },
+    {
+      label: "Selling Rate (Exc Tax)",
+      value: `${(p.selling_price_exc_tax ?? 0).toFixed(2)}`,
+    },
+    {
+      label: "Selling Rate (Inc Tax)",
+      value: `${(p.selling_price_inc_tax ?? 0).toFixed(2)}`,
+    },
     { label: "Margin %", value: `${(p.margin_percent ?? 0).toFixed(2)} %` },
     { label: "Margin Amount", value: `${(p.margin_amount ?? 0).toFixed(2)}` },
-    { label: "Min Selling Rate", value: `${(p.min_selling_rate ?? 0).toFixed(2)}` },
-    { label: "Max Selling Rate", value: `${(p.max_selling_rate ?? 0).toFixed(2)}` },
+    {
+      label: "Min Selling Rate",
+      value: `${(p.min_selling_rate ?? 0).toFixed(2)}`,
+    },
+    {
+      label: "Max Selling Rate",
+      value: `${(p.max_selling_rate ?? 0).toFixed(2)}`,
+    },
     { label: "Min Stock Qty", value: `${p.min_stock_qty ?? 0}` },
     { label: "Max Stock Qty", value: `${p.max_stock_qty ?? 0}` },
     { label: "Reorder Level", value: `${p.reorder_level ?? 0}` },
-    { label: "Created At", value: p.created_at ? new Date(p.created_at).toLocaleString() : "-" },
+    {
+      label: "Created At",
+      value: p.created_at ? new Date(p.created_at).toLocaleString() : "-",
+    },
   ],
 });
 
@@ -146,8 +167,14 @@ export default function AddProductPage() {
         <ModuleTabs type="inventory" />
 
         <MineWhiteBody>
-          <BillingHeaderCard type="add_product" onCreateClick={handleCreateProduct} />
-          <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
+          <BillingHeaderCard
+            type="add_product"
+            onCreateClick={handleCreateProduct}
+          />
+          <SearchAndNavigateRow
+            columns={filterColumns}
+            onFilter={applyFilter}
+          />
           <div className="p-4">
             <NormalTable
               columns={productColumns}
@@ -184,7 +211,10 @@ export default function AddProductPage() {
         open={deletePopup}
         title="Delete Product"
         message={`Are you sure you want to delete "${productToDelete?.name}"?`}
-        onClose={() => { setDeletePopup(false); setProductToDelete(null); }}
+        onClose={() => {
+          setDeletePopup(false);
+          setProductToDelete(null);
+        }}
         onConfirm={confirmDelete}
       />
 

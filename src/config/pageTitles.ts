@@ -13,11 +13,19 @@ export const pageTitles: Record<string, string> = {
   supplier_transaction: "Supplier Transaction",
   credit_note: "Credit Note",
   debit_note: "Debit Note",
+
+  kot: "KOT",
+
   purchase: "Purchase",
   purchase_return: "Purchase Return",
   purchase_order: "Purchase Order",
+  purchase_history: "Purchase History",
   add_product: "Add Product",
   stock: "Stock",
+
+  payment: "Payment",
+  receipt: "Receipt",
+
   customer: "Customer",
   supplier: "Supplier",
   employee: "Employee",
@@ -31,6 +39,7 @@ export const pageTitles: Record<string, string> = {
   warehouse: "Warehouse",
   counter: "Counter",
   department: "Department",
+
   purchase_report: "Purchase Report",
   purchase_return_report: "Purchase Return Report",
   sales_report: "Sales Report",
@@ -38,10 +47,11 @@ export const pageTitles: Record<string, string> = {
   stock_report: "Stock Report",
   tax_report: "Tax Report",
   ledger_report: "Ledger Report",
-  user: "User Management",
   user_activity_report: "User Activity Report",
   audit_report: "Audit Report",
   branch_report: "Branch Report",
+
+  user: "User Management",
   admin: "Admins",
   SA_company: "Companies",
   SA_report: "Reports",
@@ -49,4 +59,6 @@ export const pageTitles: Record<string, string> = {
   A_report: "Reports",
   A_plan: "Plans",
   Admin_Requests: "Admins Requests",
+
+  settings: "Settings",
 };

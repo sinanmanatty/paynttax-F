@@ -17,7 +17,6 @@ export default function AdminForm({
   onStatusChange,
   isSelfProfile = false,
 }: Props) {
-
   const [form, setForm] = useState({
     companyName: "",
     adminName: "",
@@ -42,34 +41,22 @@ export default function AdminForm({
   useEffect(() => {
     if (initialData) {
       const updatedForm = {
-        companyName:
-          initialData.company_name || initialData.companyName || "",
-        adminName:
-          initialData.admin_name || initialData.adminName || "",
-        email:
-          initialData.email || "",
-        phone:
-          initialData.phone || "",
-        city:
-          initialData.city || "",
-        address:
-          initialData.address || "",
-        taxNumber:
-          initialData.tax_number || initialData.taxNumber || "",
-        username:
-          initialData.username || "",
+        companyName: initialData.company_name || initialData.companyName || "",
+        adminName: initialData.admin_name || initialData.adminName || "",
+        email: initialData.email || "",
+        phone: initialData.phone || "",
+        city: initialData.city || "",
+        address: initialData.address || "",
+        taxNumber: initialData.tax_number || initialData.taxNumber || "",
+        username: initialData.username || "",
         password: "",
         confirmPassword: "",
         newPassword: "",
         confirmNewPassword: "",
-        selectedRoles:
-          initialData.custom_roles || [],
-        allowedUsers:
-          initialData.allowed_users || "",
-        allowedBranches:
-          initialData.allowed_branches || "",
-        expiryDate:
-          initialData.expiry || "",
+        selectedRoles: initialData.custom_roles || [],
+        allowedUsers: initialData.allowed_users || "",
+        allowedBranches: initialData.allowed_branches || "",
+        expiryDate: initialData.expiry || "",
         status:
           initialData.status === "Rejected"
             ? "Requested"
@@ -79,7 +66,6 @@ export default function AdminForm({
       setForm(updatedForm);
       setFormData?.(updatedForm);
     } else {
-
       const emptyForm = {
         companyName: "",
         adminName: "",
@@ -103,12 +89,11 @@ export default function AdminForm({
       setForm(emptyForm);
       setFormData?.(emptyForm);
     }
-
   }, [initialData]);
 
   // HANDLE CHANGE
   const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
   ) => {
     const updatedForm = {
       ...form,
@@ -117,7 +102,6 @@ export default function AdminForm({
     setForm(updatedForm);
     setFormData?.(updatedForm);
   };
-
 
   // ROLE SELECT
   const handleRoleToggle = (role: string) => {
@@ -138,13 +122,10 @@ export default function AdminForm({
   const roleOptions = Object.values(PERMISSIONS);
 
   const handleSelectAllRoles = () => {
-    const allSelected =
-      form.selectedRoles.length === roleOptions.length;
+    const allSelected = form.selectedRoles.length === roleOptions.length;
     const updatedForm = {
       ...form,
-      selectedRoles: allSelected
-        ? []
-        : [...roleOptions],
+      selectedRoles: allSelected ? [] : [...roleOptions],
     };
     setForm(updatedForm);
     setFormData?.(updatedForm);
@@ -306,7 +287,6 @@ export default function AdminForm({
             {/* ROLES */}
             <div>
               <div className="flex items-center justify-between mb-2">
-
                 <label>
                   Select Roles <span className="text-red-500">*</span>
                 </label>
@@ -320,15 +300,11 @@ export default function AdminForm({
                     ? "Unselect All"
                     : "Select All"}
                 </button>
-
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 {roleOptions.map((role) => (
-                  <label
-                    key={role}
-                    className="flex items-center gap-2"
-                  >
+                  <label key={role} className="flex items-center gap-2">
                     <input
                       type="checkbox"
                       checked={form.selectedRoles.includes(role)}
@@ -408,8 +384,8 @@ export default function AdminForm({
                 {initialData?.status === "Suspended" &&
                   initialData?.status_locked_by === "Administrator" && (
                     <p className="text-sm text-red-500">
-                      This company is suspended by Administrator. Only Administrator can
-                      change this.
+                      This company is suspended by Administrator. Only
+                      Administrator can change this.
                     </p>
                   )}
                 {initialData?.status === "Rejected" && (
@@ -426,7 +402,6 @@ export default function AdminForm({
           </div>
         )}
       </div>
-
     </div>
   );
 }

@@ -6,26 +6,25 @@ import { AdditionalChargeModal } from "../POS/AdditionalChargeModal";
 import { CirclePlus } from "lucide-react";
 
 interface SummaryProps {
-  type?:              PageType;
-  subTotal?:          number;
-  taxAmount?:         number;
-  discountAmount?:    number;
-  adjustmentAmount?:  number;
-  grandTotal?:        number;
+  type?: PageType;
+  subTotal?: number;
+  taxAmount?: number;
+  discountAmount?: number;
+  adjustmentAmount?: number;
+  grandTotal?: number;
 }
 
 export default function SummaryCard({
-  type             = "billing",
-  subTotal         = 0,
-  taxAmount        = 0,
-  discountAmount   = 0,
+  type = "billing",
+  subTotal = 0,
+  taxAmount = 0,
+  discountAmount = 0,
   adjustmentAmount = 0,
-  grandTotal       = 0,
+  grandTotal = 0,
 }: SummaryProps) {
-
   const data = summaryData[type];
 
-  const [showDiscount,   setShowDiscount]   = useState(false);
+  const [showDiscount, setShowDiscount] = useState(false);
   const [showAdjustment, setShowAdjustment] = useState(false);
 
   if (!data) return null;
@@ -35,18 +34,23 @@ export default function SummaryCard({
   // ── Resolve live value for each row type ──────────────────────────────────
   const liveValue = (rowType: string): string => {
     switch (rowType) {
-      case "subTotal":   return fmt(subTotal);
-      case "taxAmt":     return fmt(taxAmount);
-      case "discount":   return fmt(discountAmount);
-      case "adjustment": return fmt(adjustmentAmount);
-      case "grandTotal": return fmt(grandTotal);
-      default:           return "0.00";
+      case "subTotal":
+        return fmt(subTotal);
+      case "taxAmt":
+        return fmt(taxAmount);
+      case "discount":
+        return fmt(discountAmount);
+      case "adjustment":
+        return fmt(adjustmentAmount);
+      case "grandTotal":
+        return fmt(grandTotal);
+      default:
+        return "0.00";
     }
   };
 
   return (
     <div className="bg-white rounded-xl overflow-hidden border border-gray-300">
-
       <div>
         {data.rows.map((row, index) => (
           <div
@@ -55,7 +59,6 @@ export default function SummaryCard({
           >
             {/* LEFT */}
             <div className="bg-[#eef3f8] px-5 flex items-center">
-
               {row.type === "tax" ? (
                 <div className="flex items-center gap-4 w-full">
                   <button className="bg-[#0070c9] text-white px-2 py-0.5 rounded-lg font-semibold">
@@ -63,7 +66,6 @@ export default function SummaryCard({
                   </button>
                   <span className="text-[#1b2b52] text-[15px]">Tax</span>
                 </div>
-
               ) : row.type === "adjustment" ? (
                 <button
                   onClick={() => setShowAdjustment(true)}
@@ -72,7 +74,6 @@ export default function SummaryCard({
                   <CirclePlus size={22} strokeWidth={1.7} />
                   Adjustment Entry
                 </button>
-
               ) : row.type === "discount" ? (
                 <button
                   onClick={() => setShowDiscount(true)}
@@ -85,35 +86,32 @@ export default function SummaryCard({
                     Discount: {fmt(discountAmount)} %
                   </span>
                 </button>
-
               ) : row.type === "grandTotal" ? (
-                <span className="text-[17px] font-bold text-[#1b2b52]">{row.label}</span>
-
+                <span className="text-[17px] font-bold text-[#1b2b52]">
+                  {row.label}
+                </span>
               ) : (
                 <span className="text-[#1b2b52] text-[16px]">{row.label}</span>
               )}
-
             </div>
 
             {/* RIGHT */}
             <div className="px-5 flex items-center justify-end">
-
               {row.type === "tax" ? (
                 <select className="w-full border-none focus:outline-none text-gray-400 bg-transparent">
                   <option> </option>
                 </select>
-
               ) : row.type === "grandTotal" ? (
                 <span className="text-[16px] font-bold text-[#1b2b52]">
                   {fmt(grandTotal)}
                 </span>
-
               ) : (
-                <span className={`text-[15px] ${row.className || "text-[#1b2b52]"}`}>
+                <span
+                  className={`text-[15px] ${row.className || "text-[#1b2b52]"}`}
+                >
                   {liveValue(row.type ?? "")}
                 </span>
               )}
-
             </div>
           </div>
         ))}
@@ -131,7 +129,6 @@ export default function SummaryCard({
         onClose={() => setShowAdjustment(false)}
         onDone={() => setShowAdjustment(false)}
       />
-
     </div>
   );
 }

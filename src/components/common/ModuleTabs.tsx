@@ -4,45 +4,72 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 const billingTabs = [
   { name: "Billing", path: "/billing", permission: "BILLING" },
-  { name: "Transaction History", path: "/billing/history", permission: "TRANSACTION_HISTORY" },
+  {
+    name: "Transaction History",
+    path: "/billing/history",
+    permission: "TRANSACTION_HISTORY",
+  },
   { name: "Sales Return", path: "/billing/return", permission: "SALES_RETURN" },
   { name: "Quotation", path: "/billing/quotation", permission: "QUOTATION" },
   { name: "Sales Order", path: "/billing/order", permission: "SALES_ORDER" },
-  { name: "Delivery Note", path: "/billing/delivery", permission: "DELIVERY_NOTE" },
-  { name: "Proforma Invoice", path: "/billing/proforma", permission: "PROFORMA_INVOICE" },
+  {
+    name: "Delivery Note",
+    path: "/billing/delivery",
+    permission: "DELIVERY_NOTE",
+  },
+  {
+    name: "Proforma Invoice",
+    path: "/billing/proforma",
+    permission: "PROFORMA_INVOICE",
+  },
   { name: "Ledger Fund", path: "/billing/ledger", permission: "LEDGER_FUND" },
-  { name: "Credit Note", path: "/billing/credit-note", permission: "CREDIT_NOTE" },
-  { name: "KOT", path: "/billing/kot", permission: "KOT" },
+  {
+    name: "Credit Note",
+    path: "/billing/credit-note",
+    permission: "CREDIT_NOTE",
+  },
 ];
 
 const inventoryTabs = [
   { name: "Item", path: "/inventory/add-product", permission: "ITEM" },
   { name: "Stock", path: "/inventory/stock", permission: "STOCK" },
   { name: "Purchase", path: "/inventory/purchase", permission: "PURCHASE" },
-  { name: "Purchase Return", path: "/inventory/purchase-return", permission: "PURCHASE_RETURN" },
-  { name: "Purchase Order", path: "/inventory/purchase-order", permission: "PURCHASE_ORDER" },
-  { name: "Purchase History", path: "/inventory/purchase-history", permission: "PURCHASE_HISTORY" },
-  { name: "Debit Note", path: "/inventory/debit-note", permission: "DEBIT_NOTE" },
+  {
+    name: "Purchase Return",
+    path: "/inventory/purchase-return",
+    permission: "PURCHASE_RETURN",
+  },
+  {
+    name: "Purchase Order",
+    path: "/inventory/purchase-order",
+    permission: "PURCHASE_ORDER",
+  },
+  {
+    name: "Purchase History",
+    path: "/inventory/purchase-history",
+    permission: "PURCHASE_HISTORY",
+  },
+  {
+    name: "Debit Note",
+    path: "/inventory/debit-note",
+    permission: "DEBIT_NOTE",
+  },
 ];
 
-export default function ModuleTabs({ type = "billing" }: { type?: "billing" | "inventory" | "creation" }) {
+export default function ModuleTabs({
+  type = "billing",
+}: {
+  type?: "billing" | "inventory" | "creation";
+}) {
   const location = useLocation();
   const navigate = useNavigate();
   const permissions = useAuthStore((state) => state.permissions);
-  const tabs =
-    type === "inventory"
-      ? inventoryTabs
-      : billingTabs;
+  const tabs = type === "inventory" ? inventoryTabs : billingTabs;
 
-  const filteredTabs =
-    permissions?.includes("ALL")
-      ? tabs
-      : tabs.filter(
-        (tab) =>
-          !tab.permission ||
-          permissions?.includes(
-            tab.permission
-          )
+  const filteredTabs = permissions?.includes("ALL")
+    ? tabs
+    : tabs.filter(
+        (tab) => !tab.permission || permissions?.includes(tab.permission),
       );
   return (
     <div className="flex gap-6 border-b border-gray-300 text-sm">
@@ -53,10 +80,11 @@ export default function ModuleTabs({ type = "billing" }: { type?: "billing" | "i
           <div
             key={i}
             onClick={() => navigate(tab.path)}
-            className={`pb-2 cursor-pointer ${isActive
-              ? "border-b-2 border-[#0146AD] text-[#0146AD]"
-              : "text-gray-500"
-              }`}
+            className={`pb-2 cursor-pointer ${
+              isActive
+                ? "border-b-2 border-[#0146AD] text-[#0146AD]"
+                : "text-gray-500"
+            }`}
           >
             {tab.name}
           </div>

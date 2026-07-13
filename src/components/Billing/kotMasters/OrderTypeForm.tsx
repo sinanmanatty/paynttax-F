@@ -6,6 +6,8 @@ interface OrderTypeFormProps {
   setFormData?: (data: any) => void;
 }
 
+const orderModes = ["Dine In", "Takeaway", "Online"];
+
 export default function OrderTypeForm({
   mode = "create",
   initialData,
@@ -15,6 +17,7 @@ export default function OrderTypeForm({
     name: "",
     local_name: "",
     order_mode: "",
+    is_active: true,
   });
 
   useEffect(() => {
@@ -23,6 +26,7 @@ export default function OrderTypeForm({
         name: initialData.name ?? "",
         local_name: initialData.local_name ?? "",
         order_mode: initialData.order_mode ?? "",
+        is_active: initialData.is_active ?? true,
       });
     }
   }, [mode, initialData]);
@@ -31,18 +35,16 @@ export default function OrderTypeForm({
     setFormData?.(form);
   }, [form, setFormData]);
 
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
-  ) => {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
   };
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="flex-1 px-5 overflow-y-auto pb-4 space-y-4 text-sm">
+    <div className="flex h-full flex-col">
+      <div className="flex-1 space-y-4 overflow-y-auto pb-4 text-sm text-[#23395f]">
         <div>
-          <label className="block mb-1">Order Type Name</label>
+          <label className="mb-1 block">Order type name</label>
           <input
             name="name"
             className="input"
@@ -53,7 +55,7 @@ export default function OrderTypeForm({
         </div>
 
         <div>
-          <label className="block mb-1">Order Type Local Name</label>
+          <label className="mb-1 block">Order type local name</label>
           <input
             name="local_name"
             className="input"
@@ -64,14 +66,35 @@ export default function OrderTypeForm({
         </div>
 
         <div>
-          <label className="block mb-1">Order Mode</label>
-          <select name="order_mode" className="input" value={form.order_mode} onChange={handleChange}>
+          <label className="mb-1 block">Order mode</label>
+          <select
+            name="order_mode"
+            className="input bg-white"
+            value={form.order_mode}
+            onChange={(event) =>
+              setForm((prev) => ({ ...prev, order_mode: event.target.value }))
+            }
+          >
             <option value="">Select order mode</option>
-            <option value="Dine In">Dine In</option>
-            <option value="Takeaway">Takeaway</option>
-            <option value="Online">Online</option>
+            {orderModes.map((mode) => (
+              <option key={mode} value={mode}>
+                {mode}
+              </option>
+            ))}
           </select>
         </div>
+
+        <label className="flex items-center gap-2 pt-1 text-xs text-[#23395f]">
+          <input
+            type="checkbox"
+            checked={form.is_active}
+            onChange={(event) =>
+              setForm((prev) => ({ ...prev, is_active: event.target.checked }))
+            }
+            className="h-4 w-4 rounded accent-[#087bc1]"
+          />
+          Is active
+        </label>
       </div>
     </div>
   );

@@ -36,14 +36,11 @@ export default function DashboardLayout({
   hideChart = false,
   hideActions = false,
 }: Props) {
-
   const handleAction = (action: string) => {
     onAction?.(action);
   };
 
-  const permissions = useAuthStore(
-    (state) => state.permissions
-  );
+  const permissions = useAuthStore((state) => state.permissions);
 
   const permissionMap: Record<string, string> = {
     POS: "POS",
@@ -56,36 +53,24 @@ export default function DashboardLayout({
     "Create Company": "CREATE_COMPANY",
   };
 
-  const filteredActions =
-    permissions?.includes("ALL")
-      ? config.actions
-      : config.actions.filter((item: any) => {
+  const filteredActions = permissions?.includes("ALL")
+    ? config.actions
+    : config.actions.filter((item: any) => {
+        if (typeof item === "string") return true;
 
-        if (typeof item === "string")
-          return true;
+        const permission = permissionMap[item.title];
 
-        const permission =
-          permissionMap[item.title];
+        if (!permission) return true;
 
-        if (!permission)
-          return true;
-
-        return permissions?.includes(
-          permission
-        );
+        return permissions?.includes(permission);
       });
-
 
   return (
     <Layout>
       <div className="space-y-4">
-
         {/* ACTIONS */}
         {!hideActions && (
-          <DashboardActions
-            actions={filteredActions}
-            onClick={handleAction}
-          />
+          <DashboardActions actions={filteredActions} onClick={handleAction} />
         )}
 
         {/* STATS */}
@@ -93,26 +78,18 @@ export default function DashboardLayout({
 
         {/* CHART + OVERVIEW */}
         <div
-          className={`grid gap-4 ${hideChart
-            ? "grid-cols-1"
-            : "grid-cols-2"
-            }`}
+          className={`grid gap-4 ${hideChart ? "grid-cols-1" : "grid-cols-2"}`}
         >
-
           <DashboardOverview
             title={config.overviewTitle}
             items={config.overviewItems}
           />
 
-          {!hideChart && (
-            <DashboardChart data={chartData} />
-          )}
-
+          {!hideChart && <DashboardChart data={chartData} />}
         </div>
 
         {/* TABLE */}
         <DashboardTable type={config.tableType} />
-
       </div>
     </Layout>
   );

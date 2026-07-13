@@ -17,6 +17,7 @@ import {
 } from "../../services/creations/counterService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
+import { getResponseList } from "../../utils/apiResponse";
 import type { Counter } from "../../types/creationTable";
 
 export default function CounterPage() {
@@ -34,9 +35,10 @@ export default function CounterPage() {
   const loadCounters = async () => {
     try {
       const res = await getCounters();
-      setCounters(res.data.data);
+      setCounters(getResponseList<Counter>(res));
     } catch (err) {
       console.log(err);
+      setCounters([]);
     }
   };
 

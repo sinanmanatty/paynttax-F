@@ -11,10 +11,7 @@ type Props = {
   onClick: (action: string) => void;
 };
 
-const DashboardActions = ({
-  actions,
-  onClick,
-}: Props) => {
+const DashboardActions = ({ actions, onClick }: Props) => {
   return (
     <div className="grid grid-cols-2 md:grid-cols-7 xl:grid-cols-8 py-3 gap-3">
       {actions.map((item, index) => {
@@ -25,9 +22,7 @@ const DashboardActions = ({
 
         const Icon = isObject ? item.icon : null;
 
-        const color = isObject
-          ? item.color || "bg-[#0146AD]"
-          : "bg-[#0146AD]";
+        const color = isObject ? item.color || "bg-[#0146AD]" : "bg-[#0146AD]";
 
         return (
           <button

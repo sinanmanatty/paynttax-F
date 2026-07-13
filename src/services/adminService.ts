@@ -1,86 +1,48 @@
 import api from "../api/api";
 
-
 // CREATE
-export const createAdmin =
-  async (data: any) => {
+export const createAdmin = async (data: any) => {
+  const response = await api.post("/admin", data);
 
-    const response =
-      await api.post(
-        "/admin",
-        data
-      );
-
-    return response.data;
+  return response.data;
 };
-
 
 // GET ALL
-export const getAllAdmins =
-  async () => {
+export const getAllAdmins = async () => {
+  const response = await api.get("/admin");
 
-    const response =
-      await api.get(
-        "/admin"
-      );
-
-    return response.data;
+  return response.data;
 };
-
 
 // GET BY ID
-export const getAdminById =
-  async (id: number) => {
+export const getAdminById = async (id: number) => {
+  const response = await api.get(`/admin/${id}`);
 
-    const response =
-      await api.get(
-        `/admin/${id}`
-      );
-
-    return response.data;
+  return response.data;
 };
-
 
 // UPDATE
-export const updateAdmin =
-  async (
-    id: number,
-    data: any
-  ) => {
+export const updateAdmin = async (id: number, data: any) => {
+  const response = await api.put(
+    `/admin/${id}`,
 
-    const response =
-      await api.put(
+    data,
+  );
 
-        `/admin/${id}`,
-
-        data
-      );
-
-    return response.data;
+  return response.data;
 };
-
 
 // DELETE
 
-
-
 // CHANGE PASSWORD
-export const changeAdminPassword =
-  async (
-    id: number,
-    newPassword: string
-  ) => {
+export const changeAdminPassword = async (id: number, newPassword: string) => {
+  const response = await api.put(
+    `/admin/${id}/change-password`,
 
-    const response =
-      await api.put(
+    {
+      new_password: newPassword,
+    },
+  );
 
-        `/admin/${id}/change-password`,
-
-        {
-          new_password:
-            newPassword,
-        }
-      );
-
-    return response.data;
+  return response.data;
 };

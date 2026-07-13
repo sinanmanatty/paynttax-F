@@ -28,7 +28,13 @@ import { getAllBranches } from "../../services/creations/branchService";
 
 // ─── Labelled field wrapper ───────────────────────────────────────────────────
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-1">
       <label className="text-xs font-medium text-gray-500">{label}</label>
@@ -53,7 +59,11 @@ interface PurchaseFormProps {
 }
 
 function PurchaseForm({
-  formState, onFormChange, purchaseNo, purchaseDate, onDateChange,
+  formState,
+  onFormChange,
+  purchaseNo,
+  purchaseDate,
+  onDateChange,
 }: PurchaseFormProps) {
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
@@ -76,7 +86,7 @@ function PurchaseForm({
           email: s.email ?? "",
         })));
       })
-      .catch(() => { });
+      .catch(() => {});
   };
 
   useEffect(() => {
@@ -84,17 +94,25 @@ function PurchaseForm({
     getEmployees()
       .then((res) => {
         const raw = res?.data?.data ?? res?.data ?? [];
-        setEmployees(raw.map((e: any) => ({
-          id: e.id, name: e.name ?? e.employee_name ?? `Employee #${e.id}`,
-        })));
-      }).catch(() => { });
+        setEmployees(
+          raw.map((e: any) => ({
+            id: e.id,
+            name: e.name ?? e.employee_name ?? `Employee #${e.id}`,
+          })),
+        );
+      })
+      .catch(() => {});
     getAllBranches()
       .then((res) => {
         const raw = res?.data?.data ?? res?.data ?? [];
-        setBranches(raw.map((b: any) => ({
-          id: b.id, name: b.name ?? b.branch_name ?? `Branch #${b.id}`,
-        })));
-      }).catch(() => { });
+        setBranches(
+          raw.map((b: any) => ({
+            id: b.id,
+            name: b.name ?? b.branch_name ?? `Branch #${b.id}`,
+          })),
+        );
+      })
+      .catch(() => {});
   }, []);
 
   // Auto-fill supplier name when prefilled from a source document
@@ -170,7 +188,6 @@ function PurchaseForm({
   return (
     <>
       <div className="grid grid-cols-5 gap-4">
-
         {/* Row 1 — meta */}
         <Field label="Purchase No">
           <input
@@ -196,7 +213,11 @@ function PurchaseForm({
             className={selectCls}
           >
             <option value="">Select Employee</option>
-            {employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+            {employees.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
+            ))}
           </select>
         </Field>
 
@@ -207,7 +228,11 @@ function PurchaseForm({
             className={selectCls}
           >
             <option value="">Select Branch</option>
-            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
           </select>
         </Field>
 
@@ -223,7 +248,9 @@ function PurchaseForm({
         {/* Row 2 — supplier */}
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-medium text-gray-500">Vendor Name *</label>
+            <label className="text-xs font-medium text-gray-500">
+              Vendor Name *
+            </label>
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -238,7 +265,11 @@ function PurchaseForm({
             className={selectCls}
           >
             <option value="">Select Supplier</option>
-            {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            {suppliers.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -282,7 +313,10 @@ function PurchaseForm({
       {/* New Supplier Drawer */}
       <RightDrawer
         open={drawerOpen}
-        onClose={() => { setDrawerOpen(false); setNewFormData(null); }}
+        onClose={() => {
+          setDrawerOpen(false);
+          setNewFormData(null);
+        }}
         title="Create Supplier"
         submitLabel={saving ? "CREATING..." : "CREATE"}
         onSubmit={handleCreateSupplier}
@@ -292,7 +326,7 @@ function PurchaseForm({
           mode="create"
           initialData={null}
           setFormData={setNewFormData}
-          onStatusChange={() => { }}
+          onStatusChange={() => {}}
         />
       </RightDrawer>
     </>
@@ -302,13 +336,14 @@ function PurchaseForm({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function PurchasePage() {
-
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const poIdFromUrl = searchParams.get("from_po");
 
   const [purchaseNo, setPurchaseNo] = useState("");
-  const [purchaseDate, setPurchaseDate] = useState(new Date().toISOString().split("T")[0]);
+  const [purchaseDate, setPurchaseDate] = useState(
+    new Date().toISOString().split("T")[0],
+  );
   const [formState, setFormState] = useState<Record<string, any>>({});
   const [saving, setSaving] = useState(false);
   const [showFromSource, setShowFromSource] = useState(false);
@@ -335,10 +370,12 @@ export default function PurchasePage() {
   const loadNextPurchaseNo = () => {
     getNextPurchaseNo()
       .then((res) => setPurchaseNo(res.data?.data?.purchase_no ?? "PINV-0001"))
-      .catch(() => { });
+      .catch(() => {});
   };
 
-  useEffect(() => { loadNextPurchaseNo(); }, []);
+  useEffect(() => {
+    loadNextPurchaseNo();
+  }, []);
 
   const handleFormChange = (key: string, value: any) =>
     setFormState((prev) => ({ ...prev, [key]: value }));
@@ -451,7 +488,6 @@ export default function PurchasePage() {
       setTaxAmount(0);
       setGrandTotal(0);
       loadNextPurchaseNo();
-
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || "Failed to create Purchase");
     } finally {
@@ -471,12 +507,10 @@ export default function PurchasePage() {
   return (
     <Layout>
       <div className="space-y-2">
-
         <Breadcrumb type="purchase" />
         <ModuleTabs type="inventory" />
 
         <div className="bg-white rounded-xl shadow">
-
           <BillingHeaderCard
             type="purchase"
             onAction={(action) => {
@@ -491,7 +525,6 @@ export default function PurchasePage() {
           )}
 
           <div className="p-4 space-y-4">
-
             {/* All form fields */}
             <PurchaseForm
               formState={formState}
@@ -503,23 +536,29 @@ export default function PurchasePage() {
 
             {/* Tax mode */}
             <div className="flex items-center gap-4 text-sm">
-              <span className="text-gray-500 font-medium">Purchase Rate Is</span>
+              <span className="text-gray-500 font-medium">
+                Purchase Rate Is
+              </span>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => handleFormChange("tax_mode", "exclusive")}
                   className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors
-                    ${formState.tax_mode !== "inclusive"
-                      ? "bg-blue-600 text-white"
-                      : "border border-gray-300 text-gray-600"}`}
+                    ${
+                      formState.tax_mode !== "inclusive"
+                        ? "bg-blue-600 text-white"
+                        : "border border-gray-300 text-gray-600"
+                    }`}
                 >
                   Tax Excluded
                 </button>
                 <button
                   onClick={() => handleFormChange("tax_mode", "inclusive")}
                   className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors
-                    ${formState.tax_mode === "inclusive"
-                      ? "bg-blue-600 text-white"
-                      : "border border-gray-300 text-gray-600"}`}
+                    ${
+                      formState.tax_mode === "inclusive"
+                        ? "bg-blue-600 text-white"
+                        : "border border-gray-300 text-gray-600"
+                    }`}
                 >
                   Tax Included
                 </button>
@@ -568,8 +607,12 @@ export default function PurchasePage() {
           {/* Footer */}
           <div className="border-t border-gray-200 px-4 py-3 flex items-center justify-between bg-gray-50 rounded-b-xl">
             <div className="space-y-0.5">
-              <p className="text-sm font-medium text-gray-700">Grand Total : INR {grandTotal.toFixed(2)}</p>
-              <p className="text-xs text-gray-400">Tax Amount : INR {taxAmount.toFixed(2)}</p>
+              <p className="text-sm font-medium text-gray-700">
+                Grand Total : INR {grandTotal.toFixed(2)}
+              </p>
+              <p className="text-xs text-gray-400">
+                Tax Amount : INR {taxAmount.toFixed(2)}
+              </p>
             </div>
             <div className="flex items-center gap-2">
               <button className="px-4 h-9 rounded-lg border border-gray-300 text-gray-600 text-sm hover:bg-gray-50 transition-colors">
@@ -593,7 +636,6 @@ export default function PurchasePage() {
               </button>
             </div>
           </div>
-
         </div>
       </div>
 
@@ -614,9 +656,11 @@ export default function PurchasePage() {
         successOpen={successOpen}
         successMessage={`✓ Purchase Invoice ${savedPurchaseNo} saved! Stock has been updated.`}
         successDuration={3000}
-        onSuccessClose={() => { setSuccessOpen(false); navigate("/inventory/purchase"); }}
+        onSuccessClose={() => {
+          setSuccessOpen(false);
+          navigate("/inventory/purchase");
+        }}
       />
-
     </Layout>
   );
 }

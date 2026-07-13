@@ -1,4 +1,7 @@
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Pencil, Trash2 } from "lucide-react";
 
 import Layout from "../../../components/layout/Layout";
 import ClassicTemplate from "../../../components/print/templates/invoice/ClassicTemplate";
@@ -6,10 +9,21 @@ import ModernTemplate from "../../../components/print/templates/invoice/ModernTe
 import CompactTemplate from "../../../components/print/templates/invoice/CompactTemplate";
 import ThermalTemplate from "../../../components/print/templates/thermal/ThermalTemplate";
 import { invoiceData } from "../../../components/print/templates/invoice/invoiceTemplateData";
+import DesignerCanvas from "../../../components/print/templateDesigner/DesignerCanvas";
+import type { DesignerSettings } from "../../../components/print/templateDesigner/designerTypes";
+import { normalizeDesignerSettings } from "../../../components/print/templateDesigner/templateDesignerConfig";
 import {
   usePrintSettings,
   type InvoiceTemplate,
 } from "../../../context/PrintSettingsContext";
+import {
+  deletePrintTemplate,
+  getPrintSettings,
+  getPrintTemplates,
+  savePrintSettings,
+  setDefaultPrintTemplate,
+  type PrintTemplateRecord,
+} from "../../../services/printSettingsService";
 
 const categories = [
   "Invoice",
@@ -26,7 +40,7 @@ const categories = [
 const templates: {
   id: InvoiceTemplate;
   name: string;
-  component: React.ReactNode;
+  component: ReactNode;
 }[] = [
   {
     id: "classic",
@@ -52,96 +66,303 @@ const templates: {
 
 export default function ChooseTemplatePage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { settings, updateSetting } = usePrintSettings();
+  const [toast, setToast] = useState<string | null>(null);
+  const [customTemplates, setCustomTemplates] = useState<PrintTemplateRecord[]>(
+    [],
+  );
+  const [selectedCustomTemplateId, setSelectedCustomTemplateId] = useState<
+    number | null
+  >(null);
+
+  useEffect(() => {
+    getPrintTemplates({
+      print_type: "sales_invoice",
+      print_mode: "regular",
+    })
+      .then((response) => {
+        setCustomTemplates(response.data.data);
+
+        const defaultTemplate = response.data.data.find(
+          (template) => template.is_default,
+        );
+
+        if (defaultTemplate) {
+          setSelectedCustomTemplateId(defaultTemplate.id);
+        }
+      })
+      .catch(() => {
+        setCustomTemplates([]);
+      });
+
+    getPrintSettings()
+      .then((response) => {
+        const selectedTemplate = response.data.data?.selected_template;
+
+        if (!selectedTemplate?.startsWith("custom:")) return;
+
+        const templateId = Number(selectedTemplate.replace("custom:", ""));
+
+        if (Number.isFinite(templateId)) {
+          setSelectedCustomTemplateId(templateId);
+        }
+      })
+      .catch(() => {
+        // Template selection remains usable with local settings.
+      });
+  }, []);
+
+  useEffect(() => {
+    const message = (location.state as { toast?: string } | null)?.toast;
+
+    if (!message) return;
+
+    setToast(message);
+    window.history.replaceState({}, document.title);
+
+    const timeout = window.setTimeout(() => {
+      setToast(null);
+    }, 2000);
+
+    return () => window.clearTimeout(timeout);
+  }, [location.state]);
 
   const handleSaveAndUpdate = () => {
     navigate("/settings/print");
   };
 
+  const handleDesignTemplate = () => {
+    localStorage.removeItem("regularTemplateDesigner");
+    navigate("/settings/print/template-designer");
+  };
+
+  const handleBuiltInTemplateSelect = (templateId: InvoiceTemplate) => {
+    setSelectedCustomTemplateId(null);
+    updateSetting("invoiceTemplate", templateId);
+
+    savePrintSettings({
+      print_mode: "regular",
+      selected_template: templateId,
+    }).catch(() => {
+      // Context/local storage still keeps the visible selection.
+    });
+  };
+
+  const handleCustomTemplateSelect = (template: PrintTemplateRecord) => {
+    setSelectedCustomTemplateId(template.id);
+
+    setDefaultPrintTemplate(template.id).catch(() => {
+      // The visible selection should still respond immediately.
+    });
+
+    savePrintSettings({
+      print_mode: "regular",
+      selected_template: `custom:${template.id}`,
+      designer_settings: template.settings,
+    }).catch(() => {
+      // Local selection remains visible even if backend is offline.
+    });
+  };
+
+  const handleCustomTemplateEdit = (templateId: number) => {
+    navigate(`/settings/print/template-designer?templateId=${templateId}`);
+  };
+
+  const handleCustomTemplateDelete = (template: PrintTemplateRecord) => {
+    const confirmed = window.confirm(
+      `Delete "${template.template_name}" template?`,
+    );
+
+    if (!confirmed) return;
+
+    deletePrintTemplate(template.id)
+      .then(() => {
+        setCustomTemplates((current) =>
+          current.filter((item) => item.id !== template.id),
+        );
+
+        if (selectedCustomTemplateId === template.id) {
+          setSelectedCustomTemplateId(null);
+        }
+
+        setToast("Template deleted");
+        window.setTimeout(() => setToast(null), 2000);
+      })
+      .catch(() => {
+        setToast("Delete failed");
+        window.setTimeout(() => setToast(null), 2000);
+      });
+  };
+
   return (
     <Layout>
-      <div className="min-h-screen bg-white px-8 py-8">
-        <div className="mb-10 flex items-center justify-between">
-          <h1 className="text-[20px] font-semibold text-slate-800">
-            Choose Template
-          </h1>
+      <div className="min-h-screen bg-[#f4f7fb] px-3 py-4 text-slate-800">
+        {toast && (
+          <div className="fixed right-6 top-6 z-50 rounded-lg bg-green-600 px-5 py-3 text-sm font-semibold text-white shadow-lg">
+            {toast}
+          </div>
+        )}
 
-          <button
-            type="button"
-            onClick={() => navigate("/settings/print/template-designer")}
-            className="rounded-lg bg-[#0072bc] px-7 py-3 font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#005f9e] hover:shadow-md active:translate-y-0"
-          >
-            Design a Template
-          </button>
-        </div>
+        <div className="min-h-[calc(100vh-120px)] rounded-2xl bg-white px-6 py-6 shadow-sm">
+          <div className="mb-10 flex items-center justify-between">
+            <h1 className="text-[18px] font-semibold text-slate-800">
+              Choose Template
+            </h1>
 
-        <div className="scrollbar-hide mb-9 flex gap-4 overflow-x-auto pb-4">
-          {categories.map((category) => (
             <button
-              key={category}
               type="button"
-              className="shrink-0 rounded-full border border-slate-200 bg-white px-7 py-4 text-[16px] font-semibold text-slate-700 shadow-sm"
+              onClick={handleDesignTemplate}
+              className="h-11 rounded-lg bg-[#0072bc] px-7 text-sm font-semibold text-white shadow-sm transition hover:bg-[#005f9e]"
             >
-              {category}
+              Design a Template
             </button>
-          ))}
-        </div>
+          </div>
 
-        <div className="grid gap-x-20 gap-y-8 md:grid-cols-2 xl:grid-cols-4">
-          {templates.map((template) => {
-            const selected = settings.invoiceTemplate === template.id;
-
-            return (
+          <div className="scrollbar-hide mb-8 flex gap-3 overflow-x-auto px-7 pb-4">
+            {categories.map((category) => (
               <button
-                key={template.id}
+                key={category}
                 type="button"
-                onClick={() => updateSetting("invoiceTemplate", template.id)}
-                className={`overflow-hidden rounded-lg border bg-white text-left shadow-sm transition hover:-translate-y-1 hover:shadow-lg ${
-                  selected
-                    ? "border-[#0072bc] ring-2 ring-[#0072bc]/20"
-                    : "border-gray-300"
-                }`}
+                className="h-[54px] shrink-0 rounded-full border border-slate-200 bg-white px-6 text-[14px] font-semibold text-slate-700 shadow-sm transition hover:border-[#0072bc] hover:text-[#0072bc]"
               >
-                <div className="flex h-[450px] items-start justify-center overflow-hidden bg-white px-4 pt-4">
-                  <div className="h-[360px] w-[230px] overflow-hidden bg-white">
-                    <div className="origin-top-left scale-[0.42]">
-                      <div className="w-[540px]">{template.component}</div>
+                {category}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid gap-x-20 gap-y-6 px-12 md:grid-cols-2 xl:grid-cols-4">
+            {templates.map((template) => {
+              const selected =
+                selectedCustomTemplateId === null &&
+                settings.invoiceTemplate === template.id;
+
+              return (
+                <button
+                  key={template.id}
+                  type="button"
+                  onClick={() => handleBuiltInTemplateSelect(template.id)}
+                  className={`mx-auto w-[248px] overflow-hidden rounded-lg border bg-white text-left shadow-sm transition hover:-translate-y-1 hover:shadow-lg ${
+                    selected
+                      ? "border-[#0072bc] ring-2 ring-[#0072bc]/20"
+                      : "border-gray-300"
+                  }`}
+                >
+                  <div className="flex h-[340px] items-start justify-center overflow-hidden bg-white px-4 pt-4">
+                    <div className="h-[276px] w-[190px] overflow-hidden bg-white">
+                      <div className="origin-top-left scale-[0.35]">
+                        <div className="w-[540px]">{template.component}</div>
+                      </div>
                     </div>
                   </div>
+
+                  <div className="bg-white px-4 py-5 text-center">
+                    <h2 className="text-[16px] font-bold text-slate-800">
+                      {template.name}
+                    </h2>
+
+                    {selected && (
+                      <p className="mt-3 text-sm font-semibold text-[#0072bc]">
+                        Selected
+                      </p>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+
+            {customTemplates.map((template) => {
+              const selected = selectedCustomTemplateId === template.id;
+              const designerSettings = normalizeDesignerSettings(
+                template.settings as Partial<DesignerSettings>,
+              );
+
+              return (
+                <div
+                  key={`custom-${template.id}`}
+                  className={`group relative mx-auto w-[248px] overflow-hidden rounded-lg border bg-white text-left shadow-sm transition hover:-translate-y-1 hover:shadow-lg ${
+                    selected
+                      ? "border-[#0072bc] ring-2 ring-[#0072bc]/20"
+                      : "border-gray-300"
+                  }`}
+                >
+                  <div className="absolute right-3 top-3 z-20 flex gap-2 opacity-0 transition group-hover:opacity-100">
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        handleCustomTemplateEdit(template.id);
+                      }}
+                      title="Edit"
+                      aria-label="Edit template"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#0072bc] shadow-sm transition hover:bg-sky-50"
+                    >
+                      <Pencil size={15} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        handleCustomTemplateDelete(template);
+                      }}
+                      title="Delete"
+                      aria-label="Delete template"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-red-600 shadow-sm transition hover:bg-red-50"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCustomTemplateSelect(template)}
+                    className="block w-full text-left"
+                  >
+                    <div className="flex h-[340px] items-start justify-center overflow-hidden bg-white px-4 pt-4">
+                      <div className="h-[276px] w-[190px] overflow-hidden bg-white">
+                        <div className="origin-top-left scale-[0.19]">
+                          <div className="w-[840px]">
+                            <DesignerCanvas settings={designerSettings} />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="bg-white px-4 py-5 text-center">
+                      <h2 className="truncate text-[16px] font-bold text-slate-800">
+                        {template.template_name}
+                      </h2>
+
+                      {selected && (
+                        <p className="mt-3 text-sm font-semibold text-[#0072bc]">
+                          Selected
+                        </p>
+                      )}
+                    </div>
+                  </button>
                 </div>
+              );
+            })}
+          </div>
 
-                <div className="border-t bg-white px-4 py-7 text-center">
-                  <h2 className="text-[22px] font-bold text-slate-800">
-                    {template.name}
-                  </h2>
+          <div className="mt-8 flex items-center justify-end gap-3 border-t pt-5">
+            <button
+              type="button"
+              onClick={() => navigate("/settings/print")}
+              className="rounded-lg border border-gray-300 bg-white px-6 py-3 text-sm font-semibold text-slate-700 transition-all duration-200 hover:bg-gray-50 hover:shadow-sm"
+            >
+              Back
+            </button>
 
-                  {selected && (
-                    <p className="mt-3 text-sm font-semibold text-[#0072bc]">
-                      Selected
-                    </p>
-                  )}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="mt-8 flex items-center justify-end gap-3 border-t pt-5">
-          <button
-            type="button"
-            onClick={() => navigate("/settings/print")}
-            className="rounded-lg border border-gray-300 bg-white px-6 py-3 font-semibold text-slate-700 transition-all duration-200 hover:bg-gray-50 hover:shadow-sm"
-          >
-            Back
-          </button>
-
-          <button
-            type="button"
-            onClick={handleSaveAndUpdate}
-            className="rounded-lg bg-[#0072bc] px-6 py-3 font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#005f9e] hover:shadow-md active:translate-y-0"
-          >
-            Save and Update
-          </button>
+            <button
+              type="button"
+              onClick={handleSaveAndUpdate}
+              className="rounded-lg bg-[#0072bc] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#005f9e] hover:shadow-md active:translate-y-0"
+            >
+              Save and Update
+            </button>
+          </div>
         </div>
       </div>
     </Layout>
