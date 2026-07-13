@@ -35,6 +35,8 @@ export interface InvoiceCreate {
   source_id?:         number;
   source_no?:         string;
   items:              InvoiceItemCreate[];
+  payments?: { mode: string; amount: number }[];
+
 }
 
 // ─── Response Types ───────────────────────────────────────────────────────────

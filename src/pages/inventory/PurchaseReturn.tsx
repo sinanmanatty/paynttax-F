@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 
-import Layout             from "../../components/layout/Layout";
-import Breadcrumb         from "../../components/common/Breadcrumb";
-import ModuleTabs         from "../../components/common/ModuleTabs";
-import BillingHeaderCard  from "../../components/Billing/BillingHeaderCard";
+import Layout from "../../components/layout/Layout";
+import Breadcrumb from "../../components/common/Breadcrumb";
+import ModuleTabs from "../../components/common/ModuleTabs";
+import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import ProductTable, { type PresetItem } from "../../components/Billing/ProductTable";
-import PaymentSection     from "../../components/Billing/PaymentSection";
-import SummaryCard        from "../../components/Billing/SummaryCard";
+import PaymentSection from "../../components/Billing/PaymentSection";
+import SummaryCard from "../../components/Billing/SummaryCard";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 
 import {
@@ -43,23 +43,23 @@ function toPresetItems(items: ReturnableItem[]): PresetItem[] {
   return items
     .filter((i) => i.returnable_qty > 0)
     .map((i) => ({
-      product_id:   i.product_id,
+      product_id: i.product_id,
       product_name: i.product_name,
       product_code: i.product_code,
-      qty:          i.returnable_qty,   // max selectable qty
-      unit:         i.unit,
-      rate:         i.rate,
-      tax_pct:      i.tax_pct,
-      sub_label:    `${i.product_code ? i.product_code + " · " : ""}Purchased ${i.purchased_qty} · Returned ${i.already_returned_qty} · Max ${i.returnable_qty}`,
+      qty: i.returnable_qty,   // max selectable qty
+      unit: i.unit,
+      rate: i.rate,
+      tax_pct: i.tax_pct,
+      sub_label: `${i.product_code ? i.product_code + " · " : ""}Purchased ${i.purchased_qty} · Returned ${i.already_returned_qty} · Max ${i.returnable_qty}`,
     }));
 }
 
 // ─── Purchase Return Form ──────────────────────────────────────────────────────
 
 interface ReturnFormProps {
-  formState:        Record<string, any>;
-  onFormChange:     (key: string, value: any) => void;
-  purchases:        any[];
+  formState: Record<string, any>;
+  onFormChange: (key: string, value: any) => void;
+  purchases: any[];
   onSelectPurchase: (purchaseId: string) => void;
 }
 
@@ -124,20 +124,19 @@ export default function PurchaseReturnPage() {
     return_date: new Date().toISOString().split("T")[0],
   });
 
-  const [purchases, setPurchases]         = useState<any[]>([]);
-  const [presetItems, setPresetItems]     = useState<PresetItem[] | undefined>(undefined);
-  const [loadingItems, setLoadingItems]   = useState(false);
+  const [purchases, setPurchases] = useState<any[]>([]);
+  const [presetItems, setPresetItems] = useState<PresetItem[] | undefined>(undefined);
+  const [loadingItems, setLoadingItems] = useState(false);
   const [selectedCount, setSelectedCount] = useState(0);
 
-  const [generateDebitNote, setGenerateDebitNote] = useState(true);
-  const [saving, setSaving]         = useState(false);
-  const [subTotal, setSubTotal]     = useState(0);
-  const [taxAmount, setTaxAmount]   = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [subTotal, setSubTotal] = useState(0);
+  const [taxAmount, setTaxAmount] = useState(0);
   const [grandTotal, setGrandTotal] = useState(0);
 
   // ── Popup state ───────────────────────────────────────────────────────────
-  const [confirmOpen, setConfirmOpen]     = useState(false);
-  const [successOpen, setSuccessOpen]     = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [successOpen, setSuccessOpen] = useState(false);
   const [savedReturnNo, setSavedReturnNo] = useState("");
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
@@ -149,7 +148,7 @@ export default function PurchaseReturnPage() {
         const return_no = res.data?.data?.return_no ?? "PRTN-0001";
         setFormState((prev) => ({ ...prev, return_no }));
       })
-      .catch(() => {});
+      .catch(() => { });
   };
 
   useEffect(() => {
@@ -159,7 +158,7 @@ export default function PurchaseReturnPage() {
         const raw = res?.data?.data ?? res?.data ?? [];
         setPurchases(raw);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const handleFormChange = (key: string, value: any) =>
@@ -220,25 +219,24 @@ export default function PurchaseReturnPage() {
 
     try {
       const items: PurchaseReturnItemCreate[] = tableItems.map((r) => ({
-        product_id:    r.product_id,
-        product_name:  r.product_name,
-        product_code:  r.product_code,
+        product_id: r.product_id,
+        product_name: r.product_name,
+        product_code: r.product_code,
         purchased_qty: 0, // backend re-derives this from purchase_id
-        qty:           r.qty,
-        unit:          r.unit,
-        rate:          r.rate,
-        discount_pct:  r.discount_pct,
-        tax_pct:       r.tax_pct,
+        qty: r.qty,
+        unit: r.unit,
+        rate: r.rate,
+        discount_pct: r.discount_pct,
+        tax_pct: r.tax_pct,
       }));
 
       await createPurchaseReturn({
-        purchase_id:         Number(formState.purchase_id),
-        receipt_no:          formState.purchase_no,
-        supplier_id:         formState.supplier_id ?? 0,
-        return_date:         formState.return_date,
-        discount_amount:     0,
-        generate_debit_note: generateDebitNote,
-        narration:           formState.narration || undefined,
+        purchase_id: Number(formState.purchase_id),
+        receipt_no: formState.purchase_no,
+        supplier_id: formState.supplier_id ?? 0,
+        return_date: formState.return_date,
+        discount_amount: 0,
+        narration: formState.narration || undefined,
         items,
       });
 
@@ -291,18 +289,6 @@ export default function PurchaseReturnPage() {
               onSelectPurchase={handleSelectPurchase}
             />
 
-            {/* Generate Debit Note toggle */}
-            <div className="flex items-center gap-4 text-sm">
-              <label className="flex items-center gap-2 text-gray-700">
-                <input
-                  type="checkbox"
-                  checked={generateDebitNote}
-                  onChange={(e) => setGenerateDebitNote(e.target.checked)}
-                  className="w-4 h-4 rounded"
-                />
-                Generate Debit Note
-              </label>
-            </div>
 
             {/* ── Items table — shared ProductTable, preset-items mode ────── */}
             <ProductTable
@@ -324,7 +310,12 @@ export default function PurchaseReturnPage() {
 
             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-3 bg-[#ebf2fe]">
               <div className="col-span-7">
-                <PaymentSection type="purchase_return" />
+                <PaymentSection
+                  type="purchase_return"
+                  saleTotal={grandTotal}
+                  narration={formState.narration || ""}
+                  onNarrationChange={(n) => handleFormChange("narration", n)}
+                />
               </div>
               <div className="col-span-5">
                 <SummaryCard
@@ -372,12 +363,10 @@ export default function PurchaseReturnPage() {
       <DeleteConfirmPopup
         open={confirmOpen}
         title="Save Purchase Return"
-        message={`Confirm Purchase Return ${formState.return_no || ""}? Stock will be decreased${generateDebitNote ? " and a Debit Note will be generated." : "."}`}
-        onClose={() => setConfirmOpen(false)}
+        message={`Confirm Purchase Return ${formState.return_no || ""}? Stock will be decreased.`} onClose={() => setConfirmOpen(false)}
         onConfirm={handleConfirmedSave}
         successOpen={successOpen}
-        successMessage={`✓ Purchase Return ${savedReturnNo} saved! Stock updated${generateDebitNote ? " and Debit Note generated." : "."}`}
-        successDuration={3000}
+        successMessage={`✓ Purchase Return ${savedReturnNo} saved! Stock updated.`} successDuration={3000}
         onSuccessClose={() => { setSuccessOpen(false); navigate("/inventory/purchase-return"); }}
       />
 

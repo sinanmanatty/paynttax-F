@@ -1,7 +1,12 @@
-import { useState } from "react";
+// components/payment/MultiplePaymentModal.tsx
+//
+// ✅ UPDATED — accepts initialPayments (so re-opening keeps existing splits),
+// supports deleting a row, shows the REAL sale total + balance.
+
+import { useEffect, useState } from "react";
 import CommonModal from "../POS/CommonModal";
 
-interface PaymentEntry {
+export interface PaymentEntry {
   id: number;
   mode: string;
   amount: number;
@@ -13,9 +18,10 @@ interface PaymentModeModalProps {
   onDone: (payments: PaymentEntry[]) => void;
   saleTotal?: number;
   paymentModes?: string[];
+  initialPayments?: PaymentEntry[];
 }
 
-const defaultModes = ["Cash", "Card", "Bank Transfer", "Cheque", "Online"];
+const defaultModes = ["CASH", "CARD", "BANK", "GOOGLE PAY", "CHEQUE", "UPI"];
 
 export function PaymentModeModal({
   open,
@@ -23,46 +29,48 @@ export function PaymentModeModal({
   onDone,
   saleTotal = 0,
   paymentModes = defaultModes,
+  initialPayments = [],
 }: PaymentModeModalProps) {
-  const [payments, setPayments] = useState<PaymentEntry[]>([]);
+
+  const [payments, setPayments] = useState<PaymentEntry[]>(initialPayments);
   const [mode, setMode] = useState("");
   const [amount, setAmount] = useState("");
 
+  // Re-sync with parent's payments every time the modal opens
+  useEffect(() => {
+    if (open) setPayments(initialPayments);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const paidTotal = payments.reduce((sum, p) => sum + p.amount, 0);
+  const balance = saleTotal - paidTotal;
 
   const handleAdd = () => {
-    if (!mode || !amount) return;
-    const entry: PaymentEntry = {
-      id: Date.now(),
-      mode,
-      amount: parseFloat(amount) || 0,
-    };
-    setPayments([...payments, entry]);
+    const amt = parseFloat(amount) || 0;
+    if (!mode || amt <= 0) return;
+    setPayments([...payments, { id: Date.now(), mode, amount: amt }]);
     setMode("");
     setAmount("");
   };
 
+  const handleRemove = (id: number) =>
+    setPayments(payments.filter((p) => p.id !== id));
+
   const handleDone = () => {
-    onDone(payments);
-    setPayments([]);
+    onDone(payments);   // hand splits back to the page via PaymentSection
     onClose();
   };
 
   return (
-    <CommonModal
-      open={open}
-      onClose={onClose}
-      title="Payment Mode"
-      width="max-w-lg"
-    >
+    <CommonModal open={open} onClose={onClose} title="Payment Mode" width="max-w-lg">
+
       {/* Mode selector */}
       <div className="mb-3">
         <select
           value={mode}
           onChange={(e) => setMode(e.target.value)}
-          className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-teal-500 text-gray-500"
+          className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-teal-500 text-gray-600"
         >
-          <option value=""></option>
+          <option value="">Select payment mode</option>
           {paymentModes.map((m) => (
             <option key={m} value={m}>{m}</option>
           ))}
@@ -73,6 +81,7 @@ export function PaymentModeModal({
       <div className="flex gap-2 mb-4">
         <input
           type="number"
+          min={0}
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
           placeholder="Amount"
@@ -94,7 +103,15 @@ export function PaymentModeModal({
             className="flex justify-between items-center text-sm py-1 border-b border-gray-100"
           >
             <span className="text-gray-600">{p.mode}</span>
-            <span className="font-medium">{p.amount.toFixed(2)}</span>
+            <span className="flex items-center gap-3">
+              <span className="font-medium">{p.amount.toFixed(2)}</span>
+              <button
+                onClick={() => handleRemove(p.id)}
+                className="text-red-500 hover:text-red-700 text-xs font-semibold"
+              >
+                ✕
+              </button>
+            </span>
           </div>
         ))}
       </div>
@@ -102,13 +119,16 @@ export function PaymentModeModal({
       {/* Totals */}
       <div className="flex justify-between mt-3 text-sm font-semibold">
         <span className="text-teal-600">Sale Total : {saleTotal.toFixed(2)}</span>
-        <span className="text-teal-600">Total : {paidTotal.toFixed(2)}</span>
+        <span className="text-teal-600">Paid : {paidTotal.toFixed(2)}</span>
+        <span className={balance === 0 ? "text-green-600" : "text-red-500"}>
+          Balance : {balance.toFixed(2)}
+        </span>
       </div>
 
       {/* Footer */}
       <div className="flex justify-end gap-2 mt-4">
         <button
-          onClick={() => { setPayments([]); onClose(); }}
+          onClick={() => { setPayments(initialPayments); onClose(); }}
           className="px-5 py-1.5 bg-red-500 text-white text-sm rounded hover:bg-red-600 transition"
         >
           Cancel

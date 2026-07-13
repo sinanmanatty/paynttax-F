@@ -1,9 +1,13 @@
-// data/paymentData.ts
+// data/Billing/paymentData.ts
+//
+// ✅ UPDATED — every page now shows ONLY "CASH" and "CREDIT" as payment
+// options (single select AND the multiple-payment modal both read from
+// this `methods` list).
 
 export const paymentData = {
 
   billing: {
-    methods: ["CASH", "BANK", "CARD"],
+    methods: ["CASH", "CREDIT"],
     showPaymentMethod: true,
     showMultipleMode: true,
     showAttachment: true,
@@ -11,7 +15,7 @@ export const paymentData = {
   },
 
   sales_return: {
-    methods: ["CASH", "BANK", "CARD"],
+    methods: ["CASH", "CREDIT"],
     showPaymentMethod: true,
     showMultipleMode: false,
     showAttachment: true,
@@ -19,7 +23,7 @@ export const paymentData = {
   },
 
   sales_order: {
-    methods: ["CASH", "BANK", "CARD"],
+    methods: ["CASH", "CREDIT"],
     showPaymentMethod: false,
     showMultipleMode: false,
     showAttachment: true,
@@ -27,7 +31,7 @@ export const paymentData = {
   },
 
   quotation: {
-    methods: ["CASH", "BANK", "CARD"],
+    methods: ["CASH", "CREDIT"],
     showPaymentMethod: true,
     showMultipleMode: false,
     showAttachment: true,
@@ -35,7 +39,7 @@ export const paymentData = {
   },
 
   delivery_note: {
-    methods: ["CASH", "BANK", "CARD"],
+    methods: ["CASH", "CREDIT"],
     showPaymentMethod: false,
     showMultipleMode: false,
     showAttachment: true,
@@ -43,7 +47,7 @@ export const paymentData = {
   },
 
   credit_note: {
-    methods: ["CASH", "BANK", "CARD"],
+    methods: ["CASH", "CREDIT"],
     showPaymentMethod: true,
     showMultipleMode: false,
     showAttachment: true,
@@ -51,17 +55,15 @@ export const paymentData = {
   },
 
   purchase: {
+    methods: ["CASH", "CREDIT"],
     showPaymentMethod: true,
     showMultipleMode: true,
     showAttachment: true,
     showNarration: true,
-    methods: ["CREDIT", "CASH", "BANK", "CHEQUE", "UPI"],
   },
 
-
-
   purchase_return: {
-    methods: ["CASH", "BANK", "CARD"],
+    methods: ["CASH", "CREDIT"],
     showPaymentMethod: true,
     showMultipleMode: false,
     showAttachment: true,
@@ -69,21 +71,19 @@ export const paymentData = {
   },
 
   purchase_order: {
+    methods: [],
     showPaymentMethod: false,
     showMultipleMode: false,
     showAttachment: true,
     showNarration: true,
-    methods: [],
   },
 
   debit_note: {
-    methods: ["CASH", "BANK", "CARD"],
+    methods: ["CASH", "CREDIT"],
     showPaymentMethod: true,
     showMultipleMode: false,
     showAttachment: true,
     showNarration: true,
   },
-
-
 
 };

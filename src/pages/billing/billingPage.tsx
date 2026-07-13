@@ -373,6 +373,14 @@ export default function BillingPage() {
       toast.error("Please add at least one item");
       return;
     }
+    const splits = formState.payments || [];
+    if (splits.length > 0) {
+      const paid = splits.reduce((s: number, p: any) => s + p.amount, 0);
+      if (Math.abs(paid - grandTotal) > 0.01) {
+        toast.error(`Split payments (${paid.toFixed(2)}) must equal Grand Total (${grandTotal.toFixed(2)})`);
+        return;
+      }
+    }
     setConfirmOpen(true);
   };
 
@@ -382,6 +390,10 @@ export default function BillingPage() {
 
     const items = getItemsRef.current ? getItemsRef.current() : [];
     const validItems = items.filter((i) => i.product_id && i.product_id !== 0);
+
+    // ── NEW 1: read the splits from formState ──
+    const splits: { id: number; mode: string; amount: number }[] =
+      formState.payments || [];
 
     try {
       const payload: InvoiceCreate = {
@@ -396,7 +408,16 @@ export default function BillingPage() {
         branch_name: formState.branch_name || undefined,
         currency: formState.currency || "INR",
         tax_mode: formState.tax_mode || "exclusive",
-        payment_method: formState.payment_method || "CASH",
+
+        // ── NEW 2: derive payment_method from splits ──
+        payment_method:
+          splits.length > 1 ? "MULTIPLE"
+            : splits.length === 1 ? splits[0].mode
+              : (formState.payment_method || "CASH"),
+
+        // ── NEW 3: send the splits themselves ──
+        payments: splits.map((p) => ({ mode: p.mode, amount: p.amount })),
+
         discount_amount: 0,
         adjustment_amount: 0,
         narration: formState.narration || undefined,
@@ -511,7 +532,16 @@ export default function BillingPage() {
 
             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe]">
               <div className="col-span-7 space-y-3">
-                <PaymentSection type={type} />
+                <PaymentSection
+                  type={type}
+                  saleTotal={grandTotal}
+                  paymentMethod={formState.payment_method || "CASH"}
+                  onPaymentMethodChange={(m) => handleFormChange("payment_method", m)}
+                  payments={formState.payments || []}
+                  onPaymentsChange={(p) => handleFormChange("payments", p)}
+                  narration={formState.narration || ""}
+                  onNarrationChange={(n) => handleFormChange("narration", n)}
+                />
               </div>
               <div className="col-span-5 flex flex-col justify-end">
                 <SummaryCard
@@ -570,7 +600,7 @@ export default function BillingPage() {
         successOpen={successOpen}
         successMessage={`✓ Invoice ${savedInvoiceNo} created successfully!`}
         successDuration={3000}
-        onSuccessClose={() => { setSuccessOpen(false); navigate("/billing"); }}      />
+        onSuccessClose={() => { setSuccessOpen(false); navigate("/billing"); }} />
 
     </Layout>
   );

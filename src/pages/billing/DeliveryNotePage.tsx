@@ -398,7 +398,7 @@ export default function DeliveryNotePage() {
         tax_mode: formState.tax_mode || "exclusive",
         discount_amount: 0,
         adjustment_amount: 0,
-        narration: formState.narration || undefined,
+        narration: formState.narration || undefined,   // ✅ now filled by PaymentSection
         source_type: formState.source_type || undefined,
         source_ids: formState.source_ids || undefined,
         source_nos: formState.source_nos ? String(formState.source_nos).split(", ") : undefined,
@@ -508,9 +508,18 @@ export default function DeliveryNotePage() {
               onTaxChange={setTaxAmount}
             />
 
+            {/* ✅ UPDATED — PaymentSection fully wired to formState.
+                For delivery_note, paymentData hides the payment method
+                (showPaymentMethod: false), so only Narration + Attachment
+                show — and narration now reaches the payload/DB. */}
             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe]">
               <div className="col-span-7 space-y-3">
-                <PaymentSection type={type} />
+                <PaymentSection
+                  type={type}
+                  saleTotal={grandTotal}
+                  narration={formState.narration || ""}
+                  onNarrationChange={(n) => handleFormChange("narration", n)}
+                />
               </div>
               <div className="col-span-5 flex flex-col justify-end">
                 <SummaryCard

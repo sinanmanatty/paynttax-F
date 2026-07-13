@@ -445,84 +445,88 @@ export default function SalesReturnPage() {
 
   return (
     <Layout>
-      <div className="space-y-2">
 
-        <Breadcrumb type={type} />
-        <ModuleTabs type="billing" />
+      <Breadcrumb type={type} />
+      <ModuleTabs type="billing" />
 
-        <div className="bg-white rounded-xl shadow">
+      <div className="bg-white rounded-xl shadow">
 
-          <BillingHeaderCard
-            type={type}
-            onAction={(action) => {
-              if (action === "create_invoice_from") setShowFromSource(true);
-            }}
+        <BillingHeaderCard
+          type={type}
+          onAction={(action) => {
+            if (action === "create_invoice_from") setShowFromSource(true);
+          }}
+        />
+
+        {loadingSource && (
+          <div className="mx-4 mt-2 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-700">
+            Loading source document data...
+          </div>
+        )}
+
+        <div className="p-4 space-y-4">
+
+          <ReturnForm
+            formState={formState}
+            onFormChange={handleFormChange}
+            returnNo={returnNo}
+            returnDate={returnDate}
+            onDateChange={setReturnDate}
           />
 
-          {loadingSource && (
-            <div className="mx-4 mt-2 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-700">
-              Loading source document data...
-            </div>
-          )}
-
-          <div className="p-4 space-y-4">
-
-            <ReturnForm
-              formState={formState}
-              onFormChange={handleFormChange}
-              returnNo={returnNo}
-              returnDate={returnDate}
-              onDateChange={setReturnDate}
-            />
-
-            {/* Tax mode toggle */}
-            <div className="flex items-center gap-4 text-sm">
-              <span className="text-gray-500 font-medium">Rate Is</span>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => handleFormChange("tax_mode", "exclusive")}
-                  className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors
+          {/* Tax mode toggle */}
+          <div className="flex items-center gap-4 text-sm">
+            <span className="text-gray-500 font-medium">Rate Is</span>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => handleFormChange("tax_mode", "exclusive")}
+                className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors
                     ${formState.tax_mode !== "inclusive"
-                      ? "bg-blue-600 text-white"
-                      : "border border-gray-300 text-gray-600"}`}
-                >
-                  Tax Excluded
-                </button>
-                <button
-                  onClick={() => handleFormChange("tax_mode", "inclusive")}
-                  className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors
+                    ? "bg-blue-600 text-white"
+                    : "border border-gray-300 text-gray-600"}`}
+              >
+                Tax Excluded
+              </button>
+              <button
+                onClick={() => handleFormChange("tax_mode", "inclusive")}
+                className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors
                     ${formState.tax_mode === "inclusive"
-                      ? "bg-blue-600 text-white"
-                      : "border border-gray-300 text-gray-600"}`}
-                >
-                  Tax Included
-                </button>
-              </div>
+                    ? "bg-blue-600 text-white"
+                    : "border border-gray-300 text-gray-600"}`}
+              >
+                Tax Included
+              </button>
             </div>
+          </div>
 
-            <ProductTable
-              type="billing"
-              initialItems={prefillItems ?? undefined}
-              onGetItems={(fn) => { getItemsRef.current = fn; }}
-              onTotalChange={setGrandTotal}
-              onSubTotalChange={setSubTotal}
-              onTaxChange={setTaxAmount}
-            />
+          <ProductTable
+            type="billing"
+            initialItems={prefillItems ?? undefined}
+            onGetItems={(fn) => { getItemsRef.current = fn; }}
+            onTotalChange={setGrandTotal}
+            onSubTotalChange={setSubTotal}
+            onTaxChange={setTaxAmount}
+          />
 
-            <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe]">
-              <div className="col-span-7 space-y-3">
-                <PaymentSection type="quotation" />
-              </div>
-              <div className="col-span-5 flex flex-col justify-end">
-                <SummaryCard
-                  type="quotation"
-                  subTotal={subTotal}
-                  taxAmount={taxAmount}
-                  grandTotal={grandTotal}
-                />
-              </div>
+          <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe]">
+            <div className="col-span-7 space-y-3">
+              <PaymentSection
+                type="sales_return"
+                saleTotal={grandTotal}
+                paymentMethod={formState.refund_method || ""}
+                onPaymentMethodChange={(m) => handleFormChange("refund_method", m)}
+                narration={formState.narration || ""}
+                onNarrationChange={(n) => handleFormChange("narration", n)}
+              />
             </div>
-
+            <div className="col-span-5 flex flex-col justify-end">
+              <SummaryCard
+                type="sales_return"
+                subTotal={subTotal}
+                taxAmount={taxAmount}
+                grandTotal={grandTotal}
+              />
+            </div>
           </div>
 
           {/* Footer */}

@@ -64,13 +64,13 @@ export const headerActions = {
     { label: "Refresh", action: "refresh" },
   ],
 
-  purchase: [
-    { label: "Custom Fields", icon: "settings", variant: "outline" },
-    { label: "Create Purchase From", icon: "file-plus", variant: "primary" },
-    { label: "More Info", icon: "info-circle", variant: "outline" },
-    { label: "Print", icon: "printer", variant: "outline" },
-    { label: "Settings", icon: "settings", variant: "outline" },
-  ],
+purchase: [
+  { label: "Custom Fields",        icon: "settings",    variant: "outline" },
+  { label: "Create Purchase From",    variant: "primary", action: "create_purchase_from" },
+  { label: "More Info",            icon: "info-circle", variant: "outline" },
+  { label: "Print",                icon: "printer",     variant: "outline" },
+  { label: "Settings",             icon: "settings",    variant: "outline" },
+],
 
   purchase_return: HISTORY_ACTIONS,
 

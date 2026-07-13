@@ -20,7 +20,6 @@ export interface PurchaseReturnCreate {
   stock_location_id?:  number;
   return_date?:        string;
   discount_amount?:    number;
-  generate_debit_note: boolean;
   narration?:          string;
   items:               PurchaseReturnItemCreate[];
 }

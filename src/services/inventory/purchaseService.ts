@@ -27,6 +27,13 @@ export interface PurchaseCreate {
   payment_method:     string;
   adjustment_amount:  number;
   narration?:         string;
+  source_type?:       string;
+  source_id?:         number;
+  source_no?:         string;
+  payments?: {
+    mode: string;
+    amount: number;
+  }[];
   items:              PurchaseItemCreate[];
 }
 
@@ -99,3 +106,21 @@ export const getPurchaseFromPO = (po_id: number) =>
 
 export const getPurchaseSummary = () =>
   api.get("/purchase/summary");
+
+
+
+export type PurchaseSourceType = "purchase_order" | "grn" | "purchase_quotation";
+
+export const getPurchaseOrdersBySupplier = (supplier_id: number) =>
+  api.get("/purchase-order", { params: { supplier_id } });
+
+export const getGrnsBySupplier = (supplier_id: number) =>
+  api.get("/grn", { params: { supplier_id } });
+
+export const getPurchaseQuotationsBySupplier = (supplier_id: number) =>
+  api.get("/purchase-quotation", { params: { supplier_id } });
+
+export const getPurchaseFromSource = (
+  source_type: PurchaseSourceType,
+  source_id: number
+) => api.get(`/purchase/from-source/${source_type}/${source_id}`);

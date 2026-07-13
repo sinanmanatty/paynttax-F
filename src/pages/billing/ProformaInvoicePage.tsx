@@ -342,6 +342,14 @@ export default function ProformaInvoicePage() {
       toast.error("Please add at least one item");
       return;
     }
+    // Advance can never exceed the grand total
+    const advance = Number(formState.advance_amount || 0);
+    if (advance > grandTotal) {
+      toast.error(
+        `Advance Amount (${advance.toFixed(2)}) cannot exceed Grand Total (${grandTotal.toFixed(2)})`
+      );
+      return;
+    }
     setConfirmOpen(true);
   };
 
@@ -365,11 +373,11 @@ export default function ProformaInvoicePage() {
         branch_name:       formState.branch_name    || undefined,
         currency:          formState.currency       || "INR",
         tax_mode:          formState.tax_mode       || "exclusive",
-        payment_method:    formState.payment_method || "CASH",
+        payment_method:    formState.payment_method || "CASH",   // ✅ now filled by PaymentSection
         advance_amount:    formState.advance_amount ? Number(formState.advance_amount) : 0,
         discount_amount:   0,
         adjustment_amount: 0,
-        narration:         formState.narration      || undefined,
+        narration:         formState.narration      || undefined, // ✅ now filled by PaymentSection
         items: validItems.map((i): ProformaItemCreate => ({
           product_id:   i.product_id,
           product_name: i.product_name,
@@ -463,9 +471,23 @@ export default function ProformaInvoicePage() {
               onTaxChange={setTaxAmount}
             />
 
+            {/* ✅ UPDATED — PaymentSection fully wired to formState.
+                type="quotation" keeps the same UI config as before
+                (single payment method + narration, no multiple mode).
+                payment_method → proforma.payment_method
+                narration      → proforma.narration               */}
             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe]">
               <div className="col-span-7 space-y-3">
-                <PaymentSection type="quotation" />
+                <PaymentSection
+                  type="quotation"
+                  saleTotal={grandTotal}
+                  paymentMethod={formState.payment_method || "CASH"}
+                  onPaymentMethodChange={(m) => handleFormChange("payment_method", m)}
+                  payments={formState.payments || []}
+                  onPaymentsChange={(p) => handleFormChange("payments", p)}
+                  narration={formState.narration || ""}
+                  onNarrationChange={(n) => handleFormChange("narration", n)}
+                />
               </div>
               <div className="col-span-5 flex flex-col justify-end">
                 <SummaryCard
