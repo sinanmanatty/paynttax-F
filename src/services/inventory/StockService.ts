@@ -15,8 +15,8 @@ export interface StockItem {
   margin_percent: number;
   margin_amount: number;
 
-  sale_tax_id?: number;
-  purchase_tax_id?: number;
+  sale_tax_percent?: number;
+  purchase_tax_percent?: number;
 
   stock: number;
   stock_value: number;

@@ -153,7 +153,7 @@ export default function NormalTable<T extends object>({
             {paginatedData.length > 0 &&
               paginatedData.map((row, i) => (
                 <React.Fragment key={(row as any).id || i}>
-                  <tr className="border-t border-gray-300 hover:bg-gray-50">
+                  <tr className="border-b border-gray-300 hover:bg-gray-50">
                     {columns.map((col) => (
                       <td key={String(col.key)} className="td">
                         {col.render

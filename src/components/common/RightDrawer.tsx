@@ -30,7 +30,7 @@ export default function RightDrawer({
   submitDisabled = false,
   widthClassName = "w-[470px]",
   headerClassName = "bg-[#0146AD]",
-  bodyClassName = "p-4",
+  bodyClassName = "p-5",
   footerClassName = "border-t border-gray-300 bg-white",
   submitClassName = "bg-[#0146AD] text-white",
   cancelClassName = "bg-gray-300 text-gray-700",

@@ -36,11 +36,11 @@ function mapStockItem(item: StockItem): StockRow {
     info: [
       {
         label: "Sale Tax",
-        value: item.sale_tax_id ? `Tax ID: ${item.sale_tax_id}` : "0 %",
+        value: item.sale_tax_percent ? `${item.sale_tax_percent} %` : "0 %",
       },
       {
         label: "Purchase Tax",
-        value: item.purchase_tax_id ? `Tax ID: ${item.purchase_tax_id}` : "0 %",
+        value: item.purchase_tax_percent ? `${item.purchase_tax_percent} %` : "0 %",
       },
       { label: "Margin %", value: `${fmt(item.margin_percent)} %` },
       { label: "Margin Amount", value: fmt(item.margin_amount) },

@@ -239,6 +239,9 @@ interface Props {
    * Ignored entirely when presetItems is set.
    */
   initialItems?: InitialItem[];
+
+  getItemsRef?: React.RefObject<(() => PurchaseOrderItemCreate[]) | null>;
+  onTotalsChange?: (sub: number, tax: number, grand: number) => void;
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -381,7 +384,9 @@ export default function ProductTable({
             : (product.selling_price_exc_tax ?? 0),
           unit: product.unit_name || (units[0]?.name ?? "Nos"),
           dis_pct: 0,
-          tax_pct: 0,
+          tax_pct: forPurchase                              // ✅ fixed
+            ? (product.purchase_tax_percent ?? 0)
+            : (product.sale_tax_percent ?? 0),
         });
       }),
     );

@@ -31,7 +31,6 @@ export interface InvoiceCreate {
   payment_method?: string;
   discount_amount?: number;
   adjustment_amount?: number;
-<<<<<<< HEAD
   narration?:         string;
   source_type?:       InvoiceSourceType;
   source_id?:         number;
@@ -39,13 +38,6 @@ export interface InvoiceCreate {
   items:              InvoiceItemCreate[];
   payments?: { mode: string; amount: number }[];
 
-=======
-  narration?: string;
-  source_type?: InvoiceSourceType;
-  source_id?: number;
-  source_no?: string;
-  items: InvoiceItemCreate[];
->>>>>>> 2a71e50f9d92efb976bf30c9004f757807867ca2
 }
 
 // ─── Response Types ───────────────────────────────────────────────────────────

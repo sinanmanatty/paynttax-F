@@ -26,12 +26,12 @@ export interface ProductFormPayload {
   name: string;
   code: string;
   local_name: string;
-  manufacturer_id: number | null;
   unit_id: number | null;
   barcode: string;
   is_non_inventory: boolean;
-  sale_tax_id: number | null;
-  purchase_tax_id: number | null;
+  is_tax_on_margin: boolean;  // ✅ new
+  sale_tax_percent: number;
+  purchase_tax_percent: number;
   purchase_cost: number;
   margin_percent: number;
   margin_amount: number;
@@ -59,12 +59,12 @@ const DEFAULT = {
   name: "",
   code: "",
   local_name: "",
-  manufacturer_id: "",
   unit_id: "",
   barcode: "",
   is_non_inventory: false,
-  sale_tax_id: "",
-  purchase_tax_id: "",
+  is_tax_on_margin: true, // ✅ new — checked by default
+  sale_tax_percent: "0",  // ✅ changed from sale_tax_id
+  purchase_tax_percent: "0", // ✅ changed from purchase_tax_id
   purchase_cost: "0",
   margin_percent: "0",
   margin_amount: "0",
@@ -126,12 +126,12 @@ export default function ProductForm({
         name: initialData.name ?? "",
         code: initialData.code ?? "",
         local_name: initialData.local_name ?? "",
-        manufacturer_id: String(initialData.manufacturer_id ?? ""),
         unit_id: String(initialData.unit_id ?? ""),
         barcode: initialData.barcode ?? "",
         is_non_inventory: initialData.is_non_inventory ?? false,
-        sale_tax_id: String(initialData.sale_tax_id ?? ""),
-        purchase_tax_id: String(initialData.purchase_tax_id ?? ""),
+        is_tax_on_margin: initialData.is_tax_on_margin ?? true, // ✅ new
+        sale_tax_percent: String(initialData.sale_tax_percent ?? 0), // ✅
+        purchase_tax_percent: String(initialData.purchase_tax_percent ?? 0), // ✅
         purchase_cost: String(initialData.purchase_cost ?? 0),
         margin_percent: String(initialData.margin_percent ?? 0),
         margin_amount: String(initialData.margin_amount ?? 0),
@@ -157,16 +157,12 @@ export default function ProductForm({
       name: form.name,
       code: form.code,
       local_name: form.local_name,
-      manufacturer_id: form.manufacturer_id
-        ? Number(form.manufacturer_id)
-        : null,
       unit_id: form.unit_id ? Number(form.unit_id) : null,
       barcode: form.barcode,
       is_non_inventory: form.is_non_inventory,
-      sale_tax_id: form.sale_tax_id ? Number(form.sale_tax_id) : null,
-      purchase_tax_id: form.purchase_tax_id
-        ? Number(form.purchase_tax_id)
-        : null,
+      is_tax_on_margin: form.is_tax_on_margin, // ✅ new
+      sale_tax_percent: parseFloat(form.sale_tax_percent) || 0, // ✅
+      purchase_tax_percent: parseFloat(form.purchase_tax_percent) || 0, // ✅
       purchase_cost: parseFloat(form.purchase_cost) || 0,
       margin_percent: parseFloat(form.margin_percent) || 0,
       margin_amount: parseFloat(form.margin_amount) || 0,
@@ -207,15 +203,32 @@ export default function ProductForm({
       const cost =
         parseFloat(name === "purchase_cost" ? value : prev.purchase_cost) || 0;
       const pct =
-        parseFloat(name === "margin_percent" ? value : prev.margin_percent) ||
-        0;
+        parseFloat(name === "margin_percent" ? value : prev.margin_percent) || 0;
+      const saleTaxPct =
+        parseFloat(
+          name === "sale_tax_percent" ? value : prev.sale_tax_percent,
+        ) || 0;
+
       const marginAmt = parseFloat(((cost * pct) / 100).toFixed(2));
+      const sellingExcTax = parseFloat((cost + marginAmt).toFixed(2));
+
+      // ✅ Tax calculation depends on the checkbox
+      let taxAmount = 0;
+      if (prev.is_tax_on_margin) {
+        // Tax only on margin (profit)
+        taxAmount = parseFloat(((marginAmt * saleTaxPct) / 100).toFixed(2));
+      } else {
+        // Tax on full selling price
+        taxAmount = parseFloat(((sellingExcTax * saleTaxPct) / 100).toFixed(2));
+      }
+
+      const sellingIncTax = parseFloat((sellingExcTax + taxAmount).toFixed(2));
+
       return {
         ...updated,
         margin_amount: String(marginAmt),
-        selling_price_exc_tax: String(
-          parseFloat((cost + marginAmt).toFixed(2)),
-        ),
+        selling_price_exc_tax: String(sellingExcTax),
+        selling_price_inc_tax: String(sellingIncTax),
       };
     });
   };
@@ -302,20 +315,6 @@ export default function ProductForm({
 
         {/* ROW — Manufacturer + Unit */}
         <div className="flex gap-4">
-          <div className="w-1/2 flex gap-2">
-            <div className="flex-1">
-              <label className="label">Manufacturer</label>
-              <select
-                name="manufacturer_id"
-                className="input"
-                value={form.manufacturer_id}
-                onChange={handleChange}
-              >
-                <option value="">Select</option>
-                {/* TODO: load manufacturers from API */}
-              </select>
-            </div>
-          </div>
 
           <div className="w-1/2 flex gap-2">
             <div className="flex-1">
@@ -366,15 +365,25 @@ export default function ProductForm({
           <span>Non-Inventory Item</span>
         </div>
 
+        {/* ✅ Calculate Tax on Margin */}
+        <div className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            name="is_tax_on_margin"
+            checked={form.is_tax_on_margin}
+            onChange={handleChange}
+          />
+          <span>Calculate Tax on Margin</span>
+        </div>
+
         {/* ── SUB TABS ──────────────────────────────────────────────────────── */}
         <div className="flex gap-2 mt-4">
           {(["PRICING", "OPENING", "STOCK", "IMAGE"] as SubTab[]).map((t) => (
             <button
               key={t}
               onClick={() => setSubTab(t)}
-              className={`flex-1 py-2 rounded-md text-xs ${
-                subTab === t ? "bg-[#0146AD] text-white" : "bg-gray-100"
-              }`}
+              className={`flex-1 py-2 rounded-md text-xs ${subTab === t ? "bg-[#0146AD] text-white" : "bg-gray-100"
+                }`}
             >
               {t === "OPENING"
                 ? "OPENING STOCK"
@@ -388,28 +397,37 @@ export default function ProductForm({
         {/* ── PRICING ───────────────────────────────────────────────────────── */}
         {subTab === "PRICING" && (
           <div className="grid grid-cols-2 gap-4 mt-4 text-sm">
+
             <div>
-              <label className="block mb-1 text-gray-600">Sale Tax</label>
-              <select
-                name="sale_tax_id"
+              <label className="block mb-1 text-gray-600">Sale Tax (%)</label>
+              <input
+                name="sale_tax_percent"
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
                 className="input"
-                value={form.sale_tax_id}
-                onChange={handleChange}
-              >
-                <option value="">Tax 0</option>
-              </select>
+                placeholder="0"
+                value={form.sale_tax_percent}
+                onChange={handleCostOrMarginChange}
+              />
             </div>
+
             <div>
-              <label className="block mb-1 text-gray-600">Purchase Tax</label>
-              <select
-                name="purchase_tax_id"
+              <label className="block mb-1 text-gray-600">Purchase Tax (%)</label>
+              <input
+                name="purchase_tax_percent"
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
                 className="input"
-                value={form.purchase_tax_id}
+                placeholder="0"
+                value={form.purchase_tax_percent}
                 onChange={handleChange}
-              >
-                <option value="">Tax 0</option>
-              </select>
+              />
             </div>
+
             <div>
               <label className="block mb-1 text-gray-600">Purchase Cost</label>
               <input
@@ -421,6 +439,7 @@ export default function ProductForm({
                 onChange={handleCostOrMarginChange}
               />
             </div>
+
             <div>
               <label className="block mb-1 text-gray-600">Margin %</label>
               <input
@@ -432,6 +451,7 @@ export default function ProductForm({
                 onChange={handleCostOrMarginChange}
               />
             </div>
+
             <div>
               <label className="block mb-1 text-gray-600">Margin Amount</label>
               <input
@@ -443,6 +463,7 @@ export default function ProductForm({
                 readOnly
               />
             </div>
+
             <div>
               <label className="block mb-1 text-gray-600">
                 Selling Price (Tax Exc)
@@ -456,6 +477,7 @@ export default function ProductForm({
                 onChange={handleChange}
               />
             </div>
+
             <div>
               <label className="block mb-1 text-gray-600">
                 Selling Price (Tax Inc)
@@ -469,6 +491,7 @@ export default function ProductForm({
                 onChange={handleChange}
               />
             </div>
+
             <div>
               <label className="block mb-1 text-gray-600">
                 Minimum Selling Rate
@@ -482,6 +505,7 @@ export default function ProductForm({
                 onChange={handleChange}
               />
             </div>
+
             <div>
               <label className="block mb-1 text-gray-600">
                 Maximum Selling Rate

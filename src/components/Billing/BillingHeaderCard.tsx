@@ -14,6 +14,9 @@ interface Props {
   onAction?: (action: string) => void;
   title?: string;
   docNo?: string;
+  proformaNo?: string;
+  proformaDate?: string;
+  onDateChange?: (date: string) => void;
 }
 
 export default function BillingHeaderCard({
@@ -60,7 +63,7 @@ export default function BillingHeaderCard({
 
           const variant =
             "variant" in btn &&
-            (btn.variant === "primary" || btn.variant === "outline")
+              (btn.variant === "primary" || btn.variant === "outline")
               ? btn.variant
               : undefined;
 
