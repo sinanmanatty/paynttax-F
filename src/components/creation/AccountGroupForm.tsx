@@ -82,7 +82,7 @@ export default function AccountGroupForm({
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-y-auto p-4 space-y-4 text-sm">
         <div>
-          <label className="block mb-1">
+          <label className="label">
             Account Group Name <span className="text-red-500">*</span>
           </label>
           <input
@@ -95,7 +95,7 @@ export default function AccountGroupForm({
         </div>
 
         <div>
-          <label className="block mb-1">Local Account Group Name</label>
+          <label className="label">Local Account Group Name</label>
           <input
             name="local_name"
             className="input"
@@ -106,7 +106,7 @@ export default function AccountGroupForm({
         </div>
 
         <div>
-          <label className="block mb-1">
+          <label className="label">
             Account Type <span className="text-red-500">*</span>
           </label>
           <Select
@@ -126,7 +126,7 @@ export default function AccountGroupForm({
         </div>
 
         <div>
-          <label className="block mb-1">Parent Group</label>
+          <label className="label">Parent Group</label>
           <Select
             options={parentOptions}
             placeholder="Select Parent Group"

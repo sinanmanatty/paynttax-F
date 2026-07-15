@@ -34,6 +34,8 @@ type PrintSettings = {
   posPaperType: string;
   paperSize: PaperSize;
   invoiceTemplate: InvoiceTemplate;
+  // Per-document-category template selection (keyed by category name from ChooseTemplatePage)
+  categoryTemplates: Record<string, InvoiceTemplate>;
   thermalTemplate: ThermalTemplate;
 
   salesTerms: boolean;
@@ -88,6 +90,7 @@ const defaultSettings: PrintSettings = {
   posPaperType: "Thermal",
   paperSize: "A4",
   invoiceTemplate: "classic",
+  categoryTemplates: {},
   thermalTemplate: "thermal_template_1",
 
   salesTerms: false,

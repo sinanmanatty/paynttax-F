@@ -122,18 +122,11 @@ export default function SuperAdminForm({
   return (
     <div className="flex flex-col h-full">
       <div
-        className="
-                flex-1
-                overflow-y-auto
-                px-5
-                pb-5
-                space-y-4
-                text-sm
-            "
+        className="flex-1 p-4 overflow-y-auto space-y-4 text-sm"
       >
         {/* FULL NAME */}
         <div>
-          <label>Full Name</label>
+          <label className="label">Full Name</label>
           <input
             type="text"
             name="fullName"
@@ -145,7 +138,7 @@ export default function SuperAdminForm({
         </div>
         {/* USERNAME */}
         <div>
-          <label>
+          <label className="label">
             Username
             <span className="text-red-500 ml-1">*</span>
           </label>
@@ -162,7 +155,7 @@ export default function SuperAdminForm({
 
         {/* EMAIL */}
         <div>
-          <label>
+          <label className="label">
             Email
             <span className="text-red-500 ml-1">*</span>
           </label>
@@ -179,7 +172,7 @@ export default function SuperAdminForm({
 
         {/* PHONE */}
         <div>
-          <label>Phone</label>
+          <label className="label">Phone</label>
 
           <input
             type="text"
@@ -242,8 +235,8 @@ export default function SuperAdminForm({
                 }
                 className={
                   form.status === "Active"
-                    ? "w-full py-2 rounded-lg bg-red-500 text-white"
-                    : "w-full py-2 rounded-lg bg-green-500 text-white"
+                    ? "w-full py-2 rounded-lg bg-red-600 text-white"
+                    : "w-full py-2 rounded-lg bg-green-600 text-white"
                 }
               >
                 {form.status === "Active" ? "Suspend" : "Unsuspend"}

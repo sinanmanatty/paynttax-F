@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
@@ -10,6 +11,7 @@ import SummaryCard from "../../components/Billing/SummaryCard";
 import PaymentSection from "../../components/Billing/PaymentSection";
 
 export default function CreditNotePage() {
+  const navigate = useNavigate();
   const type = "credit_note";
 
   return (
@@ -21,7 +23,7 @@ export default function CreditNotePage() {
         <ModuleTabs type="billing" />
 
         <div className="bg-white rounded-xl shadow">
-          <BillingHeaderCard type={type} />
+          <BillingHeaderCard type={type} showDropdownControls={false} onPrintClick={() => navigate("/settings/print")} />
 
           <div className="p-4 space-y-4">
             {/* TOP FILTER FORM */}

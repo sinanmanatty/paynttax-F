@@ -106,10 +106,10 @@ export default function KitchenForm({
     <div className="h-full text-sm text-[#23395f]">
       <div className="space-y-4">
         <div>
-          <label className="mb-2 block font-semibold">Kitchen name</label>
+          <label className="label">Kitchen name</label>
           <input
             name="name"
-            className="h-11 w-full rounded-md border border-slate-300 px-4 text-sm text-slate-800 outline-none placeholder:text-slate-400 focus:border-[#087bc1]"
+            className="input"
             placeholder="Enter kitchen name"
             value={form.name}
             onChange={handleChange}
@@ -117,10 +117,10 @@ export default function KitchenForm({
         </div>
 
         <div>
-          <label className="mb-2 block font-semibold">Kitchen local name</label>
+          <label className="label">Kitchen local name</label>
           <input
             name="local_name"
-            className="h-11 w-full rounded-md border border-slate-300 px-4 text-sm text-slate-800 outline-none placeholder:text-slate-400 focus:border-[#087bc1]"
+            className="input"
             placeholder="Optional"
             value={form.local_name}
             onChange={handleChange}
@@ -128,10 +128,10 @@ export default function KitchenForm({
         </div>
 
         <div>
-          <label className="mb-2 block font-semibold">Kitchen category</label>
+          <label className="label">Kitchen category</label>
           <input
             name="category"
-            className="h-11 w-full rounded-md border border-slate-300 px-4 text-sm text-slate-800 outline-none placeholder:text-slate-400 focus:border-[#087bc1]"
+            className="input"
             placeholder="Optional"
             value={form.category}
             onChange={handleChange}
@@ -139,12 +139,12 @@ export default function KitchenForm({
         </div>
 
         <div>
-          <label className="mb-2 block font-semibold">
+          <label className="label">
             Kitchen printer name
           </label>
           <input
             name="printer_name"
-            className="h-11 w-full rounded-md border border-slate-300 px-4 text-sm text-slate-800 outline-none placeholder:text-slate-400 focus:border-[#087bc1]"
+            className="input"
             placeholder="Optional"
             value={form.printer_name}
             onChange={handleChange}
@@ -152,12 +152,12 @@ export default function KitchenForm({
         </div>
 
         <div>
-          <label className="mb-2 block font-semibold">
+          <label className="label">
             Kitchen printer address
           </label>
           <input
             name="printer_address"
-            className="h-11 w-full rounded-md border border-slate-300 px-4 text-sm text-slate-800 outline-none placeholder:text-slate-400 focus:border-[#087bc1]"
+            className="input"
             placeholder="Optional"
             value={form.printer_address}
             onChange={handleChange}

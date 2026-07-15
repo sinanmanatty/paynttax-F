@@ -143,7 +143,7 @@ export const formConfig = {
     ],
   },
 
-  transaction_history: {
+  transaction_report: {
     grid: 6,
     fields: [
       { type: "date", label: "From" },

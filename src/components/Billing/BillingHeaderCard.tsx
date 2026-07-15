@@ -1,3 +1,7 @@
+import { useState } from "react";
+import type { ReactNode } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
+
 import type { PageType } from "../../types/pageTypes";
 import { headerActions } from "../../config/headerActions";
 import { pageTitles } from "../../config/pageTitles";
@@ -7,13 +11,16 @@ interface Props {
   type?: PageType;
   onCreateClick?: () => void;
   onPrintClick?: () => void;
-  /** Fires for the "From Quotation" header button (action: "from_quotation"). */
   onFromQuotationClick?: () => void;
-  /** Fallback for any other header action not explicitly wired above.
-   *  Called with the action's `action` key (e.g. "history", "drafts", "refresh"). */
   onAction?: (action: string) => void;
   title?: string;
   docNo?: string;
+  basicOpen?: boolean;
+  advancedOpen?: boolean;
+  onBasicOpenChange?: (open: boolean) => void;
+  onAdvancedOpenChange?: (open: boolean) => void;
+  showDropdownControls?: boolean;
+  basicInfo?: ReactNode;
 }
 
 export default function BillingHeaderCard({
@@ -24,9 +31,19 @@ export default function BillingHeaderCard({
   onAction,
   title,
   docNo,
+  basicOpen: controlledBasicOpen,
+  advancedOpen: controlledAdvancedOpen,
+  onBasicOpenChange,
+  onAdvancedOpenChange,
+  showDropdownControls = false,
+  basicInfo,
 }: Props) {
+  const [internalAdvancedOpen, setInternalAdvancedOpen] = useState(true);
+  const [internalBasicOpen, setInternalBasicOpen] = useState(true);
   const actions = headerActions[type as keyof typeof headerActions] || [];
   const pageTitle = pageTitles[type as keyof typeof pageTitles] || "";
+  const advancedOpen = controlledAdvancedOpen ?? internalAdvancedOpen;
+  const basicOpen = controlledBasicOpen ?? internalBasicOpen;
 
   const handleClick = (btn: (typeof actions)[number]) => {
     const action = "action" in btn ? btn.action : undefined;
@@ -37,43 +54,86 @@ export default function BillingHeaderCard({
     if (action) return onAction?.(action);
   };
 
+  const toggleAdvancedOpen = () => {
+    const next = !advancedOpen;
+    onAdvancedOpenChange?.(next);
+    if (controlledAdvancedOpen === undefined) setInternalAdvancedOpen(next);
+  };
+
+  const toggleBasicOpen = () => {
+    const next = !basicOpen;
+    onBasicOpenChange?.(next);
+    if (controlledBasicOpen === undefined) setInternalBasicOpen(next);
+  };
+
   return (
-    <div className="flex justify-between items-start p-4 border-b border-gray-200">
+    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-gray-200 px-4 py-3">
       <div>
         <div className="flex items-center gap-2">
-          <h2 className="text-lg font-semibold">{title || pageTitle}</h2>
+          <h2 className="text-lg font-semibold text-[#102c57]">
+            {title || pageTitle}
+          </h2>
           {docNo && (
-            <span className="text-sm font-medium text-blue-600 bg-blue-50 border border-blue-200 rounded-md px-2 py-0.5">
+            <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-sm font-medium text-blue-600">
               {docNo}
             </span>
           )}
         </div>
-        <p className="text-sm text-gray-600">ABC Trading Co.</p>
-        <p className="text-xs text-gray-500">
-          Branch: Dubai Main · +971 4 000 000
-        </p>
+
       </div>
 
-      <div className="flex gap-2 flex-wrap">
-        {actions.map((btn, i) => {
-          const icon = "icon" in btn ? btn.icon : undefined;
+      <div className="flex w-[760px] max-w-full flex-col items-end gap-2">
+        {showDropdownControls && (
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={toggleAdvancedOpen}
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#087ec4] text-white shadow-sm transition-colors hover:bg-[#056ca9]"
+              title={advancedOpen ? "Hide advanced info" : "Show advanced info"}
+            >
+              {advancedOpen ? (
+                <ChevronUp size={18} />
+              ) : (
+                <ChevronDown size={18} />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={toggleBasicOpen}
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#087ec4] text-white shadow-sm transition-colors hover:bg-[#056ca9]"
+              title={basicOpen ? "Hide basic info" : "Show basic info"}
+            >
+              {basicOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+            </button>
+          </div>
+        )}
 
-          const variant =
-            "variant" in btn &&
-            (btn.variant === "primary" || btn.variant === "outline")
-              ? btn.variant
-              : undefined;
+        {basicInfo && basicOpen && basicInfo}
 
-          return (
-            <ActionButton
-              key={i}
-              label={btn.label}
-              icon={icon}
-              variant={variant}
-              onClick={() => handleClick(btn)}
-            />
-          );
-        })}
+        {(!showDropdownControls || basicOpen) && (
+          <div className="flex flex-wrap justify-end gap-2">
+            {actions.map((btn, i) => {
+              const icon = "icon" in btn ? btn.icon : undefined;
+              const iconOnly = "iconOnly" in btn ? Boolean(btn.iconOnly) : false;
+              const variant =
+                "variant" in btn &&
+                (btn.variant === "primary" || btn.variant === "outline")
+                  ? btn.variant
+                  : undefined;
+
+              return (
+                <ActionButton
+                  key={i}
+                  label={btn.label}
+                  icon={icon}
+                  iconOnly={iconOnly}
+                  variant={variant}
+                  onClick={() => handleClick(btn)}
+                />
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

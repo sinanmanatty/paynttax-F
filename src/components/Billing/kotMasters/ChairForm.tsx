@@ -77,7 +77,7 @@ export default function ChairForm({
     <div className="flex flex-col h-full">
       <div className="flex-1 px-5 overflow-y-auto pb-4 space-y-4 text-sm">
         <div>
-          <label className="block mb-1">Chair Name</label>
+          <label className="label">Chair Name</label>
           <input
             name="name"
             className="input"
@@ -88,7 +88,7 @@ export default function ChairForm({
         </div>
 
         <div>
-          <label className="block mb-1">Chair Local Name</label>
+          <label className="label">Chair Local Name</label>
           <input
             name="local_name"
             className="input"
@@ -99,7 +99,7 @@ export default function ChairForm({
         </div>
 
         <div>
-          <label className="block mb-1">Floor</label>
+          <label className="label">Floor</label>
           <select
             name="floor_id"
             className="input"
@@ -116,7 +116,7 @@ export default function ChairForm({
         </div>
 
         <div>
-          <label className="block mb-1">Section</label>
+          <label className="label">Section</label>
           <select
             name="section_id"
             className="input"
@@ -133,7 +133,7 @@ export default function ChairForm({
         </div>
 
         <div>
-          <label className="block mb-1">Table</label>
+          <label className="label">Table</label>
           <select
             name="table_id"
             className="input"

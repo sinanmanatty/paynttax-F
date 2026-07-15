@@ -98,7 +98,7 @@ export default function BranchForm({
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex-1 overflow-y-auto p-4 space-y-5 text-sm">
+      <div className="flex-1 overflow-y-auto p-4 space-y-4 text-sm">
         {/* BRANCH DETAILS */}
         <div>
           <p className="font-semibold border-l-2 border-blue-600 pl-2 mb-3">
@@ -353,13 +353,7 @@ export default function BranchForm({
             {form.status === "Active" ? (
               <button
                 type="button"
-                className="
-                                            w-full
-                                            rounded-lg
-                                            bg-red-600
-                                            py-2
-                                            text-white
-                                        "
+                className="w-full rounded-lg bg-red-600 py-2 text-white"
                 onClick={() => onStatusChange?.("Suspended")}
               >
                 Suspend Branch
@@ -367,13 +361,7 @@ export default function BranchForm({
             ) : (
               <button
                 type="button"
-                className="
-                                            w-full
-                                            rounded-lg
-                                            bg-green-600
-                                            py-2
-                                            text-white
-                                        "
+                className="w-full rounded-lg bg-green-600 py-2 text-white"
                 onClick={() => onStatusChange?.("Active")}
               >
                 Activate Branch

@@ -57,9 +57,9 @@ export default function WarehouseForm({
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex-1 overflow-y-auto space-y-4 text-sm">
+      <div className="flex-1 p-4 overflow-y-auto space-y-4 text-sm">
         <div>
-          <label className="block mb-1">Warehouse Name</label>
+          <label className="label">Warehouse Name</label>
           <input
             name="name"
             className="input"
@@ -70,7 +70,7 @@ export default function WarehouseForm({
         </div>
 
         <div>
-          <label className="block mb-1">Warehouse Code</label>
+          <label className="label">Warehouse Code</label>
           <input
             name="code"
             className="input"
@@ -81,7 +81,7 @@ export default function WarehouseForm({
         </div>
 
         <div>
-          <label className="block mb-1">Warehouse Local Name</label>
+          <label className="label">Warehouse Local Name</label>
           <input
             name="local_name"
             className="input"
@@ -92,7 +92,7 @@ export default function WarehouseForm({
         </div>
 
         <div>
-          <label className="block mb-1">Location</label>
+          <label className="label">Location</label>
           <input
             name="location"
             className="input"
@@ -103,7 +103,7 @@ export default function WarehouseForm({
         </div>
 
         <div>
-          <label className="block mb-1">Category</label>
+          <label className="label">Category</label>
           <select
             name="category"
             className="input"
@@ -117,7 +117,7 @@ export default function WarehouseForm({
         </div>
 
         <div>
-          <label className="block mb-1">Additional Info</label>
+          <label className="label">Additional Info</label>
           <textarea
             name="additional_info"
             className="input h-20 resize-none"

@@ -92,11 +92,11 @@ export default function CustomerForm({
   }, [mode, initialData]);
 
   return (
-    <div className="space-y-4 text-xs">
+    <div className="space-y-4 text-sm">
       {/* 🔹 BASIC INFO */}
       <div className="space-y-3">
         <div>
-          <p className="text-gray-600 mb-1">Ledger Name</p>
+          <label className="label">Ledger Name</label>
           <input
             className="input"
             name="ledger_name"
@@ -107,7 +107,7 @@ export default function CustomerForm({
         </div>
 
         <div>
-          <p className="text-gray-600 mb-1">Ledger Code</p>
+          <label className="label">Ledger Code</label>
           <input
             className="input"
             name="ledger_code"
@@ -118,7 +118,7 @@ export default function CustomerForm({
         </div>
 
         <div>
-          <p className="text-gray-600 mb-1">Ledger Local Name</p>
+          <label className="label">Ledger Local Name</label>
           <input
             className="input"
             name="ledger_local_name"
@@ -129,7 +129,7 @@ export default function CustomerForm({
         </div>
 
         <div>
-          <p className="text-gray-600 mb-1">Account Group</p>
+          <label className="label">Account Group</label>
           <select
             className="input"
             name="account_group"
@@ -183,7 +183,7 @@ export default function CustomerForm({
 
       {/* 🔹 OPENING BALANCE */}
       <div className="space-y-2">
-        <p className="text-gray-600">Opening Balance</p>
+        <label className="label">Opening Balance</label>
 
         <div className="flex gap-2">
           <select
@@ -210,7 +210,7 @@ export default function CustomerForm({
       {/* 🔹 CONTACT */}
       <div className="space-y-3">
         <div>
-          <p className="text-gray-600 mb-1">Phone Number</p>
+          <label className="label">Phone Number</label>
           <input
             className="input"
             name="phone_number"
@@ -221,7 +221,7 @@ export default function CustomerForm({
         </div>
 
         <div>
-          <p className="text-gray-600 mb-1">Pricelist</p>
+          <label className="label">Pricelist</label>
           <select
             className="input"
             name="pricelist"
@@ -245,18 +245,14 @@ export default function CustomerForm({
 
       {/* 🔹 TABS */}
       <div className="flex gap-2 pt-2">
-        <button className="bg-[#0146AD] text-white px-3 py-1 rounded text-xs">
-          ADD/VIEW ADDRESS
-        </button>
-        <button className="border px-3 py-1 rounded text-xs">
-          ADDITIONAL INFO
-        </button>
+        <button className="btn-blue text-xs">ADD/VIEW ADDRESS</button>
+        <button className="btn-outline text-xs">ADDITIONAL INFO</button>
       </div>
 
       {/* 🔹 ADDRESS */}
       <div className="space-y-3">
         <div>
-          <p className="text-gray-600 mb-1">Address</p>
+          <label className="label">Address</label>
           <textarea
             className="input"
             name="address"
@@ -267,7 +263,7 @@ export default function CustomerForm({
         </div>
 
         <div>
-          <p className="text-gray-600 mb-1">Local Address</p>
+          <label className="label">Local Address</label>
           <textarea
             className="input"
             name="local_address"
@@ -278,7 +274,7 @@ export default function CustomerForm({
         </div>
 
         <div>
-          <p className="text-gray-600 mb-1">TRN / VAT No</p>
+          <label className="label">TRN / VAT No</label>
           <input
             className="input"
             name="trn"
@@ -289,7 +285,7 @@ export default function CustomerForm({
         </div>
 
         <div>
-          <p className="text-gray-600 mb-1">ZipCode</p>
+          <label className="label">ZipCode</label>
           <input
             className="input"
             name="zipcode"
@@ -300,7 +296,7 @@ export default function CustomerForm({
         </div>
 
         <div>
-          <p className="text-gray-600 mb-1">Phone</p>
+          <label className="label">Phone</label>
           <input
             className="input"
             name="phone"
@@ -311,7 +307,7 @@ export default function CustomerForm({
         </div>
 
         <div>
-          <p className="text-gray-600 mb-1">Mobile</p>
+          <label className="label">Mobile</label>
           <input
             className="input"
             name="mobile"
@@ -322,7 +318,7 @@ export default function CustomerForm({
         </div>
 
         <div>
-          <p className="text-gray-600 mb-1">Email</p>
+          <label className="label">Email</label>
           <input
             className="input"
             name="email"
@@ -333,7 +329,7 @@ export default function CustomerForm({
         </div>
 
         <div>
-          <p className="text-gray-600 mb-1">Country</p>
+          <label className="label">Country</label>
           <select
             className="input"
             name="country"
@@ -345,7 +341,7 @@ export default function CustomerForm({
         </div>
 
         <div>
-          <p className="text-gray-600 mb-1">State</p>
+          <label className="label">State</label>
           <select
             className="input"
             name="state"

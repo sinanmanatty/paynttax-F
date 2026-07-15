@@ -131,10 +131,10 @@ export default function UserForm({
   return (
     <div className="flex flex-col h-full">
       {/* SCROLL AREA */}
-      <div className="flex-1 overflow-y-auto px-5 pb-5 space-y-4 text-sm">
+      <div className="flex-1 p-4 overflow-y-auto space-y-4 text-sm">
         {/* USERNAME */}
         <div>
-          <label>
+          <label className="label">
             Username <span className="text-red-500">*</span>
           </label>
           <input
@@ -149,7 +149,7 @@ export default function UserForm({
 
         {/* FULL NAME */}
         <div>
-          <label>
+          <label className="label">
             Employee Name <span className="text-red-500">*</span>
           </label>
           <input
@@ -164,7 +164,7 @@ export default function UserForm({
 
         {/* PASSWORD */}
         <div>
-          <label>
+          <label className="label">
             Password <span className="text-red-500">*</span>
           </label>
           <input
@@ -178,9 +178,8 @@ export default function UserForm({
         </div>
 
         <div>
-          <label>
-            Confirm Password
-            <span className="text-red-500">*</span>
+          <label className="label">
+            Confirm Password <span className="text-red-500">*</span>
           </label>
 
           <input
@@ -195,7 +194,7 @@ export default function UserForm({
 
         {/* JOIN DATE */}
         <div>
-          <label>
+          <label className="label">
             Joining Date <span className="text-red-500">*</span>
           </label>
           <input
@@ -209,7 +208,7 @@ export default function UserForm({
 
         {/* EMAIL */}
         <div>
-          <label>
+          <label className="label">
             Email <span className="text-red-500">*</span>
           </label>
           <input
@@ -224,7 +223,7 @@ export default function UserForm({
 
         {/* BRANCH */}
         <div>
-          <label>
+          <label className="label">
             Branch <span className="text-red-500">*</span>
           </label>
 
@@ -247,21 +246,14 @@ export default function UserForm({
         {/* USER ROLES */}
         <div>
           <div className="flex items-center justify-between mb-2">
-            <label>
-              User Roles
-              <span className="text-red-500">*</span>
+            <label className="label">
+              User Roles <span className="text-red-500">*</span>
             </label>
 
             <button
               type="button"
               onClick={handleSelectAllRoles}
-              className="
-        px-3
-        py-1
-        text-xs
-        bg-gray-200
-        rounded
-      "
+              className="px-3 py-1 text-xs bg-gray-200 rounded-md"
             >
               {selectedRoles.length === roleOptions.length
                 ? "Unselect All"

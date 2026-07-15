@@ -43,11 +43,13 @@ export default function ProfileDrawer({ open, onClose }: Props) {
   // LOAD PROFILE
   // ─────────────────────────────────────
   useEffect(() => {
+    document.body.style.overflow = open ? "hidden" : "";
     if (open) {
       getMyProfile()
         .then((res) => setProfile(res.data))
         .catch((err) => console.log(err));
     }
+    return () => { document.body.style.overflow = ""; };
   }, [open]);
 
   if (!open) return null;
@@ -122,6 +124,7 @@ export default function ProfileDrawer({ open, onClose }: Props) {
   // ─────────────────────────────────────
   const handleSubmitProfile = async () => {
     try {
+      if (!role) return;
       const formData = await getFormData();
 
       // PASSWORD CHANGE

@@ -29,8 +29,8 @@ export type InvoiceTemplateProps = {
   terms: string;
 };
 
-export const formatMoney = (amount: number) =>
-  `AED ${amount.toLocaleString("en-US", {
+export const formatMoney = (amount: number | null | undefined) =>
+  `AED ${(amount ?? 0).toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;

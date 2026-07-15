@@ -1,0 +1,678 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChevronDown,
+  ImageIcon,
+  Paperclip,
+  PlusCircle,
+  Printer,
+  Settings,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import toast from "react-hot-toast";
+import { useNavigate } from "react-router-dom";
+
+import Layout from "../layout/Layout";
+import Breadcrumb from "../common/Breadcrumb";
+import RightDrawer from "../common/RightDrawer";
+import ActionFooter from "../Billing/ActionFooter";
+import LedgerForm from "../creation/LedgerForm";
+import MoreVoucherInfoDrawer, { type MoreVoucherInfo } from "./MoreVoucherInfoDrawer";
+import {
+  ExchangeRateAction,
+  LedgerSelect,
+  PaymentModeSelect,
+  VoucherNarrationModal,
+} from "./VoucherControls";
+import { createLedger, getAllLedgers } from "../../services/creations/ledgerService";
+import { getEmployees } from "../../services/creations/employeeService";
+import { createAccountingVoucher } from "../../services/accounting/voucherService";
+import type { Ledger } from "../../types/creationTable";
+import { getResponseList, getResponseObject } from "../../utils/apiResponse";
+import { useAuthStore } from "../../store/authStore";
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+type VoucherRow = {
+  id: number;
+  type: "Debit" | "Credit";
+  ledgerId: number | null;
+  ledgerName: string;
+  debitAmount: number;
+  creditAmount: number;
+  narration: string;
+};
+
+type LedgerFormData = {
+  ledger_name: string;
+  ledger_code?: string;
+  ledger_local_name?: string;
+  account_group?: string;
+  maintain_billwise?: boolean;
+  sub_ledger?: boolean;
+  opening_type?: "Debit" | "Credit";
+  opening_balance?: number;
+  status?: "Active" | "Suspended";
+};
+
+// ─── Config passed in by the thin wrapper pages ───────────────────────────────
+
+export type VoucherPageConfig = {
+  /** "payment" | "receipt" — sent to the API */
+  voucherType: "payment" | "receipt";
+  /** Breadcrumb type string */
+  breadcrumbType: string;
+  /** Page header title */
+  title: string;
+  /** Page header subtitle */
+  subtitle: string;
+  /** Initial series shown in MoreVoucherInfo */
+  defaultSeries: string;
+  /** Series choices shown in MoreVoucherInfoDrawer */
+  seriesOptions: string[];
+  /** Whether the first row starts as Debit or Credit */
+  initialRowType: "Debit" | "Credit";
+  /** grandTotal is debitTotal (Payment) or creditTotal (Receipt) */
+  grandTotalSource: "debit" | "credit";
+};
+
+// ─── Shared VoucherPage component ─────────────────────────────────────────────
+
+export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
+  const navigate = useNavigate();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const currentUser = useAuthStore((s) => s.user);
+
+  const [voucherNo, setVoucherNo] = useState("1");
+  const currency = "Indian Rupee";
+  const [ledgers, setLedgers] = useState<Ledger[]>([]);
+  const [refNo, setRefNo] = useState("");
+  const [narration, setNarration] = useState("");
+  const [paymentMode, setPaymentMode] = useState("CASH");
+  const [chequeNumber, setChequeNumber] = useState("");
+  const [chequeDate, setChequeDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [pdcCheque, setPdcCheque] = useState(false);
+  const [activeNarrationRowId, setActiveNarrationRowId] = useState<number | null>(null);
+
+  const [showMoreInfo, setShowMoreInfo] = useState(false);
+  const [showLedgerDrawer, setShowLedgerDrawer] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [attachments, setAttachments] = useState<File[]>([]);
+  const [showAttachments, setShowAttachments] = useState(false);
+  const [ledgerFormData, setLedgerFormData] = useState<LedgerFormData | null>(null);
+  const [employees, setEmployees] = useState<{ id: number; name: string }[]>([]);
+
+  const [moreInfo, setMoreInfo] = useState<MoreVoucherInfo>({
+    date: new Date().toISOString().slice(0, 10),
+    series: config.defaultSeries,
+    user: currentUser ?? "",
+    employee: "",
+    keepSameInfo: false,
+  });
+
+  const [rows, setRows] = useState<VoucherRow[]>([
+    { id: 1, type: config.initialRowType, ledgerId: null, ledgerName: "", debitAmount: 0, creditAmount: 0, narration: "" },
+  ]);
+
+  const debitTotal = useMemo(
+    () => rows.reduce((sum, row) => sum + Number(row.debitAmount || 0), 0),
+    [rows],
+  );
+  const creditTotal = useMemo(
+    () => rows.reduce((sum, row) => sum + Number(row.creditAmount || 0), 0),
+    [rows],
+  );
+  const grandTotal = config.grandTotalSource === "debit" ? debitTotal : creditTotal;
+
+  useEffect(() => {
+    getAllLedgers()
+      .then((res) => setLedgers(getResponseList<Ledger>(res)))
+      .catch(() => setLedgers([]));
+    getEmployees()
+      .then((res) => {
+        const data = res?.data?.data ?? res?.data ?? [];
+        setEmployees(data.map((e: any) => ({ id: e.id, name: e.name ?? e.employee_name ?? `Employee #${e.id}` })));
+      })
+      .catch(() => setEmployees([]));
+  }, []);
+
+  const updateMoreInfo = <K extends keyof MoreVoucherInfo>(key: K, value: MoreVoucherInfo[K]) => {
+    setMoreInfo((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const updateRow = <K extends keyof VoucherRow>(id: number, key: K, value: VoucherRow[K]) => {
+    setRows((prev) =>
+      prev.map((row) => {
+        if (row.id !== id) return row;
+        if (key === "type") {
+          return {
+            ...row,
+            type: value as "Debit" | "Credit",
+            debitAmount: value === "Debit" ? row.debitAmount : 0,
+            creditAmount: value === "Credit" ? row.creditAmount : 0,
+          };
+        }
+        return { ...row, [key]: value };
+      }),
+    );
+  };
+
+  const showVoucherWarning = (message: string) => {
+    toast(message, {
+      icon: "!",
+      duration: 2500,
+      style: { background: "#ff9800", color: "#ffffff", fontWeight: 700 },
+    });
+  };
+
+  const isRowReady = (row: VoucherRow) => {
+    const amount = row.type === "Debit" ? row.debitAmount : row.creditAmount;
+    return row.ledgerName.trim().length > 0 && Number(amount || 0) > 0;
+  };
+
+  const addRow = () => {
+    const lastRow = rows[rows.length - 1];
+    if (lastRow && !isRowReady(lastRow)) {
+      showVoucherWarning("Please Choose Ledger & Enter Amount");
+      return;
+    }
+    // Alternate: new row is the opposite of the last row so the entry can be balanced naturally
+    const newType: "Debit" | "Credit" = lastRow?.type === "Debit" ? "Credit" : "Debit";
+    setRows((prev) => [
+      ...prev,
+      { id: Date.now(), type: newType, ledgerId: null, ledgerName: "", debitAmount: 0, creditAmount: 0, narration: "" },
+    ]);
+  };
+
+  const openLedgerDrawer = () => { setLedgerFormData(null); setShowLedgerDrawer(true); };
+  const closeLedgerDrawer = () => { setShowLedgerDrawer(false); setLedgerFormData(null); };
+
+  const handleCreateLedger = async () => {
+    if (!ledgerFormData?.ledger_name?.trim()) {
+      toast.error("Ledger Name is required");
+      return;
+    }
+    try {
+      const response = await createLedger({
+        ...ledgerFormData,
+        ledger_code: ledgerFormData.ledger_code || `LED-${Date.now()}`,
+        is_general: true,
+      });
+      const createdLedger = getResponseObject<Ledger | null>(response, null);
+      if (createdLedger) {
+        setLedgers((prev) => [createdLedger, ...prev]);
+        setRows((prev) =>
+          prev.map((row, index) =>
+            index === 0
+              ? { ...row, ledgerId: createdLedger.id, ledgerName: createdLedger.ledger_name }
+              : row,
+          ),
+        );
+      }
+      closeLedgerDrawer();
+      toast.success("Ledger created");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || err?.message || "Failed to create ledger");
+    }
+  };
+
+  const buildVoucherPayload = () => {
+    const lines = rows
+      .filter((row) => row.ledgerId && (Number(row.debitAmount) > 0 || Number(row.creditAmount) > 0))
+      .map((row) => ({
+        ledger_id: Number(row.ledgerId),
+        ledger_name: row.ledgerName,
+        entry_type: row.type,
+        debit_amount: Number(row.debitAmount || 0),
+        credit_amount: Number(row.creditAmount || 0),
+        narration: row.narration || null,
+      }));
+
+    return {
+      voucher_no: voucherNo,
+      voucher_type: config.voucherType,
+      voucher_date: moreInfo.date ? `${moreInfo.date}T00:00:00` : null,
+      series: moreInfo.series || null,
+      employee: moreInfo.employee || null,
+      currency,
+      ref_no: refNo || null,
+      narration: narration || null,
+      payment_mode: paymentMode || null,
+      cheque_number: paymentMode === "CHEQUE" ? chequeNumber || null : null,
+      cheque_date: paymentMode === "CHEQUE" ? chequeDate || null : null,
+      pdc_cheque: paymentMode === "CHEQUE" ? pdcCheque : false,
+      debit_total: debitTotal,
+      credit_total: creditTotal,
+      grand_total: grandTotal,
+      lines,
+    };
+  };
+
+  const resetForm = () => {
+    setRows([{ id: 1, type: config.initialRowType, ledgerId: null, ledgerName: "", debitAmount: 0, creditAmount: 0, narration: "" }]);
+    setRefNo("");
+    setNarration("");
+    setPaymentMode("CASH");
+    setChequeNumber("");
+    setChequeDate(new Date().toISOString().slice(0, 10));
+    setPdcCheque(false);
+    setAttachments([]);
+    setShowAttachments(false);
+    setVoucherNo((prev) => {
+      const num = parseInt(prev, 10);
+      return isNaN(num) ? "1" : String(num + 1);
+    });
+    if (!moreInfo.keepSameInfo) {
+      setMoreInfo((prev) => ({ ...prev, date: new Date().toISOString().slice(0, 10) }));
+    }
+  };
+
+  const handleSave = async () => {
+    const payload = buildVoucherPayload();
+    if (!payload.lines.length) {
+      toast.error("Please choose a ledger and enter an amount");
+      return false;
+    }
+    const debitSum = Math.round(payload.debit_total * 100) / 100;
+    const creditSum = Math.round(payload.credit_total * 100) / 100;
+    if (debitSum !== creditSum) {
+      toast.error(`Debit total (${debitSum.toFixed(2)}) must equal Credit total (${creditSum.toFixed(2)})`);
+      return false;
+    }
+    try {
+      setSaving(true);
+      await createAccountingVoucher(payload);
+      toast.success(`${config.title} saved`);
+      resetForm();
+      return true;
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || err?.message || "Failed to save voucher");
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveAndPrint = async () => {
+    const saved = await handleSave();
+    if (saved) navigate("/settings/print");
+  };
+
+  const handleAttachmentChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = Array.from(event.target.files || []);
+    const totalSize = selectedFiles.reduce((sum, file) => sum + file.size, 0);
+    if (totalSize > 2 * 1024 * 1024) {
+      toast.error("Total upload size should be 2MB or less");
+      event.target.value = "";
+      return;
+    }
+    setAttachments(selectedFiles);
+  };
+
+  const removeAttachment = (index: number) => {
+    setAttachments((current) => {
+      const next = current.filter((_, i) => i !== index);
+      if (!next.length) setShowAttachments(false);
+      return next;
+    });
+  };
+
+  const formatFileSize = (size: number) => {
+    if (size < 1024 * 1024) return `${(size / 1024).toFixed(2)}kb`;
+    return `${(size / (1024 * 1024)).toFixed(2)}mb`;
+  };
+
+  return (
+    <Layout>
+      <div className="space-y-3 pb-3">
+        <Breadcrumb type={config.breadcrumbType} />
+
+        <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
+          {/* HEADER */}
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 px-4 py-4">
+            <div className="flex items-start">
+              <div>
+                <h1 className="text-lg font-bold uppercase text-[#102c57]">{config.title}</h1>
+                <p className="text-sm text-slate-500">{config.subtitle}</p>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div className="flex min-w-65 border border-slate-200">
+                  <span className="flex w-28 items-center justify-center bg-slate-100 text-sm font-semibold text-[#102c57]">
+                    Voucher No.
+                  </span>
+                  <input
+                    value={voucherNo}
+                    onChange={(e) => setVoucherNo(e.target.value)}
+                    className="h-9 flex-1 px-3 text-sm outline-none"
+                  />
+                </div>
+
+                <div className="flex min-w-65 border border-slate-200">
+                  <span className="flex w-24 items-center justify-center bg-slate-100 text-sm font-semibold text-[#102c57]">
+                    Date
+                  </span>
+                  <input
+                    type="date"
+                    value={moreInfo.date}
+                    onChange={(e) => updateMoreInfo("date", e.target.value)}
+                    className="h-9 flex-1 px-3 text-sm outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowMoreInfo(true)}
+                  className="rounded-md bg-[#087ec4] px-4 py-2 text-sm font-semibold text-white hover:bg-[#056ca9]"
+                >
+                  More Voucher Info
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate("/settings/print")}
+                  className="flex h-9 w-9 items-center justify-center rounded-md bg-[#087ec4] text-white hover:bg-[#056ca9]"
+                >
+                  <Printer size={17} />
+                </button>
+                <button
+                  type="button"
+                  className="flex h-9 w-9 items-center justify-center rounded-md bg-[#087ec4] text-white hover:bg-[#056ca9]"
+                >
+                  <Settings size={17} />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* BODY */}
+          <div className="space-y-4 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={openLedgerDrawer}
+                className="flex items-center gap-2 rounded-md bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+              >
+                <PlusCircle size={17} />
+                Create New Ledger
+              </button>
+
+              <div className="flex w-45 flex-col items-start">
+                <div className="flex h-10 w-full items-center justify-between rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-400">
+                  <span>{currency}</span>
+                  <ChevronDown size={16} className="text-slate-400" />
+                </div>
+                <ExchangeRateAction
+                  onClick={() => showVoucherWarning("You cannot change the exchange rate of your base currency.")}
+                />
+              </div>
+            </div>
+
+            {/* TABLE */}
+            <div className="overflow-visible">
+              <table className="w-full min-w-275 border-collapse border border-slate-200 text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-left text-[#314a6e]">
+                    <th className="w-42.5 border border-slate-200 px-3 py-2">Debit/Credit</th>
+                    <th className="border border-slate-200 px-3 py-2">Ledger Name</th>
+                    <th className="w-45 border border-slate-200 px-3 py-2">Debit Amount</th>
+                    <th className="w-45 border border-slate-200 px-3 py-2">Credit Amount</th>
+                    <th className="w-37.5 border border-slate-200 px-3 py-2"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row, rowIndex) => (
+                    <tr key={row.id}>
+                      <td className="border border-slate-200 px-2 py-2">
+                        <select
+                          value={row.type}
+                          onChange={(e) => updateRow(row.id, "type", e.target.value as "Debit" | "Credit")}
+                          className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-xs outline-none"
+                        >
+                          <option>Debit</option>
+                          <option>Credit</option>
+                        </select>
+                      </td>
+
+                      <td className="border border-slate-200 px-2 py-2">
+                        <div className="flex items-center gap-2">
+                          <LedgerSelect
+                            value={row.ledgerName}
+                            ledgers={ledgers}
+                            onChange={(ledger) => {
+                              updateRow(row.id, "ledgerId", ledger.id);
+                              updateRow(row.id, "ledgerName", ledger.ledger_name);
+                            }}
+                          />
+                          <div className="flex min-w-32.5 flex-col">
+                            <button
+                              type="button"
+                              onClick={() => setActiveNarrationRowId(row.id)}
+                              className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-slate-500 hover:text-[#087ec4]"
+                            >
+                              <PlusCircle size={15} />
+                              {row.narration ? "Edit Narration" : "Add Narration"}
+                            </button>
+                            {row.narration && (
+                              <span className="mt-1 max-w-42.5 truncate text-[11px] text-slate-400">
+                                {row.narration}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="border border-slate-200 px-2 py-2">
+                        <input
+                          type="number"
+                          value={row.debitAmount}
+                          disabled={row.type === "Credit"}
+                          onChange={(e) => updateRow(row.id, "debitAmount", Number(e.target.value || 0))}
+                          className="h-9 w-full rounded-md border border-slate-200 px-3 text-right text-xs outline-none disabled:bg-slate-100"
+                        />
+                      </td>
+
+                      <td className="border border-slate-200 px-2 py-2">
+                        <input
+                          type="number"
+                          value={row.creditAmount}
+                          disabled={row.type === "Debit"}
+                          onChange={(e) => updateRow(row.id, "creditAmount", Number(e.target.value || 0))}
+                          className="h-9 w-full rounded-md border border-slate-200 px-3 text-right text-xs outline-none disabled:bg-slate-100"
+                        />
+                      </td>
+
+                      <td className="border border-slate-200 px-2 py-2 text-center">
+                        {rowIndex === rows.length - 1 && (
+                          <button
+                            type="button"
+                            onClick={addRow}
+                            className="rounded-md bg-[#087ec4] px-4 py-2 text-xs font-semibold text-white hover:bg-[#056ca9]"
+                          >
+                            Add Row
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+
+                  <tr>
+                    <td colSpan={2} className="border border-slate-200 px-3 py-2 text-right font-bold text-[#102c57]">
+                      TOTAL
+                    </td>
+                    <td className="border border-slate-200 px-3 py-2 text-right font-semibold text-green-600">
+                      {debitTotal.toFixed(2)}
+                    </td>
+                    <td className="border border-slate-200 px-3 py-2 text-right font-semibold text-red-600">
+                      {creditTotal.toFixed(2)}
+                    </td>
+                    <td className="border border-slate-200"></td>
+                  </tr>
+                </tbody>
+              </table>
+              <p className="mt-2 text-right text-xs font-medium text-slate-500">
+                * Every debit has a corresponding credit.
+              </p>
+            </div>
+
+            {/* FORM FIELDS */}
+            <div className="space-y-4">
+              <label className="block">
+                <span className="mb-1 block text-sm font-semibold text-[#102c57]">Ref / Inv No.</span>
+                <input
+                  value={refNo}
+                  onChange={(e) => setRefNo(e.target.value)}
+                  placeholder="Ref / Inv No."
+                  className="h-9 w-full rounded-md border border-slate-300 px-2 text-sm outline-none focus:border-[#087ec4]"
+                />
+              </label>
+
+              <label className="block">
+                <span className="mb-1 block text-sm font-semibold text-[#102c57]">Narration</span>
+                <input
+                  value={narration}
+                  onChange={(e) => setNarration(e.target.value)}
+                  placeholder="Narration"
+                  className="h-9 w-full rounded-md border border-slate-300 px-2 text-sm outline-none focus:border-[#087ec4]"
+                />
+              </label>
+
+              <div className={`grid gap-4 ${paymentMode === "CHEQUE" ? "xl:grid-cols-[390px_minmax(360px,1fr)_380px_auto]" : "xl:grid-cols-[390px]"}`}>
+                <label className="block">
+                  <span className="mb-1 block text-sm font-semibold text-[#102c57]">Payment Mode</span>
+                  <PaymentModeSelect value={paymentMode} onChange={setPaymentMode} />
+                </label>
+
+                {paymentMode === "CHEQUE" && (
+                  <>
+                    <label className="block">
+                      <span className="mb-1 block text-sm font-semibold text-[#102c57]">Cheque Number</span>
+                      <input
+                        value={chequeNumber}
+                        onChange={(e) => setChequeNumber(e.target.value)}
+                        className="h-9 w-full rounded-md border border-slate-300 px-2 text-sm outline-none focus:border-[#087ec4]"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-sm font-semibold text-[#102c57]">Cheque Date</span>
+                      <input
+                        type="date"
+                        value={chequeDate}
+                        onChange={(e) => setChequeDate(e.target.value)}
+                        className="h-9 w-full rounded-md border border-slate-300 px-2 text-sm outline-none focus:border-[#087ec4]"
+                      />
+                    </label>
+                    <label className="flex items-center gap-2 pt-7 text-sm font-medium whitespace-nowrap text-[#102c57]">
+                      <input
+                        type="checkbox"
+                        checked={pdcCheque}
+                        onChange={(e) => setPdcCheque(e.target.checked)}
+                        className="h-5 w-5 rounded border-slate-300 accent-[#087ec4]"
+                      />
+                      <span>PDC Cheque</span>
+                    </label>
+                  </>
+                )}
+              </div>
+
+              <div>
+                <p className="mb-2 text-sm font-semibold text-[#102c57]">Attach File(s) to Invoice</p>
+                <div className="flex items-center gap-3">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    className="hidden"
+                    onChange={handleAttachmentChange}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex h-10 min-w-55 items-center justify-center gap-2 rounded-md border border-[#087ec4] bg-white px-4 text-sm font-semibold text-[#087ec4] hover:bg-blue-50"
+                  >
+                    <Upload size={17} />
+                    Upload Files
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAttachments((open) => attachments.length ? !open : false)}
+                    className="flex h-10 items-center gap-2 rounded-md bg-[#087ec4] px-4 text-sm font-semibold text-white"
+                  >
+                    <Paperclip size={17} />
+                    {attachments.length}
+                  </button>
+                </div>
+
+                {showAttachments && attachments.length > 0 && (
+                  <div className="mt-3 w-full max-w-115 rounded-lg border border-slate-200 bg-white shadow-md">
+                    {attachments.map((file, index) => (
+                      <div key={`${file.name}-${file.size}-${index}`} className="flex items-center gap-3 px-4 py-3">
+                        <ImageIcon size={22} className="shrink-0 text-[#102c57]" />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-[#102c57]">{file.name}</p>
+                          <p className="text-sm text-[#314a6e]">File size: {formatFileSize(file.size)}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeAttachment(index)}
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-red-600 hover:bg-red-50"
+                        >
+                          <Trash2 size={17} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <p className="mt-2 text-xs text-slate-500">
+                  You can upload multiple files with a total size limit of 2MB.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <ActionFooter
+            grandTotal={grandTotal}
+            currencyPosition="after"
+            tertiaryLabel="Back"
+            tertiaryVariant="outline"
+            primaryLoading={saving}
+            onTertiary={() => navigate(-1)}
+            onSecondary={handleSaveAndPrint}
+            onPrimary={handleSave}
+          />
+        </div>
+
+        <MoreVoucherInfoDrawer
+          open={showMoreInfo}
+          value={moreInfo}
+          onChange={setMoreInfo}
+          onClose={() => setShowMoreInfo(false)}
+          employees={employees}
+          seriesOptions={config.seriesOptions}
+        />
+
+        <RightDrawer
+          open={showLedgerDrawer}
+          onClose={closeLedgerDrawer}
+          title="Create Ledger"
+          submitLabel="CREATE"
+          onSubmit={handleCreateLedger}
+        >
+          <LedgerForm mode="create" initialData={null} setFormData={setLedgerFormData} />
+        </RightDrawer>
+
+        <VoucherNarrationModal
+          open={activeNarrationRowId !== null}
+          value={rows.find((row) => row.id === activeNarrationRowId)?.narration || ""}
+          onChange={(value) => {
+            if (activeNarrationRowId !== null) updateRow(activeNarrationRowId, "narration", value);
+          }}
+          onClose={() => setActiveNarrationRowId(null)}
+        />
+      </div>
+    </Layout>
+  );
+}

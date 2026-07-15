@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2, X } from "lucide-react";
 
 import Layout from "../../../components/layout/Layout";
+import DeleteConfirmPopup from "../../../components/common/DeleteConfirmPopup";
 import ClassicTemplate from "../../../components/print/templates/invoice/ClassicTemplate";
 import ModernTemplate from "../../../components/print/templates/invoice/ModernTemplate";
 import CompactTemplate from "../../../components/print/templates/invoice/CompactTemplate";
@@ -69,12 +70,10 @@ export default function ChooseTemplatePage() {
   const location = useLocation();
   const { settings, updateSetting } = usePrintSettings();
   const [toast, setToast] = useState<string | null>(null);
-  const [customTemplates, setCustomTemplates] = useState<PrintTemplateRecord[]>(
-    [],
-  );
-  const [selectedCustomTemplateId, setSelectedCustomTemplateId] = useState<
-    number | null
-  >(null);
+  const [customTemplates, setCustomTemplates] = useState<PrintTemplateRecord[]>([]);
+  const [selectedCustomTemplateId, setSelectedCustomTemplateId] = useState<number | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<PrintTemplateRecord | null>(null);
+  const [activeCategory, setActiveCategory] = useState("Invoice");
 
   useEffect(() => {
     getPrintTemplates({
@@ -137,16 +136,33 @@ export default function ChooseTemplatePage() {
     navigate("/settings/print/template-designer");
   };
 
+  const handleClearCategoryTemplate = (category: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const updated = { ...settings.categoryTemplates };
+    delete updated[category];
+    updateSetting("categoryTemplates", updated);
+    if (category === "Invoice") {
+      updateSetting("invoiceTemplate", "classic");
+    }
+  };
+
   const handleBuiltInTemplateSelect = (templateId: InvoiceTemplate) => {
     setSelectedCustomTemplateId(null);
-    updateSetting("invoiceTemplate", templateId);
+
+    // Save per-category and keep invoiceTemplate in sync for the "Invoice" category
+    const updatedCategoryTemplates = {
+      ...settings.categoryTemplates,
+      [activeCategory]: templateId,
+    };
+    updateSetting("categoryTemplates", updatedCategoryTemplates);
+    if (activeCategory === "Invoice") {
+      updateSetting("invoiceTemplate", templateId);
+    }
 
     savePrintSettings({
       print_mode: "regular",
       selected_template: templateId,
-    }).catch(() => {
-      // Context/local storage still keeps the visible selection.
-    });
+    }).catch(() => {});
   };
 
   const handleCustomTemplateSelect = (template: PrintTemplateRecord) => {
@@ -170,11 +186,13 @@ export default function ChooseTemplatePage() {
   };
 
   const handleCustomTemplateDelete = (template: PrintTemplateRecord) => {
-    const confirmed = window.confirm(
-      `Delete "${template.template_name}" template?`,
-    );
+    setDeleteTarget(template);
+  };
 
-    if (!confirmed) return;
+  const confirmDelete = () => {
+    if (!deleteTarget) return;
+    const template = deleteTarget;
+    setDeleteTarget(null);
 
     deletePrintTemplate(template.id)
       .then(() => {
@@ -220,22 +238,44 @@ export default function ChooseTemplatePage() {
           </div>
 
           <div className="scrollbar-hide mb-8 flex gap-3 overflow-x-auto px-7 pb-4">
-            {categories.map((category) => (
-              <button
-                key={category}
-                type="button"
-                className="h-[54px] shrink-0 rounded-full border border-slate-200 bg-white px-6 text-[14px] font-semibold text-slate-700 shadow-sm transition hover:border-[#0072bc] hover:text-[#0072bc]"
-              >
-                {category}
-              </button>
-            ))}
+            {categories.map((category) => {
+              const isActive = category === activeCategory;
+              const catTemplate = settings.categoryTemplates?.[category];
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  onClick={() => setActiveCategory(category)}
+                  className={`relative h-[54px] shrink-0 rounded-full border px-6 text-[14px] font-semibold shadow-sm transition ${
+                    isActive
+                      ? "border-[#0072bc] bg-[#0072bc] text-white"
+                      : "border-slate-200 bg-white text-slate-700 hover:border-[#0072bc] hover:text-[#0072bc]"
+                  }`}
+                >
+                  {category}
+                  {catTemplate && (
+                    <span
+                      className="ml-2 inline-flex items-center gap-0.5 rounded-full bg-green-500 pl-1.5 pr-1 py-0.5 text-[10px] font-bold text-white"
+                      onClick={(e) => handleClearCategoryTemplate(category, e)}
+                      title="Clear template selection"
+                    >
+                      ✓
+                      <X size={9} strokeWidth={3} />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
           <div className="grid gap-x-20 gap-y-6 px-12 md:grid-cols-2 xl:grid-cols-4">
             {templates.map((template) => {
+              const activeCatTemplate = settings.categoryTemplates?.[activeCategory];
               const selected =
                 selectedCustomTemplateId === null &&
-                settings.invoiceTemplate === template.id;
+                (activeCatTemplate
+                  ? activeCatTemplate === template.id
+                  : activeCategory === "Invoice" && settings.invoiceTemplate === template.id);
 
               return (
                 <button
@@ -365,6 +405,14 @@ export default function ChooseTemplatePage() {
           </div>
         </div>
       </div>
+
+      <DeleteConfirmPopup
+        open={!!deleteTarget}
+        title="Delete Template"
+        message={`Delete "${deleteTarget?.template_name}" template? This cannot be undone.`}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+      />
     </Layout>
   );
 }

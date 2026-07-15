@@ -221,6 +221,11 @@ export default function DotMatrixDesignerPage() {
   const [zoom, setZoom] = useState(88);
   const [saveMessage, setSaveMessage] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
+
+  useEffect(() => {
+    document.body.style.overflow = previewOpen ? "hidden" : "";
+    return () => { document.body.style.overflow = ""; };
+  }, [previewOpen]);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [dragState, setDragState] = useState<{
     fieldId: string;

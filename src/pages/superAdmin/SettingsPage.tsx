@@ -8,7 +8,7 @@ export default function SA_SettingsPage() {
   return (
     <Layout>
       <div className="space-y-3">
-        <Breadcrumb type="SettingsPage" />
+        <Breadcrumb type="settings" />
         <MineWhiteBody>
           <div className=" flex items-center justify-center min-h-[70vh]">
             <div className="relative flex items-center justify-center">

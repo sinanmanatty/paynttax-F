@@ -6,6 +6,7 @@ import {
   createFloor,
   updateFloor,
   checkFloorEditable,
+  deleteFloor,
 } from "../../../services/creations/kotMasterService";
 import type { Floor } from "../../../types/kotMasterTypes";
 
@@ -19,6 +20,7 @@ export default function FloorPage() {
       create={createFloor}
       update={updateFloor}
       checkEditable={checkFloorEditable}
+      remove={deleteFloor}
       FormComponent={FloorForm}
       buildPayload={(f) => ({
         name: f?.name || "",

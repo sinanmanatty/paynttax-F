@@ -59,6 +59,13 @@ export default function CreateDeliveryNoteFromModal({
   const [loadingDocs, setLoadingDocs] = useState(false);
   const [selectedDocIds, setSelectedDocIds] = useState<Set<number>>(new Set());
 
+
+  // Lock body scroll while modal is open
+  useEffect(() => {
+    document.body.style.overflow = open ? "hidden" : "";
+    return () => { document.body.style.overflow = ""; };
+  }, [open]);
+
   // Reset everything whenever the modal is (re)opened
   useEffect(() => {
     if (!open) return;
@@ -165,7 +172,7 @@ export default function CreateDeliveryNoteFromModal({
     sourceType === "sales_order" ? "Sales Order" : "Quotation";
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50">
       <div className="bg-white rounded-xl shadow-xl w-[560px] max-h-[80vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">

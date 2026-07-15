@@ -6,47 +6,72 @@ import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
-import ProductTable, { type InitialItem } from "../../components/Billing/ProductTable";
-import PaymentSection, { type PaymentEntry } from "../../components/Billing/PaymentSection";
+import ProductTable from "../../components/Billing/ProductTable";
+import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
-import RightDrawer from "../../components/common/RightDrawer";
-import CustomerForm from "../../components/creation/CustomerForm";
-import CreatePurchaseFromModal from "../../components/billing&inventory/Createpurchasefrommodal";
+import BillingField from "../../components/Billing/BillingField";
+import { inputCls, selectCls, readOnlyCls } from "../../components/Billing/billingStyles";
+import { useSuppliers } from "../../components/Billing/useSuppliers";
+import SupplierCreationDrawer from "../../components/Billing/SupplierCreationDrawer";
 
 import {
   createPurchase,
   getNextPurchaseNo,
+  getPurchaseFromPO,
   type PurchaseCreate,
   type PurchaseItemCreate,
-  type PurchaseSourceType,
 } from "../../services/inventory/purchaseService";
-import { loadPurchaseFromSource } from "../../services/inventory/Mergepurchasesources";
-import { getAllSuppliers, createSupplier } from "../../services/creations/supplierService";
 import { getEmployees } from "../../services/creations/employeeService";
 import { getAllBranches } from "../../services/creations/branchService";
 
-// ─── Labelled field wrapper ───────────────────────────────────────────────────
+// ─── Create From PO Modal ─────────────────────────────────────────────────────
 
-function Field({
-  label,
-  children,
+function CreateFromPOModal({
+  open,
+  onClose,
+  onSelect,
 }: {
-  label: string;
-  children: React.ReactNode;
+  open: boolean;
+  onClose: () => void;
+  onSelect: (poId: number) => void;
 }) {
+  const [poId, setPoId] = useState("");
+  useEffect(() => {
+    document.body.style.overflow = open ? "hidden" : "";
+    return () => { document.body.style.overflow = ""; };
+  }, [open]);
+  if (!open) return null;
   return (
-    <div className="flex flex-col gap-1">
-      <label className="text-xs font-medium text-gray-500">{label}</label>
-      {children}
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl shadow-xl p-6 w-80 space-y-4">
+        <h3 className="text-base font-semibold text-gray-800">Create Purchase From PO</h3>
+        <p className="text-sm text-gray-500">Enter the Purchase Order ID to pre-fill the form.</p>
+        <input
+          type="number"
+          placeholder="Purchase Order ID"
+          value={poId}
+          onChange={(e) => setPoId(e.target.value)}
+          className={inputCls}
+        />
+        <div className="flex gap-2 justify-end">
+          <button
+            onClick={onClose}
+            className="px-4 h-9 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={() => { if (poId) { onSelect(Number(poId)); onClose(); } }}
+            className="px-4 h-9 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700"
+          >
+            Load PO
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
-
-const inputCls =
-  "w-full h-9 px-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-blue-500 bg-white placeholder:text-gray-400";
-const selectCls =
-  "w-full h-9 px-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-blue-500 bg-white text-gray-700";
 
 // ─── Purchase Form ────────────────────────────────────────────────────────────
 
@@ -65,148 +90,54 @@ function PurchaseForm({
   purchaseDate,
   onDateChange,
 }: PurchaseFormProps) {
-  const [suppliers, setSuppliers] = useState<any[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [newFormData, setNewFormData] = useState<any>(null);
-  const [saving, setSaving] = useState(false);
 
+  const { suppliers, reloadSuppliers } = useSuppliers();
   const h = (key: string, val: any) => onFormChange(key, val);
 
-  const loadSuppliers = () => {
-    getAllSuppliers()
-      .then((res) => {
-        const raw = res?.data?.data ?? res?.data ?? [];
-        setSuppliers(raw.map((s: any) => ({
-          id: s.id,
-          name: s.name ?? s.ledger_name ?? s.supplier_name ?? `Supplier #${s.id}`,
-          trn: s.trn ?? s.trn_no ?? "",
-          phone: s.phone ?? s.mobile ?? s.phone_number ?? "",
-          email: s.email ?? "",
-        })));
-      })
-      .catch(() => {});
-  };
-
   useEffect(() => {
-    loadSuppliers();
     getEmployees()
       .then((res) => {
         const raw = res?.data?.data ?? res?.data ?? [];
-        setEmployees(
-          raw.map((e: any) => ({
-            id: e.id,
-            name: e.name ?? e.employee_name ?? `Employee #${e.id}`,
-          })),
-        );
+        setEmployees(raw.map((e: any) => ({ id: e.id, name: e.name ?? e.employee_name ?? `Employee #${e.id}` })));
       })
       .catch(() => {});
     getAllBranches()
       .then((res) => {
         const raw = res?.data?.data ?? res?.data ?? [];
-        setBranches(
-          raw.map((b: any) => ({
-            id: b.id,
-            name: b.name ?? b.branch_name ?? `Branch #${b.id}`,
-          })),
-        );
+        setBranches(raw.map((b: any) => ({ id: b.id, name: b.name ?? b.branch_name ?? `Branch #${b.id}` })));
       })
       .catch(() => {});
   }, []);
 
-  // Auto-fill supplier name when prefilled from a source document
+  // Auto-fill supplier name when prefilled from PO
   useEffect(() => {
     if (formState.supplier_id && suppliers.length > 0) {
       const found = suppliers.find((s) => String(s.id) === String(formState.supplier_id));
-      if (found && !formState.supplier_name) h("supplier_name", found.name);
+      if (found) h("supplier_name", found.name);
     }
   }, [formState.supplier_id, suppliers]);
-
-  const handleSupplierChange = (id: string) => {
-    const found = suppliers.find((s) => String(s.id) === id);
-    h("supplier_id", id);
-    h("supplier_name", found?.name || "");
-    h("trn_no", found?.trn || "");
-    h("phone", found?.phone || "");
-    h("email", found?.email || "");
-  };
-
-  const handleBranchChange = (id: string) => {
-    const found = branches.find((b) => String(b.id) === id);
-    h("stock_location_id", id);
-    h("branch_name", found?.name || "");
-  };
-
-  const handleCreateSupplier = async () => {
-    if (!newFormData) return;
-    setSaving(true);
-    try {
-      const payload = {
-        ledger_name: newFormData?.ledger_name || "",
-        ledger_code: newFormData?.ledger_code || "",
-        ledger_local_name: newFormData?.ledger_local_name || "",
-        account_group: newFormData?.account_group || "SUNDRY CREDITORS",
-        maintain_billwise: newFormData?.maintain_billwise || false,
-        is_customer: newFormData?.is_customer || false,
-        is_vendor: true,
-        opening_type: newFormData?.opening_type || "Credit",
-        opening_balance: Number(newFormData?.opening_balance || 0),
-        phone_number: newFormData?.phone_number || "",
-        pricelist: newFormData?.pricelist || "",
-        sub_ledger: newFormData?.sub_ledger || false,
-        address: newFormData?.address || "",
-        local_address: newFormData?.local_address || "",
-        trn: newFormData?.trn || "",
-        zipcode: newFormData?.zipcode || "",
-        phone: newFormData?.phone || "",
-        mobile: newFormData?.mobile || "",
-        email: newFormData?.email || "",
-        country: newFormData?.country || "",
-        state: newFormData?.state || "",
-        status: newFormData?.status || "Active",
-      };
-      const res = await createSupplier(payload);
-      const newId = res?.data?.data?.id;
-      loadSuppliers();
-      setDrawerOpen(false);
-      setNewFormData(null);
-      if (newId) {
-        h("supplier_id", String(newId));
-        h("supplier_name", payload.ledger_name);
-        h("trn_no", payload.trn);
-        h("phone", payload.phone || payload.mobile);
-        h("email", payload.email);
-      }
-    } catch (err: any) {
-      alert(err?.response?.data?.detail || "Failed to create supplier");
-    } finally {
-      setSaving(false);
-    }
-  };
 
   return (
     <>
       <div className="grid grid-cols-5 gap-4">
         {/* Row 1 — meta */}
-        <Field label="Purchase No">
-          <input
-            readOnly
-            value={purchaseNo || "—"}
-            className={`${inputCls} bg-gray-50 text-gray-500 cursor-not-allowed`}
-          />
-        </Field>
+        <BillingField label="Purchase No">
+          <input readOnly value={purchaseNo || "—"} className={readOnlyCls} />
+        </BillingField>
 
-        <Field label="Purchase Date">
+        <BillingField label="Purchase Date">
           <input
             type="date"
             value={purchaseDate}
             onChange={(e) => onDateChange(e.target.value)}
             className={inputCls}
           />
-        </Field>
+        </BillingField>
 
-        <Field label="Employee">
+        <BillingField label="Employee">
           <select
             value={formState.employee_id || ""}
             onChange={(e) => h("employee_id", e.target.value)}
@@ -214,43 +145,37 @@ function PurchaseForm({
           >
             <option value="">Select Employee</option>
             {employees.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.name}
-              </option>
+              <option key={e.id} value={e.id}>{e.name}</option>
             ))}
           </select>
-        </Field>
+        </BillingField>
 
-        <Field label="Stock Location (Branch)">
+        <BillingField label="Stock Location (Branch)">
           <select
             value={formState.stock_location_id || ""}
-            onChange={(e) => handleBranchChange(e.target.value)}
+            onChange={(e) => h("stock_location_id", e.target.value)}
             className={selectCls}
           >
             <option value="">Select Branch</option>
             {branches.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
+              <option key={b.id} value={b.id}>{b.name}</option>
             ))}
           </select>
-        </Field>
+        </BillingField>
 
-        <Field label="Phone Number">
+        <BillingField label="Phone Number">
           <input
             value={formState.phone || ""}
             onChange={(e) => h("phone", e.target.value)}
             placeholder="Phone Number"
             className={inputCls}
           />
-        </Field>
+        </BillingField>
 
         {/* Row 2 — supplier */}
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-medium text-gray-500">
-              Vendor Name *
-            </label>
+            <label className="text-xs font-medium text-gray-500">Vendor Name *</label>
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -261,74 +186,67 @@ function PurchaseForm({
           </div>
           <select
             value={formState.supplier_id || ""}
-            onChange={(e) => handleSupplierChange(e.target.value)}
+            onChange={(e) => {
+              const found = suppliers.find((s) => String(s.id) === e.target.value);
+              h("supplier_id", e.target.value);
+              h("supplier_name", found?.name || "");
+            }}
             className={selectCls}
           >
             <option value="">Select Supplier</option>
             {suppliers.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
+              <option key={s.id} value={s.id}>{s.name}</option>
             ))}
           </select>
         </div>
 
-        <Field label="TRN No">
-          <input
-            value={formState.trn_no || ""}
-            onChange={(e) => h("trn_no", e.target.value)}
-            placeholder="Tax Reg No"
-            className={inputCls}
-          />
-        </Field>
-
-        <Field label="Invoice Number">
+        <BillingField label="Invoice Number">
           <input
             value={formState.invoice_number || ""}
             onChange={(e) => h("invoice_number", e.target.value)}
             placeholder="Supplier Invoice No"
             className={inputCls}
           />
-        </Field>
+        </BillingField>
 
-        <Field label="Invoice Date">
+        <BillingField label="Invoice Date">
           <input
             type="date"
             value={formState.invoice_date || ""}
             onChange={(e) => h("invoice_date", e.target.value)}
             className={inputCls}
           />
-        </Field>
+        </BillingField>
 
-        <Field label="Source Ref">
+        {/* Row 3 — PO reference */}
+        <BillingField label="Purchase Order No">
           <input
-            readOnly
-            value={formState.source_no || ""}
-            placeholder="Auto-filled from Purchase Order / Quotation / GRN"
-            className={`${inputCls} bg-gray-50 text-gray-500 cursor-not-allowed`}
+            value={formState.purchase_order_no || ""}
+            onChange={(e) => h("purchase_order_no", e.target.value)}
+            placeholder="Linked PO Number"
+            className={inputCls}
           />
-        </Field>
+        </BillingField>
+
+        <BillingField label="Purchase Order Date">
+          <input
+            type="date"
+            value={formState.purchase_order_date || ""}
+            onChange={(e) => h("purchase_order_date", e.target.value)}
+            className={inputCls}
+          />
+        </BillingField>
       </div>
 
-      {/* New Supplier Drawer */}
-      <RightDrawer
+      <SupplierCreationDrawer
         open={drawerOpen}
-        onClose={() => {
-          setDrawerOpen(false);
-          setNewFormData(null);
+        onClose={() => setDrawerOpen(false)}
+        onCreated={(s) => {
+          reloadSuppliers();
+          h("supplier_id", String(s.id));
+          h("supplier_name", s.name);
         }}
-        title="Create Supplier"
-        submitLabel={saving ? "CREATING..." : "CREATE"}
-        onSubmit={handleCreateSupplier}
-      >
-        <CustomerForm
-          formType="supplier"
-          mode="create"
-          initialData={null}
-          setFormData={setNewFormData}
-          onStatusChange={() => {}}
-        />
-      </RightDrawer>
+      />
     </>
   );
 }
@@ -341,32 +259,22 @@ export default function PurchasePage() {
   const poIdFromUrl = searchParams.get("from_po");
 
   const [purchaseNo, setPurchaseNo] = useState("");
-  const [purchaseDate, setPurchaseDate] = useState(
-    new Date().toISOString().split("T")[0],
-  );
+  const [purchaseDate, setPurchaseDate] = useState(new Date().toISOString().split("T")[0]);
   const [formState, setFormState] = useState<Record<string, any>>({});
   const [saving, setSaving] = useState(false);
-  const [showFromSource, setShowFromSource] = useState(false);
-  const [loadingSource, setLoadingSource] = useState(false);
+  const [showFromPO, setShowFromPO] = useState(false);
+  const [loadingPO, setLoadingPO] = useState(false);
 
-  // Items loaded in from the selected source document, fed into ProductTable
-  const [prefillItems, setPrefillItems] = useState<InitialItem[] | null>(null);
-
-  // ── Totals ────────────────────────────────────────────────────────────────
   const [subTotal, setSubTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
   const [grandTotal, setGrandTotal] = useState(0);
 
-  // ── Popups ────────────────────────────────────────────────────────────────
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
   const [savedPurchaseNo, setSavedPurchaseNo] = useState("");
 
-  const [payments, setPayments] = useState<PaymentEntry[]>([]);
-
   const getItemsRef = useRef<(() => PurchaseItemCreate[]) | null>(null);
 
-  // ── Load next purchase number ─────────────────────────────────────────────
   const loadNextPurchaseNo = () => {
     getNextPurchaseNo()
       .then((res) => setPurchaseNo(res.data?.data?.purchase_no ?? "PINV-0001"))
@@ -377,60 +285,41 @@ export default function PurchasePage() {
     loadNextPurchaseNo();
   }, []);
 
+  useEffect(() => {
+    if (poIdFromUrl) handleLoadFromPO(Number(poIdFromUrl));
+  }, [poIdFromUrl]);
+
   const handleFormChange = (key: string, value: any) =>
     setFormState((prev) => ({ ...prev, [key]: value }));
 
-  // ── Load from a single source document (Purchase Order / Quotation / GRN) ──
-  const handleLoadFromSource = async (
-    sourceType: PurchaseSourceType,
-    _supplierId: number,
-    sourceId: number
-  ) => {
-    setLoadingSource(true);
+  const handleLoadFromPO = async (poId: number) => {
+    setLoadingPO(true);
     try {
-      const loaded = await loadPurchaseFromSource(sourceType, sourceId);
-      if (!loaded) {
-        toast.error("Could not load selected document");
-        return;
-      }
+      const res = await getPurchaseFromPO(poId);
+      const prefill = res.data?.data;
+      if (!prefill) { toast.error("Purchase Order not found"); return; }
       setFormState((prev) => ({
         ...prev,
-        supplier_id: loaded.supplier_id,
-        supplier_name: loaded.supplier_name,
-        trn_no: loaded.trn_no,
-        phone: loaded.phone,
-        email: loaded.email,
-        employee_id: loaded.employee_id,
-        stock_location_id: loaded.stock_location_id,
-        branch_name: loaded.branch_name,
-        currency: loaded.currency,
-        tax_mode: loaded.tax_mode,
-        source_type: loaded.source_type,
-        source_id: loaded.source_id,
-        source_no: loaded.source_no,
+        supplier_id: prefill.supplier_id,
+        supplier_name: prefill.supplier_name,
+        phone: prefill.phone,
+        currency: prefill.currency,
+        tax_mode: prefill.tax_mode,
+        purchase_order_id: prefill.purchase_order_id,
+        purchase_order_no: prefill.purchase_order_no,
       }));
-      setPrefillItems(loaded.items as InitialItem[]);
-      toast.success(`Loaded from ${loaded.source_no ?? sourceType}`);
+      toast.success(`Loaded from Purchase Order ${prefill.purchase_order_no}`);
     } catch {
-      toast.error("Failed to load source document");
+      toast.error("Failed to load Purchase Order");
     } finally {
-      setLoadingSource(false);
+      setLoadingPO(false);
     }
   };
 
-  useEffect(() => {
-    if (poIdFromUrl) handleLoadFromSource("purchase_order", 0, Number(poIdFromUrl));
-  }, [poIdFromUrl]);
-
-  // ── Save button → validate → confirm popup ────────────────────────────────
   const handleSaveClick = () => {
-    if (!formState.supplier_id) {
-      toast.error("Please select a Supplier");
-      return;
-    }
+    if (!formState.supplier_id) { toast.error("Please select a Supplier"); return; }
     const items = getItemsRef.current ? getItemsRef.current() : [];
-    const validItems = items.filter((i) => i.product_id && i.product_id !== 0);
-    if (validItems.length === 0) {
+    if (items.filter((i) => i.product_id && i.product_id !== 0).length === 0) {
       toast.error("Please add at least one item");
       return;
     }
@@ -450,39 +339,25 @@ export default function PurchasePage() {
         invoice_number: formState.invoice_number || undefined,
         invoice_date: formState.invoice_date || undefined,
         purchase_date: purchaseDate,
+        purchase_order_id: formState.purchase_order_id ? Number(formState.purchase_order_id) : undefined,
+        purchase_order_no: formState.purchase_order_no || undefined,
         employee_id: formState.employee_id ? Number(formState.employee_id) : undefined,
         stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
         currency: formState.currency || "INR",
         tax_mode: formState.tax_mode || "exclusive",
         payment_method: formState.payment_method || "CREDIT",
-        payments: payments.length
-          ? payments.map((p) => ({ mode: p.mode, amount: p.amount }))
-          : undefined,
         adjustment_amount: Number(formState.adjustment_amount || 0),
         narration: formState.narration || undefined,
-        source_type: formState.source_type || undefined,
-        source_id: formState.source_id || undefined,
-        source_no: formState.source_no || undefined,
-        items: validItems.map((i): PurchaseItemCreate => ({
-          product_id: i.product_id,
-          product_name: i.product_name,
-          product_code: i.product_code,
-          qty: i.qty,
-          unit: i.unit,
-          rate: i.rate,
-          discount_pct: i.discount_pct,
-          tax_pct: i.tax_pct,
-        })),
+        items: validItems,
       };
 
       await createPurchase(payload);
 
-      setSavedPurchaseNo(purchaseNo);
+      const savedNo = purchaseNo;
+      setSavedPurchaseNo(savedNo);
       setSuccessOpen(true);
 
       setFormState({});
-      setPrefillItems(null);
-      setPayments([]);
       setPurchaseDate(new Date().toISOString().split("T")[0]);
       setSubTotal(0);
       setTaxAmount(0);
@@ -497,8 +372,6 @@ export default function PurchasePage() {
 
   const handleReset = () => {
     setFormState({});
-    setPrefillItems(null);
-    setPayments([]);
     setSubTotal(0);
     setTaxAmount(0);
     setGrandTotal(0);
@@ -513,19 +386,16 @@ export default function PurchasePage() {
         <div className="bg-white rounded-xl shadow">
           <BillingHeaderCard
             type="purchase"
-            onAction={(action) => {
-              if (action === "create_purchase_from") setShowFromSource(true);
-            }}
+            onCreateClick={() => setShowFromPO(true)}
           />
 
-          {loadingSource && (
+          {loadingPO && (
             <div className="mx-4 mt-2 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-700">
-              Loading source document data...
+              Loading Purchase Order data...
             </div>
           )}
 
           <div className="p-4 space-y-4">
-            {/* All form fields */}
             <PurchaseForm
               formState={formState}
               onFormChange={handleFormChange}
@@ -534,46 +404,35 @@ export default function PurchasePage() {
               onDateChange={setPurchaseDate}
             />
 
-            {/* Tax mode */}
+            {/* Tax mode toggle */}
             <div className="flex items-center gap-4 text-sm">
-              <span className="text-gray-500 font-medium">
-                Purchase Rate Is
-              </span>
+              <span className="text-gray-500 font-medium">Purchase Rate Is</span>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => handleFormChange("tax_mode", "exclusive")}
-                  className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors
-                    ${
-                      formState.tax_mode !== "inclusive"
-                        ? "bg-blue-600 text-white"
-                        : "border border-gray-300 text-gray-600"
-                    }`}
+                  className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+                    formState.tax_mode !== "inclusive"
+                      ? "bg-blue-600 text-white"
+                      : "border border-gray-300 text-gray-600"
+                  }`}
                 >
                   Tax Excluded
                 </button>
                 <button
                   onClick={() => handleFormChange("tax_mode", "inclusive")}
-                  className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors
-                    ${
-                      formState.tax_mode === "inclusive"
-                        ? "bg-blue-600 text-white"
-                        : "border border-gray-300 text-gray-600"
-                    }`}
+                  className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+                    formState.tax_mode === "inclusive"
+                      ? "bg-blue-600 text-white"
+                      : "border border-gray-300 text-gray-600"
+                  }`}
                 >
                   Tax Included
                 </button>
               </div>
             </div>
 
-            {/* Product table — connected to page */}
             <ProductTable
-              key={
-                formState.source_type && formState.source_id
-                  ? `${formState.source_type}-${formState.source_id}`
-                  : "manual"
-              }
               type="purchase"
-              initialItems={prefillItems ?? undefined}
               onGetItems={(fn) => { getItemsRef.current = fn; }}
               onTotalChange={setGrandTotal}
               onSubTotalChange={setSubTotal}
@@ -582,16 +441,7 @@ export default function PurchasePage() {
 
             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-3 bg-[#ebf2fe]">
               <div className="col-span-7">
-                <PaymentSection
-                  type="purchase"
-                  saleTotal={grandTotal}
-                  paymentMethod={formState.payment_method || ""}
-                  onPaymentMethodChange={(m) => handleFormChange("payment_method", m)}
-                  payments={payments}
-                  onPaymentsChange={setPayments}
-                  narration={formState.narration || ""}
-                  onNarrationChange={(n) => handleFormChange("narration", n)}
-                />
+                <PaymentSection type="purchase" />
               </div>
               <div className="col-span-5">
                 <SummaryCard
@@ -607,12 +457,8 @@ export default function PurchasePage() {
           {/* Footer */}
           <div className="border-t border-gray-200 px-4 py-3 flex items-center justify-between bg-gray-50 rounded-b-xl">
             <div className="space-y-0.5">
-              <p className="text-sm font-medium text-gray-700">
-                Grand Total : INR {grandTotal.toFixed(2)}
-              </p>
-              <p className="text-xs text-gray-400">
-                Tax Amount : INR {taxAmount.toFixed(2)}
-              </p>
+              <p className="text-sm font-medium text-gray-700">Grand Total : INR {grandTotal.toFixed(2)}</p>
+              <p className="text-xs text-gray-400">Tax Amount : INR {taxAmount.toFixed(2)}</p>
             </div>
             <div className="flex items-center gap-2">
               <button className="px-4 h-9 rounded-lg border border-gray-300 text-gray-600 text-sm hover:bg-gray-50 transition-colors">
@@ -639,14 +485,12 @@ export default function PurchasePage() {
         </div>
       </div>
 
-      {/* Create Purchase From (source type → supplier → single document) */}
-      <CreatePurchaseFromModal
-        open={showFromSource}
-        onClose={() => setShowFromSource(false)}
-        onConfirm={handleLoadFromSource}
+      <CreateFromPOModal
+        open={showFromPO}
+        onClose={() => setShowFromPO(false)}
+        onSelect={handleLoadFromPO}
       />
 
-      {/* Confirm + Success — same DeleteConfirmPopup pattern */}
       <DeleteConfirmPopup
         open={confirmOpen}
         title="Save Purchase Invoice"

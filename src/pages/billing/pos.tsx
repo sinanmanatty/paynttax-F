@@ -562,6 +562,11 @@ function MoreSalesInfoModal({
   onChange: (value: SalesInfo) => void;
   onClose: () => void;
 }) {
+  useEffect(() => {
+    document.body.style.overflow = open ? "hidden" : "";
+    return () => { document.body.style.overflow = ""; };
+  }, [open]);
+
   if (!open) return null;
 
   const update = (key: keyof SalesInfo, nextValue: string) => {
@@ -569,7 +574,7 @@ function MoreSalesInfoModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[1000] flex justify-end bg-black/30">
+    <div className="fixed inset-0 z-[1000] flex justify-end bg-black/30 backdrop-blur-sm">
       <aside className="flex h-full w-full max-w-[470px] flex-col bg-white shadow-xl">
         <header className="flex items-center justify-between bg-[#24395d] px-4 py-3 text-white">
           <h2 className="text-sm font-semibold">More Sales Info</h2>

@@ -15,6 +15,8 @@ interface Props {
   type: PageType;
   formState?: Record<string, any>;
   onFormChange?: (key: string, value: any) => void;
+  basicOpen?: boolean;
+  advancedOpen?: boolean;
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -23,6 +25,8 @@ export default function FilterForm({
   type,
   formState = {},
   onFormChange,
+  basicOpen = true,
+  advancedOpen = true,
 }: Props) {
   const config = formConfig[type] || formConfig.billing;
 
@@ -73,7 +77,9 @@ export default function FilterForm({
   // Standard flat fields layout
   return (
     <div className={`grid grid-cols-${config.grid ?? 4} gap-3`}>
-      {config.fields.map((f: any, i: number) => (
+      {config.fields
+        .filter((_: any, i: number) => (i < 4 ? basicOpen : advancedOpen))
+        .map((f: any, i: number) => (
         <div key={i} className={f.colSpan ? `col-span-${f.colSpan}` : ""}>
           <FormField
             field={f}

@@ -6,6 +6,7 @@ import {
   createChair,
   updateChair,
   checkChairEditable,
+  deleteChair,
 } from "../../../services/creations/kotMasterService";
 import type { Chair } from "../../../types/kotMasterTypes";
 
@@ -19,6 +20,7 @@ export default function ChairPage() {
       create={createChair}
       update={updateChair}
       checkEditable={checkChairEditable}
+      remove={deleteChair}
       FormComponent={ChairForm}
       buildPayload={(f) => ({
         name: f?.name || "",

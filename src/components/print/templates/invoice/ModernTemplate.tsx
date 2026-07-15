@@ -1,7 +1,7 @@
 import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney } from "./invoiceTemplateTypes";
 
-export default function ModernTemplate(props: InvoiceTemplateProps) {
+export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
   return (
     <div className="min-h-[760px] w-full bg-white text-[12px] text-slate-900">
       <div className="bg-blue-700 p-8 text-white">
@@ -48,7 +48,7 @@ export default function ModernTemplate(props: InvoiceTemplateProps) {
           </thead>
 
           <tbody>
-            {props.items.map((item) => (
+            {(props.items ?? []).map((item) => (
               <tr key={item.name} className="border-b">
                 <td className="px-3 py-3">
                   <div className="font-semibold">{item.name}</div>

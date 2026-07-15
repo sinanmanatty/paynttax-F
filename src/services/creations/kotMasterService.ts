@@ -102,3 +102,14 @@ export const updateKotStatus = (id: number, status: string) =>
   api.put(`/kot/${id}/status`, { status });
 export const mergeKots = (kotIds: number[]) =>
   api.put("/kot/merge", { kot_ids: kotIds });
+
+// =====================================================================
+// DELETE FUNCTIONS
+// =====================================================================
+export const deleteFloor = (id: number) => api.delete(`/kot-masters/floors/${id}`);
+export const deleteSection = (id: number) => api.delete(`/kot-masters/sections/${id}`);
+export const deleteTable = (id: number) => api.delete(`/kot-masters/tables/${id}`);
+export const deleteChair = (id: number) => api.delete(`/kot-masters/chairs/${id}`);
+export const deleteOrderType = (id: number) => api.delete(`/kot-masters/order-type/${id}`);
+export const deleteKitchen = (id: number) => api.delete(`/kot-masters/kitchens/${id}`);
+export const deletePreparationMessage = (id: number) => api.delete(`/kot-masters/preparation-message/${id}`);

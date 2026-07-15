@@ -112,9 +112,9 @@ export default function VehicleForm({
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex-1 overflow-y-auto space-y-4 text-sm">
+      <div className="flex-1 p-4 overflow-y-auto space-y-4 text-sm">
         <div>
-          <label className="block mb-1">Vehicle Name</label>
+          <label className="label">Vehicle Name</label>
           <input
             name="name"
             className="input"
@@ -125,7 +125,7 @@ export default function VehicleForm({
         </div>
 
         <div>
-          <label className="block mb-1">Vehicle No</label>
+          <label className="label">Vehicle No</label>
           <input
             name="number"
             className="input"
@@ -136,7 +136,7 @@ export default function VehicleForm({
         </div>
 
         <div>
-          <label className="block mb-1">Driver</label>
+          <label className="label">Driver</label>
           <input
             name="driver"
             className="input"
@@ -148,7 +148,7 @@ export default function VehicleForm({
 
         {/* EMPLOYEE WITH PLUS BUTTON */}
         <div>
-          <label className="block mb-1">Employee</label>
+          <label className="label">Employee</label>
           <div className="flex items-center gap-2">
             <div className="flex-1">
               <Select
@@ -178,7 +178,7 @@ export default function VehicleForm({
         </div>
 
         <div>
-          <label className="block mb-1">Series</label>
+          <label className="label">Series</label>
           <input
             name="series"
             className="input"
@@ -189,7 +189,7 @@ export default function VehicleForm({
         </div>
 
         <div>
-          <label className="block mb-1">RTO</label>
+          <label className="label">RTO</label>
           <input
             name="rto"
             className="input"
@@ -200,7 +200,7 @@ export default function VehicleForm({
         </div>
 
         <div>
-          <label className="block mb-1">Additional Info</label>
+          <label className="label">Additional Info</label>
           <textarea
             name="additional_info"
             className="input h-20 resize-none"

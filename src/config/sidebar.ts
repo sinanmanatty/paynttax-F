@@ -77,8 +77,8 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         { name: "POS", path: "/billing/pos", permission: "POS" },
         { name: "Billing", path: "/billing", permission: "BILLING" },
         {
-          name: "Transaction History",
-          path: "/billing/history",
+          name: "Transaction Report",
+          path: "/billing/transaction-report",
           permission: "TRANSACTION_HISTORY",
         },
         {
@@ -198,9 +198,9 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "PURCHASE_ORDER",
         },
         {
-          name: "Purchase History",
-          path: "/inventory/purchase-history",
-          permission: "PURCHASE_HISTORY",
+          name: "Purchase Report",
+          path: "/inventory/purchase-report",
+          permission: "PURCHASE_REPORT",
         },
         {
           name: "Debit Note",
@@ -211,23 +211,23 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
     },
 
     // ======================================================
-// ACCOUNTING
-// ======================================================
-{
-  name: "Accounting",
-  icon: WalletCards,
-  path: "#",
-  children: [
+    // ACCOUNTING
+    // ======================================================
     {
-      name: "Payment",
-      path: "/accounting/payment",
+      name: "Accounting",
+      icon: WalletCards,
+      path: "#",
+      children: [
+        {
+          name: "Payment",
+          path: "/accounting/payment",
+        },
+        {
+          name: "Receipt",
+          path: "/accounting/receipt",
+        },
+      ],
     },
-    {
-      name: "Receipt",
-      path: "/accounting/receipt",
-    },
-  ],
-},
 
     // ======================================================
     // CREATION  (USER ALL ACTIVITIES)
@@ -426,8 +426,8 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         { name: "POS", path: "/billing/pos", permission: "POS" },
         { name: "Billing", path: "/billing", permission: "BILLING" },
         {
-          name: "Transaction History",
-          path: "/billing/history",
+          name: "Transaction Report",
+          path: "/billing/transaction-report",
           permission: "TRANSACTION_HISTORY",
         },
         {
@@ -544,9 +544,9 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "PURCHASE_ORDER",
         },
         {
-          name: "Purchase History",
-          path: "/inventory/purchase-history",
-          permission: "PURCHASE_HISTORY",
+          name: "Purchase Report",
+          path: "/inventory/purchase-report",
+          permission: "PURCHASE_REPORT",
         },
         {
           name: "Debit Note",
@@ -556,24 +556,24 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       ],
     },
 
-   // ======================================================
-// ACCOUNTING
-// ======================================================
-{
-  name: "Accounting",
-  icon: WalletCards,
-  path: "#",
-  children: [
+    // ======================================================
+    // ACCOUNTING
+    // ======================================================
     {
-      name: "Payment",
-      path: "/accounting/payment",
+      name: "Accounting",
+      icon: WalletCards,
+      path: "#",
+      children: [
+        {
+          name: "Payment",
+          path: "/accounting/payment",
+        },
+        {
+          name: "Receipt",
+          path: "/accounting/receipt",
+        },
+      ],
     },
-    {
-      name: "Receipt",
-      path: "/accounting/receipt",
-    },
-  ],
-},
 
     {
       name: "Creation",

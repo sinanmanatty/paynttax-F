@@ -6,6 +6,7 @@ import {
   createPreparationMessage,
   updatePreparationMessage,
   checkPreparationMessageEditable,
+  deletePreparationMessage,
 } from "../../../services/creations/kotMasterService";
 import type { PreparationMessage } from "../../../types/kotMasterTypes";
 
@@ -19,6 +20,7 @@ export default function PreparationMessagePage() {
       create={createPreparationMessage}
       update={updatePreparationMessage}
       checkEditable={checkPreparationMessageEditable}
+      remove={deletePreparationMessage}
       FormComponent={PreparationMessageForm}
       buildPayload={(f) => ({
         message: f?.message || "",

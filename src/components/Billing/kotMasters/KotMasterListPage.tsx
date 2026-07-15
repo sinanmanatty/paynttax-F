@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Download, Pencil, Plus, Printer, Send } from "lucide-react";
+import { Download, Pencil, Plus, Printer, Send, Trash2 } from "lucide-react";
 
 import Layout from "../../layout/Layout";
 import RightDrawer from "../../common/RightDrawer";
@@ -26,6 +26,7 @@ interface KotMasterListPageProps<T> {
   getAll: () => Promise<any>;
   create: (data: any) => Promise<any>;
   update: (id: number, data: any) => Promise<any>;
+  remove?: (id: number) => Promise<any>;
   checkEditable: (id: number) => Promise<any>;
   FormComponent: React.ComponentType<{
     mode: "create" | "edit";
@@ -50,6 +51,7 @@ export default function KotMasterListPage<T extends { id: number }>({
   getAll,
   create,
   update,
+  remove,
   checkEditable,
   FormComponent,
   buildPayload,
@@ -60,6 +62,7 @@ export default function KotMasterListPage<T extends { id: number }>({
   drawerVariant = "default",
 }: KotMasterListPageProps<T>) {
   const [rows, setRows] = useState<T[]>([]);
+  const [searchText, setSearchText] = useState("");
   const [searchBy, setSearchBy] = useState("All");
   const [sortBy, setSortBy] = useState("All");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
@@ -69,6 +72,9 @@ export default function KotMasterListPage<T extends { id: number }>({
   const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
   const [selectedRow, setSelectedRow] = useState<T | null>(null);
   const [formData, setFormData] = useState<any>(null);
+
+  const [deleteRow, setDeleteRow] = useState<T | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [errorPopup, setErrorPopup] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -106,24 +112,36 @@ export default function KotMasterListPage<T extends { id: number }>({
     }));
 
   const sortedRows = useMemo(() => {
-    const rowsToSort = [...rows];
+    // Filter by search text
+    let result = [...rows];
+    const q = searchText.trim().toLowerCase();
+    if (q) {
+      const searchKey =
+        searchBy === "All"
+          ? null
+          : filterColumns.find((col) => col.label === searchBy)?.key ?? null;
+      result = result.filter((row: any) => {
+        if (searchKey) return String(row[searchKey] ?? "").toLowerCase().includes(q);
+        return filterColumns.some((col) =>
+          String((row as any)[col.key] ?? "").toLowerCase().includes(q),
+        );
+      });
+    }
 
+    // Sort
     const key =
       sortBy === "All"
         ? (columns[0]?.key as string | undefined)
         : filterColumns.find((column) => column.label === sortBy)?.key;
 
-    if (!key) return rowsToSort;
+    if (!key) return result;
 
-    return rowsToSort.sort((a: any, b: any) => {
+    return result.sort((a: any, b: any) => {
       const left = String(a[key] ?? "").toLowerCase();
       const right = String(b[key] ?? "").toLowerCase();
-
-      return sortOrder === "asc"
-        ? left.localeCompare(right)
-        : right.localeCompare(left);
+      return sortOrder === "asc" ? left.localeCompare(right) : right.localeCompare(left);
     });
-  }, [columns, filterColumns, rows, sortBy, sortOrder]);
+  }, [columns, filterColumns, rows, searchText, searchBy, sortBy, sortOrder]);
 
   const paginatedRows = sortedRows.slice(
     (page - 1) * PAGE_SIZE,
@@ -184,7 +202,24 @@ export default function KotMasterListPage<T extends { id: number }>({
     }
   };
 
+  const handleDelete = async () => {
+    if (!deleteRow || !remove) return;
+    setDeleting(true);
+    try {
+      await remove(deleteRow.id);
+      await loadRows();
+      setDeleteRow(null);
+    } catch (error: any) {
+      setDeleteRow(null);
+      setErrorMessage(error?.response?.data?.detail || "Delete failed");
+      setErrorPopup(true);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const handleClear = () => {
+    setSearchText("");
     setSearchBy("All");
     setSortBy("All");
     setSortOrder("asc");
@@ -235,6 +270,15 @@ export default function KotMasterListPage<T extends { id: number }>({
           <div className="flex min-h-0 flex-1 flex-col p-4">
             {showFilters && (
               <div className="mb-4 flex flex-wrap items-end gap-4">
+                <div className="flex flex-col gap-1">
+                  <label className="label">Search</label>
+                  <input
+                    className="input w-48"
+                    placeholder="Search..."
+                    value={searchText}
+                    onChange={(e) => { setSearchText(e.target.value); setPage(1); }}
+                  />
+                </div>
                 <KotSelect
                   label="Search By"
                   value={searchBy}
@@ -295,7 +339,7 @@ export default function KotMasterListPage<T extends { id: number }>({
                   )
                 }
                 renderActions={(row) => (
-                  <div className="flex justify-end">
+                  <div className="flex justify-end gap-3">
                     <button
                       type="button"
                       onClick={() => handleEdit(row)}
@@ -304,6 +348,16 @@ export default function KotMasterListPage<T extends { id: number }>({
                     >
                       <Pencil size={16} />
                     </button>
+                    {remove && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteRow(row)}
+                        className="text-red-400 hover:text-red-600"
+                        title="Delete"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
                   </div>
                 )}
               />
@@ -348,6 +402,14 @@ export default function KotMasterListPage<T extends { id: number }>({
           setFormData={setFormData}
         />
       </RightDrawer>
+
+      <DeleteConfirmPopup
+        open={!!deleteRow}
+        title={`Delete ${entityLabel}`}
+        message={`Are you sure you want to delete this ${entityLabel.toLowerCase()}? This cannot be undone.`}
+        onClose={() => setDeleteRow(null)}
+        onConfirm={handleDelete}
+      />
 
       <DeleteConfirmPopup
         open={errorPopup}

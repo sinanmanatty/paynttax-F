@@ -156,9 +156,7 @@ export default function FormField({
       field.placeholder?.toLowerCase().replace(/\s+/g, "_") ?? "field";
     return (
       <input
-        className={`w-full h-9 px-3 border border-gray-300 rounded-lg text-sm
-          focus:outline-none focus:border-blue-500 placeholder:text-gray-400
-          ${field.readOnly ? "bg-gray-50 text-gray-500 cursor-not-allowed" : "bg-white"}`}
+        className={`input ${field.readOnly ? "bg-gray-50 text-gray-500 cursor-not-allowed" : ""}`}
         type={field.inputType ?? "text"}
         placeholder={field.placeholder}
         readOnly={field.readOnly}
@@ -171,7 +169,7 @@ export default function FormField({
   // ── Generic select (non-DB)
   if (field.type === "select") {
     return (
-      <select className="w-full h-9 px-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-blue-500 bg-white text-gray-700">
+      <select className="input">
         <option value="">{field.placeholder}</option>
       </select>
     );
@@ -181,11 +179,8 @@ export default function FormField({
   if (field.type === "date") {
     return (
       <div>
-        <p className="text-xs text-gray-500 mb-1">{field.label}</p>
-        <input
-          type="date"
-          className="w-full h-9 px-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-blue-500"
-        />
+        <label className="label">{field.label}</label>
+        <input type="date" className="input" />
       </div>
     );
   }
@@ -219,12 +214,8 @@ export default function FormField({
   if (field.type === "buttons") {
     return (
       <div className="flex items-end gap-2">
-        <button className="h-9 px-4 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700">
-          Filter
-        </button>
-        <button className="h-9 px-4 border border-gray-300 text-sm rounded-lg hover:bg-gray-50">
-          Clear
-        </button>
+        <button className="btn-blue">Filter</button>
+        <button className="btn-outline">Clear</button>
       </div>
     );
   }

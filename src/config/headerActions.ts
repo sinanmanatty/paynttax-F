@@ -17,31 +17,29 @@ export const headerActions = {
   ],
 
   sales_return: [
-    { label: "From Invoice", action: "create_invoice_from" },
-    ...HISTORY_ACTIONS,
+    { label: "More Info", action: "more_info" },
+    { label: "Print", action: "print", icon: "printer", iconOnly: true },
+    { label: "Settings", action: "settings", icon: "settings", iconOnly: true },
   ],
 
   quotation: [
-    { label: "New Product", action: "new_product" },
-    { label: "History", action: "history" },
-    { label: "Drafts", action: "drafts" },
-    { label: "Quick Create", action: "quick_create" },
+    { label: "More Info", action: "more_info" },
+    { label: "Print", action: "print", icon: "printer", iconOnly: true },
+    { label: "Settings", action: "settings", icon: "settings", iconOnly: true },
   ],
 
   sales_order: [
-    { label: "History", action: "history" },
-    { label: "Drafts", action: "drafts" },
-    { label: "Quick Create", action: "quick_create" },
-    { label: "Refresh", action: "refresh" },
-    { label: "From Quotation", action: "from_quotation" },
+    { label: "Create Sales Order From", action: "from_quotation" },
+    { label: "More Info", action: "more_info" },
+    { label: "Print", action: "print", icon: "printer", iconOnly: true },
+    { label: "Settings", action: "settings", icon: "settings", iconOnly: true },
   ],
 
   delivery_note: [
-    { label: "History", action: "history" },
-    { label: "Drafts", action: "drafts" },
-    { label: "Quick Create", action: "quick_create" },
-    { label: "Refresh", action: "refresh" },
     { label: "Create Delivery Note From", action: "delivery_note_form" },
+    { label: "More Info", action: "more_info" },
+    { label: "Print", action: "print", icon: "printer", iconOnly: true },
+    { label: "Settings", action: "settings", icon: "settings", iconOnly: true },
   ],
 
   proforma_invoice: [
@@ -90,7 +88,6 @@ purchase: [
     { label: "Settings", icon: "settings", variant: "outline" },
   ],
 
-  purchase_history: EXPORT_ACTION,
   ledger_fund: EXPORT_ACTION,
   user_activity_report: EXPORT_ACTION,
   audit_report: EXPORT_ACTION,
@@ -104,7 +101,7 @@ purchase: [
   Super_Admin: EXPORT_CREATE_ACTION,
   A_plan: EXPORT_CREATE_ACTION,
 
-  transaction_history: [
+  transaction_report: [
     { label: "Export", action: "export" },
     { label: "Send", action: "send" },
     { label: "Refresh", action: "refresh" },

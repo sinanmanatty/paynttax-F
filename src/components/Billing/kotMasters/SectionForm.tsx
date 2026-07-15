@@ -51,7 +51,7 @@ export default function SectionForm({
     <div className="flex flex-col h-full">
       <div className="flex-1 px-5 overflow-y-auto pb-4 space-y-4 text-sm">
         <div>
-          <label className="block mb-1">Section Name</label>
+          <label className="label">Section Name</label>
           <input
             name="name"
             className="input"
@@ -62,7 +62,7 @@ export default function SectionForm({
         </div>
 
         <div>
-          <label className="block mb-1">Section Local Name</label>
+          <label className="label">Section Local Name</label>
           <input
             name="local_name"
             className="input"
@@ -73,7 +73,7 @@ export default function SectionForm({
         </div>
 
         <div>
-          <label className="block mb-1">Floor</label>
+          <label className="label">Floor</label>
           <select
             name="floor_id"
             className="input"

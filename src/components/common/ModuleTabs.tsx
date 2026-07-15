@@ -5,8 +5,8 @@ import { useLocation, useNavigate } from "react-router-dom";
 const billingTabs = [
   { name: "Billing", path: "/billing", permission: "BILLING" },
   {
-    name: "Transaction History",
-    path: "/billing/history",
+    name: "Transaction Report",
+    path: "/billing/transaction-report",
     permission: "TRANSACTION_HISTORY",
   },
   { name: "Sales Return", path: "/billing/return", permission: "SALES_RETURN" },
@@ -45,9 +45,9 @@ const inventoryTabs = [
     permission: "PURCHASE_ORDER",
   },
   {
-    name: "Purchase History",
-    path: "/inventory/purchase-history",
-    permission: "PURCHASE_HISTORY",
+    name: "Purchase Report",
+    path: "/inventory/purchase-report",
+    permission: "PURCHASE_REPORT",
   },
   {
     name: "Debit Note",
@@ -64,6 +64,7 @@ export default function ModuleTabs({
   const location = useLocation();
   const navigate = useNavigate();
   const permissions = useAuthStore((state) => state.permissions);
+
   const tabs = type === "inventory" ? inventoryTabs : billingTabs;
 
   const filteredTabs = permissions?.includes("ALL")
@@ -71,6 +72,7 @@ export default function ModuleTabs({
     : tabs.filter(
         (tab) => !tab.permission || permissions?.includes(tab.permission),
       );
+
   return (
     <div className="flex gap-6 border-b border-gray-300 text-sm">
       {filteredTabs.map((tab, i) => {
