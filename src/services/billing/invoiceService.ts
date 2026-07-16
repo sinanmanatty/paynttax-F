@@ -26,18 +26,23 @@ export interface InvoiceCreate {
   invoice_date?: string;
   branch_id?: number;
   branch_name?: string;
+  // More Info fields
+  series?: string;
+  user_id?: number;
+  credit_period?: number;
+  sales_ledger?: string;
+  pricelist?: string;
   currency?: string;
   tax_mode?: string;
   payment_method?: string;
+  payments?: { mode: string; amount: number }[];
   discount_amount?: number;
   adjustment_amount?: number;
-  narration?:         string;
-  source_type?:       InvoiceSourceType;
-  source_id?:         number;
-  source_no?:         string;
-  items:              InvoiceItemCreate[];
-  payments?: { mode: string; amount: number }[];
-
+  narration?: string;
+  source_type?: InvoiceSourceType;
+  source_id?: number;
+  source_no?: string;
+  items: InvoiceItemCreate[];
 }
 
 // ─── Response Types ───────────────────────────────────────────────────────────
@@ -71,9 +76,15 @@ export interface InvoiceOut {
   employee_id?: number;
   branch_id?: number;
   branch_name?: string;
+  series?: string;
+  user_id?: number;
+  credit_period?: number;
+  sales_ledger?: string;
+  pricelist?: string;
   currency: string;
   tax_mode: string;
   payment_method: string;
+  payments?: { mode: string; amount: number }[];
   sub_total: number;
   tax_amount: number;
   discount_amount: number;

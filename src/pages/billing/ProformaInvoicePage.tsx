@@ -1,41 +1,184 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { toast } from "react-hot-toast";
+import toast from "react-hot-toast";
+import { useAuthStore } from "../../store/authStore";
+
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
-
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import BillingBasicInfoFields from "../../components/Billing/BillingBasicInfoFields";
-import BillingForm from "../../components/Billing/FilterForm";
+import BillingField from "../../components/Billing/BillingField";
+import { inputCls } from "../../components/Billing/billingStyles";
+import { useCustomers } from "../../components/Billing/useCustomers";
+import CustomerSelect from "../../components/Billing/CustomerSelect";
+import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
 import ProductTable from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
+import ActionFooter from "../../components/Billing/ActionFooter";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
+import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
+import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 import {
-  getNextProformaNo,
   createProforma,
-} from "../../services/billing/proformaInvoiceServic"; // TODO: confirm exact filename
-import type { ProformaCreate, ProformaItemCreate } from "../../services/billing/proformaInvoiceServic";
+  getNextProformaNo,
+  type ProformaCreate,
+  type ProformaItemCreate,
+} from "../../services/billing/proformaInvoiceService";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
+
+const Field = BillingField;
+
+// ─── Print data builder ───────────────────────────────────────────────────────
+
+function buildPrintData(data: {
+  proformaNo: string;
+  proformaDate: string;
+  formState: Record<string, any>;
+  items: PurchaseOrderItemCreate[];
+  subTotal: number;
+  taxAmount: number;
+  grandTotal: number;
+}) {
+  return {
+    documentTitle: "Proforma Invoice",
+    invoiceNo: data.proformaNo,
+    invoiceDate: data.proformaDate,
+    customerName: data.formState.customer_name || "",
+    customerPhone: data.formState.phone || "",
+    customerAddress: data.formState.trn_no || "",
+    paymentMode: data.formState.payment_method || "CASH",
+    salesman: "",
+    items: data.items
+      .filter((i) => i.product_id && i.product_id !== 0)
+      .map((i) => ({
+        name: i.product_name,
+        description: (i as any).specification || "",
+        qty: i.qty,
+        price: i.rate,
+        tax: i.tax_pct,
+        total: i.qty * i.rate,
+      })),
+    subtotal: data.subTotal,
+    taxAmount: data.taxAmount,
+    discount: 0,
+    total: data.grandTotal,
+    amountInWords: "",
+    terms: "Proforma Invoice – Not a tax invoice",
+    companyName: "",
+    companyAddress: "",
+    companyPhone: "",
+    trn: "",
+    dueDate: data.proformaDate,
+  };
+}
+
+// ─── Proforma Customer Form ───────────────────────────────────────────────────
+
+function ProformaForm({
+  formState,
+  onFormChange,
+  advancedOpen,
+}: {
+  formState: Record<string, any>;
+  onFormChange: (key: string, value: any) => void;
+  advancedOpen: boolean;
+}) {
+  const { customers, reloadCustomers } = useCustomers();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const h = (key: string, val: any) => onFormChange(key, val);
+
+  const handleCustomerChange = (id: string) => {
+    const found = customers.find((c) => String(c.id) === id);
+    h("customer_id", id);
+    h("customer_name", found?.name || "");
+    h("trn_no", found?.trn || "");
+    h("phone", found?.phone || "");
+    h("email", found?.email || "");
+  };
+
+  if (!advancedOpen) return null;
+
+  return (
+    <>
+      <div className="grid grid-cols-4 gap-4">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-medium text-gray-500">
+              Customer *
+            </label>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="flex items-center gap-1 text-[#0146AD] text-xs font-medium hover:opacity-80 transition-opacity"
+            >
+              <span className="text-base leading-none">+</span> New Customer
+            </button>
+          </div>
+          <CustomerSelect
+            customers={customers}
+            value={formState.customer_id || ""}
+            displayValue={formState.customer_name || ""}
+            onChange={(c) => handleCustomerChange(String(c.id))}
+            onClear={() => {
+              h("customer_id", "");
+              h("customer_name", "");
+              h("trn_no", "");
+              h("phone", "");
+              h("email", "");
+            }}
+          />
+        </div>
+
+        <Field label="Phone">
+          <input
+            value={formState.phone || ""}
+            onChange={(e) => h("phone", e.target.value)}
+            placeholder="Phone Number"
+            className={inputCls}
+          />
+        </Field>
+      </div>
+
+      <CustomerCreationDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        onCreated={(c) => {
+          reloadCustomers();
+          h("customer_id", String(c.id));
+          h("customer_name", c.name);
+          h("trn_no", c.trn);
+          h("phone", c.phone);
+          h("email", c.email);
+        }}
+      />
+    </>
+  );
+}
+
+// ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function ProformaInvoicePage() {
   const navigate = useNavigate();
   const type = "proforma_invoice";
+  const currentUserId = useAuthStore((s) => s.userId);
+  const { openPrintForm } = usePrintModal();
 
-  // ── Header / layout state ───────────────────────────────────────────────
-  const [taxMode, setTaxMode] = useState<"exclusive" | "inclusive">("exclusive");
-  const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
-  const [basicOpen, setBasicOpen] = useState(true);
-  const [advancedOpen, setAdvancedOpen] = useState(true);
-  const [formState, setFormState] = useState<Record<string, any>>({});
   const [proformaNo, setProformaNo] = useState("");
   const [proformaDate, setProformaDate] = useState(
     new Date().toISOString().split("T")[0],
   );
+  const [formState, setFormState] = useState<Record<string, any>>({});
   const [saving, setSaving] = useState(false);
+  const [moreInfoOpen, setMoreInfoOpen] = useState(false);
+  const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
+  const [basicOpen, setBasicOpen] = useState(true);
+  const [advancedOpen, setAdvancedOpen] = useState(true);
 
   // ── Totals ───────────────────────────────────────────────────────────────
   const [subTotal, setSubTotal] = useState(0);
@@ -51,9 +194,10 @@ export default function ProformaInvoicePage() {
   const [successOpen, setSuccessOpen] = useState(false);
   const [savedProformaNo, setSavedProformaNo] = useState("");
 
-  const getItemsFnRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
+  const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
+  // Use ref so handleConfirmedSave closure always reads current value
+  const printAfterSaveRef = useRef(false);
 
-  // ── Load next proforma number ───────────────────────────────────────────
   const loadNextNo = () => {
     getNextProformaNo()
       .then((res) => setProformaNo(res.data?.data?.proforma_no ?? "PRO-0001"))
@@ -67,86 +211,141 @@ export default function ProformaInvoicePage() {
   const handleFormChange = (key: string, value: any) =>
     setFormState((prev) => ({ ...prev, [key]: value }));
 
-  // ── Save button → validate → confirm ────────────────────────────────────
-  const handleSaveClick = () => {
+  const currentItems = () =>
+    (getItemsRef.current ? getItemsRef.current() : []).filter(
+      (i) => i.product_id && i.product_id !== 0,
+    );
+
+  const validate = () => {
     if (!formState.customer_id) {
       toast.error("Please select a Customer");
-      return;
+      return false;
     }
-    const items = getItemsFnRef.current ? getItemsFnRef.current() : [];
-    const validItems = items.filter((i) => i.product_id && i.product_id !== 0);
-    if (validItems.length === 0) {
+    if (currentItems().length === 0) {
       toast.error("Please add at least one item");
-      return;
+      return false;
     }
     const advance = Number(formState.advance_amount || 0);
     if (advance > grandTotal) {
       toast.error(
         `Advance Amount (${advance.toFixed(2)}) cannot exceed Grand Total (${grandTotal.toFixed(2)})`,
       );
-      return;
+      return false;
     }
     const splits = formState.payments || [];
     if (splits.length > 0) {
       const paid = splits.reduce((s: number, p: any) => s + p.amount, 0);
       if (Math.abs(paid - grandTotal) > 0.01) {
         toast.error(`Split payments (${paid.toFixed(2)}) must equal Grand Total (${grandTotal.toFixed(2)})`);
-        return;
+        return false;
       }
     }
+    return true;
+  };
+
+  const handleSaveClick = () => {
+    if (!validate()) return;
+    printAfterSaveRef.current = false;
     setConfirmOpen(true);
   };
 
-  // ── Confirmed → API save ────────────────────────────────────────────────
+  const handleSaveAndPrint = () => {
+    if (!validate()) return;
+    printAfterSaveRef.current = true;
+    setConfirmOpen(true);
+  };
+
+  /** Print current form data without saving */
+  const handleHeaderPrint = () => {
+    const items = currentItems();
+    openPrintForm(
+      "invoice",
+      buildPrintData({
+        proformaNo,
+        proformaDate,
+        formState,
+        items,
+        subTotal,
+        taxAmount,
+        grandTotal,
+      }),
+    );
+  };
+
+  const buildPayload = (): ProformaCreate => {
+    const validItems = currentItems();
+    const splits: { id: number; mode: string; amount: number }[] =
+      formState.payments || [];
+
+    return {
+      customer_id: Number(formState.customer_id),
+      customer_name: formState.customer_name || undefined,
+      trn_no: formState.trn_no || undefined,
+      phone: formState.phone || undefined,
+      email: formState.email || undefined,
+      employee_id: formState.employee_id ? Number(formState.employee_id) : undefined,
+      branch_id: formState.branch_id ? Number(formState.branch_id) : undefined,
+      branch_name: formState.branch_name || undefined,
+      currency: formState.currency || "INR",
+      tax_mode: formState.tax_mode || "exclusive",
+      payment_method:
+        splits.length > 1 ? "MULTIPLE"
+          : splits.length === 1 ? splits[0].mode
+            : (formState.payment_method || "CASH"),
+      advance_amount: formState.advance_amount ? Number(formState.advance_amount) : 0,
+      discount_amount: discountAmount,
+      adjustment_amount: adjustmentAmount,
+      proforma_date: proformaDate,
+      series: formState.series || undefined,
+      user_id: currentUserId ?? undefined,
+      pricelist: formState.pricelist || undefined,
+      narration: formState.narration || undefined,
+      items: validItems.map((i): ProformaItemCreate => ({
+        product_id: i.product_id,
+        product_name: i.product_name,
+        product_code: i.product_code,
+        specification: (i as any).specification || undefined,
+        qty: i.qty,
+        unit: i.unit,
+        rate: i.rate,
+        discount_pct: i.discount_pct,
+        tax_pct: i.tax_pct,
+      })),
+    };
+  };
+
   const handleConfirmedSave = async () => {
     setConfirmOpen(false);
     setSaving(true);
 
-    const items = getItemsFnRef.current ? getItemsFnRef.current() : [];
-    const validItems = items.filter((i) => i.product_id && i.product_id !== 0);
-
-    const splits: { id: number; mode: string; amount: number }[] =
-      formState.payments || [];
+    // Capture print data before clearing state
+    const shouldPrint = printAfterSaveRef.current;
+    const printSnapshot = shouldPrint
+      ? buildPrintData({
+          proformaNo,
+          proformaDate,
+          formState,
+          items: currentItems(),
+          subTotal,
+          taxAmount,
+          grandTotal,
+        })
+      : null;
 
     try {
-      const payload: ProformaCreate = {
-        customer_id: Number(formState.customer_id),
-        customer_name: formState.customer_name || undefined,
-        trn_no: formState.trn_no || undefined,
-        phone: formState.phone || undefined,
-        email: formState.email || undefined,
-        employee_id: formState.employee_id ? Number(formState.employee_id) : undefined,
-        branch_id: formState.branch_id ? Number(formState.branch_id) : undefined,
-        branch_name: formState.branch_name || undefined,
-        currency: formState.currency || "INR",
-        tax_mode: taxMode,
-        payment_method:
-          splits.length > 1 ? "MULTIPLE"
-            : splits.length === 1 ? splits[0].mode
-              : (formState.payment_method || "CASH"),
-        advance_amount: formState.advance_amount ? Number(formState.advance_amount) : 0,
-        discount_amount: discountAmount,
-        adjustment_amount: adjustmentAmount,
-        narration: formState.narration || undefined,
-        items: validItems.map(
-          (i): ProformaItemCreate => ({
-            product_id: i.product_id,
-            product_name: i.product_name,
-            product_code: i.product_code,
-            qty: i.qty,
-            unit: i.unit,
-            rate: i.rate,
-            discount_pct: i.discount_pct,
-            tax_pct: i.tax_pct,
-          }),
-        ),
-      };
+      const res = await createProforma(buildPayload());
+      // Prefer API response data for print (has server-assigned proforma_no)
+      const savedData = res?.data?.data;
 
-      await createProforma(payload);
+      if (shouldPrint) {
+        printAfterSaveRef.current = false;
+        openPrintForm("invoice", savedData ?? printSnapshot);
+      } else {
+        setSavedProformaNo(proformaNo);
+        setSuccessOpen(true);
+      }
 
-      setSavedProformaNo(proformaNo);
-      setSuccessOpen(true);
-
+      // Reset form after capturing print data
       setFormState({});
       setProformaDate(new Date().toISOString().split("T")[0]);
       setSubTotal(0);
@@ -175,24 +374,28 @@ export default function ProformaInvoicePage() {
 
   return (
     <Layout>
-      <div className=" space-y-2">
-        <Breadcrumb type={type} />
+      <div className="space-y-2">
+        <Breadcrumb type="proforma_invoice" />
         <ModuleTabs type="billing" />
 
         <div className="bg-white rounded-xl shadow">
           <BillingHeaderCard
-            type={type}
+            type="proforma_invoice"
             basicOpen={basicOpen}
             advancedOpen={advancedOpen}
             onBasicOpenChange={setBasicOpen}
             onAdvancedOpenChange={setAdvancedOpen}
-            onPrintClick={() => navigate("/settings/print")}
+            onPrintClick={handleHeaderPrint}
+            onAction={(action) => {
+              if (action === "more_info") setMoreInfoOpen(true);
+              if (action === "settings") navigate("/settings");
+            }}
             showDropdownControls
             basicInfo={
               <BillingBasicInfoFields
                 docLabel="Proforma No"
                 docNo={proformaNo}
-                dateLabel="Date"
+                dateLabel="Proforma Date"
                 dateValue={proformaDate}
                 onDateChange={setProformaDate}
                 formState={formState}
@@ -201,32 +404,39 @@ export default function ProformaInvoicePage() {
             }
           />
 
+          <MoreSalesInfoDrawer
+            open={moreInfoOpen}
+            onClose={() => setMoreInfoOpen(false)}
+            title="More Proforma Info"
+            variant="proforma_invoice"
+            date={proformaDate}
+            onDateChange={setProformaDate}
+            formState={formState}
+            onFormChange={handleFormChange}
+          />
+
           <div className="p-4 space-y-4">
-            <BillingForm
-              type={type}
+            <ProformaForm
               formState={formState}
               onFormChange={handleFormChange}
-              basicOpen={false}
               advancedOpen={advancedOpen}
             />
 
             <ProductTable
               type={type}
+              onCreateItemClick={() => setItemDrawerOpen(true)}
+              toolbarRight={
+                <TaxModeToggle
+                  value={formState.tax_mode}
+                  onChange={(mode) => handleFormChange("tax_mode", mode)}
+                />
+              }
               onGetItems={(fn) => {
-                getItemsFnRef.current = fn;
+                getItemsRef.current = fn;
               }}
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}
-              onCreateItemClick={() => setItemDrawerOpen(true)}
-              toolbarRight={
-                <TaxModeToggle
-                  value={taxMode}
-                  onChange={setTaxMode}
-                  exclusiveLabel="VAT Exclusive"
-                  inclusiveLabel="VAT Inclusive"
-                />
-              }
             />
 
             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe]">
@@ -257,76 +467,38 @@ export default function ProformaInvoicePage() {
                 />
               </div>
             </div>
-
-            <div className="flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={handleReset}
-                disabled={saving}
-                className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-              >
-                Reset
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveClick}
-                disabled={saving}
-                className="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-              >
-                {saving ? "Saving..." : "Save"}
-              </button>
-            </div>
           </div>
+
+          <ActionFooter
+            grandTotal={grandTotal}
+            taxAmount={taxAmount}
+            onTertiary={handleReset}
+            onSecondary={handleSaveAndPrint}
+            onPrimary={handleSaveClick}
+            primaryLoading={saving}
+          />
         </div>
-
-        {confirmOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-            <div className="bg-white rounded-xl shadow-lg p-6 w-full max-w-sm space-y-4">
-              <h3 className="text-lg font-semibold">Confirm Save</h3>
-              <p className="text-sm text-gray-600">
-                Save Proforma Invoice <span className="font-medium">{proformaNo}</span>?
-                Grand Total: <span className="font-medium">{grandTotal.toFixed(2)}</span>
-              </p>
-              <div className="flex justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setConfirmOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmedSave}
-                  className="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700"
-                >
-                  Confirm
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {successOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-            <div className="bg-white rounded-xl shadow-lg p-6 w-full max-w-sm space-y-4 text-center">
-              <h3 className="text-lg font-semibold text-green-600">Proforma Invoice Saved</h3>
-              <p className="text-sm text-gray-600">
-                Proforma No. <span className="font-medium">{savedProformaNo}</span> created successfully.
-              </p>
-              <button
-                type="button"
-                onClick={() => setSuccessOpen(false)}
-                className="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700"
-              >
-                OK
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
-      <CreateItemDrawer open={itemDrawerOpen} onClose={() => setItemDrawerOpen(false)} />
+      <DeleteConfirmPopup
+        open={confirmOpen}
+        title="Save Proforma Invoice"
+        message={`Are you sure you want to save Proforma Invoice ${proformaNo || ""}?`}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={handleConfirmedSave}
+        successOpen={successOpen}
+        successMessage={`✓ Proforma Invoice ${savedProformaNo} created successfully!`}
+        successDuration={3000}
+        onSuccessClose={() => {
+          setSuccessOpen(false);
+          navigate("/billing/proforma");
+        }}
+      />
+
+      <CreateItemDrawer
+        open={itemDrawerOpen}
+        onClose={() => setItemDrawerOpen(false)}
+      />
     </Layout>
   );
 }

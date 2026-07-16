@@ -1,5 +1,6 @@
 export type PageType =
   | "billing"
+  | "transaction_history"
   | "transaction_report"
   | "sales_return"
   | "quotation"

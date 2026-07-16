@@ -39,6 +39,8 @@ type Props<T> = {
   columns: Column<T>[];
   data: T[];
   expandable?: boolean;
+  /** When provided, renders this instead of the default info/details tab UI for expanded rows. */
+  renderExpanded?: (row: T) => React.ReactNode;
   actions?: TableActions;
   showActions?: boolean;
   showTotal?: boolean;
@@ -52,6 +54,7 @@ export default function NormalTable<T extends object>({
   columns,
   data,
   expandable = false,
+  renderExpanded,
   actions = { print: false, edit: true, delete: true },
   showActions = true,
   showTotal = false,
@@ -300,7 +303,8 @@ export default function NormalTable<T extends object>({
                         colSpan={columns.length + (showActions ? 1 : 0)}
                         className="p-4"
                       >
-                        {"info" in row && "details" in row && (
+                        {renderExpanded ? renderExpanded(row) : null}
+                        {!renderExpanded && "info" in row && "details" in row && (
                           <div className="mb-3 flex gap-6 border-b border-gray-300 text-sm">
                             <button
                               type="button"
@@ -328,7 +332,7 @@ export default function NormalTable<T extends object>({
                           </div>
                         )}
 
-                        {"info" in row && activeTab === "info" && (
+                        {!renderExpanded && "info" in row && activeTab === "info" && (
                           <div className="grid grid-cols-4 gap-4 rounded-md border border-gray-300 p-2 text-xs">
                             {(row as any).info?.map(
                               (item: any, index: number) => (
@@ -341,7 +345,7 @@ export default function NormalTable<T extends object>({
                           </div>
                         )}
 
-                        {"details" in row && activeTab === "details" && (
+                        {!renderExpanded && "details" in row && activeTab === "details" && (
                           <div className="bg-white">
                             <NormalTable
                               columns={Object.keys(
@@ -457,13 +461,8 @@ function TableEmptyIllustration() {
           <X className="text-[#2e64b7]" size={32} strokeWidth={3} />
         </div>
 
-        <div className="absolute left-[194px] top-[139px] h-5 w-14 rotate-45 rounded-full bg-[#2e64b7]" />
-
-        <div className="absolute left-9 top-28 text-3xl font-semibold text-slate-200">
-          x
-        </div>
-
-        <div className="absolute right-4 top-12 h-3 w-3 rounded-full border-4 border-slate-200" />
+        <div className="absolute left-[194px] top-[139px] h-5 w-14 rounded-full bg-orange-300/70" />
+        <div className="absolute left-[175px] top-[154px] h-3.5 w-8 rounded-full bg-orange-300/70" />
       </div>
     </div>
   );

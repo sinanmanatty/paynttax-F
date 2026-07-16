@@ -1,4 +1,5 @@
-import { ArrowLeft, Home, Maximize, RotateCcw, Save } from "lucide-react";
+import { ArrowLeft, Home, Maximize, Minimize, RotateCcw, Save } from "lucide-react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 type Props = {
@@ -13,6 +14,15 @@ export default function DesignerToolbar({
   saveStatus = "idle",
 }: Props) {
   const navigate = useNavigate();
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const handleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => undefined);
+    } else {
+      document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => undefined);
+    }
+  };
 
   return (
     <div className="flex h-[70px] items-center justify-between border-b bg-white px-6">
@@ -75,9 +85,11 @@ export default function DesignerToolbar({
 
         <button
           type="button"
+          onClick={handleFullscreen}
+          title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
           className="text-slate-700 transition hover:text-[#0072bc]"
         >
-          <Maximize size={20} />
+          {isFullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
         </button>
       </div>
     </div>

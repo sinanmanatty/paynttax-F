@@ -27,6 +27,10 @@ export type InvoiceTemplateProps = {
   total: number;
   amountInWords: string;
   terms: string;
+  /** Optional override for the document title shown in the template header.
+   *  Defaults to the template's built-in title (e.g. "TAX INVOICE").
+   *  Pass "Proforma Invoice" when printing a proforma. */
+  documentTitle?: string;
 };
 
 export const formatMoney = (amount: number | null | undefined) =>

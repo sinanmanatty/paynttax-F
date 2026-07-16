@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { usePrintModal } from "../../context/PrintModalContext";
 import toast from "react-hot-toast";
+import { useAuthStore } from "../../store/authStore";
 
 import Layout from "../../components/layout/Layout";
 import CustomerSelect from "../../components/Billing/CustomerSelect";
@@ -179,6 +181,8 @@ function SalesOrderForm({
 export default function SalesOrderPage() {
   const navigate = useNavigate();
   const type = "sales_order";
+  const currentUserId = useAuthStore((s) => s.userId);
+  const { openPrintForm } = usePrintModal();
 
   const [orderNo, setOrderNo] = useState("");
   const [orderDate, setOrderDate] = useState(
@@ -211,6 +215,7 @@ export default function SalesOrderPage() {
   const [advancedOpen, setAdvancedOpen] = useState(true);
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
+  const printAfterSaveRef = useRef(false);
 
   // ── Load next order number ────────────────────────────────────────────────
   const loadNextNo = () => {
@@ -319,6 +324,10 @@ export default function SalesOrderPage() {
         discount_amount: discountAmount,
         adjustment_amount: adjustmentAmount,
         narration: formState.narration || undefined,
+        series: formState.series || "SO-Series",
+        user_id: currentUserId ?? undefined,
+        sales_ledger: formState.sales_ledger || undefined,
+        pricelist: formState.pricelist || "Default",
         quotation_id: formState.quotation_id
           ? Number(formState.quotation_id)
           : undefined,
@@ -335,10 +344,18 @@ export default function SalesOrderPage() {
         })),
       };
 
+      const shouldPrint = printAfterSaveRef.current;
+      const printSnapshot = shouldPrint ? buildPrintSnapshot() : null;
+
       await createSalesOrder(payload);
 
       setSavedOrderNo(orderNo);
       setSuccessOpen(true);
+
+      if (shouldPrint) {
+        printAfterSaveRef.current = false;
+        openPrintForm("sales_order", printSnapshot);
+      }
 
       setFormState({});
       setPrefillItems(null);
@@ -351,12 +368,48 @@ export default function SalesOrderPage() {
       setAdjustmentAmount(0);
       loadNextNo();
     } catch (err: any) {
+      printAfterSaveRef.current = false;
       toast.error(
         err?.response?.data?.detail || "Failed to create Sales Order",
       );
     } finally {
       setSaving(false);
     }
+  };
+
+  const buildPrintSnapshot = () => {
+    const items = getItemsRef.current ? getItemsRef.current() : [];
+    return {
+      documentTitle: "Sales Order",
+      invoiceNo: orderNo,
+      invoiceDate: orderDate,
+      customerName: formState.customer_name || "",
+      customerPhone: formState.phone || "",
+      customerAddress: formState.trn_no || "",
+      paymentMode: formState.payment_method || "CASH",
+      salesman: formState.employee_name || "",
+      items: items
+        .filter((i) => i.product_id && i.product_id !== 0)
+        .map((i) => ({
+          name: i.product_name,
+          description: (i as any).specification || "",
+          qty: i.qty,
+          price: i.rate,
+          tax: i.tax_pct,
+          total: i.qty * i.rate,
+        })),
+      subtotal: subTotal,
+      taxAmount,
+      discount: 0,
+      total: grandTotal,
+      amountInWords: "",
+      terms: "",
+      companyName: "",
+      companyAddress: "",
+      companyPhone: "",
+      trn: "",
+      dueDate: orderDate,
+    };
   };
 
   const handleReset = () => {
@@ -482,8 +535,14 @@ export default function SalesOrderPage() {
             grandTotal={grandTotal}
             taxAmount={taxAmount}
             onTertiary={handleReset}
-            onSecondary={() => {}}
-            onPrimary={handleSaveClick}
+            onSecondary={() => {
+              printAfterSaveRef.current = true;
+              handleSaveClick();
+            }}
+            onPrimary={() => {
+              printAfterSaveRef.current = false;
+              handleSaveClick();
+            }}
             primaryLoading={saving}
           />
         </div>
@@ -505,7 +564,10 @@ export default function SalesOrderPage() {
         open={confirmOpen}
         title="Save Sales Order"
         message={`Are you sure you want to save Sales Order ${orderNo || ""}?`}
-        onClose={() => setConfirmOpen(false)}
+        onClose={() => {
+          printAfterSaveRef.current = false;
+          setConfirmOpen(false);
+        }}
         onConfirm={handleConfirmedSave}
         successOpen={successOpen}
         successMessage={`✓ Sales Order ${savedOrderNo} created successfully!`}

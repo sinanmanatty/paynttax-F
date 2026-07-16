@@ -54,6 +54,7 @@ function LedgerNameCell({
   loadingLedgers: boolean;
 }) {
   const [query, setQuery] = useState(row.ledger_name);
+  const [hasTypedSearch, setHasTypedSearch] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number; width: number } | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -61,15 +62,24 @@ function LedgerNameCell({
   useEffect(() => setQuery(row.ledger_name), [row.ledger_name]);
 
   const filtered = useMemo(() => {
-    if (!query.trim()) return [];
+    if (!hasTypedSearch || !query.trim()) return [];
     const q = query.trim().toLowerCase();
     return allLedgers.filter((l) => l.name.toLowerCase().includes(q)).slice(0, 20);
-  }, [query, allLedgers]);
+  }, [hasTypedSearch, query, allLedgers]);
 
   const openDropdown = () => {
     const rect = wrapperRef.current?.getBoundingClientRect();
     if (rect) setCoords({ top: rect.bottom + 4, left: rect.left, width: rect.width });
     setShowDropdown(true);
+  };
+
+  const handleQueryChange = (value: string) => {
+    setQuery(value);
+    setHasTypedSearch(Boolean(value.trim()));
+
+    if (row.ledger_id) onClear();
+
+    openDropdown();
   };
 
   useEffect(() => {
@@ -89,9 +99,7 @@ function LedgerNameCell({
         <input
           value={query}
           onChange={(e) => {
-            setQuery(e.target.value);
-            openDropdown();
-            if (row.ledger_id) onClear();
+            handleQueryChange(e.target.value);
           }}
           onFocus={openDropdown}
           onBlur={() => setTimeout(() => setShowDropdown(false), 150)}
@@ -104,7 +112,9 @@ function LedgerNameCell({
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               setQuery("");
+              setHasTypedSearch(false);
               onClear();
+              setShowDropdown(false);
             }}
             className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm"
           >
@@ -113,13 +123,15 @@ function LedgerNameCell({
         )}
       </div>
 
-      {showDropdown && query.trim() && coords &&
+      {showDropdown && coords &&
         createPortal(
           <div
             style={{ position: "fixed", top: coords.top, left: coords.left, width: coords.width }}
             className="z-50 bg-white border border-gray-200 rounded-lg max-h-48 overflow-y-auto shadow-lg"
           >
-            {loadingLedgers ? (
+            {!hasTypedSearch || !query.trim() ? (
+              <div className="px-3 py-3 text-sm text-center text-gray-400">Type to search</div>
+            ) : loadingLedgers ? (
               <div className="px-3 py-2 text-xs text-gray-400">Loading ledgers...</div>
             ) : filtered.length === 0 ? (
               <div className="px-3 py-2 text-xs text-gray-400">No ledgers found</div>

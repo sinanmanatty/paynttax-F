@@ -128,7 +128,6 @@ export default function ThermalPrintSettings({
     if (!hydrated.current) return;
 
     savePrintSettings({
-      print_mode: "thermal",
       thermal_settings: {
         thermal_panel: settings as unknown as Record<string, unknown>,
       },
@@ -142,12 +141,19 @@ export default function ThermalPrintSettings({
   );
 
   const updateToggle = (label: string) => {
+    const next = !settings.toggles[label];
+
     setSettings((prev) => ({
       toggles: {
         ...prev.toggles,
-        [label]: !prev.toggles[label],
+        [label]: next,
       },
     }));
+
+    // "Make Thermal Print Default" controls the global print_mode setting.
+    if (label === "Make Thermal Print Default") {
+      savePrintSettings({ print_mode: next ? "thermal" : "regular" }).catch(() => undefined);
+    }
   };
 
   return (

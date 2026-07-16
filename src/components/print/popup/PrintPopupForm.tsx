@@ -6,14 +6,14 @@ import PrintRenderer from "../renderer/PrintRenderer";
 
 export default function PrintPopupForm() {
   const { isOpen, printType, printData, closePrintForm } = usePrintModal();
-  const { settings } = usePrintSettings();
+  const { settings, saveStatus } = usePrintSettings();
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || saveStatus === "loading") return;
 
     const timer = setTimeout(() => {
       window.print();
-    }, 100);
+    }, 300);
 
     const handleAfterPrint = () => {
       closePrintForm();
@@ -25,7 +25,7 @@ export default function PrintPopupForm() {
       clearTimeout(timer);
       window.removeEventListener("afterprint", handleAfterPrint);
     };
-  }, [isOpen, closePrintForm]);
+  }, [isOpen, saveStatus, closePrintForm]);
 
   if (!isOpen) return null;
 

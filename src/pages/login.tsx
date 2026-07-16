@@ -45,7 +45,7 @@ const Login = () => {
 
         localStorage.setItem("user", JSON.stringify(data.administrator));
 
-        login(data.administrator.full_name, "administrator", ["ALL"]);
+        login(data.administrator.full_name, "administrator", ["ALL"], data.administrator.id);
 
         navigate("/dashboard");
 
@@ -59,7 +59,7 @@ const Login = () => {
 
         localStorage.setItem("user", JSON.stringify(data.super_admin));
 
-        login(data.super_admin.full_name, "superAdmin", ["ALL"]);
+        login(data.super_admin.full_name, "superAdmin", ["ALL"], data.super_admin.id);
 
         navigate("/dashboard");
 
@@ -81,7 +81,7 @@ const Login = () => {
 
         localStorage.setItem("user", JSON.stringify(data.data));
 
-        login(data.data.company_name, "admin", data.data.custom_roles || []);
+        login(data.data.company_name, "admin", data.data.custom_roles || [], data.data.id);
 
         navigate("/dashboard");
 
@@ -106,7 +106,7 @@ const Login = () => {
 
         localStorage.setItem("user", JSON.stringify(data.user));
 
-        login(data.user.username, "user", data.user.permissions || []);
+        login(data.user.username, "user", data.user.permissions || [], data.user.id);
 
         navigate("/dashboard");
 

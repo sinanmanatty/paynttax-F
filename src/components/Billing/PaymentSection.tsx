@@ -254,6 +254,7 @@ export default function PaymentSection({
         }}
         saleTotal={saleTotal}
         paymentModes={config.methods}
+        initialPayments={payments}
       />
 
       {/* ===================================== */}

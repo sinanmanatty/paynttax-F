@@ -12,10 +12,12 @@ import {
   getPrintSettings,
   savePrintSettings,
 } from "../services/printSettingsService";
+import type { DesignerSettings } from "../components/print/templateDesigner/designerTypes";
 
 export type PrintMode = "regular" | "thermal" | "dot_matrix";
 export type PaperSize = "A4" | "A5" | "Letter" | "80mm" | "58mm";
 export type InvoiceTemplate = "classic" | "modern" | "compact" | "thermal";
+export type SelectedPrintTemplate = InvoiceTemplate | `custom:${number}` | null;
 
 export type ThermalTemplate =
   | "thermal_template_1"
@@ -34,8 +36,10 @@ type PrintSettings = {
   posPaperType: string;
   paperSize: PaperSize;
   invoiceTemplate: InvoiceTemplate;
+  selectedTemplate: SelectedPrintTemplate;
+  designerSettings: Partial<DesignerSettings> | null;
   // Per-document-category template selection (keyed by category name from ChooseTemplatePage)
-  categoryTemplates: Record<string, InvoiceTemplate>;
+  categoryTemplates: Record<string, SelectedPrintTemplate>;
   thermalTemplate: ThermalTemplate;
 
   salesTerms: boolean;
@@ -90,6 +94,8 @@ const defaultSettings: PrintSettings = {
   posPaperType: "Thermal",
   paperSize: "A4",
   invoiceTemplate: "classic",
+  selectedTemplate: null,
+  designerSettings: null,
   categoryTemplates: {},
   thermalTemplate: "thermal_template_1",
 
@@ -157,14 +163,23 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
 
     getPrintSettings()
       .then((response) => {
+        const settingsRecord = response.data.data;
         const savedSettings =
-          response.data.data?.regular_settings?.global_settings;
+          settingsRecord?.regular_settings?.global_settings;
 
-        if (!mounted || !savedSettings) return;
+        if (!mounted || !settingsRecord) return;
 
         setSettings((prev) => ({
           ...prev,
-          ...savedSettings,
+          ...(savedSettings || {}),
+          selectedTemplate:
+            (settingsRecord.selected_template as SelectedPrintTemplate) ??
+            savedSettings?.selectedTemplate ??
+            prev.selectedTemplate,
+          designerSettings:
+            (settingsRecord.designer_settings as Partial<DesignerSettings> | null) ??
+            savedSettings?.designerSettings ??
+            prev.designerSettings,
         }));
       })
       .catch(() => {
@@ -190,6 +205,8 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
 
     savePrintSettings({
       print_mode: settings.printMode,
+      selected_template: settings.selectedTemplate,
+      designer_settings: settings.designerSettings as Record<string, unknown> | null,
       regular_settings: {
         global_settings: settings as unknown as Record<string, unknown>,
       },

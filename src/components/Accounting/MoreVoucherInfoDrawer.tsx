@@ -38,99 +38,90 @@ export default function MoreVoucherInfoDrawer({
   }, []);
 
   return (
-    <div className="fixed inset-0 z-1000 flex justify-end bg-black/30 backdrop-blur-[2px]">
-      <aside className="flex h-full w-full max-w-142.5 flex-col bg-white shadow-2xl">
-        <header className="flex items-center justify-between bg-[#24395d] px-11 py-4 text-white">
-          <h2 className="text-lg font-bold">More Info</h2>
+    <>
+      <button
+        type="button"
+        aria-label="Close more info"
+        onClick={onClose}
+        className="fixed inset-0 z-40 cursor-default bg-black/30 backdrop-blur-sm"
+      />
+      <aside className="fixed right-0 top-0 z-50 flex h-full w-[470px] max-w-full flex-col bg-white font-sans shadow-xl">
+        <header className="flex h-13 items-center justify-between bg-[#24395d] px-4 text-white">
+          <h2 className="text-base font-semibold">More Info</h2>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10"
+            className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/10"
           >
-            <X size={22} />
+            <X size={20} />
           </button>
         </header>
 
-        <div className="flex-1 space-y-4 overflow-y-auto px-11 py-5">
-          <label className="block">
-            <span className="mb-2 block text-sm font-semibold text-[#263955]">Date</span>
+        <div className="flex-1 space-y-3 overflow-y-auto p-4 text-sm">
+          <div className="flex flex-col gap-1">
+            <label className="text-xs font-medium text-gray-500">Date</label>
             <input
               type="date"
               value={value.date}
               onChange={(e) => update("date", e.target.value)}
-              className="h-10 w-full rounded-md border border-slate-300 px-3 text-sm text-[#263955] outline-none focus:border-[#087ec4]"
+              className="h-9 w-full rounded-md border border-slate-300 px-3 text-sm text-[#263955] outline-none focus:border-[#087ec4] bg-white"
             />
-          </label>
+          </div>
 
-          <label className="block">
-            <span className="mb-2 block text-sm font-semibold text-[#263955]">Series</span>
+          <div className="flex flex-col gap-1">
+            <label className="text-xs font-medium text-gray-500">Series</label>
             <select
               value={value.series}
               onChange={(e) => update("series", e.target.value)}
-              className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-[#263955] outline-none focus:border-[#087ec4]"
+              className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-gray-700 outline-none focus:border-[#087ec4]"
             >
               {seriesOptions.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
-          </label>
+          </div>
 
-          <label className="block">
-            <span className="mb-2 block text-sm font-semibold text-[#263955]">User</span>
-            <div className="relative">
-              <input
-                value={value.user}
-                onChange={(e) => update("user", e.target.value)}
-                placeholder="User"
-                className="h-10 w-full rounded-md border border-slate-300 px-3 pr-20 text-sm text-[#263955] outline-none focus:border-[#087ec4]"
-              />
-              {value.user && (
-                <button
-                  type="button"
-                  onClick={() => update("user", "")}
-                  className="absolute right-9 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md bg-rose-100 text-rose-500 hover:bg-rose-200"
-                >
-                  <X size={16} />
-                </button>
-              )}
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">▾</span>
-            </div>
-          </label>
+          <div className="flex flex-col gap-1">
+            <label className="text-xs font-medium text-gray-500">User ID</label>
+            <input
+              readOnly
+              value={value.user}
+              className="h-9 w-full rounded-md border border-slate-300 bg-gray-50 px-3 text-sm text-gray-400 cursor-not-allowed outline-none"
+            />
+          </div>
 
-          <label className="block">
-            <span className="mb-2 block text-sm font-semibold text-[#263955]">Employee</span>
+          <div className="flex flex-col gap-1">
+            <label className="text-xs font-medium text-gray-500">Employee</label>
             <select
               value={value.employee}
               onChange={(e) => update("employee", e.target.value)}
-              className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-[#263955] outline-none focus:border-[#087ec4]"
+              className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-gray-700 outline-none focus:border-[#087ec4]"
             >
               <option value="">— None —</option>
               {employees.map((e) => (
                 <option key={e.id} value={e.name}>{e.name}</option>
               ))}
             </select>
-          </label>
+          </div>
         </div>
 
-        <footer className="bg-[#24395d] px-11 py-4">
-          <div className="flex items-center justify-between gap-5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="h-11 min-w-42.5 rounded-md bg-[#087ec4] text-sm font-bold text-white transition hover:bg-[#056ca9]"
-            >
-              Done
-            </button>
-            <label className="flex cursor-pointer items-center gap-3 text-sm font-semibold text-white">
-              <input
-                type="checkbox"
-                checked={value.keepSameInfo}
-                onChange={(e) => update("keepSameInfo", e.target.checked)}
-                className="h-5 w-5 rounded border-white/70"
-              />
-              Keep the same info for next voucher
-            </label>
-          </div>
+        <footer className="flex items-center gap-4 bg-[#24395d] p-4 text-white">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-10 min-w-40 rounded-md bg-[#087ec4] px-6 text-sm font-semibold hover:bg-[#056ca9]"
+          >
+            Done
+          </button>
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={value.keepSameInfo}
+              onChange={(e) => update("keepSameInfo", e.target.checked)}
+              className="h-4 w-4 accent-[#087ec4]"
+            />
+            Keep the same info for next voucher
+          </label>
         </footer>
       </aside>
-    </div>
+    </>
   );
 }

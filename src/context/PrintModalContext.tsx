@@ -28,6 +28,10 @@ export type PrintType =
   | "purchase"
   | "sales_return"
   | "purchase_return"
+  | "quotation"
+  | "sales_order"
+  | "purchase_order"
+  | "delivery_note"
   | "stock"
   | "kot"
   | "floor"
@@ -36,7 +40,8 @@ export type PrintType =
   | "chair"
   | "order-type"
   | "kitchen"
-  | "preparation-message";
+  | "preparation-message"
+  | "transaction_report";
 
 type PrintModalContextType = {
   isOpen: boolean;

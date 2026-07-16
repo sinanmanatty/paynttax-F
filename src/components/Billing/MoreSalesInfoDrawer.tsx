@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { useAuthStore } from "../../store/authStore";
+import RightDrawer from "../common/RightDrawer";
 
 import { getEmployees } from "../../services/creations/employeeService";
 import { getAllBranches } from "../../services/creations/branchService";
@@ -14,24 +15,17 @@ type Props = {
   onDateChange: (date: string) => void;
   formState: Record<string, any>;
   onFormChange: (key: string, value: any) => void;
-  variant?: "sale" | "sales_return" | "quotation" | "sales_order" | "delivery_note";
+  variant?: "sale" | "sales_return" | "quotation" | "proforma_invoice" | "sales_order" | "delivery_note" | "purchase_return" | "purchase";
+  disableEmployeeBranch?: boolean;
 };
 
 const inputClass =
-  "h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm outline-none placeholder:text-gray-400 focus:border-blue-500";
+  "h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm outline-none placeholder:text-gray-400 focus:border-[#087ec4]";
 
-function DrawerField({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
+function DrawerField({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-semibold text-[#24395d]">
-        {label}
-      </span>
+      <span className="label">{label}</span>
       {children}
     </label>
   );
@@ -46,24 +40,22 @@ export default function MoreSalesInfoDrawer({
   formState,
   onFormChange,
   variant = "sale",
+  disableEmployeeBranch = false,
 }: Props) {
   const [employees, setEmployees] = useState<Option[]>([]);
   const [branches, setBranches] = useState<Option[]>([]);
-  const [keepInfo, setKeepInfo] = useState(false);
+  const currentUserId = useAuthStore((s) => s.userId);
 
   useEffect(() => {
     if (!open) return;
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
 
     getEmployees()
       .then((response) => {
         const rows = response?.data?.data ?? response?.data ?? [];
         setEmployees(
-          rows.map((employee: any) => ({
-            id: employee.id,
-            name: employee.name ?? employee.employee_name ?? `Employee #${employee.id}`,
+          rows.map((e: any) => ({
+            id: e.id,
+            name: e.name ?? e.employee_name ?? `Employee #${e.id}`,
           })),
         );
       })
@@ -73,34 +65,38 @@ export default function MoreSalesInfoDrawer({
       .then((response) => {
         const rows = response?.data?.data ?? response?.data ?? [];
         setBranches(
-          rows.map((branch: any) => ({
-            id: branch.id,
-            name: branch.name ?? branch.branch_name ?? `Branch #${branch.id}`,
+          rows.map((b: any) => ({
+            id: b.id,
+            name: b.name ?? b.branch_name ?? `Branch #${b.id}`,
           })),
         );
       })
       .catch(() => setBranches([]));
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
   }, [open]);
 
-  if (!open) return null;
+  const isSalesReturn   = variant === "sales_return";
+  const isQuotation     = variant === "quotation";
+  const isProforma      = variant === "proforma_invoice";
+  const isSalesOrder    = variant === "sales_order";
+  const isDeliveryNote  = variant === "delivery_note";
+  const isPurchaseReturn = variant === "purchase_return";
+  const isPurchase      = variant === "purchase";
 
-  const isSalesReturn = variant === "sales_return";
-  const isQuotation = variant === "quotation";
-  const isSalesOrder = variant === "sales_order";
-  const isDeliveryNote = variant === "delivery_note";
   const defaultSeries = isSalesReturn
     ? "BL SALE RETURN"
     : isQuotation
       ? "QT-Series"
-      : isSalesOrder
-        ? "SO-Series"
-        : isDeliveryNote
-          ? "DN-Series"
-      : "BL-SALE";
+      : isProforma
+        ? "PRO-Series"
+        : isSalesOrder
+          ? "SO-Series"
+          : isDeliveryNote
+            ? "DN-Series"
+            : isPurchaseReturn
+              ? "PR-Series"
+              : isPurchase
+                ? "PUR-Series"
+                : "BL-SALE";
 
   const dueDate = (() => {
     const value = new Date(`${date}T00:00:00`);
@@ -111,102 +107,106 @@ export default function MoreSalesInfoDrawer({
   })();
 
   const handleBranchChange = (branchId: string) => {
-    const branch = branches.find((item) => String(item.id) === branchId);
+    const branch = branches.find((b) => String(b.id) === branchId);
     onFormChange("branch_id", branchId);
     onFormChange("branch_name", branch?.name || "");
   };
 
   return (
-    <>
-      <button
-        type="button"
-        aria-label="Close more info"
-        onClick={onClose}
-        className="fixed inset-0 z-40 cursor-default bg-black/30 backdrop-blur-sm"
-      />
-      <aside className="fixed right-0 top-0 z-50 flex h-full w-[470px] max-w-full flex-col bg-white font-sans shadow-xl">
-        <header className="flex h-13 items-center justify-between bg-[#24395d] px-4 text-white">
-          <h2 className="text-base font-semibold">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/10"
-            aria-label="Close"
+    <RightDrawer
+      open={open}
+      onClose={onClose}
+      title={title}
+      showFooter={true}
+      submitLabel="DONE"
+      onSubmit={onClose}
+      cancelLabel="CANCEL"
+    >
+      <div className="space-y-3 text-sm">
+        <DrawerField label="Date">
+          <input type="date" value={date} onChange={(e) => onDateChange(e.target.value)} className={inputClass} />
+        </DrawerField>
+
+        <DrawerField label="Series">
+          <select value={formState.series || defaultSeries} onChange={(e) => onFormChange("series", e.target.value)} className={inputClass}>
+            <option value={defaultSeries}>{defaultSeries}</option>
+          </select>
+        </DrawerField>
+
+        {(isQuotation || isProforma) && (
+          <DrawerField label="Stock Location">
+            <select value={formState.branch_id || ""} onChange={(e) => handleBranchChange(e.target.value)} className={inputClass}>
+              <option value="">IN Store</option>
+              {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          </DrawerField>
+        )}
+
+        <DrawerField label="User ID">
+          <input readOnly value={currentUserId ?? ""} className="h-9 w-full rounded-md border border-slate-300 bg-gray-50 px-3 text-sm text-gray-400 cursor-not-allowed outline-none" />
+        </DrawerField>
+
+        <DrawerField label="Employee">
+          <select
+            value={formState.employee_id || ""}
+            onChange={(e) => { const emp = employees.find((x) => String(x.id) === e.target.value); onFormChange("employee_id", e.target.value); onFormChange("employee_name", emp?.name || "Default"); }}
+            disabled={disableEmployeeBranch}
+            className={`${inputClass} ${disableEmployeeBranch ? "cursor-not-allowed opacity-60" : ""}`}
           >
-            <X size={20} />
-          </button>
-        </header>
+            <option value="">Default</option>
+            {employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+          </select>
+        </DrawerField>
 
-        <div className="flex-1 space-y-3 p-4 text-sm">
-          <DrawerField label="Date">
-            <input type="date" value={date} onChange={(event) => onDateChange(event.target.value)} className={inputClass} />
+        {!isSalesReturn && !isQuotation && !isProforma && !isSalesOrder && !isDeliveryNote && !isPurchaseReturn && !isPurchase && (
+          <DrawerField label="Credit Period (Days)">
+            <div className="grid grid-cols-[1fr_100px] items-center gap-3">
+              <input type="number" min="0" value={formState.credit_period || ""} onChange={(e) => onFormChange("credit_period", e.target.value)} placeholder="Credit Period (Days)" className={inputClass} />
+              <span className="font-semibold text-[#24395d]">{dueDate}</span>
+            </div>
           </DrawerField>
-          <DrawerField label="Series">
-            <select value={formState.series || defaultSeries} onChange={(event) => onFormChange("series", event.target.value)} className={inputClass}>
-              <option value={defaultSeries}>{defaultSeries}</option>
-            </select>
-          </DrawerField>
-          {isQuotation && (
-            <DrawerField label="Stock Location">
-              <select value={formState.branch_id || ""} onChange={(event) => handleBranchChange(event.target.value)} className={inputClass}>
-                <option value="">IN Store</option>
-                {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
-              </select>
-            </DrawerField>
-          )}
-          <DrawerField label="User">
-            <select value={formState.user || "1231231231"} onChange={(event) => onFormChange("user", event.target.value)} className={inputClass}>
-              <option value="1231231231">1231231231</option>
-            </select>
-          </DrawerField>
-          <DrawerField label="Employee">
-            <select value={formState.employee_id || ""} onChange={(event) => onFormChange("employee_id", event.target.value)} className={inputClass}>
-              <option value="">Default</option>
-              {employees.map((employee) => <option key={employee.id} value={employee.id}>{employee.name}</option>)}
-            </select>
-          </DrawerField>
-          {!isSalesReturn && !isQuotation && !isSalesOrder && !isDeliveryNote && (
-            <DrawerField label="Credit Period (Days)">
-              <div className="grid grid-cols-[1fr_100px] items-center gap-3">
-                <input type="number" min="0" value={formState.credit_period || ""} onChange={(event) => onFormChange("credit_period", event.target.value)} placeholder="Credit Period (Days)" className={inputClass} />
-                <span className="font-semibold text-[#24395d]">{dueDate}</span>
-              </div>
-            </DrawerField>
-          )}
-          {!isQuotation && (
-            <DrawerField label="Stock Location">
-              <select value={formState.branch_id || ""} onChange={(event) => handleBranchChange(event.target.value)} className={inputClass}>
-                <option value="">IN Store</option>
-                {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
-              </select>
-            </DrawerField>
-          )}
-          {!isQuotation && !isSalesOrder && !isDeliveryNote && (
-            <DrawerField label={isSalesReturn ? "Sale Return Ledger" : "Sales Ledger"}>
-              <select value={formState.sales_ledger || (isSalesReturn ? "SALE RETURN" : "SALE")} onChange={(event) => onFormChange("sales_ledger", event.target.value)} className={inputClass}>
-                <option value={isSalesReturn ? "SALE RETURN" : "SALE"}>
-                  {isSalesReturn ? "SALE RETURN" : "SALE"}
-                </option>
-              </select>
-            </DrawerField>
-          )}
-          {!isSalesReturn && (
-            <DrawerField label="Pricelist">
-              <select value={formState.pricelist || "Default"} onChange={(event) => onFormChange("pricelist", event.target.value)} className={inputClass}>
-                <option value="Default">Default</option>
-              </select>
-            </DrawerField>
-          )}
-        </div>
+        )}
 
-        <footer className="flex items-center gap-4 bg-[#24395d] p-4 text-white">
-          <button type="button" onClick={onClose} className="h-10 min-w-40 rounded-md bg-[#087ec4] px-6 text-sm font-semibold hover:bg-[#056ca9]">Done</button>
-          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-            <input type="checkbox" checked={keepInfo} onChange={(event) => setKeepInfo(event.target.checked)} className="h-4 w-4 accent-[#087ec4]" />
-            Keep the same info for next invoice
-          </label>
-        </footer>
-      </aside>
-    </>
+        {!isQuotation && !isProforma && (
+          <DrawerField label="Stock Location">
+            <select
+              value={formState.branch_id || ""}
+              onChange={(e) => handleBranchChange(e.target.value)}
+              disabled={disableEmployeeBranch}
+              className={`${inputClass} ${disableEmployeeBranch ? "cursor-not-allowed opacity-60" : ""}`}
+            >
+              <option value="">IN Store</option>
+              {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          </DrawerField>
+        )}
+
+        {!isQuotation && !isProforma && !isSalesOrder && !isDeliveryNote && !isPurchaseReturn && !isPurchase && (
+          <DrawerField label={isSalesReturn ? "Sale Return Ledger" : "Sales Ledger"}>
+            <select value={formState.sales_ledger || (isSalesReturn ? "SALE RETURN" : "SALE")} onChange={(e) => onFormChange("sales_ledger", e.target.value)} className={inputClass}>
+              <option value={isSalesReturn ? "SALE RETURN" : "SALE"}>
+                {isSalesReturn ? "SALE RETURN" : "SALE"}
+              </option>
+            </select>
+          </DrawerField>
+        )}
+
+        {(isPurchaseReturn || isPurchase) && (
+          <DrawerField label="Purchase Ledger">
+            <select value={formState.purchase_ledger || "PURCHASE RETURN"} onChange={(e) => onFormChange("purchase_ledger", e.target.value)} className={inputClass}>
+              <option value="PURCHASE RETURN">PURCHASE RETURN</option>
+            </select>
+          </DrawerField>
+        )}
+
+        {!isSalesReturn && !isPurchaseReturn && !isPurchase && (
+          <DrawerField label="Pricelist">
+            <select value={formState.pricelist || "Default"} onChange={(e) => onFormChange("pricelist", e.target.value)} className={inputClass}>
+              <option value="Default">Default</option>
+            </select>
+          </DrawerField>
+        )}
+      </div>
+    </RightDrawer>
   );
 }

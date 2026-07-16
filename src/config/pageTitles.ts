@@ -2,6 +2,7 @@
 
 export const pageTitles: Record<string, string> = {
   billing: "Billing",
+  transaction_history: "Transaction History",
   transaction_report: "Transaction Report",
   sales_return: "Sales Return",
   quotation: "Quotation",

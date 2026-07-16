@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
+import { ChevronDown, ChevronUp, Printer, Settings } from "lucide-react";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
-import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import ProductTable from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import BillingField from "../../components/Billing/BillingField";
-import { inputCls, selectCls, readOnlyCls } from "../../components/Billing/billingStyles";
+import { inputCls, selectCls } from "../../components/Billing/billingStyles";
 import { useSuppliers } from "../../components/Billing/useSuppliers";
 import SupplierCreationDrawer from "../../components/Billing/SupplierCreationDrawer";
 
@@ -24,6 +24,21 @@ import {
 import { getEmployees } from "../../services/creations/employeeService";
 import { getAllBranches } from "../../services/creations/branchService";
 
+// ─── Info Cell ────────────────────────────────────────────────────────────────
+
+function InfoCell({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid min-w-[240px] grid-cols-[116px_1fr] border border-slate-200">
+      <div className="flex min-h-8 items-center justify-center bg-slate-100 px-2 py-1 text-center text-sm font-semibold leading-tight text-[#102c57]">
+        {label}
+      </div>
+      <div className="flex h-8 items-center px-3 text-sm text-[#102c57]">
+        {children}
+      </div>
+    </div>
+  );
+}
+
 // ─── Purchase Order Form ──────────────────────────────────────────────────────
 
 interface POFormProps {
@@ -35,6 +50,8 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
   const [employees, setEmployees] = useState<any[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [basicOpen, setBasicOpen] = useState(true);
+  const [advancedOpen, setAdvancedOpen] = useState(true);
 
   const { suppliers, reloadSuppliers } = useSuppliers();
   const h = (key: string, val: any) => onFormChange(key, val);
@@ -46,7 +63,6 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
         setEmployees(raw.map((e: any) => ({ id: e.id, name: e.name ?? e.employee_name ?? `Employee #${e.id}` })));
       })
       .catch(() => {});
-
     getAllBranches()
       .then((res) => {
         const raw = res?.data?.data ?? res?.data ?? [];
@@ -57,96 +73,171 @@ function PurchaseOrderForm({ formState, onFormChange }: POFormProps) {
 
   return (
     <>
-      <div className="grid grid-cols-4 gap-4">
-        {/* Row 1 */}
-        <BillingField label="Order No">
-          <input
-            readOnly
-            value={formState.order_no || "—"}
-            className={readOnlyCls}
-          />
-        </BillingField>
-
-        <BillingField label="Order Date">
-          <input
-            type="date"
-            value={formState.order_date || ""}
-            onChange={(e) => h("order_date", e.target.value)}
-            className={inputCls}
-          />
-        </BillingField>
-
-        <BillingField label="Employee">
-          <select
-            value={formState.employee_id || ""}
-            onChange={(e) => h("employee_id", e.target.value)}
-            className={selectCls}
-          >
-            <option value="">Select Employee</option>
-            {employees.map((e) => (
-              <option key={e.id} value={e.id}>{e.name}</option>
-            ))}
-          </select>
-        </BillingField>
-
-        <BillingField label="Stock Location (Branch)">
-          <select
-            value={formState.stock_location_id || ""}
-            onChange={(e) => h("stock_location_id", e.target.value)}
-            className={selectCls}
-          >
-            <option value="">Select Branch</option>
-            {branches.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
-            ))}
-          </select>
-        </BillingField>
-
-        {/* Row 2 — Vendor with New Supplier button */}
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-medium text-gray-500">Vendor Name *</label>
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              className="flex items-center gap-1 text-[#0146AD] text-xs font-medium hover:opacity-80 transition-opacity"
-            >
-              <span className="text-base leading-none">+</span> New Supplier
-            </button>
+      <div className="bg-white">
+        {/* ── Header ─────────────────────────────────────────────────────── */}
+        <div className="flex flex-wrap items-start justify-between gap-4 px-4 py-3">
+          <div>
+            <h2 className="text-lg font-semibold text-[#102c57]">Purchase Order</h2>
           </div>
-          <select
-            value={formState.supplier_id || ""}
-            onChange={(e) => {
-              const found = suppliers.find((s) => String(s.id) === e.target.value);
-              h("supplier_id", e.target.value);
-              h("supplier_name", found?.name || "");
-            }}
-            className={selectCls}
-          >
-            <option value="">Select Supplier</option>
-            {suppliers.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
-            ))}
-          </select>
+
+          <div className="flex w-[760px] max-w-full flex-col items-end gap-2">
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setAdvancedOpen((o) => !o)}
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#087ec4] text-white shadow-sm transition-colors hover:bg-[#056ca9]"
+                title={advancedOpen ? "Hide advanced info" : "Show advanced info"}
+              >
+                {advancedOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setBasicOpen((o) => !o)}
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#087ec4] text-white shadow-sm transition-colors hover:bg-[#056ca9]"
+                title={basicOpen ? "Hide basic info" : "Show basic info"}
+              >
+                {basicOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+              </button>
+            </div>
+
+            {basicOpen && (
+              <>
+                {/* ── Basic Info — 4 InfoCells (read-only display) ─────── */}
+                <div className="grid w-full grid-cols-2 gap-2">
+                  <InfoCell label="Order No">
+                    <span>{formState.order_no || "—"}</span>
+                  </InfoCell>
+                  <InfoCell label="Order Date">
+                    <input
+                      type="date"
+                      value={formState.order_date || ""}
+                      onChange={(e) => h("order_date", e.target.value)}
+                      className="h-7 w-full bg-transparent text-sm outline-none"
+                    />
+                  </InfoCell>
+                  <InfoCell label="Employee">
+                    <input
+                      readOnly
+                      value={formState.employee_name || "Default"}
+                      className="h-7 w-full bg-transparent text-sm text-slate-400 outline-none cursor-default"
+                    />
+                  </InfoCell>
+                  <InfoCell label="Stock Location">
+                    <input
+                      readOnly
+                      value={formState.stock_location_name || "IN Store"}
+                      className="h-7 w-full bg-transparent text-sm text-slate-400 outline-none cursor-default"
+                    />
+                  </InfoCell>
+                </div>
+
+                {/* ── Action Buttons ─────────────────────────────────────── */}
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    className="flex h-9 w-9 items-center justify-center rounded-md border border-[#0146AD] bg-white text-[#0146AD] transition-colors hover:bg-blue-50"
+                    aria-label="Print"
+                  >
+                    <Printer size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="flex h-9 w-9 items-center justify-center rounded-md border border-[#0146AD] bg-white text-[#0146AD] transition-colors hover:bg-blue-50"
+                    aria-label="Settings"
+                  >
+                    <Settings size={16} />
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
 
-        <BillingField label="Phone Number">
-          <input
-            value={formState.phone || ""}
-            onChange={(e) => h("phone", e.target.value)}
-            placeholder="Phone Number"
-            className={inputCls}
-          />
-        </BillingField>
+        {/* ── Advanced Info — editable fields ────────────────────────────── */}
+        {advancedOpen && (
+          <div className="grid grid-cols-4 gap-3 border-t border-gray-200 px-4 pb-4 pt-4">
+            <BillingField label="Employee">
+              <select
+                value={formState.employee_id || ""}
+                onChange={(e) => {
+                  const found = employees.find((emp) => String(emp.id) === e.target.value);
+                  h("employee_id", e.target.value);
+                  h("employee_name", found?.name || "");
+                }}
+                className={selectCls}
+              >
+                <option value="">Default</option>
+                {employees.map((e) => (
+                  <option key={e.id} value={e.id}>{e.name}</option>
+                ))}
+              </select>
+            </BillingField>
 
-        <BillingField label="Delivery Date">
-          <input
-            type="date"
-            value={formState.delivery_date || ""}
-            onChange={(e) => h("delivery_date", e.target.value)}
-            className={inputCls}
-          />
-        </BillingField>
+            <BillingField label="Stock Location">
+              <select
+                value={formState.stock_location_id || ""}
+                onChange={(e) => {
+                  const found = branches.find((b) => String(b.id) === e.target.value);
+                  h("stock_location_id", e.target.value);
+                  h("stock_location_name", found?.name || "");
+                }}
+                className={selectCls}
+              >
+                <option value="">IN Store</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+              </select>
+            </BillingField>
+
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-medium text-gray-500">
+                  Vendor Name <span className="text-red-500">*</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(true)}
+                  className="flex items-center gap-1 text-sm font-semibold text-[#087ec4] hover:opacity-80"
+                >
+                  <span className="text-lg leading-none">+</span> New Supplier
+                </button>
+              </div>
+              <select
+                value={formState.supplier_id || ""}
+                onChange={(e) => {
+                  const found = suppliers.find((s) => String(s.id) === e.target.value);
+                  h("supplier_id", e.target.value);
+                  h("supplier_name", found?.name || "");
+                }}
+                className={selectCls}
+              >
+                <option value="">Select Supplier</option>
+                {suppliers.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <BillingField label="Phone Number">
+              <input
+                value={formState.phone || ""}
+                onChange={(e) => h("phone", e.target.value)}
+                placeholder="Phone Number"
+                className={inputCls}
+              />
+            </BillingField>
+
+            <BillingField label="Delivery Date">
+              <input
+                type="date"
+                value={formState.delivery_date || ""}
+                onChange={(e) => h("delivery_date", e.target.value)}
+                className={inputCls}
+              />
+            </BillingField>
+          </div>
+        )}
       </div>
 
       <SupplierCreationDrawer
@@ -196,18 +287,13 @@ export default function PurchaseOrderPage() {
       .catch(() => {});
   };
 
-  useEffect(() => {
-    loadNextOrderNo();
-  }, []);
+  useEffect(() => { loadNextOrderNo(); }, []);
 
   const handleFormChange = (key: string, value: any) =>
     setFormState((prev) => ({ ...prev, [key]: value }));
 
   const handleSaveClick = () => {
-    if (!formState.supplier_id) {
-      toast.error("Please select a Supplier");
-      return;
-    }
+    if (!formState.supplier_id) { toast.error("Please select a Supplier"); return; }
     const items = getItemsRef.current ? getItemsRef.current() : [];
     if (items.filter((i) => i.product_id && i.product_id !== 0).length === 0) {
       toast.error("Please add at least one item");
@@ -247,10 +333,8 @@ export default function PurchaseOrderPage() {
 
       await createPurchaseOrder(payload);
 
-      const savedNo = formState.order_no || "PO";
-      setSavedOrderNo(savedNo);
+      setSavedOrderNo(formState.order_no || "PO");
       setSuccessOpen(true);
-
       setFormState({ order_date: new Date().toISOString().split("T")[0] });
       setSubTotal(0);
       setTaxAmount(0);
@@ -283,11 +367,9 @@ export default function PurchaseOrderPage() {
         <ModuleTabs type="inventory" />
 
         <div className="bg-white rounded-xl shadow">
-          <BillingHeaderCard type="purchase_order" />
+          <PurchaseOrderForm formState={formState} onFormChange={handleFormChange} />
 
           <div className="p-4 space-y-4">
-            <PurchaseOrderForm formState={formState} onFormChange={handleFormChange} />
-
             {/* Tax mode toggle */}
             <div className="flex items-center gap-4 text-sm">
               <span className="text-gray-500 font-medium">Purchase Rate Is</span>

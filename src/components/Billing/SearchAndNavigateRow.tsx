@@ -46,7 +46,7 @@ export default function SmartSearch({
             setType(e.target.value);
             setValue("");
           }}
-          className="h-7 px-2 text-xs border border-gray-300 rounded-lg bg-gray-50 outline-none"
+          className="h-7 px-2 text-xs border border-slate-300 rounded-md bg-gray-50 outline-none"
         >
           <option value="">Select</option>
           {columns.map((col) => (
@@ -69,7 +69,7 @@ export default function SmartSearch({
               value={value}
               onChange={(e) => setValue(e.target.value)}
               placeholder={`Search ${columns.find((c) => c.key === type)?.label}...`}
-              className=" h-7 pl-7 pr-2 text-xs border border-gray-300 rounded-lg bg-gray-50 outline-none"
+              className=" h-7 pl-7 pr-2 text-xs border border-slate-300 rounded-md bg-gray-50 outline-none"
             />
           </div>
         </div>
@@ -84,7 +84,7 @@ export default function SmartSearch({
               type="date"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
-              className="h-7 px-2 text-xs border border-gray-300 rounded-lg bg-gray-50 outline-none"
+              className="h-7 px-2 text-xs border border-slate-300 rounded-md bg-gray-50 outline-none"
             />
           </div>
 
@@ -95,7 +95,7 @@ export default function SmartSearch({
               type="date"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
-              className="h-7 px-2 text-xs border border-gray-300 rounded-lg bg-gray-50 outline-none"
+              className="h-7 px-2 text-xs border border-slate-300 rounded-md bg-gray-50 outline-none"
             />
           </div>
         </>

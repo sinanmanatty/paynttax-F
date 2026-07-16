@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
+import { useAuthStore } from "../../store/authStore";
 import { usePrintModal } from "../../context/PrintModalContext";
 import CustomerSelect from "../../components/Billing/CustomerSelect";
 import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
@@ -172,6 +173,7 @@ export default function SalesReturnPage() {
   const navigate = useNavigate();
   const { openPrintForm } = usePrintModal();
   const type = "sales_return";
+  const currentUserId = useAuthStore((s) => s.userId);
   const printAfterSaveRef = useRef(false);
 
   const [returnNo, setReturnNo] = useState("");
@@ -308,6 +310,10 @@ export default function SalesReturnPage() {
         adjustment_amount: adjustmentAmount,
         reason: formState.reason || undefined,
         narration: formState.narration || undefined,
+        series: formState.series || "BL SALE RETURN",
+        user_id: currentUserId ?? undefined,
+        sales_ledger: formState.sales_ledger || "SALE RETURN",
+        pricelist: formState.pricelist || "Default",
         source_type: formState.source_type || undefined,
         source_id: formState.source_id || undefined,
         source_no: formState.source_no || undefined,
@@ -351,6 +357,7 @@ export default function SalesReturnPage() {
       setSaving(false);
     }
   };
+
 
   const handleReset = () => {
     setFormState({});

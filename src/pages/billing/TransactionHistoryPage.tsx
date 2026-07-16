@@ -1,8 +1,4 @@
-// pages/billing/TransactionHistoryPage.tsx
-
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { usePrintModal } from "../../context/PrintModalContext";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -10,6 +6,7 @@ import ModuleTabs from "../../components/common/ModuleTabs";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
 import NormalTable from "../../components/Billing/NormalTable";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 import { transactionColumns } from "../../components/columns/TransactionColumns";
 import {
@@ -18,108 +15,159 @@ import {
 } from "../../services/billing/TransactionHistoryService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
+const INVOICE_DOC_TYPE = "invoice";
+
+type TransactionFieldBag = TransactionOut & {
+  doc_no?: string;
+  invoice_no?: string;
+  billing_no?: string;
+  number?: string;
+};
 
 function fmtDate(iso?: string): string {
   if (!iso) return "—";
-  const d = new Date(iso);
-  return d.toLocaleString("en-GB", {
-    day: "2-digit", month: "short", year: "numeric",
-    hour: "2-digit", minute: "2-digit",
+
+  const date = new Date(iso);
+
+  if (Number.isNaN(date.getTime())) return iso;
+
+  return date.toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   });
 }
 
-function fmtMoney(n: number, currency = "INR"): string {
-  return `${currency} ${n.toFixed(2)}`;
+function fmtMoney(value?: number, currency = "INR"): string {
+  return `${currency} ${Number(value || 0).toFixed(2)}`;
 }
 
-const DOC_TYPE_LABELS: Record<string, string> = {
-  invoice:       "Invoice",
-  sales_return:  "Sales Return",
-  credit_note:   "Credit Note",
-  sales_order:   "Sales Order",
-  delivery_note: "Delivery Note",
-  quotation:     "Quotation",
-  proforma:      "Proforma Invoice",
-};
+function isInvoiceTransaction(transaction: TransactionOut) {
+  return String(transaction.doc_type || "").toLowerCase() === INVOICE_DOC_TYPE;
+}
 
-// ─── Map real Transaction → table row (info + details for expanded panel) ────
+function getInvoiceNo(transaction: TransactionFieldBag) {
+  return (
+    transaction.doc_no ||
+    transaction.invoice_no ||
+    transaction.billing_no ||
+    transaction.number ||
+    `INV-${transaction.id}`
+  );
+}
 
-function mapTransaction(t: TransactionOut) {
-  const currency = t.currency || "INR";
+function getPaymentMethod(method?: string) {
+  const value = String(method || "").trim();
+  return value ? value.toUpperCase() : "—";
+}
+
+function getInitials(name?: string) {
+  const value = String(name || "").trim();
+
+  if (!value) return "—";
+
+  return value
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join("");
+}
+
+function mapTransaction(transaction: TransactionOut) {
+  const currency = transaction.currency || "INR";
+  const invoiceNo = getInvoiceNo(transaction as TransactionFieldBag);
 
   return {
-    id:       `${t.doc_type}-${t.id}`,
-    type:     DOC_TYPE_LABELS[t.doc_type] ?? t.doc_type,
-    doc_type: t.doc_type,
-    invoice:  t.doc_no,
-    customer: t.customer_name || "—",
-    date:     fmtDate(t.date),
-    total:    fmtMoney(t.sub_total, currency),
-    vat:      fmtMoney(t.tax_amount, currency),
-    grand:    fmtMoney(t.grand_total, currency),
-    status:   (t.status || "—").toUpperCase(),
+    id: `${transaction.doc_type}-${transaction.id}`,
+    doc_type: transaction.doc_type,
+    invoice: invoiceNo,
+    customer: transaction.customer_name || "—",
+    initials: getInitials(transaction.customer_name),
+    date: fmtDate(transaction.date),
+    rawDate: transaction.date || "",
+    method: getPaymentMethod(transaction.payment_method),
+    total: fmtMoney(transaction.sub_total, currency),
+    discount: fmtMoney(transaction.discount_amount, currency),
+    tax: fmtMoney(transaction.tax_amount, currency),
+    net: fmtMoney(transaction.grand_total, currency),
+    status: (transaction.status || "-").toUpperCase(),
 
-    // ── Info panel (left-side label/value pairs) ──────────────────────────
     info: [
-      { label: "Document Type", value: DOC_TYPE_LABELS[t.doc_type] ?? t.doc_type },
-      { label: "Document No",   value: t.doc_no },
-      { label: "Date",          value: fmtDate(t.date) },
-      { label: "Customer",      value: t.customer_name || "—" },
-      { label: "Phone",         value: t.phone || "—" },
-      { label: "TRN No",        value: t.trn_no || "—" },
-      { label: "Branch",        value: t.branch_name || "—" },
-      { label: "Payment Mode",  value: t.payment_method || "—" },
-      { label: "Tax Mode",      value: t.tax_mode || "—" },
-      { label: "Currency",      value: currency },
-      { label: "Sub Total",     value: fmtMoney(t.sub_total, currency) },
-      { label: "Tax Amount",    value: fmtMoney(t.tax_amount, currency) },
-      { label: "Discount",      value: fmtMoney(t.discount_amount, currency) },
-      { label: "Adjustment",    value: fmtMoney(t.adjustment_amount, currency) },
-      { label: "Grand Total",   value: fmtMoney(t.grand_total, currency) },
-      { label: "Status",        value: (t.status || "—").toUpperCase() },
-      ...(t.narration ? [{ label: "Narration", value: t.narration }] : []),
+      { label: "Document Type", value: "Invoice" },
+      { label: "Invoice No", value: invoiceNo },
+      { label: "Date", value: fmtDate(transaction.date) },
+      { label: "Customer", value: transaction.customer_name || "—" },
+      { label: "Phone", value: transaction.phone || "—" },
+      { label: "TRN No", value: transaction.trn_no || "—" },
+      { label: "Branch", value: transaction.branch_name || "—" },
+      {
+        label: "Payment Mode",
+        value: getPaymentMethod(transaction.payment_method),
+      },
+      { label: "Tax Mode", value: transaction.tax_mode || "—" },
+      { label: "Currency", value: currency },
+      { label: "Sub Total", value: fmtMoney(transaction.sub_total, currency) },
+      { label: "Tax Amount", value: fmtMoney(transaction.tax_amount, currency) },
+      {
+        label: "Discount",
+        value: fmtMoney(transaction.discount_amount, currency),
+      },
+      {
+        label: "Adjustment",
+        value: fmtMoney(transaction.adjustment_amount, currency),
+      },
+      {
+        label: "Grand Total",
+        value: fmtMoney(transaction.grand_total, currency),
+      },
+      { label: "Status", value: (transaction.status || "—").toUpperCase() },
+      ...(transaction.narration
+        ? [{ label: "Narration", value: transaction.narration }]
+        : []),
     ],
 
-    // ── Details panel (item rows table) ──────────────────────────────────
-    details: t.items.map((item) => ({
-      date:    fmtDate(t.date),
+    details: transaction.items.map((item) => ({
+      date: fmtDate(transaction.date),
       product: item.product_name,
-      code:    item.product_code || "—",
-      qty:     String(item.qty),
-      unit:    item.unit || "Nos",
-      rate:    fmtMoney(item.rate, currency),
-      dis:     `${item.discount_pct}%`,
-      tax:     `${item.tax_pct}%`,
-      total:   fmtMoney(item.amount, currency),
-      vat:     fmtMoney(item.tax_amt, currency),
-      net:     fmtMoney(item.total, currency),
+      code: item.product_code || "—",
+      qty: String(item.qty),
+      unit: item.unit || "Nos",
+      rate: fmtMoney(item.rate, currency),
+      discount: `${item.discount_pct}%`,
+      tax: `${item.tax_pct}%`,
+      total: fmtMoney(item.amount, currency),
+      taxAmount: fmtMoney(item.tax_amt, currency),
+      net: fmtMoney(item.total, currency),
     })),
 
-    // Keep raw transaction for the print page
-    _raw: t,
+    _raw: transaction,
   };
 }
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
-
 export default function TransactionHistoryPage() {
-
-  const navigate = useNavigate();
   const { openPrintForm } = usePrintModal();
-
   const [transactions, setTransactions] = useState<any[]>([]);
-  const [loading, setLoading]           = useState(true);
+  const [loading, setLoading] = useState(true);
 
-  // ── Load transactions ─────────────────────────────────────────────────────
-  const loadTransactions = (params?: { from_date?: string; to_date?: string }) => {
+  const loadTransactions = (params?: {
+    from_date?: string;
+    to_date?: string;
+  }) => {
     setLoading(true);
-    getTransactionHistory(params)
+
+    getTransactionHistory({
+      ...params,
+      doc_type: INVOICE_DOC_TYPE,
+    })
       .then((res) => {
         const raw: TransactionOut[] = res?.data?.data ?? [];
-        setTransactions(raw.map(mapTransaction));
+        setTransactions(raw.filter(isInvoiceTransaction).map(mapTransaction));
       })
-      .catch(() => {})
+      .catch(() => {
+        setTransactions([]);
+      })
       .finally(() => setLoading(false));
   };
 
@@ -127,55 +175,101 @@ export default function TransactionHistoryPage() {
     loadTransactions();
   }, []);
 
-  // ── Table filter (column search) ──────────────────────────────────────────
   const { filteredData, applyFilter } = useTableFilter(transactions);
 
   const filterColumns = transactionColumns
-    .filter((col) => col.key && col.label)
-    .map((col) => ({
-      key:   col.key as string,
-      label: col.label as string,
+    .filter((column) => column.key && column.label)
+    .map((column) => ({
+      key: column.key as string,
+      label: column.label as string,
     }));
 
-  const handlePrintTransaction = (row: any) => {
-    openPrintForm("invoice", row._raw ?? row);
+  const handlePrintReport = () => {
+    openPrintForm("report", {
+      title: "Transaction Report",
+      subtitle: "Billing invoices only",
+      columns: [
+        { key: "invoice", label: "Invoice No" },
+        { key: "date", label: "Date & Time" },
+        { key: "customer", label: "Customer" },
+        { key: "method", label: "Method" },
+        { key: "total", label: "Total", align: "right" },
+        { key: "discount", label: "Discount", align: "right" },
+        { key: "tax", label: "Tax", align: "right" },
+        { key: "net", label: "Net Total", align: "right" },
+        { key: "status", label: "Status" },
+      ],
+      rows: filteredData,
+      printedAt: new Date().toLocaleString(),
+    });
+  };
+
+  const handleExportCsv = () => {
+    const columns = [
+      ["invoice", "Invoice No"],
+      ["date", "Date & Time"],
+      ["customer", "Customer"],
+      ["method", "Method"],
+      ["total", "Total"],
+      ["discount", "Discount"],
+      ["tax", "Tax"],
+      ["net", "Net Total"],
+      ["status", "Status"],
+    ];
+    const escapeCsv = (value: unknown) =>
+      `"${String(value ?? "").replace(/"/g, '""')}"`;
+    const csv = [
+      columns.map(([, label]) => escapeCsv(label)).join(","),
+      ...filteredData.map((row) =>
+        columns.map(([key]) => escapeCsv((row as any)[key])).join(","),
+      ),
+    ].join("\n");
+    const url = URL.createObjectURL(
+      new Blob([csv], { type: "text/csv;charset=utf-8" }),
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "transaction-report.csv";
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
     <Layout>
       <div className="space-y-2">
-
         <Breadcrumb type="transaction_report" />
         <ModuleTabs type="billing" />
 
-        <div className="bg-white rounded-xl shadow">
-
+        <div className="rounded-xl bg-white shadow">
           <BillingHeaderCard
             type="transaction_report"
-            showDropdownControls={false}
+            title="Transaction Report"
+            onPrintClick={handlePrintReport}
+            onAction={(action) => {
+              if (action === "export") handleExportCsv();
+            }}
           />
 
-          {/* SEARCH + DATE FILTER */}
           <SearchAndNavigateRow
             columns={filterColumns}
             showDate
             onFilter={(filters) => {
-              // Date filter → re-fetch from backend with date params
-              if (filters.from_date || filters.to_date) {
+              if (filters?.fromDate || filters?.toDate) {
                 loadTransactions({
-                  from_date: filters.from_date,
-                  to_date:   filters.to_date,
+                  from_date: filters.fromDate,
+                  to_date: filters.toDate,
                 });
+              } else if (!filters) {
+                loadTransactions();
               } else {
-                // Column text filter → client-side via useTableFilter
-                applyFilter({ ...filters, dateKey: "date" });
+                applyFilter({ ...filters, dateKey: "rawDate" });
               }
             }}
           />
 
-          <div className="p-4 space-y-4">
+          <div className="space-y-4 p-4">
             {loading ? (
-              <div className="py-10 text-center text-gray-400 text-sm">
+              <div className="py-10 text-center text-sm text-gray-400">
                 Loading transaction report...
               </div>
             ) : (
@@ -183,21 +277,15 @@ export default function TransactionHistoryPage() {
                 columns={transactionColumns}
                 data={filteredData}
                 expandable
-                pagination={true}
+                pagination
                 actions={{
-                  print:  true,
-                  edit:   false,
+                  print: false,
+                  edit: false,
                   delete: false,
-                }}
-                onActionClick={(type, row) => {
-                  if (type === "print") {
-                    handlePrintTransaction(row);
-                  }
                 }}
               />
             )}
           </div>
-
         </div>
       </div>
     </Layout>

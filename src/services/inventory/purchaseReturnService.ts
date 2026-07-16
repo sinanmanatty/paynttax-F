@@ -4,6 +4,7 @@ export interface PurchaseReturnItemCreate {
   product_id: number;
   product_name: string;
   product_code?: string;
+  specification?: string;
   purchased_qty: number;
   qty: number;
   unit: string;
@@ -13,13 +14,14 @@ export interface PurchaseReturnItemCreate {
 }
 
 export interface PurchaseReturnCreate {
-  purchase_id:         number;
+  purchase_id?:        number;       // optional — manual supplier return has no purchase
   receipt_no?:         string;
   supplier_id:         number;
   employee_id?:        number;
   stock_location_id?:  number;
   return_date?:        string;
   discount_amount?:    number;
+  generate_debit_note?: boolean;
   narration?:          string;
   items:               PurchaseReturnItemCreate[];
 }

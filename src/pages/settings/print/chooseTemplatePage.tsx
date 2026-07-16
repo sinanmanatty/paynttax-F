@@ -38,6 +38,19 @@ const categories = [
   "Delivery Note",
 ];
 
+// Map display category names to API print_type values.
+const CATEGORY_TO_PRINT_TYPE: Record<string, string> = {
+  Invoice:          "sales_invoice",
+  Purchase:         "purchase_invoice",
+  Quotation:        "quotation",
+  "RFQ Issued":     "rfq",
+  "Sale Return":    "sales_return",
+  "Purchase Return":"purchase_return",
+  "Sale Order":     "sales_order",
+  "Purchase Order": "purchase_order",
+  "Delivery Note":  "delivery_note",
+};
+
 const templates: {
   id: InvoiceTemplate;
   name: string;
@@ -76,8 +89,13 @@ export default function ChooseTemplatePage() {
   const [activeCategory, setActiveCategory] = useState("Invoice");
 
   useEffect(() => {
+    const printType = CATEGORY_TO_PRINT_TYPE[activeCategory] ?? "sales_invoice";
+
+    setCustomTemplates([]);
+    setSelectedCustomTemplateId(null);
+
     getPrintTemplates({
-      print_type: "sales_invoice",
+      print_type: printType,
       print_mode: "regular",
     })
       .then((response) => {
@@ -110,7 +128,7 @@ export default function ChooseTemplatePage() {
       .catch(() => {
         // Template selection remains usable with local settings.
       });
-  }, []);
+  }, [activeCategory]);
 
   useEffect(() => {
     const message = (location.state as { toast?: string } | null)?.toast;
@@ -144,6 +162,8 @@ export default function ChooseTemplatePage() {
     if (category === "Invoice") {
       updateSetting("invoiceTemplate", "classic");
     }
+    updateSetting("selectedTemplate", null);
+    updateSetting("designerSettings", null);
   };
 
   const handleBuiltInTemplateSelect = (templateId: InvoiceTemplate) => {
@@ -155,6 +175,8 @@ export default function ChooseTemplatePage() {
       [activeCategory]: templateId,
     };
     updateSetting("categoryTemplates", updatedCategoryTemplates);
+    updateSetting("selectedTemplate", templateId);
+    updateSetting("designerSettings", null);
     if (activeCategory === "Invoice") {
       updateSetting("invoiceTemplate", templateId);
     }
@@ -167,6 +189,20 @@ export default function ChooseTemplatePage() {
 
   const handleCustomTemplateSelect = (template: PrintTemplateRecord) => {
     setSelectedCustomTemplateId(template.id);
+    const customTemplateKey = `custom:${template.id}` as const;
+    const updatedCategoryTemplates = {
+      ...settings.categoryTemplates,
+      [activeCategory]: customTemplateKey,
+    };
+    updateSetting("categoryTemplates", updatedCategoryTemplates);
+    if (activeCategory === "Invoice") {
+      updateSetting("invoiceTemplate", "classic");
+    }
+    updateSetting("selectedTemplate", customTemplateKey);
+    updateSetting(
+      "designerSettings",
+      template.settings as Partial<DesignerSettings>,
+    );
 
     setDefaultPrintTemplate(template.id).catch(() => {
       // The visible selection should still respond immediately.

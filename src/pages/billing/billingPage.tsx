@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { useAuthStore } from "../../store/authStore";
 import { useLocation, useNavigate } from "react-router-dom";
+import { usePrintModal } from "../../context/PrintModalContext";
 import toast from "react-hot-toast";
 import {
   ChevronDown,
@@ -108,6 +110,7 @@ interface InvoiceFormProps {
   invoiceDate: string;
   onDateChange: (d: string) => void;
   onCreateInvoiceFrom: () => void;
+  onPrint?: () => void;
 }
 
 function InvoiceForm({
@@ -195,16 +198,16 @@ function InvoiceForm({
                 </div>
 
                 <div className="flex flex-wrap justify-end gap-2">
-                  <button type="button" onClick={onCreateInvoiceFrom} className="h-9 rounded-md border border-[#0146AD] bg-white px-3 text-sm font-bold text-[#0146AD] transition-colors hover:bg-blue-50">
+                  <button type="button" onClick={onCreateInvoiceFrom} className="h-9 rounded-md bg-[#087ec4] px-3 text-sm font-bold text-white transition-colors hover:bg-[#056ca9]">
                     Create Invoice From
                   </button>
-                  <button type="button" onClick={() => setMoreInfoOpen(true)} className="h-9 rounded-md border border-[#0146AD] bg-white px-3 text-sm font-bold text-[#0146AD] transition-colors hover:bg-blue-50">
+                  <button type="button" onClick={() => setMoreInfoOpen(true)} className="h-9 rounded-md bg-[#087ec4] px-3 text-sm font-bold text-white transition-colors hover:bg-[#056ca9]">
                     More Info
                   </button>
-                  <button type="button" onClick={() => navigate("/settings/print")} className="flex h-9 w-9 items-center justify-center rounded-md border border-[#0146AD] bg-white text-[#0146AD] transition-colors hover:bg-blue-50" aria-label="Print">
+                  <button type="button" onClick={() => navigate("/settings/print")} className="flex h-9 w-9 items-center justify-center rounded-md bg-[#087ec4] text-white transition-colors hover:bg-[#056ca9]" aria-label="Print">
                     <Printer size={16} />
                   </button>
-                  <button type="button" className="flex h-9 w-9 items-center justify-center rounded-md border border-[#0146AD] bg-white text-[#0146AD] transition-colors hover:bg-blue-50" aria-label="Settings">
+                  <button type="button" onClick={() => navigate("/settings/print")} className="flex h-9 w-9 items-center justify-center rounded-md bg-[#087ec4] text-white transition-colors hover:bg-[#056ca9]" aria-label="Settings">
                     <Settings size={16} />
                   </button>
                 </div>
@@ -300,6 +303,8 @@ export default function BillingPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const type = "billing";
+  const currentUserId = useAuthStore((s) => s.userId);
+  const { openPrintForm } = usePrintModal();
 
   const [invoiceNo, setInvoiceNo] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(
@@ -332,6 +337,7 @@ export default function BillingPage() {
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
   const loadedRouteStateRef = useRef(false);
+  const printAfterSaveRef = useRef(false);
 
   // ── Load next invoice number ────────────────────────────────────────────
   const loadNextNo = () => {
@@ -518,9 +524,16 @@ export default function BillingPage() {
           ? Number(formState.branch_id)
           : undefined,
         branch_name: formState.branch_name || undefined,
+        // More Info fields
+        series: formState.series || "BL-SALE",
+        user_id: currentUserId ?? undefined,
+        credit_period: formState.credit_period
+          ? Number(formState.credit_period)
+          : undefined,
+        sales_ledger: formState.sales_ledger || "SALE",
+        pricelist: formState.pricelist || "Default",
         currency: formState.currency || "INR",
         tax_mode: formState.tax_mode || "exclusive",
-
         payment_method:
           splits.length > 1 ? "MULTIPLE"
             : splits.length === 1 ? splits[0].mode
@@ -546,6 +559,9 @@ export default function BillingPage() {
         })),
       };
 
+      const shouldPrint = printAfterSaveRef.current;
+      const printSnapshot = shouldPrint ? buildPrintSnapshot() : null;
+
       await createInvoice(payload);
 
       if (pendingKotInvoice) {
@@ -561,6 +577,11 @@ export default function BillingPage() {
       setSavedInvoiceNo(invoiceNo);
       setSuccessOpen(true);
 
+      if (shouldPrint) {
+        printAfterSaveRef.current = false;
+        openPrintForm("invoice", printSnapshot);
+      }
+
       setFormState({});
       setPrefillItems(null);
       setPendingKotInvoice(null);
@@ -573,10 +594,46 @@ export default function BillingPage() {
       setAdjustmentAmount(0);
       loadNextNo();
     } catch (err: any) {
+      printAfterSaveRef.current = false;
       toast.error(err?.response?.data?.detail || "Failed to create Invoice");
     } finally {
       setSaving(false);
     }
+  };
+
+  const buildPrintSnapshot = () => {
+    const items = getItemsRef.current ? getItemsRef.current() : [];
+    return {
+      documentTitle: "Invoice",
+      invoiceNo,
+      invoiceDate,
+      customerName: formState.customer_name || "",
+      customerPhone: formState.phone || "",
+      customerAddress: formState.trn_no || "",
+      paymentMode: formState.payment_method || "CASH",
+      salesman: formState.employee_name || "",
+      items: items
+        .filter((i) => i.product_id && Number(i.product_id) !== 0 || (i.product_name && Number(i.qty || 0) > 0))
+        .map((i) => ({
+          name: i.product_name,
+          description: (i as any).specification || "",
+          qty: i.qty,
+          price: i.rate,
+          tax: i.tax_pct,
+          total: i.qty * i.rate,
+        })),
+      subtotal: subTotal,
+      taxAmount,
+      discount: 0,
+      total: grandTotal,
+      amountInWords: "",
+      terms: "",
+      companyName: "",
+      companyAddress: "",
+      companyPhone: "",
+      trn: "",
+      dueDate: invoiceDate,
+    };
   };
 
   const handleReset = () => {
@@ -611,6 +668,7 @@ export default function BillingPage() {
             invoiceDate={invoiceDate}
             onDateChange={setInvoiceDate}
             onCreateInvoiceFrom={() => setShowFromSource(true)}
+            onPrint={() => openPrintForm("invoice", buildPrintSnapshot())}
           />
 
           <div className="p-4 space-y-3">
@@ -665,8 +723,14 @@ export default function BillingPage() {
             grandTotal={grandTotal}
             taxAmount={taxAmount}
             onTertiary={handleReset}
-            onSecondary={() => {}}
-            onPrimary={handleSaveClick}
+            onSecondary={() => {
+              printAfterSaveRef.current = true;
+              handleSaveClick();
+            }}
+            onPrimary={() => {
+              printAfterSaveRef.current = false;
+              handleSaveClick();
+            }}
             primaryLoading={saving}
           />
         </div>
@@ -687,7 +751,10 @@ export default function BillingPage() {
         open={confirmOpen}
         title="Save Invoice"
         message={`Are you sure you want to save Invoice ${invoiceNo || ""}?`}
-        onClose={() => setConfirmOpen(false)}
+        onClose={() => {
+          printAfterSaveRef.current = false;
+          setConfirmOpen(false);
+        }}
         onConfirm={handleConfirmedSave}
         successOpen={successOpen}
         successMessage={`✓ Invoice ${savedInvoiceNo} created successfully!`}

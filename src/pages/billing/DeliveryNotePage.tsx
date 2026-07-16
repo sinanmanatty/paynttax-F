@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { usePrintModal } from "../../context/PrintModalContext";
 import toast from "react-hot-toast";
+import { useAuthStore } from "../../store/authStore";
 
 import Layout from "../../components/layout/Layout";
 import CustomerSelect from "../../components/Billing/CustomerSelect";
@@ -178,7 +180,9 @@ function DeliveryNoteForm({
 
 export default function DeliveryNotePage() {
   const navigate = useNavigate();
+  const { openPrintForm } = usePrintModal();
   const type = "delivery_note";
+  const currentUserId = useAuthStore((s) => s.userId);
 
   const [noteNo, setNoteNo] = useState("");
   const [noteDate, setNoteDate] = useState(
@@ -211,6 +215,7 @@ export default function DeliveryNotePage() {
   const [advancedOpen, setAdvancedOpen] = useState(true);
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
+  const printAfterSaveRef = useRef(false);
 
   // ── Load next note number ───────────────────────────────────────────────
   const loadNextNo = () => {
@@ -307,6 +312,10 @@ export default function DeliveryNotePage() {
         discount_amount: discountAmount,
         adjustment_amount: adjustmentAmount,
         narration: formState.narration || undefined,
+        series: formState.series || "DN-Series",
+        user_id: currentUserId ?? undefined,
+        sales_ledger: formState.sales_ledger || undefined,
+        pricelist: formState.pricelist || "Default",
         source_type: formState.source_type || undefined,
         source_ids: formState.source_ids || undefined,
         source_nos: formState.source_nos
@@ -324,10 +333,18 @@ export default function DeliveryNotePage() {
         })),
       };
 
+      const shouldPrint = printAfterSaveRef.current;
+      const printSnapshot = shouldPrint ? buildPrintSnapshot() : null;
+
       await createDeliveryNote(payload);
 
       setSavedNoteNo(noteNo);
       setSuccessOpen(true);
+
+      if (shouldPrint) {
+        printAfterSaveRef.current = false;
+        openPrintForm("delivery_note", printSnapshot);
+      }
 
       setFormState({});
       setPrefillItems(null);
@@ -340,12 +357,48 @@ export default function DeliveryNotePage() {
       setAdjustmentAmount(0);
       loadNextNo();
     } catch (err: any) {
+      printAfterSaveRef.current = false;
       toast.error(
         err?.response?.data?.detail || "Failed to create Delivery Note",
       );
     } finally {
       setSaving(false);
     }
+  };
+
+  const buildPrintSnapshot = () => {
+    const items = getItemsRef.current ? getItemsRef.current() : [];
+    return {
+      documentTitle: "Delivery Note",
+      invoiceNo: noteNo,
+      invoiceDate: noteDate,
+      customerName: formState.customer_name || "",
+      customerPhone: formState.phone || "",
+      customerAddress: formState.trn_no || "",
+      paymentMode: formState.payment_method || "CASH",
+      salesman: formState.employee_name || "",
+      items: items
+        .filter((i) => i.product_id && i.product_id !== 0)
+        .map((i) => ({
+          name: i.product_name,
+          description: (i as any).specification || "",
+          qty: i.qty,
+          price: i.rate,
+          tax: i.tax_pct,
+          total: i.qty * i.rate,
+        })),
+      subtotal: subTotal,
+      taxAmount,
+      discount: 0,
+      total: grandTotal,
+      amountInWords: "",
+      terms: "",
+      companyName: "",
+      companyAddress: "",
+      companyPhone: "",
+      trn: "",
+      dueDate: noteDate,
+    };
   };
 
   const handleReset = () => {
@@ -474,8 +527,14 @@ export default function DeliveryNotePage() {
             grandTotal={grandTotal}
             taxAmount={taxAmount}
             onTertiary={handleReset}
-            onSecondary={() => {}}
-            onPrimary={handleSaveClick}
+            onSecondary={() => {
+              printAfterSaveRef.current = true;
+              handleSaveClick();
+            }}
+            onPrimary={() => {
+              printAfterSaveRef.current = false;
+              handleSaveClick();
+            }}
             primaryLoading={saving}
           />
         </div>
@@ -497,7 +556,10 @@ export default function DeliveryNotePage() {
         open={confirmOpen}
         title="Save Delivery Note"
         message={`Are you sure you want to save Delivery Note ${noteNo || ""}?`}
-        onClose={() => setConfirmOpen(false)}
+        onClose={() => {
+          printAfterSaveRef.current = false;
+          setConfirmOpen(false);
+        }}
         onConfirm={handleConfirmedSave}
         successOpen={successOpen}
         successMessage={`✓ Delivery Note ${savedNoteNo} created successfully!`}
