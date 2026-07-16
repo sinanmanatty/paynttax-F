@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { usePrintModal } from "../../context/PrintModalContext";
 import toast from "react-hot-toast";
+import { useAuthStore } from "../../store/authStore";
 
 import Layout from "../../components/layout/Layout";
 import CustomerSelect from "../../components/Billing/CustomerSelect";
@@ -160,6 +162,8 @@ function QuotationForm({
 
 export default function QuotationPage() {
   const navigate = useNavigate();
+  const currentUserId = useAuthStore((s) => s.userId);
+  const { openPrintForm } = usePrintModal();
 
   const [quotationNo, setQuotationNo] = useState("");
   const [quotationDate, setQuotationDate] = useState(
@@ -183,6 +187,7 @@ export default function QuotationPage() {
   const [advancedOpen, setAdvancedOpen] = useState(true);
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
+  const printAfterSaveRef = useRef(false);
 
   // ── Load next quotation number ────────────────────────────────────────────
   const loadNextNo = () => {
@@ -242,6 +247,10 @@ export default function QuotationPage() {
         discount_amount: 0,
         adjustment_amount: 0,
         narration: formState.narration || undefined,
+        series: formState.series || "QT-Series",
+        user_id: currentUserId ?? undefined,
+        sales_ledger: formState.sales_ledger || undefined,
+        pricelist: formState.pricelist || "Default",
         items: validItems.map((i): QuotationItemCreate => ({
           product_id: i.product_id,
           product_name: i.product_name,
@@ -254,10 +263,18 @@ export default function QuotationPage() {
         })),
       };
 
+      const shouldPrint = printAfterSaveRef.current;
+      const printSnapshot = shouldPrint ? buildPrintSnapshot() : null;
+
       await createQuotation(payload);
 
       setSavedQuotationNo(quotationNo);
       setSuccessOpen(true);
+
+      if (shouldPrint) {
+        printAfterSaveRef.current = false;
+        openPrintForm("quotation", printSnapshot);
+      }
 
       // Reset form + load next number
       setFormState({});
@@ -267,10 +284,46 @@ export default function QuotationPage() {
       setGrandTotal(0);
       loadNextNo();
     } catch (err: any) {
+      printAfterSaveRef.current = false;
       toast.error(err?.response?.data?.detail || "Failed to create Quotation");
     } finally {
       setSaving(false);
     }
+  };
+
+  const buildPrintSnapshot = () => {
+    const items = getItemsRef.current ? getItemsRef.current() : [];
+    return {
+      documentTitle: "Quotation",
+      invoiceNo: quotationNo,
+      invoiceDate: quotationDate,
+      customerName: formState.customer_name || "",
+      customerPhone: formState.phone || "",
+      customerAddress: formState.trn_no || "",
+      paymentMode: formState.payment_method || "CASH",
+      salesman: formState.employee_name || "",
+      items: items
+        .filter((i) => i.product_id && i.product_id !== 0)
+        .map((i) => ({
+          name: i.product_name,
+          description: (i as any).specification || "",
+          qty: i.qty,
+          price: i.rate,
+          tax: i.tax_pct,
+          total: i.qty * i.rate,
+        })),
+      subtotal: subTotal,
+      taxAmount,
+      discount: 0,
+      total: grandTotal,
+      amountInWords: "",
+      terms: "",
+      companyName: "",
+      companyAddress: "",
+      companyPhone: "",
+      trn: "",
+      dueDate: quotationDate,
+    };
   };
 
   const handleReset = () => {
@@ -370,8 +423,14 @@ export default function QuotationPage() {
             grandTotal={grandTotal}
             taxAmount={taxAmount}
             onTertiary={handleReset}
-            onSecondary={() => {}}
-            onPrimary={handleSaveClick}
+            onSecondary={() => {
+              printAfterSaveRef.current = true;
+              handleSaveClick();
+            }}
+            onPrimary={() => {
+              printAfterSaveRef.current = false;
+              handleSaveClick();
+            }}
             primaryLoading={saving}
           />
         </div>
@@ -381,7 +440,10 @@ export default function QuotationPage() {
         open={confirmOpen}
         title="Save Quotation"
         message={`Are you sure you want to save Quotation ${quotationNo || ""}?`}
-        onClose={() => setConfirmOpen(false)}
+        onClose={() => {
+          printAfterSaveRef.current = false;
+          setConfirmOpen(false);
+        }}
         onConfirm={handleConfirmedSave}
         successOpen={successOpen}
         successMessage={`✓ Quotation ${savedQuotationNo} created successfully!`}

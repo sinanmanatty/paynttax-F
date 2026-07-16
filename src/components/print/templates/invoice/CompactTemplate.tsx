@@ -12,7 +12,7 @@ export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
             {props.companyPhone} | TRN: {props.trn}
           </p>
           <h2 className="mt-2 border-y border-black py-1 text-lg font-bold">
-            TAX INVOICE
+            {props.documentTitle ?? "TAX INVOICE"}
           </h2>
         </div>
 

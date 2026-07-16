@@ -114,7 +114,6 @@ export default function DotMatrixPrintSettings({
     if (!hydrated.current) return;
 
     savePrintSettings({
-      print_mode: "dot_matrix",
       dot_matrix_settings: {
         dot_matrix_panel: settings as unknown as Record<string, unknown>,
       },
@@ -128,12 +127,19 @@ export default function DotMatrixPrintSettings({
   );
 
   const updateToggle = (label: string) => {
+    const next = !settings.toggles[label];
+
     setSettings((prev) => ({
       toggles: {
         ...prev.toggles,
-        [label]: !prev.toggles[label],
+        [label]: next,
       },
     }));
+
+    // "Make Dot Matrix Default" controls the global print_mode setting.
+    if (label === "Make Dot Matrix Default") {
+      savePrintSettings({ print_mode: next ? "dot_matrix" : "regular" }).catch(() => undefined);
+    }
   };
 
   return (

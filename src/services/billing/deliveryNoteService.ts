@@ -28,6 +28,10 @@ export interface DeliveryNoteCreate {
   discount_amount?: number;
   adjustment_amount?: number;
   narration?: string;
+  series?: string;
+  user_id?: number;
+  sales_ledger?: string;
+  pricelist?: string;
   source_type?: "sales_order" | "quotation";
   source_ids?: number[];
   source_nos?: string[];

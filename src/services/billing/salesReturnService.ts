@@ -35,6 +35,10 @@ export interface SalesReturnCreate {
     adjustment_amount?: number;
     reason?: string;
     narration?: string;
+    series?: string;
+    user_id?: number;
+    sales_ledger?: string;
+    pricelist?: string;
     source_type?: SalesReturnSourceType | null;
     source_id?: number | null;
     source_no?: string | null;

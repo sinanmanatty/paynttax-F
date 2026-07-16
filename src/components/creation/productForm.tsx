@@ -389,7 +389,7 @@ export default function ProductForm({
         {subTab === "PRICING" && (
           <div className="grid grid-cols-2 gap-4 mt-4 text-sm">
             <div>
-              <label className="block mb-1 text-gray-600">Sale Tax</label>
+              <label className="label">Sale Tax</label>
               <select
                 name="sale_tax_id"
                 className="input"
@@ -400,7 +400,7 @@ export default function ProductForm({
               </select>
             </div>
             <div>
-              <label className="block mb-1 text-gray-600">Purchase Tax</label>
+              <label className="label">Purchase Tax</label>
               <select
                 name="purchase_tax_id"
                 className="input"
@@ -411,7 +411,7 @@ export default function ProductForm({
               </select>
             </div>
             <div>
-              <label className="block mb-1 text-gray-600">Purchase Cost</label>
+              <label className="label">Purchase Cost</label>
               <input
                 name="purchase_cost"
                 type="number"
@@ -422,7 +422,7 @@ export default function ProductForm({
               />
             </div>
             <div>
-              <label className="block mb-1 text-gray-600">Margin %</label>
+              <label className="label">Margin %</label>
               <input
                 name="margin_percent"
                 type="number"
@@ -433,7 +433,7 @@ export default function ProductForm({
               />
             </div>
             <div>
-              <label className="block mb-1 text-gray-600">Margin Amount</label>
+              <label className="label">Margin Amount</label>
               <input
                 name="margin_amount"
                 type="number"
@@ -444,9 +444,7 @@ export default function ProductForm({
               />
             </div>
             <div>
-              <label className="block mb-1 text-gray-600">
-                Selling Price (Tax Exc)
-              </label>
+              <label className="label">Selling Price (Tax Exc)</label>
               <input
                 name="selling_price_exc_tax"
                 type="number"
@@ -457,9 +455,7 @@ export default function ProductForm({
               />
             </div>
             <div>
-              <label className="block mb-1 text-gray-600">
-                Selling Price (Tax Inc)
-              </label>
+              <label className="label">Selling Price (Tax Inc)</label>
               <input
                 name="selling_price_inc_tax"
                 type="number"
@@ -470,9 +466,7 @@ export default function ProductForm({
               />
             </div>
             <div>
-              <label className="block mb-1 text-gray-600">
-                Minimum Selling Rate
-              </label>
+              <label className="label">Minimum Selling Rate</label>
               <input
                 name="min_selling_rate"
                 type="number"
@@ -483,9 +477,7 @@ export default function ProductForm({
               />
             </div>
             <div>
-              <label className="block mb-1 text-gray-600">
-                Maximum Selling Rate
-              </label>
+              <label className="label">Maximum Selling Rate</label>
               <input
                 name="max_selling_rate"
                 type="number"

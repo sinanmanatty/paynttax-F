@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
+import { useAuthStore } from "../../store/authStore";
 import { usePrintModal } from "../../context/PrintModalContext";
 import CustomerSelect from "../../components/Billing/CustomerSelect";
 import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
@@ -172,6 +173,7 @@ export default function SalesReturnPage() {
   const navigate = useNavigate();
   const { openPrintForm } = usePrintModal();
   const type = "sales_return";
+  const currentUserId = useAuthStore((s) => s.userId);
   const printAfterSaveRef = useRef(false);
 
   const [returnNo, setReturnNo] = useState("");
@@ -290,6 +292,10 @@ export default function SalesReturnPage() {
         adjustment_amount: 0,
         reason: formState.reason || undefined,
         narration: formState.narration || undefined,
+        series: formState.series || "BL SALE RETURN",
+        user_id: currentUserId ?? undefined,
+        sales_ledger: formState.sales_ledger || "SALE RETURN",
+        pricelist: formState.pricelist || "Default",
         source_type: formState.source_type || undefined,
         source_id: formState.source_id || undefined,
         source_no: formState.source_no || undefined,
@@ -329,6 +335,41 @@ export default function SalesReturnPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const buildPrintSnapshot = () => {
+    const items = getItemsRef.current ? getItemsRef.current() : [];
+    return {
+      documentTitle: "Sales Return",
+      invoiceNo: returnNo,
+      invoiceDate: returnDate,
+      customerName: formState.customer_name || "",
+      customerPhone: formState.phone || "",
+      customerAddress: formState.trn_no || "",
+      paymentMode: formState.refund_method || "CASH",
+      salesman: formState.employee_name || "",
+      items: items
+        .filter((i) => i.product_id && i.product_id !== 0)
+        .map((i) => ({
+          name: i.product_name,
+          description: (i as any).specification || "",
+          qty: i.qty,
+          price: i.rate,
+          tax: i.tax_pct,
+          total: i.qty * i.rate,
+        })),
+      subtotal: subTotal,
+      taxAmount,
+      discount: 0,
+      total: grandTotal,
+      amountInWords: "",
+      terms: "",
+      companyName: "",
+      companyAddress: "",
+      companyPhone: "",
+      trn: "",
+      dueDate: returnDate,
+    };
   };
 
   const handleReset = () => {

@@ -8,25 +8,62 @@ import type { PageType } from "../../types/pageTypes";
 
 import { paymentData } from "../../data/Billing/paymentData";
 
-import { PaymentModeModal } from "../payment/MultiplePaymentModal";
+import { PaymentModeModal, type PaymentEntry } from "../payment/MultiplePaymentModal";
 import { PaymentModeSelect } from "../Accounting/VoucherControls";
 
 import { NarrationModal } from "../POS/NarrationModal";
 
 interface Props {
   type?: PageType;
+  saleTotal?: number;
+  paymentMethod?: string;
+  onPaymentMethodChange?: (method: string) => void;
+  payments?: PaymentEntry[];
+  onPaymentsChange?: (payments: PaymentEntry[]) => void;
+  narration?: string;
+  onNarrationChange?: (value: string) => void;
 }
 
-export default function PaymentSection({ type = "billing" }: Props) {
+export default function PaymentSection({
+  type = "billing",
+  saleTotal = 0,
+  paymentMethod: paymentMethodProp,
+  onPaymentMethodChange,
+  payments: paymentsProp,
+  onPaymentsChange,
+  narration: narrationProp,
+  onNarrationChange,
+}: Props) {
   const config = paymentData[type] || paymentData.billing;
 
   const [multipleMode, setMultipleMode] = useState(false);
   const [paymentModeOpen, setPaymentModeOpen] = useState(false);
-  const [selectedMethod, setSelectedMethod] = useState(() => config.methods[0] ?? "CASH");
+
+  // Controlled or internal payment method
+  const [internalMethod, setInternalMethod] = useState(() => config.methods[0] ?? "CASH");
+  const selectedMethod = paymentMethodProp !== undefined ? paymentMethodProp : internalMethod;
+  const setSelectedMethod = (m: string) => {
+    setInternalMethod(m);
+    onPaymentMethodChange?.(m);
+  };
+
+  // Controlled or internal payments list
+  const [internalPayments, setInternalPayments] = useState<PaymentEntry[]>([]);
+  const payments = paymentsProp !== undefined ? paymentsProp : internalPayments;
+  const setPayments = (p: PaymentEntry[]) => {
+    setInternalPayments(p);
+    onPaymentsChange?.(p);
+  };
 
   const [showNarration, setShowNarration] = useState(false);
 
-  const [narration, setNarration] = useState("");
+  // Controlled or internal narration
+  const [internalNarration, setInternalNarration] = useState("");
+  const narration = narrationProp !== undefined ? narrationProp : internalNarration;
+  const setNarration = (v: string) => {
+    setInternalNarration(v);
+    onNarrationChange?.(v);
+  };
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
@@ -229,9 +266,10 @@ export default function PaymentSection({ type = "billing" }: Props) {
       <PaymentModeModal
         open={paymentModeOpen}
         onClose={() => setPaymentModeOpen(false)}
-        onDone={() => setPaymentModeOpen(false)}
-        saleTotal={110}
+        onDone={(p) => { setPayments(p); setPaymentModeOpen(false); }}
+        saleTotal={saleTotal}
         paymentModes={config.methods}
+        initialPayments={payments}
       />
 
       {/* ===================================== */}

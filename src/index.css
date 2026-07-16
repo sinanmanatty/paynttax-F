@@ -141,7 +141,7 @@
 
 /* ================= INPUT ================= */
 .input {
-  @apply border border-gray-300 rounded-md px-3 py-2 text-sm w-full outline-none focus:ring-1 focus:ring-blue-500;
+  @apply border border-slate-300 rounded-md px-3 h-9 text-sm w-full outline-none focus:border-[#087ec4];
 }
 
 /* ================= BUTTONS ================= */

@@ -450,9 +450,14 @@ function TextSettingsBlock({
         <div className="grid grid-cols-2 gap-4">
           <SelectInput
             label="Font Family"
-            value="arial"
+            value={settings.fontFamily?.toLowerCase() ?? "arial"}
             options={["arial", "roboto", "inter"]}
-            onChange={() => undefined}
+            onChange={(value) =>
+              updateSetting(
+                "fontFamily",
+                (value.charAt(0).toUpperCase() + value.slice(1)) as DesignerSettings["fontFamily"],
+              )
+            }
           />
 
           <UnitInput

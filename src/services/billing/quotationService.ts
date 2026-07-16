@@ -28,6 +28,10 @@ export interface QuotationCreate {
   discount_amount?: number;
   adjustment_amount?: number;
   narration?: string;
+  series?: string;
+  user_id?: number;
+  sales_ledger?: string;
+  pricelist?: string;
   items: QuotationItemCreate[];
 }
 

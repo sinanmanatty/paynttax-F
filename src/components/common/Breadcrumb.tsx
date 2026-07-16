@@ -46,8 +46,10 @@ export default function Breadcrumb({
   const pageName =
     type === "billing"
       ? "Billing"
-      : type === "transaction_report"
+      : type === "transaction_history"
         ? "Transaction Report"
+        : type === "transaction_report"
+          ? "Transaction Report"
         : type === "sales_return"
           ? "Sales Return"
           : type === "quotation"

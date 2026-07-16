@@ -80,24 +80,33 @@ type LedgerSelectProps = {
 export function LedgerSelect({ value, ledgers, onChange }: LedgerSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState(value);
+  const [hasTypedSearch, setHasTypedSearch] = useState(false);
 
   useEffect(() => {
     setQuery(value);
+    setHasTypedSearch(false);
   }, [value]);
 
   const filteredLedgers = useMemo(() => {
     const search = query.trim().toLowerCase();
 
+    if (!hasTypedSearch || !search) return [];
+
+    const matchesSearch = (text?: string) => {
+      if (!text) return false;
+
+      const normalized = text.toLowerCase();
+      return normalized
+        .split(/[\s\-_/]+/)
+        .some((word) => word.startsWith(search));
+    };
+
     return ledgers
       .filter((ledger) => ledger.status !== "Suspended")
-      .filter((ledger) => {
-        if (!search) return true;
-
-        return [ledger.ledger_name, ledger.ledger_code]
-          .filter(Boolean)
-          .some((text) => text!.toLowerCase().includes(search));
-      });
-  }, [ledgers, query]);
+      .filter((ledger) =>
+        [ledger.ledger_name, ledger.ledger_code].some(matchesSearch),
+      );
+  }, [hasTypedSearch, ledgers, query]);
 
   return (
     <div className="relative flex-1">
@@ -107,6 +116,7 @@ export function LedgerSelect({ value, ledgers, onChange }: LedgerSelectProps) {
         onBlur={() => window.setTimeout(() => setOpen(false), 140)}
         onChange={(event) => {
           setQuery(event.target.value);
+          setHasTypedSearch(Boolean(event.target.value.trim()));
           setOpen(true);
         }}
         placeholder="Ledger Name"
@@ -131,6 +141,7 @@ export function LedgerSelect({ value, ledgers, onChange }: LedgerSelectProps) {
                 onClick={() => {
                   onChange(ledger);
                   setQuery(ledger.ledger_name);
+                  setHasTypedSearch(false);
                   setOpen(false);
                 }}
                 className="w-full rounded-md px-3 py-2 text-left text-xs text-[#102c57] hover:bg-slate-100"
@@ -145,6 +156,10 @@ export function LedgerSelect({ value, ledgers, onChange }: LedgerSelectProps) {
                 )}
               </button>
             ))
+          ) : !hasTypedSearch || !query.trim() ? (
+            <div className="px-3 py-3 text-center text-sm text-slate-400">
+              Type to search
+            </div>
           ) : (
             <div className="px-3 py-3 text-xs text-slate-400">
               No ledgers found

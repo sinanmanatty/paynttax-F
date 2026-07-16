@@ -14,10 +14,15 @@ import { useNavigate } from "react-router-dom";
 
 import Layout from "../layout/Layout";
 import Breadcrumb from "../common/Breadcrumb";
+import ModuleTabs from "../common/ModuleTabs";
 import RightDrawer from "../common/RightDrawer";
 import ActionFooter from "../Billing/ActionFooter";
 import LedgerForm from "../creation/LedgerForm";
 import MoreVoucherInfoDrawer, { type MoreVoucherInfo } from "./MoreVoucherInfoDrawer";
+import {
+  VoucherSectionField,
+  voucherInputClass,
+} from "./VoucherLayout";
 import {
   ExchangeRateAction,
   LedgerSelect,
@@ -58,8 +63,8 @@ type LedgerFormData = {
 // ─── Config passed in by the thin wrapper pages ───────────────────────────────
 
 export type VoucherPageConfig = {
-  /** "payment" | "receipt" — sent to the API */
-  voucherType: "payment" | "receipt";
+  /** "payment" | "receipt" | "debit_note" | "credit_note" */
+  voucherType: "payment" | "receipt" | "debit_note" | "credit_note";
   /** Breadcrumb type string */
   breadcrumbType: string;
   /** Page header title */
@@ -74,6 +79,31 @@ export type VoucherPageConfig = {
   initialRowType: "Debit" | "Credit";
   /** grandTotal is debitTotal (Payment) or creditTotal (Receipt) */
   grandTotalSource: "debit" | "credit";
+  /** If set, renders a ModuleTabs bar below the breadcrumb (e.g. "billing" | "inventory") */
+  moduleTabs?: "billing" | "inventory" | "accounting";
+  /** If provided, called on mount to fetch the real next voucher number from the backend */
+  nextVoucherNoFn?: () => Promise<number>;
+  /**
+   * Optional override for saving — receives the note-shaped payload.
+   * When provided, VoucherPage calls this instead of createAccountingVoucher.
+   * Use for debit_note and credit_note which have different API shapes.
+   */
+  saveFn?: (payload: {
+    voucher_date?: string;
+    currency: string;
+    exchange_rate: number;
+    ref_inv_no?: string;
+    narration?: string;
+    payment_mode?: string;
+    lines: {
+      debit_credit: "Debit" | "Credit";
+      ledger_id: number | null;
+      ledger_name: string;
+      narration?: string;
+      debit_amount: number;
+      credit_amount: number;
+    }[];
+  }) => Promise<any>;
 };
 
 // ─── Shared VoucherPage component ─────────────────────────────────────────────
@@ -82,6 +112,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const currentUser = useAuthStore((s) => s.user);
+  const currentUserId = useAuthStore((s) => s.userId);
 
   const [voucherNo, setVoucherNo] = useState("1");
   const currency = "Indian Rupee";
@@ -105,7 +136,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   const [moreInfo, setMoreInfo] = useState<MoreVoucherInfo>({
     date: new Date().toISOString().slice(0, 10),
     series: config.defaultSeries,
-    user: currentUser ?? "",
+    user: currentUserId != null ? String(currentUserId) : (currentUser ?? ""),
     employee: "",
     keepSameInfo: false,
   });
@@ -134,6 +165,11 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
         setEmployees(data.map((e: any) => ({ id: e.id, name: e.name ?? e.employee_name ?? `Employee #${e.id}` })));
       })
       .catch(() => setEmployees([]));
+    if (config.nextVoucherNoFn) {
+      config.nextVoucherNoFn()
+        .then((no) => setVoucherNo(String(no)))
+        .catch(() => undefined);
+    }
   }, []);
 
   const updateMoreInfo = <K extends keyof MoreVoucherInfo>(key: K, value: MoreVoucherInfo[K]) => {
@@ -258,10 +294,16 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     setPdcCheque(false);
     setAttachments([]);
     setShowAttachments(false);
-    setVoucherNo((prev) => {
-      const num = parseInt(prev, 10);
-      return isNaN(num) ? "1" : String(num + 1);
-    });
+    if (config.nextVoucherNoFn) {
+      config.nextVoucherNoFn()
+        .then((no) => setVoucherNo(String(no)))
+        .catch(() => setVoucherNo((prev) => String((parseInt(prev, 10) || 0) + 1)));
+    } else {
+      setVoucherNo((prev) => {
+        const num = parseInt(prev, 10);
+        return isNaN(num) ? "1" : String(num + 1);
+      });
+    }
     if (!moreInfo.keepSameInfo) {
       setMoreInfo((prev) => ({ ...prev, date: new Date().toISOString().slice(0, 10) }));
     }
@@ -281,7 +323,28 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     }
     try {
       setSaving(true);
-      await createAccountingVoucher(payload);
+      if (config.saveFn) {
+        // Note types (debit_note / credit_note) use a different API shape
+        const notePayload = {
+          voucher_date: moreInfo.date ? `${moreInfo.date}T00:00:00` : undefined,
+          currency,
+          exchange_rate: 1,
+          ref_inv_no: refNo || undefined,
+          narration: narration || undefined,
+          payment_mode: paymentMode || undefined,
+          lines: payload.lines.map((line) => ({
+            debit_credit: line.entry_type as "Debit" | "Credit",
+            ledger_id: line.ledger_id,
+            ledger_name: line.ledger_name,
+            narration: line.narration || undefined,
+            debit_amount: line.debit_amount,
+            credit_amount: line.credit_amount,
+          })),
+        };
+        await config.saveFn(notePayload);
+      } else {
+        await createAccountingVoucher(payload);
+      }
       toast.success(`${config.title} saved`);
       resetForm();
       return true;
@@ -321,20 +384,21 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     if (size < 1024 * 1024) return `${(size / 1024).toFixed(2)}kb`;
     return `${(size / (1024 * 1024)).toFixed(2)}mb`;
   };
-
   return (
     <Layout>
-      <div className="space-y-3 pb-3">
+      <div className="space-y-2">
         <Breadcrumb type={config.breadcrumbType} />
+
+        {config.moduleTabs && <ModuleTabs type={config.moduleTabs} />}
 
         <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
           {/* HEADER */}
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 px-4 py-4">
-            <div className="flex items-start">
-              <div>
-                <h1 className="text-lg font-bold uppercase text-[#102c57]">{config.title}</h1>
-                <p className="text-sm text-slate-500">{config.subtitle}</p>
-              </div>
+            <div>
+              <h2 className="text-lg font-bold uppercase text-[#102c57]">
+                {config.title}
+              </h2>
+              <p className="text-sm text-slate-500">{config.subtitle}</p>
             </div>
 
             <div className="flex flex-col gap-2">
@@ -363,7 +427,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2">
+              <div className="flex flex-wrap justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowMoreInfo(true)}
@@ -375,12 +439,14 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                   type="button"
                   onClick={() => navigate("/settings/print")}
                   className="flex h-9 w-9 items-center justify-center rounded-md bg-[#087ec4] text-white hover:bg-[#056ca9]"
+                  aria-label="Print"
                 >
                   <Printer size={17} />
                 </button>
                 <button
                   type="button"
                   className="flex h-9 w-9 items-center justify-center rounded-md bg-[#087ec4] text-white hover:bg-[#056ca9]"
+                  aria-label="Settings"
                 >
                   <Settings size={17} />
                 </button>
@@ -400,7 +466,9 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                 Create New Ledger
               </button>
 
-              <div className="flex w-45 flex-col items-start">
+              <div
+                className="flex w-45 flex-col items-start"
+              >
                 <div className="flex h-10 w-full items-center justify-between rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-400">
                   <span>{currency}</span>
                   <ChevronDown size={16} className="text-slate-400" />
@@ -415,7 +483,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
             <div className="overflow-visible">
               <table className="w-full min-w-275 border-collapse border border-slate-200 text-xs">
                 <thead>
-                  <tr className="bg-slate-100 text-left text-[#314a6e]">
+                  <tr className="bg-slate-100 text-left text-xs font-semibold text-gray-500">
                     <th className="w-42.5 border border-slate-200 px-3 py-2">Debit/Credit</th>
                     <th className="border border-slate-200 px-3 py-2">Ledger Name</th>
                     <th className="w-45 border border-slate-200 px-3 py-2">Debit Amount</th>
@@ -520,51 +588,46 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
 
             {/* FORM FIELDS */}
             <div className="space-y-4">
-              <label className="block">
-                <span className="mb-1 block text-sm font-semibold text-[#102c57]">Ref / Inv No.</span>
+              <VoucherSectionField label="Ref / Inv No.">
                 <input
                   value={refNo}
                   onChange={(e) => setRefNo(e.target.value)}
                   placeholder="Ref / Inv No."
-                  className="h-9 w-full rounded-md border border-slate-300 px-2 text-sm outline-none focus:border-[#087ec4]"
+                  className={voucherInputClass}
                 />
-              </label>
+              </VoucherSectionField>
 
-              <label className="block">
-                <span className="mb-1 block text-sm font-semibold text-[#102c57]">Narration</span>
+              <VoucherSectionField label="Narration">
                 <input
                   value={narration}
                   onChange={(e) => setNarration(e.target.value)}
                   placeholder="Narration"
-                  className="h-9 w-full rounded-md border border-slate-300 px-2 text-sm outline-none focus:border-[#087ec4]"
+                  className={voucherInputClass}
                 />
-              </label>
+              </VoucherSectionField>
 
               <div className={`grid gap-4 ${paymentMode === "CHEQUE" ? "xl:grid-cols-[390px_minmax(360px,1fr)_380px_auto]" : "xl:grid-cols-[390px]"}`}>
-                <label className="block">
-                  <span className="mb-1 block text-sm font-semibold text-[#102c57]">Payment Mode</span>
+                <VoucherSectionField label="Payment Mode">
                   <PaymentModeSelect value={paymentMode} onChange={setPaymentMode} />
-                </label>
+                </VoucherSectionField>
 
                 {paymentMode === "CHEQUE" && (
                   <>
-                    <label className="block">
-                      <span className="mb-1 block text-sm font-semibold text-[#102c57]">Cheque Number</span>
+                    <VoucherSectionField label="Cheque Number">
                       <input
                         value={chequeNumber}
                         onChange={(e) => setChequeNumber(e.target.value)}
-                        className="h-9 w-full rounded-md border border-slate-300 px-2 text-sm outline-none focus:border-[#087ec4]"
+                        className={voucherInputClass}
                       />
-                    </label>
-                    <label className="block">
-                      <span className="mb-1 block text-sm font-semibold text-[#102c57]">Cheque Date</span>
+                    </VoucherSectionField>
+                    <VoucherSectionField label="Cheque Date">
                       <input
                         type="date"
                         value={chequeDate}
                         onChange={(e) => setChequeDate(e.target.value)}
-                        className="h-9 w-full rounded-md border border-slate-300 px-2 text-sm outline-none focus:border-[#087ec4]"
+                        className={voucherInputClass}
                       />
-                    </label>
+                    </VoucherSectionField>
                     <label className="flex items-center gap-2 pt-7 text-sm font-medium whitespace-nowrap text-[#102c57]">
                       <input
                         type="checkbox"
@@ -579,7 +642,9 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
               </div>
 
               <div>
-                <p className="mb-2 text-sm font-semibold text-[#102c57]">Attach File(s) to Invoice</p>
+                <p className="mb-2 text-sm font-semibold text-[#102c57]">
+                  Attach File (s) to Invoice
+                </p>
                 <div className="flex items-center gap-3">
                   <input
                     ref={fileInputRef}

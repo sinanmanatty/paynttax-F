@@ -6,20 +6,28 @@ import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
+import BillingBasicInfoFields from "../../components/Billing/BillingBasicInfoFields";
+import BillingField from "../../components/Billing/BillingField";
+import { inputCls, selectCls } from "../../components/Billing/billingStyles";
+import SupplierSearchInput from "../../components/common/SupplierSearchInput";
 import ProductTable, { type PresetItem } from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
+import ActionFooter from "../../components/Billing/ActionFooter";
+import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
-import BillingField from "../../components/Billing/BillingField";
-import { inputCls, selectCls, readOnlyCls } from "../../components/Billing/billingStyles";
+import { usePrintModal } from "../../context/PrintModalContext";
+import { useAuthStore } from "../../store/authStore";
+// role: "user" = normal user, employee/branch locked in More Info drawer
 
+// ── fix #1: correct service path (was "Purchasereturnservice " — wrong case, trailing space)
 import {
   getNextReturnNo,
   getReturnableItems,
   createPurchaseReturn,
   type ReturnableItem,
   type PurchaseReturnItemCreate,
-} from "../../services/inventory/Purchasereturnservice ";
+} from "../../services/inventory/purchaseReturnService";
 import { getAllPurchases } from "../../services/inventory/purchaseService";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 
@@ -47,6 +55,7 @@ interface ReturnFormProps {
   onFormChange: (key: string, value: any) => void;
   purchases: any[];
   onSelectPurchase: (purchaseId: string) => void;
+  advancedOpen: boolean;
 }
 
 function PurchaseReturnForm({
@@ -54,51 +63,58 @@ function PurchaseReturnForm({
   onFormChange,
   purchases,
   onSelectPurchase,
+  advancedOpen,
 }: ReturnFormProps) {
   const h = (key: string, val: any) => onFormChange(key, val);
 
+  if (!advancedOpen) return null;
+
   return (
-    <div className="grid grid-cols-4 gap-4">
-      <BillingField label="Return No">
-        <input
-          readOnly
-          value={formState.return_no || "—"}
-          className={readOnlyCls}
-        />
-      </BillingField>
+    <div className="space-y-4">
+      {/* Row 1: Party Name + Phone + Purchase Invoice */}
+      <div className="grid grid-cols-4 gap-4">
+        <div className="col-span-2">
+          <SupplierSearchInput
+            value={formState.supplier_id ?? null}
+            label={formState.supplier_name || ""}
+            onChange={(id, supplier) => {
+              h("supplier_id", id);
+              h("supplier_name", supplier.name);
+              h("phone", supplier.phone || "");
+            }}
+            onClear={() => {
+              h("supplier_id", undefined);
+              h("supplier_name", "");
+              h("phone", "");
+            }}
+          />
+        </div>
 
-      <BillingField label="Return Date">
-        <input
-          type="date"
-          value={formState.return_date || ""}
-          onChange={(e) => h("return_date", e.target.value)}
-          className={inputCls}
-        />
-      </BillingField>
+        <BillingField label="Phone">
+          <input
+            value={formState.phone || ""}
+            onChange={(e) => h("phone", e.target.value)}
+            placeholder="Phone Number"
+            className={inputCls}
+          />
+        </BillingField>
 
-      <BillingField label="Receipt No (Purchase Invoice) *">
-        <select
-          value={formState.purchase_id || ""}
-          onChange={(e) => onSelectPurchase(e.target.value)}
-          className={selectCls}
-        >
-          <option value="">Select Purchase Invoice</option>
-          {purchases.map((p: any) => (
-            <option key={p.id} value={p.id}>
-              {p.purchase_no} — {p.supplier_name}
-            </option>
-          ))}
-        </select>
-      </BillingField>
+        <BillingField label="Purchase Invoice (If Return against Purchase Invoice)">
+          <select
+            value={formState.purchase_id || ""}
+            onChange={(e) => onSelectPurchase(e.target.value)}
+            className={selectCls}
+          >
+            <option value="">Select Purchase Invoice</option>
+            {purchases.map((p: any) => (
+              <option key={p.id} value={p.id}>
+                {p.purchase_no} — {p.supplier_name}
+              </option>
+            ))}
+          </select>
+        </BillingField>
+      </div>
 
-      <BillingField label="Supplier">
-        <input
-          readOnly
-          value={formState.supplier_name || ""}
-          placeholder="Auto-filled from Purchase"
-          className={readOnlyCls}
-        />
-      </BillingField>
     </div>
   );
 }
@@ -107,6 +123,10 @@ function PurchaseReturnForm({
 
 export default function PurchaseReturnPage() {
   const navigate = useNavigate();
+  const { openPrintForm } = usePrintModal();
+  // backend purchase_return has no user_id column — only need role for UI lock
+  const role = useAuthStore((s) => s.role);
+  const isNormalUser = role === "user";
 
   const [formState, setFormState] = useState<Record<string, any>>({
     return_date: new Date().toISOString().split("T")[0],
@@ -117,17 +137,24 @@ export default function PurchaseReturnPage() {
   const [loadingItems, setLoadingItems] = useState(false);
   const [selectedCount, setSelectedCount] = useState(0);
 
-  const [generateDebitNote, setGenerateDebitNote] = useState(true);
   const [saving, setSaving] = useState(false);
   const [subTotal, setSubTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
   const [grandTotal, setGrandTotal] = useState(0);
+
+  const [basicOpen, setBasicOpen] = useState(true);
+  const [advancedOpen, setAdvancedOpen] = useState(true);
+  const [moreInfoOpen, setMoreInfoOpen] = useState(false);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
   const [savedReturnNo, setSavedReturnNo] = useState("");
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
+  // fix #6: ref pattern avoids stale closure in async save handler
+  const printAfterSaveRef = useRef(false);
+  // fix #5: maps product_id → returnable_qty for over-qty validation
+  const returnableLimitRef = useRef<Map<number, number>>(new Map());
 
   const loadNextReturnNo = () => {
     getNextReturnNo()
@@ -157,8 +184,10 @@ export default function PurchaseReturnPage() {
       purchase_id: purchaseId,
       supplier_id: undefined,
       supplier_name: "",
+      phone: "",
     }));
     setPresetItems(undefined);
+    returnableLimitRef.current = new Map();
 
     if (!purchaseId) return;
 
@@ -175,7 +204,13 @@ export default function PurchaseReturnPage() {
           supplier_name: data.supplier_name,
         }));
 
-        const mapped = toPresetItems(data.items as ReturnableItem[]);
+        const items = data.items as ReturnableItem[];
+        // fix #5: store returnable limits for validation
+        const limitMap = new Map<number, number>();
+        items.forEach((i) => limitMap.set(i.product_id, i.returnable_qty));
+        returnableLimitRef.current = limitMap;
+
+        const mapped = toPresetItems(items);
         setPresetItems(mapped);
 
         if (mapped.length === 0) {
@@ -188,23 +223,100 @@ export default function PurchaseReturnPage() {
       .finally(() => setLoadingItems(false));
   };
 
+  // fix #3 + #5: filter valid items and validate qty caps
+  const getValidItems = (): PurchaseOrderItemCreate[] => {
+    const all = getItemsRef.current ? getItemsRef.current() : [];
+    // fix #3: only items with a real product and qty > 0
+    return all.filter((r) => r.product_id && r.product_id !== 0 && r.qty > 0);
+  };
+
+  const validate = (): boolean => {
+    if (!formState.purchase_id && !formState.supplier_id) {
+      toast.error("Please select a Purchase Invoice or Supplier");
+      return false;
+    }
+    const items = getValidItems();
+    if (items.length === 0) {
+      toast.error("Please add at least one item with a return quantity");
+      return false;
+    }
+
+    // fix #5: check qty against returnable limit (only when a purchase is selected)
+    if (returnableLimitRef.current.size > 0) {
+      for (const item of items) {
+        const max = returnableLimitRef.current.get(item.product_id);
+        if (max !== undefined && item.qty > max) {
+          toast.error(
+            `"${item.product_name}" return qty (${item.qty}) exceeds returnable qty (${max})`
+          );
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+
   const handleSaveClick = () => {
-    if (!formState.purchase_id) { toast.error("Please select a Purchase Invoice"); return; }
-    if (selectedCount === 0) { toast.error("Please select at least one item with a return quantity"); return; }
+    if (!validate()) return;
+    printAfterSaveRef.current = false;
     setConfirmOpen(true);
   };
+
+  // fix #6: Save & Print — capture snapshot before clear, open print after API
+  const handleSaveAndPrint = () => {
+    if (!validate()) return;
+    printAfterSaveRef.current = true;
+    setConfirmOpen(true);
+  };
+
+  const buildPrintSnapshot = (returnNo: string) => ({
+    documentTitle: "Purchase Return",
+    invoiceNo: returnNo,
+    invoiceDate: formState.return_date || "",
+    customerName: formState.supplier_name || "",
+    customerPhone: formState.phone || "",
+    paymentMode: "CREDIT",
+    salesman: "",
+    items: getValidItems().map((i) => ({
+      name: i.product_name,
+      description: (i as any).specification || "",
+      qty: i.qty,
+      price: i.rate,
+      tax: i.tax_pct,
+      total: i.qty * i.rate,
+    })),
+    subtotal: subTotal,
+    taxAmount,
+    discount: 0,
+    total: grandTotal,
+    amountInWords: "",
+    terms: "",
+    companyName: "",
+    companyAddress: "",
+    companyPhone: "",
+    trn: "",
+    dueDate: formState.return_date || "",
+  });
 
   const handleConfirmedSave = async () => {
     setConfirmOpen(false);
     setSaving(true);
 
-    const tableItems = getItemsRef.current ? getItemsRef.current() : [];
+    const shouldPrint = printAfterSaveRef.current;
+    const returnNoSnapshot = formState.return_no || "PRTN";
+    // capture before state is cleared
+    const printSnapshot = shouldPrint ? buildPrintSnapshot(returnNoSnapshot) : null;
+
+    // fix #3: only valid items
+    const validItems = getValidItems();
 
     try {
-      const items: PurchaseReturnItemCreate[] = tableItems.map((r) => ({
+      // fix #4: include specification from ProductTable
+      const items: PurchaseReturnItemCreate[] = validItems.map((r) => ({
         product_id: r.product_id,
         product_name: r.product_name,
         product_code: r.product_code,
+        specification: (r as any).specification || undefined,
         purchased_qty: 0,
         qty: r.qty,
         unit: r.unit,
@@ -214,22 +326,33 @@ export default function PurchaseReturnPage() {
       }));
 
       await createPurchaseReturn({
-        purchase_id: Number(formState.purchase_id),
+        // fix #2: avoid NaN — only send purchase_id when a purchase was selected
+        purchase_id: formState.purchase_id ? Number(formState.purchase_id) : undefined,
         receipt_no: formState.purchase_no,
         supplier_id: formState.supplier_id ?? 0,
+        // fix #7: pass employee/branch resolved from More Info drawer
+        employee_id: formState.employee_id ? Number(formState.employee_id) : undefined,
+        stock_location_id: formState.branch_id ? Number(formState.branch_id) : undefined,
         return_date: formState.return_date,
         discount_amount: 0,
-        generate_debit_note: generateDebitNote,
         narration: formState.narration || undefined,
         items,
       });
 
       const savedNo = formState.return_no || "PRTN";
       setSavedReturnNo(savedNo);
-      setSuccessOpen(true);
 
+      if (shouldPrint) {
+        printAfterSaveRef.current = false;
+        openPrintForm("purchase_return", printSnapshot);
+      } else {
+        setSuccessOpen(true);
+      }
+
+      // reset after capturing print data
       setFormState({ return_date: new Date().toISOString().split("T")[0] });
       setPresetItems(undefined);
+      returnableLimitRef.current = new Map();
       setSubTotal(0);
       setTaxAmount(0);
       setGrandTotal(0);
@@ -244,6 +367,7 @@ export default function PurchaseReturnPage() {
   const handleReset = () => {
     setFormState({ return_date: new Date().toISOString().split("T")[0] });
     setPresetItems(undefined);
+    returnableLimitRef.current = new Map();
     setSubTotal(0);
     setTaxAmount(0);
     setGrandTotal(0);
@@ -256,7 +380,47 @@ export default function PurchaseReturnPage() {
         <ModuleTabs type="inventory" />
 
         <div className="bg-white rounded-xl shadow">
-          <BillingHeaderCard type="purchase_return" title="Purchase Return" />
+          <BillingHeaderCard
+            type="purchase_return"
+            title="Purchase Return"
+            basicOpen={basicOpen}
+            advancedOpen={advancedOpen}
+            onBasicOpenChange={setBasicOpen}
+            onAdvancedOpenChange={setAdvancedOpen}
+            showDropdownControls
+            onAction={(action) => {
+              if (action === "more_info") setMoreInfoOpen(true);
+              if (action === "print") openPrintForm("purchase_return", buildPrintSnapshot(formState.return_no || "—"));
+              if (action === "settings") navigate("/settings");
+            }}
+            basicInfo={
+              <BillingBasicInfoFields
+                docLabel="Return No"
+                docNo={formState.return_no || "—"}
+                dateLabel="Return Date"
+                dateValue={formState.return_date || ""}
+                onDateChange={(v) => handleFormChange("return_date", v)}
+                formState={formState}
+                onFormChange={handleFormChange}
+              />
+            }
+          />
+
+          {/* fix #8: PaymentSection is kept — purchase_return config shows payment method +
+              narration + attachment, which covers recording the refund settlement mode.
+              The SummaryCard alongside it shows the credit amount. Appropriate. */}
+
+          <MoreSalesInfoDrawer
+            open={moreInfoOpen}
+            onClose={() => setMoreInfoOpen(false)}
+            title="More Purchase Return Info"
+            variant="purchase_return"
+            date={formState.return_date || ""}
+            onDateChange={(v) => handleFormChange("return_date", v)}
+            formState={formState}
+            onFormChange={handleFormChange}
+            disableEmployeeBranch={isNormalUser}
+          />
 
           <div className="p-4 space-y-4">
             <PurchaseReturnForm
@@ -264,20 +428,8 @@ export default function PurchaseReturnPage() {
               onFormChange={handleFormChange}
               purchases={purchases}
               onSelectPurchase={handleSelectPurchase}
+              advancedOpen={advancedOpen}
             />
-
-            {/* Generate Debit Note toggle */}
-            <div className="flex items-center gap-4 text-sm">
-              <label className="flex items-center gap-2 text-gray-700">
-                <input
-                  type="checkbox"
-                  checked={generateDebitNote}
-                  onChange={(e) => setGenerateDebitNote(e.target.checked)}
-                  className="w-4 h-4 rounded"
-                />
-                Generate Debit Note
-              </label>
-            </div>
 
             <ProductTable
               type="purchase_return"
@@ -311,41 +463,26 @@ export default function PurchaseReturnPage() {
             </div>
           </div>
 
-          {/* Footer */}
-          <div className="border-t border-gray-200 px-4 py-3 flex items-center justify-between bg-gray-50 rounded-b-xl">
-            <span className="text-sm font-medium text-gray-700">
-              Grand Total : INR {grandTotal.toFixed(2)}
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleReset}
-                className="px-4 h-9 rounded-lg bg-gray-700 text-white text-sm hover:bg-gray-800 transition-colors"
-              >
-                Reset
-              </button>
-              <button className="px-4 h-9 rounded-lg border border-blue-600 text-blue-600 text-sm hover:bg-blue-50 transition-colors">
-                Save &amp; Print
-              </button>
-              <button
-                onClick={handleSaveClick}
-                disabled={saving}
-                className="px-6 h-9 rounded-lg bg-blue-600 text-white text-sm hover:bg-blue-700 disabled:opacity-60 transition-colors"
-              >
-                {saving ? "Saving..." : "Save"}
-              </button>
-            </div>
-          </div>
+          {/* fix #6: onSecondary now wired to real Save & Print */}
+          <ActionFooter
+            grandTotal={grandTotal}
+            taxAmount={taxAmount}
+            onTertiary={handleReset}
+            onSecondary={handleSaveAndPrint}
+            onPrimary={handleSaveClick}
+            primaryLoading={saving}
+          />
         </div>
       </div>
 
       <DeleteConfirmPopup
         open={confirmOpen}
         title="Save Purchase Return"
-        message={`Confirm Purchase Return ${formState.return_no || ""}? Stock will be decreased${generateDebitNote ? " and a Debit Note will be generated." : "."}`}
+        message={`Confirm Purchase Return ${formState.return_no || ""}? Stock will be decreased.`}
         onClose={() => setConfirmOpen(false)}
         onConfirm={handleConfirmedSave}
         successOpen={successOpen}
-        successMessage={`✓ Purchase Return ${savedReturnNo} saved! Stock updated${generateDebitNote ? " and Debit Note generated." : "."}`}
+        successMessage={`✓ Purchase Return ${savedReturnNo} saved! Stock updated.`}
         successDuration={3000}
         onSuccessClose={() => {
           setSuccessOpen(false);
