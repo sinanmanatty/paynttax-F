@@ -73,7 +73,7 @@ export default function UnitForm({
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-y-auto p-4 space-y-4 text-sm">
         <div>
-          <label className="block mb-1">Unit Name</label>
+          <label className="label">Unit Name</label>
           <input
             name="name"
             className="input"
@@ -84,7 +84,7 @@ export default function UnitForm({
         </div>
 
         <div>
-          <label className="block mb-1">Unit Short Name</label>
+          <label className="label">Unit Short Name</label>
           <input
             name="short_name"
             className="input"
@@ -95,7 +95,7 @@ export default function UnitForm({
         </div>
 
         <div>
-          <label className="block mb-1">Alternate Unit Name</label>
+          <label className="label">Alternate Unit Name</label>
           <input
             name="alternate_name"
             className="input"
@@ -106,7 +106,7 @@ export default function UnitForm({
         </div>
 
         <div>
-          <label className="block mb-1">Parent Unit</label>
+          <label className="label">Parent Unit</label>
           <Select
             options={parentUnitOptions}
             placeholder="Select Parent Unit"
@@ -127,7 +127,7 @@ export default function UnitForm({
         </div>
 
         <div>
-          <label className="block mb-2">Conversion Factor</label>
+          <label className="label">Conversion Factor</label>
           <div className="flex items-center gap-2">
             <span>1 =</span>
             <input

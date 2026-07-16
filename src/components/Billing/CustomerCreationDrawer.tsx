@@ -1,0 +1,90 @@
+import { useState } from "react";
+import RightDrawer from "../common/RightDrawer";
+import CustomerForm from "../creation/CustomerForm";
+import { createCustomer } from "../../services/creations/customerService";
+import type { CustomerOption } from "./useCustomers";
+
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  /** Called with the newly created customer so parent can auto-select it */
+  onCreated: (customer: CustomerOption) => void;
+};
+
+export default function CustomerCreationDrawer({ open, onClose, onCreated }: Props) {
+  const [formData, setFormData] = useState<any>(null);
+  const [saving, setSaving] = useState(false);
+
+  const handleClose = () => {
+    setFormData(null);
+    onClose();
+  };
+
+  const handleSubmit = async () => {
+    if (!formData) return;
+    setSaving(true);
+    try {
+      const payload = {
+        ledger_name: formData?.ledger_name || "",
+        ledger_code: formData?.ledger_code || "",
+        ledger_local_name: formData?.ledger_local_name || "",
+        account_group: formData?.account_group || "SUNDRY DEBTORS",
+        maintain_billwise: formData?.maintain_billwise || false,
+        is_customer: true,
+        is_vendor: formData?.is_vendor || false,
+        opening_type: formData?.opening_type || "Debit",
+        opening_balance: Number(formData?.opening_balance || 0),
+        phone_number: formData?.phone_number || "",
+        pricelist: formData?.pricelist || "",
+        sub_ledger: formData?.sub_ledger || false,
+        address: formData?.address || "",
+        local_address: formData?.local_address || "",
+        trn: formData?.trn || "",
+        zipcode: formData?.zipcode || "",
+        phone: formData?.phone || "",
+        mobile: formData?.mobile || "",
+        email: formData?.email || "",
+        country: formData?.country || "",
+        state: formData?.state || "",
+        status: formData?.status || "Active",
+      };
+
+      const res = await createCustomer(payload);
+      const newId = res?.data?.data?.id;
+
+      handleClose();
+
+      if (newId) {
+        onCreated({
+          id: newId,
+          name: payload.ledger_name,
+          trn: payload.trn,
+          phone: payload.phone || payload.mobile,
+          email: payload.email,
+        });
+      }
+    } catch (err: any) {
+      alert(err?.response?.data?.detail || "Failed to create customer");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <RightDrawer
+      open={open}
+      onClose={handleClose}
+      title="Create Customer"
+      submitLabel={saving ? "CREATING..." : "CREATE"}
+      onSubmit={handleSubmit}
+    >
+      <CustomerForm
+        formType="customer"
+        mode="create"
+        initialData={null}
+        setFormData={setFormData}
+        onStatusChange={() => {}}
+      />
+    </RightDrawer>
+  );
+}

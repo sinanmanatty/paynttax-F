@@ -124,11 +124,11 @@ export default function PurchaseHistoryPage() {
   return (
     <Layout>
       <div className="space-y-2">
-        <Breadcrumb type="purchase_history" />
+        <Breadcrumb type="purchase_report" />
         <ModuleTabs type="inventory" />
 
         <div className="bg-white rounded-xl shadow">
-          <BillingHeaderCard type="purchase_history" />
+          <BillingHeaderCard type="purchase_report" />
 
           {/* SEARCH + DATE FILTER */}
           <SearchAndNavigateRow
@@ -151,7 +151,7 @@ export default function PurchaseHistoryPage() {
           <div className="p-4 space-y-4">
             {loading ? (
               <div className="py-10 text-center text-gray-400 text-sm">
-                Loading purchase history...
+                Loading purchase report...
               </div>
             ) : (
               <NormalTable

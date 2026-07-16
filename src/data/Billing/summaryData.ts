@@ -27,7 +27,6 @@ export const summaryData: Record<string, SummaryConfig> = {
   billing: {
     rows: [
       { label: "Sub Total", type: "subTotal" },
-      { label: "Tax", type: "tax" },
       { label: "Tax Amt", type: "taxAmt" },
       { label: "Adjustment Entry", type: "adjustment" },
       { label: "Discount Amount", type: "discount" },

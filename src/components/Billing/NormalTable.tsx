@@ -295,7 +295,7 @@ export default function NormalTable<T extends object>({
                   </tr>
 
                   {expandable && openRow === i && (
-                    <tr className="border-t border-gray-300 bg-white">
+                    <tr className="border-b border-gray-300 bg-white">
                       <td
                         colSpan={columns.length + (showActions ? 1 : 0)}
                         className="p-4"

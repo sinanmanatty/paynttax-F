@@ -42,10 +42,26 @@ const masterPrintTypes = [
   "order-type",
   "kitchen",
   "preparation-message",
-
-  // Add this only if kot is also a simple master/list print
   "kot",
+
+  // Stock — list-style data ({ title, columns, rows })
+  "stock",
 ];
+
+// Transaction document types that share the invoice template pipeline.
+const invoicePrintTypes = ["invoice", "purchase", "sales_return", "purchase_return"];
+
+// Maps each print type to the category name used in ChooseTemplatePage.
+const PRINT_TYPE_TO_CATEGORY: Record<string, string> = {
+  invoice:          "Invoice",
+  purchase:         "Purchase",
+  sales_return:     "Sale Return",
+  purchase_return:  "Purchase Return",
+  quotation:        "Quotation",
+  sales_order:      "Sale Order",
+  purchase_order:   "Purchase Order",
+  delivery_note:    "Delivery Note",
+};
 
 const defaultColumns: MasterPrintColumn[] = [
   {
@@ -78,6 +94,7 @@ const defaultTitles: Record<string, string> = {
   kitchen: "Kitchen List",
   "preparation-message": "Preparation Message List",
   kot: "KOT List",
+  stock: "Stock List",
 };
 
 export default function PrintRenderer({
@@ -112,16 +129,21 @@ export default function PrintRenderer({
     return <ReportPrintForm data={printData as ReportPrintData} />;
   }
 
-  if (printType === "invoice") {
+  if (invoicePrintTypes.includes(printType)) {
     if (settings.printMode === "thermal") {
       return <ThermalReceiptPreview />;
     }
 
-    if (settings.invoiceTemplate === "modern") {
+    // Resolve per-category template, falling back to the global invoiceTemplate
+    const category = PRINT_TYPE_TO_CATEGORY[printType] ?? "Invoice";
+    const resolvedTemplate =
+      settings.categoryTemplates?.[category] ?? settings.invoiceTemplate ?? "classic";
+
+    if (resolvedTemplate === "modern") {
       return <ModernTemplate {...printData} />;
     }
 
-    if (settings.invoiceTemplate === "compact") {
+    if (resolvedTemplate === "compact") {
       return <CompactTemplate {...printData} />;
     }
 

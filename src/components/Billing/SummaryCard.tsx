@@ -9,29 +9,37 @@ interface SummaryProps {
   type?: PageType;
   subTotal?: number;
   taxAmount?: number;
-  discountAmount?: number;
-  adjustmentAmount?: number;
-  grandTotal?: number;
+  itemsTotal?: number; // subTotal + tax, from ProductTable, pre discount/adjustment
+  discountAmount: number;
+  onDiscountChange: (pct: number, amt: number) => void;
+  adjustmentAmount: number;
+  onAdjustmentChange: (amt: number) => void;
+  onGrandTotalChange: (total: number) => void;
 }
 
 export default function SummaryCard({
   type = "billing",
   subTotal = 0,
   taxAmount = 0,
-  discountAmount = 0,
-  adjustmentAmount = 0,
-  grandTotal = 0,
+  itemsTotal = 0,
+  discountAmount,
+  onDiscountChange,
+  adjustmentAmount,
+  onAdjustmentChange,
+  onGrandTotalChange,
 }: SummaryProps) {
   const data = summaryData[type];
 
   const [showDiscount, setShowDiscount] = useState(false);
   const [showAdjustment, setShowAdjustment] = useState(false);
+  const [discountPct, setDiscountPct] = useState(0);
 
   if (!data) return null;
 
   const fmt = (n: number) => n.toFixed(2);
 
-  // ── Resolve live value for each row type ──────────────────────────────────
+  const grandTotal = itemsTotal - discountAmount + adjustmentAmount;
+
   const liveValue = (rowType: string): string => {
     switch (rowType) {
       case "subTotal":
@@ -47,6 +55,21 @@ export default function SummaryCard({
       default:
         return "0.00";
     }
+  };
+
+  const handleDiscountDone = (pct: number, amt: number) => {
+    setDiscountPct(pct);
+    onDiscountChange(pct, amt);
+    onGrandTotalChange(itemsTotal - amt + adjustmentAmount);
+  };
+
+  const handleAdjustmentDone = (charges: { amount: number; type: string }[]) => {
+    const total = charges.reduce(
+      (sum, c) => sum + (c.type === "Debit" ? -c.amount : c.amount),
+      0,
+    );
+    onAdjustmentChange(total);
+    onGrandTotalChange(itemsTotal - discountAmount + total);
   };
 
   return (
@@ -83,7 +106,7 @@ export default function SummaryCard({
                     +
                   </div>
                   <span className="text-[#1b2b52] text-[15px]">
-                    Discount: {fmt(discountAmount)} %
+                    Discount: {fmt(discountPct)} %
                   </span>
                 </button>
               ) : row.type === "grandTotal" ? (
@@ -120,14 +143,14 @@ export default function SummaryCard({
       <DiscountModal
         open={showDiscount}
         onClose={() => setShowDiscount(false)}
-        onDone={() => setShowDiscount(false)}
+        onDone={handleDiscountDone}
         subTotal={subTotal}
       />
 
       <AdditionalChargeModal
         open={showAdjustment}
         onClose={() => setShowAdjustment(false)}
-        onDone={() => setShowAdjustment(false)}
+        onDone={handleAdjustmentDone}
       />
     </div>
   );

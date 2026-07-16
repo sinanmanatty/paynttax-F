@@ -62,7 +62,7 @@ export default function CategoryForm({
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-y-auto p-4 space-y-4 text-sm">
         <div>
-          <label className="block mb-1">Category Name</label>
+          <label className="label">Category Name</label>
           <input
             name="name"
             className="input"
@@ -72,7 +72,7 @@ export default function CategoryForm({
           />
         </div>
         <div>
-          <label className="block mb-1">Category Local Name</label>
+          <label className="label">Category Local Name</label>
           <input
             name="local_name"
             className="input"
@@ -82,7 +82,7 @@ export default function CategoryForm({
           />
         </div>
         <div>
-          <label className="block mb-1">Parent Category</label>
+          <label className="label">Parent Category</label>
           <Select
             options={parentOptions}
             placeholder="Select Parent Category"
@@ -101,7 +101,7 @@ export default function CategoryForm({
           />
         </div>
         <div>
-          <label className="block mb-1">Image URL</label>
+          <label className="label">Image URL</label>
           <input
             name="image"
             className="input"

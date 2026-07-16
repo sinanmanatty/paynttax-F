@@ -36,7 +36,7 @@ export default function PreparationMessageForm({
     <div className="flex flex-col h-full">
       <div className="flex-1 px-5 overflow-y-auto pb-4 space-y-4 text-sm">
         <div>
-          <label className="block mb-1">Message</label>
+          <label className="label">Message</label>
           <input
             name="message"
             className="input"

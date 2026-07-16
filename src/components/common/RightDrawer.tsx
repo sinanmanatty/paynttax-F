@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { X } from "lucide-react";
 
 type Props = {
@@ -35,11 +36,16 @@ export default function RightDrawer({
   submitClassName = "bg-[#0146AD] text-white",
   cancelClassName = "bg-gray-300 text-gray-700",
 }: Props) {
+  useEffect(() => {
+    document.body.style.overflow = open ? "hidden" : "";
+    return () => { document.body.style.overflow = ""; };
+  }, [open]);
+
   return (
     <>
       {/* OVERLAY */}
       {open && (
-        <div onClick={onClose} className="fixed inset-0 bg-black/30 z-40" />
+        <div onClick={onClose} className="fixed inset-0 bg-black/30 backdrop-blur-sm z-40" />
       )}
 
       {/* DRAWER */}

@@ -1,7 +1,7 @@
 import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney } from "./invoiceTemplateTypes";
 
-export default function ClassicTemplate(props: InvoiceTemplateProps) {
+export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
   return (
     <div className="min-h-[760px] w-full bg-white p-8 text-[12px] text-black">
       <div className="flex justify-between border-b border-gray-400 pb-4">
@@ -49,7 +49,7 @@ export default function ClassicTemplate(props: InvoiceTemplateProps) {
         </thead>
 
         <tbody>
-          {props.items.map((item) => (
+          {(props.items ?? []).map((item) => (
             <tr key={item.name}>
               <td className="border px-2 py-2">{item.name}</td>
               <td className="border px-2 py-2">{item.description}</td>

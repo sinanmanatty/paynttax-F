@@ -1,9 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import CommonModal from "./CommonModal";
+import { getAllLedgers } from "../../services/creations/ledgerService";
+
+interface Ledger {
+  id: number;
+  name: string;
+  [key: string]: any;
+}
 
 interface ChargeEntry {
   id: number;
   ledger: string;
+  ledger_id?: number;
   type: string;
   amount: number;
 }
@@ -12,35 +20,48 @@ interface AdditionalChargeModalProps {
   open: boolean;
   onClose: () => void;
   onDone: (charges: ChargeEntry[]) => void;
-  ledgerOptions?: string[];
   typeOptions?: string[];
 }
 
-const defaultLedgers = ["Freight", "Packing", "Labour", "Other"];
 const defaultTypes = ["Credit", "Debit"];
 
 export function AdditionalChargeModal({
   open,
   onClose,
   onDone,
-  ledgerOptions = defaultLedgers,
   typeOptions = defaultTypes,
 }: AdditionalChargeModalProps) {
   const [charges, setCharges] = useState<ChargeEntry[]>([]);
-  const [ledger, setLedger] = useState("");
+  const [ledgers, setLedgers] = useState<Ledger[]>([]);
+  const [loadingLedgers, setLoadingLedgers] = useState(false);
+
+  const [ledgerId, setLedgerId] = useState("");
   const [type, setType] = useState("");
   const [amount, setAmount] = useState("");
 
+  useEffect(() => {
+    if (!open) return;
+    setLoadingLedgers(true);
+    getAllLedgers()
+      .then((res) => setLedgers(res.data?.data ?? res.data ?? []))
+      .catch(() => setLedgers([]))
+      .finally(() => setLoadingLedgers(false));
+  }, [open]);
+
   const handleAdd = () => {
-    if (!ledger || !amount) return;
+    if (!ledgerId || !amount) return;
+    const selected = ledgers.find((l) => String(l.id) === ledgerId);
+    if (!selected) return;
+
     const entry: ChargeEntry = {
       id: Date.now(),
-      ledger,
+      ledger: selected.name,
+      ledger_id: selected.id,
       type,
       amount: parseFloat(amount) || 0,
     };
     setCharges([...charges, entry]);
-    setLedger("");
+    setLedgerId("");
     setType("");
     setAmount("");
   };
@@ -63,14 +84,17 @@ export function AdditionalChargeModal({
       {/* Input row */}
       <div className="flex gap-2 mb-4">
         <select
-          value={ledger}
-          onChange={(e) => setLedger(e.target.value)}
+          value={ledgerId}
+          onChange={(e) => setLedgerId(e.target.value)}
+          disabled={loadingLedgers}
           className="flex-1 border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-teal-500 text-gray-500"
         >
-          <option value="">Ledger</option>
-          {ledgerOptions.map((l) => (
-            <option key={l} value={l}>
-              {l}
+          <option value="">
+            {loadingLedgers ? "Loading ledgers..." : "Ledger"}
+          </option>
+          {ledgers.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
             </option>
           ))}
         </select>

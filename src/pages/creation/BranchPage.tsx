@@ -1,88 +1,25 @@
-// pages/creation/BranchPage.tsx
-
-import { useEffect, useState } from "react";
-
-import Layout from "../../components/layout/Layout";
-import Breadcrumb from "../../components/common/Breadcrumb";
-import MineWhiteBody from "../../components/common/mineWhiteBody";
-import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
-import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
-import NormalTable from "../../components/Billing/NormalTable";
-import RightDrawer from "../../components/common/RightDrawer";
-import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
-
+import CreationListPage from "../../components/creation/CreationListPage";
 import BranchForm from "../../components/creation/BranchForm";
 import { branchColumns } from "../../components/creation/branchColumns";
-
-import { useTableFilter } from "../../components/hooks/useTableFilter";
-import { usePrintModal } from "../../context/PrintModalContext";
-
 import {
   getAllBranches,
   createBranch,
   updateBranch,
 } from "../../services/creations/branchService";
+import type { CreationListPageConfig } from "../../components/creation/CreationListPage";
 
-export default function BranchPage() {
-  const [branches, setBranches] = useState<any[]>([]);
-  const [formData, setFormData] = useState<any>(null);
-  const [openDrawer, setOpenDrawer] = useState(false);
-  const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
-  const [selectedBranch, setSelectedBranch] = useState<any>(null);
-  const [openStatusPopup, setOpenStatusPopup] = useState(false);
-  const [pendingStatus, setPendingStatus] = useState("");
-  const [errorPopup, setErrorPopup] = useState(false);
-  const [errorMessage, setErrorMessage] = useState("");
+type Branch = { id: number; [key: string]: any };
 
-  const { openPrintForm } = usePrintModal();
-
-  const loadBranches = async () => {
-    try {
-      const response = await getAllBranches();
-
-      const formattedData = (response.data || []).map((branch: any) => ({
-        ...branch,
-        info: [
-          { label: "Branch Name", value: branch.name },
-          { label: "Branch Code", value: branch.code },
-          { label: "Branch Type", value: branch.type },
-          { label: "Description", value: branch.description },
-          { label: "Address", value: branch.address },
-          { label: "City", value: branch.city },
-          { label: "State", value: branch.state },
-          { label: "Country", value: branch.country },
-          { label: "Zip Code", value: branch.zip },
-          { label: "Contact Person", value: branch.contact_person },
-          { label: "Phone", value: branch.phone },
-          { label: "Email", value: branch.email },
-          { label: "Status", value: branch.status },
-          { label: "Created By", value: branch.created_by_admin },
-          { label: "Created At", value: branch.created_at },
-          { label: "PO Box", value: branch.po_box },
-          { label: "TRN", value: branch.trn },
-        ],
-      }));
-
-      setBranches(formattedData);
-    } catch (error) {
-      console.log(error);
-    }
-  };
-
-  useEffect(() => {
-    loadBranches();
-  }, []);
-
-  const { filteredData, applyFilter } = useTableFilter(branches);
-
-  const filterColumns = branchColumns
-    .filter((col) => col.key && col.label)
-    .map((col) => ({
-      key: col.key as string,
-      label: col.label as string,
-    }));
-
-  const printColumns = [
+const config: CreationListPageConfig<Branch> = {
+  breadcrumbType: "branch",
+  entityLabel: "Branch",
+  columns: branchColumns,
+  getAll: getAllBranches,
+  create: createBranch,
+  update: updateBranch,
+  FormComponent: BranchForm,
+  expandable: true,
+  printColumns: [
     { key: "name", label: "Branch Name" },
     { key: "code", label: "Branch Code" },
     { key: "type", label: "Branch Type" },
@@ -91,173 +28,50 @@ export default function BranchPage() {
     { key: "phone", label: "Phone" },
     { key: "email", label: "Email" },
     { key: "status", label: "Status" },
-  ];
+  ],
+  processResponse: (res) =>
+    (res.data || []).map((branch: any) => ({
+      ...branch,
+      info: [
+        { label: "Branch Name", value: branch.name },
+        { label: "Branch Code", value: branch.code },
+        { label: "Branch Type", value: branch.type },
+        { label: "Description", value: branch.description },
+        { label: "Address", value: branch.address },
+        { label: "City", value: branch.city },
+        { label: "State", value: branch.state },
+        { label: "Country", value: branch.country },
+        { label: "Zip Code", value: branch.zip },
+        { label: "Contact Person", value: branch.contact_person },
+        { label: "Phone", value: branch.phone },
+        { label: "Email", value: branch.email },
+        { label: "Status", value: branch.status },
+        { label: "Created By", value: branch.created_by_admin },
+        { label: "Created At", value: branch.created_at },
+        { label: "PO Box", value: branch.po_box },
+        { label: "TRN", value: branch.trn },
+      ],
+    })),
+  buildPayload: (f) => ({
+    name: f?.name || "",
+    code: f?.code || "",
+    type: f?.type || "",
+    description: f?.description || "",
+    address: f?.address || "",
+    city: f?.city || "",
+    state: f?.state || "",
+    country: f?.country || "",
+    zip: f?.zip || "",
+    contact_person: f?.contact_person || "",
+    phone: f?.phone || "",
+    status: f?.status || "Active",
+    email: f?.email || "",
+    po_box: f?.po_box || "",
+    trn: f?.trn || "",
+    logo: f?.logo,
+  }),
+};
 
-  const handlePrintClick = () => {
-    openPrintForm("branch", {
-      title: "Branches",
-      columns: printColumns,
-      rows: filteredData,
-    });
-  };
-
-  const handlePrintRow = (row: any) => {
-    openPrintForm("branch", {
-      title: "Branch",
-      columns: printColumns,
-      rows: [row],
-    });
-  };
-
-  const handleCreateBranch = () => {
-    setDrawerMode("create");
-    setSelectedBranch(null);
-    setFormData(null);
-    setOpenDrawer(true);
-  };
-
-  const handleEditBranch = (branch: any) => {
-    setDrawerMode("edit");
-    setSelectedBranch(branch);
-    setOpenDrawer(true);
-  };
-
-  const handleSubmit = async () => {
-    try {
-      const payload = {
-        name: formData?.name || "",
-        code: formData?.code || "",
-        type: formData?.type || "",
-        description: formData?.description || "",
-        address: formData?.address || "",
-        city: formData?.city || "",
-        state: formData?.state || "",
-        country: formData?.country || "",
-        zip: formData?.zip || "",
-        contact_person: formData?.contact_person || "",
-        phone: formData?.phone || "",
-        status: formData?.status || "Active",
-        email: formData?.email || "",
-        po_box: formData?.po_box || "",
-        trn: formData?.trn || "",
-        logo: formData?.logo,
-      };
-
-      if (drawerMode === "create") {
-        await createBranch(payload);
-      } else {
-        await updateBranch(selectedBranch.id, payload);
-      }
-
-      loadBranches();
-      setOpenDrawer(false);
-    } catch (error: any) {
-      const message = error?.response?.data?.detail || "Something went wrong";
-
-      setErrorMessage(message);
-      setErrorPopup(true);
-
-      console.log(error);
-    }
-  };
-
-  const handleStatusChange = (status: string) => {
-    setPendingStatus(status);
-    setOpenStatusPopup(true);
-  };
-
-  const handleConfirmStatus = async () => {
-    try {
-      await updateBranch(selectedBranch.id, {
-        ...selectedBranch,
-        status: pendingStatus,
-      });
-
-      loadBranches();
-      setOpenStatusPopup(false);
-      setOpenDrawer(false);
-    } catch (error) {
-      console.log(error);
-    }
-  };
-
-  return (
-    <Layout>
-      <div className="space-y-3">
-        <Breadcrumb type="branch" />
-
-        <MineWhiteBody>
-          <BillingHeaderCard
-            type="branch"
-            onCreateClick={handleCreateBranch}
-            onPrintClick={handlePrintClick}
-          />
-
-          <SearchAndNavigateRow
-            columns={filterColumns}
-            onFilter={(filters) => applyFilter(filters)}
-          />
-
-          <div className="p-4">
-            <NormalTable
-              columns={branchColumns}
-              data={filteredData}
-              pagination
-              expandable
-              actions={{
-                edit: true,
-                print: true,
-              }}
-              onActionClick={(type, row) => {
-                if (type === "edit") {
-                  handleEditBranch(row);
-                }
-
-                if (type === "print") {
-                  handlePrintRow(row);
-                }
-              }}
-            />
-          </div>
-        </MineWhiteBody>
-      </div>
-
-      <RightDrawer
-        open={openDrawer}
-        onClose={() => setOpenDrawer(false)}
-        title={drawerMode === "create" ? "Create Branch" : "Edit Branch"}
-        submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
-        onSubmit={handleSubmit}
-      >
-        <BranchForm
-          mode={drawerMode}
-          initialData={selectedBranch}
-          setFormData={setFormData}
-          onStatusChange={handleStatusChange}
-        />
-      </RightDrawer>
-
-      <DeleteConfirmPopup
-        open={openStatusPopup}
-        title={
-          pendingStatus === "Suspended" ? "Suspend Branch" : "Activate Branch"
-        }
-        message={
-          pendingStatus === "Suspended"
-            ? "Are you sure you want to suspend this branch?"
-            : "Are you sure you want to activate this branch?"
-        }
-        onClose={() => setOpenStatusPopup(false)}
-        onConfirm={handleConfirmStatus}
-      />
-
-      <DeleteConfirmPopup
-        open={errorPopup}
-        title="Error"
-        message={errorMessage}
-        onClose={() => setErrorPopup(false)}
-        onConfirm={() => setErrorPopup(false)}
-      />
-    </Layout>
-  );
+export default function BranchPage() {
+  return <CreationListPage<Branch> config={config} />;
 }

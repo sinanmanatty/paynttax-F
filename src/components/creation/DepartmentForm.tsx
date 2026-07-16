@@ -42,9 +42,9 @@ export default function DepartmentForm({
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex-1 overflow-y-auto space-y-4 text-sm">
+      <div className="flex-1 p-4 overflow-y-auto space-y-4 text-sm">
         <div>
-          <label className="block mb-1">Department Name</label>
+          <label className="label">Department Name</label>
           <input
             name="name"
             className="input"
@@ -55,7 +55,7 @@ export default function DepartmentForm({
         </div>
 
         <div>
-          <label className="block mb-1">Department Code</label>
+          <label className="label">Department Code</label>
           <input
             name="code"
             className="input"
@@ -66,7 +66,7 @@ export default function DepartmentForm({
         </div>
 
         <div>
-          <label className="block mb-1">Description</label>
+          <label className="label">Description</label>
           <textarea
             name="description"
             className="input h-24 resize-none"

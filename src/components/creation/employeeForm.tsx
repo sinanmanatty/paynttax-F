@@ -53,9 +53,9 @@ export default function EmployeeForm({
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex-1 overflow-y-auto space-y-4 text-sm">
+      <div className="flex-1 p-4 overflow-y-auto space-y-4 text-sm">
         <div>
-          <label className="block mb-1">Employee Code</label>
+          <label className="label">Employee Code</label>
           <input
             name="code"
             className="input"
@@ -66,7 +66,7 @@ export default function EmployeeForm({
         </div>
 
         <div>
-          <label className="block mb-1">Employee Name</label>
+          <label className="label">Employee Name</label>
           <input
             name="name"
             className="input"
@@ -77,7 +77,7 @@ export default function EmployeeForm({
         </div>
 
         <div>
-          <label className="block mb-1">Employee Local Name</label>
+          <label className="label">Employee Local Name</label>
           <input
             name="local_name"
             className="input"
@@ -88,7 +88,7 @@ export default function EmployeeForm({
         </div>
 
         <div>
-          <label className="block mb-1">Mobile</label>
+          <label className="label">Mobile</label>
           <input
             name="mobile"
             className="input"
@@ -99,7 +99,7 @@ export default function EmployeeForm({
         </div>
 
         <div>
-          <label className="block mb-1">Email</label>
+          <label className="label">Email</label>
           <input
             name="email"
             className="input"
@@ -110,7 +110,7 @@ export default function EmployeeForm({
         </div>
 
         <div>
-          <label className="block mb-1">Address</label>
+          <label className="label">Address</label>
           <input
             name="address"
             className="input"

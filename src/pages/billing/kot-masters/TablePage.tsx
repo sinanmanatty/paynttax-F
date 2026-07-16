@@ -6,6 +6,7 @@ import {
   createTable,
   updateTable,
   checkTableEditable,
+  deleteTable,
 } from "../../../services/creations/kotMasterService";
 import type { DiningTable } from "../../../types/kotMasterTypes";
 
@@ -19,6 +20,7 @@ export default function TablePage() {
       create={createTable}
       update={updateTable}
       checkEditable={checkTableEditable}
+      remove={deleteTable}
       FormComponent={TableForm}
       buildPayload={(f) => ({
         name: f?.name || "",

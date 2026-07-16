@@ -58,9 +58,9 @@ export default function BankForm({
   };
   return (
     <div className="flex flex-col h-full">
-      <div className="flex-1 px-5 overflow-y-auto pb-4 space-y-4 text-sm">
+      <div className="flex-1 p-4 overflow-y-auto space-y-4 text-sm">
         <div>
-          <label className="block mb-1">Bank Name</label>
+          <label className="label">Bank Name</label>
           <input
             name="name"
             className="input"
@@ -71,7 +71,7 @@ export default function BankForm({
         </div>
 
         <div>
-          <label className="block mb-1">Bank Local Name</label>
+          <label className="label">Bank Local Name</label>
           <input
             name="local_name"
             className="input"
@@ -82,7 +82,7 @@ export default function BankForm({
         </div>
 
         <div>
-          <label className="block mb-1">Account Number</label>
+          <label className="label">Account Number</label>
           <input
             name="account_number"
             className="input"
@@ -93,7 +93,7 @@ export default function BankForm({
         </div>
 
         <div>
-          <label className="block mb-1">Account Name</label>
+          <label className="label">Account Name</label>
           <input
             name="account_name"
             className="input"
@@ -104,7 +104,7 @@ export default function BankForm({
         </div>
 
         <div>
-          <label className="block mb-1">IBAN Code</label>
+          <label className="label">IBAN Code</label>
           <input
             name="iban"
             className="input"
@@ -115,7 +115,7 @@ export default function BankForm({
         </div>
 
         <div>
-          <label className="block mb-1">SWIFT Code</label>
+          <label className="label">SWIFT Code</label>
           <input
             name="swift"
             className="input"
@@ -126,7 +126,7 @@ export default function BankForm({
         </div>
 
         <div>
-          <label className="block mb-1">Branch Name</label>
+          <label className="label">Branch Name</label>
           <input
             name="branch_name"
             className="input"
@@ -137,7 +137,7 @@ export default function BankForm({
         </div>
 
         <div>
-          <label className="block mb-1">Branch Address</label>
+          <label className="label">Branch Address</label>
           <textarea
             name="branch_address"
             className="input h-20 resize-none"

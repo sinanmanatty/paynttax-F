@@ -121,7 +121,9 @@ export default function KotDetailsModal({
   const [step, setStep] = useState(0);
 
   useEffect(() => {
+    document.body.style.overflow = open ? "hidden" : "";
     if (open) setStep(0);
+    return () => { document.body.style.overflow = ""; };
   }, [open]);
 
   if (!open) return null;

@@ -17,7 +17,6 @@ export default function OrderTypeForm({
     name: "",
     local_name: "",
     order_mode: "",
-    is_active: true,
   });
 
   useEffect(() => {
@@ -26,7 +25,6 @@ export default function OrderTypeForm({
         name: initialData.name ?? "",
         local_name: initialData.local_name ?? "",
         order_mode: initialData.order_mode ?? "",
-        is_active: initialData.is_active ?? true,
       });
     }
   }, [mode, initialData]);
@@ -44,7 +42,7 @@ export default function OrderTypeForm({
     <div className="flex h-full flex-col">
       <div className="flex-1 space-y-4 overflow-y-auto pb-4 text-sm text-[#23395f]">
         <div>
-          <label className="mb-1 block">Order type name</label>
+          <label className="label">Order type name</label>
           <input
             name="name"
             className="input"
@@ -55,7 +53,7 @@ export default function OrderTypeForm({
         </div>
 
         <div>
-          <label className="mb-1 block">Order type local name</label>
+          <label className="label">Order type local name</label>
           <input
             name="local_name"
             className="input"
@@ -66,7 +64,7 @@ export default function OrderTypeForm({
         </div>
 
         <div>
-          <label className="mb-1 block">Order mode</label>
+          <label className="label">Order mode</label>
           <select
             name="order_mode"
             className="input bg-white"
@@ -84,17 +82,6 @@ export default function OrderTypeForm({
           </select>
         </div>
 
-        <label className="flex items-center gap-2 pt-1 text-xs text-[#23395f]">
-          <input
-            type="checkbox"
-            checked={form.is_active}
-            onChange={(event) =>
-              setForm((prev) => ({ ...prev, is_active: event.target.checked }))
-            }
-            className="h-4 w-4 rounded accent-[#087bc1]"
-          />
-          Is active
-        </label>
       </div>
     </div>
   );

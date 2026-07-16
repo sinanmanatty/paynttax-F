@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Pencil, X } from "lucide-react";
 
-const paymentModes = [
+const defaultPaymentModes = [
   { label: "CASH", value: "CASH" },
   { label: "Cheque", value: "CHEQUE" },
 ];
@@ -9,6 +9,7 @@ const paymentModes = [
 type PaymentModeSelectProps = {
   value: string;
   onChange: (value: string) => void;
+  modes?: string[];
 };
 
 type LedgerOption = {
@@ -18,8 +19,11 @@ type LedgerOption = {
   status?: string;
 };
 
-export function PaymentModeSelect({ value, onChange }: PaymentModeSelectProps) {
+export function PaymentModeSelect({ value, onChange, modes }: PaymentModeSelectProps) {
   const [open, setOpen] = useState(false);
+  const paymentModes = modes
+    ? modes.map((m) => ({ label: m, value: m }))
+    : defaultPaymentModes;
   const selected = paymentModes.find((mode) => mode.value === value);
 
   return (
@@ -28,7 +32,7 @@ export function PaymentModeSelect({ value, onChange }: PaymentModeSelectProps) {
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         onBlur={() => window.setTimeout(() => setOpen(false), 120)}
-        className={`flex h-11 w-full items-center justify-between rounded-md border bg-white px-4 text-left text-sm text-[#102c57] outline-none ${
+        className={`flex h-9 w-full items-center justify-between rounded-lg border bg-white px-3 text-left text-sm text-[#102c57] outline-none ${
           open ? "border-[#087ec4] ring-1 ring-[#087ec4]" : "border-slate-300"
         }`}
       >
@@ -40,7 +44,7 @@ export function PaymentModeSelect({ value, onChange }: PaymentModeSelectProps) {
       </button>
 
       {open && (
-        <div className="absolute left-0 top-[calc(100%+8px)] z-50 w-full rounded-b-lg bg-white p-7 shadow-[0_10px_24px_rgba(15,23,42,0.16)]">
+        <div className="absolute left-0 top-[calc(100%+8px)] z-50 w-full rounded-b-lg bg-white p-5 shadow-[0_10px_24px_rgba(15,23,42,0.16)]">
           <div className="space-y-1">
             {paymentModes.map((mode) => (
               <button
@@ -51,7 +55,7 @@ export function PaymentModeSelect({ value, onChange }: PaymentModeSelectProps) {
                   onChange(mode.value);
                   setOpen(false);
                 }}
-                className={`h-9 w-full rounded-md px-5 text-left text-sm ${
+                className={`h-8 w-full rounded-md px-4 text-left text-sm ${
                   value === mode.value
                     ? "bg-slate-100 text-[#102c57]"
                     : "text-slate-500 hover:bg-slate-50 hover:text-[#102c57]"
@@ -92,8 +96,7 @@ export function LedgerSelect({ value, ledgers, onChange }: LedgerSelectProps) {
         return [ledger.ledger_name, ledger.ledger_code]
           .filter(Boolean)
           .some((text) => text!.toLowerCase().includes(search));
-      })
-      .slice(0, 8);
+      });
   }, [ledgers, query]);
 
   return (
@@ -118,7 +121,7 @@ export function LedgerSelect({ value, ledgers, onChange }: LedgerSelectProps) {
       />
 
       {open && (
-        <div className="absolute left-0 top-[calc(100%+6px)] z-50 max-h-56 w-full overflow-auto rounded-lg border border-slate-200 bg-white p-2 shadow-[0_10px_24px_rgba(15,23,42,0.16)]">
+        <div className="absolute left-0 top-[calc(100%+6px)] z-50 max-h-56 w-full overflow-x-hidden overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 shadow-[0_10px_24px_rgba(15,23,42,0.16)]">
           {filteredLedgers.length > 0 ? (
             filteredLedgers.map((ledger) => (
               <button
@@ -186,7 +189,9 @@ export function VoucherNarrationModal({
   const [draft, setDraft] = useState(value);
 
   useEffect(() => {
+    document.body.style.overflow = open ? "hidden" : "";
     if (open) setDraft(value);
+    return () => { document.body.style.overflow = ""; };
   }, [open, value]);
 
   if (!open) return null;

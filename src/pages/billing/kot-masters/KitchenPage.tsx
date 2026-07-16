@@ -6,6 +6,7 @@ import {
   createKitchen,
   updateKitchen,
   checkKitchenEditable,
+  deleteKitchen,
 } from "../../../services/creations/kotMasterService";
 import type { Kitchen } from "../../../types/kotMasterTypes";
 
@@ -19,6 +20,7 @@ export default function KitchenPage() {
       create={createKitchen}
       update={updateKitchen}
       checkEditable={checkKitchenEditable}
+      remove={deleteKitchen}
       FormComponent={KitchenForm}
       buildPayload={(form) => ({
         name: form?.name || "",

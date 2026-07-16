@@ -49,10 +49,10 @@ export default function LedgerForm({
   }, [mode, initialData]);
 
   return (
-    <div className="space-y-4 text-xs">
+    <div className="space-y-4 text-sm">
       <div className="space-y-3">
         <div>
-          <p className="text-gray-600 mb-1">Ledger Name</p>
+          <label className="label">Ledger Name</label>
           <input
             className="input"
             name="ledger_name"
@@ -63,7 +63,7 @@ export default function LedgerForm({
         </div>
 
         <div>
-          <p className="text-gray-600 mb-1">Ledger Code</p>
+          <label className="label">Ledger Code</label>
           <input
             className="input"
             name="ledger_code"
@@ -74,7 +74,7 @@ export default function LedgerForm({
         </div>
 
         <div>
-          <p className="text-gray-600 mb-1">Ledger Local Name</p>
+          <label className="label">Ledger Local Name</label>
           <input
             className="input"
             name="ledger_local_name"
@@ -85,7 +85,7 @@ export default function LedgerForm({
         </div>
 
         <div>
-          <p className="text-gray-600 mb-1">Account Group</p>
+          <label className="label">Account Group</label>
           <select
             className="input"
             name="account_group"
@@ -113,7 +113,7 @@ export default function LedgerForm({
       </label>
 
       <div className="space-y-2">
-        <p className="text-gray-600">Opening Balance</p>
+        <label className="label">Opening Balance</label>
 
         <div className="flex gap-2">
           <select

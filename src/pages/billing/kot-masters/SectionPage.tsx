@@ -6,6 +6,7 @@ import {
   createSection,
   updateSection,
   checkSectionEditable,
+  deleteSection,
 } from "../../../services/creations/kotMasterService";
 import type { Section } from "../../../types/kotMasterTypes";
 
@@ -19,6 +20,7 @@ export default function SectionPage() {
       create={createSection}
       update={updateSection}
       checkEditable={checkSectionEditable}
+      remove={deleteSection}
       FormComponent={SectionForm}
       buildPayload={(f) => ({
         name: f?.name || "",

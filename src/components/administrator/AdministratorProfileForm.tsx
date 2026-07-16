@@ -90,17 +90,11 @@ export default function AdministratorProfileForm({
   return (
     <div className="flex flex-col h-full bg-white">
       <div
-        className="
-          flex-1
-          overflow-y-auto
-          px-5
-          space-y-4
-          text-sm
-        "
+        className="flex-1 p-4 overflow-y-auto space-y-4 text-sm"
       >
         {/* FULL NAME */}
-        <div className="space-y-1">
-          <label className="text-slate-700 font-medium">Full Name</label>
+        <div>
+          <label className="label">Full Name</label>
 
           <input
             type="text"
@@ -113,8 +107,8 @@ export default function AdministratorProfileForm({
         </div>
 
         {/* USERNAME */}
-        <div className="space-y-1">
-          <label className="text-slate-700 font-medium">Username</label>
+        <div>
+          <label className="label">Username</label>
 
           <input
             type="text"
@@ -127,8 +121,8 @@ export default function AdministratorProfileForm({
         </div>
 
         {/* EMAIL */}
-        <div className="space-y-1">
-          <label className="text-slate-700 font-medium">Email Address</label>
+        <div>
+          <label className="label">Email Address</label>
 
           <input
             type="email"
@@ -141,8 +135,8 @@ export default function AdministratorProfileForm({
         </div>
 
         {/* PHONE */}
-        <div className="space-y-1">
-          <label className="text-slate-700 font-medium">Phone Number</label>
+        <div>
+          <label className="label">Phone Number</label>
 
           <input
             type="text"
@@ -155,8 +149,8 @@ export default function AdministratorProfileForm({
         </div>
 
         {/* COMPANY ADDRESS */}
-        <div className="space-y-1">
-          <label className="text-slate-700 font-medium">Company Address</label>
+        <div>
+          <label className="label">Company Address</label>
 
           <textarea
             name="companyAddress"

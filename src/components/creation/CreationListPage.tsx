@@ -1,0 +1,325 @@
+import { useEffect, useState } from "react";
+
+import Layout from "../layout/Layout";
+import Breadcrumb from "../common/Breadcrumb";
+import MineWhiteBody from "../common/mineWhiteBody";
+import BillingHeaderCard from "../Billing/BillingHeaderCard";
+import CreditSummaryCards from "../Billing/CreditSummaryCards";
+import SearchAndNavigateRow from "../Billing/SearchAndNavigateRow";
+import NormalTable, { type Column } from "../Billing/NormalTable";
+import RightDrawer from "../common/RightDrawer";
+import DeleteConfirmPopup from "../common/DeleteConfirmPopup";
+import { useTableFilter } from "../hooks/useTableFilter";
+import { usePrintModal } from "../../context/PrintModalContext";
+import { getResponseList } from "../../utils/apiResponse";
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+type FormProps = {
+  mode: "create" | "edit";
+  initialData: any;
+  setFormData: (data: any) => void;
+  onStatusChange?: (status: string) => void;
+  [key: string]: any;
+};
+
+export type CreationListPageConfig<T extends { id: number }> = {
+  /** Used for Breadcrumb, BillingHeaderCard, and openPrintForm type */
+  breadcrumbType: string;
+  /** Singular label e.g. "Customer", "Branch" — used in titles and messages */
+  entityLabel: string;
+  columns: Column<T>[];
+  getAll: (...args: any[]) => Promise<any>;
+  create: (payload: any) => Promise<any>;
+  update: (id: number, payload: any) => Promise<any>;
+  FormComponent: React.ComponentType<FormProps>;
+  /** Build the API payload from formData. Not used when customSubmit is provided. */
+  buildPayload: (formData: any) => any;
+
+  // ── Optional: edit guard ──────────────────────────────────────────────────
+  checkEditable?: (id: number) => Promise<any>;
+
+  // ── Optional: summary cards ───────────────────────────────────────────────
+  /** Type string passed to CreditSummaryCards e.g. "customer" */
+  summaryType?: string;
+  /** Async function that returns the summary data object */
+  loadSummary?: () => Promise<any>;
+
+  // ── Optional: status change popup ─────────────────────────────────────────
+  statusPopupTitle?: (status: string) => string;
+  statusPopupMessage?: (status: string) => string;
+  /** Override the confirm-status handler entirely (for complex cases) */
+  customConfirmStatus?: (
+    row: T,
+    pendingStatus: string,
+    reload: () => void,
+    reloadSummary?: () => void,
+  ) => Promise<void>;
+
+  // ── Optional: print ───────────────────────────────────────────────────────
+  /** Falls back to filterColumns when not provided */
+  printColumns?: { key: string; label: string }[];
+
+  // ── Optional: table ───────────────────────────────────────────────────────
+  expandable?: boolean;
+  fillHeight?: boolean;
+
+  // ── Optional: extra props spread onto FormComponent ───────────────────────
+  formExtraProps?: Record<string, any>;
+
+  // ── Optional: custom response parsing (for non-standard API shapes) ───────
+  processResponse?: (res: any) => T[];
+
+  // ── Optional: full submit override ───────────────────────────────────────
+  customSubmit?: (params: {
+    mode: "create" | "edit";
+    formData: any;
+    selectedRow: T | null;
+    reload: () => void;
+    reloadSummary?: () => void;
+    setError: (msg: string) => void;
+    closeDrawer: () => void;
+  }) => Promise<void>;
+};
+
+// ─── Component ────────────────────────────────────────────────────────────────
+
+export default function CreationListPage<T extends { id: number }>({
+  config,
+}: {
+  config: CreationListPageConfig<T>;
+}) {
+  const [rows, setRows] = useState<T[]>([]);
+  const [formData, setFormData] = useState<any>(null);
+  const [openDrawer, setOpenDrawer] = useState(false);
+  const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
+  const [selectedRow, setSelectedRow] = useState<T | null>(null);
+  const [errorPopup, setErrorPopup] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [openStatusPopup, setOpenStatusPopup] = useState(false);
+  const [pendingStatus, setPendingStatus] = useState("");
+  const [summary, setSummary] = useState<any>(undefined);
+
+  const { openPrintForm } = usePrintModal();
+  const { filteredData, applyFilter } = useTableFilter(rows);
+
+  const filterColumns = config.columns
+    .filter((col) => col.key && col.label)
+    .map((col) => ({ key: col.key as string, label: col.label as string }));
+
+  const printColumns = config.printColumns ?? filterColumns;
+
+  // ── Data loading ───────────────────────────────────────────────────────────
+
+  const loadData = async () => {
+    try {
+      const res = await config.getAll();
+      const data = config.processResponse
+        ? config.processResponse(res)
+        : getResponseList<T>(res);
+      setRows(data);
+    } catch {
+      setRows([]);
+    }
+  };
+
+  const doLoadSummary = async () => {
+    if (!config.loadSummary) return;
+    try {
+      const data = await config.loadSummary();
+      setSummary(data);
+    } catch {}
+  };
+
+  useEffect(() => {
+    loadData();
+    if (config.loadSummary) doLoadSummary();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── Handlers ───────────────────────────────────────────────────────────────
+
+  const handleCreate = () => {
+    setDrawerMode("create");
+    setSelectedRow(null);
+    setFormData(null);
+    setOpenDrawer(true);
+  };
+
+  const handleEdit = async (row: T) => {
+    if (config.checkEditable) {
+      try {
+        await config.checkEditable(row.id);
+      } catch (error: any) {
+        setErrorMessage(error?.response?.data?.detail || "Something went wrong");
+        setErrorPopup(true);
+        return;
+      }
+    }
+    setDrawerMode("edit");
+    setSelectedRow(row);
+    setOpenDrawer(true);
+  };
+
+  const handlePrint = () => {
+    openPrintForm(config.breadcrumbType as any, {
+      title: `${config.entityLabel}s`,
+      columns: printColumns,
+      rows: filteredData,
+    });
+  };
+
+  const handlePrintRow = (row: T) => {
+    openPrintForm(config.breadcrumbType as any, {
+      title: config.entityLabel,
+      columns: printColumns,
+      rows: [row],
+    });
+  };
+
+  const handleSubmit = async () => {
+    if (config.customSubmit) {
+      await config.customSubmit({
+        mode: drawerMode,
+        formData,
+        selectedRow,
+        reload: loadData,
+        reloadSummary: config.loadSummary ? doLoadSummary : undefined,
+        setError: (msg) => { setErrorMessage(msg); setErrorPopup(true); },
+        closeDrawer: () => setOpenDrawer(false),
+      });
+      return;
+    }
+
+    try {
+      const payload = config.buildPayload(formData);
+      if (drawerMode === "create") {
+        await config.create(payload);
+      } else {
+        if (!selectedRow) return;
+        await config.update(selectedRow.id, payload);
+      }
+      loadData();
+      if (config.loadSummary) doLoadSummary();
+      setOpenDrawer(false);
+    } catch (error: any) {
+      setErrorMessage(error?.response?.data?.detail || "Something went wrong");
+      setErrorPopup(true);
+    }
+  };
+
+  const handleStatusChange = (status: string) => {
+    setPendingStatus(status);
+    setOpenStatusPopup(true);
+  };
+
+  const handleConfirmStatus = async () => {
+    if (!selectedRow) return;
+    if (config.customConfirmStatus) {
+      await config.customConfirmStatus(
+        selectedRow,
+        pendingStatus,
+        loadData,
+        config.loadSummary ? doLoadSummary : undefined,
+      );
+      setOpenStatusPopup(false);
+      setOpenDrawer(false);
+      return;
+    }
+    try {
+      await config.update(selectedRow.id, { ...(selectedRow as any), status: pendingStatus });
+      loadData();
+      if (config.loadSummary) doLoadSummary();
+      setOpenStatusPopup(false);
+      setOpenDrawer(false);
+    } catch (error) {
+      console.log(error);
+    }
+  };
+
+  // ── Derived labels ─────────────────────────────────────────────────────────
+
+  const label = config.entityLabel;
+  const drawerTitle = drawerMode === "create" ? `Create ${label}` : `Edit ${label}`;
+
+  const statusTitle = config.statusPopupTitle
+    ?? ((s: string) => s === "Suspended" ? `Suspend ${label}` : `Activate ${label}`);
+  const statusMessage = config.statusPopupMessage
+    ?? ((s: string) =>
+        s === "Suspended"
+          ? `Are you sure you want to suspend this ${label.toLowerCase()}?`
+          : `Are you sure you want to activate this ${label.toLowerCase()}?`);
+
+  // ── Render ─────────────────────────────────────────────────────────────────
+
+  return (
+    <Layout>
+      <div className="space-y-3">
+        <Breadcrumb type={config.breadcrumbType as any} />
+
+        <MineWhiteBody>
+          <BillingHeaderCard
+            type={config.breadcrumbType as any}
+            onCreateClick={handleCreate}
+            onPrintClick={handlePrint}
+          />
+
+          {config.summaryType && summary !== undefined && (
+            <div className="border-b border-gray-200 p-4">
+              <CreditSummaryCards type={config.summaryType as any} summary={summary} />
+            </div>
+          )}
+
+          <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
+
+          <div className="p-4">
+            <NormalTable<T>
+              columns={config.columns}
+              data={filteredData}
+              pagination
+              expandable={config.expandable}
+              fillHeight={config.fillHeight}
+              actions={{ edit: true, print: true }}
+              onActionClick={(type, row) => {
+                if (type === "edit") handleEdit(row);
+                if (type === "print") handlePrintRow(row);
+              }}
+            />
+          </div>
+        </MineWhiteBody>
+      </div>
+
+      <RightDrawer
+        open={openDrawer}
+        onClose={() => setOpenDrawer(false)}
+        title={drawerTitle}
+        submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
+        onSubmit={handleSubmit}
+      >
+        <config.FormComponent
+          mode={drawerMode}
+          initialData={selectedRow}
+          setFormData={setFormData}
+          onStatusChange={handleStatusChange}
+          {...(config.formExtraProps ?? {})}
+        />
+      </RightDrawer>
+
+      <DeleteConfirmPopup
+        open={openStatusPopup}
+        title={statusTitle(pendingStatus)}
+        message={statusMessage(pendingStatus)}
+        onClose={() => setOpenStatusPopup(false)}
+        onConfirm={handleConfirmStatus}
+      />
+
+      <DeleteConfirmPopup
+        open={errorPopup}
+        title="Error"
+        message={errorMessage}
+        onClose={() => setErrorPopup(false)}
+        onConfirm={() => setErrorPopup(false)}
+      />
+    </Layout>
+  );
+}

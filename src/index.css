@@ -1,13 +1,152 @@
 @import "tailwindcss";
 
+/* Shared application design system. Every route, modal, and form control
+   inherits this foundation. Print templates keep their own document styles. */
+@theme {
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --color-brand: #0146ad;
+}
+
+:root {
+  --font-ui: var(--font-sans);
+  --color-primary: #0146ad;
+  --color-primary-hover: #013b92;
+  --color-text: #0f172a;
+  --color-muted: #64748b;
+  --color-border: #d1d5db;
+  --color-surface: #ffffff;
+  --color-page: #f8fafc;
+  --radius-control: 0.375rem;
+  --transition-ui: 150ms ease;
+
+  font-family: var(--font-ui);
+  color: var(--color-text);
+  background: var(--color-page);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    min-width: 320px;
+    min-height: 100%;
+    background: var(--color-page);
+  }
+
+  body {
+    min-width: 320px;
+    min-height: 100vh;
+    margin: 0;
+    background: var(--color-page);
+    color: var(--color-text);
+    font-family: var(--font-ui);
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+
+  #root {
+    min-height: 100vh;
+    font-family: var(--font-ui);
+  }
+
+  button,
+  input,
+  select,
+  textarea,
+  optgroup {
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+  }
+
+  button,
+  select {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  input:disabled,
+  select:disabled,
+  textarea:disabled {
+    cursor: not-allowed;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  p {
+    margin-block: 0;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    color: inherit;
+    font-family: inherit;
+    line-height: 1.25;
+  }
+
+  table {
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::placeholder {
+    color: #94a3b8;
+    opacity: 1;
+  }
+
+  ::selection {
+    color: white;
+    background: var(--color-primary);
+  }
+
+  :focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-primary) 70%, white);
+    outline-offset: 2px;
+  }
+
+  button,
+  [role="button"],
+  a,
+  input,
+  select,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@layer components {
+  .app-shell { @apply min-h-screen bg-slate-100 font-sans text-sm text-slate-900; }
+  .app-page { @apply min-h-[calc(100vh-56px)] bg-slate-100 p-2 text-sm text-slate-900; }
+  .page-heading { @apply text-2xl font-semibold tracking-tight text-slate-800; }
+  .page-description { @apply mt-0.5 text-sm text-slate-500; }
+  .page-surface { @apply rounded-lg border border-slate-200 bg-white p-4 shadow-sm; }
+}
+
 /* ================= INPUT ================= */
 .input {
-  @apply border border-gray-300 rounded-md px-2 py-1 text-sm w-full outline-none focus:ring-1 focus:ring-blue-500;
+  @apply border border-gray-300 rounded-md px-3 py-2 text-sm w-full outline-none focus:ring-1 focus:ring-blue-500;
 }
 
 /* ================= BUTTONS ================= */
 .btn-blue {
-  @apply bg-[#0146AD] text-white px-3 py-1 rounded-md text-sm hover:bg-blue-800 transition;
+  @apply bg-[var(--color-primary)] text-white px-3 py-1 rounded-md text-sm hover:bg-[var(--color-primary-hover)] transition;
 }
 
 .btn-orange {
@@ -23,7 +162,7 @@
 }
 
 .btn-blue-outline {
-  @apply border border-[#0146AD] text-[#0146AD] px-3 py-1 rounded-md text-sm hover:bg-blue-50 transition;
+  @apply border border-[var(--color-primary)] text-[var(--color-primary)] px-3 py-1 rounded-md text-sm hover:bg-blue-50 transition;
 }
 
 /* ================= TABLE ================= */
@@ -37,7 +176,7 @@
 
 /* TABLE HEADER (IMPORTANT FOR NEW MODEL) */
 .table-header {
-  @apply bg-[#0146AD] text-white;
+  @apply bg-[var(--color-primary)] text-white;
 }
 
 /* TABLE ROW */

@@ -2,7 +2,7 @@
 
 export const pageTitles: Record<string, string> = {
   billing: "Billing",
-  transaction_history: "Transaction History",
+  transaction_report: "Transaction Report",
   sales_return: "Sales Return",
   quotation: "Quotation",
   sales_order: "Sales Order",
@@ -19,7 +19,7 @@ export const pageTitles: Record<string, string> = {
   purchase: "Purchase",
   purchase_return: "Purchase Return",
   purchase_order: "Purchase Order",
-  purchase_history: "Purchase History",
+  purchase_report: "Purchase Report",
   add_product: "Add Product",
   stock: "Stock",
 
@@ -40,7 +40,6 @@ export const pageTitles: Record<string, string> = {
   counter: "Counter",
   department: "Department",
 
-  purchase_report: "Purchase Report",
   purchase_return_report: "Purchase Return Report",
   sales_report: "Sales Report",
   sales_return_report: "Sales Return Report",

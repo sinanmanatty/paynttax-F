@@ -6,6 +6,7 @@ import {
   createOrderType,
   updateOrderType,
   checkOrderTypeEditable,
+  deleteOrderType,
 } from "../../../services/creations/kotMasterService";
 import type { OrderType } from "../../../types/kotMasterTypes";
 
@@ -19,6 +20,7 @@ export default function OrderTypePage() {
       create={createOrderType}
       update={updateOrderType}
       checkEditable={checkOrderTypeEditable}
+      remove={deleteOrderType}
       FormComponent={OrderTypeForm}
       buildPayload={(f) => ({
         name: f?.name || "",

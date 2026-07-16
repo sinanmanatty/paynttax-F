@@ -10,6 +10,26 @@ type Props = {
   isSelfProfile?: boolean;
 };
 
+type AdminFormState = {
+  companyName: string;
+  adminName: string;
+  email: string;
+  phone: string;
+  city: string;
+  address: string;
+  taxNumber: string;
+  username: string;
+  password: string;
+  confirmPassword: string;
+  newPassword: string;
+  confirmNewPassword: string;
+  selectedRoles: string[];
+  allowedUsers: string;
+  allowedBranches: string;
+  expiryDate: string;
+  status: string;
+};
+
 export default function AdminForm({
   mode = "create",
   initialData,
@@ -17,7 +37,7 @@ export default function AdminForm({
   onStatusChange,
   isSelfProfile = false,
 }: Props) {
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<AdminFormState>({
     companyName: "",
     adminName: "",
     email: "",

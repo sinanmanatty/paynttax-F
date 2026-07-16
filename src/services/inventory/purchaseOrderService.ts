@@ -11,6 +11,7 @@ export interface PurchaseOrderItemCreate {
   rate: number;
   discount_pct: number;
   tax_pct: number;
+  specification?: string;
 }
 
 export interface PurchaseOrderCreate {

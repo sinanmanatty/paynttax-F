@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -105,6 +106,7 @@ function mapTransaction(t: TransactionOut) {
 export default function TransactionHistoryPage() {
 
   const navigate = useNavigate();
+  const { openPrintForm } = usePrintModal();
 
   const [transactions, setTransactions] = useState<any[]>([]);
   const [loading, setLoading]           = useState(true);
@@ -136,25 +138,22 @@ export default function TransactionHistoryPage() {
     }));
 
   const handlePrintTransaction = (row: any) => {
-    navigate("/settings/print", {
-      state: {
-        printType:  "invoice",
-        printData:  row._raw ?? row,
-        sourcePage: "transaction_history",
-      },
-    });
+    openPrintForm("invoice", row._raw ?? row);
   };
 
   return (
     <Layout>
       <div className="space-y-2">
 
-        <Breadcrumb type="transaction_history" />
+        <Breadcrumb type="transaction_report" />
         <ModuleTabs type="billing" />
 
         <div className="bg-white rounded-xl shadow">
 
-          <BillingHeaderCard type="transaction_history" />
+          <BillingHeaderCard
+            type="transaction_report"
+            showDropdownControls={false}
+          />
 
           {/* SEARCH + DATE FILTER */}
           <SearchAndNavigateRow
@@ -177,7 +176,7 @@ export default function TransactionHistoryPage() {
           <div className="p-4 space-y-4">
             {loading ? (
               <div className="py-10 text-center text-gray-400 text-sm">
-                Loading transaction history...
+                Loading transaction report...
               </div>
             ) : (
               <NormalTable

@@ -1,7 +1,7 @@
 import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney } from "./invoiceTemplateTypes";
 
-export default function CompactTemplate(props: InvoiceTemplateProps) {
+export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
   return (
     <div className="min-h-[760px] w-full bg-white p-6 text-[11px] text-black">
       <div className="border border-black p-4">
@@ -52,7 +52,7 @@ export default function CompactTemplate(props: InvoiceTemplateProps) {
           </thead>
 
           <tbody>
-            {props.items.map((item) => (
+            {(props.items ?? []).map((item) => (
               <tr key={item.name}>
                 <td className="border border-black px-1 py-1">
                   {item.name}

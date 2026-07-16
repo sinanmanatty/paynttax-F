@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Minus, Pencil, Plus } from "lucide-react";
+import { Minus, Pencil, Plus, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import { usePrintSettings } from "../../../../context/PrintSettingsContext";
@@ -153,8 +153,9 @@ export default function RegularPrintSettings({
   const { settings: printSettings, updateSetting } = usePrintSettings();
   const hydrated = useRef(false);
 
-  const [settings, setSettings] =
-    useState<RegularPrintSettingsState>(defaultSettings);
+  const [settings, setSettings] = useState<RegularPrintSettingsState>(defaultSettings);
+  const [editLabel, setEditLabel] = useState<string | null>(null);
+  const [editValue, setEditValue] = useState("");
 
   useEffect(() => {
     const saved = localStorage.getItem("regularPrintSettings");
@@ -243,22 +244,52 @@ export default function RegularPrintSettings({
     }));
   };
 
-  const updateActionText = (label: string) => {
-    const currentValue = settings.actionTexts[label] || "";
-    const nextValue = window.prompt(label, currentValue);
+  const openEditLabel = (label: string) => {
+    setEditLabel(label);
+    setEditValue(settings.actionTexts[label] || "");
+  };
 
-    if (nextValue === null) return;
-
+  const saveEditLabel = () => {
+    if (!editLabel) return;
     setSettings((prev) => ({
       ...prev,
       actionTexts: {
         ...prev.actionTexts,
-        [label]: nextValue,
+        [editLabel]: editValue,
       },
     }));
+    setEditLabel(null);
   };
 
   return (
+    <>
+    {editLabel && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+        <div className="w-[380px] rounded-xl bg-white p-5 shadow-xl">
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="text-[14px] font-semibold text-slate-800">{editLabel}</h3>
+            <button type="button" onClick={() => setEditLabel(null)} className="text-slate-400 hover:text-slate-600">
+              <X size={18} />
+            </button>
+          </div>
+          <input
+            className="input w-full"
+            value={editValue}
+            onChange={(e) => setEditValue(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && saveEditLabel()}
+            autoFocus
+          />
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" onClick={() => setEditLabel(null)} className="rounded-lg border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50">
+              Cancel
+            </button>
+            <button type="button" onClick={saveEditLabel} className="rounded-lg bg-[#0072bc] px-4 py-2 text-sm font-semibold text-white hover:bg-[#005f9e]">
+              Save
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
     <div className="mx-auto max-w-[1210px] space-y-2">
       {filteredItems.map((item) => {
         if (item.type === "action") {
@@ -362,7 +393,7 @@ export default function RegularPrintSettings({
               {item.buttonLabel && enabled && (
                 <button
                   type="button"
-                  onClick={() => updateActionText(item.buttonLabel)}
+                  onClick={() => openEditLabel(item.buttonLabel!)}
                   className="flex h-8 items-center gap-2 rounded-md bg-orange-500 px-4 text-xs font-semibold text-white shadow hover:bg-orange-600"
                 >
                   <Pencil size={15} />
@@ -379,5 +410,6 @@ export default function RegularPrintSettings({
         );
       })}
     </div>
+    </>
   );
 }
