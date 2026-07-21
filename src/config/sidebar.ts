@@ -331,11 +331,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           children: [
             {
               name: "Profit & Loss",
-              path: "/report/profit-loss",
+              path: "/report/profit-loss-report",
             },
             {
               name: "Balance Sheet",
-              path: "/report/balance-sheet",
+              path: "/report/balance-sheet-report",
             },
           ],
         },
@@ -371,6 +371,21 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "Branch Report",
           path: "/report/branch-report",
           permission: "BRANCH_REPORT",
+        },
+        {
+          name: "Day Book Report",
+          path: "/report/day-book",
+          permission: "DAY_BOOK_REPORT",
+        },
+        {
+          name: "Cash Book Report",
+          path: "/report/cash-book",
+          permission: "CASH_BOOK_REPORT",
+        },
+        {
+          name: "Bank Book Report",
+          path: "/report/bank-book",
+          permission: "BANK_BOOK_REPORT",
         },
       ],
     },

@@ -1,6 +1,6 @@
 // src/routes/AppRoutes.tsx
 
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route } from "react-router-dom";
 
 import ProtectedRoute from "./ProtectedRoute";
 
@@ -102,6 +102,12 @@ import LedgerReportPage from "../pages/reports/LedgerReportPage";
 import UserActivityReportPage from "../pages/reports/UserActivityReportPage";
 import AuditReportPage from "../pages/reports/AuditReportPage";
 import BranchReportPage from "../pages/reports/BranchReportPage";
+import BankBookReportPage from "../pages/reports/BankBookReportPage";
+import CashBookReportPage from "../pages/reports/CashBookReportPage";
+import DayBookReportPage from "../pages/reports/DayBookReportPage";
+import BalanceSheetReportPage from "../pages/reports/BalanceSheetReportPage";
+import ProfitLossReportPage from "../pages/reports/ProfitLossReportPage";
+
 
 // ======================================================
 // SETTINGS
@@ -133,6 +139,8 @@ import ThermalTemplatesPage from "../pages/settings/print/ThermalTemplatesPage";
 import ThermalDesignerPage from "../pages/settings/print/ThermalDesignerPage";
 import DotMatrixDesignerPage from "../pages/settings/print/DotMatrixDesignerPage";
 import ChooseDotMatrixTemplatePage from "../pages/settings/print/ChooseDotMatrixTemplatePage";
+
+
 
 export default function AppRoutes() {
   return (
@@ -750,7 +758,7 @@ export default function AppRoutes() {
       <Route
         path="/report/user-activity"
         element={
-          <ProtectedRoute allowedRoles={["admin"]} permission="USER_ACTIVITY">
+          <ProtectedRoute allowedRoles={["admin"]} permission="USER_ACTIVITY_REPORT">
             <UserActivityReportPage />
           </ProtectedRoute>
         }
@@ -773,6 +781,59 @@ export default function AppRoutes() {
           </ProtectedRoute>
         }
       />
+      <Route
+        path="/report/day-book"
+        element={
+          <ProtectedRoute allowedRoles={["admin"]} permission="DAY_BOOK_REPORT">
+            <DayBookReportPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/report/cash-book"
+        element={
+          <ProtectedRoute allowedRoles={["admin"]} permission="CASH_BOOK_REPORT">
+            <CashBookReportPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/report/bank-book"
+        element={
+          <ProtectedRoute allowedRoles={["admin"]} permission="BANK_BOOK_REPORT">
+            <BankBookReportPage />
+          </ProtectedRoute>
+        }
+      />
+      
+      <Route
+        path="/report/profit-loss-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="PROFIT_LOSS_REPORT"
+          >
+            <ProfitLossReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/balance-sheet-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="BALANCE_SHEET_REPORT"
+          >
+            <BalanceSheetReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+
+
+
+
 
       <Route
         path="/SettingsPage"

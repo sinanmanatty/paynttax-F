@@ -30,7 +30,6 @@ interface CreatePurchaseFromModalProps {
 
 const SOURCE_OPTIONS: { type: PurchaseSourceType; label: string }[] = [
   { type: "purchase_order",     label: "Purchase Order" },
-  { type: "grn",                label: "Goods Received Note" },
 ];
 
 // ─── Shared styles (match rest of app) ────────────────────────────────────

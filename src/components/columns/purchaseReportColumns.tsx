@@ -35,7 +35,7 @@ export const purchaseReportColumns: Column<PurchaseReportRow>[] = [
   { key: "purchaseDate", label: "PURCHASE DATE" },
   { key: "invoiceNo", label: "INVOICE NO" },
   { key: "invoiceDate", label: "INVOICE DATE" },
-  { key: "vendor", label: "VENDOR NAME" },
+  { key: "supplierName", label: "SUPPLIER NAME" },
   { key: "payMode", label: "PAY MODE" },
   { key: "netValue", label: "NET VALUE" },
   { key: "taxAmount", label: "TAX AMOUNT" },

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import toast from "react-hot-toast";
 import { ChevronDown, ChevronUp } from "lucide-react";
+import toast from "react-hot-toast";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -17,6 +17,7 @@ import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import { usePrintModal } from "../../context/PrintModalContext";
+import CreatePurchaseFromModal from "../../components/billing&inventory/Createpurchasefrommodal";
 
 import {
   createPurchase,
@@ -24,55 +25,8 @@ import {
   getPurchaseFromPO,
   type PurchaseCreate,
   type PurchaseItemCreate,
+  type PurchaseSourceType,
 } from "../../services/inventory/purchaseService";
-
-// ─── Create From PO Modal ─────────────────────────────────────────────────────
-
-function CreateFromPOModal({
-  open,
-  onClose,
-  onSelect,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onSelect: (poId: number) => void;
-}) {
-  const [poId, setPoId] = useState("");
-  useEffect(() => {
-    document.body.style.overflow = open ? "hidden" : "";
-    return () => { document.body.style.overflow = ""; };
-  }, [open]);
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-xl p-6 w-80 space-y-4">
-        <h3 className="text-base font-semibold text-gray-800">Create Purchase From PO</h3>
-        <p className="text-sm text-gray-500">Enter the Purchase Order ID to pre-fill the form.</p>
-        <input
-          type="number"
-          placeholder="Purchase Order ID"
-          value={poId}
-          onChange={(e) => setPoId(e.target.value)}
-          className={inputCls}
-        />
-        <div className="flex gap-2 justify-end">
-          <button
-            onClick={onClose}
-            className="px-4 h-9 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={() => { if (poId) { onSelect(Number(poId)); onClose(); } }}
-            className="px-4 h-9 bg-[#087ec4] text-white rounded-lg text-sm hover:bg-[#056ca9]"
-          >
-            Load PO
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 // ─── Info Cell ────────────────────────────────────────────────────────────────
 
@@ -148,7 +102,6 @@ function PurchaseForm({
 
           {basicOpen && (
             <>
-              {/* ── Basic Info — 4 InfoCells (read-only display) ─────── */}
               <div className="grid w-full grid-cols-2 gap-2">
                 <InfoCell label="Purchase No">
                   <span>{purchaseNo || "—"}</span>
@@ -177,7 +130,6 @@ function PurchaseForm({
                 </InfoCell>
               </div>
 
-              {/* ── Action Buttons ─────────────────────────────────────── */}
               <div className="flex flex-wrap justify-end gap-2">
                 <button
                   type="button"
@@ -199,19 +151,18 @@ function PurchaseForm({
                   className="flex h-9 w-9 items-center justify-center rounded-md bg-[#087ec4] text-white transition-colors hover:bg-[#056ca9]"
                   aria-label="Print"
                 >
-                  {/* printer icon via SVG to avoid lucide import */}
                   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>
+                    <polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" />
                   </svg>
                 </button>
                 <button
                   type="button"
-                  onClick={() => {}}
+                  onClick={() => { }}
                   className="flex h-9 w-9 items-center justify-center rounded-md bg-[#087ec4] text-white transition-colors hover:bg-[#056ca9]"
                   aria-label="Settings"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                    <circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
                   </svg>
                 </button>
               </div>
@@ -220,10 +171,8 @@ function PurchaseForm({
         </div>
       </div>
 
-      {/* ── Advanced Info — editable fields ────────────────────────────── */}
       {advancedOpen && (
         <div className="space-y-4 border-t border-gray-200 px-4 pb-4 pt-4">
-          {/* Row 1: Invoice Number, Invoice Date, PO Number, PO Date */}
           <div className="grid grid-cols-4 gap-3">
             <BillingField label="Invoice Number *">
               <input
@@ -262,7 +211,6 @@ function PurchaseForm({
             </BillingField>
           </div>
 
-          {/* Row 2: Party Name (col-span-2) + Phone */}
           <div className="grid grid-cols-4 gap-3">
             <div className="col-span-2">
               <SupplierSearchInput
@@ -291,7 +239,6 @@ function PurchaseForm({
             </BillingField>
           </div>
 
-          {/* Row 3: Purchase Rate Is */}
           <div className="flex items-center h-9">
             <TaxModeToggle
               value={formState.tax_mode}
@@ -320,15 +267,15 @@ export default function PurchasePage() {
   const [purchaseDate, setPurchaseDate] = useState(new Date().toISOString().split("T")[0]);
   const [formState, setFormState] = useState<Record<string, any>>({});
   const [saving, setSaving] = useState(false);
-  const [showFromPO, setShowFromPO] = useState(false);
-  const [loadingPO, setLoadingPO] = useState(false);
+  const [showFromSource, setShowFromSource] = useState(false);
+  const [loadingSource, setLoadingSource] = useState(false);
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
 
   const [subTotal, setSubTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
-  const [itemsTotal, setItemsTotal] = useState(0); // subTotal + tax, pre discount/adjustment (already tax_mode-aware from backend calc)
-  const [grandTotal, setGrandTotal] = useState(0); // final total, owned by SummaryCard
+  const [itemsTotal, setItemsTotal] = useState(0);
+  const [grandTotal, setGrandTotal] = useState(0);
 
   const [discountAmount, setDiscountAmount] = useState(0);
   const [adjustmentAmount, setAdjustmentAmount] = useState(0);
@@ -343,24 +290,28 @@ export default function PurchasePage() {
   const loadNextPurchaseNo = () => {
     getNextPurchaseNo()
       .then((res) => setPurchaseNo(res.data?.data?.purchase_no ?? "PINV-0001"))
-      .catch(() => {});
+      .catch(() => { });
   };
 
   useEffect(() => { loadNextPurchaseNo(); }, []);
 
-  useEffect(() => {
-    if (poIdFromUrl) handleLoadFromPO(Number(poIdFromUrl));
-  }, [poIdFromUrl]);
-
   const handleFormChange = (key: string, value: any) =>
     setFormState((prev) => ({ ...prev, [key]: value }));
 
-  const handleLoadFromPO = async (poId: number) => {
-    setLoadingPO(true);
+  // ── Load from a source document (Purchase Order / GRN), mirrors BillingPage's handleLoadFromSource ──
+  const handleLoadFromSource = async (
+    sourceType: PurchaseSourceType,
+    _supplierId: number,
+    sourceId: number,
+  ) => {
+    setLoadingSource(true);
     try {
-      const res = await getPurchaseFromPO(poId);
+      const res = await getPurchaseFromPO(sourceId);
       const prefill = res.data?.data;
-      if (!prefill) { toast.error("Purchase Order not found"); return; }
+      if (!prefill) {
+        toast.error("Could not load selected document");
+        return;
+      }
       setFormState((prev) => ({
         ...prev,
         supplier_id: prefill.supplier_id,
@@ -370,14 +321,21 @@ export default function PurchasePage() {
         tax_mode: prefill.tax_mode,
         purchase_order_id: prefill.purchase_order_id,
         purchase_order_no: prefill.purchase_order_no,
+        source_type: sourceType,
+        source_id: sourceId,
+        source_no: prefill.source_no,
       }));
-      toast.success(`Loaded from Purchase Order ${prefill.purchase_order_no}`);
+      toast.success(`Loaded from ${prefill.source_no ?? sourceType}`);
     } catch {
-      toast.error("Failed to load Purchase Order");
+      toast.error("Failed to load source document");
     } finally {
-      setLoadingPO(false);
+      setLoadingSource(false);
     }
   };
+
+  useEffect(() => {
+    if (poIdFromUrl) handleLoadFromSource("purchase_order", 0, Number(poIdFromUrl));
+  }, [poIdFromUrl]);
 
   const getValidItems = () =>
     (getItemsRef.current ? getItemsRef.current() : []).filter(
@@ -522,9 +480,9 @@ export default function PurchasePage() {
         <ModuleTabs type="inventory" />
 
         <div className="bg-white rounded-xl shadow">
-          {loadingPO && (
+          {loadingSource && (
             <div className="mx-4 mt-2 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-700">
-              Loading Purchase Order data...
+              Loading source document data...
             </div>
           )}
 
@@ -534,7 +492,7 @@ export default function PurchasePage() {
             purchaseNo={purchaseNo}
             purchaseDate={purchaseDate}
             onDateChange={setPurchaseDate}
-            onCreateFromPO={() => setShowFromPO(true)}
+            onCreateFromPO={() => setShowFromSource(true)}
             onMoreInfo={() => setMoreInfoOpen(true)}
             onPrint={() => openPrintForm("purchase", buildPrintSnapshot(purchaseNo))}
           />
@@ -589,7 +547,6 @@ export default function PurchasePage() {
             </div>
           </div>
 
-          {/* Footer */}
           <div className="border-t border-gray-200 px-4 py-3 flex items-center justify-between bg-gray-50 rounded-b-xl">
             <div className="space-y-0.5">
               <p className="text-sm font-medium text-gray-700">Grand Total : INR {grandTotal.toFixed(2)}</p>
@@ -631,10 +588,10 @@ export default function PurchasePage() {
         onClose={() => setItemDrawerOpen(false)}
       />
 
-      <CreateFromPOModal
-        open={showFromPO}
-        onClose={() => setShowFromPO(false)}
-        onSelect={handleLoadFromPO}
+      <CreatePurchaseFromModal
+        open={showFromSource}
+        onClose={() => setShowFromSource(false)}
+        onConfirm={handleLoadFromSource}
       />
 
       <DeleteConfirmPopup

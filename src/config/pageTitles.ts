@@ -50,6 +50,9 @@ export const pageTitles: Record<string, string> = {
   user_activity_report: "User Activity Report",
   audit_report: "Audit Report",
   branch_report: "Branch Report",
+  day_book: "Day Book",
+  cash_book: "Cash Book",
+  bank_book: "Bank Book",
 
   user: "User Management",
   admin: "Admins",

@@ -4,8 +4,8 @@ import type { SalesReturnRow } from "../../types/reportsPageType";
 export const salesReturnReportColumns: Column<SalesReturnRow>[] = [
   { key: "salesReturnNo", label: "SALES RETURN NO" },
   { key: "salesReturnDate", label: "SALES RETURN DATE" },
-  { key: "invoiceNo", label: "INVOICE NO" },
-  { key: "invoiceDate", label: "INVOICE DATE" },
+  { key: "salesNo", label: "SALES NO" },
+  { key: "salesDate", label: "SALES DATE" },
   { key: "customerName", label: "CUSTOMER NAME" },
   { key: "payMode", label: "PAY MODE" },
   { key: "netValue", label: "NET VALUE" },
