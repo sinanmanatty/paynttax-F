@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import PasswordChangeSection from "../common/PasswordChangeSection";
+import RightDrawer from "../common/RightDrawer";
 import { PERMISSIONS } from "../auth/permissions";
+import { ROLE_GROUPS } from "../auth/roleGroups";
 
 type Props = {
   mode?: "create" | "edit";
@@ -56,6 +58,10 @@ export default function AdminForm({
     expiryDate: "",
     status: "Requested",
   });
+
+  // ── ROLE DRAWER (separate nested form) ──
+  const [roleDrawerOpen, setRoleDrawerOpen] = useState(false);
+  const [tempSelectedRoles, setTempSelectedRoles] = useState<string[]>([]);
 
   // EDIT MODE
   useEffect(() => {
@@ -123,32 +129,47 @@ export default function AdminForm({
     setFormData?.(updatedForm);
   };
 
-  // ROLE SELECT
-  const handleRoleToggle = (role: string) => {
-    let updatedRoles = [...form.selectedRoles];
-    if (updatedRoles.includes(role)) {
-      updatedRoles = updatedRoles.filter((r) => r !== role);
-    } else {
-      updatedRoles.push(role);
-    }
-    const updatedForm = {
-      ...form,
-      selectedRoles: updatedRoles,
-    };
-    setForm(updatedForm);
-    setFormData?.(updatedForm);
-  };
-
   const roleOptions = Object.values(PERMISSIONS);
 
-  const handleSelectAllRoles = () => {
-    const allSelected = form.selectedRoles.length === roleOptions.length;
+  // ── OPEN ROLE DRAWER: seed staging state from committed form.selectedRoles ──
+  const handleOpenRoleDrawer = () => {
+    setTempSelectedRoles([...form.selectedRoles]);
+    setRoleDrawerOpen(true);
+  };
+
+  // ── SINGLE ROLE TOGGLE (inside role drawer, staged) ──
+  const handleRoleToggleTemp = (role: string) => {
+    setTempSelectedRoles((prev) =>
+      prev.includes(role) ? prev.filter((r) => r !== role) : [...prev, role],
+    );
+  };
+
+  // ── GROUP TOGGLE (inside role drawer, staged) ──
+  const handleGroupToggleTemp = (groupPermissions: string[]) => {
+    setTempSelectedRoles((prev) => {
+      const allSelected = groupPermissions.every((p) => prev.includes(p));
+      return allSelected
+        ? prev.filter((r) => !groupPermissions.includes(r))
+        : Array.from(new Set([...prev, ...groupPermissions]));
+    });
+  };
+
+  // ── SELECT ALL (inside role drawer, staged) ──
+  const handleSelectAllTemp = () => {
+    setTempSelectedRoles((prev) =>
+      prev.length === roleOptions.length ? [] : [...roleOptions],
+    );
+  };
+
+  // ── SAVE ROLES: commit staged picks back into the main form ──
+  const handleSaveRoles = () => {
     const updatedForm = {
       ...form,
-      selectedRoles: allSelected ? [] : [...roleOptions],
+      selectedRoles: tempSelectedRoles,
     };
     setForm(updatedForm);
     setFormData?.(updatedForm);
+    setRoleDrawerOpen(false);
   };
 
   return (
@@ -304,37 +325,27 @@ export default function AdminForm({
         {!isSelfProfile && (
           <div className="space-y-4">
             <h2 className="font-semibold text-base">Custom Plan</h2>
-            {/* ROLES */}
+
+            {/* ROLES — button opens the separate role-selection drawer */}
             <div>
-              <div className="flex items-center justify-between mb-2">
-                <label>
-                  Select Roles <span className="text-red-500">*</span>
-                </label>
-
-                <button
-                  type="button"
-                  onClick={handleSelectAllRoles}
-                  className="px-3 py-1 text-xs bg-gray-200 rounded"
-                >
-                  {form.selectedRoles.length === roleOptions.length
-                    ? "Unselect All"
-                    : "Select All"}
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                {roleOptions.map((role) => (
-                  <label key={role} className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={form.selectedRoles.includes(role)}
-                      onChange={() => handleRoleToggle(role)}
-                    />
-                    {role}
-                  </label>
-                ))}
-              </div>
+              <label>
+                Select Roles <span className="text-red-500">*</span>
+              </label>
+              <button
+                type="button"
+                onClick={handleOpenRoleDrawer}
+                className="w-full mt-1 px-3 py-2 rounded-md border border-gray-300 text-left flex items-center justify-between hover:bg-gray-50"
+              >
+                <span>
+                  {form.selectedRoles.length > 0
+                    ? `${form.selectedRoles.length} Role${form.selectedRoles.length > 1 ? "s" : ""
+                    } Selected`
+                    : "Select Roles"}
+                </span>
+                <span className="text-xs text-blue-600">Manage</span>
+              </button>
             </div>
+
             <div>
               <label>
                 Allowed Users <span className="text-red-500">*</span>
@@ -422,6 +433,79 @@ export default function AdminForm({
           </div>
         )}
       </div>
+
+      {/* ── SEPARATE ROLE-SELECTION DRAWER ── */}
+      <RightDrawer
+        open={roleDrawerOpen}
+        onClose={() => setRoleDrawerOpen(false)}
+        title="Select Roles"
+        submitLabel="Save Roles"
+        onSubmit={handleSaveRoles}
+      >
+        <div className=" pb-5 space-y-3 text-sm">
+          <div className="flex items-center justify-between mb-2">
+            <span className="font-semibold text-base">Add Roles</span>
+            <button
+              type="button"
+              onClick={handleSelectAllTemp}
+              className="px-3 py-1 text-xs bg-gray-200 rounded"
+            >
+              {tempSelectedRoles.length === roleOptions.length
+                ? "Unselect All"
+                : "Select All"}
+            </button>
+          </div>
+
+          {ROLE_GROUPS.map((group) => {
+            const groupSelectedCount = group.permissions.filter((p) =>
+              tempSelectedRoles.includes(p),
+            ).length;
+            const groupAllSelected =
+              groupSelectedCount === group.permissions.length;
+            const groupSomeSelected =
+              groupSelectedCount > 0 && !groupAllSelected;
+
+            return (
+              <div
+                key={group.label}
+                className="border border-gray-200 rounded-md p-3"
+              >
+                <label className="flex items-center gap-2 font-semibold cursor-pointer min-w-0">
+                  <input
+                    type="checkbox"
+                    checked={groupAllSelected}
+                    ref={(el) => {
+                      if (el) el.indeterminate = groupSomeSelected;
+                    }}
+                    onChange={() => handleGroupToggleTemp(group.permissions)}
+                    className="shrink-0"
+                  />
+                  <span className="wrap-break-word">{group.label}</span>
+                </label>
+
+                <div className="grid grid-cols-2 gap-x-3 gap-y-2 mt-2 pl-6">
+                  {group.permissions.map((perm) => (
+                    <label
+                      key={perm}
+                      className="flex items-start gap-2 min-w-0 cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={tempSelectedRoles.includes(perm)}
+                        onChange={() => handleRoleToggleTemp(perm)}
+                        className="mt-0.5 shrink-0"
+                      />
+                      <span className="wrap-break-word min-w-0 flex-1 leading-snug">
+                        {perm}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </RightDrawer>
     </div>
   );
 }

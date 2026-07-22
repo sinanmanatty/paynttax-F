@@ -443,7 +443,7 @@ export default function NormalTable<T extends object>({
 
 function TableEmptyIllustration() {
   return (
-    <div className="flex h-full min-h-[320px] items-center justify-center py-10">
+    <div className="flex h-full min-h-80 items-center justify-center py-10">
       <div className="relative h-44 w-64">
         <div className="absolute left-10 top-6 h-32 w-40 rounded-[48%] bg-blue-100/80" />
         <div className="absolute left-24 top-5 h-28 w-20 rounded-r-xl bg-slate-200" />
@@ -452,17 +452,17 @@ function TableEmptyIllustration() {
           <div className="absolute left-6 top-8 h-1 w-16 rounded bg-[#2e64b7]" />
           <div className="absolute left-6 top-14 h-1 w-16 rounded bg-[#2e64b7]" />
           <div className="absolute left-6 top-20 h-1 w-9 rounded bg-[#2e64b7]" />
-          <div className="absolute left-6 top-[104px] h-1 w-8 rounded bg-[#2e64b7]" />
+          <div className="absolute left-6 top-26 h-1 w-8 rounded bg-[#2e64b7]" />
           <div className="absolute -bottom-3 -left-6 h-8 w-20 rounded-b-2xl bg-slate-200" />
           <div className="absolute -bottom-3 right-0 h-8 w-12 rounded-b-2xl bg-slate-200" />
         </div>
 
-        <div className="absolute left-[133px] top-[76px] flex h-20 w-20 items-center justify-center rounded-full border-4 border-[#2e64b7] bg-blue-50">
+        <div className="absolute left-33.25 top-19 flex h-20 w-20 items-center justify-center rounded-full border-4 border-[#2e64b7] bg-blue-50">
           <X className="text-[#2e64b7]" size={32} strokeWidth={3} />
         </div>
 
-        <div className="absolute left-[194px] top-[139px] h-5 w-14 rounded-full bg-orange-300/70" />
-        <div className="absolute left-[175px] top-[154px] h-3.5 w-8 rounded-full bg-orange-300/70" />
+        <div className="absolute left-48.5 top-34.75 h-5 w-14 rounded-full bg-orange-300/70" />
+        <div className="absolute left-43.75 top-38.5 h-3.5 w-8 rounded-full bg-orange-300/70" />
       </div>
     </div>
   );

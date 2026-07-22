@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { getAllBranches } from "../../services/creations/branchService";
 import { getAllowedRoles } from "../../services/creations/userService";
+import RightDrawer from "../common/RightDrawer";
+import { ROLE_GROUPS } from "../auth/roleGroups";
 
 interface UserFormProps {
   mode?: "create" | "edit";
@@ -31,6 +33,10 @@ export default function UserForm({
   const [roleOptions, setRoleOptions] = useState<string[]>([]);
   const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
+
+  // ── ROLE DRAWER (separate nested form, same pattern as AdminForm) ──
+  const [roleDrawerOpen, setRoleDrawerOpen] = useState(false);
+  const [tempSelectedRoles, setTempSelectedRoles] = useState<string[]>([]);
 
   useEffect(() => {
     getAllowedRoles()
@@ -110,22 +116,60 @@ export default function UserForm({
     });
   };
 
-  const handleRoleToggle = (role: string) => {
-    let updatedRoles = [...selectedRoles];
+  // ── roleOptions is a runtime subset (the admin's own allowed roles),
+  // not the full PERMISSIONS list. Filter ROLE_GROUPS down to what's
+  // actually available, and bucket anything unmatched into "Other" so
+  // nothing silently disappears if roleOptions contains something not
+  // present in ROLE_GROUPS.
+  const groupedAvailableRoles = ROLE_GROUPS.map((group) => ({
+    label: group.label,
+    permissions: group.permissions.filter((p) => roleOptions.includes(p)),
+  })).filter((group) => group.permissions.length > 0);
 
-    if (updatedRoles.includes(role)) {
-      updatedRoles = updatedRoles.filter((r) => r !== role);
-    } else {
-      updatedRoles.push(role);
-    }
+  const groupedPermSet = new Set(
+    groupedAvailableRoles.flatMap((g) => g.permissions),
+  );
+  const ungroupedRoles = roleOptions.filter((r) => !groupedPermSet.has(r));
 
-    setSelectedRoles(updatedRoles);
+  const displayGroups =
+    ungroupedRoles.length > 0
+      ? [...groupedAvailableRoles, { label: "Other", permissions: ungroupedRoles }]
+      : groupedAvailableRoles;
+
+  // ── OPEN ROLE DRAWER: seed staging state from committed selectedRoles ──
+  const handleOpenRoleDrawer = () => {
+    setTempSelectedRoles([...selectedRoles]);
+    setRoleDrawerOpen(true);
   };
 
-  const handleSelectAllRoles = () => {
-    const allSelected = selectedRoles.length === roleOptions.length;
+  // ── SINGLE ROLE TOGGLE (staged) ──
+  const handleRoleToggleTemp = (role: string) => {
+    setTempSelectedRoles((prev) =>
+      prev.includes(role) ? prev.filter((r) => r !== role) : [...prev, role],
+    );
+  };
 
-    setSelectedRoles(allSelected ? [] : [...roleOptions]);
+  // ── GROUP TOGGLE (staged) ──
+  const handleGroupToggleTemp = (groupPermissions: string[]) => {
+    setTempSelectedRoles((prev) => {
+      const allSelected = groupPermissions.every((p) => prev.includes(p));
+      return allSelected
+        ? prev.filter((r) => !groupPermissions.includes(r))
+        : Array.from(new Set([...prev, ...groupPermissions]));
+    });
+  };
+
+  // ── SELECT ALL (staged, across all available roleOptions) ──
+  const handleSelectAllTemp = () => {
+    setTempSelectedRoles((prev) =>
+      prev.length === roleOptions.length ? [] : [...roleOptions],
+    );
+  };
+
+  // ── SAVE ROLES: commit staged picks back into selectedRoles ──
+  const handleSaveRoles = () => {
+    setSelectedRoles(tempSelectedRoles);
+    setRoleDrawerOpen(false);
   };
 
   return (
@@ -243,45 +287,27 @@ export default function UserForm({
           </select>
         </div>
 
-        {/* USER ROLES */}
+        {/* USER ROLES — button opens the separate role-selection drawer */}
         <div>
-          <div className="flex items-center justify-between mb-2">
-            <label className="label">
-              User Roles <span className="text-red-500">*</span>
-            </label>
-
-            <button
-              type="button"
-              onClick={handleSelectAllRoles}
-              className="px-3 py-1 text-xs bg-gray-200 rounded-md"
-            >
-              {selectedRoles.length === roleOptions.length
-                ? "Unselect All"
-                : "Select All"}
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            {roleOptions.map((role) => (
-              <label
-                key={role}
-                className="
-          flex
-          items-center
-          gap-2
-        "
-              >
-                <input
-                  type="checkbox"
-                  checked={selectedRoles.includes(role)}
-                  onChange={() => handleRoleToggle(role)}
-                />
-
-                {role}
-              </label>
-            ))}
-          </div>
+          <label className="label">
+            User Roles <span className="text-red-500">*</span>
+          </label>
+          <button
+            type="button"
+            onClick={handleOpenRoleDrawer}
+            className="w-full mt-1 px-3 py-2 rounded-md border border-gray-300 text-left flex items-center justify-between hover:bg-gray-50"
+          >
+            <span>
+              {selectedRoles.length > 0
+                ? `${selectedRoles.length} Role${
+                    selectedRoles.length > 1 ? "s" : ""
+                  } Selected`
+                : "Select Roles"}
+            </span>
+            <span className="text-xs text-blue-600">Manage</span>
+          </button>
         </div>
+
         {mode === "edit" && (
           <div className="border-t pt-4">
             {initialData?.status === "Active" ? (
@@ -316,6 +342,83 @@ export default function UserForm({
           </div>
         )}
       </div>
+
+      {/* ── SEPARATE ROLE-SELECTION DRAWER ── */}
+      <RightDrawer
+        open={roleDrawerOpen}
+        onClose={() => setRoleDrawerOpen(false)}
+        title="Select Roles"
+        submitLabel="Save Roles"
+        onSubmit={handleSaveRoles}
+      >
+        <div className="pb-5 space-y-3 text-sm">
+          <div className="flex items-center justify-between mb-2">
+            <span className="font-semibold text-base">Add Roles</span>
+            <button
+              type="button"
+              onClick={handleSelectAllTemp}
+              className="px-3 py-1 text-xs bg-gray-200 rounded"
+            >
+              {tempSelectedRoles.length === roleOptions.length
+                ? "Unselect All"
+                : "Select All"}
+            </button>
+          </div>
+
+          {displayGroups.length === 0 && (
+            <p className="text-xs text-gray-400">No roles available.</p>
+          )}
+
+          {displayGroups.map((group) => {
+            const groupSelectedCount = group.permissions.filter((p) =>
+              tempSelectedRoles.includes(p),
+            ).length;
+            const groupAllSelected =
+              groupSelectedCount === group.permissions.length;
+            const groupSomeSelected =
+              groupSelectedCount > 0 && !groupAllSelected;
+
+            return (
+              <div
+                key={group.label}
+                className="border border-gray-200 rounded-md p-3"
+              >
+                <label className="flex items-center gap-2 font-semibold cursor-pointer min-w-0">
+                  <input
+                    type="checkbox"
+                    checked={groupAllSelected}
+                    ref={(el) => {
+                      if (el) el.indeterminate = groupSomeSelected;
+                    }}
+                    onChange={() => handleGroupToggleTemp(group.permissions)}
+                    className="shrink-0"
+                  />
+                  <span className="wrap-break-word">{group.label}</span>
+                </label>
+
+                <div className="grid grid-cols-2 gap-x-3 gap-y-2 mt-2 pl-6">
+                  {group.permissions.map((perm) => (
+                    <label
+                      key={perm}
+                      className="flex items-start gap-2 min-w-0 cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={tempSelectedRoles.includes(perm)}
+                        onChange={() => handleRoleToggleTemp(perm)}
+                        className="mt-0.5 shrink-0"
+                      />
+                      <span className="wrap-break-word min-w-0 flex-1 leading-snug">
+                        {perm}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </RightDrawer>
     </div>
   );
 }

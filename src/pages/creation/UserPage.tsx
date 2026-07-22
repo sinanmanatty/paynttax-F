@@ -1,6 +1,7 @@
 import CreationListPage from "../../components/creation/CreationListPage";
 import UserForm from "../../components/creation/UserForm";
 import { userColumns } from "../../components/creation/userColumns";
+import RolesSummary from "../../components/superAdmin/RolesSummary";
 import {
   getAllUsers,
   createUser,
@@ -39,13 +40,14 @@ const config: CreationListPageConfig<User> = {
       createdAtText: user.created_at
         ? new Date(user.created_at).toLocaleString()
         : "-",
+      // "Roles" removed from info — rendered separately via RolesSummary
+      // inside renderExpanded, below the info grid.
       info: [
         { label: "Username", value: user.username },
         { label: "Full Name", value: user.full_name },
         { label: "Email", value: user.email },
         { label: "Branch", value: user.branch_name || user.branch?.name || "" },
         { label: "Status", value: user.status },
-        { label: "Roles", value: user.roles?.join(", ") || "-" },
         {
           label: "Joining Date",
           value: user.created_at
@@ -54,6 +56,20 @@ const config: CreationListPageConfig<User> = {
         },
       ],
     })),
+  renderExpanded: (row) => (
+    <div>
+      <div className="grid grid-cols-4 gap-4 rounded-md border border-gray-300 p-2 text-xs">
+        {row.info?.map((item: any, index: number) => (
+          <div key={index}>
+            <p className="text-gray-400">{item.label}</p>
+            <p className="font-medium">{item.value}</p>
+          </div>
+        ))}
+      </div>
+
+      <RolesSummary selectedRoles={row.roles || []} />
+    </div>
+  ),
   // buildPayload unused — customSubmit handles everything
   buildPayload: () => ({}),
   customSubmit: async ({ mode, formData, selectedRow, reload, setError, closeDrawer }) => {

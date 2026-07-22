@@ -63,6 +63,13 @@ export type CreationListPageConfig<T extends { id: number }> = {
   // ── Optional: table ───────────────────────────────────────────────────────
   expandable?: boolean;
   fillHeight?: boolean;
+  /**
+   * When provided, renders this instead of the default info/details grid
+   * for the expandable row. Passed straight through to NormalTable's own
+   * renderExpanded prop. Use this to add sections beyond a flat info grid
+   * (e.g. a grouped Roles display) without forking NormalTable per page.
+   */
+  renderExpanded?: (row: T) => React.ReactNode;
 
   // ── Optional: extra props spread onto FormComponent ───────────────────────
   formExtraProps?: Record<string, any>;
@@ -279,6 +286,7 @@ export default function CreationListPage<T extends { id: number }>({
               pagination
               expandable={config.expandable}
               fillHeight={config.fillHeight}
+              renderExpanded={config.renderExpanded}
               actions={{ edit: true, print: true }}
               onActionClick={(type, row) => {
                 if (type === "edit") handleEdit(row);

@@ -56,7 +56,7 @@ export const pageTitles: Record<string, string> = {
 
   user: "User Management",
   admin: "Admins",
-  SA_company: "Companies",
+  SA_company: "Admins",
   SA_report: "Reports",
   Super_Admin: "Super Admin",
   A_report: "Reports",

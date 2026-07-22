@@ -10,6 +10,7 @@ import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { companyColumns } from "../../components/superAdmin/companyColumns";
 import CompanyForm from "../../components/superAdmin/AdminForm";
+import RolesSummary from "../../components/superAdmin/RolesSummary";
 import {
   getAllAdmins,
   createAdmin,
@@ -23,6 +24,7 @@ export default function AdminPage() {
   const [openDrawer, setOpenDrawer] = useState(false);
   const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
   const [selectedAdmin, setSelectedAdmin] = useState<any>(null);
+  const [formKey, setFormKey] = useState(0);
   const [openSuspendPopup, setOpenSuspendPopup] = useState(false);
   const [pendingStatus, setPendingStatus] = useState<string>("");
   const [errorMessage, setErrorMessage] = useState<string>("");
@@ -36,6 +38,8 @@ export default function AdminPage() {
       const formattedData = (response.data || []).map((admin: any) => ({
         ...admin,
 
+        // "Roles" removed from here — rendered separately via RolesSummary
+        // inside renderExpanded, below the info grid.
         info: [
           {
             label: "Company Name",
@@ -101,11 +105,6 @@ export default function AdminPage() {
             label: "Status",
             value: admin.status,
           },
-
-          {
-            label: "Roles",
-            value: admin.custom_roles?.join(", "),
-          },
         ],
       }));
 
@@ -125,20 +124,17 @@ export default function AdminPage() {
   // CREATE
   const handleCreateAdmin = () => {
     setDrawerMode("create");
-
     setSelectedAdmin(null);
-
     setFormData(null);
-
+    setFormKey((k) => k + 1);
     setOpenDrawer(true);
   };
 
   // EDIT
   const handleEditAdmin = (admin: any) => {
     setDrawerMode("edit");
-
     setSelectedAdmin(admin);
-
+    setFormKey((k) => k + 1);
     setOpenDrawer(true);
   };
 
@@ -271,12 +267,9 @@ export default function AdminPage() {
 
   // FILTER OPTIONS
   const filterColumns = companyColumns
-
     .filter((col) => col.key && col.label)
-
     .map((col) => ({
       key: col.key as string,
-
       label: col.label as string,
     }));
 
@@ -310,13 +303,26 @@ export default function AdminPage() {
                 edit: true,
                 print: true,
               }}
-
               onActionClick={(type, row) => {
                 // EDIT
                 if (type === "edit") {
                   handleEditAdmin(row);
                 }
               }}
+              renderExpanded={(row: any) => (
+                <div>
+                  <div className="grid grid-cols-4 gap-4 rounded-md border border-gray-300 p-2 text-xs">
+                    {row.info?.map((item: any, index: number) => (
+                      <div key={index}>
+                        <p className="text-gray-400">{item.label}</p>
+                        <p className="font-medium">{item.value}</p>
+                      </div>
+                    ))}
+                  </div>
+
+                  <RolesSummary selectedRoles={row.custom_roles || []} />
+                </div>
+              )}
             />
           </div>
         </MineWhiteBody>
@@ -325,16 +331,13 @@ export default function AdminPage() {
       {/* DRAWER */}
       <RightDrawer
         open={openDrawer}
-
         onClose={() => setOpenDrawer(false)}
-
         title={drawerMode === "create" ? "Create Admin" : "Edit Admin"}
-
         submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
-
         onSubmit={handleSubmit}
       >
         <CompanyForm
+          key={formKey}
           mode={drawerMode}
           initialData={selectedAdmin}
           setFormData={setFormData}

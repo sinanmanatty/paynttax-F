@@ -36,7 +36,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
     },
 
     {
-      name: "Companies",
+      name: "Admins",
       icon: Building2,
       path: "/companies",
     },
