@@ -4,7 +4,7 @@ import { CheckCircle, X } from "lucide-react";
 type Props = {
   open: boolean;
   title?: string;
-  message?: string;
+  message?: unknown;
   onClose: () => void;
   onConfirm: () => void;
 
@@ -26,6 +26,26 @@ export default function DeleteConfirmPopup({
   successDuration = 3000,
   onSuccessClose,
 }: Props) {
+  const formatMessage = (value: unknown): string => {
+    if (value === null || value === undefined || value === "") return "Something went wrong";
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+      return String(value);
+    }
+    if (Array.isArray(value)) {
+      return value.map(formatMessage).join(", ");
+    }
+    if (typeof value === "object") {
+      const detail = value as { msg?: unknown; message?: unknown; detail?: unknown };
+      if (detail.msg) return formatMessage(detail.msg);
+      if (detail.message) return formatMessage(detail.message);
+      if (detail.detail) return formatMessage(detail.detail);
+      return JSON.stringify(value);
+    }
+    return "Something went wrong";
+  };
+
+  const displayMessage = formatMessage(message);
+
   // Lock body scroll when open
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
@@ -47,7 +67,7 @@ export default function DeleteConfirmPopup({
           <div className="bg-white rounded-xl w-[350px] p-5 space-y-4">
             <h2 className="text-lg font-semibold">{title}</h2>
 
-            <p className="text-sm text-gray-500">{message}</p>
+            <p className="text-sm text-gray-500">{displayMessage}</p>
 
             <div className="flex justify-end gap-3">
               <button

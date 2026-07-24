@@ -29,6 +29,10 @@ import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import CreateInvoiceFromModal from "../../components/billing&inventory/Createinvoicefrommodal";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
+import {
+  updateFormStateWithSharedMoreInfo,
+  useSharedMoreInfoDefaults,
+} from "../../components/Billing/sharedMoreInfo";
 
 import {
   createInvoice,
@@ -40,6 +44,11 @@ import {
 import { loadInvoiceFromSource } from "../../services/billing/Mergeinvoicesources";
 import { updateKotStatus } from "../../services/creations/kotMasterService";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
+import {
+  getPrintablePaymentMode,
+  resolvePrintBankDetails,
+  usePrintableBanks,
+} from "../../utils/printBankDetails";
 
 type KotInvoiceState =
   | {
@@ -152,7 +161,7 @@ function InvoiceForm({
               <button
                 type="button"
                 onClick={() => setAdvancedOpen((open) => !open)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#087ec4] text-white shadow-sm transition-colors hover:bg-[#056ca9]"
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0146AD] text-white shadow-sm transition-colors hover:bg-[#003f98]"
                 title={advancedOpen ? "Hide advanced info" : "Show advanced info"}
               >
                 {advancedOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
@@ -160,7 +169,7 @@ function InvoiceForm({
               <button
                 type="button"
                 onClick={() => setBasicOpen((open) => !open)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#087ec4] text-white shadow-sm transition-colors hover:bg-[#056ca9]"
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0146AD] text-white shadow-sm transition-colors hover:bg-[#003f98]"
                 title={basicOpen ? "Hide basic info" : "Show basic info"}
               >
                 {basicOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
@@ -191,23 +200,23 @@ function InvoiceForm({
                   <InfoCell label="Stock Location">
                     <input
                       readOnly
-                      value={formState.branch_name || "IN Store"}
+                      value={formState.stock_location_name || "IN Store"}
                       className="h-7 w-full bg-transparent text-sm text-slate-400 outline-none cursor-default"
                     />
                   </InfoCell>
                 </div>
 
                 <div className="flex flex-wrap justify-end gap-2">
-                  <button type="button" onClick={onCreateInvoiceFrom} className="h-9 rounded-md bg-[#087ec4] px-3 text-sm font-bold text-white transition-colors hover:bg-[#056ca9]">
+                  <button type="button" onClick={onCreateInvoiceFrom} className="h-9 rounded-md bg-[#0146AD] px-3 text-sm font-bold text-white transition-colors hover:bg-[#003f98]">
                     Create Invoice From
                   </button>
-                  <button type="button" onClick={() => setMoreInfoOpen(true)} className="h-9 rounded-md bg-[#087ec4] px-3 text-sm font-bold text-white transition-colors hover:bg-[#056ca9]">
+                  <button type="button" onClick={() => setMoreInfoOpen(true)} className="h-9 rounded-md bg-[#0146AD] px-3 text-sm font-bold text-white transition-colors hover:bg-[#003f98]">
                     More Info
                   </button>
-                  <button type="button" onClick={() => navigate("/settings/print")} className="flex h-9 w-9 items-center justify-center rounded-md bg-[#087ec4] text-white transition-colors hover:bg-[#056ca9]" aria-label="Print">
+                  <button type="button" onClick={() => navigate("/settings/print")} className="flex h-9 w-9 items-center justify-center rounded-md bg-[#0146AD] text-white transition-colors hover:bg-[#003f98]" aria-label="Print">
                     <Printer size={16} />
                   </button>
-                  <button type="button" onClick={() => navigate("/settings/print")} className="flex h-9 w-9 items-center justify-center rounded-md bg-[#087ec4] text-white transition-colors hover:bg-[#056ca9]" aria-label="Settings">
+                  <button type="button" onClick={() => navigate("/settings/print")} className="flex h-9 w-9 items-center justify-center rounded-md bg-[#0146AD] text-white transition-colors hover:bg-[#003f98]" aria-label="Settings">
                     <Settings size={16} />
                   </button>
                 </div>
@@ -217,18 +226,18 @@ function InvoiceForm({
         </div>
 
         {advancedOpen && (
-          <div className="grid grid-cols-4 gap-3 border-t border-gray-200 px-4 pb-4 pt-4">
+          <div className="grid grid-cols-4 gap-4 border-t border-gray-200 px-4 pb-4 pt-4">
             <div className="flex flex-col gap-1">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-[#102c57]">
-                  Customer Name <span className="text-red-500">*</span>
+                <label className="text-xs font-medium text-gray-500">
+                  Customer *
                 </label>
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(true)}
-                  className="flex items-center gap-1 text-sm font-semibold text-[#087ec4] hover:opacity-80"
+                  className="flex items-center gap-1 text-[#0146AD] text-xs font-medium hover:opacity-80 transition-opacity"
                 >
-                  <span className="text-lg leading-none">+</span> New Customer
+                  <span className="text-base leading-none">+</span> New Customer
                 </button>
               </div>
               <CustomerSelect
@@ -240,7 +249,7 @@ function InvoiceForm({
               />
             </div>
 
-            <Field label="Phone Number">
+            <Field label="Phone">
               <input
                 value={formState.phone || ""}
                 onChange={(e) => h("phone", e.target.value)}
@@ -311,6 +320,7 @@ export default function BillingPage() {
     new Date().toISOString().split("T")[0],
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
+  useSharedMoreInfoDefaults(setFormState);
   const [saving, setSaving] = useState(false);
   const [showFromSource, setShowFromSource] = useState(false);
   const [loadingSource, setLoadingSource] = useState(false);
@@ -334,6 +344,7 @@ export default function BillingPage() {
   const [savedInvoiceNo, setSavedInvoiceNo] = useState("");
   const [pendingKotInvoice, setPendingKotInvoice] =
     useState<PendingKotInvoice | null>(null);
+  const banks = usePrintableBanks();
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
   const loadedRouteStateRef = useRef(false);
@@ -432,7 +443,7 @@ export default function BillingPage() {
   }, [location.state]);
 
   const handleFormChange = (key: string, value: any) =>
-    setFormState((prev) => ({ ...prev, [key]: value }));
+    updateFormStateWithSharedMoreInfo(setFormState, key, value);
 
   // ── Load from a single source document (Sales Order / Quotation / Delivery Note / KOT) ──
   const handleLoadFromSource = async (
@@ -524,6 +535,7 @@ export default function BillingPage() {
           ? Number(formState.branch_id)
           : undefined,
         branch_name: formState.branch_name || undefined,
+        stock_location: formState.stock_location_name || undefined,
         // More Info fields
         series: formState.series || "BL-SALE",
         user_id: currentUserId ?? undefined,
@@ -562,7 +574,8 @@ export default function BillingPage() {
       const shouldPrint = printAfterSaveRef.current;
       const printSnapshot = shouldPrint ? buildPrintSnapshot() : null;
 
-      await createInvoice(payload);
+      const response = await createInvoice(payload);
+      const savedInvoice = response.data?.data;
 
       if (pendingKotInvoice) {
         await Promise.all(
@@ -579,7 +592,26 @@ export default function BillingPage() {
 
       if (shouldPrint) {
         printAfterSaveRef.current = false;
-        openPrintForm("invoice", printSnapshot);
+        const savedPaymentMode =
+          savedInvoice?.payment_method || printSnapshot?.paymentMode || "CASH";
+        openPrintForm("invoice", {
+          ...printSnapshot,
+          invoiceNo: savedInvoice?.invoice_no || printSnapshot?.invoiceNo || invoiceNo,
+          invoiceDate:
+            savedInvoice?.invoice_date || printSnapshot?.invoiceDate || invoiceDate,
+          paymentMode: savedPaymentMode,
+          bankDetails: resolvePrintBankDetails(banks, savedPaymentMode),
+          subtotal:
+            savedInvoice?.sub_total ?? printSnapshot?.subtotal ?? subTotal,
+          taxAmount:
+            savedInvoice?.tax_amount ?? printSnapshot?.taxAmount ?? taxAmount,
+          discount:
+            savedInvoice?.discount_amount ??
+            printSnapshot?.discount ??
+            discountAmount,
+          total:
+            savedInvoice?.grand_total ?? printSnapshot?.total ?? grandTotal,
+        });
       }
 
       setFormState({});
@@ -603,6 +635,7 @@ export default function BillingPage() {
 
   const buildPrintSnapshot = () => {
     const items = getItemsRef.current ? getItemsRef.current() : [];
+    const paymentMode = getPrintablePaymentMode(formState, "CASH");
     return {
       documentTitle: "Invoice",
       invoiceNo,
@@ -610,7 +643,8 @@ export default function BillingPage() {
       customerName: formState.customer_name || "",
       customerPhone: formState.phone || "",
       customerAddress: formState.trn_no || "",
-      paymentMode: formState.payment_method || "CASH",
+      paymentMode,
+      bankDetails: resolvePrintBankDetails(banks, paymentMode),
       salesman: formState.employee_name || "",
       items: items
         .filter((i) => i.product_id && Number(i.product_id) !== 0 || (i.product_name && Number(i.qty || 0) > 0))
@@ -624,7 +658,7 @@ export default function BillingPage() {
         })),
       subtotal: subTotal,
       taxAmount,
-      discount: 0,
+      discount: discountAmount,
       total: grandTotal,
       amountInWords: "",
       terms: "",

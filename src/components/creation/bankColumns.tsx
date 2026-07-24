@@ -1,3 +1,4 @@
+import { Building2 } from "lucide-react";
 import type { Column } from "../Billing/NormalTable";
 import type { Bank } from "../../types/creationTable";
 
@@ -7,8 +8,8 @@ export const bankColumns: Column<Bank>[] = [
     label: "BANK NAME",
     render: (row) => (
       <div className="flex items-center gap-3">
-        <div className="w-8 h-8 rounded bg-blue-100 flex items-center justify-center">
-          🏦
+        <div className="flex h-8 w-8 items-center justify-center rounded bg-blue-100 text-[#0b74c4]">
+          <Building2 size={16} />
         </div>
         <span className="font-medium">{row.name}</span>
       </div>
@@ -27,11 +28,11 @@ export const bankColumns: Column<Bank>[] = [
     label: "PRIMARY",
     render: (row) =>
       row.is_primary ? (
-        <span className="bg-green-100 text-green-600 px-2 py-1 rounded text-xs">
+        <span className="rounded bg-green-100 px-2 py-1 text-xs text-green-600">
           Primary
         </span>
       ) : (
-        <span className="text-gray-300 text-xs">—</span>
+        <span className="text-xs text-gray-300">-</span>
       ),
   },
   {
@@ -39,11 +40,11 @@ export const bankColumns: Column<Bank>[] = [
     label: "INVOICE DEFAULT",
     render: (row) =>
       row.is_default ? (
-        <span className="bg-blue-100 text-blue-600 px-2 py-1 rounded text-xs">
+        <span className="rounded bg-blue-100 px-2 py-1 text-xs text-blue-600">
           Default
         </span>
       ) : (
-        <span className="text-gray-300 text-xs">—</span>
+        <span className="text-xs text-gray-300">-</span>
       ),
   },
 ];

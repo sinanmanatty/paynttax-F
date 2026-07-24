@@ -25,6 +25,10 @@ import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import CreateDeliveryNoteFromModal from "../../components/billing&inventory/Createdeliverynotefrommodal";
+import {
+  updateFormStateWithSharedMoreInfo,
+  useSharedMoreInfoDefaults,
+} from "../../components/Billing/sharedMoreInfo";
 
 import {
   createDeliveryNote,
@@ -34,6 +38,11 @@ import {
 } from "../../services/billing/deliveryNoteService";
 import { mergeSourcesIntoDeliveryNote } from "../../services/billing/Mergedeliverynotesources";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
+import {
+  getPrintablePaymentMode,
+  resolvePrintBankDetails,
+  usePrintableBanks,
+} from "../../utils/printBankDetails";
 
 const Field = BillingField;
 
@@ -95,8 +104,8 @@ function DeliveryNoteForm({
           />
         </Field>
 
-        <Field label="Stock Location (Branch)">
-          <input readOnly value={formState.branch_name || "IN Store"} className={readOnlyCls} />
+        <Field label="Stock Location">
+          <input readOnly value={formState.stock_location_name || formState.branch_name || "IN Store"} className={readOnlyCls} />
         </Field>
 
         <Field label="Employee">
@@ -183,12 +192,14 @@ export default function DeliveryNotePage() {
   const { openPrintForm } = usePrintModal();
   const type = "delivery_note";
   const currentUserId = useAuthStore((s) => s.userId);
+  const banks = usePrintableBanks();
 
   const [noteNo, setNoteNo] = useState("");
   const [noteDate, setNoteDate] = useState(
     new Date().toISOString().split("T")[0],
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
+  useSharedMoreInfoDefaults(setFormState);
   const [saving, setSaving] = useState(false);
   const [showFromSource, setShowFromSource] = useState(false);
   const [loadingSource, setLoadingSource] = useState(false);
@@ -229,7 +240,7 @@ export default function DeliveryNotePage() {
   }, []);
 
   const handleFormChange = (key: string, value: any) =>
-    setFormState((prev) => ({ ...prev, [key]: value }));
+    updateFormStateWithSharedMoreInfo(setFormState, key, value);
 
   // ── Load from Sales Order(s) or Quotation(s) — supports merging ──────────
   const handleLoadFromSource = async (
@@ -368,6 +379,7 @@ export default function DeliveryNotePage() {
 
   const buildPrintSnapshot = () => {
     const items = getItemsRef.current ? getItemsRef.current() : [];
+    const paymentMode = getPrintablePaymentMode(formState, "CASH");
     return {
       documentTitle: "Delivery Note",
       invoiceNo: noteNo,
@@ -375,7 +387,8 @@ export default function DeliveryNotePage() {
       customerName: formState.customer_name || "",
       customerPhone: formState.phone || "",
       customerAddress: formState.trn_no || "",
-      paymentMode: formState.payment_method || "CASH",
+      paymentMode,
+      bankDetails: resolvePrintBankDetails(banks, paymentMode),
       salesman: formState.employee_name || "",
       items: items
         .filter((i) => i.product_id && i.product_id !== 0)

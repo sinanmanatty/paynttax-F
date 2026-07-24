@@ -4,6 +4,10 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import Layout from "../../../components/layout/Layout";
 import {
+  usePrintSettings,
+  type DotMatrixTemplate,
+} from "../../../context/PrintSettingsContext";
+import {
   getPrintSettings,
   getPrintTemplates,
   savePrintSettings,
@@ -11,7 +15,7 @@ import {
   type PrintTemplateRecord,
 } from "../../../services/printSettingsService";
 
-const templates = [
+const templates: Array<{ id: DotMatrixTemplate; name: string }> = [
   { id: "dot_matrix_1", name: "Template 1" },
   { id: "dot_matrix_2", name: "Template 2" },
   { id: "dot_matrix_3", name: "Template 3" },
@@ -40,6 +44,7 @@ type DotMatrixTemplateState = {
 export default function ChooseDotMatrixTemplatePage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { updateSetting } = usePrintSettings();
   const [toast, setToast] = useState<string | null>(null);
   const [customTemplates, setCustomTemplates] = useState<PrintTemplateRecord[]>(
     [],
@@ -102,10 +107,11 @@ export default function ChooseDotMatrixTemplatePage() {
     return () => window.clearTimeout(timeout);
   }, [location.state]);
 
-  const selectTemplate = (templateId: string) => {
+  const selectTemplate = (templateId: DotMatrixTemplate) => {
     setSelectedCustomTemplateId(null);
     setSelectedTemplate(templateId);
     localStorage.setItem("dotMatrixTemplate", templateId);
+    updateSetting("selectedTemplate", templateId);
 
     savePrintSettings({
       print_mode: "dot_matrix",
@@ -117,7 +123,9 @@ export default function ChooseDotMatrixTemplatePage() {
 
   const selectCustomTemplate = (template: PrintTemplateRecord) => {
     setSelectedCustomTemplateId(template.id);
-    localStorage.setItem("dotMatrixTemplate", `custom:${template.id}`);
+    const selectedTemplate = `custom:dot_matrix:${template.id}` as const;
+    localStorage.setItem("dotMatrixTemplate", selectedTemplate);
+    updateSetting("selectedTemplate", selectedTemplate);
 
     setDefaultPrintTemplate(template.id).catch(() => {
       // Visual selection should still respond immediately.
@@ -125,7 +133,7 @@ export default function ChooseDotMatrixTemplatePage() {
 
     savePrintSettings({
       print_mode: "dot_matrix",
-      selected_template: `custom:dot_matrix:${template.id}`,
+      selected_template: selectedTemplate,
       dot_matrix_settings: {
         dot_matrix_designer: template.settings,
       },

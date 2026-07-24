@@ -38,6 +38,10 @@ export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
           </div>
         </div>
 
+        {props.bankDetails && (
+          <BankDetailsBox bankDetails={props.bankDetails} />
+        )}
+
         <table className="mt-3 w-full border-collapse">
           <thead>
             <tr>
@@ -93,6 +97,36 @@ export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
         </div>
 
         <p className="mt-3 border border-black p-2">{props.terms}</p>
+      </div>
+    </div>
+  );
+}
+
+function BankDetailsBox({
+  bankDetails,
+}: {
+  bankDetails: NonNullable<Partial<InvoiceTemplateProps>["bankDetails"]>;
+}) {
+  const rows = [
+    ["Bank", bankDetails.bankName],
+    ["Account Name", bankDetails.accountName],
+    ["Account No", bankDetails.accountNumber],
+    ["IBAN", bankDetails.iban],
+    ["SWIFT", bankDetails.swift],
+    ["Branch", bankDetails.branch],
+  ].filter(([, value]) => value);
+
+  if (!rows.length) return null;
+
+  return (
+    <div className="mt-3 border border-black p-2">
+      <b>Bank Details</b>
+      <div className="mt-1 grid grid-cols-2 gap-x-4">
+        {rows.map(([label, value]) => (
+          <p key={label}>
+            <b>{label}:</b> {value}
+          </p>
+        ))}
       </div>
     </div>
   );

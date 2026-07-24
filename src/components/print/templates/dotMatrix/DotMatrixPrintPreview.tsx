@@ -1,0 +1,175 @@
+import type { InvoiceItem, InvoiceTemplateProps } from "../invoice/invoiceTemplateTypes";
+import { formatMoney } from "../invoice/invoiceTemplateTypes";
+
+type DotField = {
+  id: string;
+  label: string;
+  kind?: "field" | "repeater";
+  x: number;
+  y: number;
+  width: number;
+  align?: "left" | "center" | "right";
+};
+
+type DotMatrixTemplateState = {
+  pageSettings?: {
+    name?: string;
+    paperWidth?: number;
+    paperHeight?: number;
+    fontPt?: number;
+    offsetX?: number;
+    offsetY?: number;
+    backgroundColor?: string;
+  };
+  designerFields?: DotField[];
+  templateOptions?: Record<string, boolean>;
+};
+
+type Props = {
+  printData: Partial<InvoiceTemplateProps>;
+  customTemplate?: DotMatrixTemplateState | null;
+};
+
+const defaultFields: DotField[] = [
+  { id: "customer", label: "CUSTOMER NAME", x: 24, y: 28, width: 130, align: "center" },
+  { id: "invoice", label: "INVOICE NO", x: 62, y: 28, width: 88, align: "center" },
+  { id: "date", label: "DATE", x: 62, y: 33, width: 52, align: "center" },
+  { id: "salesman", label: "SALESMAN", x: 62, y: 38, width: 78, align: "center" },
+  { id: "sl", label: "SL", x: 8, y: 49, width: 50, align: "center" },
+  { id: "description", label: "DESCRIPTION", x: 13, y: 49, width: 340 },
+  { id: "qty", label: "QTY", x: 54, y: 49, width: 70, align: "right" },
+  { id: "rate", label: "RATE", x: 64, y: 49, width: 64, align: "right" },
+  { id: "amount", label: "AMOUNT", x: 71, y: 49, width: 78, align: "right" },
+  { id: "amount-in-words", label: "AMOUNT IN WORDS", x: 8, y: 86, width: 140 },
+  { id: "sub-total", label: "SUB TOTAL", x: 66, y: 80, width: 86, align: "center" },
+  { id: "discount", label: "DISCOUNT", x: 66, y: 84, width: 86, align: "center" },
+  { id: "grand-total", label: "GRAND TOTAL", x: 66, y: 88, width: 104, align: "center" },
+];
+
+export default function DotMatrixPrintPreview({
+  printData,
+  customTemplate,
+}: Props) {
+  const pageSettings = customTemplate?.pageSettings || {};
+  const fields =
+    customTemplate?.designerFields && customTemplate.designerFields.length > 0
+      ? customTemplate.designerFields
+      : defaultFields;
+
+  return (
+    <div className="flex justify-center bg-[#f4f7fb] p-6">
+      <div
+        className="relative bg-white font-mono text-black shadow-sm"
+        style={{
+          width: `${(pageSettings.paperWidth || 24.2) * 36}px`,
+          minHeight: `${(pageSettings.paperHeight || 28) * 36}px`,
+          fontSize: `${pageSettings.fontPt || 11}px`,
+          backgroundColor: pageSettings.backgroundColor || "#ffffff",
+          transform: `translate(${pageSettings.offsetX || 0}px, ${pageSettings.offsetY || 0}px)`,
+        }}
+      >
+        {fields.map((field) => {
+          if (isItemField(field.id)) {
+            return (
+              <ItemField
+                key={field.id}
+                field={field}
+                items={printData.items || []}
+              />
+            );
+          }
+
+          return (
+            <span
+              key={field.id}
+              className="absolute whitespace-pre-wrap px-1"
+              style={{
+                left: `${field.x}%`,
+                top: `${field.y}%`,
+                width: `${field.width}px`,
+                textAlign: field.align || "left",
+              }}
+            >
+              {resolveFieldValue(field, printData)}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function ItemField({
+  field,
+  items,
+}: {
+  field: DotField;
+  items: InvoiceItem[];
+}) {
+  return (
+    <div
+      className="absolute px-1"
+      style={{
+        left: `${field.x}%`,
+        top: `${field.y}%`,
+        width: `${field.width}px`,
+        textAlign: field.align || "left",
+      }}
+    >
+      {items.map((item, index) => (
+        <div key={`${item.name}-${index}`} className="min-h-[18px] truncate">
+          {resolveItemField(field.id, item, index)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function isItemField(fieldId: string) {
+  return ["sl", "description", "qty", "rate", "amount"].includes(fieldId);
+}
+
+function resolveFieldValue(
+  field: DotField,
+  printData: Partial<InvoiceTemplateProps>,
+) {
+  switch (field.id) {
+    case "customer":
+      return printData.customerName || "-";
+    case "invoice":
+      return printData.invoiceNo || "-";
+    case "date":
+      return printData.invoiceDate || "-";
+    case "salesman":
+      return printData.salesman || "-";
+    case "amount-in-words":
+      return printData.amountInWords || "-";
+    case "narration":
+      return printData.terms || "-";
+    case "sub-total":
+      return formatMoney(printData.subtotal);
+    case "discount":
+      return formatMoney(printData.discount);
+    case "grand-total":
+      return formatMoney(printData.total);
+    default:
+      return field.label;
+  }
+}
+
+function resolveItemField(fieldId: string, item: InvoiceItem, index: number) {
+  switch (fieldId) {
+    case "sl":
+      return String(index + 1);
+    case "description":
+      return item.name || item.description || "-";
+    case "qty":
+      return String(item.qty ?? 0);
+    case "rate":
+      return formatMoney(item.price);
+    case "amount":
+      return formatMoney(item.total);
+    default:
+      return "-";
+  }
+}

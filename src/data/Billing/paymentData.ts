@@ -1,8 +1,18 @@
 // data/paymentData.ts
 
+import type { PageType } from "../../types/pageTypes";
+
 const defaultMethods = ["CASH", "CREDIT"];
 
-export const paymentData = {
+export type PaymentSectionConfig = {
+  methods: string[];
+  showPaymentMethod: boolean;
+  showMultipleMode: boolean;
+  showAttachment: boolean;
+  showNarration: boolean;
+};
+
+export const paymentData: Partial<Record<PageType, PaymentSectionConfig>> = {
   billing: {
     methods: defaultMethods,
     showPaymentMethod: true,

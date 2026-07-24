@@ -1,40 +1,15 @@
-// components/columns/auditReportColumns.ts
+import type { Column } from "../Billing/NormalTable";
 
-const auditReportColumns = [
-  {
-    key: "date",
-    label: "Date",
-  },
-
-  {
-    key: "auditId",
-    label: "Audit ID",
-  },
-
-  {
-    key: "userName",
-    label: "User Name",
-  },
-
-  {
-    key: "action",
-    label: "Action",
-  },
-
-  {
-    key: "module",
-    label: "Module",
-  },
-
-  {
-    key: "description",
-    label: "Description",
-  },
-
-  {
-    key: "status",
-    label: "Status",
-  },
+const auditReportColumns: Column<any>[] = [
+  { key: "date", label: "DATE" },
+  { key: "time", label: "TIME" },
+  { key: "username", label: "USER" },
+  { key: "role", label: "ROLE" },
+  { key: "action", label: "ACTION" },
+  { key: "module", label: "MODULE" },
+  { key: "entityNo", label: "ENTITY NO" },
+  { key: "description", label: "DESCRIPTION" },
+  { key: "ipAddress", label: "IP ADDRESS" },
 ];
 
 export default auditReportColumns;

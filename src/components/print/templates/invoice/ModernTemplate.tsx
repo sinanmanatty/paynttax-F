@@ -36,6 +36,12 @@ export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
           </InfoCard>
         </div>
 
+        {props.bankDetails && (
+          <InfoCard title="Bank Details">
+            <BankDetailsRows bankDetails={props.bankDetails} />
+          </InfoCard>
+        )}
+
         <table className="mt-6 w-full border-collapse">
           <thead>
             <tr className="bg-slate-100">
@@ -86,6 +92,34 @@ export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
           <p>{props.terms}</p>
         </div>
       </div>
+    </div>
+  );
+}
+
+function BankDetailsRows({
+  bankDetails,
+}: {
+  bankDetails: NonNullable<Partial<InvoiceTemplateProps>["bankDetails"]>;
+}) {
+  const rows = [
+    ["Bank", bankDetails.bankName],
+    ["Account Name", bankDetails.accountName],
+    ["Account No", bankDetails.accountNumber],
+    ["IBAN", bankDetails.iban],
+    ["SWIFT", bankDetails.swift],
+    ["Branch", bankDetails.branch],
+  ].filter(([, value]) => value);
+
+  if (!rows.length) return null;
+
+  return (
+    <div className="grid grid-cols-2 gap-x-6 gap-y-1">
+      {rows.map(([label, value]) => (
+        <p key={label}>
+          <span className="text-slate-500">{label}: </span>
+          <b>{value}</b>
+        </p>
+      ))}
     </div>
   );
 }

@@ -19,6 +19,14 @@ export type InvoiceTemplateProps = {
   invoiceDate: string;
   dueDate: string;
   paymentMode: string;
+  bankDetails?: {
+    bankName?: string;
+    accountName?: string;
+    accountNumber?: string;
+    iban?: string;
+    swift?: string;
+    branch?: string;
+  } | null;
   salesman: string;
   items: InvoiceItem[];
   subtotal: number;

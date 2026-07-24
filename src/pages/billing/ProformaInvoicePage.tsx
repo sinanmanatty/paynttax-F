@@ -22,6 +22,10 @@ import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import { usePrintModal } from "../../context/PrintModalContext";
+import {
+  updateFormStateWithSharedMoreInfo,
+  useSharedMoreInfoDefaults,
+} from "../../components/Billing/sharedMoreInfo";
 
 import {
   createProforma,
@@ -30,6 +34,12 @@ import {
   type ProformaItemCreate,
 } from "../../services/billing/proformaInvoiceService";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
+import {
+  getPrintablePaymentMode,
+  resolvePrintBankDetails,
+  type PrintBankDetails,
+  usePrintableBanks,
+} from "../../utils/printBankDetails";
 
 const Field = BillingField;
 
@@ -43,6 +53,8 @@ function buildPrintData(data: {
   subTotal: number;
   taxAmount: number;
   grandTotal: number;
+  paymentMode: string;
+  bankDetails: PrintBankDetails | null;
 }) {
   return {
     documentTitle: "Proforma Invoice",
@@ -51,7 +63,8 @@ function buildPrintData(data: {
     customerName: data.formState.customer_name || "",
     customerPhone: data.formState.phone || "",
     customerAddress: data.formState.trn_no || "",
-    paymentMode: data.formState.payment_method || "CASH",
+    paymentMode: data.paymentMode,
+    bankDetails: data.bankDetails,
     salesman: "",
     items: data.items
       .filter((i) => i.product_id && i.product_id !== 0)
@@ -168,12 +181,14 @@ export default function ProformaInvoicePage() {
   const type = "proforma_invoice";
   const currentUserId = useAuthStore((s) => s.userId);
   const { openPrintForm } = usePrintModal();
+  const banks = usePrintableBanks();
 
   const [proformaNo, setProformaNo] = useState("");
   const [proformaDate, setProformaDate] = useState(
     new Date().toISOString().split("T")[0],
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
+  useSharedMoreInfoDefaults(setFormState);
   const [saving, setSaving] = useState(false);
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
@@ -209,7 +224,7 @@ export default function ProformaInvoicePage() {
   }, []);
 
   const handleFormChange = (key: string, value: any) =>
-    setFormState((prev) => ({ ...prev, [key]: value }));
+    updateFormStateWithSharedMoreInfo(setFormState, key, value);
 
   const currentItems = () =>
     (getItemsRef.current ? getItemsRef.current() : []).filter(
@@ -258,6 +273,7 @@ export default function ProformaInvoicePage() {
   /** Print current form data without saving */
   const handleHeaderPrint = () => {
     const items = currentItems();
+    const paymentMode = getPrintablePaymentMode(formState, "CASH");
     openPrintForm(
       "invoice",
       buildPrintData({
@@ -268,6 +284,8 @@ export default function ProformaInvoicePage() {
         subTotal,
         taxAmount,
         grandTotal,
+        paymentMode,
+        bankDetails: resolvePrintBankDetails(banks, paymentMode),
       }),
     );
   };
@@ -320,6 +338,7 @@ export default function ProformaInvoicePage() {
 
     // Capture print data before clearing state
     const shouldPrint = printAfterSaveRef.current;
+    const paymentMode = getPrintablePaymentMode(formState, "CASH");
     const printSnapshot = shouldPrint
       ? buildPrintData({
           proformaNo,
@@ -329,6 +348,8 @@ export default function ProformaInvoicePage() {
           subTotal,
           taxAmount,
           grandTotal,
+          paymentMode,
+          bankDetails: resolvePrintBankDetails(banks, paymentMode),
         })
       : null;
 
@@ -339,7 +360,12 @@ export default function ProformaInvoicePage() {
 
       if (shouldPrint) {
         printAfterSaveRef.current = false;
-        openPrintForm("invoice", savedData ?? printSnapshot);
+        openPrintForm("invoice", {
+          ...printSnapshot,
+          ...(savedData ?? {}),
+          paymentMode: savedData?.payment_method || printSnapshot?.paymentMode,
+          bankDetails: printSnapshot?.bankDetails ?? null,
+        });
       } else {
         setSavedProformaNo(proformaNo);
         setSuccessOpen(true);

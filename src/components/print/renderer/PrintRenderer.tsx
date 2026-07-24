@@ -14,10 +14,9 @@ import ClassicTemplate from "../templates/invoice/ClassicTemplate";
 import ModernTemplate from "../templates/invoice/ModernTemplate";
 import CompactTemplate from "../templates/invoice/CompactTemplate";
 import ThermalReceiptPreview from "../templates/thermal/ThermalReceiptPreview";
+import DotMatrixPrintPreview from "../templates/dotMatrix/DotMatrixPrintPreview";
 import DesignerCanvas from "../templateDesigner/DesignerCanvas";
-import {
-  normalizeDesignerSettings,
-} from "../templateDesigner/templateDesignerConfig";
+import { normalizeDesignerSettings } from "../templateDesigner/templateDesignerConfig";
 import {
   getPrintTemplate,
   getPrintTemplates,
@@ -28,6 +27,7 @@ import type { DesignerSettings } from "../templateDesigner/designerTypes";
 type PrintRendererProps = {
   printType: string | null;
   printData: any;
+  onReady?: () => void;
 };
 
 const masterPrintTypes = [
@@ -132,10 +132,12 @@ const defaultTitles: Record<string, string> = {
 export default function PrintRenderer({
   printType,
   printData,
+  onReady,
 }: PrintRendererProps) {
   const { settings } = usePrintSettings();
   const [backendTemplate, setBackendTemplate] =
     useState<PrintTemplateRecord | null>(null);
+  const [templateLoading, setTemplateLoading] = useState(true);
 
   const category = printType ? PRINT_TYPE_TO_CATEGORY[printType] ?? "Invoice" : "Invoice";
   const resolvedTemplate = useMemo(
@@ -158,18 +160,80 @@ export default function PrintRenderer({
   useEffect(() => {
     if (!printType || !invoicePrintTypes.includes(printType)) {
       setBackendTemplate(null);
-      return;
-    }
-
-    if (settings.printMode === "thermal") {
-      setBackendTemplate(null);
+      setTemplateLoading(false);
       return;
     }
 
     let mounted = true;
+    const selectedTemplate =
+      typeof settings.selectedTemplate === "string"
+        ? settings.selectedTemplate
+        : "";
+
+    if (settings.printMode === "thermal") {
+      const customThermalTemplateId = selectedTemplate.startsWith(
+        "custom:thermal:",
+      )
+        ? Number(selectedTemplate.replace("custom:thermal:", ""))
+        : null;
+
+      if (!customThermalTemplateId) {
+        setBackendTemplate(null);
+        setTemplateLoading(false);
+        return;
+      }
+
+      setTemplateLoading(true);
+      getPrintTemplate(customThermalTemplateId)
+        .then((response) => {
+          if (mounted) setBackendTemplate(response.data.data);
+        })
+        .catch(() => {
+          if (mounted) setBackendTemplate(null);
+        })
+        .finally(() => {
+          if (mounted) setTemplateLoading(false);
+        });
+
+      return () => {
+        mounted = false;
+      };
+    }
+
+    if (settings.printMode === "dot_matrix") {
+      const customDotMatrixTemplateId = selectedTemplate.startsWith(
+        "custom:dot_matrix:",
+      )
+        ? Number(selectedTemplate.replace("custom:dot_matrix:", ""))
+        : null;
+
+      if (!customDotMatrixTemplateId) {
+        setBackendTemplate(null);
+        setTemplateLoading(false);
+        return;
+      }
+
+      setTemplateLoading(true);
+      getPrintTemplate(customDotMatrixTemplateId)
+        .then((response) => {
+          if (mounted) setBackendTemplate(response.data.data);
+        })
+        .catch(() => {
+          if (mounted) setBackendTemplate(null);
+        })
+        .finally(() => {
+          if (mounted) setTemplateLoading(false);
+        });
+
+      return () => {
+        mounted = false;
+      };
+    }
+
     const customTemplateId =
       typeof resolvedTemplate === "string" &&
-      resolvedTemplate.startsWith("custom:")
+      resolvedTemplate.startsWith("custom:") &&
+      !resolvedTemplate.startsWith("custom:thermal:")
         ? Number(resolvedTemplate.replace("custom:", ""))
         : null;
     const hasLocalTemplateSelection =
@@ -178,6 +242,7 @@ export default function PrintRenderer({
 
     if (!customTemplateId && hasLocalTemplateSelection) {
       setBackendTemplate(null);
+      setTemplateLoading(false);
       return;
     }
 
@@ -191,12 +256,16 @@ export default function PrintRenderer({
             response.data.data.find((template) => template.is_default) ?? null,
         );
 
+    setTemplateLoading(true);
     loadTemplate
       .then((template) => {
         if (mounted) setBackendTemplate(template);
       })
       .catch(() => {
         if (mounted) setBackendTemplate(null);
+      })
+      .finally(() => {
+        if (mounted) setTemplateLoading(false);
       });
 
     return () => {
@@ -210,6 +279,12 @@ export default function PrintRenderer({
     settings.printMode,
     settings.selectedTemplate,
   ]);
+
+  useEffect(() => {
+    if (!templateLoading) {
+      onReady?.();
+    }
+  }, [onReady, templateLoading, printType, printData, backendTemplate]);
 
   if (!printType) return null;
 
@@ -239,7 +314,25 @@ export default function PrintRenderer({
 
   if (invoicePrintTypes.includes(printType)) {
     if (settings.printMode === "thermal") {
-      return <ThermalReceiptPreview />;
+      return (
+        <ThermalReceiptPreview
+          printData={printData}
+          customTemplate={
+            backendTemplate?.settings as
+              | Parameters<typeof ThermalReceiptPreview>[0]["customTemplate"]
+              | undefined
+          }
+        />
+      );
+    }
+
+    if (settings.printMode === "dot_matrix") {
+      return (
+        <DotMatrixPrintPreview
+          printData={printData}
+          customTemplate={backendTemplate?.settings}
+        />
+      );
     }
 
     const backendCustomTemplateKey = backendTemplate
@@ -299,7 +392,19 @@ export default function PrintRenderer({
           activeDesignerSettings.taxNumber,
       });
 
-      return <DesignerCanvas settings={designerSettings} />;
+      return <DesignerCanvas settings={designerSettings} bankDetails={printData?.bankDetails} />;
+    }
+
+    if (activeTemplate === "classic_bank_details") {
+      return <ClassicTemplate {...printData} />;
+    }
+
+    if (activeTemplate === "modern_bank_details") {
+      return <ModernTemplate {...printData} />;
+    }
+
+    if (activeTemplate === "compact_bank_details") {
+      return <CompactTemplate {...printData} />;
     }
 
     if (activeTemplate === "modern") {

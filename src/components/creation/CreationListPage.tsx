@@ -125,8 +125,10 @@ export default function CreationListPage<T extends { id: number }>({
         ? config.processResponse(res)
         : getResponseList<T>(res);
       setRows(data);
-    } catch {
+    } catch (error: any) {
       setRows([]);
+      setErrorMessage(error?.response?.data?.detail || error?.message || "Unable to load data");
+      setErrorPopup(true);
     }
   };
 
@@ -153,10 +155,19 @@ export default function CreationListPage<T extends { id: number }>({
     setOpenDrawer(true);
   };
 
+  const getRowId = (row: any) => row?.id ?? row?._id ?? row?.bank_id;
+
   const handleEdit = async (row: T) => {
+    const rowId = getRowId(row);
+    if (rowId === undefined || rowId === null || rowId === "") {
+      setErrorMessage(`Unable to open this ${config.entityLabel.toLowerCase()} because its id is missing.`);
+      setErrorPopup(true);
+      return;
+    }
+
     if (config.checkEditable) {
       try {
-        await config.checkEditable(row.id);
+        await config.checkEditable(Number(rowId));
       } catch (error: any) {
         setErrorMessage(error?.response?.data?.detail || "Something went wrong");
         setErrorPopup(true);
@@ -204,7 +215,13 @@ export default function CreationListPage<T extends { id: number }>({
         await config.create(payload);
       } else {
         if (!selectedRow) return;
-        await config.update(selectedRow.id, payload);
+        const rowId = getRowId(selectedRow);
+        if (rowId === undefined || rowId === null || rowId === "") {
+          setErrorMessage(`Unable to update this ${config.entityLabel.toLowerCase()} because its id is missing.`);
+          setErrorPopup(true);
+          return;
+        }
+        await config.update(Number(rowId), payload);
       }
       loadData();
       if (config.loadSummary) doLoadSummary();
@@ -234,7 +251,13 @@ export default function CreationListPage<T extends { id: number }>({
       return;
     }
     try {
-      await config.update(selectedRow.id, { ...(selectedRow as any), status: pendingStatus });
+      const rowId = getRowId(selectedRow);
+      if (rowId === undefined || rowId === null || rowId === "") {
+        setErrorMessage(`Unable to update this ${config.entityLabel.toLowerCase()} because its id is missing.`);
+        setErrorPopup(true);
+        return;
+      }
+      await config.update(Number(rowId), { ...(selectedRow as any), status: pendingStatus });
       loadData();
       if (config.loadSummary) doLoadSummary();
       setOpenStatusPopup(false);

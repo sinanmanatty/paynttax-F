@@ -35,7 +35,7 @@ const SOURCE_OPTIONS: { type: PurchaseSourceType; label: string }[] = [
 // ─── Shared styles (match rest of app) ────────────────────────────────────
 
 const inputCls =
-  "w-full h-9 px-3 border border-slate-300 rounded-md text-sm outline-none focus:border-[#087ec4] bg-white placeholder:text-gray-400";
+  "w-full h-9 px-3 border border-slate-300 rounded-md text-sm outline-none focus:border-[#0146AD] bg-white placeholder:text-gray-400";
 
 // ─── Component ─────────────────────────────────────────────────────────────
 

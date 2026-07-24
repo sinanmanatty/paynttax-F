@@ -12,7 +12,7 @@ import type { CreationListPageConfig } from "../../components/creation/CreationL
 
 const config: CreationListPageConfig<Warehouse> = {
   breadcrumbType: "warehouse",
-  entityLabel: "Warehouse",
+  entityLabel: "Stock Location",
   columns: warehouseColumns,
   getAll: getWarehouses,
   create: createWarehouse,
@@ -25,6 +25,10 @@ const config: CreationListPageConfig<Warehouse> = {
     local_name: f?.local_name || "",
     location: f?.location || "",
     category: f?.category || "",
+    vehicle_id:
+      f?.category === "Vehicle" && f?.vehicle_id
+        ? Number(f.vehicle_id)
+        : undefined,
     additional_info: f?.additional_info || "",
   }),
 };

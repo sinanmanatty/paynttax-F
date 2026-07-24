@@ -84,7 +84,7 @@ export default function SummaryCard({
             <div className="bg-[#eef3f8] px-5 flex items-center">
               {row.type === "tax" ? (
                 <div className="flex items-center gap-4 w-full">
-                  <button className="bg-[#0070c9] text-white px-2 py-0.5 rounded-lg font-semibold">
+                  <button className="bg-[#0146AD] text-white px-2 py-0.5 rounded-lg font-semibold">
                     Tax Exc
                   </button>
                   <span className="text-[#1b2b52] text-[15px]">Tax</span>
@@ -102,7 +102,7 @@ export default function SummaryCard({
                   onClick={() => setShowDiscount(true)}
                   className="flex items-center gap-4 w-full"
                 >
-                  <div className="bg-[#0070c9] text-white rounded-lg w-[36px] h-7 flex items-center justify-center text-lg">
+                  <div className="bg-[#0146AD] text-white rounded-lg w-[36px] h-7 flex items-center justify-center text-lg">
                     +
                   </div>
                   <span className="text-[#1b2b52] text-[15px]">

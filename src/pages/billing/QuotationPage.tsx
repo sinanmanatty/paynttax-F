@@ -22,6 +22,10 @@ import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
+import {
+  updateFormStateWithSharedMoreInfo,
+  useSharedMoreInfoDefaults,
+} from "../../components/Billing/sharedMoreInfo";
 
 import {
   createQuotation,
@@ -30,6 +34,11 @@ import {
   type QuotationItemCreate,
 } from "../../services/billing/quotationService";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
+import {
+  getPrintablePaymentMode,
+  resolvePrintBankDetails,
+  usePrintableBanks,
+} from "../../utils/printBankDetails";
 
 const Field = BillingField;
 
@@ -91,8 +100,8 @@ function QuotationForm({
           />
         </Field>
 
-        <Field label="Stock Location (Branch)">
-          <input readOnly value={formState.branch_name || "IN Store"} className={readOnlyCls} />
+        <Field label="Stock Location">
+          <input readOnly value={formState.stock_location_name || formState.branch_name || "IN Store"} className={readOnlyCls} />
         </Field>
 
         <Field label="Employee">
@@ -161,12 +170,14 @@ export default function QuotationPage() {
   const type = "quotation";
   const currentUserId = useAuthStore((s) => s.userId);
   const { openPrintForm } = usePrintModal();
+  const banks = usePrintableBanks();
 
   const [quotationNo, setQuotationNo] = useState("");
   const [quotationDate, setQuotationDate] = useState(
     new Date().toISOString().split("T")[0],
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
+  useSharedMoreInfoDefaults(setFormState);
   const [saving, setSaving] = useState(false);
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
 
@@ -202,7 +213,7 @@ export default function QuotationPage() {
   }, []);
 
   const handleFormChange = (key: string, value: any) =>
-    setFormState((prev) => ({ ...prev, [key]: value }));
+    updateFormStateWithSharedMoreInfo(setFormState, key, value);
 
   // ── Save button → validate → confirm ─────────────────────────────────────
   const handleSaveClick = () => {
@@ -306,6 +317,7 @@ export default function QuotationPage() {
 
   const buildPrintSnapshot = () => {
     const items = getItemsRef.current ? getItemsRef.current() : [];
+    const paymentMode = getPrintablePaymentMode(formState, "CASH");
     return {
       documentTitle: "Quotation",
       invoiceNo: quotationNo,
@@ -313,7 +325,8 @@ export default function QuotationPage() {
       customerName: formState.customer_name || "",
       customerPhone: formState.phone || "",
       customerAddress: formState.trn_no || "",
-      paymentMode: formState.payment_method || "CASH",
+      paymentMode,
+      bankDetails: resolvePrintBankDetails(banks, paymentMode),
       salesman: formState.employee_name || "",
       items: items
         .filter((i) => i.product_id && i.product_id !== 0)

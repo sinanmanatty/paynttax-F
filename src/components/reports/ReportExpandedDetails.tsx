@@ -1,0 +1,190 @@
+import { useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+
+type ExpandedTab = "info" | "details";
+
+type InfoItem = {
+  label: string;
+  value: string | number | null | undefined;
+};
+
+type Props = {
+  row: any;
+  activeTab: ExpandedTab;
+  onTabChange: (tab: ExpandedTab) => void;
+};
+
+const DETAIL_TOTAL_KEYS = ["grossAmount", "netValue", "taxAmount", "netAmount"];
+const PAGE_SIZE = 10;
+
+function getExpandedPrefix(row: any) {
+  if (row.kotNo) return "KOT";
+  if (row.purchaseReturnNo) return "PURCHASE RETURN";
+  if (row.salesReturnNo) return "SALE RETURN";
+  if (row.purchaseNo) return "PURCHASE";
+  if (row.salesNo || row.invoiceNo) return "SALE";
+  return "REPORT";
+}
+
+function parseAmount(value: unknown) {
+  return Number(String(value ?? "").replace(/[^0-9.-]/g, "") || 0);
+}
+
+function formatLabel(key: string) {
+  return key
+    .replace(/([A-Z])/g, " $1")
+    .replace(/_/g, " ")
+    .trim()
+    .toUpperCase();
+}
+
+export default function ReportExpandedDetails({
+  row,
+  activeTab,
+  onTabChange,
+}: Props) {
+  const [page, setPage] = useState(1);
+  const prefix = getExpandedPrefix(row);
+  const info = (row.info ?? []) as InfoItem[];
+  const details = (row.details ?? []) as Record<string, any>[];
+  const columns = useMemo(() => Object.keys(details[0] || {}), [details]);
+  const totalPages = Math.max(1, Math.ceil(details.length / PAGE_SIZE));
+  const start = (page - 1) * PAGE_SIZE;
+  const paginatedDetails = details.slice(start, start + PAGE_SIZE);
+
+  const totals = DETAIL_TOTAL_KEYS.reduce<Record<string, number>>((acc, key) => {
+    acc[key] = details.reduce((sum, item) => sum + parseAmount(item[key]), 0);
+    return acc;
+  }, {});
+
+  const handleTabChange = (tab: ExpandedTab) => {
+    setPage(1);
+    onTabChange(tab);
+  };
+
+  return (
+    <>
+      <div className="mx-auto mb-3 flex w-[92%] max-w-[1550px] items-center gap-3 text-xs font-semibold">
+        <button
+          type="button"
+          onClick={() => handleTabChange("info")}
+          className={
+            activeTab === "info"
+              ? "rounded-md bg-[#0146AD] px-5 py-2 text-white shadow-md"
+              : "rounded-md px-5 py-2 text-slate-500 hover:bg-slate-50"
+          }
+        >
+          {prefix} INFO
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleTabChange("details")}
+          className={
+            activeTab === "details"
+              ? "rounded-md bg-[#0146AD] px-5 py-2 text-white shadow-md"
+              : "rounded-md px-5 py-2 text-slate-500 hover:bg-slate-50"
+          }
+        >
+          {prefix} DETAILS
+        </button>
+      </div>
+
+      {activeTab === "info" && (
+        <div className="mx-auto grid w-[92%] max-w-[1550px] grid-cols-1 gap-x-8 gap-y-1.5 rounded-md border border-slate-300 px-5 py-3 text-[12px] sm:grid-cols-2 xl:grid-cols-3">
+          {info.map((item, index) => (
+            <div
+              key={`${item.label}-${index}`}
+              className="grid min-w-0 grid-cols-[120px_minmax(0,1fr)] items-baseline gap-3 leading-5"
+            >
+              <p className="truncate font-semibold text-[#0d254b]">
+                {item.label}
+              </p>
+              <p className="truncate text-slate-600">{item.value ?? "-"}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {activeTab === "details" && (
+        <div className="mx-auto w-[92%] max-w-[1550px] overflow-hidden rounded-md border border-slate-300 bg-white px-4 py-3">
+          <div className="overflow-auto">
+            <table className="min-w-full text-xs">
+              <thead className="bg-slate-50 text-slate-500">
+                <tr>
+                  {columns.map((key) => (
+                    <th key={key} className="px-3 py-2 text-left font-semibold">
+                      {formatLabel(key)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {paginatedDetails.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={Math.max(columns.length, 1)}
+                      className="px-3 py-4 text-center text-slate-400"
+                    >
+                      No details found
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedDetails.map((item, index) => (
+                    <tr key={index} className="border-t border-slate-200">
+                      {columns.map((key) => (
+                        <td key={key} className="px-3 py-2 text-slate-700">
+                          {item[key] ?? "-"}
+                        </td>
+                      ))}
+                    </tr>
+                  ))
+                )}
+
+                {details.length > 0 && (
+                  <tr className="border-t border-slate-200 font-semibold text-[#0d254b]">
+                    {columns.map((key, index) => (
+                      <td key={key} className="px-3 py-2">
+                        {index === 0
+                          ? "Total"
+                          : DETAIL_TOTAL_KEYS.includes(key)
+                            ? totals[key].toFixed(2)
+                            : ""}
+                      </td>
+                    ))}
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {totalPages > 1 && (
+            <div className="mt-3 flex items-center justify-end gap-2 text-xs text-slate-500">
+              <button
+                type="button"
+                disabled={page === 1}
+                onClick={() => setPage((value) => Math.max(1, value - 1))}
+                className="rounded-md p-1 disabled:opacity-40"
+                aria-label="Previous details page"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <span className="rounded-md bg-slate-100 px-3 py-1 font-semibold text-[#0d254b]">
+                {page}
+              </span>
+              <button
+                type="button"
+                disabled={page === totalPages}
+                onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
+                className="rounded-md p-1 disabled:opacity-40"
+                aria-label="Next details page"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}

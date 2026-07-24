@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { usePrintModal } from "../../../context/PrintModalContext";
 import { usePrintSettings } from "../../../context/PrintSettingsContext";
@@ -7,13 +7,18 @@ import PrintRenderer from "../renderer/PrintRenderer";
 export default function PrintPopupForm() {
   const { isOpen, printType, printData, closePrintForm } = usePrintModal();
   const { settings, saveStatus } = usePrintSettings();
+  const [printReady, setPrintReady] = useState(false);
 
   useEffect(() => {
-    if (!isOpen || saveStatus === "loading") return;
+    if (!isOpen) {
+      setPrintReady(false);
+    }
+  }, [isOpen, printType, printData]);
 
-    const timer = setTimeout(() => {
-      window.print();
-    }, 300);
+  useEffect(() => {
+    if (!isOpen || saveStatus === "loading" || !printReady) return;
+
+    let cancelled = false;
 
     const handleAfterPrint = () => {
       closePrintForm();
@@ -21,20 +26,46 @@ export default function PrintPopupForm() {
 
     window.addEventListener("afterprint", handleAfterPrint);
 
+    waitForPrintContent().then(() => {
+      if (!cancelled) {
+        window.print();
+      }
+    });
+
     return () => {
-      clearTimeout(timer);
+      cancelled = true;
       window.removeEventListener("afterprint", handleAfterPrint);
     };
-  }, [isOpen, saveStatus, closePrintForm]);
+  }, [isOpen, printReady, saveStatus, closePrintForm]);
 
   if (!isOpen) return null;
+
+  const isInvoiceStylePrint =
+    printType &&
+    [
+      "invoice",
+      "purchase",
+      "sales_return",
+      "purchase_return",
+      "quotation",
+      "sales_order",
+      "purchase_order",
+      "delivery_note",
+    ].includes(printType);
 
   const pageSize =
     settings.printMode === "thermal"
       ? `${settings.thermalReceiptWidth} auto`
-      : "A4 landscape";
+      : settings.printMode === "dot_matrix"
+        ? "24.2cm 28cm"
+        : isInvoiceStylePrint
+          ? "A4 landscape"
+          : "A4 portrait";
 
-  const pageMargin = settings.printMode === "thermal" ? "0" : "8mm";
+  const pageMargin =
+    settings.printMode === "thermal" || settings.printMode === "dot_matrix"
+      ? "0"
+      : "10mm";
 
   return (
     <div
@@ -92,7 +123,35 @@ export default function PrintPopupForm() {
         }
       `}</style>
 
-      <PrintRenderer printType={printType} printData={printData} />
+      <PrintRenderer
+        printType={printType}
+        printData={printData}
+        onReady={() => setPrintReady(true)}
+      />
     </div>
+  );
+}
+
+async function waitForPrintContent() {
+  await document.fonts?.ready;
+  await waitForImages();
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+}
+
+function waitForImages() {
+  const images = Array.from(
+    document.querySelectorAll<HTMLImageElement>("#print-area img"),
+  );
+
+  return Promise.all(
+    images.map((image) => {
+      if (image.complete) return Promise.resolve();
+
+      return new Promise<void>((resolve) => {
+        image.addEventListener("load", () => resolve(), { once: true });
+        image.addEventListener("error", () => resolve(), { once: true });
+      });
+    }),
   );
 }

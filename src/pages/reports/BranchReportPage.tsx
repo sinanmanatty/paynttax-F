@@ -26,6 +26,9 @@ export default function BranchReportPage() {
     data,
     dateKey: "date",
     dateColumnKey: "date",
+    amountKeys: ["totalSales", "totalReturns", "netSales"],
+    numberKeys: ["invoiceCount", "salesReturnCount"],
+    totalKeys: ["invoiceCount", "salesReturnCount", "totalSales", "totalReturns", "netSales"],
     actions: { print: true },
   };
 

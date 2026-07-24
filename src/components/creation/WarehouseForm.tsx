@@ -1,4 +1,11 @@
 import { useEffect, useState } from "react";
+import { getVehicles } from "../../services/creations/vehicleService";
+import { getResponseList } from "../../utils/apiResponse";
+
+const stockLocationCategories = [
+  "WAREHOUSE",
+  "Vehicle",
+];
 
 interface WarehouseFormProps {
   mode?: "create" | "edit";
@@ -16,9 +23,17 @@ export default function WarehouseForm({
     code: "",
     local_name: "",
     location: "",
-    category: "",
+    category: "WAREHOUSE",
+    vehicle_id: "",
     additional_info: "",
   });
+  const [vehicles, setVehicles] = useState<any[]>([]);
+
+  useEffect(() => {
+    getVehicles()
+      .then((res) => setVehicles(getResponseList(res)))
+      .catch(() => setVehicles([]));
+  }, []);
 
   useEffect(() => {
     if (mode === "edit" && initialData) {
@@ -27,7 +42,8 @@ export default function WarehouseForm({
         code: initialData.code ?? "",
         local_name: initialData.local_name ?? "",
         location: initialData.location ?? "",
-        category: initialData.category ?? "",
+        category: initialData.category ?? "WAREHOUSE",
+        vehicle_id: initialData.vehicle_id ? String(initialData.vehicle_id) : "",
         additional_info: initialData.additional_info ?? "",
       });
     } else if (mode === "create") {
@@ -36,7 +52,8 @@ export default function WarehouseForm({
         code: "",
         local_name: "",
         location: "",
-        category: "",
+        category: "WAREHOUSE",
+        vehicle_id: "",
         additional_info: "",
       });
     }
@@ -52,40 +69,44 @@ export default function WarehouseForm({
     >,
   ) => {
     const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
+    setForm((prev) => ({
+      ...prev,
+      [name]: value,
+      ...(name === "category" && value !== "Vehicle" ? { vehicle_id: "" } : {}),
+    }));
   };
 
   return (
     <div className="flex flex-col h-full">
       <div className="flex-1 p-4 overflow-y-auto space-y-4 text-sm">
         <div>
-          <label className="label">Warehouse Name</label>
+          <label className="label">Stock Location Name</label>
           <input
             name="name"
             className="input"
-            placeholder="Enter Warehouse name"
+            placeholder="Enter stock location name"
             value={form.name}
             onChange={handleChange}
           />
         </div>
 
         <div>
-          <label className="label">Warehouse Code</label>
+          <label className="label">Stock Location Code</label>
           <input
             name="code"
             className="input"
-            placeholder="e.g. WH-001"
+            placeholder="e.g. SL-001"
             value={form.code}
             onChange={handleChange}
           />
         </div>
 
         <div>
-          <label className="label">Warehouse Local Name</label>
+          <label className="label">Stock Location Local Name</label>
           <input
             name="local_name"
             className="input"
-            placeholder="Enter Warehouse Local name"
+            placeholder="Enter stock location local name"
             value={form.local_name}
             onChange={handleChange}
           />
@@ -110,11 +131,32 @@ export default function WarehouseForm({
             value={form.category}
             onChange={handleChange}
           >
-            <option value="">Select Category</option>
-            <option value="Storage">Storage</option>
-            <option value="Distribution">Distribution</option>
+            {stockLocationCategories.map((category) => (
+              <option key={category} value={category}>
+                {category}
+              </option>
+            ))}
           </select>
         </div>
+
+        {form.category === "Vehicle" && (
+          <div>
+            <label className="label">Vehicle</label>
+            <select
+              name="vehicle_id"
+              className="input"
+              value={form.vehicle_id}
+              onChange={handleChange}
+            >
+              <option value="">Select Vehicle</option>
+              {vehicles.map((vehicle: any) => (
+                <option key={vehicle.id} value={vehicle.id}>
+                  {vehicle.number || vehicle.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <div>
           <label className="label">Additional Info</label>

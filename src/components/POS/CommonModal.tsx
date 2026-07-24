@@ -6,6 +6,7 @@ interface CommonModalProps {
   title: string;
   children: React.ReactNode;
   width?: string;
+  scale?: number;
 }
 
 export default function CommonModal({
@@ -14,6 +15,7 @@ export default function CommonModal({
   title,
   children,
   width = "max-w-lg",
+  scale = 1,
 }: CommonModalProps) {
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -31,7 +33,10 @@ export default function CommonModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
-      <div className={`bg-white rounded-lg shadow-xl w-full ${width} mx-4`}>
+      <div
+        className={`origin-center bg-white rounded-lg shadow-xl w-full ${width} mx-4`}
+        style={{ transform: `scale(${scale})` }}
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-gray-200">
           <h2 className="text-sm font-semibold text-gray-800">{title}</h2>

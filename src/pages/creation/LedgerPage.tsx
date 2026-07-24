@@ -71,13 +71,36 @@ export default function LedgerPage() {
     { key: "status", label: "Status" },
   ];
 
+  const formatLedgerInfo = (ledger: Ledger) => ({
+    ...ledger,
+    info: [
+      { label: "Ledger Name", value: ledger.ledger_name || "-" },
+      { label: "Ledger Code", value: ledger.ledger_code || "-" },
+      { label: "Ledger Local Name", value: ledger.ledger_local_name || "-" },
+      { label: "Account Group", value: ledger.account_group || "-" },
+      { label: "Opening Type", value: ledger.opening_type || "-" },
+      { label: "Opening Balance", value: ledger.opening_balance ?? 0 },
+      { label: "Maintain BillWise", value: ledger.maintain_billwise ? "Yes" : "No" },
+      { label: "Taxable", value: ledger.taxable ? "Yes" : "No" },
+      { label: "List in Payment Mode", value: ledger.list_in_payment_mode ? "Yes" : "No" },
+      { label: "Sub Ledger", value: ledger.sub_ledger ? "Yes" : "No" },
+      { label: "Status", value: ledger.status || "-" },
+      { label: "Created By", value: ledger.created_by || ledger.created_by_admin || "-" },
+      {
+        label: "Created At",
+        value: ledger.created_at ? new Date(ledger.created_at).toLocaleString() : "-",
+      },
+    ],
+  });
+
   const loadLedgers = async () => {
     try {
       const res = await getAllLedgers();
-      setLedgers(getResponseList<Ledger>(res));
-    } catch (err) {
-      console.log(err);
+      setLedgers(getResponseList<Ledger>(res).map(formatLedgerInfo));
+    } catch (err: any) {
       setLedgers([]);
+      setErrorMessage(err?.response?.data?.detail || err?.message || "Unable to load ledgers");
+      setErrorPopup(true);
     }
   };
 
@@ -123,8 +146,9 @@ export default function LedgerPage() {
       }
 
       setOpenDrawer(true);
-    } catch (err) {
-      console.log(err);
+    } catch (err: any) {
+      setErrorMessage(err?.response?.data?.detail || err?.message || "Unable to open ledger details");
+      setErrorPopup(true);
     }
   };
 

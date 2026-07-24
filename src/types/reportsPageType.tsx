@@ -17,6 +17,7 @@ export type PurchaseReportRow = {
   id: number;
   purchaseNo: string;
   date: string;
+  createdTime?: string;
   invoice: string;
   invoiceDate: string;
   vendor: string;
@@ -42,9 +43,11 @@ export interface PurchaseReturnReportRow {
   id: number;
   purchaseReturnNo: string;
   purchaseReturnDate: string;
+  createdTime?: string;
   invoiceNo: string;
   invoiceDate: string;
   supplierName: string;
+  stockLocation?: string;
   payMode: string;
   netValue: number;
   taxAmount: number;
@@ -61,8 +64,12 @@ export interface SalesReportRow {
   salesDate: string;
   invoiceNo: string;
   invoiceDate: string;
+  createdTime?: string;
   customerName: string;
+  stockLocation?: string;
+  areaName?: string;
   payMode: string;
+  paymentStatus?: string;
 
   netValue: number;
   taxAmount: number;
@@ -98,10 +105,14 @@ export interface SalesReturnRow {
 
   salesReturnNo: string;
   salesReturnDate: string;
+  createdTime?: string;
   invoiceNo: string;
   invoiceDate: string;
   customerName: string;
+  stockLocation?: string;
+  areaName?: string;
   payMode: string;
+  paymentStatus?: string;
 
   netValue: number;
   taxAmount: number;

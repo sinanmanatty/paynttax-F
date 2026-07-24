@@ -1,39 +1,26 @@
-// components/columns/branchReportColumns.ts
+import type { Column } from "../Billing/NormalTable";
 
-const branchReportColumns = [
+const formatMoney = (value: unknown) => `${Number(value || 0).toFixed(2)} INR`;
+
+const branchReportColumns: Column<any>[] = [
+  { key: "date", label: "DATE" },
+  { key: "branchName", label: "BRANCH NAME" },
+  { key: "invoiceCount", label: "INVOICES" },
+  { key: "salesReturnCount", label: "SALES RETURNS" },
   {
-    key: "date",
-    label: "Date",
+    key: "totalSales",
+    label: "TOTAL SALES",
+    render: (row) => formatMoney(row.totalSales),
   },
-
   {
-    key: "branchCode",
-    label: "Branch Code",
+    key: "totalReturns",
+    label: "TOTAL RETURNS",
+    render: (row) => formatMoney(row.totalReturns),
   },
-
   {
-    key: "branchName",
-    label: "Branch Name",
-  },
-
-  {
-    key: "manager",
-    label: "Manager",
-  },
-
-  {
-    key: "phone",
-    label: "Phone",
-  },
-
-  {
-    key: "location",
-    label: "Location",
-  },
-
-  {
-    key: "status",
-    label: "Status",
+    key: "netSales",
+    label: "NET SALES",
+    render: (row) => formatMoney(row.netSales),
   },
 ];
 

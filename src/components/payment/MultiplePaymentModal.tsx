@@ -21,7 +21,7 @@ interface PaymentModeModalProps {
   initialPayments?: PaymentEntry[];
 }
 
-const defaultModes = ["CASH", "CARD", "BANK", "GOOGLE PAY", "CHEQUE", "UPI"];
+const defaultModes = ["Cash", "Credit"];
 
 export function PaymentModeModal({
   open,

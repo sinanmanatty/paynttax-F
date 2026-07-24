@@ -9,6 +9,12 @@ import {
 } from "../../services/creations/bankService";
 import type { Bank } from "../../types/creationTable";
 import type { CreationListPageConfig } from "../../components/creation/CreationListPage";
+import { getResponseList } from "../../utils/apiResponse";
+
+const normalizeBank = (bank: any): Bank => ({
+  ...bank,
+  id: bank?.id ?? bank?._id ?? bank?.bank_id,
+});
 
 const config: CreationListPageConfig<Bank> = {
   breadcrumbType: "bank",
@@ -18,6 +24,7 @@ const config: CreationListPageConfig<Bank> = {
   create: createBank,
   update: updateBank,
   checkEditable: checkBankEditable,
+  processResponse: (res) => getResponseList<any>(res).map(normalizeBank),
   FormComponent: BankForm,
   buildPayload: (f) => ({
     name: f?.name || "",

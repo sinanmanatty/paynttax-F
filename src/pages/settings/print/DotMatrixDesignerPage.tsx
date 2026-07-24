@@ -43,12 +43,14 @@ type DotMatrixPageSettings = {
 };
 
 type DotMatrixDesignerState = {
+  export_version: number;
   pageSettings: DotMatrixPageSettings;
   designerFields: DotField[];
   templateOptions: Record<string, boolean>;
 };
 
 const STORAGE_KEY = "dotMatrixDesignerTemplate";
+const DOT_MATRIX_EXPORT_VERSION = 1;
 
 const defaultPageSettings: DotMatrixPageSettings = {
   name: "Complete Invoice Tem",
@@ -152,11 +154,18 @@ const defaultTemplateOptions = Object.fromEntries(
   templateOptionLabels.map((label) => [label, false]),
 );
 
+function parseFiniteNumber(value: string, fallback: number) {
+  const nextValue = Number(value);
+
+  return Number.isFinite(nextValue) ? nextValue : fallback;
+}
+
 function loadDesignerState(): DotMatrixDesignerState {
   const saved = localStorage.getItem(STORAGE_KEY);
 
   if (!saved) {
     return {
+      export_version: DOT_MATRIX_EXPORT_VERSION,
       pageSettings: defaultPageSettings,
       designerFields: defaultFields,
       templateOptions: defaultTemplateOptions,
@@ -176,6 +185,7 @@ function loadDesignerState(): DotMatrixDesignerState {
     );
 
     return {
+      export_version: DOT_MATRIX_EXPORT_VERSION,
       pageSettings: {
         ...defaultPageSettings,
         ...parsed.pageSettings,
@@ -188,6 +198,7 @@ function loadDesignerState(): DotMatrixDesignerState {
     };
   } catch {
     return {
+      export_version: DOT_MATRIX_EXPORT_VERSION,
       pageSettings: defaultPageSettings,
       designerFields: defaultFields,
       templateOptions: defaultTemplateOptions,
@@ -205,16 +216,26 @@ export default function DotMatrixDesignerPage() {
   const savedState = loadDesignerState();
   const templateIdParam = searchParams.get("templateId");
   const editingTemplateId = templateIdParam ? Number(templateIdParam) : 0;
+  const isEditingTemplate =
+    Number.isFinite(editingTemplateId) && editingTemplateId > 0;
+  const hydrated = useRef(!isEditingTemplate);
+  const initialState = isEditingTemplate
+    ? {
+        pageSettings: defaultPageSettings,
+        designerFields: defaultFields,
+        templateOptions: defaultTemplateOptions,
+      }
+    : savedState;
 
   const [pageSettings, setPageSettings] = useState<DotMatrixPageSettings>(
-    savedState.pageSettings,
+    initialState.pageSettings,
   );
   const [designerFields, setDesignerFields] = useState<DotField[]>(
-    savedState.designerFields,
+    initialState.designerFields,
   );
   const [templateOptions, setTemplateOptions] = useState<
     Record<string, boolean>
-  >(savedState.templateOptions);
+  >(initialState.templateOptions);
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
   const [gridEnabled, setGridEnabled] = useState(true);
   const [snapEnabled, setSnapEnabled] = useState(true);
@@ -237,7 +258,7 @@ export default function DotMatrixDesignerPage() {
     designerFields.find((field) => field.id === selectedFieldId) || null;
 
   useEffect(() => {
-    if (!Number.isFinite(editingTemplateId) || editingTemplateId <= 0) return;
+    if (!isEditingTemplate) return;
 
     getPrintTemplate(editingTemplateId)
       .then((response) => {
@@ -261,8 +282,25 @@ export default function DotMatrixDesignerPage() {
       })
       .catch(() => {
         showToast("Template load failed");
+      })
+      .finally(() => {
+        hydrated.current = true;
       });
-  }, [editingTemplateId]);
+  }, [editingTemplateId, isEditingTemplate]);
+
+  useEffect(() => {
+    if (!hydrated.current) return;
+
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        export_version: DOT_MATRIX_EXPORT_VERSION,
+        pageSettings,
+        designerFields,
+        templateOptions,
+      }),
+    );
+  }, [designerFields, pageSettings, templateOptions]);
 
   const updatePageSetting = <K extends keyof DotMatrixPageSettings>(
     key: K,
@@ -297,6 +335,7 @@ export default function DotMatrixDesignerPage() {
 
   const handleSave = () => {
     const templateState = {
+      export_version: DOT_MATRIX_EXPORT_VERSION,
       pageSettings,
       designerFields,
       templateOptions,
@@ -459,7 +498,16 @@ export default function DotMatrixDesignerPage() {
   };
 
   const handleExport = () => {
-    const data = JSON.stringify({ pageSettings, designerFields }, null, 2);
+    const data = JSON.stringify(
+      {
+        export_version: DOT_MATRIX_EXPORT_VERSION,
+        pageSettings,
+        designerFields,
+        templateOptions,
+      },
+      null,
+      2,
+    );
     const blob = new Blob([data], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -481,6 +529,10 @@ export default function DotMatrixDesignerPage() {
         const parsed = JSON.parse(
           String(reader.result),
         ) as Partial<DotMatrixDesignerState>;
+
+        if (parsed.export_version !== DOT_MATRIX_EXPORT_VERSION) {
+          throw new Error("Unsupported dot matrix template version");
+        }
 
         setPageSettings({
           ...defaultPageSettings,
@@ -660,7 +712,10 @@ export default function DotMatrixDesignerPage() {
               type="number"
               value={String(pageSettings.paperWidth)}
               onChange={(value) =>
-                updatePageSetting("paperWidth", Number(value))
+                updatePageSetting(
+                  "paperWidth",
+                  parseFiniteNumber(value, pageSettings.paperWidth),
+                )
               }
             />
 
@@ -669,7 +724,10 @@ export default function DotMatrixDesignerPage() {
               type="number"
               value={String(pageSettings.paperHeight)}
               onChange={(value) =>
-                updatePageSetting("paperHeight", Number(value))
+                updatePageSetting(
+                  "paperHeight",
+                  parseFiniteNumber(value, pageSettings.paperHeight),
+                )
               }
             />
 
@@ -677,21 +735,36 @@ export default function DotMatrixDesignerPage() {
               label="Font Pt"
               type="number"
               value={String(pageSettings.fontPt)}
-              onChange={(value) => updatePageSetting("fontPt", Number(value))}
+              onChange={(value) =>
+                updatePageSetting(
+                  "fontPt",
+                  parseFiniteNumber(value, pageSettings.fontPt),
+                )
+              }
             />
 
             <EditableInput
               label="Offset X (mm)"
               type="number"
               value={String(pageSettings.offsetX)}
-              onChange={(value) => updatePageSetting("offsetX", Number(value))}
+              onChange={(value) =>
+                updatePageSetting(
+                  "offsetX",
+                  parseFiniteNumber(value, pageSettings.offsetX),
+                )
+              }
             />
 
             <EditableInput
               label="Offset Y (mm)"
               type="number"
               value={String(pageSettings.offsetY)}
-              onChange={(value) => updatePageSetting("offsetY", Number(value))}
+              onChange={(value) =>
+                updatePageSetting(
+                  "offsetY",
+                  parseFiniteNumber(value, pageSettings.offsetY),
+                )
+              }
             />
           </div>
 
@@ -821,7 +894,10 @@ export default function DotMatrixDesignerPage() {
                       type="number"
                       value={String(selectedField.x)}
                       onChange={(value) =>
-                        updateSelectedField("x", snapValue(Number(value)))
+                        updateSelectedField(
+                          "x",
+                          snapValue(parseFiniteNumber(value, selectedField.x)),
+                        )
                       }
                     />
 
@@ -830,7 +906,10 @@ export default function DotMatrixDesignerPage() {
                       type="number"
                       value={String(selectedField.y)}
                       onChange={(value) =>
-                        updateSelectedField("y", snapValue(Number(value)))
+                        updateSelectedField(
+                          "y",
+                          snapValue(parseFiniteNumber(value, selectedField.y)),
+                        )
                       }
                     />
                   </div>
@@ -840,7 +919,10 @@ export default function DotMatrixDesignerPage() {
                     type="number"
                     value={String(selectedField.width)}
                     onChange={(value) =>
-                      updateSelectedField("width", Number(value))
+                      updateSelectedField(
+                        "width",
+                        parseFiniteNumber(value, selectedField.width),
+                      )
                     }
                   />
 

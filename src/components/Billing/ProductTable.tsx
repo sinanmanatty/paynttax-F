@@ -197,6 +197,7 @@ export interface PresetItem {
   product_name: string;
   product_code?: string;
   qty: number; // available / max qty
+  initial_qty?: number;
   unit?: string;
   rate: number;
   tax_pct?: number;
@@ -400,6 +401,12 @@ export default function ProductTable({
   const cols = isPresetMode ? presetCols : (columnConfig[type] ?? standardCols);
   const { units } = useUnits();
   const forPurchase = purchaseTypes.includes(type);
+  const defaultUnitName =
+    units.find((unit) =>
+      [unit.name, unit.symbol, unit.short_name]
+        .filter(Boolean)
+        .some((value) => String(value).trim().toLowerCase() === "nos"),
+    )?.name ?? "Nos";
 
   const [rows, setRows] = useState<Row[]>(isPresetMode ? [] : [makeEmptyRow()]);
   const [specRowIdx, setSpecRowIdx] = useState<number | null>(null);
@@ -416,12 +423,12 @@ export default function ProductTable({
         code: p.product_name,
         sub_label: p.sub_label ?? "",
         max_qty: p.qty,
-        qty: 0,
-        unit: p.unit || (units[0]?.name ?? "Nos"),
+        qty: p.initial_qty ?? 0,
+        unit: p.unit || defaultUnitName,
         rate: p.rate,
         tax_pct: p.tax_pct ?? 0,
         dis_pct: 0,
-        selected: false,
+        selected: Boolean(p.initial_qty),
       })),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -443,7 +450,7 @@ export default function ProductTable({
           product_code: it.product_code ?? "",
           code: it.product_name,
           qty: it.qty,
-          unit: it.unit || (units[0]?.name ?? "Nos"),
+          unit: it.unit || defaultUnitName,
           rate: it.rate,
           dis_pct: it.discount_pct ?? 0,
           tax_pct: it.tax_pct ?? 0,
@@ -521,7 +528,7 @@ export default function ProductTable({
           rate: forPurchase
             ? (product.purchase_cost ?? 0)
             : (product.selling_price_exc_tax ?? 0),
-          unit: product.unit_name || (units[0]?.name ?? "Nos"),
+          unit: product.unit_name || defaultUnitName,
           dis_pct: 0,
           tax_pct: forPurchase                              // ✅ fixed
             ? (product.purchase_tax_percent ?? 0)
@@ -754,7 +761,7 @@ export default function ProductTable({
                           className="px-1 py-1 border-b border-r border-gray-200"
                         >
                           <select
-                            value={String(val || (units[0]?.name ?? "Nos"))}
+                            value={String(val || defaultUnitName)}
                             onChange={(e) =>
                               updateRow(rowIdx, col.key, e.target.value)
                             }

@@ -1,8 +1,16 @@
 // components/billing/PaymentSection.tsx
 
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-import { ImageIcon, Paperclip, Plus, Trash2, Upload } from "lucide-react";
+import {
+  Building2,
+  ImageIcon,
+  Paperclip,
+  Plus,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
 
 import type { PageType } from "../../types/pageTypes";
 
@@ -10,6 +18,9 @@ import { paymentData } from "../../data/Billing/paymentData";
 
 import { PaymentModeModal } from "../payment/MultiplePaymentModal";
 import { PaymentModeSelect } from "../Accounting/VoucherControls";
+import { getPaymentModeLedgers } from "../../services/creations/ledgerService";
+import { getBanks, updateBank } from "../../services/creations/bankService";
+import { getResponseList } from "../../utils/apiResponse";
 
 import { NarrationModal } from "../POS/NarrationModal";
 
@@ -24,6 +35,16 @@ interface Props {
   onNarrationChange: (n: string) => void;
 }
 
+type BankOption = {
+  id?: number;
+  bank_id?: number;
+  name?: string;
+  account_number?: string;
+  account_name?: string;
+  branch_name?: string;
+  is_primary?: boolean;
+};
+
 export default function PaymentSection({
   type = "billing",
   saleTotal,
@@ -34,7 +55,12 @@ export default function PaymentSection({
   narration,
   onNarrationChange,
 }: Props) {
-  const config = paymentData[type] || paymentData.billing;
+  const config = paymentData[type] ?? paymentData.billing!;
+  const [paymentLedgerModes, setPaymentLedgerModes] = useState<string[]>([]);
+  const [banks, setBanks] = useState<BankOption[]>([]);
+  const [bankChooserOpen, setBankChooserOpen] = useState(false);
+  const [switchingBankId, setSwitchingBankId] = useState<number | null>(null);
+  const [bankSwitchError, setBankSwitchError] = useState("");
 
   // multiple mode on whenever split payments already exist
   const [multipleMode, setMultipleMode] = useState(payments.length > 1);
@@ -44,6 +70,64 @@ export default function PaymentSection({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
   const [showAttachments, setShowAttachments] = useState(false);
+  const paymentModes = useMemo(() => {
+    const selectedBank = banks.find((bank) => bank.name === paymentMethod);
+    return Array.from(
+      new Set([
+        ...config.methods,
+        ...paymentLedgerModes,
+        ...(selectedBank?.name ? [selectedBank.name] : []),
+      ]),
+    );
+  }, [banks, config.methods, paymentLedgerModes, paymentMethod]);
+  const hasBanks = banks.length > 0;
+  const bankNames = useMemo(
+    () => new Set(banks.map((bank) => bank.name).filter(Boolean)),
+    [banks],
+  );
+
+  const loadPaymentLedgers = () =>
+    getPaymentModeLedgers()
+      .then(setPaymentLedgerModes)
+      .catch(() => setPaymentLedgerModes([]));
+
+  const loadBanks = () =>
+    getBanks()
+      .then((res) => setBanks(getResponseList<BankOption>(res)))
+      .catch(() => setBanks([]));
+
+  useEffect(() => {
+    loadPaymentLedgers();
+    loadBanks();
+  }, []);
+
+  const getBankId = (bank: BankOption) => bank.id ?? bank.bank_id;
+
+  const handleUseBank = (bank: BankOption) => {
+    if (!bank.name) return;
+
+    onPaymentMethodChange(bank.name);
+    setBankChooserOpen(false);
+  };
+
+  const handleSavePrimaryBank = async (bank: BankOption) => {
+    const bankId = getBankId(bank);
+    if (!bankId || !bank.name) return;
+
+    setSwitchingBankId(bankId);
+    setBankSwitchError("");
+
+    try {
+      await updateBank(bankId, { is_primary: true });
+      await Promise.all([loadBanks(), loadPaymentLedgers()]);
+      onPaymentMethodChange(bank.name);
+      setBankChooserOpen(false);
+    } catch {
+      setBankSwitchError("Could not save primary bank. Please try again.");
+    } finally {
+      setSwitchingBankId(null);
+    }
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(e.target.files ?? []);
@@ -146,11 +230,35 @@ export default function PaymentSection({
             {/* SINGLE PAYMENT */}
 
             {!multipleMode && (
-              <div className="w-40">
+              <div className="w-56">
                 <PaymentModeSelect
                   value={paymentMethod}
                   onChange={onPaymentMethodChange}
-                  modes={config.methods}
+                  modes={paymentModes}
+                  className="w-full"
+                  getOptionAction={(mode, close) =>
+                    hasBanks && bankNames.has(mode) ? (
+                      <button
+                        type="button"
+                        onMouseDown={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                        }}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          close();
+                          setBankSwitchError("");
+                          setBankChooserOpen(true);
+                        }}
+                        className="ml-3 inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-blue-50 px-2 text-xs font-semibold text-[#0b74c4] transition hover:bg-blue-100"
+                        title="Choose another bank"
+                        aria-label="Choose another bank"
+                      >
+                        <Building2 size={12} />
+                        Change
+                      </button>
+                    ) : null
+                  }
                 />
               </div>
             )}
@@ -187,7 +295,7 @@ export default function PaymentSection({
             <button
               type="button"
               onClick={() => setShowAttachments((o) => attachedFiles.length ? !o : false)}
-              className="flex h-9 items-center gap-2 rounded-lg bg-[#0b74c4] px-4 text-sm font-semibold text-white"
+              className="flex h-9 items-center gap-2 rounded-lg bg-[#0146AD] px-4 text-sm font-semibold text-white"
             >
               <Paperclip size={15} />
               {attachedFiles.length}
@@ -253,9 +361,104 @@ export default function PaymentSection({
           setPaymentModeOpen(false);
         }}
         saleTotal={saleTotal}
-        paymentModes={config.methods}
+        paymentModes={paymentModes}
         initialPayments={payments}
       />
+
+      {bankChooserOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 px-4">
+          <div className="w-full max-w-xl rounded-xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b px-5 py-4">
+              <div>
+                <h3 className="text-base font-semibold text-[#102c57]">
+                  Choose Bank
+                </h3>
+                <p className="mt-1 text-xs text-slate-500">
+                  Use a bank for this payment, or save it as the new primary.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setBankChooserOpen(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="max-h-[360px] overflow-y-auto p-4">
+              {bankSwitchError && (
+                <div className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
+                  {bankSwitchError}
+                </div>
+              )}
+
+              <div className="space-y-2">
+                {banks.map((bank) => {
+                  const bankId = getBankId(bank);
+                  const isPrimary = Boolean(bank.is_primary);
+                  const isSwitching = switchingBankId === bankId;
+                  const isSelected = bank.name === paymentMethod;
+
+                  return (
+                    <div
+                      key={bankId ?? bank.name}
+                      className={`group flex w-full items-center justify-between gap-4 rounded-lg border px-4 py-3 text-left ${
+                        isSelected
+                          ? "border-[#0b74c4] bg-blue-50"
+                          : "border-slate-200 bg-white"
+                      }`}
+                    >
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-2">
+                          <span className="block text-sm font-semibold text-[#102c57]">
+                            {bank.name || "Unnamed Bank"}
+                          </span>
+                          {isPrimary && (
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                              Primary
+                            </span>
+                          )}
+                        </span>
+                      </span>
+
+                      <span className="flex shrink-0 items-center gap-2">
+                        {isSelected ? (
+                          <span className="rounded-md bg-[#0146AD] px-3 py-1.5 text-xs font-semibold text-white">
+                            Selected
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                            <button
+                              type="button"
+                              onClick={() => handleUseBank(bank)}
+                              className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#102c57] transition hover:bg-slate-100"
+                            >
+                              Use
+                            </button>
+
+                            {!isPrimary && (
+                              <button
+                                type="button"
+                                disabled={!bankId || isSwitching}
+                                onClick={() => handleSavePrimaryBank(bank)}
+                                className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
+                              >
+                                {isSwitching ? "Saving..." : "Make Primary"}
+                              </button>
+                            )}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ===================================== */}
       {/* NARRATION MODAL */}

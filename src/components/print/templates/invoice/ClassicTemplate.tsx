@@ -36,6 +36,10 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
         </div>
       </div>
 
+      {props.bankDetails && (
+        <BankDetailsBlock bankDetails={props.bankDetails} />
+      )}
+
       <table className="mt-5 w-full border-collapse">
         <thead>
           <tr className="bg-blue-700 text-white">
@@ -94,6 +98,37 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
       <div className="mt-10 flex justify-between text-center">
         <Signature label="Customer Signature" />
         <Signature label="Authorized Signature" />
+      </div>
+    </div>
+  );
+}
+
+function BankDetailsBlock({
+  bankDetails,
+}: {
+  bankDetails: NonNullable<Partial<InvoiceTemplateProps>["bankDetails"]>;
+}) {
+  const rows = [
+    ["Bank Name", bankDetails.bankName],
+    ["Account Name", bankDetails.accountName],
+    ["Account Number", bankDetails.accountNumber],
+    ["IBAN", bankDetails.iban],
+    ["SWIFT", bankDetails.swift],
+    ["Branch", bankDetails.branch],
+  ].filter(([, value]) => value);
+
+  if (!rows.length) return null;
+
+  return (
+    <div className="mt-4 border border-gray-300 p-3">
+      <h3 className="mb-2 font-bold">Bank Details</h3>
+      <div className="grid grid-cols-2 gap-x-6 gap-y-1">
+        {rows.map(([label, value]) => (
+          <p key={label} className="grid grid-cols-[110px_1fr] gap-2">
+            <span>{label}:</span>
+            <b>{value}</b>
+          </p>
+        ))}
       </div>
     </div>
   );

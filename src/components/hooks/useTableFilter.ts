@@ -16,31 +16,16 @@ export function useTableFilter<T extends Record<string, any>>(
   initialData: T[],
 ) {
   const [filteredData, setFilteredData] = useState<T[]>(initialData);
+  const [activeFilters, setActiveFilters] = useState<FilterType<T> | undefined>();
 
-  // =========================================
-  // IMPORTANT FIX
-  // AUTO UPDATE WHEN API DATA CHANGES
-  // =========================================
-
-  useEffect(() => {
-    setFilteredData(initialData);
-  }, [initialData]);
-
-  const applyFilter = (filters?: FilterType<T>) => {
-    // RESET
-    if (!filters) {
-      setFilteredData(initialData);
-
-      return;
-    }
-
-    let result = [...initialData];
+  const getFilteredData = (data: T[], filters?: FilterType<T>) => {
+    let result = [...data];
 
     // =========================================
     // TEXT FILTER
     // =========================================
 
-    if (filters.type && filters.value) {
+    if (filters?.type && filters.value) {
       result = result.filter((item) =>
         item[filters.type!]
           ?.toString()
@@ -53,7 +38,7 @@ export function useTableFilter<T extends Record<string, any>>(
     // DATE FILTER
     // =========================================
 
-    if (filters.dateKey && (filters.fromDate || filters.toDate)) {
+    if (filters?.dateKey && (filters.fromDate || filters.toDate)) {
       result = result.filter((item) => {
         const rawDate = item[filters.dateKey!]?.toString();
 
@@ -92,7 +77,27 @@ export function useTableFilter<T extends Record<string, any>>(
       });
     }
 
-    setFilteredData(result);
+    return result;
+  };
+
+  // =========================================
+  // IMPORTANT FIX
+  // AUTO UPDATE WHEN API DATA CHANGES
+  // =========================================
+
+  useEffect(() => {
+    setFilteredData(getFilteredData(initialData, activeFilters));
+  }, [initialData, activeFilters]);
+
+  const applyFilter = (filters?: FilterType<T> | null) => {
+    // RESET
+    if (!filters) {
+      setActiveFilters(undefined);
+
+      return;
+    }
+
+    setActiveFilters(filters);
   };
 
   return {

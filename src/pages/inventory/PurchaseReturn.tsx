@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 
 import Layout from "../../components/layout/Layout";
@@ -18,6 +18,10 @@ import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { useAuthStore } from "../../store/authStore";
+import {
+  updateFormStateWithSharedMoreInfo,
+  useSharedMoreInfoDefaults,
+} from "../../components/Billing/sharedMoreInfo";
 // role: "user" = normal user, employee/branch locked in More Info drawer
 
 // ── fix #1: correct service path (was "Purchasereturnservice " — wrong case, trailing space)
@@ -25,11 +29,13 @@ import {
   getNextReturnNo,
   getReturnableItems,
   createPurchaseReturn,
+  getPurchaseReturnById,
   type ReturnableItem,
   type PurchaseReturnItemCreate,
 } from "../../services/inventory/purchaseReturnService";
 import { getAllPurchases } from "../../services/inventory/purchaseService";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
+import { getPrintablePaymentMode } from "../../utils/printBankDetails";
 
 // ─── Map backend ReturnableItem → ProductTable's PresetItem shape ─────────────
 
@@ -123,6 +129,7 @@ function PurchaseReturnForm({
 
 export default function PurchaseReturnPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const type = "purchase_return";
   const { openPrintForm } = usePrintModal();
   // backend purchase_return has no user_id column — only need role for UI lock
@@ -132,6 +139,7 @@ export default function PurchaseReturnPage() {
   const [formState, setFormState] = useState<Record<string, any>>({
     return_date: new Date().toISOString().split("T")[0],
   });
+  useSharedMoreInfoDefaults(setFormState);
 
   const [purchases, setPurchases] = useState<any[]>([]);
   const [presetItems, setPresetItems] = useState<PresetItem[] | undefined>(undefined);
@@ -158,6 +166,7 @@ export default function PurchaseReturnPage() {
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
   // fix #6: ref pattern avoids stale closure in async save handler
   const printAfterSaveRef = useRef(false);
+  const loadedRouteStateRef = useRef(false);
   // fix #5: maps product_id → returnable_qty for over-qty validation
   const returnableLimitRef = useRef<Map<number, number>>(new Map());
 
@@ -181,7 +190,7 @@ export default function PurchaseReturnPage() {
   }, []);
 
   const handleFormChange = (key: string, value: any) =>
-    setFormState((prev) => ({ ...prev, [key]: value }));
+    updateFormStateWithSharedMoreInfo(setFormState, key, value);
 
   const handleSelectPurchase = (purchaseId: string) => {
     setFormState((prev) => ({
@@ -227,6 +236,74 @@ export default function PurchaseReturnPage() {
       })
       .finally(() => setLoadingItems(false));
   };
+
+  useEffect(() => {
+    if (loadedRouteStateRef.current) return;
+
+    const state = location.state as
+      | {
+          source?: string;
+          purchaseId?: number;
+          returnId?: number;
+        }
+      | null;
+
+    if (!state?.source) {
+      return;
+    }
+
+    loadedRouteStateRef.current = true;
+
+    if (state.source === "purchase-report-return" && state.purchaseId) {
+      handleSelectPurchase(String(state.purchaseId));
+      return;
+    }
+
+    if (state.source === "purchase-return-report-open" && state.returnId) {
+      setLoadingItems(true);
+      getPurchaseReturnById(Number(state.returnId))
+        .then((res) => {
+          const loaded = res.data?.data ?? res.data;
+          setFormState((prev) => ({
+            ...prev,
+            return_no: loaded.return_no || "",
+            return_date: String(loaded.return_date || "").split("T")[0] || new Date().toISOString().split("T")[0],
+            purchase_id: loaded.purchase_id || "",
+            purchase_no: loaded.receipt_no || "",
+            supplier_id: loaded.supplier_id || "",
+            supplier_name: loaded.supplier_name || "",
+            employee_id: loaded.employee_id || "",
+            stock_location_id: loaded.stock_location_id || "",
+            narration: loaded.narration || "",
+          }));
+
+          const items = (loaded.items || []) as any[];
+          returnableLimitRef.current = new Map(
+            items.map((item) => [
+              Number(item.product_id),
+              Number(item.qty || 0),
+            ]),
+          );
+          setPresetItems(
+            items.map((item) => ({
+              product_id: Number(item.product_id),
+              product_name: item.product_name || "",
+              product_code: item.product_code || "",
+              qty: Number(item.qty || 0),
+              initial_qty: Number(item.qty || 0),
+              unit: item.unit || "Nos",
+              rate: Number(item.rate || 0),
+              tax_pct: Number(item.tax_pct || 0),
+              sub_label: `${item.product_code ? item.product_code + " - " : ""}Returned ${Number(item.qty || 0)}`,
+            })),
+          );
+          setDiscountAmount(Number(loaded.discount_amount || 0));
+          toast.success(`Loaded ${loaded.return_no || "purchase return"}`);
+        })
+        .catch(() => toast.error("Failed to load purchase return"))
+        .finally(() => setLoadingItems(false));
+    }
+  }, [location.state]);
 
   // fix #3 + #5: filter valid items and validate qty caps
   const getValidItems = (): PurchaseOrderItemCreate[] => {
@@ -280,7 +357,7 @@ export default function PurchaseReturnPage() {
     invoiceDate: formState.return_date || "",
     customerName: formState.supplier_name || "",
     customerPhone: formState.phone || "",
-    paymentMode: "CREDIT",
+    paymentMode: getPrintablePaymentMode(formState, "CREDIT"),
     salesman: "",
     items: getValidItems().map((i) => ({
       name: i.product_name,
@@ -335,9 +412,9 @@ export default function PurchaseReturnPage() {
         purchase_id: formState.purchase_id ? Number(formState.purchase_id) : undefined,
         receipt_no: formState.purchase_no,
         supplier_id: formState.supplier_id ?? 0,
-        // fix #7: pass employee/branch resolved from More Info drawer
+        // fix #7: pass employee/stock location resolved from More Info drawer
         employee_id: formState.employee_id ? Number(formState.employee_id) : undefined,
-        stock_location_id: formState.branch_id ? Number(formState.branch_id) : undefined,
+        stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
         return_date: formState.return_date,
         discount_amount: discountAmount,
         narration: formState.narration || undefined,

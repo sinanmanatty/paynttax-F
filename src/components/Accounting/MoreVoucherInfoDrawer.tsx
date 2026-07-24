@@ -64,7 +64,7 @@ export default function MoreVoucherInfoDrawer({
               type="date"
               value={value.date}
               onChange={(e) => update("date", e.target.value)}
-              className="h-9 w-full rounded-md border border-slate-300 px-3 text-sm text-[#263955] outline-none focus:border-[#087ec4] bg-white"
+              className="h-9 w-full rounded-md border border-slate-300 px-3 text-sm text-[#263955] outline-none focus:border-[#0146AD] bg-white"
             />
           </div>
 
@@ -73,7 +73,7 @@ export default function MoreVoucherInfoDrawer({
             <select
               value={value.series}
               onChange={(e) => update("series", e.target.value)}
-              className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-gray-700 outline-none focus:border-[#087ec4]"
+              className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-gray-700 outline-none focus:border-[#0146AD]"
             >
               {seriesOptions.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
@@ -93,7 +93,7 @@ export default function MoreVoucherInfoDrawer({
             <select
               value={value.employee}
               onChange={(e) => update("employee", e.target.value)}
-              className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-gray-700 outline-none focus:border-[#087ec4]"
+              className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-gray-700 outline-none focus:border-[#0146AD]"
             >
               <option value="">— None —</option>
               {employees.map((e) => (
@@ -107,7 +107,7 @@ export default function MoreVoucherInfoDrawer({
           <button
             type="button"
             onClick={onClose}
-            className="h-10 min-w-40 rounded-md bg-[#087ec4] px-6 text-sm font-semibold hover:bg-[#056ca9]"
+            className="h-10 min-w-40 rounded-md bg-[#0146AD] px-6 text-sm font-semibold hover:bg-[#003f98]"
           >
             Done
           </button>
@@ -116,7 +116,7 @@ export default function MoreVoucherInfoDrawer({
               type="checkbox"
               checked={value.keepSameInfo}
               onChange={(e) => update("keepSameInfo", e.target.checked)}
-              className="h-4 w-4 accent-[#087ec4]"
+              className="h-4 w-4 accent-[#0146AD]"
             />
             Keep the same info for next voucher
           </label>

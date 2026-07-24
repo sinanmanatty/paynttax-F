@@ -44,9 +44,34 @@ export default function TemplateDesigner() {
   );
 
   useEffect(() => {
-    localStorage.removeItem(STORAGE_KEY);
+    if (editingTemplateId && Number.isFinite(editingTemplateId)) {
+      hydrated.current = true;
+      return;
+    }
+
+    const savedDraft = localStorage.getItem(STORAGE_KEY);
+
+    if (savedDraft) {
+      try {
+        setSettings(
+          normalizeDesignerSettings(
+            JSON.parse(savedDraft) as Partial<DesignerSettings>,
+          ),
+        );
+      } catch {
+        localStorage.removeItem(STORAGE_KEY);
+      }
+    }
+
     hydrated.current = true;
-  }, []);
+  }, [editingTemplateId]);
+
+  useEffect(() => {
+    if (!hydrated.current) return;
+    if (editingTemplateId && Number.isFinite(editingTemplateId)) return;
+
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  }, [editingTemplateId, settings]);
 
   useEffect(() => {
     if (!editingTemplateId || !Number.isFinite(editingTemplateId)) return;
@@ -174,7 +199,7 @@ export default function TemplateDesigner() {
         />
 
         <main className="designer-scroll min-w-0 overflow-y-auto overflow-x-hidden bg-[#e9eef5] px-3 py-4">
-          <DesignerCanvas settings={settings} />
+          <DesignerCanvas settings={settings} preview />
         </main>
 
         <aside className="designer-scroll min-w-0 overflow-y-auto border-l border-slate-200 bg-[#eef3f9] px-4 py-4">

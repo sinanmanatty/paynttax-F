@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import Layout from "../../components/layout/Layout";
 import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
 import { purchaseReturnReportColumns } from "../../components/columns/purchaseReturnReportColumns.tsx";
 import { getPurchaseReturnReport } from "../../services/reports/reportsService";
 
 export default function PurchaseReturnReportPage() {
+  const navigate = useNavigate();
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -30,7 +32,17 @@ export default function PurchaseReturnReportPage() {
     totalKeys: ["netValue", "taxAmount", "netAmount"],
     createRoute: "/inventory/purchase-return",
     expandable: true,
-    actions: { print: true, edit: true, delete: true },
+    actions: { print: true, returnSale: true, edit: true },
+    onActionClick: (type, row) => {
+      if (type !== "returnSale") return;
+      navigate("/inventory/purchase-return", {
+        state: {
+          source: "purchase-return-report-open",
+          returnId: row.id,
+          returnNo: row.purchaseReturnNo,
+        },
+      });
+    },
   };
 
   return <ReportListPage config={config} />;

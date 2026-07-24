@@ -1,32 +1,33 @@
-import CommonModal from "./CommonModal";
-
-type HoldItem = {
-  id: number;
-  invoiceNo: number;
+export type HoldItem = {
+  id: string;
+  invoiceNo: number | string;
   customerName: string;
+  description: string;
+  heldAt: string;
+  total: number;
+  cart: any[];
+  customer?: any;
+  employee?: any;
+  salesInfo?: any;
 };
 
 type Props = {
   open: boolean;
   onClose: () => void;
-
+  holds: HoldItem[];
   onRecall: (item: HoldItem) => void;
   onDelete: (item: HoldItem) => void;
 };
 
-export function RecallHoldModal({ open, onClose, onRecall, onDelete }: Props) {
-  const holds: HoldItem[] = [
-    {
-      id: 1,
-      invoiceNo: 2,
-      customerName: "Cash Sale",
-    },
-    {
-      id: 2,
-      invoiceNo: 3,
-      customerName: "Cash Sale",
-    },
-  ];
+import CommonModal from "./CommonModal";
+
+export function RecallHoldModal({
+  open,
+  onClose,
+  holds,
+  onRecall,
+  onDelete,
+}: Props) {
 
   return (
     <CommonModal
@@ -34,6 +35,7 @@ export function RecallHoldModal({ open, onClose, onRecall, onDelete }: Props) {
       onClose={onClose}
       title="Hold List"
       width="max-w-3xl"
+      scale={0.8}
     >
       {/* DATE FILTERS */}
       <div className="grid grid-cols-2 gap-3 mb-4">
@@ -48,16 +50,24 @@ export function RecallHoldModal({ open, onClose, onRecall, onDelete }: Props) {
         />
       </div>
 
-      {/* HOLD LIST */}
       <div className="space-y-3 min-h-[250px]">
+        {holds.length === 0 && (
+          <div className="flex min-h-[250px] items-center justify-center rounded-lg border border-dashed border-slate-200 text-sm text-slate-400">
+            No held invoices
+          </div>
+        )}
+
         {holds.map((hold) => (
           <div key={hold.id} className="flex gap-3">
-            {/* INFO */}
-            <div className="flex-1 border border-gray-300 rounded-lg px-4 py-3 text-lg">
-              {hold.invoiceNo} - {hold.customerName}
+            <div className="flex-1 border border-gray-300 rounded-lg px-4 py-3">
+              <div className="text-base font-semibold text-[#081b3f]">
+                {hold.invoiceNo} - {hold.customerName}
+              </div>
+              <div className="mt-1 text-xs text-slate-500">
+                {hold.description} | INR {Number(hold.total || 0).toFixed(2)}
+              </div>
             </div>
 
-            {/* RECALL */}
             <button
               onClick={() => onRecall(hold)}
               className="bg-blue-500 text-white px-6 rounded-lg"
@@ -65,7 +75,6 @@ export function RecallHoldModal({ open, onClose, onRecall, onDelete }: Props) {
               Recall
             </button>
 
-            {/* DELETE */}
             <button
               onClick={() => onDelete(hold)}
               className="bg-red-500 text-white px-6 rounded-lg"

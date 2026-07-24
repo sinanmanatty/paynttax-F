@@ -18,6 +18,10 @@ import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import { usePrintModal } from "../../context/PrintModalContext";
 import CreatePurchaseFromModal from "../../components/billing&inventory/Createpurchasefrommodal";
+import {
+  updateFormStateWithSharedMoreInfo,
+  useSharedMoreInfoDefaults,
+} from "../../components/Billing/sharedMoreInfo";
 
 import {
   createPurchase,
@@ -27,6 +31,7 @@ import {
   type PurchaseItemCreate,
   type PurchaseSourceType,
 } from "../../services/inventory/purchaseService";
+import { getPrintablePaymentMode } from "../../utils/printBankDetails";
 
 // ─── Info Cell ────────────────────────────────────────────────────────────────
 
@@ -85,7 +90,7 @@ function PurchaseForm({
             <button
               type="button"
               onClick={() => setAdvancedOpen((o) => !o)}
-              className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#087ec4] text-white shadow-sm transition-colors hover:bg-[#056ca9]"
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0146AD] text-white shadow-sm transition-colors hover:bg-[#003f98]"
               title={advancedOpen ? "Hide form fields" : "Show form fields"}
             >
               {advancedOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
@@ -93,7 +98,7 @@ function PurchaseForm({
             <button
               type="button"
               onClick={() => setBasicOpen((o) => !o)}
-              className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#087ec4] text-white shadow-sm transition-colors hover:bg-[#056ca9]"
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0146AD] text-white shadow-sm transition-colors hover:bg-[#003f98]"
               title={basicOpen ? "Hide header info" : "Show header info"}
             >
               {basicOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
@@ -124,7 +129,7 @@ function PurchaseForm({
                 <InfoCell label="Stock Location">
                   <input
                     readOnly
-                    value={formState.branch_name || "IN Store"}
+                    value={formState.stock_location_name || "IN Store"}
                     className="h-7 w-full bg-transparent text-sm text-slate-400 outline-none cursor-default"
                   />
                 </InfoCell>
@@ -134,21 +139,21 @@ function PurchaseForm({
                 <button
                   type="button"
                   onClick={onCreateFromPO}
-                  className="h-9 rounded-md bg-[#087ec4] px-3 text-sm font-bold text-white transition-colors hover:bg-[#056ca9]"
+                  className="h-9 rounded-md bg-[#0146AD] px-3 text-sm font-bold text-white transition-colors hover:bg-[#003f98]"
                 >
                   Create Purchase From
                 </button>
                 <button
                   type="button"
                   onClick={onMoreInfo}
-                  className="h-9 rounded-md bg-[#087ec4] px-3 text-sm font-bold text-white transition-colors hover:bg-[#056ca9]"
+                  className="h-9 rounded-md bg-[#0146AD] px-3 text-sm font-bold text-white transition-colors hover:bg-[#003f98]"
                 >
                   More Info
                 </button>
                 <button
                   type="button"
                   onClick={onPrint}
-                  className="flex h-9 w-9 items-center justify-center rounded-md bg-[#087ec4] text-white transition-colors hover:bg-[#056ca9]"
+                  className="flex h-9 w-9 items-center justify-center rounded-md bg-[#0146AD] text-white transition-colors hover:bg-[#003f98]"
                   aria-label="Print"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -158,7 +163,7 @@ function PurchaseForm({
                 <button
                   type="button"
                   onClick={() => { }}
-                  className="flex h-9 w-9 items-center justify-center rounded-md bg-[#087ec4] text-white transition-colors hover:bg-[#056ca9]"
+                  className="flex h-9 w-9 items-center justify-center rounded-md bg-[#0146AD] text-white transition-colors hover:bg-[#003f98]"
                   aria-label="Settings"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -266,6 +271,7 @@ export default function PurchasePage() {
   const [purchaseNo, setPurchaseNo] = useState("");
   const [purchaseDate, setPurchaseDate] = useState(new Date().toISOString().split("T")[0]);
   const [formState, setFormState] = useState<Record<string, any>>({});
+  useSharedMoreInfoDefaults(setFormState);
   const [saving, setSaving] = useState(false);
   const [showFromSource, setShowFromSource] = useState(false);
   const [loadingSource, setLoadingSource] = useState(false);
@@ -296,7 +302,7 @@ export default function PurchasePage() {
   useEffect(() => { loadNextPurchaseNo(); }, []);
 
   const handleFormChange = (key: string, value: any) =>
-    setFormState((prev) => ({ ...prev, [key]: value }));
+    updateFormStateWithSharedMoreInfo(setFormState, key, value);
 
   // ── Load from a source document (Purchase Order / GRN), mirrors BillingPage's handleLoadFromSource ──
   const handleLoadFromSource = async (
@@ -380,7 +386,7 @@ export default function PurchasePage() {
     invoiceDate: purchaseDate,
     customerName: formState.supplier_name || "",
     customerPhone: formState.phone || "",
-    paymentMode: formState.payment_method || "CREDIT",
+    paymentMode: getPrintablePaymentMode(formState, "CREDIT"),
     salesman: formState.employee_name || "",
     items: getValidItems().map((i) => ({
       name: i.product_name,
@@ -423,7 +429,7 @@ export default function PurchasePage() {
         purchase_order_id: formState.purchase_order_id ? Number(formState.purchase_order_id) : undefined,
         purchase_order_no: formState.purchase_order_no || undefined,
         employee_id: formState.employee_id ? Number(formState.employee_id) : undefined,
-        stock_location_id: formState.branch_id ? Number(formState.branch_id) : undefined,
+        stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
         currency: formState.currency || "INR",
         tax_mode: formState.tax_mode || "exclusive",
         payment_method:
@@ -567,14 +573,14 @@ export default function PurchasePage() {
               </button>
               <button
                 onClick={handleSaveAndPrint}
-                className="px-4 h-9 rounded-lg border border-[#087ec4] text-[#087ec4] text-sm hover:bg-blue-50 transition-colors"
+                className="px-4 h-9 rounded-lg border border-[#0146AD] text-[#0146AD] text-sm hover:bg-blue-50 transition-colors"
               >
                 Save &amp; Print
               </button>
               <button
                 onClick={handleSaveClick}
                 disabled={saving}
-                className="px-6 h-9 rounded-lg bg-[#087ec4] text-white text-sm hover:bg-[#056ca9] disabled:opacity-60 transition-colors"
+                className="px-6 h-9 rounded-lg bg-[#0146AD] text-white text-sm hover:bg-[#003f98] disabled:opacity-60 transition-colors"
               >
                 {saving ? "Saving..." : "Save"}
               </button>

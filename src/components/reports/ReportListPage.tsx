@@ -5,7 +5,10 @@ import Breadcrumb from "../common/Breadcrumb";
 import MineWhiteBody from "../common/mineWhiteBody";
 import BillingHeaderCard from "../Billing/BillingHeaderCard";
 import SearchAndNavigateRow from "../Billing/SearchAndNavigateRow";
-import NormalTable, { type Column } from "../Billing/NormalTable";
+import NormalTable, {
+  type Column,
+  type TableActions,
+} from "../Billing/NormalTable";
 import { useTableFilter } from "../hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
 
@@ -14,6 +17,8 @@ export type ReportPageConfig = {
   breadcrumbType: string;
   /** Print modal title */
   title: string;
+  /** Optional badge shown next to the page title */
+  docNo?: string;
   /** Print subtitle for full-table print */
   subtitle: string;
   /** Print subtitle for single-row print (defaults to subtitle) */
@@ -35,7 +40,13 @@ export type ReportPageConfig = {
   /** Navigates to this route when create button is clicked */
   createRoute?: string;
   expandable?: boolean;
-  actions?: { print?: boolean; edit?: boolean; delete?: boolean };
+  renderExpanded?: (row: any) => React.ReactNode;
+  actions?: TableActions;
+  onActionClick?: (type: string, row: any) => void;
+  onFilterChange?: (filters: any) => void;
+  initialFilters?: { fromDate?: string; toDate?: string };
+  serverDateFilter?: boolean;
+  pagination?: boolean;
 };
 
 export default function ReportListPage({ config }: { config: ReportPageConfig }) {
@@ -85,7 +96,7 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
       ? Object.fromEntries(
           totalKeys.map((key) => [
             key,
-            filteredData.reduce((sum, row) => sum + Number(row[key] || 0), 0),
+            filteredData.reduce((sum, row) => sum + (row.isSummary ? 0 : Number(row[key] || 0)), 0),
           ]),
         )
       : undefined;
@@ -110,44 +121,56 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
   };
 
   const actions = config.actions ?? { print: true };
-  const showActions = !!(actions.print || actions.edit || actions.delete);
+  const showActions = Object.values(actions).some(Boolean);
 
   return (
     <Layout>
-      <div className="space-y-3">
+      <div className="flex min-h-[calc(100vh-96px)] flex-col space-y-3">
         <Breadcrumb type={config.breadcrumbType as any} />
 
         <MineWhiteBody>
-          <BillingHeaderCard
-            type={config.breadcrumbType as any}
-            onCreateClick={
-              config.createRoute ? () => navigate(config.createRoute!) : undefined
-            }
-            onPrintClick={handlePrintReport}
-          />
-
-          <SearchAndNavigateRow
-            columns={filterColumns}
-            showDate
-            onFilter={(filters) =>
-              applyFilter({ ...filters, dateKey: config.dateKey ?? "date" })
-            }
-          />
-
-          <div className="p-4">
-            <NormalTable
-              columns={resolvedColumns}
-              data={filteredData}
-              expandable={config.expandable}
-              showActions={showActions}
-              pagination
-              actions={actions}
-              onActionClick={(type, row) => {
-                if (type === "print") handlePrintSingleRow(row);
-              }}
-              showTotal={totalKeys.length > 0}
-              totalKeys={totalKeys.length > 0 ? totalKeys : undefined}
+          <div className="flex min-h-[calc(100vh-112px)] flex-col">
+            <BillingHeaderCard
+              type={config.breadcrumbType as any}
+              title={config.title}
+              docNo={config.docNo}
+              onCreateClick={
+                config.createRoute ? () => navigate(config.createRoute!) : undefined
+              }
+              onPrintClick={handlePrintReport}
             />
+
+            <SearchAndNavigateRow
+              columns={filterColumns}
+              showDate
+              initialFromDate={config.initialFilters?.fromDate}
+              initialToDate={config.initialFilters?.toDate}
+              onFilter={(filters) => {
+                config.onFilterChange?.(filters);
+                applyFilter({
+                  ...filters,
+                  dateKey: config.serverDateFilter ? undefined : config.dateKey ?? "date",
+                });
+              }}
+            />
+
+            <div className="flex min-h-0 w-full flex-1 p-4">
+              <NormalTable
+                columns={resolvedColumns}
+                data={filteredData}
+                expandable={config.expandable}
+                renderExpanded={config.renderExpanded}
+                showActions={showActions}
+                pagination={config.pagination ?? true}
+                actions={actions}
+                onActionClick={(type, row) => {
+                  if (type === "print") handlePrintSingleRow(row);
+                  config.onActionClick?.(type, row);
+                }}
+                showTotal={totalKeys.length > 0}
+                totalKeys={totalKeys.length > 0 ? totalKeys : undefined}
+              />
+            </div>
           </div>
         </MineWhiteBody>
       </div>

@@ -15,21 +15,21 @@ export default function MasterPrintForm({
   rows,
 }: MasterPrintFormProps) {
   return (
-    <div className="bg-white text-[10px] text-black">
-      <div className="mb-4 leading-none">
-        <div>Company Name</div>
-        <div>Company Address</div>
+    <div className="mx-auto w-full bg-white text-[12px] leading-normal text-black">
+      <div className="mb-6 leading-tight">
+        <div className="text-[14px] font-semibold">Company Name</div>
+        <div className="text-[12px]">Company Address</div>
       </div>
 
-      <h1 className="mb-4 text-center text-[14px] font-semibold">{title}</h1>
+      <h1 className="mb-5 text-center text-[18px] font-bold">{title}</h1>
 
-      <table className="w-full border-collapse text-[10px]">
+      <table className="w-full table-fixed border-collapse text-[12px]">
         <thead>
           <tr>
             {columns.map((column) => (
               <th
                 key={column.key}
-                className="border border-gray-400 px-1 py-1 text-left font-semibold"
+                className="border border-gray-500 bg-gray-100 px-2 py-2 text-left text-[11px] font-bold uppercase"
               >
                 {column.label}
               </th>
@@ -44,7 +44,7 @@ export default function MasterPrintForm({
                 {columns.map((column) => (
                   <td
                     key={column.key}
-                    className="border border-gray-400 px-1 py-2"
+                    className="border border-gray-400 px-2 py-2 align-top"
                   >
                     {row[column.key] ?? ""}
                   </td>
@@ -55,7 +55,7 @@ export default function MasterPrintForm({
             <tr>
               <td
                 colSpan={columns.length || 1}
-                className="border border-gray-400 px-1 py-2 text-center"
+                className="border border-gray-400 px-2 py-4 text-center"
               >
                 No data found
               </td>

@@ -8,11 +8,19 @@ export default function TaxReportPage() {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    getTaxReport()
+  const loadTaxReport = (filters?: { fromDate?: string; toDate?: string } | null) => {
+    setLoading(true);
+    getTaxReport({
+      from_date: filters?.fromDate || undefined,
+      to_date: filters?.toDate || undefined,
+    })
       .then(setData)
       .catch(() => setData([]))
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadTaxReport();
   }, []);
 
   if (loading) return <Layout>Loading tax report...</Layout>;
@@ -26,11 +34,12 @@ export default function TaxReportPage() {
     data,
     dateKey: "date",
     dateColumnKey: "date",
-    amountKeys: ["taxAmount", "netAmount"],
+    amountKeys: ["taxableAmount", "taxAmount", "netAmount"],
     numberKeys: ["taxPercent"],
-    totalKeys: ["taxPercent", "taxAmount", "netAmount"],
-    expandable: true,
-    actions: { print: true, delete: true },
+    totalKeys: ["taxableAmount", "taxAmount", "netAmount"],
+    actions: { print: true },
+    serverDateFilter: true,
+    onFilterChange: loadTaxReport,
   };
 
   return <ReportListPage config={config} />;

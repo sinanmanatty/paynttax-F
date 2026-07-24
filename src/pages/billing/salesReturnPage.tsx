@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useAuthStore } from "../../store/authStore";
 import { usePrintModal } from "../../context/PrintModalContext";
@@ -24,6 +24,7 @@ import CreateSalesReturnFromModal from "../../components/billing&inventory/Creat
 import {
   createSalesReturn,
   getNextReturnNo,
+  getSalesReturnById,
   type SalesReturnCreate,
   type SalesReturnItemCreate,
   type SalesReturnSourceType,
@@ -32,6 +33,15 @@ import { loadSalesReturnFromSource } from "../../services/billing/Mergesalesretu
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
+import {
+  updateFormStateWithSharedMoreInfo,
+  useSharedMoreInfoDefaults,
+} from "../../components/Billing/sharedMoreInfo";
+import {
+  getPrintablePaymentMode,
+  resolvePrintBankDetails,
+  usePrintableBanks,
+} from "../../utils/printBankDetails";
 
 const Field = BillingField;
 
@@ -87,8 +97,8 @@ function ReturnForm({
           />
         </Field>
 
-        <Field label="Stock Location (Branch)">
-          <input readOnly value={formState.branch_name || "IN Store"} className={readOnlyCls} />
+        <Field label="Stock Location">
+          <input readOnly value={formState.stock_location_name || formState.branch_name || "IN Store"} className={readOnlyCls} />
         </Field>
 
         <Field label="Employee">
@@ -171,14 +181,18 @@ function ReturnForm({
 export default function SalesReturnPage() {
 
   const navigate = useNavigate();
+  const location = useLocation();
   const { openPrintForm } = usePrintModal();
   const type = "sales_return";
   const currentUserId = useAuthStore((s) => s.userId);
+  const banks = usePrintableBanks();
   const printAfterSaveRef = useRef(false);
+  const loadedRouteStateRef = useRef(false);
 
   const [returnNo, setReturnNo] = useState("");
   const [returnDate, setReturnDate] = useState(new Date().toISOString().split("T")[0]);
   const [formState, setFormState] = useState<Record<string, any>>({});
+  useSharedMoreInfoDefaults(setFormState);
   const [saving, setSaving] = useState(false);
   const [showFromSource, setShowFromSource] = useState(false);
   const [loadingSource, setLoadingSource] = useState(false);
@@ -216,7 +230,7 @@ export default function SalesReturnPage() {
   useEffect(() => { loadNextNo(); }, []);
 
   const handleFormChange = (key: string, value: any) =>
-    setFormState((prev) => ({ ...prev, [key]: value }));
+    updateFormStateWithSharedMoreInfo(setFormState, key, value);
 
   // ── Load from a single source document (Sales Invoice / Delivery Note) ──
   const handleLoadFromSource = async (
@@ -257,6 +271,83 @@ export default function SalesReturnPage() {
   };
 
   // ── Save ──────────────────────────────────────────────────────────────────
+  useEffect(() => {
+    if (loadedRouteStateRef.current) return;
+
+    const state = location.state as
+      | {
+          source?: string;
+          sourceType?: SalesReturnSourceType;
+          sourceId?: number;
+          returnId?: number;
+        }
+      | null;
+
+    if (!state?.source) {
+      return;
+    }
+
+    loadedRouteStateRef.current = true;
+
+    if (
+      state.source === "sales-report-return" &&
+      state.sourceType === "invoice" &&
+      state.sourceId
+    ) {
+      handleLoadFromSource("invoice", 0, Number(state.sourceId));
+      return;
+    }
+
+    if (state.source === "sales-return-report-open" && state.returnId) {
+      setLoadingSource(true);
+      getSalesReturnById(Number(state.returnId))
+        .then((res) => {
+          const loaded = res.data?.data ?? res.data;
+          setReturnNo(loaded.return_no || "");
+          setReturnDate(String(loaded.return_date || "").split("T")[0] || new Date().toISOString().split("T")[0]);
+          setFormState((prev) => ({
+            ...prev,
+            customer_id: loaded.customer_id || "",
+            customer_name: loaded.customer_name || "",
+            trn_no: loaded.trn_no || "",
+            phone: loaded.phone || "",
+            email: loaded.email || "",
+            employee_id: loaded.employee_id || "",
+            branch_id: loaded.branch_id || "",
+            branch_name: loaded.branch_name || "",
+            currency: loaded.currency || "INR",
+            tax_mode: loaded.tax_mode || "exclusive",
+            refund_method: loaded.refund_method || "CASH",
+            reason: loaded.reason || "",
+            narration: loaded.narration || "",
+            series: loaded.series || "BL SALE RETURN",
+            sales_ledger: loaded.sales_ledger || "SALE RETURN",
+            pricelist: loaded.pricelist || "Default",
+            source_type: loaded.source_type || undefined,
+            source_id: loaded.source_id || undefined,
+            source_no: loaded.source_no || undefined,
+          }));
+          setPrefillItems(
+            (loaded.items || []).map((item: any) => ({
+              product_id: item.product_id,
+              product_name: item.product_name,
+              product_code: item.product_code,
+              qty: Number(item.qty || 0),
+              unit: item.unit || "Nos",
+              rate: Number(item.rate || 0),
+              discount_pct: Number(item.discount_pct || 0),
+              tax_pct: Number(item.tax_pct || 0),
+            })),
+          );
+          setDiscountAmount(Number(loaded.discount_amount || 0));
+          setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
+          toast.success(`Loaded ${loaded.return_no || "sales return"}`);
+        })
+        .catch(() => toast.error("Failed to load sales return"))
+        .finally(() => setLoadingSource(false));
+    }
+  }, [location.state]);
+
   const handleSaveClick = () => {
     if (!formState.customer_id) {
       toast.error("Please select a Customer");
@@ -334,7 +425,12 @@ export default function SalesReturnPage() {
 
       if (printAfterSaveRef.current) {
         printAfterSaveRef.current = false;
-        openPrintForm("sales_return", savedData);
+        const paymentMode = getPrintablePaymentMode(formState, "CASH");
+        openPrintForm("sales_return", {
+          ...savedData,
+          paymentMode,
+          bankDetails: resolvePrintBankDetails(banks, paymentMode),
+        });
       } else {
         setSavedReturnNo(returnNo);
         setSuccessOpen(true);

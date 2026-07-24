@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Eye,
@@ -345,9 +345,12 @@ export default function ThermalDesignerPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const editingTemplateId = Number(searchParams.get("templateId"));
+  const isEditingTemplate =
+    Number.isFinite(editingTemplateId) && editingTemplateId > 0;
+  const hydrated = useRef(!isEditingTemplate);
 
   const [template, setTemplate] = useState<ThermalTemplateState>(() =>
-    loadTemplate(),
+    isEditingTemplate ? defaultTemplate : loadTemplate(),
   );
   const [selectedId, setSelectedId] = useState("items-table");
   const [mode, setMode] = useState<"design" | "preview">("design");
@@ -362,7 +365,7 @@ export default function ThermalDesignerPage() {
   );
 
   useEffect(() => {
-    if (!Number.isFinite(editingTemplateId) || editingTemplateId <= 0) return;
+    if (!isEditingTemplate) return;
 
     getPrintTemplate(editingTemplateId)
       .then((response) => {
@@ -373,8 +376,17 @@ export default function ThermalDesignerPage() {
       })
       .catch(() => {
         setSaveStatus("error");
+      })
+      .finally(() => {
+        hydrated.current = true;
       });
-  }, [editingTemplateId]);
+  }, [editingTemplateId, isEditingTemplate]);
+
+  useEffect(() => {
+    if (!hydrated.current) return;
+
+    localStorage.setItem("thermalLayoutDesigner", JSON.stringify(template));
+  }, [template]);
 
   const updateTemplate = <K extends keyof ThermalTemplateState>(
     key: K,
@@ -1124,7 +1136,13 @@ function NumberField({
         type="number"
         step="0.1"
         value={value}
-        onChange={(event) => onChange(Number(event.target.value))}
+        onChange={(event) => {
+          const nextValue = Number(event.target.value);
+
+          if (Number.isFinite(nextValue)) {
+            onChange(nextValue);
+          }
+        }}
         className="h-10 w-full rounded-lg border border-gray-300 px-3 text-sm outline-none focus:border-[#0073c8]"
       />
     </label>

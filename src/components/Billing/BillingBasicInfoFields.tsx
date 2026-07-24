@@ -54,7 +54,7 @@ export default function BillingBasicInfoFields({
         <div className={labelClass}>Stock Location</div>
         <input
           readOnly
-          value={formState.branch_name || "IN Store"}
+          value={formState.stock_location_name || "IN Store"}
           className={readOnlyClass}
         />
       </div>

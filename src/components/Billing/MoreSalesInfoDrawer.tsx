@@ -3,7 +3,7 @@ import { useAuthStore } from "../../store/authStore";
 import RightDrawer from "../common/RightDrawer";
 
 import { getEmployees } from "../../services/creations/employeeService";
-import { getAllBranches } from "../../services/creations/branchService";
+import { getWarehouses } from "../../services/creations/warehouseService";
 
 type Option = { id: number; name: string };
 
@@ -15,12 +15,12 @@ type Props = {
   onDateChange: (date: string) => void;
   formState: Record<string, any>;
   onFormChange: (key: string, value: any) => void;
-  variant?: "sale" | "sales_return" | "quotation" | "proforma_invoice" | "sales_order" | "delivery_note" | "purchase_return" | "purchase";
+  variant?: "sale" | "sales_return" | "quotation" | "proforma_invoice" | "sales_order" | "delivery_note" | "purchase_return" | "purchase" | "purchase_order";
   disableEmployeeBranch?: boolean;
 };
 
 const inputClass =
-  "h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm outline-none placeholder:text-gray-400 focus:border-[#087ec4]";
+  "h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm outline-none placeholder:text-gray-400 focus:border-[#0146AD]";
 
 function DrawerField({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -43,7 +43,7 @@ export default function MoreSalesInfoDrawer({
   disableEmployeeBranch = false,
 }: Props) {
   const [employees, setEmployees] = useState<Option[]>([]);
-  const [branches, setBranches] = useState<Option[]>([]);
+  const [stockLocations, setStockLocations] = useState<Option[]>([]);
   const currentUserId = useAuthStore((s) => s.userId);
 
   useEffect(() => {
@@ -61,17 +61,17 @@ export default function MoreSalesInfoDrawer({
       })
       .catch(() => setEmployees([]));
 
-    getAllBranches()
+    getWarehouses()
       .then((response) => {
         const rows = response?.data?.data ?? response?.data ?? [];
-        setBranches(
-          rows.map((b: any) => ({
-            id: b.id,
-            name: b.name ?? b.branch_name ?? `Branch #${b.id}`,
+        setStockLocations(
+          rows.map((location: any) => ({
+            id: location.id,
+            name: location.name ?? location.stock_location_name ?? `Stock Location #${location.id}`,
           })),
         );
       })
-      .catch(() => setBranches([]));
+      .catch(() => setStockLocations([]));
   }, [open]);
 
   const isSalesReturn   = variant === "sales_return";
@@ -81,6 +81,7 @@ export default function MoreSalesInfoDrawer({
   const isDeliveryNote  = variant === "delivery_note";
   const isPurchaseReturn = variant === "purchase_return";
   const isPurchase      = variant === "purchase";
+  const isPurchaseOrder = variant === "purchase_order";
 
   const defaultSeries = isSalesReturn
     ? "BL SALE RETURN"
@@ -94,7 +95,9 @@ export default function MoreSalesInfoDrawer({
             ? "DN-Series"
             : isPurchaseReturn
               ? "PR-Series"
-              : isPurchase
+              : isPurchaseOrder
+                ? "PO-Series"
+                : isPurchase
                 ? "PUR-Series"
                 : "BL-SALE";
 
@@ -106,10 +109,10 @@ export default function MoreSalesInfoDrawer({
     return value.toLocaleDateString("en-GB");
   })();
 
-  const handleBranchChange = (branchId: string) => {
-    const branch = branches.find((b) => String(b.id) === branchId);
-    onFormChange("branch_id", branchId);
-    onFormChange("branch_name", branch?.name || "");
+  const handleStockLocationChange = (locationId: string) => {
+    const location = stockLocations.find((item) => String(item.id) === locationId);
+    onFormChange("stock_location_id", locationId);
+    onFormChange("stock_location_name", location?.name || "");
   };
 
   return (
@@ -135,9 +138,9 @@ export default function MoreSalesInfoDrawer({
 
         {(isQuotation || isProforma) && (
           <DrawerField label="Stock Location">
-            <select value={formState.branch_id || ""} onChange={(e) => handleBranchChange(e.target.value)} className={inputClass}>
+            <select value={formState.stock_location_id || ""} onChange={(e) => handleStockLocationChange(e.target.value)} className={inputClass}>
               <option value="">IN Store</option>
-              {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              {stockLocations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
             </select>
           </DrawerField>
         )}
@@ -158,7 +161,7 @@ export default function MoreSalesInfoDrawer({
           </select>
         </DrawerField>
 
-        {!isSalesReturn && !isQuotation && !isProforma && !isSalesOrder && !isDeliveryNote && !isPurchaseReturn && !isPurchase && (
+        {!isSalesReturn && !isQuotation && !isProforma && !isSalesOrder && !isDeliveryNote && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && (
           <DrawerField label="Credit Period (Days)">
             <div className="grid grid-cols-[1fr_100px] items-center gap-3">
               <input type="number" min="0" value={formState.credit_period || ""} onChange={(e) => onFormChange("credit_period", e.target.value)} placeholder="Credit Period (Days)" className={inputClass} />
@@ -170,18 +173,18 @@ export default function MoreSalesInfoDrawer({
         {!isQuotation && !isProforma && (
           <DrawerField label="Stock Location">
             <select
-              value={formState.branch_id || ""}
-              onChange={(e) => handleBranchChange(e.target.value)}
+              value={formState.stock_location_id || ""}
+              onChange={(e) => handleStockLocationChange(e.target.value)}
               disabled={disableEmployeeBranch}
               className={`${inputClass} ${disableEmployeeBranch ? "cursor-not-allowed opacity-60" : ""}`}
             >
               <option value="">IN Store</option>
-              {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              {stockLocations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
             </select>
           </DrawerField>
         )}
 
-        {!isQuotation && !isProforma && !isSalesOrder && !isDeliveryNote && !isPurchaseReturn && !isPurchase && (
+        {!isQuotation && !isProforma && !isSalesOrder && !isDeliveryNote && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && (
           <DrawerField label={isSalesReturn ? "Sale Return Ledger" : "Sales Ledger"}>
             <select value={formState.sales_ledger || (isSalesReturn ? "SALE RETURN" : "SALE")} onChange={(e) => onFormChange("sales_ledger", e.target.value)} className={inputClass}>
               <option value={isSalesReturn ? "SALE RETURN" : "SALE"}>
@@ -191,7 +194,7 @@ export default function MoreSalesInfoDrawer({
           </DrawerField>
         )}
 
-        {(isPurchaseReturn || isPurchase) && (
+        {(isPurchaseReturn || isPurchase || isPurchaseOrder) && (
           <DrawerField label="Purchase Ledger">
             <select value={formState.purchase_ledger || "PURCHASE RETURN"} onChange={(e) => onFormChange("purchase_ledger", e.target.value)} className={inputClass}>
               <option value="PURCHASE RETURN">PURCHASE RETURN</option>
@@ -199,7 +202,7 @@ export default function MoreSalesInfoDrawer({
           </DrawerField>
         )}
 
-        {!isSalesReturn && !isPurchaseReturn && !isPurchase && (
+        {!isSalesReturn && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && (
           <DrawerField label="Pricelist">
             <select value={formState.pricelist || "Default"} onChange={(e) => onFormChange("pricelist", e.target.value)} className={inputClass}>
               <option value="Default">Default</option>

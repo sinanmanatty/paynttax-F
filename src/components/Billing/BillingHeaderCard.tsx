@@ -88,7 +88,7 @@ export default function BillingHeaderCard({
             <button
               type="button"
               onClick={toggleAdvancedOpen}
-              className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#087ec4] text-white shadow-sm transition-colors hover:bg-[#056ca9]"
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0146AD] text-white shadow-sm transition-colors hover:bg-[#003f98]"
               title={advancedOpen ? "Hide advanced info" : "Show advanced info"}
             >
               {advancedOpen ? (
@@ -100,7 +100,7 @@ export default function BillingHeaderCard({
             <button
               type="button"
               onClick={toggleBasicOpen}
-              className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#087ec4] text-white shadow-sm transition-colors hover:bg-[#056ca9]"
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0146AD] text-white shadow-sm transition-colors hover:bg-[#003f98]"
               title={basicOpen ? "Hide basic info" : "Show basic info"}
             >
               {basicOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}

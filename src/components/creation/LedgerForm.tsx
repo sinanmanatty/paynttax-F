@@ -19,6 +19,8 @@ export default function LedgerForm({
     ledger_local_name: "",
     account_group: "",
     maintain_billwise: false,
+    taxable: false,
+    list_in_payment_mode: false,
     sub_ledger: false,
     opening_type: "Debit",
     opening_balance: 0,
@@ -36,9 +38,26 @@ export default function LedgerForm({
     });
   };
 
+  const normalizedAccountGroup = formData.account_group
+    .trim()
+    .toLowerCase()
+    .replace(/[-_]+/g, " ")
+    .replace(/\s+/g, " ");
+
+  const paymentModeEligibleGroups = ["cash in hand", "bank accounts", "bank account", "bank"];
+  const canListInPaymentMode = paymentModeEligibleGroups.includes(
+    normalizedAccountGroup,
+  );
+
   useEffect(() => {
     setFormData?.(formData);
   }, [formData, setFormData]);
+
+  useEffect(() => {
+    if (!canListInPaymentMode && formData.list_in_payment_mode) {
+      setForm((prev) => ({ ...prev, list_in_payment_mode: false }));
+    }
+  }, [canListInPaymentMode, formData.list_in_payment_mode]);
 
   useEffect(() => {
     if (mode === "edit" && initialData) {
@@ -106,10 +125,20 @@ export default function LedgerForm({
         <input
           type="checkbox"
           name="maintain_billwise"
-          checked={formData.maintain_billwise}
+          checked={Boolean(formData.maintain_billwise)}
           onChange={handleChange}
         />
         Maintain BillWise Details
+      </label>
+
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          name="taxable"
+          checked={Boolean(formData.taxable)}
+          onChange={handleChange}
+        />
+        Taxable
       </label>
 
       <div className="space-y-2">
@@ -137,15 +166,29 @@ export default function LedgerForm({
         </div>
       </div>
 
-      <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          name="sub_ledger"
-          checked={formData.sub_ledger}
-          onChange={handleChange}
-        />
-        Sub Ledger
-      </label>
+      <div className="flex flex-wrap items-center gap-x-10 gap-y-3">
+        {canListInPaymentMode && (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              name="list_in_payment_mode"
+              checked={Boolean(formData.list_in_payment_mode)}
+              onChange={handleChange}
+            />
+            List in Payment Mode
+          </label>
+        )}
+
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            name="sub_ledger"
+            checked={Boolean(formData.sub_ledger)}
+            onChange={handleChange}
+          />
+          Sub Ledger
+        </label>
+      </div>
 
       {mode === "edit" && (
         <div className="border-t pt-4">

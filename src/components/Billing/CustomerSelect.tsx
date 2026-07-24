@@ -39,12 +39,12 @@ export default function CustomerSelect({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return customers;
+    if (!q) return [];
     return customers.filter((c) =>
       c.name.toLowerCase().includes(q) ||
       (c.phone && c.phone.includes(q)) ||
       (c.trn && c.trn.toLowerCase().includes(q)),
-    );
+    ).slice(0, 10);
   }, [customers, query]);
 
   const handleClear = () => {
@@ -55,7 +55,7 @@ export default function CustomerSelect({
 
   return (
     <div className={`relative ${className}`}>
-      <div className="flex h-9 items-center rounded-lg border border-slate-300 bg-white px-3 focus-within:border-[#087ec4] focus-within:ring-1 focus-within:ring-[#087ec4]">
+      <div className="flex h-9 items-center rounded-lg border border-slate-300 bg-white px-3 focus-within:border-[#0146AD] focus-within:ring-1 focus-within:ring-[#0146AD]">
         <input
           ref={inputRef}
           value={query}
@@ -95,7 +95,7 @@ export default function CustomerSelect({
                 }}
                 className={`w-full px-4 py-2 text-left text-sm hover:bg-slate-50 ${
                   String(c.id) === String(value)
-                    ? "bg-slate-100 font-semibold text-[#087ec4]"
+                    ? "bg-slate-100 font-semibold text-[#0146AD]"
                     : "text-[#102c57]"
                 }`}
               >

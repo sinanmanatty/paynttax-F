@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
-import Layout from "../../components/layout/Layout";
+import { useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
+import { ArrowLeft, CircleDollarSign, CreditCard, Download, Plus, Save } from "lucide-react";
 
 import {
   DiscountModal,
@@ -7,316 +8,578 @@ import {
   NarrationModal,
   PaymentModeModal,
 } from "../POS/modals";
+import type { PaymentEntry } from "./MultiplePaymentModal";
+import {
+  createInvoice,
+  getNextInvoiceNo,
+  type InvoiceCreate,
+} from "../../services/billing/invoiceService";
 
 type Props = {
   total: number;
   customerName?: string;
+  customer?: any;
+  employee?: any;
+  salesInfo?: {
+    date?: string;
+    series?: string;
+    salesLedger?: string;
+    pricelist?: string;
+    stockLocation?: string;
+    storeLocation?: string;
+  };
+  cart?: any[];
   onBack: () => void;
+  onSaved?: () => void;
 };
+
+type SinglePaymentMode = "Cash" | "Credit";
+
+const normalizeSinglePaymentMode = (mode: string): SinglePaymentMode =>
+  mode.trim().toLowerCase() === "credit" ? "Credit" : "Cash";
 
 export default function POSPaymentPage({
   total,
   customerName = "Cash Sale",
+  customer,
+  employee,
+  salesInfo,
+  cart = [],
   onBack,
+  onSaved,
 }: Props) {
-  // STATES
   const [discount, setDiscount] = useState({
     percent: 0,
     amount: 0,
   });
-
   const [charges, setCharges] = useState<any[]>([]);
   const [narration, setNarration] = useState("");
-
   const [multiMode, setMultiMode] = useState(false);
-
-  const [payments, setPayments] = useState<any[]>([
+  const [selectedPaymentMode, setSelectedPaymentMode] = useState<SinglePaymentMode>("Cash");
+  const [payments, setPayments] = useState<PaymentEntry[]>([
     {
+      id: 1,
       mode: "Cash",
-      amount: total,
+      amount: 0,
     },
   ]);
+  const [invoiceNo, setInvoiceNo] = useState("2");
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
-  // MODALS
   const [showDiscount, setShowDiscount] = useState(false);
   const [showCharges, setShowCharges] = useState(false);
   const [showNarration, setShowNarration] = useState(false);
   const [showPaymentMode, setShowPaymentMode] = useState(false);
-  const [showCashInput, setShowCashInput] = useState(false);
 
-  // TOTALS
   const adjustmentTotal = useMemo(() => {
-    return charges.reduce((sum, item) => sum + item.amount, 0);
+    return charges.reduce((sum, item) => sum + Number(item.amount || 0), 0);
   }, [charges]);
 
   const grandTotal = total - discount.amount + adjustmentTotal;
+  const paidTotal = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  const balance = Math.max(paidTotal - grandTotal, 0);
+  const invoiceDate = salesInfo?.date || new Date().toISOString().slice(0, 10);
+  const displayDate = invoiceDate.split("-").reverse().join("-");
 
-  const paidTotal = payments.reduce((sum, p) => sum + p.amount, 0);
+  useEffect(() => {
+    getNextInvoiceNo()
+      .then((response) => {
+        const nextNo = response?.data?.data?.invoice_no;
+        if (nextNo) setInvoiceNo(String(nextNo));
+      })
+      .catch(() => setInvoiceNo("2"));
+  }, []);
 
-  const balance = grandTotal - paidTotal;
+  useEffect(() => {
+    if (!multiMode && selectedPaymentMode === "Credit") {
+      setPayments([{ id: 1, mode: "Credit", amount: Number(grandTotal.toFixed(2)) }]);
+    }
+  }, [grandTotal, multiMode, selectedPaymentMode]);
+
+  const buildPaymentSplits = () => {
+    const roundedGrandTotal = Number(grandTotal.toFixed(2));
+    const validPayments = payments
+      .filter((payment) => Number(payment.amount || 0) > 0)
+      .map((payment) => ({
+        mode: payment.mode,
+        amount: Number(Number(payment.amount || 0).toFixed(2)),
+      }));
+
+    if (multiMode) {
+      const splitTotal = validPayments.reduce((sum, payment) => sum + payment.amount, 0);
+      if (Math.abs(splitTotal - roundedGrandTotal) > 0.01) {
+        throw new Error("Multiple payment total must match the grand total.");
+      }
+      return validPayments;
+    }
+
+    if (selectedPaymentMode === "Cash" && paidTotal > 0 && paidTotal + 0.01 < roundedGrandTotal) {
+      throw new Error("Cash tendered is less than the grand total.");
+    }
+
+    return roundedGrandTotal > 0
+      ? [{ mode: selectedPaymentMode, amount: roundedGrandTotal }]
+      : [];
+  };
+
+  const selectSinglePaymentMode = (mode: SinglePaymentMode) => {
+    setMultiMode(false);
+    setSelectedPaymentMode(mode);
+    setPayments([
+      {
+        id: 1,
+        mode,
+        amount: mode === "Credit" ? Number(grandTotal.toFixed(2)) : 0,
+      },
+    ]);
+  };
+
+  const handleMultiplePaymentsDone = (nextPayments: PaymentEntry[]) => {
+    const validPayments = nextPayments.filter((payment) => Number(payment.amount || 0) > 0);
+
+    if (validPayments.length <= 1) {
+      const mode = normalizeSinglePaymentMode(validPayments[0]?.mode || selectedPaymentMode);
+      selectSinglePaymentMode(mode);
+      return;
+    }
+
+    setMultiMode(true);
+    setPayments(validPayments);
+  };
+
+  const buildPayload = (): InvoiceCreate => ({
+    customer_id: customer?.id && Number(customer.id) > 0 ? Number(customer.id) : undefined,
+    customer_name:
+      customer?.name ??
+      customer?.customer_name ??
+      customer?.ledger_name ??
+      customerName,
+    trn_no: customer?.trn_no ?? customer?.trn ?? undefined,
+    phone: customer?.phone ?? customer?.mobile ?? customer?.phone_number ?? undefined,
+    email: customer?.email ?? undefined,
+    employee_id: employee?.id ? Number(employee.id) : undefined,
+    invoice_date: invoiceDate,
+    series: salesInfo?.series || "BL-SALE",
+    sales_ledger: salesInfo?.salesLedger || "SALE",
+    pricelist: salesInfo?.pricelist || "Default",
+    stock_location: salesInfo?.stockLocation,
+    store_location: salesInfo?.storeLocation,
+    currency: "INR",
+    tax_mode: "exclusive",
+    payment_method: multiMode ? "MULTIPLE" : selectedPaymentMode,
+    payments: buildPaymentSplits(),
+    discount_amount: Number(discount.amount || 0),
+    adjustment_amount: Number(adjustmentTotal || 0),
+    narration,
+    items: cart.map((item) => ({
+      product_id: item.id ? Number(item.id) : undefined,
+      product_name: item.product_name || item.name || "Item",
+      product_code: item.product_code || item.code || "",
+      qty: Number(item.qty || 0),
+      unit: item.unit || "Nos",
+      rate: Number(item.price || item.rate || 0),
+      discount_pct: Number(item.discount_pct || 0),
+      tax_pct: Number(item.tax_pct || 0),
+    })),
+  });
+
+  const handleSave = async (printAfterSave = false) => {
+    setSaveError("");
+
+    if (cart.length === 0) {
+      setSaveError("Add at least one item before saving.");
+      return;
+    }
+
+    try {
+      setIsSaving(true);
+      await createInvoice(buildPayload());
+      if (printAfterSave) window.print();
+      onSaved?.();
+    } catch (error: any) {
+      const message =
+        error?.response?.data?.detail ||
+        error?.message ||
+        "Could not save the POS invoice.";
+      setSaveError(String(message));
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   return (
-    <Layout>
-      <div className=" bg-gray-100 p-2 overflow-hidden flex flex-col">
-        {/* TOP */}
-        <div className="bg-white rounded-xl border border-[#abbaf6] p-3">
-          {/* BACK BUTTON */}
+    <div className="h-screen overflow-hidden bg-[#eef2f6] p-5">
+      <div className="h-[calc(100vh-40px)] w-full">
+        <section className="flex min-h-[calc(100vh-40px)] flex-col rounded-md bg-white p-4 shadow-[0_2px_14px_rgba(15,23,42,0.2)]">
           <button
+            type="button"
             onClick={onBack}
-            className="w-8  rounded bg-[#0146AD] text-white text-lg mb-2"
+            className="mb-4 flex h-7 w-9 items-center justify-center rounded-lg bg-[#0146AD] text-white transition hover:bg-[#003f98]"
+            aria-label="Back to POS"
           >
-            ←
+            <ArrowLeft size={20} strokeWidth={3} />
           </button>
 
-          {/* DETAILS */}
-          <div className="grid grid-cols-2 gap-24 text-[15px] text-[#22355B]">
-            {/* LEFT SIDE */}
-            <div className="space-y-1">
-              <div className="grid grid-cols-[180px_20px_1fr] items-center">
-                <span>Date</span>
-                <span>:</span>
-                <span>14-05-2026</span>
-              </div>
+          <InfoPanel
+            date={displayDate}
+            customerName={customerName}
+            invoiceNo={invoiceNo}
+            billSeries={salesInfo?.series || "BL-SALE"}
+            employee={employee?.name || employee?.employee_name || "Default"}
+          />
 
-              <div className="grid grid-cols-[180px_20px_1fr] items-center">
-                <span>Customer Name</span>
-                <span>:</span>
-                <span>{customerName}</span>
-              </div>
+          <SummaryPanel
+            total={total}
+            discount={discount}
+            adjustmentTotal={adjustmentTotal}
+            grandTotal={grandTotal}
+            onDiscountClick={() => setShowDiscount(true)}
+            onAdjustmentClick={() => setShowCharges(true)}
+          />
 
-              <div className="grid grid-cols-[180px_20px_1fr] items-center">
-                <span>Currency</span>
-                <span>:</span>
-                <span>INR</span>
-              </div>
-            </div>
-
-            {/* RIGHT SIDE */}
-            <div className="space-y-3">
-              <div className="grid grid-cols-[180px_20px_1fr] items-center">
-                <span>Invoice No</span>
-                <span>:</span>
-                <span>2</span>
-              </div>
-
-              <div className="grid grid-cols-[180px_20px_1fr] items-center">
-                <span>Bill Series</span>
-                <span>:</span>
-                <span>POS-SALE</span>
-              </div>
-
-              <div className="grid grid-cols-[180px_20px_1fr] items-center">
-                <span>Employee</span>
-                <span>:</span>
-                <span>Default</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* BODY */}
-        <div className="flex-1 overflow-hidden flex flex-col ">
-          {/* TOTAL BOX */}
-          <div className="bg-white rounded-xl border border-[#abbaf6] p-3 mt-3">
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between font-semibold">
-                <span>Sub Total</span>
-                <span>INR {total.toFixed(2)}</span>
-              </div>
-
-              {/* DISCOUNT */}
-              <div className="flex justify-between items-center">
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={() => setShowDiscount(true)}
-                    className="bg-blue-600 text-white w-8  rounded"
-                  >
-                    +
-                  </button>
-
-                  <span>Discount: {discount.percent.toFixed(2)} %</span>
-                </div>
-
-                <span>INR {discount.amount.toFixed(2)}</span>
-              </div>
-
-              {/* ADJUSTMENTS */}
-              <div className="flex justify-between items-center">
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={() => setShowCharges(true)}
-                    className="bg-blue-600 text-white w-8 rounded"
-                  >
-                    +
-                  </button>
-
-                  <span>Adjustments</span>
-                </div>
-
-                <span>INR {adjustmentTotal.toFixed(2)}</span>
-              </div>
-
-              <div className="flex justify-between">
-                <span>Sub Total before TAX</span>
-                <span>INR {grandTotal.toFixed(2)}</span>
-              </div>
-
-              <div className="flex justify-between">
-                <span>Total TAX</span>
-                <span>INR 0.00</span>
-              </div>
-
-              <div className="flex justify-between text-sm font-bold">
-                <span>Grand Total</span>
-                <span>INR {grandTotal.toFixed(2)}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* NARRATION */}
-          <div className="mt-3 ">
+          <div className="mt-4">
             <button
+              type="button"
               onClick={() => setShowNarration(true)}
-              className="bg-[#0146AD] text-white text-sm px-3 py-1.5 rounded-lg"
+              className="inline-flex h-9 w-[110px] items-center justify-center gap-2 rounded-md bg-[#0146AD] text-[13px] font-bold text-white transition hover:bg-[#003f98]"
             >
-              + Narration
+              <Plus size={16} strokeWidth={3} />
+              Narration
             </button>
           </div>
 
-          {/* PAYMENT */}
-          <div className="flex-1 flex flex-col  ">
-            <div className="flex justify-between items-center mb-2">
-              <h2 className="text-md font-semibold">Payment Mode</h2>
+          <div className="mt-6 flex flex-1 flex-col">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-[#263955]">Payment Mode:</h2>
 
               <button
+                type="button"
                 onClick={() => {
-                  setMultiMode(!multiMode);
+                  setMultiMode(true);
                   setShowPaymentMode(true);
                 }}
-                className={`px-3 h-9 text-sm rounded-lg text-white ${
-                  multiMode ? "bg-red-500" : "bg-[#0146AD]"
-                }`}
+                className="inline-flex h-9 w-[160px] items-center justify-center gap-2 rounded-md bg-[#0146AD] text-[13px] font-bold text-white transition hover:bg-[#003f98]"
               >
-                {multiMode ? "- Multiple Mode OFF" : "+ Multiple Mode ON"}
+                <Plus size={16} strokeWidth={3} />
+                {multiMode ? "Edit Multiple" : "Multiple Mode ON"}
               </button>
             </div>
 
-            {/* SINGLE PAYMENT */}
-
-            <div className="flex  justify-between">
-              {!multiMode && (
-                <div className="space-y-3 flex flex-1">
-                  {/* PAYMENT BOX */}
-                  <div
-                    className={`bg-white border border-gray-300 rounded-xl p-3 h-22  transition-all duration-300 overflow-hidden ${
-                      showCashInput ? "min-h-[90px]" : "w-[120px]"
-                    }`}
-                  >
-                    <div className="flex items-start gap-4">
-                      {/* CASH BOX */}
-                      <button
-                        onClick={() => setShowCashInput(!showCashInput)}
-                        className="w-15 h-15 bg-[#0146AD] rounded-xl flex flex-col items-center justify-center text-white text-sm font-bold shrink-0"
-                      >
-                        <span className="text-sm">$</span>
-
-                        <span className="text-sm">CASH</span>
-                      </button>
-
-                      {/* RIGHT SIDE DRAWER */}
-                      <div
-                        className={`transition-all duration-300 overflow-hidden ${
-                          showCashInput ? "w-full opacity-100" : "w-0 opacity-0"
-                        }`}
-                      >
-                        <div className="grid grid-cols-2 gap-4">
-                          {/* CASH TENDER */}
-                          <div>
-                            <p className="text-sm font-semibold mb-1">
-                              Cash Tendered
-                            </p>
-
-                            <input
-                              type="number"
-                              className="w-full border border-gray-300 rounded-xl px-4 py-1 text-lg font-semibold"
-                              value={paidTotal}
-                              onChange={(e) =>
-                                setPayments([
-                                  {
-                                    mode: "Cash",
-                                    amount: Number(e.target.value) || 0,
-                                  },
-                                ])
-                              }
-                            />
-                          </div>
-                          {/* BALANCE */}
-                          <div>
-                            <p className="text-sm font-semibold mb-1">
-                              Balance Cash
-                            </p>
-
-                            <input
-                              readOnly
-                              value={balance.toFixed(2)}
-                              className="w-full border border-gray-300 rounded-xl px-4 py-1 text-lg font-semibold bg-gray-100"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+            <div className="mt-6 flex flex-1 items-end justify-between gap-6">
+              <div className="min-w-[565px]">
+                <div className="mb-2.5 flex gap-3">
+                  <PaymentModeTile
+                    label="CASH"
+                    active={!multiMode && selectedPaymentMode === "Cash"}
+                    disabled={multiMode}
+                    icon={<CircleDollarSign size={20} />}
+                    onClick={() => selectSinglePaymentMode("Cash")}
+                  />
+                  <PaymentModeTile
+                    label="CREDIT"
+                    active={!multiMode && selectedPaymentMode === "Credit"}
+                    disabled={multiMode}
+                    icon={<CreditCard size={20} />}
+                    onClick={() => selectSinglePaymentMode("Credit")}
+                  />
                 </div>
-              )}
 
-              {/* FOOTER BUTTONS */}
-              <div className="flex flex-1 justify-end gap-2 mt-auto pt-3 shrink-0">
-                <button className="bg-[#0146AD] text-white px-8 h-10 rounded-lg">
-                  Save
+                {multiMode ? (
+                  <div className="grid grid-cols-2 gap-3.5">
+                    <label>
+                      <span className="mb-2 block text-[13px] font-bold text-[#263955]">
+                        Paid Amount
+                      </span>
+                      <input
+                        readOnly
+                        value={paidTotal.toFixed(2)}
+                        className="h-[53px] w-full rounded-md border border-slate-300 px-3.5 text-base font-bold text-slate-900 outline-none"
+                      />
+                    </label>
+
+                    <label>
+                      <span className="mb-2 block text-[13px] font-bold text-[#263955]">
+                        Balance
+                      </span>
+                      <input
+                        readOnly
+                        value={(grandTotal - paidTotal).toFixed(2)}
+                        className="h-[53px] w-full rounded-md border border-slate-400 px-3.5 text-base font-bold text-slate-400 outline-none"
+                      />
+                    </label>
+                  </div>
+                ) : selectedPaymentMode === "Cash" ? (
+                  <div className="grid grid-cols-2 gap-3.5">
+                    <label>
+                      <span className="mb-2 block text-[13px] font-bold text-[#263955]">
+                        Cash Tendered
+                      </span>
+                      <input
+                        type="number"
+                        value={paidTotal.toFixed(2)}
+                        onChange={(event) =>
+                          setPayments([
+                            {
+                              id: 1,
+                              mode: "Cash",
+                              amount: Number(event.target.value) || 0,
+                            },
+                          ])
+                        }
+                        className="h-[53px] w-full rounded-md border border-slate-300 px-3.5 text-base font-bold text-slate-900 outline-none focus:border-[#0146AD]"
+                      />
+                    </label>
+
+                    <label>
+                      <span className="mb-2 block text-[13px] font-bold text-[#263955]">
+                        Balance Cash
+                      </span>
+                      <input
+                        readOnly
+                        value={balance.toFixed(2)}
+                        className="h-[53px] w-full rounded-md border border-slate-400 px-3.5 text-base font-bold text-slate-400 outline-none"
+                      />
+                    </label>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3.5">
+                    <label>
+                      <span className="mb-2 block text-[13px] font-bold text-[#263955]">
+                        Credit Amount
+                      </span>
+                      <input
+                        readOnly
+                        value={grandTotal.toFixed(2)}
+                        className="h-[53px] w-full rounded-md border border-slate-300 px-3.5 text-base font-bold text-slate-900 outline-none"
+                      />
+                    </label>
+
+                    <label>
+                      <span className="mb-2 block text-[13px] font-bold text-[#263955]">
+                        Balance Cash
+                      </span>
+                      <input
+                        readOnly
+                        value="0.00"
+                        className="h-[53px] w-full rounded-md border border-slate-400 px-3.5 text-base font-bold text-slate-400 outline-none"
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2.5 pb-1">
+                <button
+                  type="button"
+                  onClick={() => handleSave(false)}
+                  disabled={isSaving}
+                  className="inline-flex h-[45px] w-[90px] items-center justify-center gap-2 rounded-md bg-[#0146AD] text-[13px] font-bold text-white transition hover:bg-[#003f98]"
+                >
+                  <Save size={18} />
+                  {isSaving ? "Saving" : "Save"}
                 </button>
-
-                <button className="bg-[#0146AD] text-white px-8 h-10 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => handleSave(true)}
+                  disabled={isSaving}
+                  className="inline-flex h-[45px] w-[132px] items-center justify-center gap-2 rounded-md bg-[#0146AD] text-[13px] font-bold text-white transition hover:bg-[#003f98]"
+                >
+                  <Download size={19} />
                   Save & Print
                 </button>
               </div>
             </div>
+
+            {saveError && (
+              <div className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-600">
+                {saveError}
+              </div>
+            )}
           </div>
-        </div>
-
-        {/* MODALS */}
-
-        <DiscountModal
-          open={showDiscount}
-          onClose={() => setShowDiscount(false)}
-          onDone={(pct, amt) =>
-            setDiscount({
-              percent: pct,
-              amount: amt,
-            })
-          }
-          subTotal={total}
-        />
-
-        <AdditionalChargeModal
-          open={showCharges}
-          onClose={() => setShowCharges(false)}
-          onDone={setCharges}
-        />
-
-        <NarrationModal
-          open={showNarration}
-          onClose={() => setShowNarration(false)}
-          onDone={setNarration}
-          initialValue={narration}
-        />
-
-        <PaymentModeModal
-          open={showPaymentMode}
-          onClose={() => setShowPaymentMode(false)}
-          onDone={setPayments}
-          saleTotal={grandTotal}
-        />
+        </section>
       </div>
-    </Layout>
+
+      <DiscountModal
+        open={showDiscount}
+        onClose={() => setShowDiscount(false)}
+        onDone={(pct, amt) =>
+          setDiscount({
+            percent: pct,
+            amount: amt,
+          })
+        }
+        subTotal={total}
+      />
+
+      <AdditionalChargeModal
+        open={showCharges}
+        onClose={() => setShowCharges(false)}
+        onDone={setCharges}
+      />
+
+      <NarrationModal
+        open={showNarration}
+        onClose={() => setShowNarration(false)}
+        onDone={setNarration}
+        initialValue={narration}
+      />
+
+      <PaymentModeModal
+        open={showPaymentMode}
+        onClose={() => setShowPaymentMode(false)}
+        onDone={handleMultiplePaymentsDone}
+        saleTotal={grandTotal}
+        initialPayments={multiMode ? payments : []}
+      />
+    </div>
+  );
+}
+
+function PaymentModeTile({
+  label,
+  icon,
+  active,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  icon: ReactNode;
+  active: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={`flex h-[66px] w-[78px] flex-col items-center justify-center rounded-lg border text-white shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${
+        active
+          ? "border-slate-900 bg-[#0146AD]"
+          : "border-[#0146AD] bg-white text-[#0146AD] hover:bg-blue-50"
+      }`}
+    >
+      {icon}
+      <span className="mt-1 text-[10px] font-bold">{label}</span>
+    </button>
+  );
+}
+
+function InfoPanel({
+  date,
+  customerName,
+  invoiceNo,
+  billSeries,
+  employee,
+}: {
+  date: string;
+  customerName: string;
+  invoiceNo: string;
+  billSeries: string;
+  employee: string;
+}) {
+  return (
+    <div className="rounded-lg border border-[#0146AD] px-4 py-2 text-[15px] text-[#263955]">
+      <div className="grid grid-cols-2 gap-16">
+        <div className="space-y-0.5">
+          <InfoRow label="Date" value={date} />
+          <InfoRow label="Customer Name" value={customerName} />
+          <InfoRow label="Currency" value="INR" />
+        </div>
+        <div className="space-y-0.5">
+          <InfoRow label="Invoice No" value={invoiceNo} />
+          <InfoRow label="Bill Series" value={billSeries} />
+          <InfoRow label="Employee" value={employee} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function InfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="grid grid-cols-[176px_1fr]">
+      <span>{label}</span>
+      <span>: {value}</span>
+    </div>
+  );
+}
+
+function SummaryPanel({
+  total,
+  discount,
+  adjustmentTotal,
+  grandTotal,
+  onDiscountClick,
+  onAdjustmentClick,
+}: {
+  total: number;
+  discount: { percent: number; amount: number };
+  adjustmentTotal: number;
+  grandTotal: number;
+  onDiscountClick: () => void;
+  onAdjustmentClick: () => void;
+}) {
+  return (
+    <div className="mt-6 rounded-lg border border-[#0146AD] px-4 py-3 text-sm text-[#263955]">
+      <SummaryRow label="Sub Total:" value={total} bold />
+      <SummaryActionRow
+        label={`Discount: ${discount.percent.toFixed(2)} %`}
+        value={discount.amount}
+        onClick={onDiscountClick}
+      />
+      <SummaryActionRow
+        label="Adjustments:"
+        value={adjustmentTotal}
+        onClick={onAdjustmentClick}
+      />
+      <SummaryRow label="Sub Total before TAX:" value={grandTotal} />
+      <SummaryRow label="Total TAX:" value={0} />
+      <SummaryRow label="Grand Total:" value={grandTotal} bold />
+    </div>
+  );
+}
+
+function SummaryRow({
+  label,
+  value,
+  bold = false,
+}: {
+  label: string;
+  value: number;
+  bold?: boolean;
+}) {
+  return (
+    <div className={`flex items-center justify-between py-[3px] ${bold ? "font-bold" : "font-semibold"}`}>
+      <span>{label}</span>
+      <span>INR {value.toFixed(2)}</span>
+    </div>
+  );
+}
+
+function SummaryActionRow({
+  label,
+  value,
+  onClick,
+}: {
+  label: string;
+  value: number;
+  onClick: () => void;
+}) {
+  return (
+    <div className="flex items-center justify-between py-[3px] font-semibold">
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={onClick}
+          className="flex h-6 w-[68px] items-center justify-center rounded-md bg-[#0146AD] text-white"
+        >
+          <Plus size={16} strokeWidth={3} />
+        </button>
+        <span>{label}</span>
+      </div>
+      <span>INR {value.toFixed(2)}</span>
+    </div>
   );
 }

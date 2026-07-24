@@ -7,8 +7,7 @@ import {
   updateBranch,
 } from "../../services/creations/branchService";
 import type { CreationListPageConfig } from "../../components/creation/CreationListPage";
-
-type Branch = { id: number; [key: string]: any };
+import type { Branch } from "../../types/creationTable";
 
 const config: CreationListPageConfig<Branch> = {
   breadcrumbType: "branch",

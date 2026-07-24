@@ -3,22 +3,34 @@
 // Billing/NormalTable.tsx Column type and adjust if it uses `format` instead.
 import type { Column } from "../Billing/NormalTable";
 
+const formatMoney = (value: unknown, showZero = false) => {
+  const amount = Number(value ?? 0);
+  if (!showZero && Math.abs(amount) < 0.005) return "";
+
+  return amount.toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+};
+
 const typeColor: Record<string, string> = {
-  "Sales Invoice": "bg-green-50 text-green-700",
-  "Purchase": "bg-blue-50 text-blue-700",
-  "Sales Return": "bg-orange-50 text-orange-700",
-  "Purchase Return": "bg-red-50 text-red-700",
-  "Receipt": "bg-teal-50 text-teal-700",
-  "Payment": "bg-purple-50 text-purple-700",
-  "Journal": "bg-gray-100 text-gray-700",
+  SALE: "bg-green-50 text-green-700",
+  PURCHASE: "bg-blue-50 text-blue-700",
+  SALES_RETURN: "bg-orange-50 text-orange-700",
+  PURCHASE_RETURN: "bg-red-50 text-red-700",
+  RECEIPT: "bg-teal-50 text-teal-700",
+  PAYMENT: "bg-purple-50 text-purple-700",
+  JOURNAL: "bg-gray-100 text-gray-700",
 };
 
 const dayBookColumns: Column<any>[] = [
   { key: "date", label: "Date" },
+  { key: "voucherNo", label: "Voucher No" },
   {
     key: "voucherType",
     label: "Voucher Type",
     render: (row: any) => (
+      row.isSummary ? "" :
       <span
         className={`px-2 py-0.5 rounded text-xs font-medium ${
           typeColor[row.voucherType] ?? "bg-gray-100 text-gray-700"
@@ -28,11 +40,37 @@ const dayBookColumns: Column<any>[] = [
       </span>
     ),
   },
-  { key: "voucherNo", label: "Voucher No" },
-  { key: "party", label: "Party" },
-  { key: "mode", label: "Mode" },
-  { key: "debit", label: "Debit" },
-  { key: "credit", label: "Credit" },
+  {
+    key: "ledgerName",
+    label: "Ledger Name",
+    render: (row: any) => (
+      <span className={row.isSummary ? "font-bold text-[#102c57]" : ""}>
+        {row.ledgerName}
+      </span>
+    ),
+  },
+  {
+    key: "debit",
+    label: "Debit",
+    render: (row: any) => formatMoney(row.debit),
+  },
+  {
+    key: "credit",
+    label: "Credit",
+    render: (row: any) => formatMoney(row.credit),
+  },
+  {
+    key: "balance",
+    label: "Balance",
+    render: (row: any) => {
+      const hasBalance = row.balance !== undefined && row.balance !== null;
+      return hasBalance ? (
+        <span className={row.balanceType === "Cr" ? "text-red-600" : "text-[#102c57]"}>
+          {formatMoney(row.balance, true)} {row.balanceType}
+        </span>
+      ) : "";
+    },
+  },
   { key: "narration", label: "Narration" },
 ];
 

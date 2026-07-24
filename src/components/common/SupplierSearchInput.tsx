@@ -79,7 +79,7 @@ export default function SupplierSearchInput({
           .filter((s: Supplier) => s.name);
 
         setSuppliers(data);
-        setFiltered(data.slice(0, 5));
+        setFiltered([]);
       })
       .finally(() => setLoading(false));
   };
@@ -96,7 +96,7 @@ export default function SupplierSearchInput({
   // ── Filter on search ──────────────────────────────────────────────────────
   useEffect(() => {
     if (!search.trim()) {
-      setFiltered(suppliers.slice(0, 5));
+      setFiltered([]);
       return;
     }
     const q = search.toLowerCase();
@@ -252,6 +252,10 @@ export default function SupplierSearchInput({
           ) : suppliers.length === 0 ? (
             <div className="px-4 py-3 text-sm text-gray-400 text-center">
               No suppliers found
+            </div>
+          ) : !search.trim() ? (
+            <div className="px-4 py-3 text-sm text-gray-400 text-center">
+              Type to search
             </div>
           ) : filtered.length === 0 ? (
             <div className="px-4 py-3 text-sm text-gray-400 text-center">

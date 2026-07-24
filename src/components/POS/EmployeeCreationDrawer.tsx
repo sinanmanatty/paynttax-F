@@ -1,0 +1,73 @@
+import { useState } from "react";
+import RightDrawer from "../common/RightDrawer";
+import EmployeeForm from "../creation/employeeForm";
+import { createEmployee } from "../../services/creations/employeeService";
+
+type EmployeeOption = {
+  id: number;
+  name: string;
+};
+
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  onCreated: (employee: EmployeeOption) => void;
+};
+
+export default function EmployeeCreationDrawer({
+  open,
+  onClose,
+  onCreated,
+}: Props) {
+  const [formData, setFormData] = useState<any>(null);
+  const [saving, setSaving] = useState(false);
+
+  const handleClose = () => {
+    setFormData(null);
+    onClose();
+  };
+
+  const handleSubmit = async () => {
+    if (!formData) return;
+
+    const payload = {
+      code: formData?.code || "",
+      name: formData?.name || "",
+      local_name: formData?.local_name || "",
+      mobile: formData?.mobile || "",
+      email: formData?.email || "",
+      address: formData?.address || "",
+    };
+
+    setSaving(true);
+    try {
+      const res = await createEmployee(payload);
+      const newId = res?.data?.data?.id ?? res?.data?.id;
+
+      handleClose();
+
+      if (newId) {
+        onCreated({
+          id: newId,
+          name: payload.name || `Employee #${newId}`,
+        });
+      }
+    } catch (err: any) {
+      alert(err?.response?.data?.detail || "Failed to create employee");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <RightDrawer
+      open={open}
+      onClose={handleClose}
+      title="Create Employee"
+      submitLabel={saving ? "CREATING..." : "CREATE"}
+      onSubmit={handleSubmit}
+    >
+      <EmployeeForm mode="create" setFormData={setFormData} />
+    </RightDrawer>
+  );
+}

@@ -8,6 +8,15 @@ import { normalizeDesignerSettings } from "./templateDesignerConfig";
 
 type Props = {
   settings: DesignerSettings;
+  preview?: boolean;
+  bankDetails?: {
+    bankName?: string;
+    accountName?: string;
+    accountNumber?: string;
+    iban?: string;
+    swift?: string;
+    branch?: string;
+  } | null;
 };
 
 const rows: Record<string, string>[] = [
@@ -41,7 +50,11 @@ const rows: Record<string, string>[] = [
   },
 ];
 
-export default function DesignerCanvas({ settings: rawSettings }: Props) {
+export default function DesignerCanvas({
+  settings: rawSettings,
+  preview = false,
+  bankDetails,
+}: Props) {
   const settings = normalizeDesignerSettings(rawSettings);
   const theme = getPresetTheme(settings);
   const primaryColor = theme.primaryColor;
@@ -58,6 +71,8 @@ export default function DesignerCanvas({ settings: rawSettings }: Props) {
         settings={settings}
         theme={theme}
         visibleColumns={visibleColumns}
+        preview={preview}
+        bankDetails={bankDetails}
       />
     );
   }
@@ -70,6 +85,8 @@ export default function DesignerCanvas({ settings: rawSettings }: Props) {
         settings={settings}
         theme={theme}
         visibleColumns={visibleColumns}
+        preview={preview}
+        bankDetails={bankDetails}
       />
     );
   }
@@ -82,6 +99,8 @@ export default function DesignerCanvas({ settings: rawSettings }: Props) {
         settings={settings}
         theme={theme}
         visibleColumns={visibleColumns}
+        preview={preview}
+        bankDetails={bankDetails}
       />
     );
   }
@@ -93,6 +112,8 @@ export default function DesignerCanvas({ settings: rawSettings }: Props) {
         radius={radius}
         settings={settings}
         visibleColumns={visibleColumns}
+        preview={preview}
+        bankDetails={bankDetails}
       />
     );
   }
@@ -104,6 +125,8 @@ export default function DesignerCanvas({ settings: rawSettings }: Props) {
         radius={radius}
         settings={settings}
         visibleColumns={visibleColumns}
+        preview={preview}
+        bankDetails={bankDetails}
       />
     );
   }
@@ -229,7 +252,12 @@ export default function DesignerCanvas({ settings: rawSettings }: Props) {
         <div className="mt-10 grid grid-cols-[1fr_300px] gap-14">
           <div>
             {settings.showBankDetails && (
-              <BankDetails settings={settings} theme={theme} />
+              <BankDetails
+                settings={settings}
+                theme={theme}
+                preview={preview}
+                bankDetails={bankDetails}
+              />
             )}
 
             {settings.showPaymode && (
@@ -283,12 +311,16 @@ function ModernCanvas({
   settings,
   theme,
   visibleColumns,
+  preview,
+  bankDetails,
 }: {
   primaryColor: string;
   radius: string;
   settings: DesignerSettings;
   theme: PresetTheme;
   visibleColumns: DesignerSettings["lineItemColumns"];
+  preview: boolean;
+  bankDetails?: Props["bankDetails"];
 }) {
   return (
     <div
@@ -419,7 +451,10 @@ function ModernCanvas({
       <div className="mt-7 grid grid-cols-[1fr_300px] gap-14">
         <div>
           {settings.showBankDetails && (
-            <ModernPaymentInformation settings={settings} />
+            <ModernPaymentInformation
+              preview={preview}
+              bankDetails={bankDetails}
+            />
           )}
 
           {settings.showNarration && (
@@ -520,19 +555,44 @@ function ModernItemsTable({
   );
 }
 
-function ModernPaymentInformation({
-  settings,
-}: {
-  settings: DesignerSettings;
-}) {
-  const fields = [
-    ["Bank Name", "International Bank"],
-    ["Account Name", "ACME Corporation"],
-    ["Account Number", "1234567890"],
-    ["SWIFT Code", "IB123456"],
-    ["IBAN", "GB29 NWBK 6016 1331 9268 19"],
-    ["Branch Address", "789 Bank Street, Financial District, Metro City"],
+function getBankRows(
+  preview: boolean,
+  bankDetails?: Props["bankDetails"],
+): Array<[string, string]> {
+  const previewBankDetails = preview
+    ? {
+        accountName: "ACME Corporation",
+        bankName: "International Bank",
+        accountNumber: "1234567890",
+        swift: "IB123456",
+        iban: "GB29 NWBK 6016 1331 9268 19",
+        branch: "789 Bank Street, Financial District, Metro City",
+      }
+    : null;
+  const sourceBankDetails = bankDetails ?? previewBankDetails;
+
+  if (!sourceBankDetails) return [];
+
+  return [
+    ["Bank Name", sourceBankDetails.bankName || "-"],
+    ["Account Name", sourceBankDetails.accountName || "-"],
+    ["Account Number", sourceBankDetails.accountNumber || "-"],
+    ["SWIFT Code", sourceBankDetails.swift || "-"],
+    ["IBAN", sourceBankDetails.iban || "-"],
+    ["Branch Address", sourceBankDetails.branch || "-"],
   ];
+}
+
+function ModernPaymentInformation({
+  preview,
+  bankDetails,
+}: {
+  preview: boolean;
+  bankDetails?: Props["bankDetails"];
+}) {
+  const fields = getBankRows(preview, bankDetails);
+
+  if (!fields.length) return null;
 
   return (
     <section>
@@ -560,12 +620,16 @@ function MinimalistCanvas({
   settings,
   theme,
   visibleColumns,
+  preview,
+  bankDetails,
 }: {
   primaryColor: string;
   radius: string;
   settings: DesignerSettings;
   theme: PresetTheme;
   visibleColumns: DesignerSettings["lineItemColumns"];
+  preview: boolean;
+  bankDetails?: Props["bankDetails"];
 }) {
   return (
     <div
@@ -703,23 +767,13 @@ function MinimalistCanvas({
 
       <div className="mt-4 grid grid-cols-[1fr_300px] gap-14">
         <div>
-          {settings.showBankDetails && (
+          {settings.showBankDetails && getBankRows(preview, bankDetails).length > 0 && (
             <section>
               <h3 className="text-[12px] font-bold uppercase text-slate-400">
                 Payment Details
               </h3>
               <div className="mt-16 space-y-4 text-[14px] leading-6">
-                {[
-                  ["Bank Name", "International Bank"],
-                  ["Account Name", "ACME Corporation"],
-                  ["Account Number", "1234567890"],
-                  ["SWIFT Code", "IB123456"],
-                  ["IBAN", "GB29 NWBK 6016 1331 9268 19"],
-                  [
-                    "Branch Address",
-                    "789 Bank Street, Financial District, Metro City",
-                  ],
-                ].map(([labelText, value]) => (
+                {getBankRows(preview, bankDetails).map(([labelText, value]) => (
                   <p key={labelText}>
                     <span className="inline-block min-w-[130px] text-slate-700">
                       {labelText}:
@@ -821,12 +875,16 @@ function ProfessionalCanvas({
   settings,
   theme,
   visibleColumns,
+  preview,
+  bankDetails,
 }: {
   primaryColor: string;
   radius: string;
   settings: DesignerSettings;
   theme: PresetTheme;
   visibleColumns: DesignerSettings["lineItemColumns"];
+  preview: boolean;
+  bankDetails?: Props["bankDetails"];
 }) {
   return (
     <div
@@ -957,7 +1015,12 @@ function ProfessionalCanvas({
       <ProfessionalItemsTable visibleColumns={visibleColumns} />
 
       <div className="mt-12 grid grid-cols-[1fr_160px_300px] gap-12">
-        {settings.showBankDetails && <ProfessionalBankDetails />}
+        {settings.showBankDetails && (
+          <ProfessionalBankDetails
+            preview={preview}
+            bankDetails={bankDetails}
+          />
+        )}
 
         {settings.showNarration && (
           <div className="text-[14px] leading-6">
@@ -1055,17 +1118,20 @@ function ProfessionalItemsTable({
   );
 }
 
-function ProfessionalBankDetails() {
+function ProfessionalBankDetails({
+  preview,
+  bankDetails,
+}: {
+  preview: boolean;
+  bankDetails?: Props["bankDetails"];
+}) {
+  const fields = getBankRows(preview, bankDetails);
+
+  if (!fields.length) return null;
+
   return (
     <section className="space-y-4 text-[14px] leading-6">
-      {[
-        ["Bank Name", "International Bank"],
-        ["Account Name", "ACME Corporation"],
-        ["Account Number", "1234567890"],
-        ["SWIFT Code", "IB123456"],
-        ["IBAN", "GB29 NWBK 6016 1331 9268 19"],
-        ["Branch Address", "789 Bank Street, Financial District, Metro City"],
-      ].map(([labelText, value]) => (
+      {fields.map(([labelText, value]) => (
         <p key={labelText}>
           <span className="inline-block min-w-[125px] text-slate-700">
             {labelText}:
@@ -1082,11 +1148,15 @@ function SquadraBusinessCanvas({
   radius: _radius,
   settings,
   visibleColumns,
+  preview,
+  bankDetails,
 }: {
   primaryColor: string;
   radius: string;
   settings: DesignerSettings;
   visibleColumns: DesignerSettings["lineItemColumns"];
+  preview: boolean;
+  bankDetails?: Props["bankDetails"];
 }) {
   return (
     <div
@@ -1210,19 +1280,9 @@ function SquadraBusinessCanvas({
             </section>
           )}
 
-          {settings.showBankDetails && (
+          {settings.showBankDetails && getBankRows(preview, bankDetails).length > 0 && (
             <section className="mt-52 space-y-4 text-[14px] leading-6">
-              {[
-                ["Bank Name", "International Bank"],
-                ["Account Name", "ACME Corporation"],
-                ["Account Number", "1234567890"],
-                ["SWIFT Code", "IB123456"],
-                ["IBAN", "GB29 NWBK 6016 1331 9268 19"],
-                [
-                  "Branch Address",
-                  "789 Bank Street, Financial District, Metro City",
-                ],
-              ].map(([labelText, value]) => (
+              {getBankRows(preview, bankDetails).map(([labelText, value]) => (
                 <p key={labelText}>
                   <span className="inline-block min-w-[120px] text-slate-700">
                     {labelText}:
@@ -1350,11 +1410,15 @@ function DotMatrixCanvas({
   radius,
   settings,
   visibleColumns,
+  preview,
+  bankDetails,
 }: {
   primaryColor: string;
   radius: string;
   settings: DesignerSettings;
   visibleColumns: DesignerSettings["lineItemColumns"];
+  preview: boolean;
+  bankDetails?: Props["bankDetails"];
 }) {
   return (
     <div
@@ -1463,19 +1527,9 @@ function DotMatrixCanvas({
 
       <div className="mx-10 mt-12 grid grid-cols-[1fr_320px] gap-16">
         <div>
-          {settings.showBankDetails && (
+          {settings.showBankDetails && getBankRows(preview, bankDetails).length > 0 && (
             <section className="space-y-5 text-[14px] leading-6">
-              {[
-                ["Bank Name", "International Bank"],
-                ["Account Name", "ACME Corporation"],
-                ["Account Number", "1234567890"],
-                ["SWIFT Code", "IB123456"],
-                ["IBAN", "GB29 NWBK 6016 1331 9268 19"],
-                [
-                  "Branch Address",
-                  "789 Bank Street, Financial District, Metro City",
-                ],
-              ].map(([labelText, value]) => (
+              {getBankRows(preview, bankDetails).map(([labelText, value]) => (
                 <p key={labelText}>
                   <span className="inline-block min-w-[120px] text-slate-700">
                     {labelText}:
@@ -2313,19 +2367,37 @@ function TermsAndConditions({ settings }: { settings: DesignerSettings }) {
 
 function BankDetails({
   settings,
+  preview,
+  bankDetails,
 }: {
   settings: DesignerSettings;
   theme: PresetTheme;
+  preview: boolean;
+  bankDetails?: Props["bankDetails"];
 }) {
   const bankStyle = settings.paymentStyles.bank;
   const table = bankStyle.table;
+  const previewBankDetails = preview
+    ? {
+        accountName: "ACME Corporation",
+        bankName: "International Bank",
+        accountNumber: "1234567890",
+        swift: "IB123456",
+        iban: "GB29 NWBK 6016 1331 9268 19",
+        branch: "789 Bank Street, Financial District, Metro City",
+      }
+    : null;
+  const sourceBankDetails = bankDetails ?? previewBankDetails;
+
+  if (!sourceBankDetails) return null;
+
   const values: Record<string, string> = {
-    accountName: "ACME Corporation",
-    bank: "International Bank",
-    account: "1234567890",
-    swiftCode: "IB123456",
-    iban: "GB29 NWBK 6016 1331 9268 19",
-    branch: "789 Bank Street, Financial District, Metro City",
+    accountName: sourceBankDetails.accountName || "-",
+    bank: sourceBankDetails.bankName || "-",
+    account: sourceBankDetails.accountNumber || "-",
+    swiftCode: sourceBankDetails.swift || "-",
+    iban: sourceBankDetails.iban || "-",
+    branch: sourceBankDetails.branch || "-",
   };
   const labels: Record<string, string> = {
     accountName: "Account Name",

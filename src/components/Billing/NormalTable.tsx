@@ -13,7 +13,10 @@ import {
   Check,
   X,
   PauseCircle,
+  Undo2,
+  Eye,
 } from "lucide-react";
+import ReportExpandedDetails from "../reports/ReportExpandedDetails";
 
 export type Column<T> = {
   key: keyof T | string;
@@ -30,6 +33,8 @@ export type TableActions = {
   report?: boolean;
   voucher?: boolean;
   payment?: boolean;
+  returnSale?: boolean;
+  view?: boolean;
   accept?: boolean;
   reject?: boolean;
   suspend?: boolean;
@@ -70,6 +75,7 @@ export default function NormalTable<T extends object>({
 
   const safeData = data ?? [];
   const shouldFillHeight = fillHeight;
+  const showExpandColumn = expandable && !showActions;
 
   const start = (page - 1) * limit;
 
@@ -80,29 +86,42 @@ export default function NormalTable<T extends object>({
   const totalPages = Math.max(1, Math.ceil(safeData.length / limit));
 
   const parseAmount = (val: any) =>
-    Number(String(val).replace(/[^0-9.]/g, "") || 0);
+    Number(String(val).replace(/[^0-9.-]/g, "") || 0);
 
   const totals: Record<string, number> = {};
 
   if (showTotal && totalKeys) {
     totalKeys.forEach((key) => {
       totals[key as string] = safeData.reduce(
-        (sum, row: any) => sum + parseAmount(row[key]),
+        (sum, row: any) => sum + (row.isSummary ? 0 : parseAmount(row[key])),
         0,
       );
     });
   }
 
+  const getRowKey = (row: T, index: number) => {
+    const rowWithId = row as { id?: string | number; _id?: string | number };
+    return rowWithId.id ?? rowWithId._id ?? `${start}-${index}`;
+  };
+
+  const getReturnActionTitle = (row: any) => {
+    if (row.purchaseReturnNo) return "Open Purchase Return";
+    if (row.salesReturnNo) return "Open Sales Return";
+    return row.purchaseNo ? "Return Purchase" : "Return Sale";
+  };
+
   return (
     <div
-      className={`overflow-hidden rounded-lg border border-gray-300 bg-white ${
+      className={`w-full overflow-hidden rounded-lg border border-gray-300 bg-white ${
         shouldFillHeight ? "flex min-h-[calc(100vh-335px)] flex-col" : ""
       }`}
     >
-      <div className={shouldFillHeight ? "min-h-0 flex-1 overflow-auto" : ""}>
-        <table className="w-full text-xs">
+      <div className={shouldFillHeight ? "min-h-0 w-full flex-1 overflow-auto" : "w-full overflow-auto"}>
+        <table className="min-w-full text-xs">
           <thead className="sticky top-0 z-10 bg-[#0146AD] text-white">
             <tr>
+              {showExpandColumn && <th className="th w-10" />}
+
               {columns.map((col) => (
                 <th key={String(col.key)} className="th">
                   {col.label}
@@ -117,7 +136,7 @@ export default function NormalTable<T extends object>({
             {paginatedData.length === 0 && (
               <tr>
                 <td
-                  colSpan={columns.length + (showActions ? 1 : 0)}
+                  colSpan={columns.length + (showActions ? 1 : 0) + (showExpandColumn ? 1 : 0)}
                   className="py-10"
                 >
                   <TableEmptyIllustration />
@@ -127,6 +146,8 @@ export default function NormalTable<T extends object>({
 
             {showTotal && totalKeys && (
               <tr className="border-b border-gray-300 bg-gray-300 font-semibold">
+                {showExpandColumn && <td className="td" />}
+
                 {columns.map((col, i) => {
                   const key = col.key as string;
 
@@ -155,20 +176,50 @@ export default function NormalTable<T extends object>({
 
             {paginatedData.length > 0 &&
               paginatedData.map((row, i) => (
-                <React.Fragment key={(row as any).id || i}>
+                <React.Fragment key={getRowKey(row, i)}>
                   <tr className="border-b border-gray-300 hover:bg-gray-50">
+                    {showExpandColumn && (
+                      <td className="td text-center">
+                        {(row as any).isSummary ? null : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const isOpen = openRow === i;
+                              setOpenRow(isOpen ? null : i);
+
+                              if (!isOpen) {
+                                setActiveTab("info");
+                              }
+                            }}
+                            title={openRow === i ? "Hide details" : "Show details"}
+                            aria-label={openRow === i ? "Hide details" : "Show details"}
+                            className="inline-flex items-center justify-center rounded-md p-1 text-slate-600 hover:bg-slate-100 hover:text-[#0146AD]"
+                          >
+                            {openRow === i ? (
+                              <ChevronUp className="icon" />
+                            ) : (
+                              <ChevronDown className="icon" />
+                            )}
+                          </button>
+                        )}
+                      </td>
+                    )}
+
                     {columns.map((col) => (
                       <td key={String(col.key)} className="td">
                         {col.render
                           ? col.render(row)
                           : col.key in row
-                            ? String(row[col.key as keyof T])
+                            ? row[col.key as keyof T] == null
+                              ? "-"
+                              : String(row[col.key as keyof T])
                             : ""}
                       </td>
                     ))}
 
                     {showActions && (
                       <td className="td">
+                        {(row as any).isSummary ? null : (
                         <div className="flex items-center justify-center gap-2 text-[11px] text-gray-600">
                           {actions.receipt && (
                             <div
@@ -229,6 +280,35 @@ export default function NormalTable<T extends object>({
                             />
                           )}
 
+                          {actions.returnSale && (
+                            <Undo2
+                              onClick={() => onActionClick?.("returnSale", row)}
+                              className="icon cursor-pointer hover:text-blue-600"
+                              title={getReturnActionTitle(row)}
+                              aria-label={getReturnActionTitle(row)}
+                            />
+                          )}
+
+                          {actions.view && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onActionClick?.("view", row);
+                                if (expandable) {
+                                  const isOpen = openRow === i;
+                                  setOpenRow(isOpen ? null : i);
+                                  setActiveTab("details");
+                                }
+                              }}
+                              className="rounded-md bg-[#0146AD] px-5 py-2 text-xs font-semibold text-white hover:bg-[#003f98]"
+                            >
+                              <span className="inline-flex items-center gap-1.5">
+                                <Eye size={14} />
+                                View
+                              </span>
+                            </button>
+                          )}
+
                           {actions.edit && (
                             <Pencil
                               onClick={() => onActionClick?.("edit", row)}
@@ -237,23 +317,27 @@ export default function NormalTable<T extends object>({
                           )}
 
                           {actions.accept && (
-                            <div
+                            <button
+                              type="button"
                               onClick={() => onActionClick?.("accept", row)}
-                              className="flex cursor-pointer flex-col items-center text-green-600 hover:text-green-700"
+                              title="Accept"
+                              aria-label="Accept"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-green-200 bg-green-50 text-green-700 transition hover:bg-green-100 hover:text-green-800"
                             >
-                              <Check size={16} />
-                              <span>Accept</span>
-                            </div>
+                              <Check size={15} strokeWidth={2.4} />
+                            </button>
                           )}
 
                           {actions.reject && (
-                            <div
+                            <button
+                              type="button"
                               onClick={() => onActionClick?.("reject", row)}
-                              className="flex cursor-pointer flex-col items-center text-red-600 hover:text-red-700"
+                              title="Reject"
+                              aria-label="Reject"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-red-200 bg-red-50 text-red-700 transition hover:bg-red-100 hover:text-red-800"
                             >
-                              <X size={16} />
-                              <span>Reject</span>
-                            </div>
+                              <X size={15} strokeWidth={2.4} />
+                            </button>
                           )}
 
                           {actions.suspend && (
@@ -273,7 +357,7 @@ export default function NormalTable<T extends object>({
                             />
                           )}
 
-                          {expandable && (
+                          {expandable && !actions.view && (
                             <button
                               type="button"
                               onClick={() => {
@@ -293,6 +377,7 @@ export default function NormalTable<T extends object>({
                             </button>
                           )}
                         </div>
+                        )}
                       </td>
                     )}
                   </tr>
@@ -300,73 +385,16 @@ export default function NormalTable<T extends object>({
                   {expandable && openRow === i && (
                     <tr className="border-b border-gray-300 bg-white">
                       <td
-                        colSpan={columns.length + (showActions ? 1 : 0)}
-                        className="p-4"
+                        colSpan={columns.length + (showActions ? 1 : 0) + (showExpandColumn ? 1 : 0)}
+                        className="px-4 py-3"
                       >
                         {renderExpanded ? renderExpanded(row) : null}
                         {!renderExpanded && "info" in row && "details" in row && (
-                          <div className="mb-3 flex gap-6 border-b border-gray-300 text-sm">
-                            <button
-                              type="button"
-                              onClick={() => setActiveTab("info")}
-                              className={
-                                activeTab === "info"
-                                  ? "border-b-2 border-blue-600 text-blue-600"
-                                  : "text-gray-500"
-                              }
-                            >
-                              INFO
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => setActiveTab("details")}
-                              className={
-                                activeTab === "details"
-                                  ? "border-b-2 border-blue-600 text-blue-600"
-                                  : "text-gray-500"
-                              }
-                            >
-                              DETAILS
-                            </button>
-                          </div>
-                        )}
-
-                        {!renderExpanded && "info" in row && activeTab === "info" && (
-                          <div className="grid grid-cols-4 gap-4 rounded-md border border-gray-300 p-2 text-xs">
-                            {(row as any).info?.map(
-                              (item: any, index: number) => (
-                                <div key={index}>
-                                  <p className="text-gray-400">{item.label}</p>
-                                  <p className="font-medium">{item.value}</p>
-                                </div>
-                              ),
-                            )}
-                          </div>
-                        )}
-
-                        {!renderExpanded && "details" in row && activeTab === "details" && (
-                          <div className="bg-white">
-                            <NormalTable
-                              columns={Object.keys(
-                                (row as any).details?.[0] || {},
-                              ).map((key) => ({
-                                key,
-                                label: key.toUpperCase(),
-                              }))}
-                              data={(row as any).details || []}
-                              showActions={false}
-                              showTotal
-                              totalKeys={[
-                                "grossAmount",
-                                "netValue",
-                                "taxAmount",
-                                "netAmount",
-                              ]}
-                              pagination
-                              fillHeight={false}
-                            />
-                          </div>
+                          <ReportExpandedDetails
+                            row={row}
+                            activeTab={activeTab}
+                            onTabChange={setActiveTab}
+                          />
                         )}
                       </td>
                     </tr>

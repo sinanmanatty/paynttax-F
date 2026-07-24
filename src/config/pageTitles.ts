@@ -16,6 +16,7 @@ export const pageTitles: Record<string, string> = {
   debit_note: "Debit Note",
 
   kot: "KOT",
+  kot_report: "KOT Report",
 
   purchase: "Purchase",
   purchase_return: "Purchase Return",
@@ -37,7 +38,7 @@ export const pageTitles: Record<string, string> = {
   account_group: "Account Group",
   branch: "Branch",
   vehicle: "Vehicle",
-  warehouse: "Warehouse",
+  warehouse: "Stock Location",
   counter: "Counter",
   department: "Department",
 

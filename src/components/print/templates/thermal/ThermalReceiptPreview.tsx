@@ -1,7 +1,56 @@
 import { usePrintSettings } from "../../../../context/PrintSettingsContext";
+import type { InvoiceTemplateProps } from "../invoice/invoiceTemplateTypes";
+import { formatMoney } from "../invoice/invoiceTemplateTypes";
 
-export default function ThermalReceiptPreview() {
+type Props = {
+  printData?: Partial<InvoiceTemplateProps> | null;
+  customTemplate?: ThermalTemplateState | null;
+};
+
+type ThermalElement = {
+  id: string;
+  type: "text" | "image" | "line" | "table" | "qr";
+  label: string;
+  binding?: string;
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+  fontSize?: number;
+  bold?: boolean;
+  align?: "left" | "center" | "right";
+  columns?: Array<{
+    id: string;
+    header: string;
+    binding: string;
+    offsetX: number;
+    width: number;
+  }>;
+};
+
+type ThermalTemplateState = {
+  name: string;
+  widthCm: number;
+  heightCm: number;
+  elements: ThermalElement[];
+};
+
+export default function ThermalReceiptPreview({
+  printData,
+  customTemplate,
+}: Props) {
   const { settings } = usePrintSettings();
+  const isPreview = !printData;
+  const items = printData?.items || [];
+
+  if (customTemplate && printData) {
+    return (
+      <CustomThermalReceipt
+        template={customTemplate}
+        printData={printData}
+      />
+    );
+  }
 
   const widthClass =
     settings.thermalReceiptWidth === "58mm" ? "w-[220px]" : "w-[280px]";
@@ -28,23 +77,25 @@ export default function ThermalReceiptPreview() {
             )}
 
             <h1 className="text-[12px] font-bold leading-tight">
-              COMPANYDETAILS.COMPANYNAME
+              {printData?.companyName || "COMPANYDETAILS.COMPANYNAME"}
             </h1>
 
             <h2 className="mt-1 text-[10px] font-bold leading-tight">
-              COMPANYDETAILS.COMPANYLOCALNAME
+              {settings.thermalHeaderText || "COMPANYDETAILS.COMPANYLOCALNAME"}
             </h2>
 
             <p className="mt-4 text-[7px] font-semibold text-slate-500">
-              COMPANYDETAILS.ADDRESS
+              {printData?.companyAddress || "COMPANYDETAILS.ADDRESS"}
             </p>
 
             <p className="mt-1 text-[7px] font-semibold text-slate-500">
-              COMPANYDETAILS.PHONENO
+              {printData?.companyPhone || "COMPANYDETAILS.PHONENO"}
             </p>
 
             {settings.thermalShowTax && (
-              <p className="mt-3 text-[8px] font-bold">COMPANYDETAILS.TAXNO</p>
+              <p className="mt-3 text-[8px] font-bold">
+                {printData?.trn ? `TRN: ${printData.trn}` : "COMPANYDETAILS.TAXNO"}
+              </p>
             )}
           </div>
         )}
@@ -52,31 +103,42 @@ export default function ThermalReceiptPreview() {
         <div className="my-4 border-t-2 border-slate-700" />
 
         <div className="text-center">
-          <h3 className="text-[8px] font-bold">SIMPLIFIED TAX INVOICE</h3>
+          <h3 className="text-[8px] font-bold">
+            {printData?.documentTitle || "SIMPLIFIED TAX INVOICE"}
+          </h3>
         </div>
 
         <div className="mt-6 space-y-4">
           <div className="grid grid-cols-[80px_1fr] gap-2">
             <span className="text-[7px]">INVOICE NO:</span>
-            <span className="font-bold">DETAILS.INVOICENO</span>
+            <span className="font-bold">
+              {printData?.invoiceNo || "DETAILS.INVOICENO"}
+            </span>
           </div>
 
           <div className="grid grid-cols-[80px_1fr] gap-2">
             <span className="text-[7px]">DATE:</span>
-            <span>DETAILS.SALEDATE</span>
+            <span>{printData?.invoiceDate || "DETAILS.SALEDATE"}</span>
           </div>
 
           {settings.thermalShowCustomer && (
             <div className="grid grid-cols-[80px_1fr] gap-2">
               <span className="text-[7px]">CUSTOMER:</span>
-              <span>DETAILS.CUSTOMERNAME</span>
+              <span>{printData?.customerName || "DETAILS.CUSTOMERNAME"}</span>
             </div>
           )}
 
           {settings.thermalShowCustomerPhone && (
             <div className="grid grid-cols-[80px_1fr] gap-2">
               <span className="text-[7px]">PHONE:</span>
-              <span>DETAILS.CUSTOMERPHONE</span>
+              <span>{printData?.customerPhone || "DETAILS.CUSTOMERPHONE"}</span>
+            </div>
+          )}
+
+          {settings.thermalShowBarcode && (
+            <div className="grid grid-cols-[80px_1fr] gap-2">
+              <span className="text-[7px]">PAYMODE:</span>
+              <span>{printData?.paymentMode || "DETAILS.PAYMODE"}</span>
             </div>
           )}
         </div>
@@ -84,31 +146,91 @@ export default function ThermalReceiptPreview() {
         <div className="my-4 border-t border-dashed border-slate-900" />
 
         <div>
-          <div className="flex items-center gap-2 bg-emerald-50 px-2 py-2 text-emerald-600">
-            <span className="text-[10px] font-black">|||</span>
-            <span className="font-bold">ITEMS TABLE.TABLE</span>
-          </div>
+          {isPreview ? (
+            <>
+              <div className="flex items-center gap-2 bg-emerald-50 px-2 py-2 text-emerald-600">
+                <span className="text-[10px] font-black">|||</span>
+                <span className="font-bold">ITEMS TABLE.TABLE</span>
+              </div>
 
-          <div className="h-[190px]" />
+              <div className="h-[190px]" />
+            </>
+          ) : (
+            <table className="w-full border-collapse">
+              <thead>
+                <tr className="border-b border-dashed border-slate-900">
+                  <th className="py-1 text-left">Item</th>
+                  {settings.thermalShowQty && (
+                    <th className="py-1 text-right">Qty</th>
+                  )}
+                  {settings.thermalShowRate && (
+                    <th className="py-1 text-right">Rate</th>
+                  )}
+                  <th className="py-1 text-right">Total</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {items.map((item, index) => (
+                  <tr key={`${item.name}-${index}`} className="border-b border-dotted border-slate-300">
+                    <td className="py-1 text-left">
+                      <span>{item.name || "-"}</span>
+                      {settings.thermalShowItemDescription && item.description && (
+                        <div className="text-[7px] text-slate-500">
+                          {item.description}
+                        </div>
+                      )}
+                    </td>
+                    {settings.thermalShowQty && (
+                      <td className="py-1 text-right">{item.qty ?? 0}</td>
+                    )}
+                    {settings.thermalShowRate && (
+                      <td className="py-1 text-right">
+                        {formatMoney(item.price)}
+                      </td>
+                    )}
+                    <td className="py-1 text-right">
+                      {formatMoney(item.total)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
 
         <div className="border-t-2 border-slate-700 pt-3">
           <div className="space-y-3">
             <div className="grid grid-cols-[1fr_1fr] gap-2">
               <span className="font-semibold">GROSS TOTAL:</span>
-              <span className="text-right font-bold">DETAILS.GROSSAMOUNT</span>
+              <span className="text-right font-bold">
+                {printData ? formatMoney(printData.subtotal) : "DETAILS.GROSSAMOUNT"}
+              </span>
             </div>
 
             {settings.thermalShowTax && (
               <div className="grid grid-cols-[1fr_1fr] gap-2">
                 <span>VAT (15%):</span>
-                <span className="text-right">DETAILS.TAXAMOUNT</span>
+                <span className="text-right">
+                  {printData ? formatMoney(printData.taxAmount) : "DETAILS.TAXAMOUNT"}
+                </span>
+              </div>
+            )}
+
+            {settings.thermalShowDiscount && (
+              <div className="grid grid-cols-[1fr_1fr] gap-2">
+                <span>DISCOUNT:</span>
+                <span className="text-right">
+                  {printData ? formatMoney(printData.discount) : "DETAILS.DISCOUNT"}
+                </span>
               </div>
             )}
 
             <div className="grid grid-cols-[1fr_1fr] gap-2 pt-2">
               <span className="font-bold">NET AMOUNT:</span>
-              <span className="text-right font-bold">DETAILS.NETAMOUNT</span>
+              <span className="text-right font-bold">
+                {printData ? formatMoney(printData.total) : "DETAILS.NETAMOUNT"}
+              </span>
             </div>
           </div>
         </div>
@@ -135,4 +257,205 @@ export default function ThermalReceiptPreview() {
       </div>
     </div>
   );
+}
+
+function CustomThermalReceipt({
+  template,
+  printData,
+}: {
+  template: ThermalTemplateState;
+  printData: Partial<InvoiceTemplateProps>;
+}) {
+  const scale = 34;
+  const safeElements = Array.isArray(template.elements) ? template.elements : [];
+
+  return (
+    <div className="flex justify-center bg-[#f4f7fb] p-5">
+      <div
+        className="relative bg-white text-black shadow-sm"
+        style={{
+          width: `${(template.widthCm || 8) * scale}px`,
+          minHeight: `${(template.heightCm || 28) * scale}px`,
+        }}
+      >
+        {safeElements.map((element) => {
+          if (element.type === "line") {
+            return (
+              <div
+                key={element.id}
+                className="absolute border-t border-black"
+                style={{
+                  left: `${element.x * scale}px`,
+                  top: `${element.y * scale}px`,
+                  width: `${(element.width || 1) * scale}px`,
+                }}
+              />
+            );
+          }
+
+          if (element.type === "table") {
+            return (
+              <CustomThermalTable
+                key={element.id}
+                element={element}
+                items={printData.items || []}
+                scale={scale}
+              />
+            );
+          }
+
+          if (element.type === "image" || element.type === "qr") {
+            return (
+              <div
+                key={element.id}
+                className="absolute flex items-center justify-center border border-slate-300 text-[8px]"
+                style={{
+                  left: `${element.x * scale}px`,
+                  top: `${element.y * scale}px`,
+                  width: `${(element.width || 2) * scale}px`,
+                  height: `${(element.height || 1) * scale}px`,
+                }}
+              >
+                {element.type === "qr" ? "QR" : element.label}
+              </div>
+            );
+          }
+
+          return (
+            <div
+              key={element.id}
+              className="absolute whitespace-pre-wrap"
+              style={{
+                left: `${element.x * scale}px`,
+                top: `${element.y * scale}px`,
+                width: element.width ? `${element.width * scale}px` : undefined,
+                fontSize: `${element.fontSize || 8}px`,
+                fontWeight: element.bold ? 800 : 500,
+                textAlign: element.align || "left",
+              }}
+            >
+              {resolveThermalBinding(element, printData)}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function CustomThermalTable({
+  element,
+  items,
+  scale,
+}: {
+  element: ThermalElement;
+  items: NonNullable<InvoiceTemplateProps["items"]>;
+  scale: number;
+}) {
+  const columns = element.columns || [];
+
+  return (
+    <table
+      className="absolute border-collapse text-left"
+      style={{
+        left: `${element.x * scale}px`,
+        top: `${element.y * scale}px`,
+        width: `${(element.width || 8) * scale}px`,
+        fontSize: `${element.fontSize || 8}px`,
+      }}
+    >
+      <thead>
+        <tr>
+          {columns.map((column) => (
+            <th
+              key={column.id}
+              className="border-b border-black py-1"
+              style={{
+                paddingLeft: `${column.offsetX * scale}px`,
+                width: `${column.width * scale}px`,
+              }}
+            >
+              {column.header}
+            </th>
+          ))}
+        </tr>
+      </thead>
+
+      <tbody>
+        {items.map((item, index) => (
+          <tr key={`${item.name}-${index}`}>
+            {columns.map((column) => (
+              <td
+                key={column.id}
+                className="py-1"
+                style={{
+                  paddingLeft: `${column.offsetX * scale}px`,
+                  width: `${column.width * scale}px`,
+                }}
+              >
+                {resolveItemBinding(column.binding, item, index)}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function resolveThermalBinding(
+  element: ThermalElement,
+  printData: Partial<InvoiceTemplateProps>,
+) {
+  switch (element.binding) {
+    case "companyDetails.companyName":
+      return printData.companyName || "-";
+    case "companyDetails.companyLocalName":
+      return printData.companyName || "-";
+    case "companyDetails.address":
+      return printData.companyAddress || "-";
+    case "companyDetails.phoneNo":
+      return printData.companyPhone || "-";
+    case "companyDetails.taxNo":
+      return printData.trn ? `TRN: ${printData.trn}` : "-";
+    case "details.invoiceNo":
+      return printData.invoiceNo || "-";
+    case "details.saleDate":
+      return printData.invoiceDate || "-";
+    case "details.customerName":
+      return printData.customerName || "-";
+    case "details.customerPhone":
+      return printData.customerPhone || "-";
+    case "details.grossAmount":
+      return formatMoney(printData.subtotal);
+    case "details.taxAmount":
+      return formatMoney(printData.taxAmount);
+    case "details.netAmount":
+      return formatMoney(printData.total);
+    case "details.paymentMode":
+      return printData.paymentMode || "-";
+    default:
+      return element.label;
+  }
+}
+
+function resolveItemBinding(
+  binding: string,
+  item: InvoiceTemplateProps["items"][number],
+  index: number,
+) {
+  switch (binding) {
+    case "sl":
+      return String(index + 1);
+    case "description":
+      return item.name || item.description || "-";
+    case "qty":
+      return String(item.qty ?? 0);
+    case "rate":
+      return formatMoney(item.price);
+    case "netAmount":
+      return formatMoney(item.total);
+    default:
+      return String(item[binding as keyof typeof item] ?? "-");
+  }
 }

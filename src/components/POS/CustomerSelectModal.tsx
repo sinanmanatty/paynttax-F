@@ -1,10 +1,15 @@
-import { useState } from "react";
-import CommonModal from "./CommonModal";
+import { useEffect, useState } from "react";
+import { Search } from "lucide-react";
 
 interface Customer {
   id: number;
   name: string;
   code?: string;
+  customer_name?: string;
+  ledger_name?: string;
+  phone?: string;
+  email?: string;
+  trn_no?: string;
 }
 
 interface CustomerModalProps {
@@ -17,7 +22,7 @@ interface CustomerModalProps {
 
 const defaultCustomers: Customer[] = [
   { id: 1, name: "Cash Sale", code: "CashSale" },
-  { id: 2, name: "SAJJAD" },
+  { id: 2, name: "sajjad customer", code: "C1" },
 ];
 
 export function CustomerModal({
@@ -29,65 +34,100 @@ export function CustomerModal({
 }: CustomerModalProps) {
   const [search, setSearch] = useState("");
 
-  const filtered = customers.filter((c) =>
-    c.name.toLowerCase().includes(search.toLowerCase()),
-  );
+  useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+
+    document.body.style.overflow = open ? "hidden" : "";
+    if (open) document.addEventListener("keydown", handleKey);
+
+    return () => {
+      document.removeEventListener("keydown", handleKey);
+      document.body.style.overflow = "";
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const filtered = customers.filter((customer) => {
+    const term = search.trim().toLowerCase();
+    if (!term) return true;
+
+    return [customer.name, customer.code]
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase().includes(term));
+  });
 
   return (
-    <CommonModal open={open} onClose={onClose} title="Choose Customer">
-      {/* Search */}
-      <div className="relative mb-3">
-        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">
-          🔍
-        </span>
-        <input
-          type="text"
-          placeholder="Search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-teal-500"
-        />
-      </div>
+    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/18 backdrop-blur-[3px]">
+      <section
+        className="flex h-[592px] w-[450px] origin-center flex-col rounded-md bg-white px-[35px] py-[26px] shadow-[0_18px_45px_rgba(15,23,42,0.18)]"
+        style={{ transform: "scale(0.8)" }}
+      >
+        <h2 className="text-base font-bold text-[#081b3f]">Choose Customer</h2>
 
-      {/* List */}
-      <div className="space-y-2 min-h-[200px] max-h-[300px] overflow-y-auto">
-        {filtered.map((customer) => (
-          <button
-            key={customer.id}
-            onClick={() => {
-              onSelect(customer);
-              onClose();
-            }}
-            className="w-full text-center py-2.5 border border-gray-200 rounded-md text-sm text-gray-700 hover:bg-teal-50 hover:border-teal-400 transition"
-          >
-            {customer.name}
-            {customer.code ? ` (${customer.code})` : ""}
-          </button>
-        ))}
-        {filtered.length === 0 && (
-          <p className="text-center text-gray-400 text-sm py-8">
-            No customers found
-          </p>
-        )}
-      </div>
+        <div className="relative mt-[25px]">
+          <Search
+            size={22}
+            strokeWidth={2.5}
+            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#24395d]"
+          />
+          <input
+            type="text"
+            placeholder="Search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className="h-10 w-full rounded-md border border-slate-300 bg-slate-50 pl-13 pr-4 text-base text-[#081b3f] outline-none placeholder:text-slate-400 focus:border-[#0146AD] focus:bg-white"
+            autoFocus
+          />
+        </div>
 
-      {/* Footer */}
-      <div className="flex justify-between mt-4">
-        <button
-          onClick={onClose}
-          className="px-4 py-1.5 bg-red-500 text-white text-sm rounded hover:bg-red-600 transition"
-        >
-          Close
-        </button>
-        {onNewCustomer && (
+        <div className="mt-4 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+          {filtered.map((customer, index) => (
+            <button
+              key={customer.id}
+              type="button"
+              onClick={() => {
+                onSelect(customer);
+                onClose();
+              }}
+              className={`flex h-[53px] w-full items-center rounded-lg border px-5 text-left text-base text-[#081b3f] transition hover:border-[#0146AD] hover:bg-blue-50 ${
+                index === 0 ? "border-slate-900 bg-slate-50" : "border-slate-900 bg-white"
+              }`}
+            >
+              {customer.name}
+              {customer.code ? ` (${customer.code})` : ""}
+            </button>
+          ))}
+
+          {filtered.length === 0 && (
+            <div className="rounded-lg border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-400">
+              No customers found
+            </div>
+          )}
+        </div>
+
+        <div className="mt-5 flex items-center justify-between">
           <button
-            onClick={onNewCustomer}
-            className="px-4 py-1.5 bg-blue-600 text-white text-sm rounded hover:bg-blue-700 transition"
+            type="button"
+            onClick={onClose}
+            className="h-9 rounded-md bg-[#ff1744] px-5 text-sm font-bold text-white transition hover:bg-[#e5123c]"
           >
-            New Customer
+            Close
           </button>
-        )}
-      </div>
-    </CommonModal>
+
+          {onNewCustomer && (
+            <button
+              type="button"
+              onClick={onNewCustomer}
+              className="h-9 rounded-md bg-[#0146AD] px-5 text-sm font-bold text-white transition hover:bg-[#003f98]"
+            >
+              New Customer
+            </button>
+          )}
+        </div>
+      </section>
+    </div>
   );
 }

@@ -25,6 +25,10 @@ import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import CreateSalesOrderFromModal from "../../components/billing&inventory/CreateSalesOrderFrommodal";
+import {
+  updateFormStateWithSharedMoreInfo,
+  useSharedMoreInfoDefaults,
+} from "../../components/Billing/sharedMoreInfo";
 
 import {
   createSalesOrder,
@@ -34,6 +38,11 @@ import {
 } from "../../services/billing/salesOrderService";
 import { mergeQuotationsIntoSalesOrder } from "../../services/billing/Mergequotations ";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
+import {
+  getPrintablePaymentMode,
+  resolvePrintBankDetails,
+  usePrintableBanks,
+} from "../../utils/printBankDetails";
 
 const Field = BillingField;
 
@@ -95,8 +104,8 @@ function SalesOrderForm({
           />
         </Field>
 
-        <Field label="Stock Location (Branch)">
-          <input readOnly value={formState.branch_name || "IN Store"} className={readOnlyCls} />
+        <Field label="Stock Location">
+          <input readOnly value={formState.stock_location_name || formState.branch_name || "IN Store"} className={readOnlyCls} />
         </Field>
 
         <Field label="Employee">
@@ -183,12 +192,14 @@ export default function SalesOrderPage() {
   const type = "sales_order";
   const currentUserId = useAuthStore((s) => s.userId);
   const { openPrintForm } = usePrintModal();
+  const banks = usePrintableBanks();
 
   const [orderNo, setOrderNo] = useState("");
   const [orderDate, setOrderDate] = useState(
     new Date().toISOString().split("T")[0],
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
+  useSharedMoreInfoDefaults(setFormState);
   const [saving, setSaving] = useState(false);
   const [showFromQ, setShowFromQ] = useState(false);
   const [loadingQ, setLoadingQ] = useState(false);
@@ -229,7 +240,7 @@ export default function SalesOrderPage() {
   }, []);
 
   const handleFormChange = (key: string, value: any) =>
-    setFormState((prev) => ({ ...prev, [key]: value }));
+    updateFormStateWithSharedMoreInfo(setFormState, key, value);
 
   // ── Load from Quotation(s) — supports merging multiple quotations ─────────
   const handleLoadFromQuotations = async (
@@ -379,6 +390,7 @@ export default function SalesOrderPage() {
 
   const buildPrintSnapshot = () => {
     const items = getItemsRef.current ? getItemsRef.current() : [];
+    const paymentMode = getPrintablePaymentMode(formState, "CREDIT");
     return {
       documentTitle: "Sales Order",
       invoiceNo: orderNo,
@@ -386,7 +398,8 @@ export default function SalesOrderPage() {
       customerName: formState.customer_name || "",
       customerPhone: formState.phone || "",
       customerAddress: formState.trn_no || "",
-      paymentMode: formState.payment_method || "CASH",
+      paymentMode,
+      bankDetails: resolvePrintBankDetails(banks, paymentMode),
       salesman: formState.employee_name || "",
       items: items
         .filter((i) => i.product_id && i.product_id !== 0)

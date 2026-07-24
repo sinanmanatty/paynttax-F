@@ -122,6 +122,7 @@ export default function ThermalTemplatesPage() {
   const handleBuiltInTemplateSelect = (templateId: ThermalTemplate) => {
     setSelectedCustomTemplateId(null);
     updateSetting("thermalTemplate", templateId);
+    updateSetting("selectedTemplate", templateId);
 
     savePrintSettings({
       print_mode: "thermal",
@@ -133,6 +134,8 @@ export default function ThermalTemplatesPage() {
 
   const handleCustomTemplateSelect = (template: PrintTemplateRecord) => {
     setSelectedCustomTemplateId(template.id);
+    const selectedTemplate = `custom:thermal:${template.id}` as const;
+    updateSetting("selectedTemplate", selectedTemplate);
 
     setDefaultPrintTemplate(template.id).catch(() => {
       // The visible selection should still respond immediately.
@@ -140,7 +143,7 @@ export default function ThermalTemplatesPage() {
 
     savePrintSettings({
       print_mode: "thermal",
-      selected_template: `custom:thermal:${template.id}`,
+      selected_template: selectedTemplate,
     }).catch(() => {
       // Local selection remains visible even if backend is offline.
     });

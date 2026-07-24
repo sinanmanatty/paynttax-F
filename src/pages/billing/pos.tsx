@@ -1,11 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { X } from "lucide-react";
-
-import { Header } from "../../components/layout/Header";
+import {
+  ArrowLeft,
+  BarChart3,
+  ChevronLeft,
+  ChevronRight,
+  Home,
+  LayoutGrid,
+  Maximize2,
+  Minimize2,
+  RotateCw,
+  X,
+} from "lucide-react";
 
 import RightDrawer from "../../components/common/RightDrawer";
 import ItemForm from "../../components/creation/productForm";
+import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
+import EmployeeCreationDrawer from "../../components/POS/EmployeeCreationDrawer";
 
 import POSHeader from "../../components/POS/POSHeader";
 import ProductGrid from "../../components/POS/ProductGrid";
@@ -17,14 +28,19 @@ import {
   HoldInvoiceModal,
   RecallHoldModal,
 } from "../../components/POS/modals";
+import type { HoldItem } from "../../components/POS/RecallHoldModal";
 
 import POSPaymentPage from "../../components/payment/POSPaymentPage";
 
 import { posProducts } from "../../data/POS/POSData";
 import { getProducts } from "../../services/creations/productService";
 import { getCategories } from "../../services/creations/categoryService";
+import { getEmployees } from "../../services/creations/employeeService";
+import { getAllCustomers } from "../../services/creations/customerService";
 
 const normalizeText = (value: any) => String(value || "").trim().toLowerCase();
+const POS_HOLDS_STORAGE_KEY = "paynttax_pos_holds";
+const todayISO = () => new Date().toISOString().slice(0, 10);
 
 const extractRows = (response: any) => {
   const data = response?.data?.data ?? response?.data ?? [];
@@ -95,13 +111,20 @@ export default function POS() {
 
   const [products, setProducts] = useState<any[]>(posProducts);
   const [masterCategories, setMasterCategories] = useState<any[]>([]);
+  const [customers, setCustomers] = useState<any[]>([]);
+  const [employees, setEmployees] = useState<any[]>([]);
   const [cart, setCart] = useState<any[]>([]);
+  const [heldInvoices, setHeldInvoices] = useState<HoldItem[]>([]);
+  const [cartUndoStack, setCartUndoStack] = useState<any[][]>([]);
+  const [cartRedoStack, setCartRedoStack] = useState<any[][]>([]);
 
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
   const [selectedEmployee, setSelectedEmployee] = useState<any>(null);
 
   const [showCustomer, setShowCustomer] = useState(false);
+  const [showNewCustomer, setShowNewCustomer] = useState(false);
   const [showEmployee, setShowEmployee] = useState(false);
+  const [showNewEmployee, setShowNewEmployee] = useState(false);
 
   const [showHoldInvoice, setShowHoldInvoice] = useState(false);
   const [showRecall, setShowRecall] = useState(false);
@@ -110,7 +133,7 @@ export default function POS() {
   const [showSalesInfo, setShowSalesInfo] = useState(false);
 
   const [salesInfo, setSalesInfo] = useState({
-    date: "2026-07-06",
+    date: todayISO(),
     series: "BL-SALE",
     employee: "Default",
     stockLocation: "IN Store",
@@ -122,7 +145,9 @@ export default function POS() {
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const [search, setSearch] = useState("");
+  const [categorySearch, setCategorySearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
+  const [gridLayout, setGridLayout] = useState<"compact" | "normal" | "large">("normal");
 
   useEffect(() => {
     getProducts()
@@ -155,6 +180,77 @@ export default function POS() {
         setMasterCategories([]);
       });
   }, []);
+
+  const loadEmployees = async () => {
+    try {
+      const res = await getEmployees();
+      const raw = extractRows(res);
+      const employeeRows = Array.isArray(raw)
+        ? raw
+            .map((employee: any) => ({
+              ...employee,
+              id: employee.id,
+              name:
+                employee.name ??
+                employee.employee_name ??
+                employee.ledger_name ??
+                `Employee #${employee.id}`,
+            }))
+            .filter((employee) => employee.id && employee.name)
+        : [];
+
+      setEmployees(employeeRows);
+    } catch {
+      setEmployees([]);
+    }
+  };
+
+  const loadCustomers = async () => {
+    try {
+      const res = await getAllCustomers({ direct_only: false });
+      const raw = extractRows(res);
+      const customerRows = Array.isArray(raw)
+        ? raw
+            .map((customer: any) => ({
+              ...customer,
+              id: customer.id,
+              name:
+                customer.name ??
+                customer.customer_name ??
+                customer.ledger_name ??
+                `Customer #${customer.id}`,
+              code: customer.code ?? customer.customer_code ?? customer.ledger_code ?? "",
+            }))
+            .filter((customer) => customer.id && customer.name)
+        : [];
+
+      setCustomers([
+        { id: 0, name: "Cash Sale", code: "CashSale" },
+        ...customerRows,
+      ]);
+    } catch {
+      setCustomers([{ id: 0, name: "Cash Sale", code: "CashSale" }]);
+    }
+  };
+
+  useEffect(() => {
+    loadEmployees();
+    loadCustomers();
+  }, []);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(POS_HOLDS_STORAGE_KEY);
+      setHeldInvoices(saved ? JSON.parse(saved) : []);
+    } catch {
+      setHeldInvoices([]);
+    }
+  }, []);
+
+  const persistHeldInvoices = (nextHolds: HoldItem[]) => {
+    setHeldInvoices(nextHolds);
+    window.localStorage.setItem(POS_HOLDS_STORAGE_KEY, JSON.stringify(nextHolds));
+  };
 
   const categoryNameById = useMemo(() => {
     const map = new Map<string, string>();
@@ -239,22 +335,8 @@ export default function POS() {
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
 
-    const generalIndex = categories.findIndex((category) =>
-      isSameCategory(category.name, "General"),
-    );
-
-    if (generalIndex > 0) {
-      const [general] = categories.splice(generalIndex, 1);
-      categories.unshift(general);
-    }
-
     return categories;
   }, [searchedProducts, masterCategories]);
-
-  const categories = useMemo(
-    () => categoryOptions.map((category) => category.name),
-    [categoryOptions],
-  );
 
   const filteredProducts = useMemo(() => {
     if (!selectedCategory) return searchedProducts;
@@ -276,11 +358,46 @@ export default function POS() {
     }
   }, [categoryOptions, selectedCategory]);
 
+  const commitCartChange = (nextCart: any[]) => {
+    setCartUndoStack((prev) => [...prev, cart]);
+    setCartRedoStack([]);
+    setCart(nextCart);
+  };
+
+  const undoCartChange = () => {
+    setCartUndoStack((prev) => {
+      if (prev.length === 0) return prev;
+
+      const previousCart = prev[prev.length - 1];
+      setCartRedoStack((redoPrev) => [...redoPrev, cart]);
+      setCart(previousCart);
+
+      return prev.slice(0, -1);
+    });
+  };
+
+  const redoCartChange = () => {
+    setCartRedoStack((prev) => {
+      if (prev.length === 0) return prev;
+
+      const nextCart = prev[prev.length - 1];
+      setCartUndoStack((undoPrev) => [...undoPrev, cart]);
+      setCart(nextCart);
+
+      return prev.slice(0, -1);
+    });
+  };
+
+  const resetCart = () => {
+    if (cart.length === 0) return;
+    commitCartChange([]);
+  };
+
   const addToCart = (product: any) => {
     const exist = cart.find((item) => item.id === product.id);
 
     if (exist) {
-      setCart(
+      commitCartChange(
         cart.map((item) =>
           item.id === product.id
             ? {
@@ -294,7 +411,7 @@ export default function POS() {
       return;
     }
 
-    setCart([
+    commitCartChange([
       ...cart,
       {
         ...product,
@@ -304,18 +421,23 @@ export default function POS() {
   };
 
   const updateQty = (id: number, type: string) => {
-    setCart((prev) =>
-      prev
-        .map((item) =>
-          item.id === id
-            ? {
-                ...item,
-                qty: type === "inc" ? item.qty + 1 : item.qty - 1,
-              }
-            : item,
-        )
-        .filter((item) => item.qty > 0),
-    );
+    const nextCart = cart
+      .map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              qty:
+                type === "remove"
+                  ? 0
+                  : type === "inc"
+                    ? item.qty + 1
+                    : item.qty - 1,
+            }
+          : item,
+      )
+      .filter((item) => item.qty > 0);
+
+    commitCartChange(nextCart);
   };
 
   const grandTotal = cart.reduce(
@@ -343,6 +465,55 @@ export default function POS() {
     });
   };
 
+  const handleHoldInvoice = (description: string) => {
+    if (cart.length === 0) {
+      setShowHoldInvoice(false);
+      return;
+    }
+
+    const heldInvoice: HoldItem = {
+      id: `${Date.now()}`,
+      invoiceNo: heldInvoices.length + 1,
+      customerName: selectedCustomer?.name || "Cash Sale",
+      description: description.trim() || selectedCustomer?.name || "Cash Sale",
+      heldAt: new Date().toISOString(),
+      total: grandTotal,
+      cart,
+      customer: selectedCustomer,
+      employee: selectedEmployee,
+      salesInfo,
+    };
+
+    persistHeldInvoices([heldInvoice, ...heldInvoices]);
+    setCartUndoStack([]);
+    setCartRedoStack([]);
+    setCart([]);
+    setShowHoldInvoice(false);
+  };
+
+  const handleRecallHold = (hold: HoldItem) => {
+    setCart(hold.cart || []);
+    setSelectedCustomer(hold.customer || null);
+    setSelectedEmployee(hold.employee || null);
+    if (hold.salesInfo) setSalesInfo(hold.salesInfo);
+    setCartUndoStack([]);
+    setCartRedoStack([]);
+    persistHeldInvoices(heldInvoices.filter((item) => item.id !== hold.id));
+    setShowRecall(false);
+  };
+
+  const handleDeleteHold = (hold: HoldItem) => {
+    persistHeldInvoices(heldInvoices.filter((item) => item.id !== hold.id));
+  };
+
+  const handleSelectEmployee = (employee: any | null) => {
+    setSelectedEmployee(employee);
+    setSalesInfo((prev) => ({
+      ...prev,
+      employee: employee?.name || employee?.employee_name || "Default",
+    }));
+  };
+
   const toggleFullscreen = async () => {
     try {
       if (!document.fullscreenElement) {
@@ -362,40 +533,71 @@ export default function POS() {
       <POSPaymentPage
         total={grandTotal}
         customerName={selectedCustomer?.name || "Cash Sale"}
+        customer={selectedCustomer}
+        employee={selectedEmployee}
+        salesInfo={salesInfo}
+        cart={cart}
         onBack={() => setShowPaymentPage(false)}
+        onSaved={() => {
+          setCart([]);
+          setCartUndoStack([]);
+          setCartRedoStack([]);
+          setShowPaymentPage(false);
+        }}
       />
     );
   }
 
   return (
-    <div className="h-screen overflow-hidden bg-gray-100">
-      <Header />
+    <div className="h-screen overflow-hidden bg-[#f1f4f8]">
+      <div
+        className="flex"
+        style={{
+          height: "125vh",
+          transform: "scale(0.8)",
+          transformOrigin: "top left",
+          width: "125vw",
+        }}
+      >
+        <POSActionRail
+          onHome={() => navigate("/dashboard")}
+          onPrevious={undoCartChange}
+          onNext={redoCartChange}
+          canPrevious={cartUndoStack.length > 0}
+          canNext={cartRedoStack.length > 0}
+          onResetCart={resetCart}
+          onFullscreen={toggleFullscreen}
+          isFullscreen={isFullscreen}
+          onReload={() => window.location.reload()}
+          onSalesReport={() => navigate("/report/sales-report")}
+          onSalesReturnReport={() => navigate("/report/sales-return-report")}
+          gridLayout={gridLayout}
+          onSelectLayout={setGridLayout}
+        />
 
-      <div className="flex h-[calc(100vh-64px)]">
         <main className="flex min-w-0 flex-1 flex-col p-2">
           <POSHeader
             onAddItem={() => setOpenDrawer(true)}
-            onFullscreen={toggleFullscreen}
-            isFullscreen={isFullscreen}
             search={search}
             setSearch={setSearch}
-            selectedCategory={selectedCategory}
-            setSelectedCategory={setSelectedCategory}
-            categories={categories}
           />
 
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <ProductGrid products={filteredProducts} addToCart={addToCart} />
+          <div className="min-h-0 flex-1 overflow-y-auto px-0 py-4">
+            <ProductGrid
+              products={filteredProducts}
+              addToCart={addToCart}
+              layout={gridLayout}
+            />
           </div>
         </main>
 
         <CategorySection
-          search={search}
+          categorySearch={categorySearch}
+          setCategorySearch={setCategorySearch}
           categoryOptions={categoryOptions}
           selectedCategory={selectedCategory}
           onSelectCategory={setSelectedCategory}
           totalCount={searchedProducts.length}
-          filteredCount={filteredProducts.length}
         />
 
         <POSSidebar
@@ -409,6 +611,7 @@ export default function POS() {
           onMoreInfoClick={() => setShowSalesInfo(true)}
           onHoldClick={() => setShowHoldInvoice(true)}
           onRecallClick={() => setShowRecall(true)}
+          recallCount={heldInvoices.length}
           onPayClick={() => setShowPaymentPage(true)}
           onKotClick={handleKotClick}
         />
@@ -419,6 +622,9 @@ export default function POS() {
         value={salesInfo}
         onChange={setSalesInfo}
         onClose={() => setShowSalesInfo(false)}
+        employees={employees}
+        selectedEmployee={selectedEmployee}
+        onEmployeeSelect={handleSelectEmployee}
       />
 
       <RightDrawer
@@ -433,94 +639,306 @@ export default function POS() {
         open={showCustomer}
         onClose={() => setShowCustomer(false)}
         onSelect={setSelectedCustomer}
-        onNewCustomer={() => alert("Open new customer form")}
+        customers={customers}
+        onNewCustomer={() => {
+          setShowCustomer(false);
+          setShowNewCustomer(true);
+        }}
+      />
+
+      <CustomerCreationDrawer
+        open={showNewCustomer}
+        onClose={() => setShowNewCustomer(false)}
+        onCreated={(customer) => {
+          setSelectedCustomer(customer);
+          setShowNewCustomer(false);
+          loadCustomers();
+        }}
       />
 
       <EmployeeModal
         open={showEmployee}
         onClose={() => setShowEmployee(false)}
-        onSelect={setSelectedEmployee}
+        onSelect={handleSelectEmployee}
+        employees={employees}
+        onNewEmployee={() => {
+          setShowEmployee(false);
+          setShowNewEmployee(true);
+        }}
+      />
+
+      <EmployeeCreationDrawer
+        open={showNewEmployee}
+        onClose={() => setShowNewEmployee(false)}
+        onCreated={(employee) => {
+          handleSelectEmployee(employee);
+          setShowNewEmployee(false);
+          loadEmployees();
+        }}
       />
 
       <HoldInvoiceModal
         open={showHoldInvoice}
         onClose={() => setShowHoldInvoice(false)}
-        onDone={(description) => {
-          console.log("Hold Saved:", description);
-          setShowHoldInvoice(false);
-        }}
+        onDone={handleHoldInvoice}
       />
 
       <RecallHoldModal
         open={showRecall}
         onClose={() => setShowRecall(false)}
-        onRecall={(item) => {
-          console.log("Recalled:", item);
-          setShowRecall(false);
-        }}
-        onDelete={(item) => console.log("Deleted:", item)}
+        holds={heldInvoices}
+        onRecall={handleRecallHold}
+        onDelete={handleDeleteHold}
       />
     </div>
   );
 }
 
+function POSActionRail({
+  onHome,
+  onPrevious,
+  onNext,
+  canPrevious,
+  canNext,
+  onResetCart,
+  onFullscreen,
+  isFullscreen,
+  onReload,
+  onSalesReport,
+  onSalesReturnReport,
+  gridLayout,
+  onSelectLayout,
+}: {
+  onHome: () => void;
+  onPrevious: () => void;
+  onNext: () => void;
+  canPrevious: boolean;
+  canNext: boolean;
+  onResetCart: () => void;
+  onFullscreen: () => void;
+  isFullscreen: boolean;
+  onReload: () => void;
+  onSalesReport: () => void;
+  onSalesReturnReport: () => void;
+  gridLayout: "compact" | "normal" | "large";
+  onSelectLayout: (layout: "compact" | "normal" | "large") => void;
+}) {
+  const [layoutOpen, setLayoutOpen] = useState(false);
+
+  const actions = [
+    { label: "Home", icon: Home, onClick: onHome },
+    { label: "Previous", icon: ChevronLeft, onClick: onPrevious, disabled: !canPrevious },
+    { label: "Next", icon: ChevronRight, onClick: onNext, disabled: !canNext },
+    { label: "Reset Cart", icon: SlashedCartIcon, onClick: onResetCart },
+    {
+      label: isFullscreen ? "Exit Fullscreen" : "Fullscreen",
+      icon: isFullscreen ? Minimize2 : Maximize2,
+      onClick: onFullscreen,
+    },
+    { label: "Reload", icon: RotateCw, onClick: onReload },
+    { label: "Sales Report", icon: BarChart3, onClick: onSalesReport },
+    { label: "Sales Return Report", icon: ArrowLeft, onClick: onSalesReturnReport },
+    { label: "Select Layout", icon: LayoutGrid, onClick: () => setLayoutOpen((open) => !open) },
+  ];
+
+  return (
+    <aside className="flex h-full w-[72px] shrink-0 flex-col items-center border-r border-slate-200 bg-white py-[10px]">
+      <div className="relative flex flex-1 flex-col items-center gap-[34px]">
+        {actions.map(({ label, icon: Icon, onClick, disabled }) => (
+          <button
+            key={label}
+            type="button"
+            onClick={disabled ? undefined : onClick}
+            disabled={disabled}
+            title={label}
+            className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0146AD] text-white shadow-sm transition hover:bg-[#003f98] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-[#0146AD]"
+          >
+            <Icon size={23} strokeWidth={3} />
+          </button>
+        ))}
+
+        {layoutOpen && (
+          <div className="absolute bottom-0 left-[54px] z-50 w-[236px] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-[0_16px_38px_rgba(15,23,42,0.22)]">
+            <div className="border-b border-slate-100 px-4 py-3">
+              <p className="text-sm font-bold text-[#081b3f]">Select Layout</p>
+              <p className="mt-0.5 text-[11px] font-medium text-slate-400">
+                Change product grid size
+              </p>
+            </div>
+
+            <div className="space-y-1 p-2">
+            {[
+              { key: "compact", label: "Compact Grid", hint: "More items" },
+              { key: "normal", label: "Normal Grid", hint: "Default" },
+              { key: "large", label: "Large Grid", hint: "Bigger cards" },
+            ].map((option) => (
+              <button
+                key={option.key}
+                type="button"
+                onClick={() => {
+                  onSelectLayout(option.key as "compact" | "normal" | "large");
+                  setLayoutOpen(false);
+                }}
+                className={`flex w-full items-center gap-3 rounded-md px-2.5 py-2.5 text-left transition hover:bg-slate-50 ${
+                  gridLayout === option.key
+                    ? "bg-blue-50 text-[#0146AD]"
+                    : "text-[#081b3f]"
+                }`}
+              >
+                <LayoutPreviewIcon
+                  variant={option.key as "compact" | "normal" | "large"}
+                  active={gridLayout === option.key}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold">{option.label}</span>
+                  <span className="block text-[11px] font-medium text-slate-400">
+                    {option.hint}
+                  </span>
+                </span>
+                {gridLayout === option.key && (
+                  <span className="rounded-full bg-[#0146AD] px-2 py-0.5 text-[10px] font-bold text-white">
+                    ON
+                  </span>
+                )}
+              </button>
+            ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+function LayoutPreviewIcon({
+  variant,
+  active,
+}: {
+  variant: "compact" | "normal" | "large";
+  active: boolean;
+}) {
+  const cells = {
+    compact: 9,
+    normal: 6,
+    large: 4,
+  }[variant];
+
+  return (
+    <span
+      className={`grid h-10 w-10 shrink-0 place-items-center rounded-md border ${
+        active
+          ? "border-[#0146AD] bg-white text-[#0146AD]"
+          : "border-slate-200 bg-slate-50 text-slate-400"
+      }`}
+    >
+      <span
+        className={`grid gap-0.5 ${
+          variant === "large" ? "grid-cols-2" : "grid-cols-3"
+        }`}
+      >
+        {Array.from({ length: cells }).map((_, index) => (
+          <span
+            key={index}
+            className="block h-1.5 w-1.5 rounded-[1px] bg-current"
+          />
+        ))}
+      </span>
+    </span>
+  );
+}
+
+function SlashedCartIcon({
+  size = 29,
+  strokeWidth = 3,
+}: {
+  size?: number;
+  strokeWidth?: number;
+}) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M3 3l18 18M3.8 6h2.6l2.1 9.2h8.3c.9 0 1.7-.6 2-1.4l1.1-3.5H8.1M9.2 19.2h.1M17.2 19.2h.1"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function CategorySection({
-  search,
+  categorySearch,
+  setCategorySearch,
   categoryOptions,
   selectedCategory,
   onSelectCategory,
   totalCount,
-  filteredCount,
 }: {
-  search: string;
+  categorySearch: string;
+  setCategorySearch: (value: string) => void;
   categoryOptions: { name: string; count: number }[];
   selectedCategory: string;
   onSelectCategory: (value: string) => void;
   totalCount: number;
-  filteredCount: number;
 }) {
+  const term = categorySearch.trim().toLowerCase();
+  const visibleCategories = categoryOptions.filter((category) =>
+    category.name.toLowerCase().includes(term),
+  );
+
   return (
-    <aside className="hidden h-full w-[230px] shrink-0 border-l border-r border-slate-200 bg-white p-3 xl:block">
-      <div className="mb-3 rounded-xl bg-[#24395d] px-4 py-3 text-white">
-        <h2 className="text-sm font-bold">Categories</h2>
+    <aside className="h-full w-[255px] shrink-0 border-l border-r border-slate-200 bg-white p-3">
+      <h2 className="mb-3 text-base font-bold text-[#081b3f]">Categories</h2>
 
-        <p className="mt-1 text-xs text-white/70">
-          {selectedCategory ? filteredCount : totalCount} items shown
-        </p>
-
-        {search.trim() && (
-          <p className="mt-1 truncate text-[11px] text-white/60">
-            Search: {search}
-          </p>
-        )}
+      <div className="relative mb-3">
+        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="m21 21-4.35-4.35M10.8 18a7.2 7.2 0 1 1 0-14.4 7.2 7.2 0 0 1 0 14.4Z" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+          </svg>
+        </span>
+        <input
+          value={categorySearch}
+          onChange={(event) => setCategorySearch(event.target.value)}
+          placeholder="Search category..."
+          className="h-10 w-full rounded-md border border-slate-300 bg-white pl-9 pr-3 text-sm outline-none placeholder:text-slate-400 focus:border-[#0146AD]"
+        />
       </div>
 
       <div className="space-y-2 overflow-y-auto pb-3">
-        <button
-          type="button"
-          onClick={() => onSelectCategory("")}
-          className={`flex w-full items-center justify-between rounded-lg border px-4 py-2.5 text-left text-sm font-semibold transition ${
-            selectedCategory === ""
-              ? "border-[#820911] bg-[#820911] text-white"
-              : "border-slate-200 bg-white text-slate-700 hover:border-[#820911] hover:text-[#820911]"
-          }`}
-        >
-          <span>All Items</span>
+        {!term && (
+          <button
+            type="button"
+            onClick={() => onSelectCategory("")}
+            className={`flex w-full items-center justify-between rounded-md border px-3 py-2.5 text-left text-sm font-semibold transition ${
+              selectedCategory === ""
+                ? "border-[#0146AD] bg-[#0146AD] text-white"
+                : "border-slate-200 bg-white text-slate-700 hover:border-[#0146AD] hover:text-[#0146AD]"
+            }`}
+          >
+            <span>All Items</span>
 
-          <span className="rounded-full bg-black/10 px-2 py-0.5 text-xs">
-            {totalCount}
-          </span>
-        </button>
+            <span className="rounded-full bg-black/10 px-2 py-0.5 text-xs">
+              {totalCount}
+            </span>
+          </button>
+        )}
 
-        {categoryOptions.map((category) => (
+        {visibleCategories.map((category) => (
           <button
             key={category.name}
             type="button"
             onClick={() => onSelectCategory(category.name)}
-            className={`flex w-full items-center justify-between rounded-lg border px-4 py-2.5 text-left text-sm font-semibold transition ${
+            className={`flex w-full items-center justify-between rounded-md border px-3 py-2.5 text-left text-sm font-semibold transition ${
               isSameCategory(selectedCategory, category.name)
-                ? "border-[#820911] bg-[#820911] text-white"
-                : "border-slate-200 bg-white text-slate-700 hover:border-[#820911] hover:text-[#820911]"
+                ? "border-[#0146AD] bg-[#0146AD] text-white"
+                : "border-slate-200 bg-white text-slate-700 hover:border-[#0146AD] hover:text-[#0146AD]"
             }`}
           >
             <span className="truncate">{category.name}</span>
@@ -531,7 +949,7 @@ function CategorySection({
           </button>
         ))}
 
-        {categoryOptions.length === 0 && (
+        {visibleCategories.length === 0 && (
           <div className="rounded-lg border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-400">
             No categories found
           </div>
@@ -556,11 +974,17 @@ function MoreSalesInfoModal({
   value,
   onChange,
   onClose,
+  employees,
+  selectedEmployee,
+  onEmployeeSelect,
 }: {
   open: boolean;
   value: SalesInfo;
   onChange: (value: SalesInfo) => void;
   onClose: () => void;
+  employees: any[];
+  selectedEmployee: any;
+  onEmployeeSelect: (employee: any | null) => void;
 }) {
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
@@ -571,6 +995,26 @@ function MoreSalesInfoModal({
 
   const update = (key: keyof SalesInfo, nextValue: string) => {
     onChange({ ...value, [key]: nextValue });
+  };
+
+  const employeeOptions = [
+    "Default",
+    ...employees.map((employee) => employee.name || employee.employee_name).filter(Boolean),
+  ];
+
+  const updateEmployee = (nextValue: string) => {
+    if (nextValue === "Default") {
+      onEmployeeSelect(null);
+      onChange({ ...value, employee: "Default" });
+      return;
+    }
+
+    const employee = employees.find(
+      (item) => (item.name || item.employee_name) === nextValue,
+    );
+
+    onEmployeeSelect(employee || null);
+    onChange({ ...value, employee: nextValue });
   };
 
   return (
@@ -606,9 +1050,9 @@ function MoreSalesInfoModal({
 
           <InfoSelect
             label="Employee"
-            value={value.employee}
-            options={["Default"]}
-            onChange={(nextValue) => update("employee", nextValue)}
+            value={selectedEmployee?.name || selectedEmployee?.employee_name || value.employee}
+            options={employeeOptions}
+            onChange={updateEmployee}
           />
 
           <InfoSelect
@@ -644,7 +1088,7 @@ function MoreSalesInfoModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 rounded-md bg-[#087ec4] py-2 text-sm font-semibold text-white transition hover:bg-[#056ca9]"
+            className="flex-1 rounded-md bg-[#0146AD] py-2 text-sm font-semibold text-white transition hover:bg-[#003f98]"
           >
             Done
           </button>

@@ -4,9 +4,11 @@ export type PurchaseReportRow = {
   id: number;
   purchaseNo: string;
   purchaseDate: string;
+  createdTime?: string;
   invoiceNo: string;
   invoiceDate: string;
   vendor: string;
+  stockLocation?: string;
   payMode: string;
   netValue: string;
   taxAmount: string;
@@ -33,9 +35,11 @@ export type PurchaseReportRow = {
 export const purchaseReportColumns: Column<PurchaseReportRow>[] = [
   { key: "purchaseNo", label: "PURCHASE NO" },
   { key: "purchaseDate", label: "PURCHASE DATE" },
+  { key: "createdTime", label: "CREATED TIME" },
   { key: "invoiceNo", label: "INVOICE NO" },
   { key: "invoiceDate", label: "INVOICE DATE" },
   { key: "supplierName", label: "SUPPLIER NAME" },
+  { key: "stockLocation", label: "STOCK LOCATION" },
   { key: "payMode", label: "PAY MODE" },
   { key: "netValue", label: "NET VALUE" },
   { key: "taxAmount", label: "TAX AMOUNT" },

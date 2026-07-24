@@ -32,6 +32,8 @@ export interface InvoiceCreate {
   credit_period?: number;
   sales_ledger?: string;
   pricelist?: string;
+  stock_location?: string;
+  store_location?: string;
   currency?: string;
   tax_mode?: string;
   payment_method?: string;
@@ -81,6 +83,8 @@ export interface InvoiceOut {
   credit_period?: number;
   sales_ledger?: string;
   pricelist?: string;
+  stock_location?: string;
+  store_location?: string;
   currency: string;
   tax_mode: string;
   payment_method: string;

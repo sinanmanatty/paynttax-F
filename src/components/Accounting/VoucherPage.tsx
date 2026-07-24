@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Building2,
   ChevronDown,
   ImageIcon,
   Paperclip,
@@ -8,6 +9,7 @@ import {
   Settings,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
@@ -20,6 +22,10 @@ import ActionFooter from "../Billing/ActionFooter";
 import LedgerForm from "../creation/LedgerForm";
 import MoreVoucherInfoDrawer, { type MoreVoucherInfo } from "./MoreVoucherInfoDrawer";
 import {
+  getSharedMoreInfo,
+  updateSharedMoreInfo,
+} from "../Billing/sharedMoreInfo";
+import {
   VoucherSectionField,
   voucherInputClass,
 } from "./VoucherLayout";
@@ -29,8 +35,9 @@ import {
   PaymentModeSelect,
   VoucherNarrationModal,
 } from "./VoucherControls";
-import { createLedger, getAllLedgers } from "../../services/creations/ledgerService";
+import { createLedger, getAllLedgers, getPaymentModeLedgers } from "../../services/creations/ledgerService";
 import { getEmployees } from "../../services/creations/employeeService";
+import { getBanks, updateBank } from "../../services/creations/bankService";
 import { createAccountingVoucher } from "../../services/accounting/voucherService";
 import type { Ledger } from "../../types/creationTable";
 import { getResponseList, getResponseObject } from "../../utils/apiResponse";
@@ -46,6 +53,16 @@ type VoucherRow = {
   debitAmount: number;
   creditAmount: number;
   narration: string;
+};
+
+type BankOption = {
+  id?: number;
+  bank_id?: number;
+  name?: string;
+  account_number?: string;
+  account_name?: string;
+  branch_name?: string;
+  is_primary?: boolean;
 };
 
 type LedgerFormData = {
@@ -120,6 +137,11 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   const [refNo, setRefNo] = useState("");
   const [narration, setNarration] = useState("");
   const [paymentMode, setPaymentMode] = useState("CASH");
+  const [paymentModeOptions, setPaymentModeOptions] = useState<string[]>([]);
+  const [banks, setBanks] = useState<BankOption[]>([]);
+  const [bankChooserOpen, setBankChooserOpen] = useState(false);
+  const [switchingBankId, setSwitchingBankId] = useState<number | null>(null);
+  const [bankSwitchError, setBankSwitchError] = useState("");
   const [chequeNumber, setChequeNumber] = useState("");
   const [chequeDate, setChequeDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [pdcCheque, setPdcCheque] = useState(false);
@@ -137,7 +159,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     date: new Date().toISOString().slice(0, 10),
     series: config.defaultSeries,
     user: currentUserId != null ? String(currentUserId) : (currentUser ?? ""),
-    employee: "",
+    employee: getSharedMoreInfo().employee_id || "",
     keepSameInfo: false,
   });
 
@@ -154,11 +176,80 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     [rows],
   );
   const grandTotal = config.grandTotalSource === "debit" ? debitTotal : creditTotal;
+  const bankNames = useMemo(
+    () => new Set(banks.map((bank) => bank.name).filter(Boolean)),
+    [banks],
+  );
+  const visiblePaymentModeOptions = useMemo(() => {
+    const selectedBank = banks.find((bank) => bank.name === paymentMode);
+    return Array.from(
+      new Set([
+        ...paymentModeOptions,
+        ...(selectedBank?.name ? [selectedBank.name] : []),
+      ]),
+    );
+  }, [banks, paymentMode, paymentModeOptions]);
+
+  const loadPaymentModeOptions = () =>
+    getPaymentModeLedgers()
+      .then((modes) =>
+        setPaymentModeOptions(Array.from(new Set(["CASH", "CHEQUE", ...modes]))),
+      )
+      .catch(() => setPaymentModeOptions(["CASH", "CHEQUE"]));
+
+  const loadBanks = () =>
+    getBanks()
+      .then((res) => setBanks(getResponseList<BankOption>(res)))
+      .catch(() => setBanks([]));
+
+  const getBankId = (bank: BankOption) => bank.id ?? bank.bank_id;
+
+  const handleUseBank = (bank: BankOption) => {
+    if (!bank.name) return;
+    setPaymentMode(bank.name);
+    setBankChooserOpen(false);
+  };
+
+  const handleSavePrimaryBank = async (bank: BankOption) => {
+    const bankId = getBankId(bank);
+    if (!bankId || !bank.name) return;
+
+    setSwitchingBankId(bankId);
+    setBankSwitchError("");
+
+    try {
+      await updateBank(bankId, { is_primary: true });
+      await Promise.all([loadBanks(), loadPaymentModeOptions()]);
+      setPaymentMode(bank.name);
+      setBankChooserOpen(false);
+    } catch {
+      setBankSwitchError("Could not save primary bank. Please try again.");
+    } finally {
+      setSwitchingBankId(null);
+    }
+  };
+
+  useEffect(() => {
+    const handleSharedMoreInfoUpdate = () => {
+      const shared = getSharedMoreInfo();
+      setMoreInfo((prev) => ({ ...prev, employee: shared.employee_id || "" }));
+    };
+
+    window.addEventListener("paynttax:shared-more-info", handleSharedMoreInfoUpdate);
+    window.addEventListener("storage", handleSharedMoreInfoUpdate);
+
+    return () => {
+      window.removeEventListener("paynttax:shared-more-info", handleSharedMoreInfoUpdate);
+      window.removeEventListener("storage", handleSharedMoreInfoUpdate);
+    };
+  }, []);
 
   useEffect(() => {
     getAllLedgers()
       .then((res) => setLedgers(getResponseList<Ledger>(res)))
       .catch(() => setLedgers([]));
+    loadPaymentModeOptions();
+    loadBanks();
     getEmployees()
       .then((res) => {
         const data = res?.data?.data ?? res?.data ?? [];
@@ -171,6 +262,15 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
         .catch(() => undefined);
     }
   }, []);
+
+  const handleMoreInfoChange = (next: MoreVoucherInfo) => {
+    if (next.employee !== moreInfo.employee) {
+      const employee = employees.find((item) => String(item.id) === String(next.employee));
+      updateSharedMoreInfo("employee_id", next.employee);
+      updateSharedMoreInfo("employee_name", employee?.name || "");
+    }
+    setMoreInfo(next);
+  };
 
   const updateMoreInfo = <K extends keyof MoreVoucherInfo>(key: K, value: MoreVoucherInfo[K]) => {
     setMoreInfo((prev) => ({ ...prev, [key]: value }));
@@ -431,21 +531,21 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                 <button
                   type="button"
                   onClick={() => setShowMoreInfo(true)}
-                  className="rounded-md bg-[#087ec4] px-4 py-2 text-sm font-semibold text-white hover:bg-[#056ca9]"
+                  className="rounded-md bg-[#0146AD] px-4 py-2 text-sm font-semibold text-white hover:bg-[#003f98]"
                 >
                   More Voucher Info
                 </button>
                 <button
                   type="button"
                   onClick={() => navigate("/settings/print")}
-                  className="flex h-9 w-9 items-center justify-center rounded-md bg-[#087ec4] text-white hover:bg-[#056ca9]"
+                  className="flex h-9 w-9 items-center justify-center rounded-md bg-[#0146AD] text-white hover:bg-[#003f98]"
                   aria-label="Print"
                 >
                   <Printer size={17} />
                 </button>
                 <button
                   type="button"
-                  className="flex h-9 w-9 items-center justify-center rounded-md bg-[#087ec4] text-white hover:bg-[#056ca9]"
+                  className="flex h-9 w-9 items-center justify-center rounded-md bg-[#0146AD] text-white hover:bg-[#003f98]"
                   aria-label="Settings"
                 >
                   <Settings size={17} />
@@ -519,7 +619,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                             <button
                               type="button"
                               onClick={() => setActiveNarrationRowId(row.id)}
-                              className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-slate-500 hover:text-[#087ec4]"
+                              className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-slate-500 hover:text-[#0146AD]"
                             >
                               <PlusCircle size={15} />
                               {row.narration ? "Edit Narration" : "Add Narration"}
@@ -558,7 +658,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                           <button
                             type="button"
                             onClick={addRow}
-                            className="rounded-md bg-[#087ec4] px-4 py-2 text-xs font-semibold text-white hover:bg-[#056ca9]"
+                            className="rounded-md bg-[#0146AD] px-4 py-2 text-xs font-semibold text-white hover:bg-[#003f98]"
                           >
                             Add Row
                           </button>
@@ -593,7 +693,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                   value={refNo}
                   onChange={(e) => setRefNo(e.target.value)}
                   placeholder="Ref / Inv No."
-                  className={voucherInputClass}
+                  className={`${voucherInputClass} max-w-[390px]`}
                 />
               </VoucherSectionField>
 
@@ -608,7 +708,35 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
 
               <div className={`grid gap-4 ${paymentMode === "CHEQUE" ? "xl:grid-cols-[390px_minmax(360px,1fr)_380px_auto]" : "xl:grid-cols-[390px]"}`}>
                 <VoucherSectionField label="Payment Mode">
-                  <PaymentModeSelect value={paymentMode} onChange={setPaymentMode} />
+                  <PaymentModeSelect
+                    value={paymentMode}
+                    onChange={setPaymentMode}
+                    modes={visiblePaymentModeOptions}
+                    className="w-56"
+                    getOptionAction={(mode, close) =>
+                      bankNames.has(mode) ? (
+                        <button
+                          type="button"
+                          onMouseDown={(event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                          }}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            close();
+                            setBankSwitchError("");
+                            setBankChooserOpen(true);
+                          }}
+                          className="ml-3 inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-blue-50 px-2 text-xs font-semibold text-[#0b74c4] transition hover:bg-blue-100"
+                          title="Choose another bank"
+                          aria-label="Choose another bank"
+                        >
+                          <Building2 size={12} />
+                          Change
+                        </button>
+                      ) : null
+                    }
+                  />
                 </VoucherSectionField>
 
                 {paymentMode === "CHEQUE" && (
@@ -633,7 +761,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                         type="checkbox"
                         checked={pdcCheque}
                         onChange={(e) => setPdcCheque(e.target.checked)}
-                        className="h-5 w-5 rounded border-slate-300 accent-[#087ec4]"
+                        className="h-5 w-5 rounded border-slate-300 accent-[#0146AD]"
                       />
                       <span>PDC Cheque</span>
                     </label>
@@ -656,7 +784,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex h-10 min-w-55 items-center justify-center gap-2 rounded-md border border-[#087ec4] bg-white px-4 text-sm font-semibold text-[#087ec4] hover:bg-blue-50"
+                    className="flex h-10 min-w-55 items-center justify-center gap-2 rounded-md border border-[#0146AD] bg-white px-4 text-sm font-semibold text-[#0146AD] hover:bg-blue-50"
                   >
                     <Upload size={17} />
                     Upload Files
@@ -664,7 +792,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                   <button
                     type="button"
                     onClick={() => setShowAttachments((open) => attachments.length ? !open : false)}
-                    className="flex h-10 items-center gap-2 rounded-md bg-[#087ec4] px-4 text-sm font-semibold text-white"
+                    className="flex h-10 items-center gap-2 rounded-md bg-[#0146AD] px-4 text-sm font-semibold text-white"
                   >
                     <Paperclip size={17} />
                     {attachments.length}
@@ -713,7 +841,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
         <MoreVoucherInfoDrawer
           open={showMoreInfo}
           value={moreInfo}
-          onChange={setMoreInfo}
+          onChange={handleMoreInfoChange}
           onClose={() => setShowMoreInfo(false)}
           employees={employees}
           seriesOptions={config.seriesOptions}
@@ -728,6 +856,101 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
         >
           <LedgerForm mode="create" initialData={null} setFormData={setLedgerFormData} />
         </RightDrawer>
+
+        {bankChooserOpen && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 px-4">
+            <div className="w-full max-w-xl rounded-xl bg-white shadow-2xl">
+              <div className="flex items-center justify-between border-b px-5 py-4">
+                <div>
+                  <h3 className="text-base font-semibold text-[#102c57]">
+                    Choose Bank
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Use a bank for this payment, or save it as the new primary.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setBankChooserOpen(false)}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="max-h-[360px] overflow-y-auto p-4">
+                {bankSwitchError && (
+                  <div className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
+                    {bankSwitchError}
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  {banks.map((bank) => {
+                    const bankId = getBankId(bank);
+                    const isPrimary = Boolean(bank.is_primary);
+                    const isSwitching = switchingBankId === bankId;
+                    const isSelected = bank.name === paymentMode;
+
+                    return (
+                      <div
+                        key={bankId ?? bank.name}
+                        className={`group flex w-full items-center justify-between gap-4 rounded-lg border px-4 py-3 text-left ${
+                          isSelected
+                            ? "border-[#0b74c4] bg-blue-50"
+                            : "border-slate-200 bg-white"
+                        }`}
+                      >
+                        <span className="min-w-0">
+                          <span className="flex items-center gap-2">
+                            <span className="block text-sm font-semibold text-[#102c57]">
+                              {bank.name || "Unnamed Bank"}
+                            </span>
+                            {isPrimary && (
+                              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                                Primary
+                              </span>
+                            )}
+                          </span>
+                        </span>
+
+                        <span className="flex shrink-0 items-center gap-2">
+                          {isSelected ? (
+                            <span className="rounded-md bg-[#0146AD] px-3 py-1.5 text-xs font-semibold text-white">
+                              Selected
+                            </span>
+                          ) : (
+                            <span className="flex items-center gap-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                              <button
+                                type="button"
+                                onClick={() => handleUseBank(bank)}
+                                className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#102c57] transition hover:bg-slate-100"
+                              >
+                                Use
+                              </button>
+
+                              {!isPrimary && (
+                                <button
+                                  type="button"
+                                  disabled={!bankId || isSwitching}
+                                  onClick={() => handleSavePrimaryBank(bank)}
+                                  className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                  {isSwitching ? "Saving..." : "Make Primary"}
+                                </button>
+                              )}
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         <VoucherNarrationModal
           open={activeNarrationRowId !== null}

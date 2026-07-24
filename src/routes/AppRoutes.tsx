@@ -107,6 +107,7 @@ import CashBookReportPage from "../pages/reports/CashBookReportPage";
 import DayBookReportPage from "../pages/reports/DayBookReportPage";
 import BalanceSheetReportPage from "../pages/reports/BalanceSheetReportPage";
 import ProfitLossReportPage from "../pages/reports/ProfitLossReportPage";
+import KotReportPage from "../pages/reports/KotReportPage";
 
 
 // ======================================================
@@ -715,6 +716,18 @@ export default function AppRoutes() {
             permission="SALES_RETURN_REPORT"
           >
             <SalesReturnReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/kot-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="SALES_REPORT"
+          >
+            <KotReportPage />
           </ProtectedRoute>
         }
       />

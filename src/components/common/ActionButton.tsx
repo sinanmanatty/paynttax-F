@@ -28,8 +28,8 @@ export default function ActionButton({
       className={`${iconOnly ? "h-9 w-9 justify-center px-0" : "h-9 justify-center px-3"} rounded-md text-sm font-bold flex items-center gap-1 transition-colors
         ${
           variant === "primary"
-            ? "bg-[#087ec4] text-white hover:bg-[#056ca9]"
-            : "border border-[#087ec4] bg-white text-[#087ec4] hover:bg-blue-50"
+            ? "bg-[#0146AD] text-white hover:bg-[#003f98]"
+            : "border border-[#0146AD] bg-white text-[#0146AD] hover:bg-blue-50"
         }`}
     >
       {renderedIcon}

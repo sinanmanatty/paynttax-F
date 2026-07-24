@@ -4,16 +4,30 @@ import ReportListPage, { type ReportPageConfig } from "../../components/reports/
 import dayBookColumns from "../../components/reports/dayBookColumns";
 import { getDayBook } from "../../services/reports/reportsService";
 
+const getToday = () => new Date().toLocaleDateString("en-CA");
+
 export default function DayBookReportPage() {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [initialFilters] = useState(() => {
+    const today = getToday();
+    return { fromDate: today, toDate: today };
+  });
 
-  useEffect(() => {
-    getDayBook()
+  const loadDayBook = (filters?: { fromDate?: string; toDate?: string } | null) => {
+    setLoading(true);
+    getDayBook({
+      from_date: filters?.fromDate || undefined,
+      to_date: filters?.toDate || undefined,
+    })
       .then(setData)
       .catch(() => setData([]))
       .finally(() => setLoading(false));
-  }, []);
+  };
+
+  useEffect(() => {
+    loadDayBook(initialFilters);
+  }, [initialFilters]);
 
   if (loading) return <Layout>Loading day book...</Layout>;
 
@@ -26,10 +40,13 @@ export default function DayBookReportPage() {
     data,
     dateKey: "date",
     dateColumnKey: "date",
-    amountKeys: ["debit", "credit"],
-    totalKeys: ["debit", "credit"],
+    amountKeys: ["debit", "credit", "balance"],
     expandable: false,
-    actions: { print: true },
+    actions: {},
+    initialFilters,
+    serverDateFilter: true,
+    onFilterChange: loadDayBook,
+    pagination: false,
   };
 
   return <ReportListPage config={config} />;

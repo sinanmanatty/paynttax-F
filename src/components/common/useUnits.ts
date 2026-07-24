@@ -17,7 +17,13 @@ export function useUnits() {
     getUnits()
       .then((res) => {
         const data: Unit[] = res?.data?.data ?? res?.data ?? [];
-        setUnits(data);
+        setUnits(
+          [...data].sort((a, b) =>
+            (a.name || "").localeCompare(b.name || "", undefined, {
+              sensitivity: "base",
+            }),
+          ),
+        );
       })
       .catch(() => {})
       .finally(() => setLoading(false));

@@ -16,8 +16,22 @@ import type { DesignerSettings } from "../components/print/templateDesigner/desi
 
 export type PrintMode = "regular" | "thermal" | "dot_matrix";
 export type PaperSize = "A4" | "A5" | "Letter" | "80mm" | "58mm";
-export type InvoiceTemplate = "classic" | "modern" | "compact" | "thermal";
-export type SelectedPrintTemplate = InvoiceTemplate | `custom:${number}` | null;
+export type InvoiceTemplate =
+  | "classic"
+  | "modern"
+  | "compact"
+  | "thermal"
+  | "classic_bank_details"
+  | "modern_bank_details"
+  | "compact_bank_details";
+export type SelectedPrintTemplate =
+  | InvoiceTemplate
+  | ThermalTemplate
+  | DotMatrixTemplate
+  | `custom:${number}`
+  | `custom:thermal:${number}`
+  | `custom:dot_matrix:${number}`
+  | null;
 
 export type ThermalTemplate =
   | "thermal_template_1"
@@ -26,6 +40,11 @@ export type ThermalTemplate =
   | "thermal_template_4"
   | "thermal_template_5"
   | "thermal_template_6";
+
+export type DotMatrixTemplate =
+  | "dot_matrix_1"
+  | "dot_matrix_2"
+  | "dot_matrix_3";
 
 export type ThermalLogoPosition = "left" | "center" | "right";
 export type ThermalFontSize = "small" | "normal" | "large";

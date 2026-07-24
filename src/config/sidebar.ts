@@ -265,7 +265,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         },
         { name: "Vehicle", path: "/creation/vehicle", permission: "VEHICLE" },
         {
-          name: "Warehouse",
+          name: "Stock Location",
           path: "/creation/warehouse",
           permission: "WAREHOUSE",
         },
@@ -386,6 +386,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "Bank Book Report",
           path: "/report/bank-book",
           permission: "BANK_BOOK_REPORT",
+        },
+        {
+          name: "KOT Report",
+          path: "/report/kot-report",
+          permission: "SALES_REPORT",
         },
       ],
     },
@@ -621,7 +626,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         },
         { name: "Vehicle", path: "/creation/vehicle", permission: "VEHICLE" },
         {
-          name: "Warehouse",
+          name: "Stock Location",
           path: "/creation/warehouse",
           permission: "WAREHOUSE",
         },
@@ -713,6 +718,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
               permission: "BALANCE_SHEET",
             },
           ],
+        },
+        {
+          name: "KOT Report",
+          path: "/report/kot-report",
+          permission: "SALES_REPORT",
         },
       ],
     },

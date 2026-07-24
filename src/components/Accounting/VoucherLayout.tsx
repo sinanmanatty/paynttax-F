@@ -41,7 +41,7 @@ export function VoucherIconButton({
   const className =
     variant === "outline"
       ? "flex h-9 w-9 items-center justify-center rounded-md border border-[#0146AD] bg-white text-[#0146AD] transition-colors hover:bg-blue-50"
-      : "flex h-9 w-9 items-center justify-center rounded-md bg-[#087ec4] text-white transition-colors hover:bg-[#056ca9]";
+      : "flex h-9 w-9 items-center justify-center rounded-md bg-[#0146AD] text-white transition-colors hover:bg-[#003f98]";
 
   return (
     <button

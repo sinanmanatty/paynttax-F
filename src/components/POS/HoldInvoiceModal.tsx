@@ -21,6 +21,7 @@ export default function HoldInvoiceModal({ open, onClose, onDone }: Props) {
       onClose={onClose}
       title="Hold Invoice"
       width="max-w-lg"
+      scale={0.8}
     >
       <div className="space-y-4">
         {/* LABEL */}

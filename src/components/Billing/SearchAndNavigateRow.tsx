@@ -11,17 +11,21 @@ type Props = {
   columns: Column[]; // ← dynamic columns passed from parent
   onFilter: (filters: any) => void;
   showDate?: boolean;
+  initialFromDate?: string;
+  initialToDate?: string;
 };
 
 export default function SmartSearch({
   columns,
   onFilter,
   showDate = false,
+  initialFromDate = "",
+  initialToDate = "",
 }: Props) {
   const [type, setType] = useState("");
   const [value, setValue] = useState("");
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
+  const [fromDate, setFromDate] = useState(initialFromDate);
+  const [toDate, setToDate] = useState(initialToDate);
 
   const handleFilter = () => {
     onFilter({ type, value, fromDate, toDate });

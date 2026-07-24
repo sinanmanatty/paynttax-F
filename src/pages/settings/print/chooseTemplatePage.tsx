@@ -51,6 +51,20 @@ const CATEGORY_TO_PRINT_TYPE: Record<string, string> = {
   "Delivery Note":  "delivery_note",
 };
 
+const bankDetailsPreviewData = {
+  bankName: "HDFC Bank",
+  accountName: "PAYNTTAX",
+  accountNumber: "1234567890",
+  iban: "IN00HDFC0001234567890",
+  swift: "HDFCINBB",
+  branch: "Main Branch",
+};
+
+const invoiceDataWithBankDetails = {
+  ...invoiceData,
+  bankDetails: bankDetailsPreviewData,
+};
+
 const templates: {
   id: InvoiceTemplate;
   name: string;
@@ -75,6 +89,21 @@ const templates: {
     id: "thermal",
     name: "Template 4",
     component: <ThermalTemplate {...invoiceData} />,
+  },
+  {
+    id: "classic_bank_details",
+    name: "Template 5",
+    component: <ClassicTemplate {...invoiceDataWithBankDetails} />,
+  },
+  {
+    id: "modern_bank_details",
+    name: "Template 6",
+    component: <ModernTemplate {...invoiceDataWithBankDetails} />,
+  },
+  {
+    id: "compact_bank_details",
+    name: "Template 7",
+    component: <CompactTemplate {...invoiceDataWithBankDetails} />,
   },
 ];
 
@@ -399,7 +428,7 @@ export default function ChooseTemplatePage() {
                       <div className="h-[276px] w-[190px] overflow-hidden bg-white">
                         <div className="origin-top-left scale-[0.19]">
                           <div className="w-[840px]">
-                            <DesignerCanvas settings={designerSettings} />
+                            <DesignerCanvas settings={designerSettings} preview />
                           </div>
                         </div>
                       </div>

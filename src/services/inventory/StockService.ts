@@ -4,6 +4,10 @@ export interface StockItem {
   product_id: number;
   code?: string;
   name: string;
+  local_name?: string;
+  specification?: string;
+  description?: string;
+  image_url?: string;
   category_id?: number;
   unit_id?: number;
 
@@ -26,6 +30,7 @@ export interface StockItem {
 
   opening_stock_qty: number;
   opening_stock_cost: number;
+  stock_location?: string;
 
   status: "IN STOCK" | "LOW STOCK" | "OUT OF STOCK";
 }

@@ -1,3 +1,4 @@
+import { ShoppingCart, X } from "lucide-react";
 import CartItemCard from "./CartItemCard";
 
 interface Props {
@@ -15,17 +16,10 @@ interface Props {
   onCustomerClick: () => void;
   onEmployeeClick: () => void;
   onMoreInfoClick?: () => void;
-
-  // HOLD
   onHoldClick: () => void;
-
-  // RECALL
   onRecallClick: () => void;
-
-  // PAYMENT
+  recallCount?: number;
   onPayClick: () => void;
-
-  // KOT
   onKotClick?: () => void;
   kotSaving?: boolean;
 }
@@ -34,123 +28,143 @@ export default function POSSidebar({
   cart,
   total,
   updateQty,
+  selectedCustomer,
+  selectedEmployee,
   onCustomerClick,
   onEmployeeClick,
   onMoreInfoClick,
   onHoldClick,
   onRecallClick,
+  recallCount = 0,
   onPayClick,
   onKotClick,
   kotSaving = false,
 }: Props) {
+  const customerName = selectedCustomer?.name || "Cash Sale";
+  const invoiceDate = new Date().toLocaleDateString("en-GB").replace(/\//g, "-");
+
   return (
-    <div className="w-[400px] bg-gray-100 p-2">
-      <div className="bg-white rounded-lg p-2 h-full flex flex-col">
-        {/* HEADER */}
-        <div className="text-xs mb-2">
-          {/* TOP ROW */}
-          <div className="flex justify-between items-center">
+    <aside className="h-full w-[560px] shrink-0 border-l border-slate-300 bg-white p-2">
+      <div className="flex h-full flex-col rounded-md bg-white">
+        <div className="px-1 pb-3 pt-1 text-base text-[#081b3f]">
+          <div className="flex items-center justify-between">
             <span>
               Invoice No : <b>2</b>
             </span>
-
-            <span>Date : 13-05-2026</span>
+            <span>
+              Date :<b>{invoiceDate}</b>
+            </span>
           </div>
 
-          {/* CUSTOMER */}
-          <p className="mt-1">
-            Customer Name : <b>Cash Sale</b>
+          <p className="mt-2">
+            Customer Name :<b>{customerName}</b>
           </p>
 
-          {/* BUTTONS */}
-          <div className="flex gap-2 mt-2">
+          <div className="mt-3 flex items-center gap-3">
             <button
+              type="button"
               onClick={onCustomerClick}
-              className="bg-[#0146AD] text-white px-3 py-1 rounded text-xs hover:bg-blue-700 transition"
+              className="h-9 rounded-md bg-[#0146AD] px-5 text-sm font-bold text-white transition hover:bg-[#003f98]"
             >
               Customer
             </button>
 
             <button
+              type="button"
               onClick={onEmployeeClick}
-              className="bg-[#0146AD] text-white px-3 py-1 rounded text-xs hover:bg-blue-700 transition"
+              className="h-9 rounded-md bg-[#0146AD] px-5 text-sm font-bold text-white transition hover:bg-[#003f98]"
+              title={selectedEmployee?.name || "Employee"}
             >
               Employee
             </button>
 
             <button
+              type="button"
               onClick={onMoreInfoClick}
-              className="ml-auto rounded border border-[#7f0d14] px-3 py-1 text-xs font-semibold text-[#7f0d14] transition hover:bg-red-50"
+              className="ml-auto h-9 rounded-md bg-[#0146AD] px-5 text-sm font-bold text-white transition hover:bg-[#003f98]"
             >
               More Info
             </button>
           </div>
-
         </div>
 
-        {/* CART ITEMS */}
-        <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-1 py-2">
           {cart.length === 0 ? (
-            <div className="h-full flex items-center justify-center text-gray-300 text-sm">
-              No items added
+            <div className="flex h-full items-start justify-center pt-10 text-center">
+              <div className="relative text-cyan-400">
+                <ShoppingCart size={112} strokeWidth={2.8} />
+                <X
+                  size={22}
+                  strokeWidth={3.5}
+                  className="absolute left-[58px] top-[33px]"
+                />
+              </div>
             </div>
           ) : (
-            cart.map((item, i) => (
+            cart.map((item, index) => (
               <CartItemCard
                 key={item.id}
                 item={item}
-                index={i}
+                index={index}
                 updateQty={updateQty}
               />
             ))
           )}
         </div>
 
-        {/* TOTAL */}
-        <div className="mt-2 border-t border-gray-200 pt-2">
-          <div className="flex justify-between items-center text-sm">
-            <span className="font-medium text-gray-700">Grand Total:</span>
-
-            <span className="font-bold text-base">INR {total.toFixed(2)}</span>
+        <div className="mx-1 mb-6 rounded-md border border-slate-300 bg-white px-3 py-3">
+          <div className="flex items-center justify-between text-base">
+            <span className="font-bold text-[#081b3f]">Grand Total:</span>
+            <span className="font-bold text-[#081b3f]">
+              INR {total.toFixed(2)}
+            </span>
           </div>
         </div>
 
-        {/* ACTION BUTTONS */}
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          {/* HOLD */}
+        <div className="grid grid-cols-[1fr_1fr_.85fr_1.5fr] gap-3 px-1 pb-1">
           <button
-            onClick={onHoldClick}
-            className="rounded-md bg-orange-500 py-2 text-sm font-medium text-white transition hover:bg-orange-600"
-          >
-            Hold
-          </button>
-
-          {/* RECALL */}
-          <button
-            onClick={onRecallClick}
-            className="rounded-md bg-blue-500 py-2 text-sm font-medium text-white transition hover:bg-blue-600"
-          >
-            Recall
-          </button>
-
-          {/* KOT */}
-          <button
+            type="button"
             onClick={onKotClick}
             disabled={!onKotClick || kotSaving}
-            className="rounded-md bg-[#7f0d14] py-2 text-sm font-medium text-white transition hover:bg-[#67080d] disabled:cursor-not-allowed disabled:opacity-60"
+            className="h-11 rounded-md bg-[#820911] text-sm font-bold text-white transition hover:bg-[#67080d] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {kotSaving ? "Saving..." : "KOT"}
           </button>
 
-          {/* PAY */}
           <button
-            onClick={onPayClick}
-            className="rounded-md bg-green-600 py-2 text-sm font-medium text-white transition hover:bg-green-700"
+            type="button"
+            onClick={onHoldClick}
+            className="h-11 rounded-md bg-[#ffa31a] text-sm font-bold text-white transition hover:bg-[#ee9410]"
           >
-            Pay
+            Hold
           </button>
+
+          <div className="relative">
+            {recallCount > 0 && (
+              <span className="absolute -right-2 -top-3 z-10 flex h-6 min-w-6 items-center justify-center rounded-full bg-red-500 px-1 text-xs font-bold text-white">
+                {recallCount}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={onRecallClick}
+              className="h-11 w-full rounded-md bg-[#4aa6df] text-sm font-bold text-white transition hover:bg-[#378fc5]"
+            >
+              Recall
+            </button>
+          </div>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={onPayClick}
+              className="h-11 w-full rounded-md bg-[#0146AD] text-sm font-bold text-white transition hover:bg-[#003f98]"
+            >
+              Pay
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+    </aside>
   );
 }

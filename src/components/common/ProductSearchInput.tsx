@@ -45,7 +45,7 @@ export default function ProductSearchInput({
       .then((res) => {
         const data: Product[] = res?.data?.data ?? res?.data ?? [];
         setProducts(data);
-        setFiltered(data.slice(0, 5));
+        setFiltered([]);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -59,7 +59,7 @@ export default function ProductSearchInput({
   // ── Filter on search ──────────────────────────────────────────────────────
   useEffect(() => {
     if (!search.trim()) {
-      setFiltered(products.slice(0, 5));
+      setFiltered([]);
       return;
     }
     const q = search.toLowerCase();

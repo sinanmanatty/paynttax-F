@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { ChevronDown, Pencil, X } from "lucide-react";
 
 const defaultPaymentModes = [
@@ -10,6 +11,8 @@ type PaymentModeSelectProps = {
   value: string;
   onChange: (value: string) => void;
   modes?: string[];
+  className?: string;
+  getOptionAction?: (value: string, close: () => void) => ReactNode;
 };
 
 type LedgerOption = {
@@ -19,7 +22,13 @@ type LedgerOption = {
   status?: string;
 };
 
-export function PaymentModeSelect({ value, onChange, modes }: PaymentModeSelectProps) {
+export function PaymentModeSelect({
+  value,
+  onChange,
+  modes,
+  className = "",
+  getOptionAction,
+}: PaymentModeSelectProps) {
   const [open, setOpen] = useState(false);
   const paymentModes = modes
     ? modes.map((m) => ({ label: m, value: m }))
@@ -27,42 +36,47 @@ export function PaymentModeSelect({ value, onChange, modes }: PaymentModeSelectP
   const selected = paymentModes.find((mode) => mode.value === value);
 
   return (
-    <div className="relative max-w-[380px]">
+    <div className={`relative max-w-[380px] ${className}`}>
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         onBlur={() => window.setTimeout(() => setOpen(false), 120)}
         className={`flex h-9 w-full items-center justify-between rounded-lg border bg-white px-3 text-left text-sm text-[#102c57] outline-none ${
-          open ? "border-[#087ec4] ring-1 ring-[#087ec4]" : "border-slate-300"
+          open ? "border-[#0146AD] ring-1 ring-[#0146AD]" : "border-slate-300"
         }`}
       >
-        <span>{selected?.label || value}</span>
+        <span className="truncate">{selected?.label || value}</span>
         <ChevronDown
           size={16}
-          className={`text-slate-400 transition ${open ? "rotate-180" : ""}`}
+          className={`shrink-0 text-slate-400 transition ${open ? "rotate-180" : ""}`}
         />
       </button>
 
       {open && (
-        <div className="absolute left-0 top-[calc(100%+8px)] z-50 w-full rounded-b-lg bg-white p-5 shadow-[0_10px_24px_rgba(15,23,42,0.16)]">
+        <div className="absolute left-0 top-[calc(100%+8px)] z-50 w-full rounded-b-lg bg-white p-3 shadow-[0_10px_24px_rgba(15,23,42,0.16)]">
           <div className="space-y-1">
             {paymentModes.map((mode) => (
-              <button
+              <div
                 key={mode.value}
-                type="button"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  onChange(mode.value);
-                  setOpen(false);
-                }}
-                className={`h-8 w-full rounded-md px-4 text-left text-sm ${
+                className={`flex h-10 w-full items-center rounded-md px-4 text-sm ${
                   value === mode.value
                     ? "bg-slate-100 text-[#102c57]"
                     : "text-slate-500 hover:bg-slate-50 hover:text-[#102c57]"
                 }`}
               >
-                {mode.label}
-              </button>
+                <button
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    onChange(mode.value);
+                    setOpen(false);
+                  }}
+                  className="min-w-0 flex-1 truncate text-left"
+                >
+                  {mode.label}
+                </button>
+                {getOptionAction?.(mode.value, () => setOpen(false))}
+              </div>
             ))}
           </div>
         </div>
@@ -120,7 +134,7 @@ export function LedgerSelect({ value, ledgers, onChange }: LedgerSelectProps) {
           setOpen(true);
         }}
         placeholder="Ledger Name"
-        className="h-9 w-full rounded-md border border-slate-200 px-3 pr-8 text-xs outline-none focus:border-[#087ec4]"
+        className="h-9 w-full rounded-md border border-slate-200 px-3 pr-8 text-xs outline-none focus:border-[#0146AD]"
       />
 
       <ChevronDown
@@ -180,7 +194,7 @@ export function ExchangeRateAction({ onClick }: ExchangeRateActionProps) {
     <button
       type="button"
       onClick={onClick}
-      className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-[#087ec4] hover:text-[#056ca9]"
+      className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-[#0146AD] hover:text-[#003f98]"
     >
       <span>Exchange Rate (1 INR)</span>
       <Pencil size={14} />
@@ -231,7 +245,7 @@ export function VoucherNarrationModal({
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             placeholder="Narration"
-            className="h-[105px] w-full resize-none rounded-md border border-slate-300 px-4 py-3 text-sm text-[#102c57] outline-none focus:border-[#087ec4]"
+            className="h-[105px] w-full resize-none rounded-md border border-slate-300 px-4 py-3 text-sm text-[#102c57] outline-none focus:border-[#0146AD]"
           />
         </div>
 
@@ -242,7 +256,7 @@ export function VoucherNarrationModal({
               onChange(draft);
               onClose();
             }}
-            className="h-10 min-w-[170px] rounded-md bg-[#087ec4] px-6 text-sm font-bold text-white hover:bg-[#056ca9]"
+            className="h-10 min-w-[170px] rounded-md bg-[#0146AD] px-6 text-sm font-bold text-white hover:bg-[#003f98]"
           >
             Done
           </button>

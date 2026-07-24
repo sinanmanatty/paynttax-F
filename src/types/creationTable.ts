@@ -99,7 +99,9 @@ export type Ledger = {
   ledger_local_name?: string;
   account_group?: string;
   maintain_billwise?: boolean;
+  taxable?: boolean;
   sub_ledger?: boolean;
+  list_in_payment_mode?: boolean;
   opening_type?: "Credit" | "Debit";
   opening_balance?: number;
   is_customer?: boolean;
@@ -158,7 +160,11 @@ export type Warehouse = {
   id: number;
   name: string;
   code: string;
+  local_name?: string;
   location: string;
+  category?: string;
+  vehicle_id?: number;
+  additional_info?: string;
 };
 
 export type Counter = {

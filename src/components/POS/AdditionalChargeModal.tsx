@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import CommonModal from "./CommonModal";
-import { getAllLedgers } from "../../services/creations/ledgerService";
+import { searchLedgers } from "../../services/creations/ledgerService";
+import { getResponseList } from "../../utils/apiResponse";
 
 interface Ledger {
   id: number;
-  name: string;
+  ledger_name?: string;
+  name?: string;
   [key: string]: any;
 }
 
@@ -23,7 +25,7 @@ interface AdditionalChargeModalProps {
   typeOptions?: string[];
 }
 
-const defaultTypes = ["Credit", "Debit"];
+const defaultTypes = ["Cash", "Credit"];
 
 export function AdditionalChargeModal({
   open,
@@ -32,36 +34,54 @@ export function AdditionalChargeModal({
   typeOptions = defaultTypes,
 }: AdditionalChargeModalProps) {
   const [charges, setCharges] = useState<ChargeEntry[]>([]);
-  const [ledgers, setLedgers] = useState<Ledger[]>([]);
+  const [ledgerResults, setLedgerResults] = useState<Ledger[]>([]);
   const [loadingLedgers, setLoadingLedgers] = useState(false);
 
-  const [ledgerId, setLedgerId] = useState("");
+  const [ledgerQuery, setLedgerQuery] = useState("");
+  const [selectedLedger, setSelectedLedger] = useState<Ledger | null>(null);
   const [type, setType] = useState("");
   const [amount, setAmount] = useState("");
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setLedgerResults([]);
+      setLedgerQuery("");
+      setSelectedLedger(null);
+      return;
+    }
+
+    const query = ledgerQuery.trim();
+    if (!query || selectedLedger) {
+      setLedgerResults([]);
+      setLoadingLedgers(false);
+      return;
+    }
+
     setLoadingLedgers(true);
-    getAllLedgers()
-      .then((res) => setLedgers(res.data?.data ?? res.data ?? []))
-      .catch(() => setLedgers([]))
-      .finally(() => setLoadingLedgers(false));
-  }, [open]);
+    const timer = window.setTimeout(() => {
+      searchLedgers(query)
+        .then((res) => setLedgerResults(getResponseList<Ledger>(res)))
+        .catch(() => setLedgerResults([]))
+        .finally(() => setLoadingLedgers(false));
+    }, 250);
+
+    return () => window.clearTimeout(timer);
+  }, [open, ledgerQuery, selectedLedger]);
 
   const handleAdd = () => {
-    if (!ledgerId || !amount) return;
-    const selected = ledgers.find((l) => String(l.id) === ledgerId);
-    if (!selected) return;
+    if (!selectedLedger || !amount) return;
 
     const entry: ChargeEntry = {
       id: Date.now(),
-      ledger: selected.name,
-      ledger_id: selected.id,
+      ledger: selectedLedger.ledger_name || selectedLedger.name || "",
+      ledger_id: selectedLedger.id,
       type,
       amount: parseFloat(amount) || 0,
     };
     setCharges([...charges, entry]);
-    setLedgerId("");
+    setLedgerQuery("");
+    setSelectedLedger(null);
+    setLedgerResults([]);
     setType("");
     setAmount("");
   };
@@ -81,30 +101,49 @@ export function AdditionalChargeModal({
       title="Add Additional Charges"
       width="max-w-xl"
     >
-      {/* Input row */}
       <div className="flex gap-2 mb-4">
-        <select
-          value={ledgerId}
-          onChange={(e) => setLedgerId(e.target.value)}
-          disabled={loadingLedgers}
-          className="flex-1 border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-teal-500 text-gray-500"
-        >
-          <option value="">
-            {loadingLedgers ? "Loading ledgers..." : "Ledger"}
-          </option>
-          {ledgers.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
-          ))}
-        </select>
+        <div className="relative flex-1">
+          <input
+            value={ledgerQuery}
+            onChange={(e) => {
+              setLedgerQuery(e.target.value);
+              setSelectedLedger(null);
+            }}
+            placeholder="Search Ledger"
+            className="w-full rounded border border-gray-200 px-3 py-2 text-sm text-gray-600 focus:outline-none focus:ring-1 focus:ring-[#0146AD]"
+          />
+          {ledgerQuery.trim() && !selectedLedger && (
+            <div className="absolute left-0 right-0 top-[42px] z-20 max-h-44 overflow-y-auto rounded-md border border-gray-200 bg-white shadow-lg">
+              {loadingLedgers ? (
+                <div className="px-3 py-2 text-sm text-gray-500">Searching...</div>
+              ) : ledgerResults.length > 0 ? (
+                ledgerResults.map((ledger) => (
+                  <button
+                    key={ledger.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedLedger(ledger);
+                      setLedgerQuery(ledger.ledger_name || ledger.name || "");
+                      setLedgerResults([]);
+                    }}
+                    className="block w-full px-3 py-2 text-left text-sm text-gray-700 hover:bg-blue-50"
+                  >
+                    {ledger.ledger_name || ledger.name || `Ledger #${ledger.id}`}
+                  </button>
+                ))
+              ) : (
+                <div className="px-3 py-2 text-sm text-gray-500">No ledgers found</div>
+              )}
+            </div>
+          )}
+        </div>
 
         <select
           value={type}
           onChange={(e) => setType(e.target.value)}
-          className="w-32 border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-teal-500 text-gray-500"
+          className="w-40 rounded border border-gray-200 px-3 py-2 text-sm text-gray-500 focus:outline-none focus:ring-1 focus:ring-[#0146AD]"
         >
-          <option value=""></option>
+          <option value="">Payment Method</option>
           {typeOptions.map((t) => (
             <option key={t} value={t}>
               {t}

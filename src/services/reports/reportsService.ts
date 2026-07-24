@@ -1,11 +1,12 @@
 // services/reportsService.ts
 import api from "../../api/api";
 
-export type ReportDateFilter = { from_date?: string; to_date?: string };
+export type ReportDateFilter = { from_date?: string; to_date?: string; ledger_name?: string };
 
 const buildParams = (f?: ReportDateFilter) => ({
   from_date: f?.from_date,
   to_date: f?.to_date,
+  ledger_name: f?.ledger_name,
 });
 
 export const getPurchaseReport = async (filters?: ReportDateFilter) => {
@@ -39,13 +40,8 @@ export const getBranchReport = async (filters?: ReportDateFilter) => {
 };
 
 export const getLedgerReport = async (filters?: ReportDateFilter) => {
-  const [customerRes, supplierRes] = await Promise.all([
-    api.get("/ledger-fund/customer/report", { params: buildParams(filters) }),
-    api.get("/ledger-fund/supplier/report", { params: buildParams(filters) }),
-  ]);
-  const customerRows = (customerRes.data.data ?? []).map((r: any) => ({ ...r, partyType: "Customer" }));
-  const supplierRows = (supplierRes.data.data ?? []).map((r: any) => ({ ...r, partyType: "Supplier" }));
-  return [...customerRows, ...supplierRows];
+  const res = await api.get("/reports/ledger", { params: buildParams(filters) });
+  return res.data.data;
 };
 
 export const getDayBook = async (filters?: ReportDateFilter) => {

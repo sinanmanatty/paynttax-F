@@ -24,6 +24,7 @@ export type PrintSettingsRecord = {
 };
 
 export type PrintTemplatePayload = {
+  export_version?: number;
   template_name: string;
   print_type?: string;
   print_mode?: string;
