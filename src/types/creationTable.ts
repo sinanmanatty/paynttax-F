@@ -156,7 +156,7 @@ export type Vehicle = {
   status: "ACTIVE" | "MAINTENANCE";
 };
 
-export type Warehouse = {
+export type StockLocation = {
   id: number;
   name: string;
   code: string;

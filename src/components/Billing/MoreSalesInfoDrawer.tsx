@@ -3,7 +3,7 @@ import { useAuthStore } from "../../store/authStore";
 import RightDrawer from "../common/RightDrawer";
 
 import { getEmployees } from "../../services/creations/employeeService";
-import { getWarehouses } from "../../services/creations/warehouseService";
+import { getStockLocations } from "../../services/creations/stockLocationService";
 
 type Option = { id: number; name: string };
 
@@ -61,7 +61,7 @@ export default function MoreSalesInfoDrawer({
       })
       .catch(() => setEmployees([]));
 
-    getWarehouses()
+    getStockLocations()
       .then((response) => {
         const rows = response?.data?.data ?? response?.data ?? [];
         setStockLocations(

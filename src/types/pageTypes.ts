@@ -25,7 +25,7 @@ export type PageType =
   | "vehicle"
   | "category"
   | "unit"
-  | "warehouse"
+  | "stockLocation"
   | "counter"
   | "department"
   | "ledger"

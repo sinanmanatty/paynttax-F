@@ -380,7 +380,7 @@ const ar = {
     "Purchase Price": "سعر الشراء",
     "Sale Tax (%)": "ضريبة البيع (%)",
     "Purchase Tax (%)": "ضريبة الشراء (%)",
-    Warehouse: "موقع المخزون",
+    StockLocation: "موقع المخزون",
     "Current Stock": "المخزون الحالي",
     "Low Stock Alert": "تنبيه انخفاض المخزون",
 
@@ -446,7 +446,7 @@ const ar = {
     "All vouchers for the selected period": "كل السندات للفترة المحددة",
     "Allowed Branches": "الفروع المسموحة",
     "Allowed Users": "المستخدمون المسموحون",
-    "Allowed Warehouses": "مواقع المخزون المسموحة",
+    "Allowed Stock Locations": "مواقع المخزون المسموحة",
     "Alternate Unit Name": "اسم الوحدة البديلة",
     "Alternative Item": "صنف بديل",
     "Alternative Unit": "وحدة بديلة",

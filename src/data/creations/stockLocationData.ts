@@ -1,6 +1,6 @@
-import type { Warehouse } from "../types/creationTable";
+import type { StockLocation } from "../types/creationTable";
 
-export const warehouseData: Warehouse[] = [
+export const stockLocationData: StockLocation[] = [
   {
     id: 1,
     name: "Central Stock Location",

@@ -25,8 +25,8 @@
 //   },
 
 //   {
-//     key: "warehouses",
-//     label: "Warehouses",
+//     key: "stockLocations",
+//     label: "Stock Locations",
 //   },
 
 //   {

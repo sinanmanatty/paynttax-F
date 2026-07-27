@@ -32,7 +32,7 @@ const pageNames: Partial<Record<PageType, string>> = {
   account_group: "Account Group",
   branch: "Branch",
   vehicle: "Vehicle",
-  warehouse: "Stock Location",
+  stockLocation: "Stock Location",
   counter: "Counter",
   department: "Department",
   purchase_return_report: "Purchase Return Report",

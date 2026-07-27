@@ -266,8 +266,8 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         { name: "Vehicle", path: "/creation/vehicle", permission: "VEHICLE" },
         {
           name: "Stock Location",
-          path: "/creation/warehouse",
-          permission: "WAREHOUSE",
+          path: "/creation/stock-location",
+          permission: "STOCK_LOCATION",
         },
         { name: "Counter", path: "/creation/counter", permission: "COUNTRIES" },
         {
@@ -627,8 +627,8 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         { name: "Vehicle", path: "/creation/vehicle", permission: "VEHICLE" },
         {
           name: "Stock Location",
-          path: "/creation/warehouse",
-          permission: "WAREHOUSE",
+          path: "/creation/stock-location",
+          permission: "STOCK_LOCATION",
         },
         {
           name: "Counter",

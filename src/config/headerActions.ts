@@ -139,7 +139,7 @@ purchase: [
   account_group:        CRUD_ACTIONS,
   branch:               CRUD_ACTIONS,
   vehicle:              CRUD_ACTIONS,
-  warehouse:            CRUD_ACTIONS,
+  stockLocation:            CRUD_ACTIONS,
   counter:              CRUD_ACTIONS,
   department:           CRUD_ACTIONS,
   purchase_report:        CRUD_ACTIONS,

@@ -9,7 +9,7 @@
 
 //     users: "",
 //     branches: "",
-//     warehouses: "",
+//     stockLocations: "",
 
 //     storage: "",
 
@@ -111,14 +111,14 @@
 //           />
 //         </div>
 
-//         {/* WAREHOUSES */}
+//         {/* STOCK_LOCATIONS */}
 //         <div>
-//           <label>Allowed Warehouses</label>
+//           <label>Allowed Stock Locations</label>
 
 //           <input
 //             type="text"
-//             name="warehouses"
-//             placeholder="Warehouse Limit"
+//             name="stockLocations"
+//             placeholder="Stock Location Limit"
 //             className="input"
 //             onChange={handleChange}
 //           />

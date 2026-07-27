@@ -1,7 +1,7 @@
 import type { Column } from "../Billing/NormalTable";
-import type { Warehouse } from "../../types/creationTable";
+import type { StockLocation } from "../../types/creationTable";
 
-export const warehouseColumns: Column<Warehouse>[] = [
+export const stockLocationColumns: Column<StockLocation>[] = [
   {
     key: "name",
     label: "STOCK LOCATION NAME",

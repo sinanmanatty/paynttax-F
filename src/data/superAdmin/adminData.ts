@@ -28,8 +28,8 @@ export const adminData = [
     allowedBranches: 3,
     usedBranches: 1,
 
-    allowedWarehouses: 2,
-    usedWarehouses: 1,
+    allowedStockLocations: 2,
+    usedStockLocations: 1,
 
     // DATES
     startDate: "12-10-2025",
@@ -62,8 +62,8 @@ export const adminData = [
     allowedBranches: 2,
     usedBranches: 1,
 
-    allowedWarehouses: 1,
-    usedWarehouses: 1,
+    allowedStockLocations: 1,
+    usedStockLocations: 1,
 
     startDate: "10-08-2025",
     expiry: "10-08-2026",
@@ -94,8 +94,8 @@ export const adminData = [
     allowedBranches: 1,
     usedBranches: 1,
 
-    allowedWarehouses: 1,
-    usedWarehouses: 0,
+    allowedStockLocations: 1,
+    usedStockLocations: 0,
 
     startDate: "25-12-2024",
     expiry: "25-12-2025",
@@ -125,8 +125,8 @@ export const adminData = [
     allowedBranches: 1,
     usedBranches: 1,
 
-    allowedWarehouses: 1,
-    usedWarehouses: 0,
+    allowedStockLocations: 1,
+    usedStockLocations: 0,
 
     startDate: "25-12-2024",
     expiry: "25-12-2025",
@@ -156,8 +156,8 @@ export const adminData = [
     allowedBranches: 1,
     usedBranches: 1,
 
-    allowedWarehouses: 1,
-    usedWarehouses: 0,
+    allowedStockLocations: 1,
+    usedStockLocations: 0,
 
     startDate: "25-12-2024",
     expiry: "25-12-2025",
@@ -187,8 +187,8 @@ export const adminData = [
     allowedBranches: 1,
     usedBranches: 1,
 
-    allowedWarehouses: 1,
-    usedWarehouses: 0,
+    allowedStockLocations: 1,
+    usedStockLocations: 0,
 
     startDate: "25-12-2024",
     expiry: "25-12-2025",
@@ -218,8 +218,8 @@ export const adminData = [
     allowedBranches: 1,
     usedBranches: 1,
 
-    allowedWarehouses: 1,
-    usedWarehouses: 0,
+    allowedStockLocations: 1,
+    usedStockLocations: 0,
 
     startDate: "25-12-2024",
     expiry: "25-12-2025",
@@ -249,8 +249,8 @@ export const adminData = [
     allowedBranches: 1,
     usedBranches: 1,
 
-    allowedWarehouses: 1,
-    usedWarehouses: 0,
+    allowedStockLocations: 1,
+    usedStockLocations: 0,
 
     startDate: "25-12-2024",
     expiry: "25-12-2025",
@@ -280,8 +280,8 @@ export const adminData = [
     allowedBranches: 1,
     usedBranches: 1,
 
-    allowedWarehouses: 1,
-    usedWarehouses: 0,
+    allowedStockLocations: 1,
+    usedStockLocations: 0,
 
     startDate: "25-12-2024",
     expiry: "25-12-2025",

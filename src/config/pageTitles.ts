@@ -38,7 +38,7 @@ export const pageTitles: Record<string, string> = {
   account_group: "Account Group",
   branch: "Branch",
   vehicle: "Vehicle",
-  warehouse: "Stock Location",
+  stockLocation: "Stock Location",
   counter: "Counter",
   department: "Department",
 

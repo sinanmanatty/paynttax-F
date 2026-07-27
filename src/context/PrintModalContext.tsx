@@ -19,7 +19,7 @@ export type PrintType =
   | "category"
   | "ledger"
   | "vehicle"
-  | "warehouse"
+  | "stockLocation"
   | "counter"
   | "department"
   | "account_group"

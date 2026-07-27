@@ -3,27 +3,27 @@ import { getVehicles } from "../../services/creations/vehicleService";
 import { getResponseList } from "../../utils/apiResponse";
 
 const stockLocationCategories = [
-  "WAREHOUSE",
+  "STOCK_LOCATION",
   "Vehicle",
 ];
 
-interface WarehouseFormProps {
+interface StockLocationFormProps {
   mode?: "create" | "edit";
   initialData?: any;
   setFormData?: (data: any) => void;
 }
 
-export default function WarehouseForm({
+export default function StockLocationForm({
   mode = "create",
   initialData,
   setFormData,
-}: WarehouseFormProps) {
+}: StockLocationFormProps) {
   const [form, setForm] = useState({
     name: "",
     code: "",
     local_name: "",
     location: "",
-    category: "WAREHOUSE",
+    category: "STOCK_LOCATION",
     vehicle_id: "",
     additional_info: "",
   });
@@ -42,7 +42,7 @@ export default function WarehouseForm({
         code: initialData.code ?? "",
         local_name: initialData.local_name ?? "",
         location: initialData.location ?? "",
-        category: initialData.category ?? "WAREHOUSE",
+        category: initialData.category ?? "STOCK_LOCATION",
         vehicle_id: initialData.vehicle_id ? String(initialData.vehicle_id) : "",
         additional_info: initialData.additional_info ?? "",
       });
@@ -52,7 +52,7 @@ export default function WarehouseForm({
         code: "",
         local_name: "",
         location: "",
-        category: "WAREHOUSE",
+        category: "STOCK_LOCATION",
         vehicle_id: "",
         additional_info: "",
       });

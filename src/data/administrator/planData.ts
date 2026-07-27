@@ -12,7 +12,7 @@
 
 //     branches: 1,
 
-//     warehouses: 1,
+//     stockLocations: 1,
 
 //     storage: "5 GB",
 
@@ -32,7 +32,7 @@
 
 //     branches: 3,
 
-//     warehouses: 2,
+//     stockLocations: 2,
 
 //     storage: "25 GB",
 
@@ -52,7 +52,7 @@
 
 //     branches: "Unlimited",
 
-//     warehouses: "Unlimited",
+//     stockLocations: "Unlimited",
 
 //     storage: "100 GB",
 

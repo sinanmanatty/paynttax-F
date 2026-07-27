@@ -83,7 +83,7 @@ import LedgerPage from "../pages/creation/LedgerPage";
 import BankPage from "../pages/creation/BankPage";
 import EmployeePage from "../pages/creation/EmployeePage";
 import VehiclePage from "../pages/creation/VehiclePage";
-import WarehousePage from "../pages/creation/WarehousePage";
+import StockLocationPage from "../pages/creation/StockLocationPage";
 import CounterPage from "../pages/creation/CounterPage";
 import DepartmentsPage from "../pages/creation/DepartmentPage";
 import AccountGroupsPage from "../pages/creation/AccountGroupPage";
@@ -621,13 +621,13 @@ export default function AppRoutes() {
       />
 
       <Route
-        path="/creation/warehouse"
+        path="/creation/stock-location"
         element={
           <ProtectedRoute
             allowedRoles={["admin", "user"]}
-            permission="WAREHOUSE"
+            permission="STOCK_LOCATION"
           >
-            <WarehousePage />
+            <StockLocationPage />
           </ProtectedRoute>
         }
       />
