@@ -34,14 +34,15 @@ export default function PurchaseReturnReportPage() {
     expandable: true,
     actions: { print: true, returnSale: true, edit: true },
     onActionClick: (type, row) => {
-      if (type !== "returnSale") return;
-      navigate("/inventory/purchase-return", {
-        state: {
-          source: "purchase-return-report-open",
-          returnId: row.id,
-          returnNo: row.purchaseReturnNo,
-        },
-      });
+      if (type === "edit" || type === "returnSale") {
+        navigate("/inventory/purchase-return", {
+          state: {
+            source: "purchase-return-report-open",
+            returnId: row.id,
+            returnNo: row.purchaseReturnNo,
+          },
+        });
+      }
     },
   };
 

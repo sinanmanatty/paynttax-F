@@ -34,14 +34,26 @@ export default function PurchaseReportPage() {
     expandable: true,
     actions: { print: true, returnSale: true, edit: true },
     onActionClick: (type, row) => {
-      if (type !== "returnSale") return;
-      navigate("/inventory/purchase-return", {
-        state: {
-          source: "purchase-report-return",
-          purchaseId: row.id,
-          purchaseNo: row.purchaseNo,
-        },
-      });
+      if (type === "edit") {
+        navigate("/inventory/purchase", {
+          state: {
+            source: "purchase-report-edit",
+            purchaseId: row.id,
+            purchaseNo: row.purchaseNo,
+          },
+        });
+        return;
+      }
+
+      if (type === "returnSale") {
+        navigate("/inventory/purchase-return", {
+          state: {
+            source: "purchase-report-return",
+            purchaseId: row.id,
+            purchaseNo: row.purchaseNo,
+          },
+        });
+      }
     },
   };
 

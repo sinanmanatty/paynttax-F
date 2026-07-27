@@ -34,15 +34,27 @@ export default function SalesReportPage() {
     expandable: true,
     actions: { print: true, returnSale: true, edit: true },
     onActionClick: (type, row) => {
-      if (type !== "returnSale") return;
-      navigate("/billing/return", {
-        state: {
-          source: "sales-report-return",
-          sourceType: "invoice",
-          sourceId: row.id,
-          sourceNo: row.invoiceNo,
-        },
-      });
+      if (type === "edit") {
+        navigate("/billing", {
+          state: {
+            source: "sales-report-edit",
+            invoiceId: row.id,
+            invoiceNo: row.invoiceNo,
+          },
+        });
+        return;
+      }
+
+      if (type === "returnSale") {
+        navigate("/billing/return", {
+          state: {
+            source: "sales-report-return",
+            sourceType: "invoice",
+            sourceId: row.id,
+            sourceNo: row.invoiceNo,
+          },
+        });
+      }
     },
   };
 

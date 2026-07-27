@@ -34,14 +34,15 @@ export default function SalesReturnReportPage() {
     expandable: true,
     actions: { print: true, returnSale: true, edit: true },
     onActionClick: (type, row) => {
-      if (type !== "returnSale") return;
-      navigate("/billing/return", {
-        state: {
-          source: "sales-return-report-open",
-          returnId: row.id,
-          returnNo: row.salesReturnNo,
-        },
-      });
+      if (type === "edit" || type === "returnSale") {
+        navigate("/billing/return", {
+          state: {
+            source: "sales-return-report-open",
+            returnId: row.id,
+            returnNo: row.salesReturnNo,
+          },
+        });
+      }
     },
   };
 

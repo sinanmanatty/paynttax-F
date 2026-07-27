@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import toast from "react-hot-toast";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
-import ProductTable from "../../components/Billing/ProductTable";
+import ProductTable, { type InitialItem } from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
@@ -26,6 +26,7 @@ import {
 import {
   createPurchase,
   getNextPurchaseNo,
+  getPurchaseById,
   getPurchaseFromPO,
   type PurchaseCreate,
   type PurchaseItemCreate,
@@ -263,6 +264,7 @@ function PurchaseForm({
 
 export default function PurchasePage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const poIdFromUrl = searchParams.get("from_po");
   const type = "purchase";
@@ -277,6 +279,7 @@ export default function PurchasePage() {
   const [loadingSource, setLoadingSource] = useState(false);
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
+  const [prefillItems, setPrefillItems] = useState<InitialItem[] | null>(null);
 
   const [subTotal, setSubTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
@@ -292,6 +295,7 @@ export default function PurchasePage() {
 
   const getItemsRef = useRef<(() => PurchaseItemCreate[]) | null>(null);
   const printAfterSaveRef = useRef(false);
+  const loadedRouteStateRef = useRef(false);
 
   const loadNextPurchaseNo = () => {
     getNextPurchaseNo()
@@ -331,6 +335,20 @@ export default function PurchasePage() {
         source_id: sourceId,
         source_no: prefill.source_no,
       }));
+      if (prefill.items?.length) {
+        setPrefillItems(
+          prefill.items.map((item: any) => ({
+            product_id: item.product_id,
+            product_name: item.product_name,
+            product_code: item.product_code,
+            qty: Number(item.qty || 0),
+            unit: item.unit || "Nos",
+            rate: Number(item.rate || 0),
+            discount_pct: Number(item.discount_pct || 0),
+            tax_pct: Number(item.tax_pct || 0),
+          })),
+        );
+      }
       toast.success(`Loaded from ${prefill.source_no ?? sourceType}`);
     } catch {
       toast.error("Failed to load source document");
@@ -342,6 +360,68 @@ export default function PurchasePage() {
   useEffect(() => {
     if (poIdFromUrl) handleLoadFromSource("purchase_order", 0, Number(poIdFromUrl));
   }, [poIdFromUrl]);
+
+  useEffect(() => {
+    if (loadedRouteStateRef.current) return;
+
+    const state = location.state as
+      | {
+          source?: string;
+          purchaseId?: number;
+          purchaseNo?: string;
+        }
+      | null;
+
+    if (state?.source !== "purchase-report-edit" || !state.purchaseId) {
+      return;
+    }
+
+    loadedRouteStateRef.current = true;
+    setLoadingSource(true);
+    getPurchaseById(Number(state.purchaseId))
+      .then((res) => {
+        const loaded = res.data?.data ?? res.data;
+        setPurchaseNo(loaded.purchase_no || state.purchaseNo || "");
+        setPurchaseDate(String(loaded.purchase_date || "").split("T")[0] || new Date().toISOString().split("T")[0]);
+        setFormState((prev) => ({
+          ...prev,
+          supplier_id: loaded.supplier_id || "",
+          supplier_name: loaded.supplier_name || "",
+          phone: loaded.phone || "",
+          invoice_number: loaded.invoice_number || "",
+          invoice_date: String(loaded.invoice_date || "").split("T")[0] || "",
+          employee_id: loaded.employee_id || "",
+          stock_location_id: loaded.stock_location_id || "",
+          currency: loaded.currency || "INR",
+          tax_mode: loaded.tax_mode || "exclusive",
+          payment_method: loaded.payment_method || "CREDIT",
+          payments: loaded.payments || [],
+          purchase_order_id: loaded.purchase_order_id || "",
+          purchase_order_no: loaded.purchase_order_no || "",
+          source_type: loaded.source_type || undefined,
+          source_id: loaded.source_id || undefined,
+          source_no: loaded.source_no || loaded.purchase_order_no || undefined,
+          narration: loaded.narration || "",
+        }));
+        setPrefillItems(
+          (loaded.items || []).map((item: any) => ({
+            product_id: item.product_id,
+            product_name: item.product_name,
+            product_code: item.product_code,
+            qty: Number(item.qty || 0),
+            unit: item.unit || "Nos",
+            rate: Number(item.rate || 0),
+            discount_pct: Number(item.discount_pct || 0),
+            tax_pct: Number(item.tax_pct || 0),
+          })),
+        );
+        setDiscountAmount(Number(loaded.discount_amount || 0));
+        setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
+        toast.success(`Loaded ${loaded.purchase_no || state.purchaseNo || "purchase"}`);
+      })
+      .catch(() => toast.error("Failed to load purchase"))
+      .finally(() => setLoadingSource(false));
+  }, [location.state]);
 
   const getValidItems = () =>
     (getItemsRef.current ? getItemsRef.current() : []).filter(
@@ -517,6 +597,7 @@ export default function PurchasePage() {
           <div className="p-4 space-y-4">
             <ProductTable
               type="purchase"
+              initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               onGetItems={(fn) => { getItemsRef.current = fn; }}
               onTotalChange={setItemsTotal}

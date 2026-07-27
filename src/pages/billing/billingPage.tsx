@@ -36,6 +36,7 @@ import {
 
 import {
   createInvoice,
+  getInvoiceById,
   getNextInvoiceNo,
   type InvoiceCreate,
   type InvoiceItemCreate,
@@ -64,6 +65,12 @@ type KotInvoiceState =
       kots: Record<string, any>[];
       items: InitialItem[];
     };
+
+type ReportInvoiceEditState = {
+  source: "sales-report-edit";
+  invoiceId: number;
+  invoiceNo?: string;
+};
 
 type PendingKotInvoice = {
   ids: number[];
@@ -362,12 +369,70 @@ export default function BillingPage() {
   useEffect(() => {
     if (loadedRouteStateRef.current) return;
 
-    const state = location.state as KotInvoiceState | null;
-    if (!state || (state.source !== "kot" && state.source !== "kot-merge")) {
+    const state = location.state as KotInvoiceState | ReportInvoiceEditState | null;
+    if (!state) {
       return;
     }
 
     loadedRouteStateRef.current = true;
+
+    if (state.source === "sales-report-edit" && state.invoiceId) {
+      setLoadingSource(true);
+      getInvoiceById(Number(state.invoiceId))
+        .then((res) => {
+          const loaded = res.data?.data ?? res.data;
+          setInvoiceNo(loaded.invoice_no || state.invoiceNo || "");
+          setInvoiceDate(String(loaded.invoice_date || "").split("T")[0] || new Date().toISOString().split("T")[0]);
+          setFormState((prev) => ({
+            ...prev,
+            customer_id: loaded.customer_id || "",
+            customer_name: loaded.customer_name || "",
+            trn_no: loaded.trn_no || "",
+            phone: loaded.phone || "",
+            email: loaded.email || "",
+            employee_id: loaded.employee_id || "",
+            branch_id: loaded.branch_id || "",
+            branch_name: loaded.branch_name || "",
+            series: loaded.series || "BL-SALE",
+            credit_period: loaded.credit_period || "",
+            sales_ledger: loaded.sales_ledger || "SALE",
+            pricelist: loaded.pricelist || "Default",
+            stock_location_name: loaded.stock_location || loaded.store_location || "",
+            store_location: loaded.store_location || loaded.stock_location || "",
+            currency: loaded.currency || "INR",
+            tax_mode: loaded.tax_mode || "exclusive",
+            payment_method: loaded.payment_method || "CASH",
+            payments: loaded.payments || [],
+            narration: loaded.narration || "",
+            source_type: loaded.source_type || undefined,
+            source_id: loaded.source_id || undefined,
+            source_ids: loaded.source_ids || undefined,
+            source_no: loaded.source_no || undefined,
+          }));
+          setPrefillItems(
+            (loaded.items || []).map((item: any) => ({
+              product_id: item.product_id,
+              product_name: item.product_name,
+              product_code: item.product_code,
+              qty: Number(item.qty || 0),
+              unit: item.unit || "Nos",
+              rate: Number(item.rate || 0),
+              discount_pct: Number(item.discount_pct || 0),
+              tax_pct: Number(item.tax_pct || 0),
+            })),
+          );
+          setDiscountAmount(Number(loaded.discount_amount || 0));
+          setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
+          toast.success(`Loaded ${loaded.invoice_no || state.invoiceNo || "invoice"}`);
+        })
+        .catch(() => toast.error("Failed to load invoice"))
+        .finally(() => setLoadingSource(false));
+      return;
+    }
+
+    if (state.source !== "kot" && state.source !== "kot-merge") {
+      return;
+    }
 
     if (state.source === "kot") {
       const kots = state.kots?.length ? state.kots : state.kot ? [state.kot] : [];
