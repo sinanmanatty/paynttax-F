@@ -21,6 +21,7 @@ import type {
 } from "../designerTypes";
 import { normalizeDesignerSettings } from "../templateDesignerConfig";
 import { SwitchRow } from "./SettingsControls";
+import { useLanguage } from "../../../../i18n";
 
 type Props = {
   settings: DesignerSettings;
@@ -583,11 +584,13 @@ function Panel({
   icon: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const { t } = useLanguage();
+
   return (
     <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
       <div className="flex h-16 items-center gap-3 border-b border-slate-200 px-5 text-slate-600">
         <span className="text-[#0072bc]">{icon}</span>
-        <h3 className="text-sm font-medium">{title}</h3>
+        <h3 className="text-sm font-medium">{t(title)}</h3>
       </div>
       {children}
     </section>
@@ -607,6 +610,8 @@ function ToggleLine({
   onChange: () => void;
   muted?: boolean;
 }) {
+  const { t } = useLanguage();
+
   return (
     <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5 last:border-b-0">
       <span
@@ -617,7 +622,7 @@ function ToggleLine({
         <span className={muted ? "text-slate-400" : "text-[#0072bc]"}>
           {icon}
         </span>
-        {label}
+        {t(label)}
       </span>
       <SwitchRow label="" checked={checked} onChange={onChange} />
     </div>
@@ -636,6 +641,8 @@ function StyleDropdown({
   onClick: () => void;
   children?: React.ReactNode;
 }) {
+  const { t } = useLanguage();
+
   return (
     <div>
       <button
@@ -643,7 +650,7 @@ function StyleDropdown({
         onClick={onClick}
         className="flex h-14 w-full items-center justify-between px-5 text-xs font-medium uppercase text-slate-600"
       >
-        {title}
+        {t(title)}
         <ChevronDown
           size={18}
           className={`text-slate-700 transition ${open ? "rotate-180" : ""}`}
@@ -668,10 +675,12 @@ function SelectBox({
   options?: string[];
   onChange?: (value: string) => void;
 }) {
+  const { t } = useLanguage();
+
   return (
     <label className="relative block">
       <span className="absolute -top-2 left-3 bg-white px-1 text-xs text-slate-500">
-        {label}
+        {t(label)}
       </span>
       <select
         value={value}
@@ -680,7 +689,7 @@ function SelectBox({
       >
         {options.map((option) => (
           <option key={option} value={option}>
-            {option}
+            {t(option)}
           </option>
         ))}
       </select>
@@ -697,10 +706,12 @@ function UnitBox({
   value: number;
   onChange?: (value: number) => void;
 }) {
+  const { t } = useLanguage();
+
   return (
     <label className="relative block">
       <span className="absolute -top-2 left-3 bg-white px-1 text-xs text-slate-500">
-        {label}
+        {t(label)}
       </span>
       <div className="flex h-11 rounded-xl border border-slate-300 bg-white px-3">
         <input
@@ -749,6 +760,7 @@ function ContainerStyleContent({
   value: DesignerPaymentContainerStyle;
   onChange: (value: DesignerPaymentContainerStyle) => void;
 }) {
+  const { t } = useLanguage();
   const patch = (patchValue: Partial<DesignerPaymentContainerStyle>) =>
     onChange({ ...value, ...patchValue });
 
@@ -756,7 +768,7 @@ function ContainerStyleContent({
     <div className="space-y-6">
       <div>
         <h4 className="mb-3 text-xs font-medium uppercase text-slate-600">
-          Background Color
+          {t("Background Color")}
         </h4>
         <ColorSwatches
           value={value.backgroundColor}
@@ -798,7 +810,7 @@ function ContainerStyleContent({
 
       <div>
         <h4 className="mb-3 text-xs font-medium uppercase text-slate-600">
-          Border Color
+          {t("Border Color")}
         </h4>
         <ColorSwatches
           value={value.borderColor}
@@ -827,6 +839,7 @@ function TypographyContent({
   value: DesignerPaymentTypographyStyle;
   onChange: (value: DesignerPaymentTypographyStyle) => void;
 }) {
+  const { t } = useLanguage();
   const patch = (patchValue: Partial<DesignerPaymentTypographyStyle>) =>
     onChange({ ...value, ...patchValue });
 
@@ -846,7 +859,7 @@ function TypographyContent({
 
       <div>
         <h4 className="mb-4 text-xs font-medium uppercase text-slate-600">
-          Text Formatting
+          {t("Text Formatting")}
         </h4>
 
         <div className="inline-flex overflow-hidden rounded-xl border border-slate-200">
@@ -897,7 +910,7 @@ function TypographyContent({
 
       <div>
         <h4 className="mb-3 text-xs font-medium uppercase text-slate-600">
-          Label Color
+          {t("Label Color")}
         </h4>
         <ColorSwatches
           value={value.labelColor}
@@ -907,7 +920,7 @@ function TypographyContent({
 
       <div>
         <h4 className="mb-3 text-xs font-medium uppercase text-slate-600">
-          Value Color
+          {t("Value Color")}
         </h4>
         <ColorSwatches
           value={value.valueColor}
@@ -925,6 +938,7 @@ function TitleStyleContent({
   value: DesignerPaymentStyles["terms"]["title"];
   onChange: (value: DesignerPaymentStyles["terms"]["title"]) => void;
 }) {
+  const { t } = useLanguage();
   const patch = (
     patchValue: Partial<DesignerPaymentStyles["terms"]["title"]>,
   ) => onChange({ ...value, ...patchValue });
@@ -945,7 +959,7 @@ function TitleStyleContent({
 
       <div>
         <h4 className="mb-4 text-xs font-medium uppercase text-slate-600">
-          Text Formatting
+          {t("Text Formatting")}
         </h4>
 
         <div className="inline-flex overflow-hidden rounded-xl border border-slate-200">
@@ -998,7 +1012,7 @@ function TitleStyleContent({
 
       <div>
         <h4 className="mb-3 text-xs font-medium uppercase text-slate-600">
-          Title Color
+          {t("Title Color")}
         </h4>
         <ColorSwatches
           value={value.color}
@@ -1060,6 +1074,7 @@ function BankTableStyleContent({
   value: DesignerPaymentStyles["bank"]["table"];
   onChange: (value: DesignerPaymentStyles["bank"]["table"]) => void;
 }) {
+  const { t } = useLanguage();
   const patch = (patchValue: Partial<DesignerPaymentStyles["bank"]["table"]>) =>
     onChange({ ...value, ...patchValue });
 
@@ -1117,7 +1132,7 @@ function BankTableStyleContent({
 
       <div>
         <h4 className="mb-3 text-xs font-medium uppercase text-slate-600">
-          Border Color
+          {t("Border Color")}
         </h4>
         <ColorSwatches
           value={value.borderColor}
@@ -1127,7 +1142,7 @@ function BankTableStyleContent({
 
       <div>
         <h4 className="mb-3 text-xs font-medium uppercase text-slate-600">
-          Border Options
+          {t("Border Options")}
         </h4>
         <div className="space-y-3">
           <SwitchRow
@@ -1149,13 +1164,13 @@ function BankTableStyleContent({
 
       <div>
         <h4 className="mb-4 text-sm font-medium text-slate-600">
-          Header Style
+          {t("Header Style")}
         </h4>
 
         <div className="space-y-5">
           <div>
             <h5 className="mb-3 text-xs font-medium uppercase text-slate-600">
-              Background Color
+              {t("Background Color")}
             </h5>
             <ColorSwatches
               value={value.headerBackgroundColor}
@@ -1167,7 +1182,7 @@ function BankTableStyleContent({
 
           <div>
             <h5 className="mb-3 text-xs font-medium uppercase text-slate-600">
-              Text Color
+              {t("Text Color")}
             </h5>
             <ColorSwatches
               value={value.headerTextColor}
@@ -1208,10 +1223,12 @@ function PercentBox({
   value: number;
   onChange?: (value: number) => void;
 }) {
+  const { t } = useLanguage();
+
   return (
     <label className="relative block">
       <span className="absolute -top-2 left-3 bg-white px-1 text-xs text-slate-500">
-        {label}
+        {t(label)}
       </span>
       <div className="flex h-11 rounded-xl border border-slate-300 bg-white px-3">
         <input
@@ -1235,10 +1252,12 @@ function SliderBox({
   value: number;
   onChange?: (value: number) => void;
 }) {
+  const { t } = useLanguage();
+
   return (
     <label className="block">
       <span className="mb-3 block text-xs font-medium uppercase text-slate-600">
-        {label}
+        {t(label)}
       </span>
       <input
         type="range"
@@ -1261,10 +1280,12 @@ function PaymentFieldCard({
   value: DesignerPaymentFieldSetting;
   onChange: (patch: Partial<DesignerPaymentFieldSetting>) => void;
 }) {
+  const { t, isRTL } = useLanguage();
+
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5">
       <div className="mb-5 flex items-center justify-between">
-        <h4 className="text-sm font-medium text-slate-600">{title}</h4>
+        <h4 className="text-sm font-medium text-slate-600">{t(title)}</h4>
         <SwitchRow
           label=""
           checked={value.enabled}
@@ -1274,10 +1295,10 @@ function PaymentFieldCard({
 
       <label className="relative block">
         <span className="absolute -top-2 left-3 bg-white px-1 text-xs text-slate-500">
-          Label Text
+          {t("Label Text")}
         </span>
         <input
-          value={value.label}
+          value={isRTL ? t(value.label) : value.label}
           onChange={(event) => onChange({ label: event.target.value })}
           className="h-11 w-full rounded-lg border border-slate-300 px-4 text-[13px] outline-none"
         />

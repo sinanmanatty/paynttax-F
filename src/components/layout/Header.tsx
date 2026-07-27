@@ -1,17 +1,85 @@
-import React, { useState, useEffect } from "react";
+﻿import React, { useEffect, useMemo, useState } from "react";
+import { Globe, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import ProfileDrawer from "./ProfileDrawer";
+import { sidebarConfig } from "../../config/sidebar";
 import { useAuthStore } from "../../store/authStore";
+import { useLanguage } from "../../i18n";
 import { getMyProfile } from "../../services/profileService";
+import type { SidebarItem } from "../../types/sidebar";
+
+type PageSearchItem = {
+  name: string;
+  path: string;
+  group: string;
+};
+
+const canUseItem = (item: SidebarItem, permissions: string[]) => {
+  if (!item.permission || permissions.includes("ALL")) return true;
+  return permissions.includes(item.permission);
+};
+
+const flattenPages = (
+  items: SidebarItem[],
+  permissions: string[],
+  parents: string[] = [],
+): PageSearchItem[] => {
+  return items.flatMap((item) => {
+    if (!canUseItem(item, permissions)) return [];
+
+    const trail = [...parents, item.name];
+    const current =
+      item.path && item.path !== "#"
+        ? [{ name: item.name, path: item.path, group: parents.join(" > ") }]
+        : [];
+
+    return [
+      ...current,
+      ...flattenPages(item.children ?? [], permissions, trail),
+    ];
+  });
+};
 
 export const Header: React.FC = () => {
+  const { t, isRTL, toggleLanguage } = useLanguage();
   const [open, setOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const [profile, setProfile] = useState<any>(null);
   const navigate = useNavigate();
 
-  const { role } = useAuthStore();
+  const { role, permissions } = useAuthStore();
 
-  // LOAD PROFILE (for username)
+  const pages = useMemo(() => {
+    const rawMenu = sidebarConfig[role ?? "user"] ?? [];
+    return flattenPages(rawMenu, permissions ?? []);
+  }, [permissions, role]);
+
+  const matches = useMemo(() => {
+    const value = query.trim().toLowerCase();
+    if (!value) return [];
+
+    return pages
+      .filter((page) => {
+        const translatedGroup = page.group
+          .split(" > ")
+          .filter(Boolean)
+          .map((part) => t(part))
+          .join(" ");
+
+        return `${page.group} ${page.name} ${page.path} ${t(page.name)} ${translatedGroup}`
+          .toLowerCase()
+          .includes(value);
+      })
+      .slice(0, 8);
+  }, [pages, query, t]);
+
+  const goToPage = (path: string) => {
+    navigate(path);
+    setQuery("");
+    setSearchOpen(false);
+  };
+
   useEffect(() => {
     getMyProfile()
       .then((res) => setProfile(res.data))
@@ -20,23 +88,96 @@ export const Header: React.FC = () => {
 
   return (
     <>
-      <header className="h-14 bg-white border-b border-gray-200 px-6 flex items-center justify-between sticky top-0 z-10">
-        {/* LEFT */}
+      <header className="h-14 border-b px-6 flex items-center gap-4 sticky top-0 z-10 bg-white border-gray-200">
         <button
           type="button"
           onClick={() => navigate("/dashboard")}
-          className="text-xl font-semibold text-gray-800 hover:text-[#0146AD]"
-          title="Go to dashboard"
+          className="shrink-0 text-xl font-semibold hover:text-[#0146AD] text-gray-800"
+          title={t("Go to dashboard")}
         >
           PAYNTTAX
         </button>
 
-        {/* RIGHT */}
-        <div className="flex items-center gap-3">
-          {/* ROLE + USERNAME */}
-          <div className="text-right leading-tight">
-            <p className="text-[15px] text-gray-600 capitalize">
-              {role || "—"}
+        <div className="relative mx-2 hidden max-w-xl flex-1 md:block">
+          <Search
+            size={16}
+            className="absolute start-3 top-1/2 -translate-y-1/2 text-slate-400"
+          />
+          <input
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setSearchOpen(true);
+            }}
+            onFocus={() => setSearchOpen(true)}
+            onBlur={() => setTimeout(() => setSearchOpen(false), 120)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && matches[0]) {
+                goToPage(matches[0].path);
+              }
+              if (event.key === "Escape") {
+                setSearchOpen(false);
+                setQuery("");
+              }
+            }}
+            placeholder={t("Search pages")}
+            className="h-9 w-full rounded-md border ps-9 pe-3 text-sm outline-none transition focus:border-[#0146AD] border-slate-300 bg-white text-slate-900"
+          />
+
+          {searchOpen && query.trim() && (
+            <div className="absolute start-0 end-0 top-11 overflow-hidden rounded-md border shadow-xl border-slate-200 bg-white">
+              {matches.length ? (
+                matches.map((page) => (
+                  <button
+                    key={`${page.path}-${page.group}`}
+                    type="button"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => goToPage(page.path)}
+                    className="block w-full px-3 py-2 text-start transition hover:bg-blue-50"
+                  >
+                    <span className="block text-sm font-semibold text-slate-800">
+                      {t(page.name)}
+                    </span>
+                    {page.group && (
+                      <span className="block text-xs text-slate-500">
+                        {page.group
+                          .split(" > ")
+                          .filter(Boolean)
+                          .map((part) => t(part))
+                          .join(" > ")}
+                      </span>
+                    )}
+                  </button>
+                ))
+              ) : (
+                <div className="px-3 py-2 text-sm text-slate-500">
+                  {t("No page found")}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="ms-auto flex items-center gap-3">
+          <button
+            type="button"
+            onClick={toggleLanguage}
+            className="flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium transition border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+            title={
+              isRTL
+                ? t("Switch to English")
+                : t("Switch to Arabic")
+            }
+          >
+            <Globe size={16} />
+            <span className="hidden lg:inline">
+              {isRTL ? "EN" : "AR"}
+            </span>
+          </button>
+
+          <div className="text-end leading-tight">
+            <p className="text-[15px] capitalize text-gray-600">
+              {role || "-"}
             </p>
 
             <p className="text-[12px] text-gray-400">
@@ -44,15 +185,13 @@ export const Header: React.FC = () => {
             </p>
           </div>
 
-          {/* AVATAR */}
           <div
             onClick={() => setOpen(true)}
-            className="w-8 h-8 rounded-full bg-blue-100 cursor-pointer hover:bg-blue-200 transition"
+            className="w-8 h-8 rounded-full cursor-pointer transition bg-blue-100 hover:bg-blue-200"
           />
         </div>
       </header>
 
-      {/* DRAWER */}
       <ProfileDrawer open={open} onClose={() => setOpen(false)} />
     </>
   );

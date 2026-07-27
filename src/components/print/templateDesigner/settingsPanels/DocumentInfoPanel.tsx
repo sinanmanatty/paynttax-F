@@ -21,6 +21,7 @@ import type {
 import CompanyDetailsPanel from "./CompnayDetailsPanel";
 import CustomerDetailsPanel from "./CustomerDetailsPanel";
 import PresetPicker from "./PresetPicker";
+import { useLanguage } from "../../../../i18n";
 import {
   ColorBox,
   DividerLine,
@@ -52,6 +53,7 @@ export default function DocumentInfoPanel({
   settings,
   updateSetting,
 }: Props) {
+  const { t } = useLanguage();
   const [openGroup, setOpenGroup] = useState(config.groups[0]?.title || "");
   const [openDocumentSubGroup, setOpenDocumentSubGroup] = useState("field");
 
@@ -61,7 +63,9 @@ export default function DocumentInfoPanel({
 
   return (
     <div className="space-y-4">
-      <h2 className="text-base font-semibold text-slate-700">{config.title}</h2>
+      <h2 className="text-base font-semibold text-slate-700">
+        {t(config.title)}
+      </h2>
 
       {config.groups.map((group) => {
         const open = openGroup === group.title;
@@ -75,7 +79,7 @@ export default function DocumentInfoPanel({
             >
               <span className="flex items-center gap-3 text-sm font-medium">
                 {getGroupIcon(group.title)}
-                {group.title}
+                {t(group.title)}
               </span>
 
               <ChevronDown
@@ -249,9 +253,11 @@ function DocumentFieldCard({
   value: DesignerDocumentFieldSetting;
   onChange: (patch: Partial<DesignerDocumentFieldSetting>) => void;
 }) {
+  const { t, isRTL } = useLanguage();
+
   return (
     <section className="rounded-xl border border-slate-200 bg-white px-5 py-6 shadow-md">
-      <h3 className="mb-7 text-sm font-medium text-slate-600">{title}</h3>
+      <h3 className="mb-7 text-sm font-medium text-slate-600">{t(title)}</h3>
 
       <SwitchRow
         label={toggleLabel}
@@ -261,18 +267,18 @@ function DocumentFieldCard({
 
       <label className="relative mt-6 block">
         <span className="absolute -top-2 left-3 bg-white px-1 text-xs text-slate-500">
-          Label Text
+          {t("Label Text")}
         </span>
 
         <input
-          value={value.label}
+          value={isRTL ? t(value.label) : value.label}
           onChange={(event) => onChange({ label: event.target.value })}
           className="h-14 w-full rounded-lg border border-slate-300 px-4 text-[13px] outline-none"
         />
       </label>
 
       <p className="mt-2 text-xs font-semibold text-slate-400">
-        Customize the display text for this field
+        {t("Customize the display text for this field")}
       </p>
 
       {value.enabled && (
@@ -333,11 +339,13 @@ function DocumentFieldCard({
 }
 
 function LayoutSettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
+  const { t } = useLanguage();
+
   return (
     <div className="space-y-8">
       <section className="rounded-xl border border-slate-200 bg-white px-5 py-6 shadow-md">
         <h3 className="mb-6 text-sm font-medium text-slate-600">
-          Container Styles
+          {t("Container Styles")}
         </h3>
 
         <ColorBox
@@ -398,7 +406,7 @@ function LayoutSettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
 
       <section className="rounded-xl border border-slate-200 bg-white px-5 py-6 shadow-md">
         <h3 className="mb-6 text-sm font-medium text-slate-600">
-          Layout Options
+          {t("Layout Options")}
         </h3>
 
         <div className="space-y-5">
@@ -456,10 +464,12 @@ function LayoutSettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
 }
 
 function TableSettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
+  const { t } = useLanguage();
+
   return (
     <section className="rounded-xl border border-slate-200 bg-white px-5 py-6 shadow-md">
       <h3 className="mb-7 text-sm font-medium text-slate-600">
-        Table Container
+        {t("Table Container")}
       </h3>
 
       <ColorBox
@@ -501,7 +511,7 @@ function TableSettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
       <DividerLine />
 
       <h3 className="mb-4 text-sm font-medium text-slate-600">
-        Border Settings
+        {t("Border Settings")}
       </h3>
 
       <SwitchRow
@@ -518,7 +528,7 @@ function TableSettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
       <DividerLine />
 
       <h3 className="mb-4 text-sm font-medium text-slate-600">
-        Table Settings
+        {t("Table Settings")}
       </h3>
 
       <SwitchRow
@@ -534,7 +544,9 @@ function TableSettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
 
       <div className="mt-8 rounded-xl border border-slate-200 bg-white p-5">
         <div className="mb-6 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-slate-700">Spacing</h3>
+          <h3 className="text-sm font-semibold text-slate-700">
+            {t("Spacing")}
+          </h3>
           <span className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-400 text-xs font-bold text-slate-700">
             ?
           </span>
@@ -565,7 +577,9 @@ function TableSettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
 
       <div className="mt-8 rounded-xl border border-slate-200 bg-white p-5">
         <div className="mb-6 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-slate-700">Shadow</h3>
+          <h3 className="text-sm font-semibold text-slate-700">
+            {t("Shadow")}
+          </h3>
           <span className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-400 text-xs font-bold text-slate-700">
             ?
           </span>
@@ -599,6 +613,8 @@ function DocumentSubDropdown({
   onClick: () => void;
   children: ReactNode;
 }) {
+  const { t } = useLanguage();
+
   return (
     <section>
       <button
@@ -608,7 +624,7 @@ function DocumentSubDropdown({
       >
         <span className="flex items-center gap-3 text-sm font-medium">
           {icon}
-          {title}
+          {t(title)}
         </span>
 
         <ChevronDown

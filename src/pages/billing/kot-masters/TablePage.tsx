@@ -27,7 +27,7 @@ export default function TablePage() {
         local_name: f?.local_name || "",
         floor_id: f?.floor_id ? Number(f.floor_id) : null,
         section_id: f?.section_id ? Number(f.section_id) : null,
-        number_of_chairs: Number(f?.number_of_chairs || 0),
+        number_of_chairs: Math.max(1, Number(f?.number_of_chairs || 1)),
 
         // Optional. Backend defaults to "available".
         // If TableForm does not send status, this will stay available.

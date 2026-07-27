@@ -12,6 +12,7 @@ import {
 
 import type { DesignerSettings } from "../designerTypes";
 import { ColorBox, SwitchRow, UnitInput } from "./SettingsControls";
+import { useLanguage } from "../../../../i18n";
 
 type Props = {
   settings: DesignerSettings;
@@ -36,6 +37,7 @@ export default function CustomerDetailsPanel({
   settings,
   updateSetting,
 }: Props) {
+  const { t } = useLanguage();
   const [openPanel, setOpenPanel] = useState<CustomerPanelKey>("fieldLabels");
 
   const togglePanel = (panel: CustomerPanelKey) => {
@@ -64,7 +66,7 @@ export default function CustomerDetailsPanel({
         {settings.showCustomerFieldLabels && (
           <div className="mt-5 rounded-xl bg-slate-50 p-5">
             <h3 className="mb-4 text-[15px] font-medium text-slate-600">
-              Edit Field Labels
+              {t("Edit Field Labels")}
             </h3>
 
             <div className="space-y-4">
@@ -302,6 +304,8 @@ function CustomerDropdown({
   onClick: () => void;
   children: ReactNode;
 }) {
+  const { t, isRTL } = useLanguage();
+
   return (
     <section className="rounded-lg bg-white">
       <button
@@ -311,7 +315,7 @@ function CustomerDropdown({
       >
         <span className="flex items-center gap-3 text-[15px] font-medium">
           {icon}
-          {title}
+          {t(title)}
         </span>
 
         <ChevronDown
@@ -360,6 +364,8 @@ function CustomerTextSettings({
     value: DesignerSettings[K],
   ) => void;
 }) {
+  const { t } = useLanguage();
+
   return (
     <div className="space-y-5 rounded-lg bg-white px-1 py-2">
       <label className="flex items-center gap-3 text-[13px] font-medium text-slate-700">
@@ -371,12 +377,12 @@ function CustomerTextSettings({
           }
           className="h-5 w-5 accent-[#0072bc]"
         />
-        {showLabel}
+        {t(showLabel)}
       </label>
 
       <div>
         <h3 className="mb-2 text-[15px] font-medium text-slate-600">
-          Position & Alignment
+          {t("Position & Alignment")}
         </h3>
 
         <div className="flex items-center gap-5 rounded-lg border border-slate-200 bg-white px-4 py-4 shadow-sm">
@@ -402,7 +408,7 @@ function CustomerTextSettings({
 
       <div>
         <h3 className="mb-2 text-[15px] font-medium text-slate-600">
-          Size & Spacing
+          {t("Size & Spacing")}
         </h3>
 
         <div className="grid grid-cols-2 gap-4">
@@ -422,7 +428,7 @@ function CustomerTextSettings({
 
       <div>
         <h3 className="mb-4 text-[15px] font-medium text-slate-600">
-          Typography
+          {t("Typography")}
         </h3>
 
         <div className="grid grid-cols-2 gap-4">
@@ -480,10 +486,10 @@ function CustomerTextSettings({
           }
           className="mt-4 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-[13px] outline-none focus:border-[#0072bc]"
         >
-          <option value="normal">Normal</option>
-          <option value="bold">Bold</option>
-          <option value="italic">Italic</option>
-          <option value="underline">Underline</option>
+          <option value="normal">{t("Normal")}</option>
+          <option value="bold">{t("Bold")}</option>
+          <option value="italic">{t("Italic")}</option>
+          <option value="underline">{t("Underline")}</option>
         </select>
 
         <RangeLine
@@ -528,11 +534,13 @@ function SpacingSettingsPanel({ settings, updateSetting }: Props) {
 }
 
 function ContainerSettingsPanel({ settings, updateSetting }: Props) {
+  const { t } = useLanguage();
+
   return (
     <div className="space-y-6 rounded-lg bg-white px-1 py-2">
       <div>
         <h3 className="mb-3 text-[15px] font-medium text-slate-600">
-          Background
+          {t("Background")}
         </h3>
 
         <ColorBox
@@ -576,7 +584,7 @@ function ContainerSettingsPanel({ settings, updateSetting }: Props) {
 
       <div>
         <h3 className="mb-4 text-[15px] font-medium text-slate-600">
-          Border Settings
+          {t("Border Settings")}
         </h3>
 
         <SwitchRow
@@ -595,7 +603,7 @@ function ContainerSettingsPanel({ settings, updateSetting }: Props) {
 
       <div>
         <h3 className="mb-4 text-[15px] font-medium text-slate-600">
-          Table Settings
+          {t("Table Settings")}
         </h3>
 
         <SwitchRow
@@ -649,14 +657,16 @@ function TextInput({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const { t } = useLanguage();
+
   return (
     <label className="relative block">
       <span className="absolute -top-2 left-3 bg-slate-50 px-1 text-xs text-slate-500">
-        {label}
+        {t(label)}
       </span>
 
       <input
-        value={value}
+        value={isRTL ? t(value) : value}
         onChange={(event) => onChange(event.target.value)}
         className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-[13px] outline-none focus:border-[#0072bc]"
       />
@@ -733,10 +743,12 @@ function RangeLine({
   step?: number;
   onChange: (value: number) => void;
 }) {
+  const { t } = useLanguage();
+
   return (
     <label className="mt-5 block">
       <span className="mb-2 block text-xs font-medium uppercase text-slate-500">
-        {label}
+        {t(label)}
       </span>
 
       <input
@@ -757,10 +769,12 @@ function Divider() {
 }
 
 function CardBox({ title, children }: { title: string; children: ReactNode }) {
+  const { t } = useLanguage();
+
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-5">
       <div className="mb-5 flex items-center justify-between">
-        <h3 className="font-semibold text-slate-700">{title}</h3>
+        <h3 className="font-semibold text-slate-700">{t(title)}</h3>
 
         <span className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-400 text-xs font-bold text-slate-700">
           ?
@@ -781,10 +795,12 @@ function RangeWithScale({
   value: number;
   onChange: (value: number) => void;
 }) {
+  const { t } = useLanguage();
+
   return (
     <label className="block">
       <span className="mb-3 block text-xs font-medium uppercase text-slate-500">
-        {label}
+        {t(label)}
       </span>
 
       <input

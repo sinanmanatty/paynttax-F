@@ -57,7 +57,11 @@ export default function TableForm({
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
   ) => {
     const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
+    setForm((prev) => ({
+      ...prev,
+      [name]: value,
+      ...(name === "floor_id" ? { section_id: "" } : {}),
+    }));
   };
 
   const sectionsForFloor = form.floor_id
@@ -127,7 +131,7 @@ export default function TableForm({
           <label className="label">Number of Chairs</label>
           <input
             type="number"
-            min={0}
+            min={1}
             name="number_of_chairs"
             className="input"
             value={form.number_of_chairs}

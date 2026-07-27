@@ -6,25 +6,32 @@ interface BankFormProps {
   setFormData?: (data: any) => void;
 }
 
+const emptyBankForm = {
+  name: "",
+  local_name: "",
+  account_number: "",
+  account_name: "",
+  iban: "",
+  swift: "",
+  branch_name: "",
+  branch_address: "",
+  is_primary: false,
+  is_default: false,
+};
+
 export default function BankForm({
   mode = "create",
   initialData,
   setFormData,
 }: BankFormProps) {
-  const [form, setForm] = useState({
-    name: "",
-    local_name: "",
-    account_number: "",
-    account_name: "",
-    iban: "",
-    swift: "",
-    branch_name: "",
-    branch_address: "",
-    is_primary: false,
-    is_default: false,
-  });
+  const [form, setForm] = useState(emptyBankForm);
 
   useEffect(() => {
+    if (mode === "create") {
+      setForm(emptyBankForm);
+      return;
+    }
+
     if (mode === "edit" && initialData) {
       setForm({
         name: initialData.name ?? "",

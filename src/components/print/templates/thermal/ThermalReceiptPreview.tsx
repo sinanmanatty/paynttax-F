@@ -1,6 +1,7 @@
 import { usePrintSettings } from "../../../../context/PrintSettingsContext";
 import type { InvoiceTemplateProps } from "../invoice/invoiceTemplateTypes";
 import { formatMoney } from "../invoice/invoiceTemplateTypes";
+import { translate, useLanguage } from "../../../../i18n";
 
 type Props = {
   printData?: Partial<InvoiceTemplateProps> | null;
@@ -39,6 +40,7 @@ export default function ThermalReceiptPreview({
   printData,
   customTemplate,
 }: Props) {
+  useLanguage();
   const { settings } = usePrintSettings();
   const isPreview = !printData;
   const items = printData?.items || [];
@@ -72,7 +74,7 @@ export default function ThermalReceiptPreview({
             {settings.thermalShowLogo && (
               <div className="mx-auto mb-2 flex h-12 w-16 flex-col items-center justify-center border border-slate-200 bg-slate-50 text-[7px] text-slate-400">
                 <div className="mb-1 h-3 w-4 rounded-sm bg-slate-400" />
-                LOGO
+                {translate("LOGO")}
               </div>
             )}
 
@@ -110,34 +112,34 @@ export default function ThermalReceiptPreview({
 
         <div className="mt-6 space-y-4">
           <div className="grid grid-cols-[80px_1fr] gap-2">
-            <span className="text-[7px]">INVOICE NO:</span>
+            <span className="text-[7px]">{translate("INVOICE NO")}:</span>
             <span className="font-bold">
               {printData?.invoiceNo || "DETAILS.INVOICENO"}
             </span>
           </div>
 
           <div className="grid grid-cols-[80px_1fr] gap-2">
-            <span className="text-[7px]">DATE:</span>
+            <span className="text-[7px]">{translate("DATE")}:</span>
             <span>{printData?.invoiceDate || "DETAILS.SALEDATE"}</span>
           </div>
 
           {settings.thermalShowCustomer && (
             <div className="grid grid-cols-[80px_1fr] gap-2">
-              <span className="text-[7px]">CUSTOMER:</span>
+              <span className="text-[7px]">{translate("CUSTOMER")}:</span>
               <span>{printData?.customerName || "DETAILS.CUSTOMERNAME"}</span>
             </div>
           )}
 
           {settings.thermalShowCustomerPhone && (
             <div className="grid grid-cols-[80px_1fr] gap-2">
-              <span className="text-[7px]">PHONE:</span>
+              <span className="text-[7px]">{translate("PHONE")}:</span>
               <span>{printData?.customerPhone || "DETAILS.CUSTOMERPHONE"}</span>
             </div>
           )}
 
           {settings.thermalShowBarcode && (
             <div className="grid grid-cols-[80px_1fr] gap-2">
-              <span className="text-[7px]">PAYMODE:</span>
+              <span className="text-[7px]">{translate("PAYMODE")}:</span>
               <span>{printData?.paymentMode || "DETAILS.PAYMODE"}</span>
             </div>
           )}
@@ -150,7 +152,7 @@ export default function ThermalReceiptPreview({
             <>
               <div className="flex items-center gap-2 bg-emerald-50 px-2 py-2 text-emerald-600">
                 <span className="text-[10px] font-black">|||</span>
-                <span className="font-bold">ITEMS TABLE.TABLE</span>
+                <span className="font-bold">{translate("ITEMS TABLE.TABLE")}</span>
               </div>
 
               <div className="h-[190px]" />
@@ -159,14 +161,14 @@ export default function ThermalReceiptPreview({
             <table className="w-full border-collapse">
               <thead>
                 <tr className="border-b border-dashed border-slate-900">
-                  <th className="py-1 text-left">Item</th>
+                  <th className="py-1 text-left">{translate("Item")}</th>
                   {settings.thermalShowQty && (
-                    <th className="py-1 text-right">Qty</th>
+                    <th className="py-1 text-right">{translate("Qty")}</th>
                   )}
                   {settings.thermalShowRate && (
-                    <th className="py-1 text-right">Rate</th>
+                    <th className="py-1 text-right">{translate("Rate")}</th>
                   )}
-                  <th className="py-1 text-right">Total</th>
+                  <th className="py-1 text-right">{translate("Total")}</th>
                 </tr>
               </thead>
 
@@ -202,7 +204,7 @@ export default function ThermalReceiptPreview({
         <div className="border-t-2 border-slate-700 pt-3">
           <div className="space-y-3">
             <div className="grid grid-cols-[1fr_1fr] gap-2">
-              <span className="font-semibold">GROSS TOTAL:</span>
+              <span className="font-semibold">{translate("GROSS TOTAL")}:</span>
               <span className="text-right font-bold">
                 {printData ? formatMoney(printData.subtotal) : "DETAILS.GROSSAMOUNT"}
               </span>
@@ -210,7 +212,7 @@ export default function ThermalReceiptPreview({
 
             {settings.thermalShowTax && (
               <div className="grid grid-cols-[1fr_1fr] gap-2">
-                <span>VAT (15%):</span>
+                <span>{translate("VAT")} (15%):</span>
                 <span className="text-right">
                   {printData ? formatMoney(printData.taxAmount) : "DETAILS.TAXAMOUNT"}
                 </span>
@@ -219,7 +221,7 @@ export default function ThermalReceiptPreview({
 
             {settings.thermalShowDiscount && (
               <div className="grid grid-cols-[1fr_1fr] gap-2">
-                <span>DISCOUNT:</span>
+                <span>{translate("DISCOUNT")}:</span>
                 <span className="text-right">
                   {printData ? formatMoney(printData.discount) : "DETAILS.DISCOUNT"}
                 </span>
@@ -227,7 +229,7 @@ export default function ThermalReceiptPreview({
             )}
 
             <div className="grid grid-cols-[1fr_1fr] gap-2 pt-2">
-              <span className="font-bold">NET AMOUNT:</span>
+              <span className="font-bold">{translate("NET AMOUNT")}:</span>
               <span className="text-right font-bold">
                 {printData ? formatMoney(printData.total) : "DETAILS.NETAMOUNT"}
               </span>
@@ -244,7 +246,7 @@ export default function ThermalReceiptPreview({
                 <span className="h-2 w-2 bg-slate-300" />
                 <span className="h-2 w-2 bg-slate-400" />
               </div>
-              ZATCA QR
+              {translate("ZATCA QR")}
             </div>
           </div>
         )}
@@ -316,7 +318,7 @@ function CustomThermalReceipt({
                   height: `${(element.height || 1) * scale}px`,
                 }}
               >
-                {element.type === "qr" ? "QR" : element.label}
+                {element.type === "qr" ? translate("QR") : translate(element.label)}
               </div>
             );
           }
@@ -334,7 +336,7 @@ function CustomThermalReceipt({
                 textAlign: element.align || "left",
               }}
             >
-              {resolveThermalBinding(element, printData)}
+              {translate(resolveThermalBinding(element, printData))}
             </div>
           );
         })}
@@ -375,7 +377,7 @@ function CustomThermalTable({
                 width: `${column.width * scale}px`,
               }}
             >
-              {column.header}
+              {translate(column.header)}
             </th>
           ))}
         </tr>

@@ -265,6 +265,7 @@ export default function LedgerPage() {
           />
         ) : (
           <LedgerForm
+            key={`${drawerMode}-${selectedLedger?.id ?? "new"}`}
             mode={drawerMode}
             initialData={selectedLedger}
             setFormData={setFormData}

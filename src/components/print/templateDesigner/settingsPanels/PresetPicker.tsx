@@ -1,5 +1,6 @@
 import { Palette } from "lucide-react";
 import type { DesignerSettings } from "../designerTypes";
+import { useLanguage } from "../../../../i18n";
 
 export default function PresetPicker({
   value,
@@ -8,6 +9,7 @@ export default function PresetPicker({
   value: DesignerSettings["preset"];
   onChange: (value: DesignerSettings["preset"]) => void;
 }) {
+  const { t } = useLanguage();
   const presets: { value: DesignerSettings["preset"]; label: string }[] = [
     { value: "minimal", label: "Minimal" },
     { value: "modern", label: "Modern" },
@@ -25,9 +27,11 @@ export default function PresetPicker({
         </span>
 
         <div>
-          <p className="text-[13px] font-bold text-slate-700">Design Presets</p>
+          <p className="text-[13px] font-bold text-slate-700">
+            {t("Design Presets")}
+          </p>
           <p className="text-xs font-semibold uppercase text-slate-500">
-            Choose template style
+            {t("Choose template style")}
           </p>
         </div>
       </div>
@@ -48,12 +52,12 @@ export default function PresetPicker({
               }`}
             >
               <div className="flex h-[70px] items-center justify-center rounded-md bg-slate-100 text-[12px] text-slate-600">
-                {preset.label}
+                {t(preset.label)}
               </div>
 
               <div className="mt-2 flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase text-slate-600">
-                  {preset.label}
+                  {t(preset.label)}
                 </span>
 
                 {active && (

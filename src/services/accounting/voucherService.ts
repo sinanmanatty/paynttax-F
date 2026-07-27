@@ -19,6 +19,7 @@ export type AccountingVoucherPayload = {
   ref_no?: string | null;
   narration?: string | null;
   payment_mode?: string | null;
+  bank_id?: number | null;
   cheque_number?: string | null;
   cheque_date?: string | null;
   pdc_cheque?: boolean;

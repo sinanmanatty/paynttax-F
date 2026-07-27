@@ -3,6 +3,7 @@ import { useAuthStore } from "../store/authStore";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff } from "lucide-react";
+import { useLanguage } from "../i18n";
 import {
   administratorLogin,
   superAdminLogin,
@@ -11,6 +12,7 @@ import {
 } from "../services/authService";
 
 const Login = () => {
+  const { t } = useLanguage();
   const login = useAuthStore((state) => state.login);
   const navigate = useNavigate();
 
@@ -24,13 +26,13 @@ const Login = () => {
     setError("");
 
     if (!email.trim()) {
-      setError("Email or Username required");
+      setError(t("Email or Username required"));
 
       return;
     }
 
     if (!password.trim()) {
-      setError("Password required");
+      setError(t("Password required"));
 
       return;
     }
@@ -121,11 +123,11 @@ const Login = () => {
         }
       }
 
-      setError("Invalid credentials");
+      setError(t("Invalid credentials"));
     } catch (error) {
       console.log(error);
 
-      setError("Login failed");
+      setError(t("Login failed"));
     } finally {
       setLoading(false);
     }
@@ -144,12 +146,11 @@ const Login = () => {
           </div>
 
           <h2 className="text-lg font-semibold mb-2">
-            Enterprise Unified Access
+            {t("Enterprise Unified Access")}
           </h2>
 
           <p className="text-sm opacity-80 text-center">
-            Access all modules through a single secure portal. Our system
-            automatically redirects you to your dashboard.
+            {t("Access all modules through a single secure portal. Our system automatically redirects you to your dashboard.")}
           </p>
         </div>
 
@@ -172,10 +173,10 @@ const Login = () => {
             >
               <div className="mb-3">
                 <h2 className="text-2xl font-bold text-slate-900 mb-1">
-                  Sign In to PAYNTTAX
+                  {t("Sign In to PAYNTTAX")}
                 </h2>
                 <p className="text-slate-500 text-sm">
-                  Secure access for all user roles and administrative functions.
+                  {t("Secure access for all user roles and administrative functions.")}
                 </p>
               </div>
 
@@ -189,12 +190,12 @@ const Login = () => {
                 {/* EMAIL */}
                 <div>
                   <label className="text-xs font-semibold text-slate-700 uppercase">
-                    Email / Username
+                    {t("Email / Username")}
                   </label>
 
                   <div className="relative mt-2">
                     <Mail
-                      className="absolute left-3 top-3 text-slate-400"
+                      className="absolute start-3 top-3 text-slate-400"
                       size={18}
                     />
 
@@ -205,8 +206,8 @@ const Login = () => {
                         setEmail(e.target.value);
                         setError("");
                       }}
-                      placeholder="Email or Username"
-                      className={`w-full pl-10 pr-4 py-3 bg-slate-50 border rounded-lg focus:ring-2 outline-none ${
+                      placeholder={t("Email or Username")}
+                      className={`w-full ps-10 pe-4 py-3 bg-slate-50 border rounded-lg focus:ring-2 outline-none ${
                         error
                           ? "border-red-500 focus:ring-red-500"
                           : "border-slate-200 focus:ring-blue-500"
@@ -219,16 +220,16 @@ const Login = () => {
                 <div>
                   <div className="flex justify-between">
                     <label className="text-xs font-semibold text-slate-700 uppercase">
-                      Password
+                      {t("Password")}
                     </label>
                     <span className="text-xs text-blue-600 cursor-pointer">
-                      Forgot?
+                      {t("Forgot?")}
                     </span>
                   </div>
 
                   <div className="relative mt-2">
                     <Lock
-                      className="absolute left-3 top-3 text-slate-400"
+                      className="absolute start-3 top-3 text-slate-400"
                       size={18}
                     />
 
@@ -240,7 +241,7 @@ const Login = () => {
                         setError("");
                       }}
                       placeholder="••••••••"
-                      className={`w-full pl-10 pr-10 py-3 bg-slate-50 border rounded-lg focus:ring-2 outline-none ${
+                      className={`w-full ps-10 pe-10 py-3 bg-slate-50 border rounded-lg focus:ring-2 outline-none ${
                         error
                           ? "border-red-500 focus:ring-red-500"
                           : "border-slate-200 focus:ring-blue-500"
@@ -250,7 +251,7 @@ const Login = () => {
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-3 text-slate-400"
+                      className="absolute end-3 top-3 text-slate-400"
                     >
                       {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                     </button>
@@ -264,9 +265,9 @@ const Login = () => {
 
                 {/* REMEMBER */}
                 <div className="flex items-center">
-                  <input type="checkbox" className="mr-2" />
+                  <input type="checkbox" className="me-2" />
                   <span className="text-sm text-slate-600">
-                    Keep me logged in for 30 days
+                    {t("Keep me logged in for 30 days")}
                   </span>
                 </div>
 
@@ -275,7 +276,7 @@ const Login = () => {
                   type="submit"
                   className="w-full bg-blue-700 text-white py-3 rounded-lg"
                 >
-                  {loading ? "Signing in..." : "Login to Dashboard"}
+                  {loading ? t("Signing in...") : t("Login to Dashboard")}
                 </button>
               </form>
             </motion.div>
@@ -283,7 +284,7 @@ const Login = () => {
 
           {/* FOOTER */}
           <div className="mt-auto text-center text-xs text-slate-400">
-            Powered by PAYNTTEK
+            {t("Powered by PAYNTTEK")}
           </div>
         </div>
       </div>

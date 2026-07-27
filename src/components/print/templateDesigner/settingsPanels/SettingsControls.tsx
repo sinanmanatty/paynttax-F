@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { HelpCircle } from "lucide-react";
+import { useLanguage } from "../../../../i18n";
 import { formatLabel } from "../DynamicSettingsPanel";
 
 export function SectionTitle({
@@ -9,16 +10,20 @@ export function SectionTitle({
   icon: ReactNode;
   title: string;
 }) {
+  const { t } = useLanguage();
+
   return (
     <div className="flex items-center gap-3 text-base font-bold text-[#0072bc]">
       {icon}
-      <span>{title}</span>
+      <span>{t(title)}</span>
     </div>
   );
 }
 
 export function SubTitle({ title }: { title: string }) {
-  return <h4 className="mb-3 text-sm font-medium text-slate-600">{title}</h4>;
+  const { t } = useLanguage();
+
+  return <h4 className="mb-3 text-sm font-medium text-slate-600">{t(title)}</h4>;
 }
 
 export function DividerLine() {
@@ -34,6 +39,8 @@ export function SwitchRow({
   checked: boolean;
   onChange: () => void;
 }) {
+  const { t } = useLanguage();
+
   return (
     <button
       type="button"
@@ -53,7 +60,7 @@ export function SwitchRow({
           }`}
         />
       </span>
-      {label}
+      {t(label)}
     </button>
   );
 }
@@ -67,10 +74,12 @@ export function UnitInput({
   value: number;
   onChange: (value: number) => void;
 }) {
+  const { t } = useLanguage();
+
   return (
     <label className="relative block">
       <span className="absolute -top-2 left-3 bg-white px-1 text-xs text-slate-500">
-        {label}
+        {t(label)}
       </span>
 
       <div className="flex h-11 items-center rounded-lg border border-slate-300 bg-white px-3">
@@ -95,11 +104,13 @@ export function ColorBox({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const { t } = useLanguage();
+
   return (
     <label className="block">
       {label && (
         <span className="mb-2 block text-xs font-medium text-slate-600">
-          {label}
+          {t(label)}
         </span>
       )}
 
@@ -128,10 +139,12 @@ export function RangeControl({
   step?: number;
   onChange: (value: number) => void;
 }) {
+  const { t } = useLanguage();
+
   return (
     <label className="block">
       <span className="mb-4 block text-xs font-semibold uppercase text-slate-500">
-        {label}
+        {t(label)}
       </span>
 
       <input
@@ -160,10 +173,12 @@ export function CardSection({
   title: string;
   children: ReactNode;
 }) {
+  const { t } = useLanguage();
+
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5">
       <div className="mb-5 flex items-center justify-between">
-        <h3 className="text-sm font-bold text-slate-700">{title}</h3>
+        <h3 className="text-sm font-bold text-slate-700">{t(title)}</h3>
         <HelpCircle size={18} className="text-slate-600" />
       </div>
 
@@ -183,10 +198,12 @@ export function SelectInput({
   options: string[];
   onChange: (value: string) => void;
 }) {
+  const { t } = useLanguage();
+
   return (
     <label className="relative block">
       <span className="absolute -top-2 left-3 bg-white px-1 text-xs text-slate-500">
-        {label}
+        {t(label)}
       </span>
 
       <select
@@ -196,7 +213,7 @@ export function SelectInput({
       >
         {options.map((option) => (
           <option key={option} value={option}>
-            {formatLabel(option)}
+            {t(formatLabel(option))}
           </option>
         ))}
       </select>

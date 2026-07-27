@@ -12,12 +12,12 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
       {/* FIXED CONTENT POSITION */}
       <div
         className={`transition-all duration-300 ${
-          collapsed ? "ml-24" : "ml-64"
+          collapsed ? "ms-24" : "ms-64"
         }`}
       >
         <Header />
 
-        <div className="min-h-[calc(100vh-56px)] bg-gray-100 p-2 text-sm text-slate-900">
+        <div className="min-h-[calc(100vh-56px)] p-2 text-sm bg-gray-100 text-slate-900">
           {children}
         </div>
       </div>

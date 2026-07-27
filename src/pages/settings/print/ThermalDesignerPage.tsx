@@ -19,6 +19,7 @@ import {
   savePrintSettings,
   updatePrintTemplate,
 } from "../../../services/printSettingsService";
+import { useLanguage } from "../../../i18n";
 
 type ElementType = "text" | "image" | "line" | "table" | "qr";
 
@@ -343,6 +344,7 @@ function loadTemplate(): ThermalTemplateState {
 
 export default function ThermalDesignerPage() {
   const navigate = useNavigate();
+  const { t, isRTL } = useLanguage();
   const [searchParams] = useSearchParams();
   const editingTemplateId = Number(searchParams.get("templateId"));
   const isEditingTemplate =
@@ -486,7 +488,7 @@ export default function ThermalDesignerPage() {
   };
 
   const clearCanvas = () => {
-    const confirmed = window.confirm("Clear everything?");
+    const confirmed = window.confirm(t("Clear everything?"));
 
     if (!confirmed) return;
 
@@ -542,7 +544,10 @@ export default function ThermalDesignerPage() {
   };
 
   return (
-    <div className="h-screen overflow-hidden bg-[#f4f7fb] text-[#061b44]">
+    <div
+      className="h-screen overflow-hidden bg-[#f4f7fb] text-[#061b44]"
+      dir={isRTL ? "rtl" : "ltr"}
+    >
       <header className="flex h-[86px] items-center justify-between border-b border-gray-200 bg-white px-7">
         <div className="flex items-center gap-5">
           <button
@@ -555,9 +560,11 @@ export default function ThermalDesignerPage() {
 
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Thermal Designer
+              {t("Thermal Designer")}
             </p>
-            <h1 className="text-lg font-bold">{template.name}</h1>
+            <h1 className="text-lg font-bold">
+              {isRTL ? t(template.name) : template.name}
+            </h1>
           </div>
         </div>
 
@@ -592,8 +599,8 @@ export default function ThermalDesignerPage() {
             type="button"
             onClick={clearCanvas}
             className="px-4 py-3 text-red-500"
-            title="Clear everything"
-            aria-label="Clear everything"
+            title={t("Clear everything")}
+            aria-label={t("Clear everything")}
           >
             <Trash2 size={19} />
           </button>
@@ -607,10 +614,10 @@ export default function ThermalDesignerPage() {
               }`}
             >
               {saveStatus === "saving"
-                ? "Saving..."
+                ? t("Saving...")
                 : saveStatus === "saved"
-                  ? "Saved"
-                  : "Save failed"}
+                  ? t("Saved")
+                  : t("Save failed")}
             </span>
           )}
 
@@ -624,7 +631,7 @@ export default function ThermalDesignerPage() {
                   : "bg-white text-[#0073c8]"
               }`}
             >
-              Design
+              {t("Design")}
             </button>
 
             <button
@@ -636,7 +643,7 @@ export default function ThermalDesignerPage() {
                   : "bg-white text-[#0073c8]"
               }`}
             >
-              Preview
+              {t("Preview")}
             </button>
           </div>
 
@@ -646,7 +653,7 @@ export default function ThermalDesignerPage() {
             className="flex h-12 items-center gap-3 rounded-lg bg-[#0073c8] px-8 font-bold text-white hover:bg-[#005fa6]"
           >
             <Save size={19} />
-            Publish
+            {t("Publish")}
           </button>
         </div>
       </header>
@@ -660,13 +667,13 @@ export default function ThermalDesignerPage() {
               className="flex w-full items-center justify-center gap-3 rounded-lg border border-[#0073c8] py-3 text-sm font-semibold text-[#0073c8] hover:bg-blue-50"
             >
               <Plus size={18} />
-              Add Element
+              {t("Add Element")}
             </button>
           </div>
 
           <div className="h-[calc(100vh-177px)] overflow-auto p-5">
             <h2 className="mb-5 text-sm font-bold uppercase tracking-wide text-slate-400">
-              Layers
+              {t("Layers")}
             </h2>
 
             <div className="space-y-1">
@@ -695,7 +702,7 @@ export default function ThermalDesignerPage() {
                     )}
 
                     <span className="min-w-0 truncate whitespace-nowrap">
-                      {element.label}
+                      {isRTL ? t(element.label) : element.label}
                     </span>
                   </button>
                 );
@@ -704,7 +711,7 @@ export default function ThermalDesignerPage() {
 
             <button className="mt-8 flex items-center gap-3 text-sm font-semibold text-slate-500">
               <Grid3X3 size={18} />
-              Load Preset
+              {t("Load Preset")}
             </button>
           </div>
         </aside>
@@ -781,14 +788,14 @@ export default function ThermalDesignerPage() {
                             <span className="h-2 w-2 bg-slate-400" />
                           </div>
                           <span className="mt-1 text-[10px]">
-                            {element.label}
+                            {isRTL ? t(element.label) : element.label}
                           </span>
                         </>
                       ) : (
                         <>
                           <Image size={22} />
                           <span className="mt-1 text-[10px]">
-                            {element.label}
+                            {isRTL ? t(element.label) : element.label}
                           </span>
                         </>
                       )}
@@ -815,7 +822,7 @@ export default function ThermalDesignerPage() {
                       }}
                     >
                       <span className="mr-2 text-base font-black">|||</span>
-                      {element.label}
+                      {isRTL ? t(element.label) : element.label}
                     </button>
                   );
                 }
@@ -839,7 +846,7 @@ export default function ThermalDesignerPage() {
                       textAlign: element.align || "left",
                     }}
                   >
-                    {element.label}
+                    {isRTL ? t(element.label) : element.label}
                   </button>
                 );
               })}
@@ -849,13 +856,13 @@ export default function ThermalDesignerPage() {
 
         <aside className="overflow-auto border-l border-gray-200 bg-white">
           <div className="border-b border-gray-200 p-5">
-            <h2 className="text-sm font-bold">Properties</h2>
+            <h2 className="text-sm font-bold">{t("Properties")}</h2>
           </div>
 
           <div className="space-y-6 p-5 text-sm">
             <section>
               <h3 className="mb-3 text-xs font-bold uppercase text-slate-500">
-                Page Layout
+                {t("Page Layout")}
               </h3>
 
               <InputField
@@ -882,7 +889,7 @@ export default function ThermalDesignerPage() {
             {selectedElement && selectedElement.type === "table" && (
               <section>
                 <h3 className="mb-3 flex items-center justify-between text-xs font-bold uppercase text-slate-500">
-                  Table Columns
+                  {t("Table Columns")}
                   <button
                     type="button"
                     onClick={removeSelected}
@@ -932,7 +939,7 @@ export default function ThermalDesignerPage() {
                     >
                       <div className="mb-3 flex items-center justify-between">
                         <p className="text-sm font-semibold text-slate-600">
-                          {column.header}
+                          {isRTL ? t(column.header) : column.header}
                         </p>
 
                         <button
@@ -989,7 +996,7 @@ export default function ThermalDesignerPage() {
                   className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-[#0073c8] py-2.5 text-sm font-semibold text-[#0073c8] hover:bg-blue-50"
                 >
                   <Plus size={16} />
-                  Add Column
+                  {t("Add Column")}
                 </button>
               </section>
             )}
@@ -997,7 +1004,7 @@ export default function ThermalDesignerPage() {
             {selectedElement && selectedElement.type !== "table" && (
               <section>
                 <h3 className="mb-3 flex items-center justify-between text-xs font-bold uppercase text-slate-500">
-                  Content & Placement
+                  {t("Content & Placement")}
                   <button
                     type="button"
                     onClick={removeSelected}
@@ -1101,15 +1108,17 @@ function InputField({
   placeholder?: string;
   onChange: (value: string) => void;
 }) {
+  const { t, isRTL } = useLanguage();
+
   return (
     <label className="block">
       <span className="mb-1.5 block text-[11px] font-medium text-slate-500">
-        {label}
+        {t(label)}
       </span>
 
       <input
-        value={value}
-        placeholder={placeholder}
+        value={isRTL ? t(value) : value}
+        placeholder={placeholder ? t(placeholder) : undefined}
         onChange={(event) => onChange(event.target.value)}
         className="h-10 w-full rounded-lg border border-gray-300 px-3 text-sm outline-none focus:border-[#0073c8]"
       />
@@ -1126,10 +1135,12 @@ function NumberField({
   value: number;
   onChange: (value: number) => void;
 }) {
+  const { t } = useLanguage();
+
   return (
     <label className="block">
       <span className="mb-1.5 block text-[11px] font-medium text-slate-500">
-        {label}
+        {t(label)}
       </span>
 
       <input
@@ -1160,10 +1171,12 @@ function SelectField({
   options: string[];
   onChange: (value: string) => void;
 }) {
+  const { t } = useLanguage();
+
   return (
     <label className="block">
       <span className="mb-1.5 block text-[11px] font-medium text-slate-500">
-        {label}
+        {t(label)}
       </span>
 
       <select
@@ -1173,7 +1186,7 @@ function SelectField({
       >
         {options.map((option) => (
           <option key={option} value={option}>
-            {option}
+            {t(option)}
           </option>
         ))}
       </select>
@@ -1190,19 +1203,23 @@ function ToggleField({
   checked: boolean;
   onChange: () => void;
 }) {
+  const { t } = useLanguage();
+
   return (
     <button
       type="button"
       onClick={onChange}
       className="flex h-10 w-full items-center justify-between rounded-lg border border-gray-300 px-3"
     >
-      <span className="text-[11px] font-medium text-slate-500">{label}</span>
+      <span className="text-[11px] font-medium text-slate-500">
+        {t(label)}
+      </span>
       <span
         className={
           checked ? "text-sm font-bold text-green-600" : "text-sm text-gray-400"
         }
       >
-        {checked ? "ON" : "OFF"}
+        {checked ? t("ON") : t("OFF")}
       </span>
     </button>
   );

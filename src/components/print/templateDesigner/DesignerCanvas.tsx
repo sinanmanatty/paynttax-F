@@ -5,6 +5,7 @@ import type {
   DesignerSettings,
 } from "./designerTypes";
 import { normalizeDesignerSettings } from "./templateDesignerConfig";
+import { translate, useLanguage } from "../../../i18n";
 
 type Props = {
   settings: DesignerSettings;
@@ -55,6 +56,7 @@ export default function DesignerCanvas({
   preview = false,
   bankDetails,
 }: Props) {
+  useLanguage();
   const settings = normalizeDesignerSettings(rawSettings);
   const theme = getPresetTheme(settings);
   const primaryColor = theme.primaryColor;
@@ -166,7 +168,7 @@ export default function DesignerCanvas({
               className="text-[24px] font-bold tracking-wide"
               style={{ color: theme.headingColor }}
             >
-              {settings.titleText || settings.documentTitle}
+              {translate(settings.titleText || settings.documentTitle)}
             </h1>
 
             <DocumentDetails settings={settings} theme={theme} />
@@ -210,7 +212,7 @@ export default function DesignerCanvas({
                           : "11px 10px",
                   }}
                 >
-                  {column.label}
+                  {translate(column.label)}
                 </th>
               ))}
             </tr>
@@ -262,15 +264,15 @@ export default function DesignerCanvas({
 
             {settings.showPaymode && (
               <div className="mt-12 text-[14px] leading-7 text-slate-700">
-                <p className="text-slate-500">PayMode :</p>
-                <p className="text-slate-950">Cash</p>
+                <p className="text-slate-500">{translate("PayMode")} :</p>
+                <p className="text-slate-950">{translate("Cash")}</p>
               </div>
             )}
 
             {settings.showNarration && (
               <div className="mt-7 text-[14px] leading-7 text-slate-700">
-                <p className="text-slate-500">Narration :</p>
-                <p className="text-slate-950">Test</p>
+                <p className="text-slate-500">{translate("Narration")} :</p>
+                <p className="text-slate-950">{translate("Test")}</p>
               </div>
             )}
           </div>
@@ -390,7 +392,7 @@ function ModernCanvas({
           <div className="mt-4 w-[82%] bg-white p-3 text-[14px] leading-6">
             {settings.showCustomerName && (
               <p className="font-bold text-[#116dff]">
-                {settings.customerNameLabel}: {settings.customerName}
+                {translate(settings.customerNameLabel)}: {settings.customerName}
               </p>
             )}
             {settings.showCustomerAddress && (
@@ -398,16 +400,16 @@ function ModernCanvas({
             )}
             {settings.showCustomerPhone && (
               <p className="mt-3">
-                {settings.customerPhoneLabel}: {settings.customerPhone}
+                {translate(settings.customerPhoneLabel)}: {settings.customerPhone}
               </p>
             )}
             <div className="mt-3 flex gap-8">
               {settings.showCustomerTaxId && (
-                <p>{settings.customerTaxIdLabel}: TAX123456789</p>
+                <p>{translate(settings.customerTaxIdLabel)}: TAX123456789</p>
               )}
               {settings.showCustomerEmail && (
                 <p>
-                  {settings.customerEmailLabel}: {settings.customerEmail}
+                  {translate(settings.customerEmailLabel)}: {settings.customerEmail}
                 </p>
               )}
             </div>
@@ -424,7 +426,7 @@ function ModernCanvas({
               settings.documentFieldSettings.invoiceNumber.showField && (
                 <p className="grid grid-cols-[130px_1fr] gap-4">
                   <span className="text-slate-600">
-                    {settings.documentFieldSettings.invoiceNumber.label}:
+                    {translate(settings.documentFieldSettings.invoiceNumber.label)}:
                   </span>
                   <b>INV-2024-001</b>
                 </p>
@@ -433,7 +435,7 @@ function ModernCanvas({
               settings.documentFieldSettings.invoiceDate.showField && (
                 <p className="grid grid-cols-[130px_1fr] gap-4">
                   <span className="text-slate-600">
-                    {settings.documentFieldSettings.invoiceDate.label}:
+                    {translate(settings.documentFieldSettings.invoiceDate.label)}:
                   </span>
                   <b>2024-03-20</b>
                 </p>
@@ -459,15 +461,15 @@ function ModernCanvas({
 
           {settings.showNarration && (
             <div className="mt-10 text-[14px] leading-6">
-              <p className="text-[14px] text-slate-600">Narration :</p>
-              <p>Test</p>
+              <p className="text-[14px] text-slate-600">{translate("Narration")} :</p>
+              <p>{translate("Test")}</p>
             </div>
           )}
 
           {settings.showPaymode && (
             <div className="mt-6 text-[14px] leading-6">
-              <p className="text-[14px] text-slate-600">PayMode :</p>
-              <p>Cash</p>
+              <p className="text-[14px] text-slate-600">{translate("PayMode")} :</p>
+              <p>{translate("Cash")}</p>
             </div>
           )}
         </div>
@@ -486,18 +488,19 @@ function ModernCanvas({
           {settings.showTerms && (
             <section>
               <h3 className="font-serif text-[18px] font-bold text-slate-950">
-                Terms &amp; Conditions
+                {translate("Terms & Conditions")}
               </h3>
               <p className="mt-4 font-serif text-[15px] leading-6">
-                Payment is due within 30 days. Late payments are subject to a 2%
-                monthly fee.
+                {translate(
+                  "Payment is due within 30 days. Late payments are subject to a 2% monthly fee.",
+                )}
               </p>
             </section>
           )}
 
           <div className="text-[14px] leading-6 text-slate-950">
-            <p>Authorized Signature</p>
-            <p>Director</p>
+            <p>{translate("Authorized Signature")}</p>
+            <p>{translate("Director")}</p>
           </div>
         </div>
       </div>
@@ -530,7 +533,7 @@ function ModernItemsTable({
                 color: "#0f172a",
               }}
             >
-              {column.label}
+              {translate(column.label)}
             </th>
           ))}
         </tr>
@@ -604,7 +607,7 @@ function ModernPaymentInformation({
         {fields.map(([labelText, value]) => (
           <p key={labelText}>
             <span className="inline-block min-w-[130px] text-slate-700">
-              {labelText}:
+              {translate(labelText)}:
             </span>
             <span>{value}</span>
           </p>
@@ -690,7 +693,7 @@ function MinimalistCanvas({
               settings.documentFieldSettings.invoiceNumber.showField && (
                 <p>
                   <span className="text-slate-600">
-                    {settings.documentFieldSettings.invoiceNumber.label}:{" "}
+                    {translate(settings.documentFieldSettings.invoiceNumber.label)}:{" "}
                   </span>
                   <b>INV-2024-001</b>
                 </p>
@@ -699,7 +702,7 @@ function MinimalistCanvas({
               settings.documentFieldSettings.invoiceDate.showField && (
                 <p>
                   <span className="text-slate-600">
-                    {settings.documentFieldSettings.invoiceDate.label}:{" "}
+                    {translate(settings.documentFieldSettings.invoiceDate.label)}:{" "}
                   </span>
                   <b>2024-03-20</b>
                 </p>
@@ -708,7 +711,7 @@ function MinimalistCanvas({
 
           {settings.displayLogo && (
             <div className="relative mt-8 text-center text-[14px] text-slate-950">
-              Company Logo
+              {translate("Company Logo")}
             </div>
           )}
         </div>
@@ -720,7 +723,7 @@ function MinimalistCanvas({
         </p>
         {settings.showCustomerName && (
           <p className="mt-3 text-[14px]">
-            {settings.customerNameLabel}: {settings.customerName}
+            {translate(settings.customerNameLabel)}: {settings.customerName}
           </p>
         )}
 
@@ -770,13 +773,13 @@ function MinimalistCanvas({
           {settings.showBankDetails && getBankRows(preview, bankDetails).length > 0 && (
             <section>
               <h3 className="text-[12px] font-bold uppercase text-slate-400">
-                Payment Details
+                {translate("Payment Details")}
               </h3>
               <div className="mt-16 space-y-4 text-[14px] leading-6">
                 {getBankRows(preview, bankDetails).map(([labelText, value]) => (
                   <p key={labelText}>
                     <span className="inline-block min-w-[130px] text-slate-700">
-                      {labelText}:
+                      {translate(labelText)}:
                     </span>
                     <span>{value}</span>
                   </p>
@@ -798,15 +801,15 @@ function MinimalistCanvas({
       <div className="mt-12">
         {settings.showPaymode && (
           <div className="text-[14px] leading-6">
-            <p className="text-[14px] text-slate-600">PayMode :</p>
-            <p className="text-slate-950">Cash</p>
+            <p className="text-[14px] text-slate-600">{translate("PayMode")} :</p>
+            <p className="text-slate-950">{translate("Cash")}</p>
           </div>
         )}
 
         {settings.showNarration && (
           <div className="mt-8 text-[14px] leading-6">
-            <p className="text-[14px] text-slate-600">Narration :</p>
-            <p className="text-slate-950">Test</p>
+            <p className="text-[14px] text-slate-600">{translate("Narration")} :</p>
+            <p className="text-slate-950">{translate("Test")}</p>
           </div>
         )}
       </div>
@@ -814,11 +817,12 @@ function MinimalistCanvas({
       {settings.showTerms && (
         <section className="mt-16 border-t border-slate-200 pt-7">
           <h3 className="font-serif text-[18px] font-bold text-slate-950">
-            Terms &amp; Conditions
+            {translate("Terms & Conditions")}
           </h3>
           <p className="mt-4 font-serif text-[15px] leading-6">
-            Payment is due within 30 days. Late payments are subject to a 2%
-            monthly fee.
+            {translate(
+              "Payment is due within 30 days. Late payments are subject to a 2% monthly fee.",
+            )}
           </p>
         </section>
       )}
@@ -844,7 +848,7 @@ function MinimalistItemsTable({
                 textAlign: column.align,
               }}
             >
-              {column.label}
+              {translate(column.label)}
             </th>
           ))}
         </tr>
@@ -940,7 +944,7 @@ function ProfessionalCanvas({
               settings.documentFieldSettings.invoiceNumber.showField && (
                 <p>
                   <span className="text-slate-600">
-                    {settings.documentFieldSettings.invoiceNumber.label}:{" "}
+                    {translate(settings.documentFieldSettings.invoiceNumber.label)}:{" "}
                   </span>
                   <b>INV-2024-001</b>
                 </p>
@@ -949,7 +953,7 @@ function ProfessionalCanvas({
               settings.documentFieldSettings.invoiceDate.showField && (
                 <p>
                   <span className="text-slate-600">
-                    {settings.documentFieldSettings.invoiceDate.label}:{" "}
+                    {translate(settings.documentFieldSettings.invoiceDate.label)}:{" "}
                   </span>
                   <b>2024-03-20</b>
                 </p>
@@ -958,7 +962,7 @@ function ProfessionalCanvas({
 
           {settings.displayLogo && (
             <div className="mt-8 text-center text-[14px] text-slate-950">
-              Company Logo
+              {translate("Company Logo")}
             </div>
           )}
         </div>
@@ -973,7 +977,7 @@ function ProfessionalCanvas({
 
         {settings.showCustomerName && (
           <p className="mt-4 text-[16px] font-bold text-slate-950">
-            {settings.customerNameLabel}: {settings.customerName}
+            {translate(settings.customerNameLabel)}: {settings.customerName}
           </p>
         )}
 
@@ -981,7 +985,7 @@ function ProfessionalCanvas({
           {settings.showCustomerAddress && (
             <p className="col-span-3">
               <span className="text-slate-600">
-                {settings.customerAddressLabel}:{" "}
+                {translate(settings.customerAddressLabel)}:{" "}
               </span>
               {settings.customerAddress}
             </p>
@@ -989,7 +993,7 @@ function ProfessionalCanvas({
           {settings.showCustomerTaxId && (
             <p>
               <span className="text-slate-600">
-                {settings.customerTaxIdLabel}:{" "}
+                {translate(settings.customerTaxIdLabel)}:{" "}
               </span>
               TAX123456789
             </p>
@@ -1003,7 +1007,7 @@ function ProfessionalCanvas({
           {settings.showCustomerEmail && (
             <p>
               <span className="text-slate-600">
-                {settings.customerEmailLabel}:{" "}
+                {translate(settings.customerEmailLabel)}:{" "}
               </span>
               <br />
               {settings.customerEmail}
@@ -1024,8 +1028,8 @@ function ProfessionalCanvas({
 
         {settings.showNarration && (
           <div className="text-[14px] leading-6">
-            <p className="text-[14px] text-slate-600">Narration :</p>
-            <p className="text-slate-950">Test</p>
+            <p className="text-[14px] text-slate-600">{translate("Narration")} :</p>
+            <p className="text-slate-950">{translate("Test")}</p>
           </div>
         )}
 
@@ -1042,16 +1046,17 @@ function ProfessionalCanvas({
         {settings.showTerms && (
           <section>
             <p className="text-[14px] font-bold text-[#2563eb]">
-              Terms &amp; Conditions
+              {translate("Terms & Conditions")}
             </p>
 
             <div className="mt-10 pl-5">
               <h3 className="font-serif text-[18px] font-bold text-slate-950">
-                Terms &amp; Conditions
+                {translate("Terms & Conditions")}
               </h3>
               <p className="mt-4 font-serif text-[15px] leading-6">
-                Payment is due within 30 days. Late payments are subject to a 2%
-                monthly fee.
+                {translate(
+                  "Payment is due within 30 days. Late payments are subject to a 2% monthly fee.",
+                )}
               </p>
             </div>
           </section>
@@ -1059,15 +1064,15 @@ function ProfessionalCanvas({
 
         {settings.showPaymode && (
           <div className="mt-12 text-[14px] leading-6">
-            <p className="text-[14px] text-slate-600">PayMode :</p>
-            <p className="text-slate-950">Cash</p>
+            <p className="text-[14px] text-slate-600">{translate("PayMode")} :</p>
+            <p className="text-slate-950">{translate("Cash")}</p>
           </div>
         )}
 
         {settings.showNarration && (
           <div className="mt-8 text-[14px] leading-6">
-            <p className="text-[14px] text-slate-600">Narration :</p>
-            <p className="text-slate-950">Test</p>
+            <p className="text-[14px] text-slate-600">{translate("Narration")} :</p>
+            <p className="text-slate-950">{translate("Test")}</p>
           </div>
         )}
       </div>
@@ -1093,7 +1098,7 @@ function ProfessionalItemsTable({
                 textAlign: column.align,
               }}
             >
-              {column.label}
+              {translate(column.label)}
             </th>
           ))}
         </tr>
@@ -1134,7 +1139,7 @@ function ProfessionalBankDetails({
       {fields.map(([labelText, value]) => (
         <p key={labelText}>
           <span className="inline-block min-w-[125px] text-slate-700">
-            {labelText}:
+            {translate(labelText)}:
           </span>
           <span>{value}</span>
         </p>
@@ -1172,7 +1177,7 @@ function SquadraBusinessCanvas({
       <header>
         {settings.displayLogo && (
           <div className="text-[14px] leading-5 text-slate-950">
-            Company Logo
+            {translate("Company Logo")}
           </div>
         )}
 
@@ -1181,7 +1186,7 @@ function SquadraBusinessCanvas({
             settings.documentFieldSettings.invoiceNumber.showField && (
               <p className="grid w-[270px] grid-cols-[135px_1fr] gap-3">
                 <span className="text-slate-600">
-                  {settings.documentFieldSettings.invoiceNumber.label}:
+                  {translate(settings.documentFieldSettings.invoiceNumber.label)}:
                 </span>
                 <b>INV-2024-001</b>
               </p>
@@ -1190,7 +1195,7 @@ function SquadraBusinessCanvas({
             settings.documentFieldSettings.invoiceDate.showField && (
               <p className="grid w-[270px] grid-cols-[135px_1fr] gap-3">
                 <span className="text-slate-600">
-                  {settings.documentFieldSettings.invoiceDate.label}:
+                  {translate(settings.documentFieldSettings.invoiceDate.label)}:
                 </span>
                 <b>2024-03-20</b>
               </p>
@@ -1235,30 +1240,30 @@ function SquadraBusinessCanvas({
         <section className="pt-2 text-[14px] leading-6">
           {settings.showCustomerName && (
             <p className="text-[16px] font-bold text-slate-950">
-              {settings.customerNameLabel}: {settings.customerName}
+              {translate(settings.customerNameLabel)}: {settings.customerName}
             </p>
           )}
           {settings.showCustomerAccountNo && (
             <p className="mt-3">
-              {settings.customerAccountNoLabel}: 1234567890
+              {translate(settings.customerAccountNoLabel)}: 1234567890
             </p>
           )}
           {settings.showCustomerAddress && (
             <p>
-              {settings.customerAddressLabel}: {settings.customerAddress}
+              {translate(settings.customerAddressLabel)}: {settings.customerAddress}
             </p>
           )}
           {settings.showCustomerTaxId && (
-            <p>{settings.customerTaxIdLabel}: TAX123456789</p>
+            <p>{translate(settings.customerTaxIdLabel)}: TAX123456789</p>
           )}
           {settings.showCustomerPhone && (
             <p>
-              {settings.customerPhoneLabel}: {settings.customerPhone}
+              {translate(settings.customerPhoneLabel)}: {settings.customerPhone}
             </p>
           )}
           {settings.showCustomerEmail && (
             <p>
-              {settings.customerEmailLabel}: {settings.customerEmail}
+              {translate(settings.customerEmailLabel)}: {settings.customerEmail}
             </p>
           )}
         </section>
@@ -1271,11 +1276,12 @@ function SquadraBusinessCanvas({
           {settings.showTerms && (
             <section>
               <h3 className="font-serif text-[16px] font-bold text-slate-950">
-                Terms &amp; Conditions
+                {translate("Terms & Conditions")}
               </h3>
               <p className="mt-4 font-serif text-[13px] leading-6">
-                Payment is due within 30 days. Late payments are subject to a 2%
-                monthly fee.
+                {translate(
+                  "Payment is due within 30 days. Late payments are subject to a 2% monthly fee.",
+                )}
               </p>
             </section>
           )}
@@ -1285,7 +1291,7 @@ function SquadraBusinessCanvas({
               {getBankRows(preview, bankDetails).map(([labelText, value]) => (
                 <p key={labelText}>
                   <span className="inline-block min-w-[120px] text-slate-700">
-                    {labelText}:
+                    {translate(labelText)}:
                   </span>
                   <span>{value}</span>
                 </p>
@@ -1297,15 +1303,15 @@ function SquadraBusinessCanvas({
         <div className="pt-[330px] text-[14px] leading-6">
           {settings.showPaymode && (
             <div>
-              <p className="text-slate-600">PayMode :</p>
-              <p>Cash</p>
+              <p className="text-slate-600">{translate("PayMode")} :</p>
+              <p>{translate("Cash")}</p>
             </div>
           )}
 
           {settings.showNarration && (
             <div className="mt-4">
-              <p className="text-slate-600">Narration :</p>
-              <p>Test</p>
+              <p className="text-slate-600">{translate("Narration")} :</p>
+              <p>{translate("Test")}</p>
             </div>
           )}
         </div>
@@ -1318,8 +1324,8 @@ function SquadraBusinessCanvas({
               Authorized Signatory
             </div>
             <div className="flex flex-col items-center justify-end pb-8">
-              <p>Signature With Stamp</p>
-              <p className="mt-4 text-xs text-slate-500">Signature</p>
+              <p>{translate("Signature With Stamp")}</p>
+              <p className="mt-4 text-xs text-slate-500">{translate("Signature")}</p>
             </div>
           </div>
         </div>
@@ -1352,7 +1358,7 @@ function SquadraTotals({ settings }: { settings: DesignerSettings }) {
             className="flex min-h-[38px] items-center justify-between gap-8"
           >
             <span className={isNetAmount ? "font-bold text-slate-950" : ""}>
-              {field.label}
+              {translate(field.label)}
             </span>
             <span className="font-bold text-slate-700">{value}</span>
           </div>
@@ -1380,7 +1386,7 @@ function SquadraItemsTable({
                 textAlign: column.align,
               }}
             >
-              {column.label}
+              {translate(column.label)}
             </th>
           ))}
         </tr>
@@ -1473,30 +1479,30 @@ function DotMatrixCanvas({
         <div className="p-0">
           {settings.showCustomerName && (
             <p className="text-[16px] font-bold text-slate-950">
-              {settings.customerNameLabel}: {settings.customerName}
+              {translate(settings.customerNameLabel)}: {settings.customerName}
             </p>
           )}
           {settings.showCustomerAccountNo && (
             <p className="mt-3">
-              {settings.customerAccountNoLabel}: 1234567890
+              {translate(settings.customerAccountNoLabel)}: 1234567890
             </p>
           )}
           {settings.showCustomerAddress && (
             <p>
-              {settings.customerAddressLabel}: {settings.customerAddress}
+              {translate(settings.customerAddressLabel)}: {settings.customerAddress}
             </p>
           )}
           {settings.showCustomerTaxId && (
-            <p>{settings.customerTaxIdLabel}: TAX123456789</p>
+            <p>{translate(settings.customerTaxIdLabel)}: TAX123456789</p>
           )}
           {settings.showCustomerPhone && (
             <p>
-              {settings.customerPhoneLabel}: {settings.customerPhone}
+              {translate(settings.customerPhoneLabel)}: {settings.customerPhone}
             </p>
           )}
           {settings.showCustomerEmail && (
             <p>
-              {settings.customerEmailLabel}: {settings.customerEmail}
+              {translate(settings.customerEmailLabel)}: {settings.customerEmail}
             </p>
           )}
         </div>
@@ -1506,7 +1512,7 @@ function DotMatrixCanvas({
             settings.documentFieldSettings.invoiceNumber.showField && (
               <p className="grid w-full grid-cols-[140px_1fr] gap-3">
                 <span className="text-slate-600">
-                  {settings.documentFieldSettings.invoiceNumber.label}:
+                  {translate(settings.documentFieldSettings.invoiceNumber.label)}:
                 </span>
                 <b>INV-2024-001</b>
               </p>
@@ -1515,7 +1521,7 @@ function DotMatrixCanvas({
             settings.documentFieldSettings.invoiceDate.showField && (
               <p className="grid w-full grid-cols-[140px_1fr] gap-3">
                 <span className="text-slate-600">
-                  {settings.documentFieldSettings.invoiceDate.label}:
+                  {translate(settings.documentFieldSettings.invoiceDate.label)}:
                 </span>
                 <b>2024-03-20</b>
               </p>
@@ -1532,7 +1538,7 @@ function DotMatrixCanvas({
               {getBankRows(preview, bankDetails).map(([labelText, value]) => (
                 <p key={labelText}>
                   <span className="inline-block min-w-[120px] text-slate-700">
-                    {labelText}:
+                  {translate(labelText)}:
                   </span>
                   <span>{value}</span>
                 </p>
@@ -1542,26 +1548,27 @@ function DotMatrixCanvas({
 
           {settings.showPaymode && (
             <div className="mt-10 text-[14px] leading-6">
-              <p className="text-slate-600">PayMode :</p>
-              <p>Cash</p>
+              <p className="text-slate-600">{translate("PayMode")} :</p>
+              <p>{translate("Cash")}</p>
             </div>
           )}
 
           {settings.showNarration && (
             <div className="mt-7 text-[14px] leading-6">
-              <p className="text-slate-600">Narration :</p>
-              <p>Test</p>
+              <p className="text-slate-600">{translate("Narration")} :</p>
+              <p>{translate("Test")}</p>
             </div>
           )}
 
           {settings.showTerms && (
             <section className="mt-10 pl-4">
               <h3 className="font-serif text-[16px] font-bold text-slate-950">
-                Terms &amp; Conditions
+                {translate("Terms & Conditions")}
               </h3>
               <p className="mt-4 font-serif text-[13px] leading-6">
-                Payment is due within 30 days. Late payments are subject to a 2%
-                monthly fee.
+                {translate(
+                  "Payment is due within 30 days. Late payments are subject to a 2% monthly fee.",
+                )}
               </p>
             </section>
           )}
@@ -1573,17 +1580,17 @@ function DotMatrixCanvas({
       <footer className="mx-5 mt-20 border-t border-slate-300 pt-4 text-[12px] leading-6 text-slate-950">
         <div className="grid grid-cols-2 gap-10">
           <div>
-            <p className="font-bold">Thank You</p>
-            <p className="font-bold">Visit Again</p>
-            <p className="mt-5">Received By:</p>
+            <p className="font-bold">{translate("Thank You")}</p>
+            <p className="font-bold">{translate("Visit Again")}</p>
+            <p className="mt-5">{translate("Received By")}:</p>
             <div className="mt-4 h-px w-52 bg-slate-950" />
           </div>
 
           <div className="text-right">
-            <p>For:</p>
+            <p>{translate("For")}:</p>
             <p>Mysale Books</p>
             <div className="ml-auto mt-5 h-px w-52 bg-slate-950" />
-            <p>Authorised Signatory</p>
+            <p>{translate("Authorised Signatory")}</p>
           </div>
         </div>
       </footer>
@@ -1609,7 +1616,7 @@ function DotMatrixItemsTable({
                 textAlign: column.align,
               }}
             >
-              {column.label}
+              {translate(column.label)}
             </th>
           ))}
         </tr>
@@ -1836,7 +1843,7 @@ function DocumentDetails({
               textAlign: field.alignment,
             }}
           >
-            <span style={{ color: theme.mutedTextColor }}>{field.label}:</span>
+            <span style={{ color: theme.mutedTextColor }}>{translate(field.label)}:</span>
             <b>{documentFieldValues[key]}</b>
           </p>
         ))}
@@ -2016,7 +2023,9 @@ function CompanyBlock({ settings }: { settings: DesignerSettings }) {
                 : "justify-start"
           }`}
         >
-          <div className="text-[16px] text-slate-900">Company Logo</div>
+          <div className="text-[16px] text-slate-900">
+            {translate("Company Logo")}
+          </div>
         </div>
       )}
 
@@ -2045,7 +2054,7 @@ function CompanyBlock({ settings }: { settings: DesignerSettings }) {
             <p>
               {settings.showCompanyFieldLabels && (
                 <>
-                  <span>Tax ID:</span>
+                  <span>{translate("Tax ID")}:</span>
                   <br />
                 </>
               )}
@@ -2069,7 +2078,7 @@ function CompanyBlock({ settings }: { settings: DesignerSettings }) {
             <p>
               {settings.showCompanyFieldLabels && (
                 <>
-                  <span>Email:</span>
+                  <span>{translate("Email")}:</span>
                   <br />
                 </>
               )}
@@ -2316,7 +2325,9 @@ function PaymentLine({
 
   return (
     <div className="flex justify-between" style={style}>
-      <span style={typographyStyle(typography, "label")}>{setting.label}</span>
+      <span style={typographyStyle(typography, "label")}>
+        {translate(setting.label)}
+      </span>
       <span style={typographyStyle(typography, "value")}>{value}</span>
     </div>
   );
@@ -2335,7 +2346,7 @@ function TermsAndConditions({ settings }: { settings: DesignerSettings }) {
       }}
     >
       <p className="mb-10 text-center text-[12px] text-slate-600">
-        Terms &amp; Conditions
+        {translate("Terms & Conditions")}
       </p>
 
       <h3
@@ -2349,7 +2360,7 @@ function TermsAndConditions({ settings }: { settings: DesignerSettings }) {
           textDecoration: titleStyle.underline ? "underline" : "none",
         }}
       >
-        Terms and Conditions
+        {translate("Terms and Conditions")}
       </h3>
 
       <p
@@ -2358,8 +2369,9 @@ function TermsAndConditions({ settings }: { settings: DesignerSettings }) {
           lineHeight: 1.5,
         }}
       >
-        Payment is due within 30 days. Late payments are subject to a 2% monthly
-        fee.
+        {translate(
+          "Payment is due within 30 days. Late payments are subject to a 2% monthly fee.",
+        )}
       </p>
     </section>
   );
@@ -2426,7 +2438,7 @@ function BankDetails({
           fontSize: 14,
         }}
       >
-        Payment Information
+        {translate("Payment Information")}
       </h3>
 
       <div
@@ -2451,7 +2463,7 @@ function BankDetails({
             }}
           >
             <span style={typographyStyle(bankStyle.typography, "label")}>
-              {labels[key] || field.label}:
+              {translate(labels[key] || field.label)}:
             </span>{" "}
             <b style={typographyStyle(bankStyle.typography, "value")}>
               {values[key]}

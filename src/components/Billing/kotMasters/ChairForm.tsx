@@ -62,7 +62,12 @@ export default function ChairForm({
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
   ) => {
     const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
+    setForm((prev) => ({
+      ...prev,
+      [name]: value,
+      ...(name === "floor_id" ? { section_id: "", table_id: "" } : {}),
+      ...(name === "section_id" ? { table_id: "" } : {}),
+    }));
   };
 
   const sectionsForFloor = form.floor_id

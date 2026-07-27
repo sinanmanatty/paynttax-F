@@ -771,7 +771,7 @@ export default function AppRoutes() {
       <Route
         path="/report/user-activity"
         element={
-          <ProtectedRoute allowedRoles={["admin"]} permission="USER_ACTIVITY_REPORT">
+          <ProtectedRoute allowedRoles={["admin", "user"]} permission="USER_ACTIVITY_REPORT">
             <UserActivityReportPage />
           </ProtectedRoute>
         }
@@ -780,7 +780,7 @@ export default function AppRoutes() {
       <Route
         path="/report/audit-report"
         element={
-          <ProtectedRoute allowedRoles={["admin"]} permission="AUDIT_REPORT">
+          <ProtectedRoute allowedRoles={["admin", "user"]} permission="AUDIT_REPORT">
             <AuditReportPage />
           </ProtectedRoute>
         }
@@ -789,7 +789,7 @@ export default function AppRoutes() {
       <Route
         path="/report/branch-report"
         element={
-          <ProtectedRoute allowedRoles={["admin"]} permission="BRANCH_REPORT">
+          <ProtectedRoute allowedRoles={["admin", "user"]} permission="BRANCH_REPORT">
             <BranchReportPage />
           </ProtectedRoute>
         }
@@ -797,7 +797,7 @@ export default function AppRoutes() {
       <Route
         path="/report/day-book"
         element={
-          <ProtectedRoute allowedRoles={["admin"]} permission="DAY_BOOK_REPORT">
+          <ProtectedRoute allowedRoles={["admin", "user"]} permission="DAY_BOOK_REPORT">
             <DayBookReportPage />
           </ProtectedRoute>
         }
@@ -805,7 +805,7 @@ export default function AppRoutes() {
       <Route
         path="/report/cash-book"
         element={
-          <ProtectedRoute allowedRoles={["admin"]} permission="CASH_BOOK_REPORT">
+          <ProtectedRoute allowedRoles={["admin", "user"]} permission="CASH_BOOK_REPORT">
             <CashBookReportPage />
           </ProtectedRoute>
         }
@@ -813,7 +813,7 @@ export default function AppRoutes() {
       <Route
         path="/report/bank-book"
         element={
-          <ProtectedRoute allowedRoles={["admin"]} permission="BANK_BOOK_REPORT">
+          <ProtectedRoute allowedRoles={["admin", "user"]} permission="BANK_BOOK_REPORT">
             <BankBookReportPage />
           </ProtectedRoute>
         }

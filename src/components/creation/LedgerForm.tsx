@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { getAccountGroups } from "../../services/creations/accountGroupService";
+import { getResponseList } from "../../utils/apiResponse";
 
 interface LedgerFormProps {
   mode?: "create" | "edit";
@@ -7,25 +9,28 @@ interface LedgerFormProps {
   onStatusChange?: (status: string) => void;
 }
 
+const emptyLedgerForm = {
+  ledger_name: "",
+  ledger_code: "",
+  ledger_local_name: "",
+  account_group: "",
+  maintain_billwise: false,
+  taxable: false,
+  list_in_payment_mode: false,
+  sub_ledger: false,
+  opening_type: "Debit",
+  opening_balance: 0,
+  status: "Active",
+};
+
 export default function LedgerForm({
   mode,
   initialData,
   setFormData,
   onStatusChange,
 }: LedgerFormProps) {
-  const [formData, setForm] = useState({
-    ledger_name: "",
-    ledger_code: "",
-    ledger_local_name: "",
-    account_group: "",
-    maintain_billwise: false,
-    taxable: false,
-    list_in_payment_mode: false,
-    sub_ledger: false,
-    opening_type: "Debit",
-    opening_balance: 0,
-    status: "Active",
-  });
+  const [formData, setForm] = useState(emptyLedgerForm);
+  const [accountGroups, setAccountGroups] = useState<string[]>([]);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
@@ -50,6 +55,17 @@ export default function LedgerForm({
   );
 
   useEffect(() => {
+    getAccountGroups()
+      .then((res) => {
+        const names = getResponseList<any>(res)
+          .map((group) => group?.name)
+          .filter(Boolean);
+        setAccountGroups(Array.from(new Set(names)).sort());
+      })
+      .catch(() => setAccountGroups([]));
+  }, []);
+
+  useEffect(() => {
     setFormData?.(formData);
   }, [formData, setFormData]);
 
@@ -60,12 +76,22 @@ export default function LedgerForm({
   }, [canListInPaymentMode, formData.list_in_payment_mode]);
 
   useEffect(() => {
+    if (mode === "create") {
+      setForm(emptyLedgerForm);
+      return;
+    }
+
     if (mode === "edit" && initialData) {
       setForm({
+        ...emptyLedgerForm,
         ...initialData,
       });
     }
   }, [mode, initialData]);
+
+  const accountGroupOptions = formData.account_group && !accountGroups.includes(formData.account_group)
+    ? [...accountGroups, formData.account_group].sort()
+    : accountGroups;
 
   return (
     <div className="space-y-4 text-sm">
@@ -112,11 +138,11 @@ export default function LedgerForm({
             onChange={handleChange}
           >
             <option value="">Select account group</option>
-            <option>Current Liabilities</option>
-            <option>Direct Income</option>
-            <option>Expenses</option>
-            <option>Cash-in-Hand</option>
-            <option>Bank Accounts</option>
+            {accountGroupOptions.map((group) => (
+              <option key={group} value={group}>
+                {group}
+              </option>
+            ))}
           </select>
         </div>
       </div>

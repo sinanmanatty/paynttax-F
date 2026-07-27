@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
+import { useLanguage } from "../../i18n";
 import { sidebarConfig } from "../../config/sidebar";
 import { useAuthStore } from "../../store/authStore";
 import { useUIStore } from "../../store/uiStore";
@@ -36,18 +37,25 @@ function getCenteredTop(el: HTMLElement, popupHeight: number): number {
   return clampTop(rect.top + rect.height / 2 - popupHeight / 2, popupHeight);
 }
 
-function getSmartLeft(
-  anchorLeft: number,
-  anchorWidth: number,
+// RTL-aware: when the sidebar is mirrored to the right edge of the
+// screen, flyouts should try to open to the LEFT of their anchor first,
+// falling back to the right if there isn't room.
+function getSmartHorizontal(
+  anchorRect: DOMRect,
   popupWidth: number,
+  isRTL: boolean,
   gap = 4,
 ): number {
-  const rightLeft = anchorLeft + anchorWidth + gap;
-  if (rightLeft + popupWidth + 8 <= window.innerWidth) return rightLeft;
-  return Math.max(8, anchorLeft - popupWidth - gap);
+  if (isRTL) {
+    const leftPos = anchorRect.left - popupWidth - gap;
+    if (leftPos >= 8) return leftPos;
+    return Math.min(anchorRect.right + gap, window.innerWidth - popupWidth - 8);
+  }
+  const rightPos = anchorRect.right + gap;
+  if (rightPos + popupWidth + 8 <= window.innerWidth) return rightPos;
+  return Math.max(8, anchorRect.left - popupWidth - gap);
 }
 
-const SIDEBAR_W = 86;
 const L2_W = 224;
 const L3_W = 210;
 
@@ -55,6 +63,7 @@ const L3_W = 210;
 type L3FlyoutProps = {
   sub: MenuChild;
   anchorEl: HTMLElement;
+  isRTL: boolean;
   onMouseEnter: () => void;
   onMouseLeave: () => void;
   onClose: () => void;
@@ -63,20 +72,23 @@ type L3FlyoutProps = {
 const L3Flyout = ({
   sub,
   anchorEl,
+  isRTL,
   onMouseEnter,
   onMouseLeave,
   onClose,
 }: L3FlyoutProps) => {
+  const { t } = useLanguage();
   const FLYOUT_H = Math.min(
     (sub.children?.length ?? 0) * 40 + 44,
     window.innerHeight - 16,
   );
   const top = getCenteredTop(anchorEl, FLYOUT_H);
-  const left = getSmartLeft(SIDEBAR_W, L2_W, L3_W) - 10;
+  const left = getSmartHorizontal(anchorEl.getBoundingClientRect(), L3_W, isRTL);
 
   return createPortal(
     <div
       className="fixed z-9999 bg-white border border-gray-200 rounded-xl shadow-2xl overflow-hidden"
+      dir={isRTL ? "rtl" : "ltr"}
       style={{
         left,
         top,
@@ -88,7 +100,7 @@ const L3Flyout = ({
       onMouseLeave={onMouseLeave}
     >
       <div className="px-4 py-2 text-xs font-bold text-[#0146AD] uppercase tracking-wider border-b border-gray-100 bg-blue-50">
-        {sub.name}
+        {t(sub.name)}
       </div>
       {sub.children?.map((leaf) => (
         <Link
@@ -97,7 +109,7 @@ const L3Flyout = ({
           onClick={onClose}
           className="flex items-center px-4 py-1.5 text-sm font-medium text-gray-600 hover:bg-blue-50 hover:text-[#0146AD] transition-colors"
         >
-          {leaf.name}
+          {t(leaf.name)}
         </Link>
       ))}
     </div>,
@@ -109,6 +121,7 @@ const L3Flyout = ({
 type L2PopupProps = {
   item: MenuItem;
   anchorEl: HTMLElement;
+  isRTL: boolean;
   onClose: () => void;
   onMouseEnter: () => void;
   onMouseLeave: () => void;
@@ -117,10 +130,12 @@ type L2PopupProps = {
 const L2Popup = ({
   item,
   anchorEl,
+  isRTL,
   onClose,
   onMouseEnter,
   onMouseLeave,
 }: L2PopupProps) => {
+  const { t } = useLanguage();
   const [hoveredSub, setHoveredSub] = useState<string | null>(null);
   const subRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -165,11 +180,12 @@ const L2Popup = ({
     window.innerHeight - 16,
   );
   const top = getCenteredTop(anchorEl, POPUP_H);
-  const left = getSmartLeft(0, SIDEBAR_W, L2_W);
+  const left = getSmartHorizontal(anchorEl.getBoundingClientRect(), L2_W, isRTL);
 
   return createPortal(
     <div
       className="fixed z-9998"
+      dir={isRTL ? "rtl" : "ltr"}
       style={{ left, top, width: L2_W }}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
@@ -179,7 +195,7 @@ const L2Popup = ({
         style={{ maxHeight: window.innerHeight - top - 8, overflowY: "auto" }}
       >
         <div className="px-4 py-1 text-xs font-bold text-[#0146AD] uppercase tracking-wider border-b border-gray-100 bg-blue-50">
-          {item.name}
+          {t(item.name)}
         </div>
 
         {item.children?.map((sub) => {
@@ -216,10 +232,10 @@ const L2Popup = ({
                 <div
                   className={`flex items-center justify-between px-4 py-1.5 text-sm font-medium cursor-default select-none transition-colors ${isL3Open ? "bg-blue-50 text-[#0146AD]" : "text-gray-600 hover:bg-blue-50 hover:text-[#0146AD]"}`}
                 >
-                  <span>{sub.name}</span>
+                  <span>{t(sub.name)}</span>
                   <ChevronRight
                     size={14}
-                    className={isL3Open ? "text-[#0146AD]" : "text-gray-400"}
+                    className={`rtl:rotate-180 ${isL3Open ? "text-[#0146AD]" : "text-gray-400"}`}
                   />
                 </div>
               ) : (
@@ -228,7 +244,7 @@ const L2Popup = ({
                   onClick={onClose}
                   className="flex items-center px-4 py-1.5 text-sm font-medium text-gray-600 hover:bg-blue-50 hover:text-[#0146AD] transition-colors"
                 >
-                  {sub.name}
+                  {t(sub.name)}
                 </Link>
               )}
 
@@ -236,6 +252,7 @@ const L2Popup = ({
                 <L3Flyout
                   sub={sub}
                   anchorEl={subRefs.current[sub.name]!}
+                  isRTL={isRTL}
                   onClose={onClose}
                   onMouseEnter={() => {
                     mouseInL3.current = true;
@@ -263,6 +280,7 @@ type ExpandedMenuProps = {
 };
 
 const ExpandedMenu = ({ menu, location }: ExpandedMenuProps) => {
+  const { t } = useLanguage();
   const [openL1, setOpenL1] = useState<string | null>(null);
   const [openL2, setOpenL2] = useState<string | null>(null);
 
@@ -285,11 +303,11 @@ const ExpandedMenu = ({ menu, location }: ExpandedMenuProps) => {
                   <item.icon size={20} />
                 </div>
                 <span className="flex-1 text-sm font-bold text-gray-500">
-                  {item.name}
+                  {t(item.name)}
                 </span>
                 <ChevronRight
                   size={14}
-                  className={`text-gray-400 transition-transform ${l1Open ? "rotate-90" : ""}`}
+                  className={`text-gray-400 transition-transform rtl:rotate-180 ${l1Open ? "rotate-90 rtl:rotate-90" : ""}`}
                 />
               </div>
             ) : (
@@ -303,12 +321,12 @@ const ExpandedMenu = ({ menu, location }: ExpandedMenuProps) => {
                 <span
                   className={`text-sm font-bold ${isActive ? "text-[#0146AD]" : "text-gray-500"}`}
                 >
-                  {item.name}
+                  {t(item.name)}
                 </span>
               </Link>
             )}
             {l1Open && item.children && (
-              <div className="ml-4 border-l border-gray-100 pl-2">
+              <div className="ms-4 border-s border-gray-100 ps-2">
                 {item.children.map((sub) => {
                   const l2Open = openL2 === sub.name;
                   const hasKids = !!sub.children?.length;
@@ -319,10 +337,10 @@ const ExpandedMenu = ({ menu, location }: ExpandedMenuProps) => {
                           onClick={() => setOpenL2(l2Open ? null : sub.name)}
                           className="flex items-center justify-between px-3 py-1.5 text-sm text-gray-600 hover:text-[#0146AD] cursor-pointer hover:bg-gray-50 rounded"
                         >
-                          <span className="font-medium">{sub.name}</span>
+                          <span className="font-medium">{t(sub.name)}</span>
                           <ChevronRight
                             size={13}
-                            className={`text-gray-400 transition-transform ${l2Open ? "rotate-90" : ""}`}
+                            className={`text-gray-400 transition-transform rtl:rotate-180 ${l2Open ? "rotate-90 rtl:rotate-90" : ""}`}
                           />
                         </div>
                       ) : (
@@ -330,18 +348,18 @@ const ExpandedMenu = ({ menu, location }: ExpandedMenuProps) => {
                           to={sub.path}
                           className="block px-3 py-2 text-sm text-gray-600 hover:text-[#0146AD] hover:bg-gray-50 rounded"
                         >
-                          {sub.name}
+                          {t(sub.name)}
                         </Link>
                       )}
                       {l2Open && hasKids && (
-                        <div className="ml-3 border-l border-gray-100 pl-2 pb-1">
+                        <div className="ms-3 border-s border-gray-100 ps-2 pb-1">
                           {sub.children!.map((leaf) => (
                             <Link
                               key={leaf.name}
                               to={leaf.path}
                               className="block px-3 py-1.5 text-sm text-gray-500 hover:text-[#0146AD] hover:bg-gray-50 rounded"
                             >
-                              {leaf.name}
+                              {t(leaf.name)}
                             </Link>
                           ))}
                         </div>
@@ -362,6 +380,7 @@ const ExpandedMenu = ({ menu, location }: ExpandedMenuProps) => {
 
 // ─── Main Sidebar ─────────────────────────────────────────────────────────────
 const Sidebar = () => {
+  const { t, isRTL } = useLanguage();
   const { collapsed, toggleSidebar } = useUIStore();
   const { role, permissions } = useAuthStore();
   const location = useLocation();
@@ -393,15 +412,20 @@ const Sidebar = () => {
 
   const filterMenuByPermission = (items: any[], permissions: string[]) => {
     return items
-      .filter(
-        (item) => !item.permission || permissions.includes(item.permission),
-      )
-      .map((item) => ({
-        ...item,
-        children: item.children
+      .map((item) => {
+        const children = item.children
           ? filterMenuByPermission(item.children, permissions)
-          : undefined,
-      }));
+          : undefined;
+
+        return { ...item, children };
+      })
+      .filter((item) => {
+        const hasPermission =
+          !item.permission || permissions.includes(item.permission);
+        const hasVisibleChildren = !!item.children?.length;
+
+        return hasPermission || hasVisibleChildren;
+      });
   };
 
   const rawMenu = (sidebarConfig[role as keyof typeof sidebarConfig] ||
@@ -450,7 +474,8 @@ const Sidebar = () => {
 
   return (
     <div
-      className={`fixed top-0 left-0 h-screen bg-white border-r border-gray-200 flex flex-col transition-all duration-200 ${collapsed ? "w-24" : "w-64"}`}
+      dir={isRTL ? "rtl" : "ltr"}
+      className={`fixed top-0 start-0 h-screen bg-white border-e border-gray-200 flex flex-col transition-all duration-200 ${collapsed ? "w-24" : "w-64"}`}
     >
       <div className="p-3 text-center shrink-0">
         <h1 className="text-lg font-bold">TT</h1>
@@ -481,7 +506,7 @@ const Sidebar = () => {
                       <item.icon size={20} />
                     </div>
                     <span className="text-[10px] mt-1 font-bold text-gray-700 text-center">
-                      {item.name}
+                      {t(item.name)}
                     </span>
                   </div>
                 ) : (
@@ -495,7 +520,7 @@ const Sidebar = () => {
                       <item.icon size={20} />
                     </div>
                     <span className="text-[10px] font-bold mt-1 text-gray-700 text-center">
-                      {item.name}
+                      {t(item.name)}
                     </span>
                   </Link>
                 )}
@@ -504,6 +529,7 @@ const Sidebar = () => {
                   <L2Popup
                     item={item}
                     anchorEl={hoveredAnchor}
+                    isRTL={isRTL}
                     onClose={closePopup}
                     onMouseEnter={handlePopupEnter}
                     onMouseLeave={handlePopupLeave}
@@ -523,8 +549,8 @@ const Sidebar = () => {
           onClick={toggleSidebar}
           className={`w-full flex ${collapsed ? "justify-center" : "items-center gap-2"} p-2 hover:bg-gray-100`}
         >
-          <ChevronLeft className={collapsed ? "size-3 rotate-180" : "size-3"} />
-          {!collapsed && <span className="text-xs">Collapse Menu</span>}
+          <ChevronLeft className={`rtl:-scale-x-100 ${collapsed ? "size-3 rotate-180" : "size-3"}`} />
+          {!collapsed && <span className="text-xs">{t("Collapse Menu")}</span>}
         </button>
       </div>
     </div>

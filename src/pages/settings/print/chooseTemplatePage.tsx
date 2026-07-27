@@ -5,6 +5,7 @@ import { Pencil, Trash2, X } from "lucide-react";
 
 import Layout from "../../../components/layout/Layout";
 import DeleteConfirmPopup from "../../../components/common/DeleteConfirmPopup";
+import { useLanguage } from "../../../i18n";
 import ClassicTemplate from "../../../components/print/templates/invoice/ClassicTemplate";
 import ModernTemplate from "../../../components/print/templates/invoice/ModernTemplate";
 import CompactTemplate from "../../../components/print/templates/invoice/CompactTemplate";
@@ -110,6 +111,7 @@ const templates: {
 export default function ChooseTemplatePage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { t, isRTL } = useLanguage();
   const { settings, updateSetting } = usePrintSettings();
   const [toast, setToast] = useState<string | null>(null);
   const [customTemplates, setCustomTemplates] = useState<PrintTemplateRecord[]>([]);
@@ -269,11 +271,11 @@ export default function ChooseTemplatePage() {
           setSelectedCustomTemplateId(null);
         }
 
-        setToast("Template deleted");
+        setToast(t("Template deleted"));
         window.setTimeout(() => setToast(null), 2000);
       })
       .catch(() => {
-        setToast("Delete failed");
+        setToast(t("Delete failed"));
         window.setTimeout(() => setToast(null), 2000);
       });
   };
@@ -290,7 +292,7 @@ export default function ChooseTemplatePage() {
         <div className="min-h-[calc(100vh-120px)] rounded-2xl bg-white px-6 py-6 shadow-sm">
           <div className="mb-10 flex items-center justify-between">
             <h1 className="text-[18px] font-semibold text-slate-800">
-              Choose Template
+              {t("Choose Template")}
             </h1>
 
             <button
@@ -298,7 +300,7 @@ export default function ChooseTemplatePage() {
               onClick={handleDesignTemplate}
               className="h-11 rounded-lg bg-[#0072bc] px-7 text-sm font-semibold text-white shadow-sm transition hover:bg-[#005f9e]"
             >
-              Design a Template
+              {t("Design a Template")}
             </button>
           </div>
 
@@ -317,12 +319,12 @@ export default function ChooseTemplatePage() {
                       : "border-slate-200 bg-white text-slate-700 hover:border-[#0072bc] hover:text-[#0072bc]"
                   }`}
                 >
-                  {category}
+                  {t(category)}
                   {catTemplate && (
                     <span
                       className="ml-2 inline-flex items-center gap-0.5 rounded-full bg-green-500 pl-1.5 pr-1 py-0.5 text-[10px] font-bold text-white"
                       onClick={(e) => handleClearCategoryTemplate(category, e)}
-                      title="Clear template selection"
+                      title={t("Clear template selection")}
                     >
                       ✓
                       <X size={9} strokeWidth={3} />
@@ -333,7 +335,10 @@ export default function ChooseTemplatePage() {
             })}
           </div>
 
-          <div className="grid gap-x-20 gap-y-6 px-12 md:grid-cols-2 xl:grid-cols-4">
+          <div
+            className="grid gap-x-20 gap-y-6 px-12 md:grid-cols-2 xl:grid-cols-4"
+            dir="ltr"
+          >
             {templates.map((template) => {
               const activeCatTemplate = settings.categoryTemplates?.[activeCategory];
               const selected =
@@ -361,14 +366,17 @@ export default function ChooseTemplatePage() {
                     </div>
                   </div>
 
-                  <div className="bg-white px-4 py-5 text-center">
+                  <div
+                    className="bg-white px-4 py-5 text-center"
+                    dir={isRTL ? "rtl" : "ltr"}
+                  >
                     <h2 className="text-[16px] font-bold text-slate-800">
-                      {template.name}
+                      {t(template.name)}
                     </h2>
 
                     {selected && (
                       <p className="mt-3 text-sm font-semibold text-[#0072bc]">
-                        Selected
+                        {t("Selected")}
                       </p>
                     )}
                   </div>
@@ -398,8 +406,8 @@ export default function ChooseTemplatePage() {
                         event.stopPropagation();
                         handleCustomTemplateEdit(template.id);
                       }}
-                      title="Edit"
-                      aria-label="Edit template"
+                      title={t("Edit")}
+                      aria-label={t("Edit template")}
                       className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#0072bc] shadow-sm transition hover:bg-sky-50"
                     >
                       <Pencil size={15} />
@@ -411,8 +419,8 @@ export default function ChooseTemplatePage() {
                         event.stopPropagation();
                         handleCustomTemplateDelete(template);
                       }}
-                      title="Delete"
-                      aria-label="Delete template"
+                      title={t("Delete")}
+                      aria-label={t("Delete template")}
                       className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-red-600 shadow-sm transition hover:bg-red-50"
                     >
                       <Trash2 size={15} />
@@ -434,14 +442,17 @@ export default function ChooseTemplatePage() {
                       </div>
                     </div>
 
-                    <div className="bg-white px-4 py-5 text-center">
+                    <div
+                      className="bg-white px-4 py-5 text-center"
+                      dir={isRTL ? "rtl" : "ltr"}
+                    >
                       <h2 className="truncate text-[16px] font-bold text-slate-800">
                         {template.template_name}
                       </h2>
 
                       {selected && (
                         <p className="mt-3 text-sm font-semibold text-[#0072bc]">
-                          Selected
+                          {t("Selected")}
                         </p>
                       )}
                     </div>
@@ -457,7 +468,7 @@ export default function ChooseTemplatePage() {
               onClick={() => navigate("/settings/print")}
               className="rounded-lg border border-gray-300 bg-white px-6 py-3 text-sm font-semibold text-slate-700 transition-all duration-200 hover:bg-gray-50 hover:shadow-sm"
             >
-              Back
+              {t("Back")}
             </button>
 
             <button
@@ -465,7 +476,7 @@ export default function ChooseTemplatePage() {
               onClick={handleSaveAndUpdate}
               className="rounded-lg bg-[#0072bc] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#005f9e] hover:shadow-md active:translate-y-0"
             >
-              Save and Update
+              {t("Save and Update")}
             </button>
           </div>
         </div>
@@ -473,8 +484,10 @@ export default function ChooseTemplatePage() {
 
       <DeleteConfirmPopup
         open={!!deleteTarget}
-        title="Delete Template"
-        message={`Delete "${deleteTarget?.template_name}" template? This cannot be undone.`}
+        title={t("Delete Template")}
+        message={t("Delete template confirmation", {
+          name: deleteTarget?.template_name || "",
+        })}
         onClose={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
       />

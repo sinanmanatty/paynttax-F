@@ -43,6 +43,7 @@ export interface InvoiceCreate {
   narration?: string;
   source_type?: InvoiceSourceType;
   source_id?: number;
+  source_ids?: number[];
   source_no?: string;
   items: InvoiceItemCreate[];
 }
@@ -98,6 +99,7 @@ export interface InvoiceOut {
   status: string;
   source_type?: InvoiceSourceType;
   source_id?: number;
+  source_ids?: number[];
   source_no?: string;
   created_at: string;
   items: InvoiceItemOut[];

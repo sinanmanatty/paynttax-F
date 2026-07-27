@@ -1,5 +1,78 @@
-import { useNavigate, useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useLanguage } from "../../i18n";
 import type { PageType } from "../../types/pageTypes";
+
+const pageNames: Partial<Record<PageType, string>> = {
+  billing: "Billing",
+  transaction_history: "Transaction History",
+  transaction_report: "Transaction Report",
+  sales_return: "Sales Return",
+  quotation: "Quotation",
+  sales_order: "Sales Order",
+  delivery_note: "Delivery Note",
+  proforma_invoice: "Proforma Invoice",
+  ledger_fund: "Ledger Fund",
+  credit_note: "Credit Note",
+  purchase: "Purchase",
+  purchase_return: "Purchase Return",
+  purchase_order: "Purchase Order",
+  debit_note: "Debit Note",
+  add_product: "Item",
+  stock: "Stock",
+  purchase_report: "Purchase Report",
+  payment: "Payment",
+  receipt: "Receipt",
+  customer: "Customer",
+  supplier: "Supplier",
+  employee: "Employee",
+  bank: "Bank",
+  unit: "Unit",
+  category: "Category",
+  ledger: "Ledger",
+  account_group: "Account Group",
+  branch: "Branch",
+  vehicle: "Vehicle",
+  warehouse: "Stock Location",
+  counter: "Counter",
+  department: "Department",
+  purchase_return_report: "Purchase Return Report",
+  sales_report: "Sales Report",
+  sales_return_report: "Sales Return Report",
+  stock_report: "Stock Report",
+  tax_report: "Tax Report",
+  ledger_report: "Ledger Report",
+  user: "User",
+  user_activity_report: "User Activity Report",
+  audit_report: "Audit Report",
+  branch_report: "Branch Report",
+  admin: "Admins",
+  SA_company: "Admins",
+  SA_report: "Admins Reports",
+  Super_Admin: "Super Admin",
+  A_report: "Administrator Reports",
+  A_plan: "Plans",
+  settings: "Settings",
+  Admin_Requests: "Admins Requests",
+  kot: "KOT",
+};
+
+const getModuleName = (pathname: string) => {
+  if (pathname.includes("/inventory")) return "Inventory";
+  if (pathname.includes("/accounting")) return "Accounting";
+  if (pathname.includes("/creation")) return "Creation";
+  if (pathname.includes("/ledger")) return "Billing";
+  if (pathname.includes("/billing")) return "Billing";
+  if (pathname.includes("/report")) return "Reports";
+  if (pathname.includes("/settings")) return "Settings";
+  if (pathname.includes("/SettingsPage")) return "";
+  if (pathname.includes("/admins")) return "";
+  if (pathname.includes("/companies")) return "";
+  if (pathname.includes("/SA_report")) return "";
+  if (pathname.includes("/Super_Admin")) return "";
+  if (pathname.includes("/A_plans")) return "";
+  if (pathname.includes("/A_report")) return "";
+  return "Billing";
+};
 
 export default function Breadcrumb({
   type,
@@ -10,143 +83,12 @@ export default function Breadcrumb({
   label?: string;
   parent?: { label: string; path?: string };
 }) {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
 
-  const module = location.pathname.includes("/inventory")
-    ? "Inventory"
-    : location.pathname.includes("/accounting")
-      ? "Accounting"
-      : location.pathname.includes("/creation")
-        ? "Creation"
-        : location.pathname.includes("/ledger")
-          ? "Billing"
-          : location.pathname.includes("/billing")
-            ? "Billing"
-            : location.pathname.includes("/report")
-              ? "Reports"
-              : location.pathname.includes("/admins")
-                ? ""
-                : location.pathname.includes("/companies")
-                  ? ""
-                  : location.pathname.includes("/SA_report")
-                    ? ""
-                    : location.pathname.includes("/Super_Admin")
-                      ? ""
-                      : location.pathname.includes("/A_plans")
-                        ? ""
-                        : location.pathname.includes("/A_report")
-                          ? ""
-                          : location.pathname.includes("/SettingsPage")
-                            ? ""
-                            : location.pathname.includes("/settings")
-                              ? "Settings"
-                              : "Billing";
-
-  const pageName =
-    type === "billing"
-      ? "Billing"
-      : type === "transaction_history"
-        ? "Transaction Report"
-        : type === "transaction_report"
-          ? "Transaction Report"
-        : type === "sales_return"
-          ? "Sales Return"
-          : type === "quotation"
-            ? "Quotation"
-            : type === "sales_order"
-              ? "Sales Order"
-              : type === "delivery_note"
-                ? "Delivery Note"
-                : type === "proforma_invoice"
-                  ? "Proforma Invoice"
-                  : type === "ledger_fund"
-                    ? "Ledger Fund"
-                    : type === "credit_note"
-                      ? "Credit Note"
-                      : type === "purchase"
-                        ? "Purchase"
-                        : type === "purchase_return"
-                          ? "Purchase Return"
-                          : type === "purchase_order"
-                            ? "Purchase Order"
-                            : type === "debit_note"
-                              ? "Debit Note"
-                              : type === "add_product"
-                                ? "Item"
-                                : type === "stock"
-                                  ? "Stock"
-                                  : type === "purchase_report"
-                                    ? "Purchase Report"
-                                    : type === "payment"
-                                      ? "Payment"
-                                      : type === "receipt"
-                                        ? "Receipt"
-                                        : type === "customer"
-                                          ? "Customer"
-                                          : type === "supplier"
-                                            ? "Supplier"
-                                            : type === "employee"
-                                              ? "Employee"
-                                              : type === "bank"
-                                                ? "Bank"
-                                                : type === "unit"
-                                                  ? "Unit"
-                                                  : type === "category"
-                                                    ? "Category"
-                                                    : type === "ledger"
-                                                      ? "Ledger"
-                                                      : type === "account_group"
-                                                        ? "Account Group"
-                                                        : type === "branch"
-                                                          ? "Branch"
-                                                          : type === "vehicle"
-                                                            ? "Vehicle"
-                                                            : type === "warehouse"
-                                                              ? "Stock Location"
-                                                              : type === "counter"
-                                                                ? "Counter"
-                                                                : type === "department"
-                                                                  ? "Department"
-                                                                  : type === "purchase_return_report"
-                                                                      ? "Purchase Return Report"
-                                                                      : type === "sales_report"
-                                                                        ? "Sales Report"
-                                                                        : type === "sales_return_report"
-                                                                          ? "Sales Return Report"
-                                                                          : type === "stock_report"
-                                                                            ? "Stock Report"
-                                                                            : type === "tax_report"
-                                                                              ? "Tax Report"
-                                                                              : type === "ledger_report"
-                                                                                ? "Ledger Report"
-                                                                                : type === "user"
-                                                                                  ? "User"
-                                                                                  : type === "user_activity_report"
-                                                                                    ? "User Activity Report"
-                                                                                    : type === "audit_report"
-                                                                                      ? "Audit Report"
-                                                                                      : type === "branch_report"
-                                                                                        ? "Branch Report"
-                                                                                        : type === "admin"
-                                                                                          ? "Admins"
-                                                                                          : type === "SA_company"
-                                                                                            ? "Admins"
-                                                                                            : type === "SA_report"
-                                                                                              ? "Admins Reports"
-                                                                                              : type === "Super_Admin"
-                                                                                                ? "Super Admin"
-                                                                                                : type === "A_report"
-                                                                                                  ? "Administrator Reports"
-                                                                                                  : type === "A_plan"
-                                                                                                    ? "Plans"
-                                                                                                    : type === "settings"
-                                                                                                      ? "Settings"
-                                                                                                      : type === "Admin_Requests"
-                                                                                                        ? "Admins Requests"
-                                                                                                        : type === "kot"
-                                                                                                          ? "KOT"
-                                                                                                          : "Billing";
+  const module = getModuleName(location.pathname);
+  const pageName = pageNames[type] ?? "Billing";
 
   return (
     <div className="flex items-center gap-2 text-sm text-gray-500">
@@ -154,31 +96,33 @@ export default function Breadcrumb({
         onClick={() => navigate(-1)}
         className="flex cursor-pointer items-center gap-1"
       >
-        ← Back
+        {t("Back")}
       </span>
 
       {module && (
         <>
           <span>/</span>
-          <span>{module}</span>
+          <span>{t(module)}</span>
         </>
       )}
 
       {parent && (
         <>
-          <span>›</span>
+          <span>&gt;</span>
           <span
             className={`${parent.path ? "cursor-pointer text-gray-600" : ""}`}
             onClick={() => parent.path && navigate(parent.path)}
           >
-            {parent.label}
+            {t(parent.label)}
           </span>
         </>
       )}
 
-      <span>›</span>
+      <span>&gt;</span>
 
-      <span className="font-medium text-[#0146AD]">{label || pageName}</span>
+      <span className="font-medium text-[#0146AD]">
+        {t(label || pageName)}
+      </span>
     </div>
   );
 }

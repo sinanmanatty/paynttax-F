@@ -42,7 +42,6 @@ import {
   type InvoiceSourceType,
 } from "../../services/billing/invoiceService";
 import { loadInvoiceFromSource } from "../../services/billing/Mergeinvoicesources";
-import { updateKotStatus } from "../../services/creations/kotMasterService";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 import {
   getPrintablePaymentMode,
@@ -68,7 +67,6 @@ type KotInvoiceState =
 
 type PendingKotInvoice = {
   ids: number[];
-  statusAfterSave: "billed";
 };
 
 function mapKotItemToInitialItem(item: Record<string, any>): InitialItem {
@@ -402,11 +400,12 @@ export default function BillingPage() {
         narration: kot.narration || "",
         source_type: "kot",
         source_id: kot.id,
+        source_ids: kotIds,
         source_no: sourceNos.join(", ") || kot.kot_no,
       }));
 
       setPrefillItems(items);
-      setPendingKotInvoice({ ids: kotIds, statusAfterSave: "billed" });
+      setPendingKotInvoice({ ids: kotIds });
       toast.success(`Loaded ${kotIds.length || 1} KOT into invoice`);
       return;
     }
@@ -434,11 +433,12 @@ export default function BillingPage() {
       tax_mode: firstKot.tax_mode || "exclusive",
       source_type: "kot",
       source_id: state.kotIds[0],
+      source_ids: state.kotIds,
       source_no: sourceNos.join(", "),
     }));
 
     setPrefillItems(items);
-    setPendingKotInvoice({ ids: state.kotIds, statusAfterSave: "billed" });
+    setPendingKotInvoice({ ids: state.kotIds });
     toast.success(`Loaded ${state.kotIds.length} KOTs into invoice`);
   }, [location.state]);
 
@@ -558,6 +558,7 @@ export default function BillingPage() {
         narration: formState.narration || undefined,
         source_type: formState.source_type || undefined,
         source_id: formState.source_id || undefined,
+        source_ids: formState.source_ids || undefined,
         source_no: formState.source_no || undefined,
         items: validItems.map((i): InvoiceItemCreate => ({
           product_id: i.product_id || undefined,
@@ -578,12 +579,6 @@ export default function BillingPage() {
       const savedInvoice = response.data?.data;
 
       if (pendingKotInvoice) {
-        await Promise.all(
-          pendingKotInvoice.ids.map((id) =>
-            updateKotStatus(id, pendingKotInvoice.statusAfterSave),
-          ),
-        );
-
         toast.success("Related KOTs marked as billed");
       }
 

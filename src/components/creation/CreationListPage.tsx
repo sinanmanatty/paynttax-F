@@ -328,6 +328,7 @@ export default function CreationListPage<T extends { id: number }>({
         onSubmit={handleSubmit}
       >
         <config.FormComponent
+          key={`${drawerMode}-${selectedRow ? getRowId(selectedRow) : "new"}`}
           mode={drawerMode}
           initialData={selectedRow}
           setFormData={setFormData}

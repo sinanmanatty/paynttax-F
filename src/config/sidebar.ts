@@ -654,9 +654,8 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       permission: "REPORT",
       children: [
         {
-          name: "Purchase ",
+          name: "Purchase",
           path: "#",
-          permission: "PURCHASE_REPORT",
           children: [
             {
               name: "Purchase Report",
@@ -671,9 +670,8 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           ],
         },
         {
-          name: "Sales ",
+          name: "Sales",
           path: "#",
-          permission: "SALES_REPORT",
           children: [
             {
               name: "Sales Report",
@@ -703,19 +701,48 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "LEDGER_REPORT",
         },
         {
+          name: "User Activity Report",
+          path: "/report/user-activity",
+          permission: "USER_ACTIVITY_REPORT",
+        },
+        {
+          name: "Audit Report",
+          path: "/report/audit-report",
+          permission: "AUDIT_REPORT",
+        },
+        {
+          name: "Branch Report",
+          path: "/report/branch-report",
+          permission: "BRANCH_REPORT",
+        },
+        {
+          name: "Day Book Report",
+          path: "/report/day-book",
+          permission: "DAY_BOOK_REPORT",
+        },
+        {
+          name: "Cash Book Report",
+          path: "/report/cash-book",
+          permission: "CASH_BOOK_REPORT",
+        },
+        {
+          name: "Bank Book Report",
+          path: "/report/bank-book",
+          permission: "BANK_BOOK_REPORT",
+        },
+        {
           name: "Final Report",
           path: "#",
-          permission: "FINAL_REPORT",
           children: [
             {
               name: "Profit & Loss",
-              path: "/report/profit-loss",
-              permission: "PROFIT_LOSS",
+              path: "/report/profit-loss-report",
+              permission: "PROFIT_LOSS_REPORT",
             },
             {
               name: "Balance Sheet",
-              path: "/report/balance-sheet",
-              permission: "BALANCE_SHEET",
+              path: "/report/balance-sheet-report",
+              permission: "BALANCE_SHEET_REPORT",
             },
           ],
         },

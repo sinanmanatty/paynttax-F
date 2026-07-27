@@ -15,6 +15,7 @@ export function UserDashboard() {
   return (
     <DashboardLayout
       config={dashboardConfig["user"]}
+      variant="user"
       onAction={(action) => routeMap[action] && navigate(routeMap[action])}
     />
   );

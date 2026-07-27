@@ -12,6 +12,8 @@ import {
   type BillForPayment,
   PAYMENT_TYPES,
 } from "../../../services/billing/Ledgerservice "; // ✅ FIXED IMPORT PATH
+import { getBanks } from "../../../services/creations/bankService";
+import { getResponseList } from "../../../utils/apiResponse";
 
 type Props = {
   type: "customer" | "supplier";
@@ -44,6 +46,9 @@ export default function LedgerForm({
     useState(false);
   const [success, setSuccess] =
     useState(false);
+  const [banks, setBanks] = useState<
+    { id?: number; bank_id?: number; name?: string; is_primary?: boolean; is_default?: boolean }[]
+  >([]);
 
   // Form state
   const [formData, setFormData] = useState({
@@ -109,6 +114,12 @@ export default function LedgerForm({
     }
   }, [success, onSuccess]);
 
+  useEffect(() => {
+    getBanks()
+      .then((res) => setBanks(getResponseList<any>(res)))
+      .catch(() => setBanks([]));
+  }, []);
+
   // ════════════════════════════════════════════════════════════════════════════
   // COMPUTED
   // ════════════════════════════════════════════════════════════════════════════
@@ -116,6 +127,14 @@ export default function LedgerForm({
   const selectedDocument = documents.find(
     (doc: any) =>
       doc.id === formData.selectedDocument
+  );
+  const primaryBank =
+    banks.find((bank) => bank.is_primary) ||
+    banks.find((bank) => bank.is_default) ||
+    banks[0];
+  const primaryBankId = primaryBank?.id ?? primaryBank?.bank_id ?? null;
+  const isBankPaymentType = ["Bank Transfer", "Cheque", "Online"].includes(
+    formData.paymentType,
   );
 
   const remainingBalance =
@@ -222,6 +241,7 @@ export default function LedgerForm({
           invoice_id:
             formData.selectedDocument ||
             undefined,
+          bank_id: isBankPaymentType ? primaryBankId : null,
           amount,
           payment_type:
             formData.paymentType,
@@ -253,6 +273,7 @@ export default function LedgerForm({
           bill_id:
             formData.selectedDocument ||
             undefined,
+          bank_id: isBankPaymentType ? primaryBankId : null,
           amount,
           payment_type:
             formData.paymentType,

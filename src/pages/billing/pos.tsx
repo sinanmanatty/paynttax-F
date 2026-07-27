@@ -549,7 +549,12 @@ export default function POS() {
   }
 
   return (
-    <div className="h-screen overflow-hidden bg-[#f1f4f8]">
+    // This screen's layout (fixed pixel widths, a top-left scale transform,
+    // and absolute-positioned popovers) predates i18n and assumes LTR math
+    // throughout. Mirroring it for RTL breaks the positioning, so it's kept
+    // pinned to LTR structurally — the visible text still translates via
+    // the language dictionary regardless of this.
+    <div dir="ltr" className="h-screen overflow-hidden bg-[#f1f4f8]" style={{ textAlign: "left" }}>
       <div
         className="flex"
         style={{

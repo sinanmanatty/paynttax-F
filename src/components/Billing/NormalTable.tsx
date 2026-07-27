@@ -175,11 +175,15 @@ export default function NormalTable<T extends object>({
             )}
 
             {paginatedData.length > 0 &&
-              paginatedData.map((row, i) => (
+              paginatedData.map((row, i) => {
+                const isSummaryRow = Boolean((row as any).isSummary);
+                const cellClass = isSummaryRow ? "px-3 py-3 text-xs align-middle" : "td";
+
+                return (
                 <React.Fragment key={getRowKey(row, i)}>
-                  <tr className="border-b border-gray-300 hover:bg-gray-50">
+                  <tr className={isSummaryRow ? "border-b border-gray-200 bg-white" : "border-b border-gray-300 hover:bg-gray-50"}>
                     {showExpandColumn && (
-                      <td className="td text-center">
+                      <td className={`${cellClass} text-center`}>
                         {(row as any).isSummary ? null : (
                           <button
                             type="button"
@@ -206,7 +210,7 @@ export default function NormalTable<T extends object>({
                     )}
 
                     {columns.map((col) => (
-                      <td key={String(col.key)} className="td">
+                      <td key={String(col.key)} className={cellClass}>
                         {col.render
                           ? col.render(row)
                           : col.key in row
@@ -218,7 +222,7 @@ export default function NormalTable<T extends object>({
                     ))}
 
                     {showActions && (
-                      <td className="td">
+                      <td className={cellClass}>
                         {(row as any).isSummary ? null : (
                         <div className="flex items-center justify-center gap-2 text-[11px] text-gray-600">
                           {actions.receipt && (
@@ -400,7 +404,8 @@ export default function NormalTable<T extends object>({
                     </tr>
                   )}
                 </React.Fragment>
-              ))}
+                );
+              })}
           </tbody>
         </table>
       </div>

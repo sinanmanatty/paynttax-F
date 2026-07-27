@@ -275,11 +275,35 @@
   display: none;
 }
 
-.designer-scroll {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+/* ================= RTL SUPPORT ================= */
+[dir="rtl"] {
+  text-align: right;
 }
 
-.designer-scroll::-webkit-scrollbar {
-  display: none;
+[dir="rtl"] body {
+  font-family:
+    Inter, "Segoe UI", Tahoma, Arial, sans-serif;
+}
+
+[dir="rtl"] input,
+[dir="rtl"] textarea,
+[dir="rtl"] select {
+  text-align: right;
+}
+
+[dir="rtl"] input[type="number"],
+[dir="rtl"] input[type="date"],
+[dir="rtl"] input[type="time"] {
+  direction: ltr;
+  text-align: right;
+}
+
+[dir="rtl"] table {
+  direction: rtl;
+}
+
+[dir="rtl"] .recharts-wrapper,
+[dir="rtl"] canvas,
+[dir="rtl"] svg {
+  direction: ltr;
 }

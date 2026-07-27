@@ -76,6 +76,21 @@ type LedgerFormData = {
   opening_balance?: number;
   status?: "Active" | "Suspended";
 };
+const bankPaymentModeKeys = new Set([
+  "bank",
+  "bank transfer",
+  "online",
+  "upi",
+  "card",
+  "google pay",
+  "neft",
+  "rtgs",
+  "imps",
+]);
+
+function normalizePaymentMode(value: unknown) {
+  return String(value || "").trim().toLowerCase();
+}
 
 // ─── Config passed in by the thin wrapper pages ───────────────────────────────
 
@@ -180,6 +195,8 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     () => new Set(banks.map((bank) => bank.name).filter(Boolean)),
     [banks],
   );
+  const isBankPaymentMode = (mode: string) =>
+    bankPaymentModeKeys.has(normalizePaymentMode(mode)) || bankNames.has(mode);
   const visiblePaymentModeOptions = useMemo(() => {
     const selectedBank = banks.find((bank) => bank.name === paymentMode);
     return Array.from(
@@ -189,6 +206,10 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
       ]),
     );
   }, [banks, paymentMode, paymentModeOptions]);
+  const primaryBank = useMemo(
+    () => banks.find((bank) => bank.is_primary) || banks.find((bank) => bank.is_default) || banks[0],
+    [banks],
+  );
 
   const loadPaymentModeOptions = () =>
     getPaymentModeLedgers()
@@ -204,10 +225,8 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
 
   const getBankId = (bank: BankOption) => bank.id ?? bank.bank_id;
 
-  const handleUseBank = (bank: BankOption) => {
-    if (!bank.name) return;
-    setPaymentMode(bank.name);
-    setBankChooserOpen(false);
+  const handleUseBank = async (bank: BankOption) => {
+    await handleSavePrimaryBank(bank);
   };
 
   const handleSavePrimaryBank = async (bank: BankOption) => {
@@ -220,7 +239,11 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     try {
       await updateBank(bankId, { is_primary: true });
       await Promise.all([loadBanks(), loadPaymentModeOptions()]);
-      setPaymentMode(bank.name);
+      if (bankNames.has(paymentMode)) {
+        setPaymentMode(bank.name);
+      } else if (!paymentMode) {
+        setPaymentMode("BANK");
+      }
       setBankChooserOpen(false);
     } catch {
       setBankSwitchError("Could not save primary bank. Please try again.");
@@ -374,6 +397,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
       ref_no: refNo || null,
       narration: narration || null,
       payment_mode: paymentMode || null,
+      bank_id: isBankPaymentMode(paymentMode) ? getBankId(primaryBank || {}) ?? null : null,
       cheque_number: paymentMode === "CHEQUE" ? chequeNumber || null : null,
       cheque_date: paymentMode === "CHEQUE" ? chequeDate || null : null,
       pdc_cheque: paymentMode === "CHEQUE" ? pdcCheque : false,
@@ -714,7 +738,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                     modes={visiblePaymentModeOptions}
                     className="w-56"
                     getOptionAction={(mode, close) =>
-                      bankNames.has(mode) ? (
+                      isBankPaymentMode(mode) ? (
                         <button
                           type="button"
                           onMouseDown={(event) => {
@@ -728,8 +752,8 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                             setBankChooserOpen(true);
                           }}
                           className="ml-3 inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-blue-50 px-2 text-xs font-semibold text-[#0b74c4] transition hover:bg-blue-100"
-                          title="Choose another bank"
-                          aria-label="Choose another bank"
+                          title="Change primary bank"
+                          aria-label="Change primary bank"
                         >
                           <Building2 size={12} />
                           Change
@@ -866,7 +890,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                     Choose Bank
                   </h3>
                   <p className="mt-1 text-xs text-slate-500">
-                    Use a bank for this payment, or save it as the new primary.
+                    Choose which bank account should be used for BANK payments.
                   </p>
                 </div>
 
@@ -891,7 +915,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                     const bankId = getBankId(bank);
                     const isPrimary = Boolean(bank.is_primary);
                     const isSwitching = switchingBankId === bankId;
-                    const isSelected = bank.name === paymentMode;
+                    const isSelected = isPrimary;
 
                     return (
                       <div
@@ -927,7 +951,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                                 onClick={() => handleUseBank(bank)}
                                 className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#102c57] transition hover:bg-slate-100"
                               >
-                                Use
+                                Use as Primary
                               </button>
 
                               {!isPrimary && (

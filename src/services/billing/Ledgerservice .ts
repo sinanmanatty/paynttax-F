@@ -56,6 +56,7 @@ export interface BillForPayment {
 export interface ReceiptCreate {
   customer_id: number;
   invoice_id?: number;
+  bank_id?: number | null;
   amount: number;
   payment_type: "Cash" | "Bank Transfer" | "Cheque" | "Online";
   remarks?: string;
@@ -65,6 +66,7 @@ export interface ReceiptCreate {
 export interface PaymentCreate {
   supplier_id: number;
   bill_id?: number;
+  bank_id?: number | null;
   amount: number;
   payment_type: "Cash" | "Bank Transfer" | "Cheque" | "Online";
   remarks?: string;

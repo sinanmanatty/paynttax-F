@@ -227,6 +227,8 @@ export default function CompanyDetailsPanel({
       </section>
 
       <TextSettingsBlock
+        settings={settings}
+        updateSetting={updateSetting}
         icon={<Type size={22} />}
         title="Company Name Settings"
         showLabel="Show Name"
@@ -265,6 +267,8 @@ export default function CompanyDetailsPanel({
       />
 
       <TextSettingsBlock
+        settings={settings}
+        updateSetting={updateSetting}
         icon={<Type size={22} />}
         title="Company Local Name Settings"
         showLabel="Show LocalName"
@@ -301,6 +305,8 @@ export default function CompanyDetailsPanel({
       />
 
       <TextSettingsBlock
+        settings={settings}
+        updateSetting={updateSetting}
         icon={<MapPin size={22} />}
         title="Address Settings"
         showLabel="Show Address"
@@ -378,6 +384,8 @@ export default function CompanyDetailsPanel({
 }
 
 function TextSettingsBlock({
+  settings,
+  updateSetting,
   icon,
   title,
   showLabel,
@@ -402,6 +410,11 @@ function TextSettingsBlock({
   padding,
   onPaddingChange,
 }: {
+  settings: DesignerSettings;
+  updateSetting: <K extends keyof DesignerSettings>(
+    key: K,
+    value: DesignerSettings[K],
+  ) => void;
   icon: ReactNode;
   title: string;
   showLabel: string;

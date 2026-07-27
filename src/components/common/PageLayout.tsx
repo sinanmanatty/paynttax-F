@@ -1,3 +1,4 @@
+import { useLanguage } from "../../i18n";
 import Layout from "../layout/Layout";
 
 type Props = {
@@ -6,13 +7,15 @@ type Props = {
 };
 
 const PageLayout = ({ title, children }: Props) => {
+  const { t } = useLanguage();
+
   return (
     <Layout>
       {/* HEADER */}
       <div className="mb-4">
-        <h1 className="text-2xl font-semibold text-gray-800">{title}</h1>
+        <h1 className="text-2xl font-semibold text-gray-800">{t(title)}</h1>
         <p className="text-sm text-gray-500">
-          Manage your {title.toLowerCase()} here
+          {t("Manage your page here", { title: t(title).toLowerCase() })}
         </p>
       </div>
 

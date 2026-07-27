@@ -18,6 +18,7 @@ import {
 import {
   getKotById,
   getKots,
+  mergeKots,
   updateKotStatus,
 } from "../../../services/creations/kotMasterService";
 import { getResponseList } from "../../../utils/apiResponse";
@@ -397,6 +398,7 @@ export default function KOTListPage() {
     }
 
     try {
+      await mergeKots(selectedRows.map((row) => row.id));
       const fullKots = await Promise.all(selectedRows.map(loadFullKot));
       const combinedItems = fullKots.flatMap((kot) =>
         (kot.items ?? []).map(mapKotItemToInvoiceItem),

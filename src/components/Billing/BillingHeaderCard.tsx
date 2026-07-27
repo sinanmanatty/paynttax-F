@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
+import { useLanguage } from "../../i18n";
 
 import type { PageType } from "../../types/pageTypes";
 import { headerActions } from "../../config/headerActions";
@@ -38,6 +39,7 @@ export default function BillingHeaderCard({
   showDropdownControls = false,
   basicInfo,
 }: Props) {
+  const { t } = useLanguage();
   const [internalAdvancedOpen, setInternalAdvancedOpen] = useState(true);
   const [internalBasicOpen, setInternalBasicOpen] = useState(true);
   const actions = headerActions[type as keyof typeof headerActions] || [];
@@ -71,7 +73,7 @@ export default function BillingHeaderCard({
       <div>
         <div className="flex items-center gap-2">
           <h2 className="text-lg font-semibold text-[#102c57]">
-            {title || pageTitle}
+            {t(title || pageTitle)}
           </h2>
           {docNo && (
             <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-sm font-medium text-blue-600">
@@ -89,7 +91,9 @@ export default function BillingHeaderCard({
               type="button"
               onClick={toggleAdvancedOpen}
               className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0146AD] text-white shadow-sm transition-colors hover:bg-[#003f98]"
-              title={advancedOpen ? "Hide advanced info" : "Show advanced info"}
+              title={t(
+                advancedOpen ? "Hide advanced info" : "Show advanced info",
+              )}
             >
               {advancedOpen ? (
                 <ChevronUp size={18} />
@@ -101,7 +105,7 @@ export default function BillingHeaderCard({
               type="button"
               onClick={toggleBasicOpen}
               className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0146AD] text-white shadow-sm transition-colors hover:bg-[#003f98]"
-              title={basicOpen ? "Hide basic info" : "Show basic info"}
+              title={t(basicOpen ? "Hide basic info" : "Show basic info")}
             >
               {basicOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
             </button>
@@ -124,7 +128,7 @@ export default function BillingHeaderCard({
               return (
                 <ActionButton
                   key={i}
-                  label={btn.label}
+                  label={t(btn.label)}
                   icon={icon}
                   iconOnly={iconOnly}
                   variant={variant}

@@ -1,12 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Download, Eye, Filter, Printer, Send } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import Layout from "../../components/layout/Layout";
-import Breadcrumb from "../../components/common/Breadcrumb";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import { getProfitAndLoss } from "../../services/reports/reportsService";
 
 type PnLData = {
   period: { from?: string; to?: string };
   revenue: { grossSales: number; salesReturns: number; netRevenue: number };
+  tradingAccount?: {
+    openingStock: number;
+    purchases: number;
+    purchaseReturns: number;
+    netPurchase: number;
+    closingStock: number;
+    total: number;
+  };
   costOfGoodsSold: number;
   grossProfit: number;
   grossMarginPct: number;
@@ -16,75 +25,284 @@ type PnLData = {
   netProfitNote?: string;
 };
 
-const fmt = (n: number) =>
-  n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+type AccountRowProps = {
+  label: string;
+  value?: number | null;
+  bold?: boolean;
+  underline?: boolean;
+  action?: boolean;
+  ledgerName?: string;
+  onLedgerOpen?: (ledgerName: string) => void;
+};
 
-function Row({ label, value, bold = false, indent = false }: { label: string; value: string; bold?: boolean; indent?: boolean }) {
+const today = new Date();
+const defaultFrom = `${today.getFullYear()}-01-01`;
+const defaultTo = today.toISOString().slice(0, 10);
+
+const fmt = (n: number | null | undefined) =>
+  (n ?? 0).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
+function AccountRow({ label, value, bold = false, underline = false, action = false, ledgerName, onLedgerOpen }: AccountRowProps) {
+  const targetLedger = ledgerName || label;
+
   return (
-    <div className={`flex justify-between py-2 ${indent ? "pl-6" : ""} ${bold ? "font-semibold border-t border-gray-200 mt-1 pt-2" : ""}`}>
-      <span className="text-sm text-gray-700">{label}</span>
-      <span className="text-sm text-gray-900">{value}</span>
+    <div className={`relative grid grid-cols-[minmax(0,1fr)_220px] items-center gap-3 py-2 text-xs leading-5 text-slate-700 ${bold ? "font-semibold text-slate-900" : "font-normal"}`}>
+      <span className={underline ? "font-semibold text-slate-900 underline underline-offset-2" : ""}>{label}</span>
+      <span className={`pr-14 text-right tabular-nums ${bold ? "font-semibold text-slate-900" : "font-medium text-slate-700"}`}>
+        {value === null || value === undefined ? "" : fmt(value)}
+      </span>
+      <span className="absolute right-0 flex w-9 justify-center">
+        {action && (
+          <button
+            type="button"
+            onClick={() => onLedgerOpen?.(targetLedger)}
+            className="grid h-7 w-7 place-items-center rounded-full border border-blue-200 bg-blue-50 text-[#0146AD]"
+            aria-label={`Open ledger report for ${targetLedger}`}
+          >
+            <Eye size={15} strokeWidth={2.4} />
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}
+
+function TotalBox({ value }: { value: number }) {
+  return (
+    <div className="mt-2 flex justify-end pr-14">
+      <div className="min-w-[195px] bg-gray-100 px-6 py-2.5 text-right text-sm font-semibold leading-5 text-slate-900 tabular-nums">
+        {fmt(value)}
+      </div>
+    </div>
+  );
+}
+
+function HeaderCell() {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_220px] gap-3 bg-slate-100 px-4 py-3 text-xs font-semibold leading-5 text-slate-700">
+      <span>Particulars</span>
+      <span className="pr-14 text-right">Amount</span>
     </div>
   );
 }
 
 export default function ProfitLossReportPage() {
+  const navigate = useNavigate();
   const [data, setData] = useState<PnLData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [fromDate, setFromDate] = useState(defaultFrom);
+  const [toDate, setToDate] = useState(defaultTo);
 
-  useEffect(() => {
-    getProfitAndLoss()
+  const loadReport = () => {
+    setLoading(true);
+    getProfitAndLoss({
+      from_date: fromDate || undefined,
+      to_date: toDate || undefined,
+    })
       .then(setData)
       .catch(() => setData(null))
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadReport();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const account = data?.tradingAccount;
+  const grossProfit = data?.grossProfit ?? 0;
+  const operatingExpenses = data?.operatingExpenses ?? 0;
+  const netProfit = data?.netProfit ?? grossProfit - operatingExpenses;
+
+  const tradingTotal = useMemo(() => {
+    const leftTotal =
+      (account?.openingStock ?? 0) +
+      (account?.netPurchase ?? data?.costOfGoodsSold ?? 0) +
+      Math.max(grossProfit, 0);
+    const rightTotal =
+      (data?.revenue.netRevenue ?? 0) +
+      (account?.closingStock ?? 0) +
+      Math.max(-grossProfit, 0);
+    return Math.max(account?.total ?? 0, leftTotal, rightTotal);
+  }, [account, data, grossProfit]);
+
+  const finalTotal = Math.max(Math.max(grossProfit, 0), operatingExpenses + Math.max(netProfit, 0), Math.max(-netProfit, 0));
+
+  const openLedgerReport = (ledgerName: string) => {
+    const params = new URLSearchParams();
+    params.set("ledger", ledgerName);
+    if (fromDate) params.set("from_date", fromDate);
+    if (toDate) params.set("to_date", toDate);
+    params.set("source", "profit-loss");
+    navigate(`/report/ledger-report?${params.toString()}`);
+  };
+
+  const exportReport = () => {
+    if (!data) return;
+
+    const rows = [
+      ["Profit & Loss Account"],
+      ["From", fromDate || "Start", "To", toDate || "Today"],
+      [],
+      ["Direct Expense", ""],
+      ["Opening Stock", fmt(account?.openingStock)],
+      ["Purchase", fmt(account?.purchases)],
+      ["(-) Purchase Return", fmt(account ? -account.purchaseReturns : 0)],
+      ["Net Purchase", fmt(account?.netPurchase ?? data.costOfGoodsSold)],
+      ["Gross Profit c/d", fmt(Math.max(grossProfit, 0))],
+      ["Direct Income", ""],
+      ["Sale", fmt(data.revenue.grossSales)],
+      ["(-) Sale Return", fmt(-data.revenue.salesReturns)],
+      ["Net Sale", fmt(data.revenue.netRevenue)],
+      ["Closing Stock", fmt(account?.closingStock)],
+      ["Gross Profit b/d", fmt(Math.max(grossProfit, 0))],
+      ["Operating Expenses", fmt(operatingExpenses)],
+      ["Net Profit", fmt(Math.max(netProfit, 0))],
+    ];
+
+    const csv = rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "profit-loss-account.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <Layout>
-      <div className="space-y-3">
-        <Breadcrumb type={"profit_loss_report" as any} />
-        <MineWhiteBody>
-          <div className="p-6 max-w-2xl mx-auto">
-            <h2 className="text-lg font-semibold mb-1">Profit &amp; Loss Statement</h2>
-            <p className="text-sm text-gray-500 mb-6">
-              {data?.period?.from || data?.period?.to
-                ? `${data.period.from ?? "Start"} – ${data.period.to ?? "Today"}`
-                : "All time"}
-            </p>
-
-            {loading && <p className="text-sm text-gray-500">Loading...</p>}
-
-            {!loading && !data && (
-              <p className="text-sm text-red-600">Unable to load Profit &amp; Loss data.</p>
-            )}
-
-            {!loading && data && (
+      <MineWhiteBody>
+        <div className="min-h-[calc(100vh-100px)] bg-slate-100 font-sans text-slate-700">
+          <div className="rounded-xl bg-white shadow-sm">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-gray-200 px-4 py-3">
               <div>
-                <Row label="Gross Sales" value={fmt(data.revenue.grossSales)} indent />
-                <Row label="Less: Sales Returns" value={`(${fmt(data.revenue.salesReturns)})`} indent />
-                <Row label="Net Revenue" value={fmt(data.revenue.netRevenue)} bold />
+                <h1 className="text-lg font-semibold text-slate-800">Profit &amp; Loss Account</h1>
+                <p className="mt-1 text-sm text-slate-500">Keep track of Profit and Loss Account.</p>
+              </div>
 
-                <div className="h-2" />
-                <Row label="Cost of Goods Sold" value={`(${fmt(data.costOfGoodsSold)})`} indent />
-                <Row label="Gross Profit" value={fmt(data.grossProfit)} bold />
-                <Row label="Gross Margin" value={`${data.grossMarginPct}%`} indent />
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => window.print()} className="flex h-9 items-center gap-1 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]">
+                  <Printer size={16} /> Print
+                </button>
+                <button type="button" onClick={exportReport} className="flex h-9 items-center gap-1 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]">
+                  <Download size={16} /> Export
+                </button>
+                <button type="button" className="flex h-9 items-center gap-1 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]">
+                  Send <Send size={16} />
+                </button>
+              </div>
+            </div>
 
-                <div className="h-4" />
-                <div className="rounded-md bg-amber-50 border border-amber-200 p-4">
-                  <p className="text-sm font-medium text-amber-800">Operating Expenses — Pending</p>
-                  <p className="text-sm text-amber-700 mt-1">{data.operatingExpensesNote}</p>
+            <div className="px-4 py-6">
+              <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+                <div className="flex flex-wrap gap-3">
+                  <label className="text-xs font-medium text-gray-500">
+                    From
+                    <input
+                      type="date"
+                      value={fromDate}
+                      onChange={(event) => setFromDate(event.target.value)}
+                      className="mt-1 block h-9 min-w-[170px] rounded-md border border-gray-300 px-3 text-sm font-normal text-slate-700 outline-none focus:border-[#0146AD]"
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-gray-500">
+                    To
+                    <input
+                      type="date"
+                      value={toDate}
+                      onChange={(event) => setToDate(event.target.value)}
+                      className="mt-1 block h-9 min-w-[170px] rounded-md border border-gray-300 px-3 text-sm font-normal text-slate-700 outline-none focus:border-[#0146AD]"
+                    />
+                  </label>
                 </div>
 
-                <div className="h-2" />
-                <div className="rounded-md bg-gray-50 border border-gray-200 p-4">
-                  <p className="text-sm font-medium text-gray-700">Net Profit — Pending</p>
-                  <p className="text-sm text-gray-600 mt-1">{data.netProfitNote}</p>
+                <div className="flex gap-2">
+                  <button type="button" onClick={loadReport} className="flex h-9 items-center gap-1 rounded-md bg-[#0146AD] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]">
+                    <Filter size={16} /> Show
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFromDate("");
+                      setToDate("");
+                    }}
+                    className="h-9 rounded-md border border-[#0146AD] px-4 text-sm font-semibold text-[#0146AD] transition-colors hover:bg-blue-50"
+                  >
+                    Clear
+                  </button>
                 </div>
               </div>
-            )}
+
+              {loading && <div className="rounded-md border border-slate-200 bg-white p-8 text-sm text-slate-500">Loading...</div>}
+
+              {!loading && !data && (
+                <div className="rounded-md border border-red-100 bg-red-50 p-8 text-sm text-red-700">
+                  Unable to load Profit &amp; Loss data.
+                </div>
+              )}
+
+              {!loading && data && (
+                <div className="grid gap-6 pb-20 xl:grid-cols-2">
+                  <section className="border-r border-gray-300 pr-6">
+                    <HeaderCell />
+                    <div className="px-4 pt-3">
+                      <AccountRow label="DIRECT EXPENSE" underline />
+                      <AccountRow label="Opening Stock" value={account?.openingStock ?? 0} />
+                      <AccountRow label="PURCHASE" value={account?.purchases ?? data.costOfGoodsSold} action ledgerName="PURCHASE" onLedgerOpen={openLedgerReport} />
+                      <AccountRow label="(-) PURCHASE RETURN" value={-(account?.purchaseReturns ?? 0)} action ledgerName="PURCHASE RETURN" onLedgerOpen={openLedgerReport} />
+                      <AccountRow label="Net Purchase" value={account?.netPurchase ?? data.costOfGoodsSold} />
+                      {grossProfit >= 0 ? (
+                        <AccountRow label="Gross Profit c/d" value={grossProfit} bold />
+                      ) : (
+                        <AccountRow label="Gross Loss c/d" value={null} bold />
+                      )}
+                      <TotalBox value={tradingTotal} />
+
+                      <div className="mt-10">
+                        <AccountRow label="INDIRECT EXPENSE" underline />
+                        {operatingExpenses > 0 && <AccountRow label="Operating Expenses" value={operatingExpenses} />}
+                        {netProfit >= 0 ? (
+                          <AccountRow label="Net Profit" value={netProfit} bold />
+                        ) : (
+                          <AccountRow label="Net Loss" value={null} bold />
+                        )}
+                        <TotalBox value={finalTotal} />
+                      </div>
+                    </div>
+                  </section>
+
+                  <section className="pl-1">
+                    <HeaderCell />
+                    <div className="px-4 pt-3">
+                      <AccountRow label="DIRECT INCOME" underline />
+                      <AccountRow label="SALE" value={data.revenue.grossSales} action ledgerName="SALE" onLedgerOpen={openLedgerReport} />
+                      <AccountRow label="(-) SALE RETURN" value={-data.revenue.salesReturns} action ledgerName="SALE RETURN" onLedgerOpen={openLedgerReport} />
+                      <AccountRow label="Net Sale" value={data.revenue.netRevenue} />
+                      <AccountRow label="Closing Stock" value={account?.closingStock ?? 0} />
+                      {grossProfit < 0 && <AccountRow label="Gross Loss c/d" value={Math.abs(grossProfit)} bold />}
+                      <TotalBox value={tradingTotal} />
+
+                      <div className="mt-10">
+                        {grossProfit >= 0 ? (
+                          <AccountRow label="Gross Profit b/d" value={grossProfit} bold />
+                        ) : (
+                          <AccountRow label="Gross Loss b/d" value={Math.abs(grossProfit)} bold />
+                        )}
+                        <AccountRow label="INDIRECT INCOME" underline />
+                        {netProfit < 0 && <AccountRow label="Net Loss" value={Math.abs(netProfit)} bold />}
+                        <TotalBox value={finalTotal} />
+                      </div>
+                    </div>
+                  </section>
+                </div>
+              )}
+            </div>
           </div>
-        </MineWhiteBody>
-      </div>
+        </div>
+      </MineWhiteBody>
     </Layout>
   );
 }

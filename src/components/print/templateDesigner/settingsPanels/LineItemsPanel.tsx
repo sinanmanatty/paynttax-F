@@ -5,6 +5,7 @@ import type {
   DesignerLineItemColumn,
   DesignerSettings,
 } from "../designerTypes";
+import { useLanguage } from "../../../../i18n";
 
 type Props = {
   settings: DesignerSettings;
@@ -15,6 +16,8 @@ type Props = {
 };
 
 export default function LineItemsPanel({ settings, updateSetting }: Props) {
+  const { t, isRTL } = useLanguage();
+
   const updateColumn = (id: string, patch: Partial<DesignerLineItemColumn>) => {
     updateSetting(
       "lineItemColumns",
@@ -31,14 +34,16 @@ export default function LineItemsPanel({ settings, updateSetting }: Props) {
 
   return (
     <div>
-      <h2 className="text-base font-semibold text-slate-700">Line Items</h2>
+      <h2 className="text-base font-semibold text-slate-700">
+        {t("Line Items")}
+      </h2>
 
       <div className="mt-5 rounded-xl border border-slate-200 bg-white p-4">
         {/* Table Width */}
         <div className="rounded-3xl border border-slate-300 bg-slate-100 p-5">
           <div className="mb-5 flex items-center gap-3 text-xs font-bold text-slate-600">
             <Table2 size={18} />
-            Table Width
+            {t("Table Width")}
           </div>
 
           <div className="flex h-11 items-center rounded-lg border border-slate-300 bg-white px-3">
@@ -59,7 +64,7 @@ export default function LineItemsPanel({ settings, updateSetting }: Props) {
         <div className="mt-7 rounded-3xl border border-slate-300 bg-slate-100 p-5">
           <div className="mb-5 flex items-center gap-3 text-xs font-bold text-slate-600">
             <Table2 size={18} />
-            Column Management
+            {t("Column Management")}
           </div>
 
           <div className="space-y-3">
@@ -77,7 +82,7 @@ export default function LineItemsPanel({ settings, updateSetting }: Props) {
                 {/* Visibility */}
                 <button
                   type="button"
-                  aria-label="Toggle column visibility"
+                  aria-label={t("Toggle column visibility")}
                   onClick={() =>
                     updateColumn(column.id, {
                       visible: !column.visible,
@@ -90,7 +95,7 @@ export default function LineItemsPanel({ settings, updateSetting }: Props) {
 
                 {/* Column Label */}
                 <input
-                  value={column.label}
+                  value={isRTL ? t(column.label) : column.label}
                   onChange={(event) =>
                     updateColumn(column.id, {
                       label: event.target.value,
@@ -138,9 +143,9 @@ export default function LineItemsPanel({ settings, updateSetting }: Props) {
                     bg-white px-2 text-xs outline-none focus:border-[#0072bc]
                   "
                 >
-                  <option value="left">Left</option>
-                  <option value="center">Center</option>
-                  <option value="right">Right</option>
+                  <option value="left">{t("Left")}</option>
+                  <option value="center">{t("Center")}</option>
+                  <option value="right">{t("Right")}</option>
                 </select>
               </div>
             ))}
@@ -150,7 +155,7 @@ export default function LineItemsPanel({ settings, updateSetting }: Props) {
         {/* Layout Settings */}
         <div className="mt-7 rounded-xl bg-white px-3 py-4">
           <div className="flex items-center justify-between text-[13px] font-medium text-slate-700">
-            <span>Layout Settings</span>
+            <span>{t("Layout Settings")}</span>
             <ChevronDown size={18} />
           </div>
 
