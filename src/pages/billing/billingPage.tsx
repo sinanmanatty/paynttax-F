@@ -99,6 +99,16 @@ function isValidInvoiceItem(item: PurchaseOrderItemCreate) {
 }
 
 const Field = BillingField;
+const BILLING_HEADER_BASIC_OPEN_KEY = "paynttax.billing.header.basicOpen";
+const BILLING_HEADER_ADVANCED_OPEN_KEY = "paynttax.billing.header.advancedOpen";
+
+function readStoredBoolean(key: string, fallback: boolean) {
+  if (typeof window === "undefined") return fallback;
+  const value = window.localStorage.getItem(key);
+  if (value === "true") return true;
+  if (value === "false") return false;
+  return fallback;
+}
 
 // ─── Info cell ───────────────────────────────────────────────────────────────
 
@@ -138,8 +148,12 @@ function InvoiceForm({
   const navigate = useNavigate();
   const { customers, reloadCustomers } = useCustomers();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [basicOpen, setBasicOpen] = useState(true);
-  const [advancedOpen, setAdvancedOpen] = useState(true);
+  const [basicOpen, setBasicOpen] = useState(() =>
+    readStoredBoolean(BILLING_HEADER_BASIC_OPEN_KEY, true),
+  );
+  const [advancedOpen, setAdvancedOpen] = useState(() =>
+    readStoredBoolean(BILLING_HEADER_ADVANCED_OPEN_KEY, true),
+  );
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
 
   const h = (key: string, val: any) => onFormChange(key, val);
@@ -151,6 +165,22 @@ function InvoiceForm({
     h("trn_no", found?.trn || "");
     h("phone", found?.phone || "");
     h("email", found?.email || "");
+  };
+
+  const toggleBasicOpen = () => {
+    setBasicOpen((open) => {
+      const next = !open;
+      window.localStorage.setItem(BILLING_HEADER_BASIC_OPEN_KEY, String(next));
+      return next;
+    });
+  };
+
+  const toggleAdvancedOpen = () => {
+    setAdvancedOpen((open) => {
+      const next = !open;
+      window.localStorage.setItem(BILLING_HEADER_ADVANCED_OPEN_KEY, String(next));
+      return next;
+    });
   };
 
   return (
@@ -165,7 +195,7 @@ function InvoiceForm({
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setAdvancedOpen((open) => !open)}
+                onClick={toggleAdvancedOpen}
                 className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0146AD] text-white shadow-sm transition-colors hover:bg-[#003f98]"
                 title={advancedOpen ? "Hide advanced info" : "Show advanced info"}
               >
@@ -173,7 +203,7 @@ function InvoiceForm({
               </button>
               <button
                 type="button"
-                onClick={() => setBasicOpen((open) => !open)}
+                onClick={toggleBasicOpen}
                 className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0146AD] text-white shadow-sm transition-colors hover:bg-[#003f98]"
                 title={basicOpen ? "Hide basic info" : "Show basic info"}
               >
