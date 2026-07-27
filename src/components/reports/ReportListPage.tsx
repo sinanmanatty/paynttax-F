@@ -11,6 +11,7 @@ import NormalTable, {
 } from "../Billing/NormalTable";
 import { useTableFilter } from "../hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
+import { useLanguage } from "../../i18n";
 
 export type ReportPageConfig = {
   /** Used for Breadcrumb and BillingHeaderCard type */
@@ -52,6 +53,7 @@ export type ReportPageConfig = {
 export default function ReportListPage({ config }: { config: ReportPageConfig }) {
   const navigate = useNavigate();
   const { openPrintForm } = usePrintModal();
+  const { t } = useLanguage();
 
   const resolvedColumns: Column<any>[] =
     typeof config.columns === "function" ? config.columns() : config.columns;
@@ -63,7 +65,7 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
 
   const filterColumns = resolvedColumns
     .filter((col) => col.key && col.label)
-    .map((col) => ({ key: col.key as string, label: col.label as string }));
+    .map((col) => ({ key: col.key as string, label: t(col.label as string) }));
 
   const dateColKey = config.dateColumnKey ?? config.dateKey ?? "date";
   const amountKeys = config.amountKeys ?? [];
@@ -79,7 +81,7 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
       const isDate = key === dateColKey;
       return {
         key,
-        label: col.label as string,
+        label: t(col.label as string),
         align: isAmount || isNumber ? ("right" as const) : ("left" as const),
         format: isDate
           ? ("date" as const)
@@ -103,8 +105,8 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
 
   const handlePrintReport = () => {
     openPrintForm("report", {
-      title: config.title,
-      subtitle: config.subtitle,
+      title: t(config.title),
+      subtitle: t(config.subtitle),
       columns: printColumns,
       rows: filteredData,
       ...(totals ? { totals } : {}),
@@ -113,8 +115,8 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
 
   const handlePrintSingleRow = (row: any) => {
     openPrintForm("report", {
-      title: config.title,
-      subtitle: config.subtitleSingle ?? config.subtitle,
+      title: t(config.title),
+      subtitle: t(config.subtitleSingle ?? config.subtitle),
       columns: printColumns,
       rows: [row],
     });
@@ -132,7 +134,7 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
           <div className="flex min-h-[calc(100vh-112px)] flex-col">
             <BillingHeaderCard
               type={config.breadcrumbType as any}
-              title={config.title}
+              title={t(config.title)}
               docNo={config.docNo}
               onCreateClick={
                 config.createRoute ? () => navigate(config.createRoute!) : undefined

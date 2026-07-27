@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useLanguage } from "../../i18n";
 
 type ExpandedTab = "info" | "details";
 
@@ -43,6 +44,7 @@ export default function ReportExpandedDetails({
   activeTab,
   onTabChange,
 }: Props) {
+  const { t } = useLanguage();
   const [page, setPage] = useState(1);
   const prefix = getExpandedPrefix(row);
   const info = (row.info ?? []) as InfoItem[];
@@ -74,7 +76,7 @@ export default function ReportExpandedDetails({
               : "rounded-md px-5 py-2 text-slate-500 hover:bg-slate-50"
           }
         >
-          {prefix} INFO
+          {t(prefix)} {t("INFO")}
         </button>
 
         <button
@@ -86,7 +88,7 @@ export default function ReportExpandedDetails({
               : "rounded-md px-5 py-2 text-slate-500 hover:bg-slate-50"
           }
         >
-          {prefix} DETAILS
+          {t(prefix)} {t("DETAILS")}
         </button>
       </div>
 
@@ -98,7 +100,7 @@ export default function ReportExpandedDetails({
               className="grid min-w-0 grid-cols-[120px_minmax(0,1fr)] items-baseline gap-3 leading-5"
             >
               <p className="truncate font-semibold text-[#0d254b]">
-                {item.label}
+                {t(item.label)}
               </p>
               <p className="truncate text-slate-600">{item.value ?? "-"}</p>
             </div>
@@ -114,7 +116,7 @@ export default function ReportExpandedDetails({
                 <tr>
                   {columns.map((key) => (
                     <th key={key} className="px-3 py-2 text-left font-semibold">
-                      {formatLabel(key)}
+                      {t(formatLabel(key))}
                     </th>
                   ))}
                 </tr>
@@ -126,7 +128,7 @@ export default function ReportExpandedDetails({
                       colSpan={Math.max(columns.length, 1)}
                       className="px-3 py-4 text-center text-slate-400"
                     >
-                      No details found
+                      {t("No details found")}
                     </td>
                   </tr>
                 ) : (
@@ -146,7 +148,7 @@ export default function ReportExpandedDetails({
                     {columns.map((key, index) => (
                       <td key={key} className="px-3 py-2">
                         {index === 0
-                          ? "Total"
+                          ? t("Total")
                           : DETAIL_TOTAL_KEYS.includes(key)
                             ? totals[key].toFixed(2)
                             : ""}
@@ -165,7 +167,7 @@ export default function ReportExpandedDetails({
                 disabled={page === 1}
                 onClick={() => setPage((value) => Math.max(1, value - 1))}
                 className="rounded-md p-1 disabled:opacity-40"
-                aria-label="Previous details page"
+                aria-label={t("Previous details page")}
               >
                 <ChevronLeft size={16} />
               </button>
@@ -177,7 +179,7 @@ export default function ReportExpandedDetails({
                 disabled={page === totalPages}
                 onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
                 className="rounded-md p-1 disabled:opacity-40"
-                aria-label="Next details page"
+                aria-label={t("Next details page")}
               >
                 <ChevronRight size={16} />
               </button>

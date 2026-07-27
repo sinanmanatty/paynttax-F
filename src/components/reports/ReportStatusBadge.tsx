@@ -1,3 +1,5 @@
+import { useLanguage } from "../../i18n";
+
 type Props = {
   value?: string | null;
   styles?: Record<string, string>;
@@ -30,6 +32,7 @@ function formatStatus(value: string) {
 }
 
 export default function ReportStatusBadge({ value, styles = {} }: Props) {
+  const { t } = useLanguage();
   const status = value || "-";
   const statusKey = normalize(status);
   const style =
@@ -41,7 +44,7 @@ export default function ReportStatusBadge({ value, styles = {} }: Props) {
     <span
       className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${style}`}
     >
-      {formatStatus(status)}
+      {t(formatStatus(status))}
     </span>
   );
 }

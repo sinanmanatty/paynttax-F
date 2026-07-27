@@ -1,6 +1,7 @@
 // SmartSearch.tsx
 import { useState } from "react";
 import { Search } from "lucide-react";
+import { useLanguage } from "../../i18n";
 
 type Column = {
   key: string;
@@ -22,6 +23,7 @@ export default function SmartSearch({
   initialFromDate = "",
   initialToDate = "",
 }: Props) {
+  const { t } = useLanguage();
   const [type, setType] = useState("");
   const [value, setValue] = useState("");
   const [fromDate, setFromDate] = useState(initialFromDate);
@@ -43,7 +45,7 @@ export default function SmartSearch({
     <div className="flex items-end px-4 pt-2 gap-2 flex-wrap flex-1">
       {/* SEARCH BY — options come from the page's table columns */}
       <div className="flex flex-col gap-1">
-        <p className="text-[10px] text-gray-500">Search By</p>
+        <p className="text-[10px] text-gray-500">{t("Search By")}</p>
         <select
           value={type}
           onChange={(e) => {
@@ -52,10 +54,10 @@ export default function SmartSearch({
           }}
           className="h-7 px-2 text-xs border border-slate-300 rounded-md bg-gray-50 outline-none"
         >
-          <option value="">Select</option>
+          <option value="">{t("Select")}</option>
           {columns.map((col) => (
             <option key={col.key} value={col.key}>
-              {col.label}
+              {t(col.label)}
             </option>
           ))}
         </select>
@@ -65,14 +67,14 @@ export default function SmartSearch({
       {type && (
         <div className="flex flex-col gap-1">
           <p className="text-[10px] text-gray-500">
-            Enter {columns.find((c) => c.key === type)?.label}
+            {t("Enter")} {t(columns.find((c) => c.key === type)?.label ?? "")}
           </p>
           <div className="relative h-7 flex items-center">
             <Search size={12} className="absolute left-2 text-gray-400" />
             <input
               value={value}
               onChange={(e) => setValue(e.target.value)}
-              placeholder={`Search ${columns.find((c) => c.key === type)?.label}...`}
+              placeholder={`${t("Search")} ${t(columns.find((c) => c.key === type)?.label ?? "")}...`}
               className=" h-7 pl-7 pr-2 text-xs border border-slate-300 rounded-md bg-gray-50 outline-none"
             />
           </div>
@@ -83,7 +85,7 @@ export default function SmartSearch({
         <>
           {/* FROM DATE */}
           <div className="flex flex-col gap-1">
-            <p className="text-[10px] text-gray-500">From</p>
+            <p className="text-[10px] text-gray-500">{t("From")}</p>
             <input
               type="date"
               value={fromDate}
@@ -94,7 +96,7 @@ export default function SmartSearch({
 
           {/* TO DATE */}
           <div className="flex flex-col gap-1">
-            <p className="text-[10px] text-gray-500">To</p>
+            <p className="text-[10px] text-gray-500">{t("To")}</p>
             <input
               type="date"
               value={toDate}
@@ -110,13 +112,13 @@ export default function SmartSearch({
           onClick={handleFilter}
           className="bg-[#0146AD] text-white h-7 px-4 rounded text-xs"
         >
-          Filter
+          {t("Filter")}
         </button>
         <button
           onClick={handleClear}
           className="border border-gray-300 text-gray-600 h-7 px-4 rounded text-xs"
         >
-          Clear
+          {t("Clear")}
         </button>
       </div>
     </div>

@@ -17,6 +17,7 @@ import {
   Eye,
 } from "lucide-react";
 import ReportExpandedDetails from "../reports/ReportExpandedDetails";
+import { useLanguage } from "../../i18n";
 
 export type Column<T> = {
   key: keyof T | string;
@@ -68,6 +69,7 @@ export default function NormalTable<T extends object>({
   fillHeight = true,
   onActionClick,
 }: Props<T>) {
+  const { t } = useLanguage();
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [openRow, setOpenRow] = useState<number | null>(null);
@@ -124,11 +126,11 @@ export default function NormalTable<T extends object>({
 
               {columns.map((col) => (
                 <th key={String(col.key)} className="th">
-                  {col.label}
+                  {t(col.label)}
                 </th>
               ))}
 
-              {showActions && <th className="th text-center">ACTIONS</th>}
+              {showActions && <th className="th text-center">{t("ACTIONS")}</th>}
             </tr>
           </thead>
 
@@ -154,7 +156,7 @@ export default function NormalTable<T extends object>({
                   if (i === 0) {
                     return (
                       <td key={key} className="td">
-                        TOTAL
+                        {t("TOTAL")}
                       </td>
                     );
                   }
@@ -195,8 +197,8 @@ export default function NormalTable<T extends object>({
                                 setActiveTab("info");
                               }
                             }}
-                            title={openRow === i ? "Hide details" : "Show details"}
-                            aria-label={openRow === i ? "Hide details" : "Show details"}
+                            title={openRow === i ? t("Hide details") : t("Show details")}
+                            aria-label={openRow === i ? t("Hide details") : t("Show details")}
                             className="inline-flex items-center justify-center rounded-md p-1 text-slate-600 hover:bg-slate-100 hover:text-[#0146AD]"
                           >
                             {openRow === i ? (
@@ -231,7 +233,7 @@ export default function NormalTable<T extends object>({
                               className="flex cursor-pointer flex-col items-center hover:text-blue-600"
                             >
                               <FileText size={16} />
-                              <span>Receipt</span>
+                              <span>{t("Receipt")}</span>
                             </div>
                           )}
 
@@ -241,7 +243,7 @@ export default function NormalTable<T extends object>({
                               className="flex cursor-pointer flex-col items-center hover:text-blue-600"
                             >
                               <Banknote size={16} />
-                              <span>Payment</span>
+                              <span>{t("Payment")}</span>
                             </div>
                           )}
 
@@ -253,7 +255,7 @@ export default function NormalTable<T extends object>({
                               className="flex cursor-pointer flex-col items-center hover:text-blue-600"
                             >
                               <Clock size={16} />
-                              <span>Transaction</span>
+                              <span>{t("Transaction")}</span>
                             </div>
                           )}
 
@@ -263,7 +265,7 @@ export default function NormalTable<T extends object>({
                               className="flex cursor-pointer flex-col items-center hover:text-blue-600"
                             >
                               <BarChart3 size={16} />
-                              <span>Report</span>
+                              <span>{t("Report")}</span>
                             </div>
                           )}
 
@@ -273,7 +275,7 @@ export default function NormalTable<T extends object>({
                               className="flex cursor-pointer flex-col items-center hover:text-blue-600"
                             >
                               <Ticket size={16} />
-                              <span>Voucher</span>
+                              <span>{t("Voucher")}</span>
                             </div>
                           )}
 
@@ -308,7 +310,7 @@ export default function NormalTable<T extends object>({
                             >
                               <span className="inline-flex items-center gap-1.5">
                                 <Eye size={14} />
-                                View
+                                {t("View")}
                               </span>
                             </button>
                           )}
@@ -324,8 +326,8 @@ export default function NormalTable<T extends object>({
                             <button
                               type="button"
                               onClick={() => onActionClick?.("accept", row)}
-                              title="Accept"
-                              aria-label="Accept"
+                              title={t("Accept")}
+                              aria-label={t("Accept")}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-green-200 bg-green-50 text-green-700 transition hover:bg-green-100 hover:text-green-800"
                             >
                               <Check size={15} strokeWidth={2.4} />
@@ -336,8 +338,8 @@ export default function NormalTable<T extends object>({
                             <button
                               type="button"
                               onClick={() => onActionClick?.("reject", row)}
-                              title="Reject"
-                              aria-label="Reject"
+                              title={t("Reject")}
+                              aria-label={t("Reject")}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-red-200 bg-red-50 text-red-700 transition hover:bg-red-100 hover:text-red-800"
                             >
                               <X size={15} strokeWidth={2.4} />
@@ -350,7 +352,7 @@ export default function NormalTable<T extends object>({
                               className="flex cursor-pointer flex-col items-center text-orange-600 hover:text-orange-700"
                             >
                               <PauseCircle size={16} />
-                              <span>Suspend</span>
+                              <span>{t("Suspend")}</span>
                             </div>
                           )}
 
@@ -412,7 +414,7 @@ export default function NormalTable<T extends object>({
 
       {pagination && (
         <div className="flex items-center justify-end gap-2 border-t border-gray-300 bg-white px-3 py-2 text-[11px] text-gray-600">
-          <span>Items</span>
+          <span>{t("Items")}</span>
 
           <select
             value={limit}

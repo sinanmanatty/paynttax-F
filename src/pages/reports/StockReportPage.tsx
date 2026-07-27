@@ -7,6 +7,7 @@ import MineWhiteBody from "../../components/common/mineWhiteBody";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import NormalTable, { type Column } from "../../components/Billing/NormalTable";
 import { usePrintModal } from "../../context/PrintModalContext";
+import { useLanguage } from "../../i18n";
 import {
   getStockReport,
   type StockItem,
@@ -169,15 +170,17 @@ function mapStockItem(item: StockItem): StockReportRow {
 }
 
 function DetailTile({ label, value }: { label: string; value: string }) {
+  const { t } = useLanguage();
   return (
     <div className="grid min-w-0 grid-cols-[120px_minmax(0,1fr)] items-baseline gap-3 leading-5">
-      <p className="truncate font-semibold text-[#0d254b]">{label}</p>
+      <p className="truncate font-semibold text-[#0d254b]">{t(label)}</p>
       <p className="truncate text-slate-600">{value}</p>
     </div>
   );
 }
 
 function StockExpandedDetails({ row }: { row: StockReportRow }) {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<DetailTab>("info");
   const stock = toNumber(row.stock);
   const reorderLevel = toNumber(row.reorderLevel);
@@ -222,7 +225,7 @@ function StockExpandedDetails({ row }: { row: StockReportRow }) {
                 : "text-slate-500 hover:bg-slate-50"
             }`}
           >
-            {tab.label}
+            {t(tab.label)}
           </button>
         ))}
       </div>
@@ -239,7 +242,7 @@ function StockExpandedDetails({ row }: { row: StockReportRow }) {
         <div className="mx-auto min-h-[70px] w-[92%] max-w-[1550px] rounded-md border border-slate-300 px-5 py-3 text-slate-600">
           {row.specification && row.specification !== "--"
             ? row.specification
-            : "No Specifications"}
+            : t("No Specifications")}
         </div>
       )}
 
@@ -255,7 +258,7 @@ function StockExpandedDetails({ row }: { row: StockReportRow }) {
               }}
             />
           ) : (
-            "No Image"
+            t("No Image")
           )}
         </div>
       )}
@@ -274,9 +277,10 @@ function SmallSelect<T extends string>({
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
 }) {
+  const { t } = useLanguage();
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-[10px] text-gray-500">{label}</p>
+      <p className="text-[10px] text-gray-500">{t(label)}</p>
       <select
         value={value}
         onChange={(event) => onChange(event.target.value as T)}
@@ -284,7 +288,7 @@ function SmallSelect<T extends string>({
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
-            {option.label}
+            {t(option.label)}
           </option>
         ))}
       </select>
@@ -301,6 +305,7 @@ function StockFlag({
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
+  const { t } = useLanguage();
   return (
     <label className="flex h-7 items-center gap-2 text-xs text-gray-700">
       <input
@@ -309,13 +314,14 @@ function StockFlag({
         onChange={(event) => onChange(event.target.checked)}
         className="h-4 w-4 rounded border-slate-300 text-[#0146AD] focus:ring-[#0146AD]"
       />
-      {label}
+      {t(label)}
     </label>
   );
 }
 
 export default function StockReportPage() {
   const { openPrintForm } = usePrintModal();
+  const { t } = useLanguage();
   const [rows, setRows] = useState<StockReportRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [stockLocation, setStockLocation] = useState("all");
@@ -336,7 +342,7 @@ export default function StockReportPage() {
       })
       .catch(() => {
         setRows([]);
-        toast.error("Failed to load stock report");
+        toast.error(t("Failed to load stock report"));
       })
       .finally(() => setLoading(false));
   }, []);
@@ -416,14 +422,14 @@ export default function StockReportPage() {
     openPrintForm("report", {
       title: "Stock Report",
       subtitle: "Keep track of the Item Stock.",
-      columns: printColumns,
+      columns: printColumns.map((column) => ({ ...column, label: t(column.label) })),
       rows: filteredRows,
       totals,
     });
   };
 
   const handleExport = () => {
-    const headers = printColumns.map((column) => column.label);
+    const headers = printColumns.map((column) => t(column.label));
     const csvRows = filteredRows.map((row) =>
       [
         row.itemName,
@@ -475,12 +481,12 @@ export default function StockReportPage() {
             onPrintClick={handlePrint}
             onAction={(action) => {
               if (action === "export") handleExport();
-              if (action === "send") toast.success("Stock report ready to send");
+              if (action === "send") toast.success(t("Stock report ready to send"));
             }}
           />
 
           <div className="border-b border-gray-200 px-4 py-3">
-            <p className="mb-3 text-xs text-gray-500">Keep track of the Item Stock.</p>
+            <p className="mb-3 text-xs text-gray-500">{t("Keep track of the Item Stock.")}</p>
 
             <div className="flex flex-wrap items-end gap-2">
               <SmallSelect
@@ -512,14 +518,14 @@ export default function StockReportPage() {
               />
 
               <div className="flex flex-col gap-1">
-                <p className="text-[10px] text-gray-500">Search</p>
+                <p className="text-[10px] text-gray-500">{t("Search")}</p>
                 <input
                   value={searchTerm}
                   onChange={(event) => setSearchTerm(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter") setAppliedSearch(searchTerm);
                   }}
-                  placeholder="Search..."
+                  placeholder={t("Search...")}
                   className="h-7 min-w-[190px] rounded-md border border-slate-300 bg-gray-50 px-2 text-xs outline-none"
                 />
               </div>
@@ -548,14 +554,14 @@ export default function StockReportPage() {
                   onClick={() => setAppliedSearch(searchTerm)}
                   className="h-7 rounded bg-[#0146AD] px-4 text-xs text-white"
                 >
-                  Show
+                  {t("Show")}
                 </button>
                 <button
                   type="button"
                   onClick={handleClear}
                   className="h-7 rounded border border-gray-300 px-4 text-xs text-gray-600"
                 >
-                  Clear
+                  {t("Clear")}
                 </button>
               </div>
             </div>
@@ -564,7 +570,7 @@ export default function StockReportPage() {
           <div className="p-4">
             {loading ? (
               <div className="py-10 text-center text-sm text-gray-400">
-                Loading stock report...
+                {t("Loading stock report...")}
               </div>
             ) : (
               <NormalTable<StockReportRow>
@@ -580,7 +586,7 @@ export default function StockReportPage() {
                     openPrintForm("report", {
                       title: "Stock Report",
                       subtitle: "Selected stock item",
-                      columns: printColumns,
+                      columns: printColumns.map((column) => ({ ...column, label: t(column.label) })),
                       rows: [row],
                     });
                   }

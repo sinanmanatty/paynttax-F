@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import Layout from "../../components/layout/Layout";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import { getProfitAndLoss } from "../../services/reports/reportsService";
+import { useLanguage } from "../../i18n";
 
 type PnLData = {
   period: { from?: string; to?: string };
@@ -46,11 +47,12 @@ const fmt = (n: number | null | undefined) =>
   });
 
 function AccountRow({ label, value, bold = false, underline = false, action = false, ledgerName, onLedgerOpen }: AccountRowProps) {
+  const { t } = useLanguage();
   const targetLedger = ledgerName || label;
 
   return (
     <div dir="ltr" className={`grid grid-cols-[minmax(0,1fr)_160px_36px] items-center gap-3 py-2 text-xs leading-5 text-slate-700 ${bold ? "font-semibold text-slate-900" : "font-normal"}`}>
-      <span dir="auto" className={`min-w-0 text-left ${underline ? "font-semibold text-slate-900 underline underline-offset-2" : ""}`}>{label}</span>
+      <span dir="auto" className={`min-w-0 text-left ${underline ? "font-semibold text-slate-900 underline underline-offset-2" : ""}`}>{t(label)}</span>
       <span className={`text-right tabular-nums ${bold ? "font-semibold text-slate-900" : "font-medium text-slate-700"}`}>
         {value === null || value === undefined ? "" : fmt(value)}
       </span>
@@ -60,7 +62,7 @@ function AccountRow({ label, value, bold = false, underline = false, action = fa
             type="button"
             onClick={() => onLedgerOpen?.(targetLedger)}
             className="grid h-7 w-7 place-items-center rounded-full border border-blue-200 bg-blue-50 text-[#0146AD]"
-            aria-label={`Open ledger report for ${targetLedger}`}
+            aria-label={t("Open ledger report for {{ledger}}", { ledger: targetLedger })}
           >
             <Eye size={15} strokeWidth={2.4} />
           </button>
@@ -83,10 +85,11 @@ function TotalBox({ value }: { value: number }) {
 }
 
 function HeaderCell() {
+  const { t } = useLanguage();
   return (
     <div dir="ltr" className="grid grid-cols-[minmax(0,1fr)_160px_36px] gap-3 bg-slate-100 px-4 py-3 text-xs font-semibold leading-5 text-slate-700">
-      <span dir="auto" className="text-left">Particulars</span>
-      <span className="text-right">Amount</span>
+      <span dir="auto" className="text-left">{t("Particulars")}</span>
+      <span className="text-right">{t("Amount")}</span>
       <span />
     </div>
   );
@@ -94,6 +97,7 @@ function HeaderCell() {
 
 export default function ProfitLossReportPage() {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const [data, setData] = useState<PnLData | null>(null);
   const [loading, setLoading] = useState(true);
   const [fromDate, setFromDate] = useState(defaultFrom);
@@ -182,19 +186,19 @@ export default function ProfitLossReportPage() {
           <div className="rounded-xl bg-white shadow-sm">
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-gray-200 px-4 py-3">
               <div>
-                <h1 className="text-lg font-semibold text-slate-800">Profit &amp; Loss Account</h1>
-                <p className="mt-1 text-sm text-slate-500">Keep track of Profit and Loss Account.</p>
+                <h1 className="text-lg font-semibold text-slate-800">{t("Profit & Loss Account")}</h1>
+                <p className="mt-1 text-sm text-slate-500">{t("Keep track of Profit and Loss Account.")}</p>
               </div>
 
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => window.print()} className="flex h-9 items-center gap-1 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]">
-                  <Printer size={16} /> Print
+                  <Printer size={16} /> {t("Print")}
                 </button>
                 <button type="button" onClick={exportReport} className="flex h-9 items-center gap-1 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]">
-                  <Download size={16} /> Export
+                  <Download size={16} /> {t("Export")}
                 </button>
                 <button type="button" className="flex h-9 items-center gap-1 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]">
-                  Send <Send size={16} />
+                  {t("Send")} <Send size={16} />
                 </button>
               </div>
             </div>
@@ -203,7 +207,7 @@ export default function ProfitLossReportPage() {
               <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
                 <div className="flex flex-wrap gap-3">
                   <label className="text-xs font-medium text-gray-500">
-                    From
+                    {t("From")}
                     <input
                       type="date"
                       value={fromDate}
@@ -212,7 +216,7 @@ export default function ProfitLossReportPage() {
                     />
                   </label>
                   <label className="text-xs font-medium text-gray-500">
-                    To
+                    {t("To")}
                     <input
                       type="date"
                       value={toDate}
@@ -224,7 +228,7 @@ export default function ProfitLossReportPage() {
 
                 <div className="flex gap-2">
                   <button type="button" onClick={loadReport} className="flex h-9 items-center gap-1 rounded-md bg-[#0146AD] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]">
-                    <Filter size={16} /> Show
+                    <Filter size={16} /> {t("Show")}
                   </button>
                   <button
                     type="button"
@@ -234,16 +238,16 @@ export default function ProfitLossReportPage() {
                     }}
                     className="h-9 rounded-md border border-[#0146AD] px-4 text-sm font-semibold text-[#0146AD] transition-colors hover:bg-blue-50"
                   >
-                    Clear
+                    {t("Clear")}
                   </button>
                 </div>
               </div>
 
-              {loading && <div className="rounded-md border border-slate-200 bg-white p-8 text-sm text-slate-500">Loading...</div>}
+              {loading && <div className="rounded-md border border-slate-200 bg-white p-8 text-sm text-slate-500">{t("Loading...")}</div>}
 
               {!loading && !data && (
                 <div className="rounded-md border border-red-100 bg-red-50 p-8 text-sm text-red-700">
-                  Unable to load Profit &amp; Loss data.
+                  {t("Unable to load Profit & Loss data.")}
                 </div>
               )}
 
