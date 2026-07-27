@@ -113,7 +113,7 @@ const defaultTitles: Record<string, string> = {
   category: "Category List",
   ledger: "Ledger List",
   vehicle: "Vehicle List",
-  warehouse: "Warehouse List",
+  warehouse: "Stock Location List",
   counter: "Country List",
   department: "Department List",
   account_group: "Account Group List",

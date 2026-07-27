@@ -86,7 +86,7 @@ const en = {
     "More Sales Info": "More Sales Info",
     "Sales Ledger": "Sales Ledger",
     Pricelist: "Pricelist",
-    "Store Location": "Store Location",
+    "Store Location": "Stock Location",
     SERIES: "SERIES",
     "Create Item": "Create Item",
     ON: "ON",

@@ -13,7 +13,7 @@ export const purchaseReturnReportData = [
 
     // 🔹 TAB 1
     info: [
-      { label: "Store Location", value: "Central Warehouse - Bay 04" },
+      { label: "Stock Location", value: "Central Stock Location - Bay 04" },
       { label: "Purchase No", value: "PO-90211" },
       { label: "Purchase Date", value: "24-05-2024" },
       { label: "Vendor Name", value: "Editorial Solutions Ltd." },
@@ -73,7 +73,7 @@ export const purchaseReturnReportData = [
 
     // 🔹 TAB 1
     info: [
-      { label: "Store Location", value: "Central Warehouse - Bay 04" },
+      { label: "Stock Location", value: "Central Stock Location - Bay 04" },
       { label: "Purchase No", value: "PO-90211" },
       { label: "Purchase Date", value: "24-05-2024" },
       { label: "Vendor Name", value: "Editorial Solutions Ltd." },

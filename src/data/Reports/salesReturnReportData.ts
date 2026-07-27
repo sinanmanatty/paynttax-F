@@ -15,7 +15,7 @@ export const salesReturnData: SalesReturnRow[] = [
 
     // ✅ INFO TAB (image 2)
     info: [
-      { label: "Store Location", value: "MANHATTAN FLAGSHIP" },
+      { label: "Stock Location", value: "MANHATTAN FLAGSHIP" },
       { label: "Sales Return No", value: "SR-99812" },
       { label: "Sales Return Date", value: "24-10-2023" },
       { label: "Customer Name", value: "Alexander Hamilton" },

@@ -3,7 +3,7 @@ import type { Warehouse } from "../types/creationTable";
 export const warehouseData: Warehouse[] = [
   {
     id: 1,
-    name: "Central Warehouse",
+    name: "Central Stock Location",
     code: "WH-001",
     location: "Dubai, UAE",
   },

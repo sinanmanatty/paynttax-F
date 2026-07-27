@@ -15,7 +15,7 @@ export const salesReportData: SalesReportRow[] = [
 
     // ✅ SALE INFO (MATCH IMAGE 2)
     info: [
-      { label: "Store Location", value: "MUMBAI MAIN WAREHOUSE - BAY 04" },
+      { label: "Stock Location", value: "MUMBAI MAIN STOCK LOCATION - BAY 04" },
       { label: "Invoice No", value: "INV-99301-B" },
       { label: "Invoice Date", value: "13-04-2026" },
       { label: "Customer Name", value: "aaju" },

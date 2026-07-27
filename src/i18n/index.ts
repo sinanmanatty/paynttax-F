@@ -511,8 +511,8 @@ const wordTranslations: Record<string, string> = {
   vat: "ضريبة القيمة المضافة",
   vehicle: "مركبة",
   voucher: "سند",
-  warehouse: "مستودع",
-  warehouses: "مستودعات",
+  warehouse: "موقع المخزون",
+  warehouses: "مواقع المخزون",
   width: "عرض",
   wise: "حسب",
 };

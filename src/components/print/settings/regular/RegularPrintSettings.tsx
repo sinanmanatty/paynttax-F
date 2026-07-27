@@ -79,7 +79,7 @@ const settingItems: SettingItem[] = [
   { type: "toggle", label: "Enable Packing List" },
   { type: "toggle", label: "Enable Paymode In Print" },
   { type: "toggle", label: "Enable CRN / License No In Print" },
-  { type: "toggle", label: "Enable Store Location In Print" },
+  { type: "toggle", label: "Enable Stock Location In Print" },
   { type: "toggle", label: "Change Quotation Heading to Proforma invoice" },
   { type: "toggle", label: "Change Sale Order Heading to Proforma invoice" },
   { type: "toggle", label: "Change Purchase Reutrn Heading to Debit Note" },

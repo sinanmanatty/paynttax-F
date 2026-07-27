@@ -1082,7 +1082,7 @@ function MoreSalesInfoModal({
           />
 
           <InfoSelect
-            label="Store Location"
+            label="Stock Location"
             value={value.storeLocation}
             options={["INSTORE", "MAIN"]}
             onChange={(nextValue) => update("storeLocation", nextValue)}
