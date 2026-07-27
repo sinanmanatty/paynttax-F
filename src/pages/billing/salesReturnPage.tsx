@@ -33,6 +33,7 @@ import { loadSalesReturnFromSource } from "../../services/billing/Mergesalesretu
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
+import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
 import {
   updateFormStateWithSharedMoreInfo,
   useSharedMoreInfoDefaults,
@@ -215,8 +216,14 @@ export default function SalesReturnPage() {
   const [successOpen, setSuccessOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
   const [savedReturnNo, setSavedReturnNo] = useState("");
-  const [basicOpen, setBasicOpen] = useState(true);
-  const [advancedOpen, setAdvancedOpen] = useState(true);
+  const [basicOpen, setBasicOpen] = usePersistentBooleanState(
+    "paynttax.salesReturn.header.basicOpen",
+    true,
+  );
+  const [advancedOpen, setAdvancedOpen] = usePersistentBooleanState(
+    "paynttax.salesReturn.header.advancedOpen",
+    true,
+  );
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
 

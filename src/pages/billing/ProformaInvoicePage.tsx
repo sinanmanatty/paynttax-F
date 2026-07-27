@@ -26,6 +26,7 @@ import {
   updateFormStateWithSharedMoreInfo,
   useSharedMoreInfoDefaults,
 } from "../../components/Billing/sharedMoreInfo";
+import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
 
 import {
   createProforma,
@@ -192,8 +193,14 @@ export default function ProformaInvoicePage() {
   const [saving, setSaving] = useState(false);
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
-  const [basicOpen, setBasicOpen] = useState(true);
-  const [advancedOpen, setAdvancedOpen] = useState(true);
+  const [basicOpen, setBasicOpen] = usePersistentBooleanState(
+    "paynttax.proforma.header.basicOpen",
+    true,
+  );
+  const [advancedOpen, setAdvancedOpen] = usePersistentBooleanState(
+    "paynttax.proforma.header.advancedOpen",
+    true,
+  );
 
   // ── Totals ───────────────────────────────────────────────────────────────
   const [subTotal, setSubTotal] = useState(0);

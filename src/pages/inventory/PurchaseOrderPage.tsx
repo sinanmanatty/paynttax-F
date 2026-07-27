@@ -26,6 +26,7 @@ import {
   updateFormStateWithSharedMoreInfo,
   useSharedMoreInfoDefaults,
 } from "../../components/Billing/sharedMoreInfo";
+import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
 
 function InfoCell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -48,8 +49,14 @@ interface POFormProps {
 
 function PurchaseOrderForm({ formState, onFormChange, onMoreInfo }: POFormProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [basicOpen, setBasicOpen] = useState(true);
-  const [advancedOpen, setAdvancedOpen] = useState(true);
+  const [basicOpen, setBasicOpen] = usePersistentBooleanState(
+    "paynttax.purchaseOrder.header.basicOpen",
+    true,
+  );
+  const [advancedOpen, setAdvancedOpen] = usePersistentBooleanState(
+    "paynttax.purchaseOrder.header.advancedOpen",
+    true,
+  );
 
   const { suppliers, reloadSuppliers } = useSuppliers();
   const h = (key: string, val: any) => onFormChange(key, val);

@@ -29,6 +29,7 @@ import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import CreateInvoiceFromModal from "../../components/billing&inventory/Createinvoicefrommodal";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
+import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
 import {
   updateFormStateWithSharedMoreInfo,
   useSharedMoreInfoDefaults,
@@ -99,16 +100,6 @@ function isValidInvoiceItem(item: PurchaseOrderItemCreate) {
 }
 
 const Field = BillingField;
-const BILLING_HEADER_BASIC_OPEN_KEY = "paynttax.billing.header.basicOpen";
-const BILLING_HEADER_ADVANCED_OPEN_KEY = "paynttax.billing.header.advancedOpen";
-
-function readStoredBoolean(key: string, fallback: boolean) {
-  if (typeof window === "undefined") return fallback;
-  const value = window.localStorage.getItem(key);
-  if (value === "true") return true;
-  if (value === "false") return false;
-  return fallback;
-}
 
 // ─── Info cell ───────────────────────────────────────────────────────────────
 
@@ -148,11 +139,13 @@ function InvoiceForm({
   const navigate = useNavigate();
   const { customers, reloadCustomers } = useCustomers();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [basicOpen, setBasicOpen] = useState(() =>
-    readStoredBoolean(BILLING_HEADER_BASIC_OPEN_KEY, true),
+  const [basicOpen, setBasicOpen] = usePersistentBooleanState(
+    "paynttax.billing.header.basicOpen",
+    true,
   );
-  const [advancedOpen, setAdvancedOpen] = useState(() =>
-    readStoredBoolean(BILLING_HEADER_ADVANCED_OPEN_KEY, true),
+  const [advancedOpen, setAdvancedOpen] = usePersistentBooleanState(
+    "paynttax.billing.header.advancedOpen",
+    true,
   );
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
 
@@ -170,7 +163,6 @@ function InvoiceForm({
   const toggleBasicOpen = () => {
     setBasicOpen((open) => {
       const next = !open;
-      window.localStorage.setItem(BILLING_HEADER_BASIC_OPEN_KEY, String(next));
       return next;
     });
   };
@@ -178,7 +170,6 @@ function InvoiceForm({
   const toggleAdvancedOpen = () => {
     setAdvancedOpen((open) => {
       const next = !open;
-      window.localStorage.setItem(BILLING_HEADER_ADVANCED_OPEN_KEY, String(next));
       return next;
     });
   };

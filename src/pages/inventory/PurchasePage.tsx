@@ -22,6 +22,7 @@ import {
   updateFormStateWithSharedMoreInfo,
   useSharedMoreInfoDefaults,
 } from "../../components/Billing/sharedMoreInfo";
+import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
 
 import {
   createPurchase,
@@ -72,8 +73,14 @@ function PurchaseForm({
   onMoreInfo,
   onPrint,
 }: PurchaseFormProps) {
-  const [basicOpen, setBasicOpen] = useState(true);
-  const [advancedOpen, setAdvancedOpen] = useState(true);
+  const [basicOpen, setBasicOpen] = usePersistentBooleanState(
+    "paynttax.purchase.header.basicOpen",
+    true,
+  );
+  const [advancedOpen, setAdvancedOpen] = usePersistentBooleanState(
+    "paynttax.purchase.header.advancedOpen",
+    true,
+  );
 
   const h = (key: string, val: any) => onFormChange(key, val);
 

@@ -22,6 +22,7 @@ import {
   updateFormStateWithSharedMoreInfo,
   useSharedMoreInfoDefaults,
 } from "../../components/Billing/sharedMoreInfo";
+import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
 // role: "user" = normal user, employee/branch locked in More Info drawer
 
 // ── fix #1: correct service path (was "Purchasereturnservice " — wrong case, trailing space)
@@ -155,8 +156,14 @@ export default function PurchaseReturnPage() {
   const [discountAmount, setDiscountAmount] = useState(0);
   const [adjustmentAmount, setAdjustmentAmount] = useState(0);
 
-  const [basicOpen, setBasicOpen] = useState(true);
-  const [advancedOpen, setAdvancedOpen] = useState(true);
+  const [basicOpen, setBasicOpen] = usePersistentBooleanState(
+    "paynttax.purchaseReturn.header.basicOpen",
+    true,
+  );
+  const [advancedOpen, setAdvancedOpen] = usePersistentBooleanState(
+    "paynttax.purchaseReturn.header.advancedOpen",
+    true,
+  );
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
 
   const [confirmOpen, setConfirmOpen] = useState(false);

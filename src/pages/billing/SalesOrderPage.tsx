@@ -29,6 +29,7 @@ import {
   updateFormStateWithSharedMoreInfo,
   useSharedMoreInfoDefaults,
 } from "../../components/Billing/sharedMoreInfo";
+import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
 
 import {
   createSalesOrder,
@@ -222,8 +223,14 @@ export default function SalesOrderPage() {
   const [successOpen, setSuccessOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
   const [savedOrderNo, setSavedOrderNo] = useState("");
-  const [basicOpen, setBasicOpen] = useState(true);
-  const [advancedOpen, setAdvancedOpen] = useState(true);
+  const [basicOpen, setBasicOpen] = usePersistentBooleanState(
+    "paynttax.salesOrder.header.basicOpen",
+    true,
+  );
+  const [advancedOpen, setAdvancedOpen] = usePersistentBooleanState(
+    "paynttax.salesOrder.header.advancedOpen",
+    true,
+  );
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
   const printAfterSaveRef = useRef(false);

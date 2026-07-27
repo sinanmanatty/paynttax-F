@@ -26,6 +26,7 @@ import {
   updateFormStateWithSharedMoreInfo,
   useSharedMoreInfoDefaults,
 } from "../../components/Billing/sharedMoreInfo";
+import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
 
 import {
   createQuotation,
@@ -195,8 +196,14 @@ export default function QuotationPage() {
   const [successOpen, setSuccessOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
   const [savedQuotationNo, setSavedQuotationNo] = useState("");
-  const [basicOpen, setBasicOpen] = useState(true);
-  const [advancedOpen, setAdvancedOpen] = useState(true);
+  const [basicOpen, setBasicOpen] = usePersistentBooleanState(
+    "paynttax.quotation.header.basicOpen",
+    true,
+  );
+  const [advancedOpen, setAdvancedOpen] = usePersistentBooleanState(
+    "paynttax.quotation.header.advancedOpen",
+    true,
+  );
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
   const printAfterSaveRef = useRef(false);
