@@ -58,9 +58,10 @@ const fmt = (n: number | null | undefined) =>
 
 function AccountHeader({ leftTitle }: { leftTitle: string }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_220px] gap-3 bg-slate-100 px-4 py-3 text-xs font-semibold leading-5 text-slate-700">
-      <span>{leftTitle}</span>
-      <span className="pr-14 text-right">Amount</span>
+    <div dir="ltr" className="grid grid-cols-[minmax(0,1fr)_160px_36px] gap-3 bg-slate-100 px-4 py-3 text-xs font-semibold leading-5 text-slate-700">
+      <span dir="auto" className="text-left">{leftTitle}</span>
+      <span className="text-right">Amount</span>
+      <span />
     </div>
   );
 }
@@ -70,12 +71,12 @@ function AccountRow({ label, value, indent = 0, bold = false, blue = false, acti
   const targetLedger = ledgerName || label;
 
   return (
-    <div className={`relative grid grid-cols-[minmax(0,1fr)_220px] items-center gap-3 py-2 text-xs leading-5 ${bold ? "font-semibold" : "font-normal"}`}>
-      <span className={`${indentClass} ${blue ? "font-medium text-[#0146AD]" : bold ? "text-slate-900" : "text-slate-700"}`}>{label}</span>
-      <span className={`pr-14 text-right tabular-nums ${blue ? "font-medium text-[#0146AD]" : bold ? "font-semibold text-slate-900" : "font-medium text-slate-700"}`}>
+    <div dir="ltr" className={`grid grid-cols-[minmax(0,1fr)_160px_36px] items-center gap-3 py-2 text-xs leading-5 ${bold ? "font-semibold" : "font-normal"}`}>
+      <span dir="auto" className={`min-w-0 text-left ${indentClass} ${blue ? "font-medium text-[#0146AD]" : bold ? "text-slate-900" : "text-slate-700"}`}>{label}</span>
+      <span className={`text-right tabular-nums ${blue ? "font-medium text-[#0146AD]" : bold ? "font-semibold text-slate-900" : "font-medium text-slate-700"}`}>
         {value === null || value === undefined ? "" : fmt(value)}
       </span>
-      <span className="absolute right-0 flex w-9 justify-center">
+      <span className="flex h-7 w-9 justify-center">
         {action && (
           <button
             type="button"
@@ -93,9 +94,10 @@ function AccountRow({ label, value, indent = 0, bold = false, blue = false, acti
 
 function TotalRow({ value }: { value: number }) {
   return (
-    <div className="mt-10 grid grid-cols-[220px_1fr] items-center gap-4 text-slate-900">
+    <div dir="ltr" className="mt-10 grid grid-cols-[minmax(0,1fr)_160px_36px] items-center gap-3 text-slate-900">
       <span className="text-sm font-semibold leading-5">Total</span>
-      <div className="bg-gray-100 px-6 py-2.5 text-center text-sm font-semibold leading-5 tabular-nums">{fmt(value)}</div>
+      <div className="bg-gray-100 px-6 py-2.5 text-right text-sm font-semibold leading-5 tabular-nums">{fmt(value)}</div>
+      <span />
     </div>
   );
 }
@@ -255,7 +257,7 @@ export default function BalanceSheetReportPage() {
               )}
 
               {!loading && data && (
-                <div className="grid gap-6 pb-20 xl:grid-cols-2">
+                <div dir="ltr" className="grid gap-6 pb-20 xl:grid-cols-2">
                   <section className="border-r border-gray-300 pr-6">
                     <AccountHeader leftTitle="Liabilities" />
                     <div className="px-4 pt-3">
