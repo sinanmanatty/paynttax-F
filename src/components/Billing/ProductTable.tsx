@@ -163,6 +163,8 @@ const makeEmptyRow = (): Row => ({
   dn_amt: 0,
   selected: false,
   max_qty: 0,
+  stock_qty: "",
+  stock_unit: "",
   sub_label: "",
   specification: "",
 });
@@ -529,6 +531,8 @@ export default function ProductTable({
             ? (product.purchase_cost ?? 0)
             : (product.selling_price_exc_tax ?? 0),
           unit: product.unit_name || defaultUnitName,
+          stock_qty: product.stock_qty ?? "",
+          stock_unit: product.stock_unit || product.unit_name || defaultUnitName,
           dis_pct: 0,
           tax_pct: forPurchase                              // ✅ fixed
             ? (product.purchase_tax_percent ?? 0)
@@ -738,6 +742,15 @@ export default function ProductTable({
                           </td>
                         );
                       }
+                      const selectedStockQty = row.stock_qty;
+                      const hasSelectedStock =
+                        selectedStockQty !== "" &&
+                        selectedStockQty !== undefined &&
+                        selectedStockQty !== null;
+                      const selectedStockClass =
+                        Number(selectedStockQty) > 0
+                          ? "text-green-600"
+                          : "text-red-600";
                       return (
                         <td
                           key={col.key}
@@ -750,6 +763,13 @@ export default function ProductTable({
                               handleProductSelect(rowIdx, product)
                             }
                           />
+                          {hasSelectedStock && Number(row.product_id || 0) !== 0 && (
+                            <div className={`px-2 pb-1 text-[10px] font-semibold ${selectedStockClass}`}>
+                              Stock ({String(row.stock_unit || row.unit || defaultUnitName)}) :{" "}
+                              {String(selectedStockQty)}{" "}
+                              {String(row.stock_unit || row.unit || defaultUnitName)}
+                            </div>
+                          )}
                         </td>
                       );
                     }

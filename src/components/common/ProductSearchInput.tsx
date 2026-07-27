@@ -132,6 +132,11 @@ export default function ProductSearchInput({
   const displayRate = (p: Product) =>
     forPurchase ? (p.purchase_cost ?? 0) : (p.selling_price_exc_tax ?? 0);
 
+  const getStockToneClass = (stockQty?: number) => {
+    if (stockQty === undefined || stockQty === null) return "text-gray-500";
+    return Number(stockQty) > 0 ? "text-green-600" : "text-red-600";
+  };
+
   // ── Portal dropdown ───────────────────────────────────────────────────────
   const dropdown = open
     ? createPortal(
@@ -171,12 +176,16 @@ export default function ProductSearchInput({
                   </p>
                 )}
                 <div className="flex items-center gap-4 mt-1">
-                  {p.stock_qty !== undefined && (
-                    <span className="text-xs font-medium text-green-600">
+                  {p.stock_qty !== undefined ? (
+                    <span className={`text-xs font-medium ${getStockToneClass(p.stock_qty)}`}>
                       Stock ({p.stock_unit || p.unit_name || "Nos"}) :{" "}
                       <strong>
                         {p.stock_qty} {p.stock_unit || p.unit_name || "Nos"}
                       </strong>
+                    </span>
+                  ) : (
+                    <span className="text-xs font-medium text-gray-500">
+                      Stock : <strong>No stock info</strong>
                     </span>
                   )}
                   <span className="text-xs font-medium text-gray-600">
