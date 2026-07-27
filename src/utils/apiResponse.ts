@@ -15,13 +15,27 @@ export function getResponseObject<T>(response: any, fallback: T): T {
     if (
       candidate &&
       typeof candidate === "object" &&
-      !Array.isArray(candidate)
+      !Array.isArray(candidate) &&
+      !isResponseWrapper(candidate)
     ) {
       return candidate as T;
     }
   }
 
   return fallback;
+}
+
+function isResponseWrapper(value: any): boolean {
+  if (!value || typeof value !== "object" || !("data" in value)) return false;
+
+  return (
+    "success" in value ||
+    "status" in value ||
+    "statusText" in value ||
+    "headers" in value ||
+    "config" in value ||
+    "request" in value
+  );
 }
 
 function collectResponseCandidates(response: any): any[] {
