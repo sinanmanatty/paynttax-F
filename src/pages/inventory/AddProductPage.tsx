@@ -21,6 +21,16 @@ import { useTableFilter } from "../../components/hooks/useTableFilter";
 import type { Product } from "../../types/creationTable";
 import ModuleTabs from "../../components/common/ModuleTabs";
 
+const formatNumber = (value: unknown, decimals = 2) => {
+  const number = Number(value ?? 0);
+  return Number.isFinite(number)
+    ? number.toFixed(decimals)
+    : (0).toFixed(decimals);
+};
+
+const formatDateTime = (value: unknown) =>
+  value ? new Date(String(value)).toLocaleString() : "-";
+
 // ── Format raw product into table row with info array ─────────────────────────
 const formatProduct = (p: any) => ({
   ...p,
@@ -31,42 +41,106 @@ const formatProduct = (p: any) => ({
     { label: "Barcode", value: p.barcode ?? "-" },
     { label: "Local Name", value: p.local_name ?? "-" },
     { label: "Non-Inventory", value: p.is_non_inventory ? "Yes" : "No" },
-    {
-      label: "Sale Tax",
-      value: p.sale_tax_id ? `Tax ID: ${p.sale_tax_id}` : "0 %",
-    },
-    {
-      label: "Purchase Tax",
-      value: p.purchase_tax_id ? `Tax ID: ${p.purchase_tax_id}` : "0 %",
-    },
-    { label: "Landing Cost", value: `${(p.purchase_cost ?? 0).toFixed(2)}` },
+    { label: "Sale Tax", value: `${formatNumber(p.sale_tax_percent)} %` },
+    { label: "Purchase Tax", value: `${formatNumber(p.purchase_tax_percent)} %` },
+    { label: "Landing Cost", value: formatNumber(p.purchase_cost) },
     {
       label: "Selling Rate (Exc Tax)",
-      value: `${(p.selling_price_exc_tax ?? 0).toFixed(2)}`,
+      value: formatNumber(p.selling_price_exc_tax),
     },
     {
       label: "Selling Rate (Inc Tax)",
-      value: `${(p.selling_price_inc_tax ?? 0).toFixed(2)}`,
+      value: formatNumber(p.selling_price_inc_tax),
     },
-    { label: "Margin %", value: `${(p.margin_percent ?? 0).toFixed(2)} %` },
-    { label: "Margin Amount", value: `${(p.margin_amount ?? 0).toFixed(2)}` },
-    {
-      label: "Min Selling Rate",
-      value: `${(p.min_selling_rate ?? 0).toFixed(2)}`,
-    },
-    {
-      label: "Max Selling Rate",
-      value: `${(p.max_selling_rate ?? 0).toFixed(2)}`,
-    },
+    { label: "Margin %", value: `${formatNumber(p.margin_percent)} %` },
+    { label: "Margin Amount", value: formatNumber(p.margin_amount) },
+    { label: "Min Selling Rate", value: formatNumber(p.min_selling_rate) },
+    { label: "Max Selling Rate", value: formatNumber(p.max_selling_rate) },
     { label: "Min Stock Qty", value: `${p.min_stock_qty ?? 0}` },
     { label: "Max Stock Qty", value: `${p.max_stock_qty ?? 0}` },
     { label: "Reorder Level", value: `${p.reorder_level ?? 0}` },
-    {
-      label: "Created At",
-      value: p.created_at ? new Date(p.created_at).toLocaleString() : "-",
-    },
+    { label: "Created At", value: formatDateTime(p.created_at) },
   ],
 });
+
+function ProductExpandedDetails({ product }: { product: any }) {
+  const info = product.info ?? [];
+  const openingStocks = product.opening_stocks ?? [];
+
+  return (
+    <div className="mx-auto w-[94%] max-w-[1550px] space-y-4 py-2 text-xs">
+      <div>
+        <h3 className="mb-2 text-sm font-semibold text-[#0d254b]">
+          Item Details
+        </h3>
+        <div className="grid grid-cols-1 gap-x-8 gap-y-1.5 rounded-md border border-slate-300 px-5 py-3 sm:grid-cols-2 xl:grid-cols-3">
+          {info.map((item: any, index: number) => (
+            <div
+              key={`${item.label}-${index}`}
+              className="grid min-w-0 grid-cols-[132px_minmax(0,1fr)] items-baseline gap-3 leading-5"
+            >
+              <p className="truncate font-semibold text-[#0d254b]">
+                {item.label}
+              </p>
+              <p className="truncate text-slate-600">{item.value ?? "-"}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="overflow-hidden rounded-md border border-slate-300 bg-white">
+        <div className="border-b border-slate-200 bg-slate-50 px-4 py-2 text-sm font-semibold text-[#0d254b]">
+          Opening Stock
+        </div>
+        <div className="overflow-auto">
+          <table className="min-w-full text-xs">
+            <thead className="bg-slate-50 text-slate-500">
+              <tr>
+                <th className="px-3 py-2 text-left font-semibold">
+                  Stock Location
+                </th>
+                <th className="px-3 py-2 text-left font-semibold">Unit</th>
+                <th className="px-3 py-2 text-right font-semibold">Stock</th>
+                <th className="px-3 py-2 text-right font-semibold">
+                  Purchase Cost
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {openingStocks.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="px-3 py-4 text-center text-slate-400">
+                    No opening stock entries
+                  </td>
+                </tr>
+              ) : (
+                openingStocks.map((entry: any, index: number) => (
+                  <tr key={entry.id ?? index} className="border-t border-slate-200">
+                    <td className="px-3 py-2 text-slate-700">
+                      {entry.location_label ??
+                        entry.stock_location_name ??
+                        entry.location_id ??
+                        "-"}
+                    </td>
+                    <td className="px-3 py-2 text-slate-700">
+                      {entry.unit_label ?? entry.unit_name ?? entry.unit_id ?? "-"}
+                    </td>
+                    <td className="px-3 py-2 text-right text-slate-700">
+                      {entry.quantity ?? 0}
+                    </td>
+                    <td className="px-3 py-2 text-right text-slate-700">
+                      {formatNumber(entry.purchase_cost)}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function AddProductPage() {
   const [products, setProducts] = useState<any[]>([]);
@@ -181,6 +255,7 @@ export default function AddProductPage() {
               data={filteredData}
               pagination
               expandable
+              renderExpanded={(row) => <ProductExpandedDetails product={row} />}
               actions={{ edit: true, print: true }}
               onActionClick={(type, row) => {
                 if (type === "edit") handleEditProduct(row);
