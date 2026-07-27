@@ -8,6 +8,7 @@ import {
 } from "../../services/creations/branchService";
 import type { CreationListPageConfig } from "../../components/creation/CreationListPage";
 import type { Branch } from "../../types/creationTable";
+import { getResponseList } from "../../utils/apiResponse";
 
 const config: CreationListPageConfig<Branch> = {
   breadcrumbType: "branch",
@@ -29,7 +30,7 @@ const config: CreationListPageConfig<Branch> = {
     { key: "status", label: "Status" },
   ],
   processResponse: (res) =>
-    (res.data || []).map((branch: any) => ({
+    getResponseList<any>(res).map((branch: any) => ({
       ...branch,
       info: [
         { label: "Branch Name", value: branch.name },

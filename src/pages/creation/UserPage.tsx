@@ -8,6 +8,7 @@ import {
   updateUser,
 } from "../../services/creations/userService";
 import type { CreationListPageConfig } from "../../components/creation/CreationListPage";
+import { getResponseList } from "../../utils/apiResponse";
 
 type User = { id: number; [key: string]: any };
 
@@ -31,7 +32,7 @@ const config: CreationListPageConfig<User> = {
     { key: "createdAtText", label: "Joining Date" },
   ],
   processResponse: (res) =>
-    (res.data.data || []).map((user: any) => ({
+    getResponseList<any>(res).map((user: any) => ({
       ...user,
       roles: user.roles || user.permissions || [],
       rolesText: (user.roles || user.permissions || []).join(", ") || "-",
