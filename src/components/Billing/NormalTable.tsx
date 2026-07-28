@@ -114,23 +114,22 @@ export default function NormalTable<T extends object>({
 
   return (
     <div
-      className={`w-full overflow-hidden rounded-lg border border-gray-300 bg-white ${
-        shouldFillHeight ? "flex min-h-[calc(100vh-335px)] flex-col" : ""
-      }`}
+      className={`w-full overflow-hidden rounded-lg border border-gray-300 bg-white print:overflow-visible print:rounded-none print:border-0 ${shouldFillHeight ? "flex min-h-[calc(100vh-335px)] flex-col" : ""
+        }`}
     >
-      <div className={shouldFillHeight ? "min-h-0 w-full flex-1 overflow-auto" : "w-full overflow-auto"}>
-        <table className="min-w-full text-xs">
-          <thead className="sticky top-0 z-10 bg-[#0146AD] text-white">
+      <div className={`${shouldFillHeight ? "min-h-0 w-full flex-1 overflow-auto" : "w-full overflow-auto"} print:overflow-visible`}>
+        <table className="min-w-full text-xs print:w-full print:border-collapse">
+          <thead className="sticky top-0 z-10 bg-[#0146AD] text-white print:static print:bg-white print:text-black">
             <tr>
-              {showExpandColumn && <th className="th w-10" />}
+              {showExpandColumn && <th className="th w-10 print:hidden" />}
 
               {columns.map((col) => (
-                <th key={String(col.key)} className="th">
+                <th key={String(col.key)} className="th print:border print:border-black">
                   {t(col.label)}
                 </th>
               ))}
 
-              {showActions && <th className="th text-center">{t("ACTIONS")}</th>}
+              {showActions && <th className="th text-center print:hidden">{t("ACTIONS")}</th>}
             </tr>
           </thead>
 
@@ -182,188 +181,11 @@ export default function NormalTable<T extends object>({
                 const cellClass = isSummaryRow ? "px-3 py-3 text-xs align-middle" : "td";
 
                 return (
-                <React.Fragment key={getRowKey(row, i)}>
-                  <tr className={isSummaryRow ? "border-b border-gray-200 bg-white" : "border-b border-gray-300 hover:bg-gray-50"}>
-                    {showExpandColumn && (
-                      <td className={`${cellClass} text-center`}>
-                        {(row as any).isSummary ? null : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const isOpen = openRow === i;
-                              setOpenRow(isOpen ? null : i);
-
-                              if (!isOpen) {
-                                setActiveTab("info");
-                              }
-                            }}
-                            title={openRow === i ? t("Hide details") : t("Show details")}
-                            aria-label={openRow === i ? t("Hide details") : t("Show details")}
-                            className="inline-flex items-center justify-center rounded-md p-1 text-slate-600 hover:bg-slate-100 hover:text-[#0146AD]"
-                          >
-                            {openRow === i ? (
-                              <ChevronUp className="icon" />
-                            ) : (
-                              <ChevronDown className="icon" />
-                            )}
-                          </button>
-                        )}
-                      </td>
-                    )}
-
-                    {columns.map((col) => (
-                      <td key={String(col.key)} className={cellClass}>
-                        {col.render
-                          ? col.render(row)
-                          : col.key in row
-                            ? row[col.key as keyof T] == null
-                              ? "-"
-                              : String(row[col.key as keyof T])
-                            : ""}
-                      </td>
-                    ))}
-
-                    {showActions && (
-                      <td className={cellClass}>
-                        {(row as any).isSummary ? null : (
-                        <div className="flex items-center justify-center gap-2 text-[11px] text-gray-600">
-                          {actions.receipt && (
-                            <div
-                              onClick={() => onActionClick?.("receipt", row)}
-                              className="flex cursor-pointer flex-col items-center hover:text-blue-600"
-                            >
-                              <FileText size={16} />
-                              <span>{t("Receipt")}</span>
-                            </div>
-                          )}
-
-                          {actions.payment && (
-                            <div
-                              onClick={() => onActionClick?.("payment", row)}
-                              className="flex cursor-pointer flex-col items-center hover:text-blue-600"
-                            >
-                              <Banknote size={16} />
-                              <span>{t("Payment")}</span>
-                            </div>
-                          )}
-
-                          {actions.transaction && (
-                            <div
-                              onClick={() =>
-                                onActionClick?.("transaction", row)
-                              }
-                              className="flex cursor-pointer flex-col items-center hover:text-blue-600"
-                            >
-                              <Clock size={16} />
-                              <span>{t("Transaction")}</span>
-                            </div>
-                          )}
-
-                          {actions.report && (
-                            <div
-                              onClick={() => onActionClick?.("report", row)}
-                              className="flex cursor-pointer flex-col items-center hover:text-blue-600"
-                            >
-                              <BarChart3 size={16} />
-                              <span>{t("Report")}</span>
-                            </div>
-                          )}
-
-                          {actions.voucher && (
-                            <div
-                              onClick={() => onActionClick?.("voucher", row)}
-                              className="flex cursor-pointer flex-col items-center hover:text-blue-600"
-                            >
-                              <Ticket size={16} />
-                              <span>{t("Voucher")}</span>
-                            </div>
-                          )}
-
-                          {actions.print && (
-                            <Printer
-                              onClick={() => onActionClick?.("print", row)}
-                              className="icon cursor-pointer hover:text-blue-600"
-                            />
-                          )}
-
-                          {actions.returnSale && (
-                            <Undo2
-                              onClick={() => onActionClick?.("returnSale", row)}
-                              className="icon cursor-pointer hover:text-blue-600"
-                              title={getReturnActionTitle(row)}
-                              aria-label={getReturnActionTitle(row)}
-                            />
-                          )}
-
-                          {actions.view && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onActionClick?.("view", row);
-                                if (expandable) {
-                                  const isOpen = openRow === i;
-                                  setOpenRow(isOpen ? null : i);
-                                  setActiveTab("details");
-                                }
-                              }}
-                              className="rounded-md bg-[#0146AD] px-5 py-2 text-xs font-semibold text-white hover:bg-[#003f98]"
-                            >
-                              <span className="inline-flex items-center gap-1.5">
-                                <Eye size={14} />
-                                {t("View")}
-                              </span>
-                            </button>
-                          )}
-
-                          {actions.edit && (
-                            <Pencil
-                              onClick={() => onActionClick?.("edit", row)}
-                              className="icon cursor-pointer hover:text-blue-600"
-                            />
-                          )}
-
-                          {actions.accept && (
-                            <button
-                              type="button"
-                              onClick={() => onActionClick?.("accept", row)}
-                              title={t("Accept")}
-                              aria-label={t("Accept")}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-green-200 bg-green-50 text-green-700 transition hover:bg-green-100 hover:text-green-800"
-                            >
-                              <Check size={15} strokeWidth={2.4} />
-                            </button>
-                          )}
-
-                          {actions.reject && (
-                            <button
-                              type="button"
-                              onClick={() => onActionClick?.("reject", row)}
-                              title={t("Reject")}
-                              aria-label={t("Reject")}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-red-200 bg-red-50 text-red-700 transition hover:bg-red-100 hover:text-red-800"
-                            >
-                              <X size={15} strokeWidth={2.4} />
-                            </button>
-                          )}
-
-                          {actions.suspend && (
-                            <div
-                              onClick={() => onActionClick?.("suspend", row)}
-                              className="flex cursor-pointer flex-col items-center text-orange-600 hover:text-orange-700"
-                            >
-                              <PauseCircle size={16} />
-                              <span>{t("Suspend")}</span>
-                            </div>
-                          )}
-
-                          {actions.delete && (
-                            <Trash2
-                              onClick={() => onActionClick?.("delete", row)}
-                              className="icon cursor-pointer text-red-500 hover:text-red-700"
-                            />
-                          )}
-
-                          {expandable && !actions.view && (
+                  <React.Fragment key={getRowKey(row, i)}>
+                    <tr className={`${isSummaryRow ? "border-b border-gray-200 bg-white" : "border-b border-gray-300 hover:bg-gray-50"} print:break-inside-avoid`}>
+                      {showExpandColumn && (
+                        <td className={`${cellClass} text-center print:hidden`}>
+                          {(row as any).isSummary ? null : (
                             <button
                               type="button"
                               onClick={() => {
@@ -374,6 +196,9 @@ export default function NormalTable<T extends object>({
                                   setActiveTab("info");
                                 }
                               }}
+                              title={openRow === i ? t("Hide details") : t("Show details")}
+                              aria-label={openRow === i ? t("Hide details") : t("Show details")}
+                              className="inline-flex items-center justify-center rounded-md p-1 text-slate-600 hover:bg-slate-100 hover:text-[#0146AD]"
                             >
                               {openRow === i ? (
                                 <ChevronUp className="icon" />
@@ -382,30 +207,208 @@ export default function NormalTable<T extends object>({
                               )}
                             </button>
                           )}
-                        </div>
-                        )}
-                      </td>
-                    )}
-                  </tr>
+                        </td>
+                      )}
 
-                  {expandable && openRow === i && (
-                    <tr className="border-b border-gray-300 bg-white">
-                      <td
-                        colSpan={columns.length + (showActions ? 1 : 0) + (showExpandColumn ? 1 : 0)}
-                        className="px-4 py-3"
-                      >
-                        {renderExpanded ? renderExpanded(row) : null}
-                        {!renderExpanded && "info" in row && "details" in row && (
-                          <ReportExpandedDetails
-                            row={row}
-                            activeTab={activeTab}
-                            onTabChange={setActiveTab}
-                          />
-                        )}
-                      </td>
+                      {columns.map((col) => (
+                        <td key={String(col.key)} className={`${cellClass} print:border print:border-black print:text-black`}>
+                          {col.render
+                            ? col.render(row)
+                            : col.key in row
+                              ? row[col.key as keyof T] == null
+                                ? "-"
+                                : String(row[col.key as keyof T])
+                              : ""}
+                        </td>
+                      ))}
+
+                      {showActions && (
+                        <td className={`${cellClass} print:hidden`}>
+                          {(row as any).isSummary ? null : (
+                            <div className="flex items-center justify-center gap-2 text-[11px] text-gray-600">
+                              {actions.receipt && (
+                                <div
+                                  onClick={() => onActionClick?.("receipt", row)}
+                                  className="flex cursor-pointer flex-col items-center hover:text-blue-600"
+                                >
+                                  <FileText size={16} />
+                                  <span>{t("Receipt")}</span>
+                                </div>
+                              )}
+
+                              {actions.payment && (
+                                <div
+                                  onClick={() => onActionClick?.("payment", row)}
+                                  className="flex cursor-pointer flex-col items-center hover:text-blue-600"
+                                >
+                                  <Banknote size={16} />
+                                  <span>{t("Payment")}</span>
+                                </div>
+                              )}
+
+                              {actions.transaction && (
+                                <div
+                                  onClick={() =>
+                                    onActionClick?.("transaction", row)
+                                  }
+                                  className="flex cursor-pointer flex-col items-center hover:text-blue-600"
+                                >
+                                  <Clock size={16} />
+                                  <span>{t("Transaction")}</span>
+                                </div>
+                              )}
+
+                              {actions.report && (
+                                <div
+                                  onClick={() => onActionClick?.("report", row)}
+                                  className="flex cursor-pointer flex-col items-center hover:text-blue-600"
+                                >
+                                  <BarChart3 size={16} />
+                                  <span>{t("Report")}</span>
+                                </div>
+                              )}
+
+                              {actions.voucher && (
+                                <div
+                                  onClick={() => onActionClick?.("voucher", row)}
+                                  className="flex cursor-pointer flex-col items-center hover:text-blue-600"
+                                >
+                                  <Ticket size={16} />
+                                  <span>{t("Voucher")}</span>
+                                </div>
+                              )}
+
+                              {actions.print && (
+                                <Printer
+                                  onClick={() => onActionClick?.("print", row)}
+                                  className="icon cursor-pointer hover:text-blue-600"
+                                />
+                              )}
+
+                              {actions.returnSale && (
+                                <span
+                                  title={getReturnActionTitle(row)}
+                                  aria-label={getReturnActionTitle(row)}
+                                  className="inline-flex cursor-pointer hover:text-blue-600"
+                                >
+                                  <Undo2
+                                    onClick={() => onActionClick?.("returnSale", row)}
+                                    className="icon"
+                                  />
+                                </span>
+                              )}
+
+                              {actions.view && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onActionClick?.("view", row);
+                                    if (expandable) {
+                                      const isOpen = openRow === i;
+                                      setOpenRow(isOpen ? null : i);
+                                      setActiveTab("details");
+                                    }
+                                  }}
+                                  className="rounded-md bg-[#0146AD] px-5 py-2 text-xs font-semibold text-white hover:bg-[#003f98]"
+                                >
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <Eye size={14} />
+                                    {t("View")}
+                                  </span>
+                                </button>
+                              )}
+
+                              {actions.edit && (
+                                <Pencil
+                                  onClick={() => onActionClick?.("edit", row)}
+                                  className="icon cursor-pointer hover:text-blue-600"
+                                />
+                              )}
+
+                              {actions.accept && (
+                                <button
+                                  type="button"
+                                  onClick={() => onActionClick?.("accept", row)}
+                                  title={t("Accept")}
+                                  aria-label={t("Accept")}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-green-200 bg-green-50 text-green-700 transition hover:bg-green-100 hover:text-green-800"
+                                >
+                                  <Check size={15} strokeWidth={2.4} />
+                                </button>
+                              )}
+
+                              {actions.reject && (
+                                <button
+                                  type="button"
+                                  onClick={() => onActionClick?.("reject", row)}
+                                  title={t("Reject")}
+                                  aria-label={t("Reject")}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-red-200 bg-red-50 text-red-700 transition hover:bg-red-100 hover:text-red-800"
+                                >
+                                  <X size={15} strokeWidth={2.4} />
+                                </button>
+                              )}
+
+                              {actions.suspend && (
+                                <div
+                                  onClick={() => onActionClick?.("suspend", row)}
+                                  className="flex cursor-pointer flex-col items-center text-orange-600 hover:text-orange-700"
+                                >
+                                  <PauseCircle size={16} />
+                                  <span>{t("Suspend")}</span>
+                                </div>
+                              )}
+
+                              {actions.delete && (
+                                <Trash2
+                                  onClick={() => onActionClick?.("delete", row)}
+                                  className="icon cursor-pointer text-red-500 hover:text-red-700"
+                                />
+                              )}
+
+                              {expandable && !actions.view && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const isOpen = openRow === i;
+                                    setOpenRow(isOpen ? null : i);
+
+                                    if (!isOpen) {
+                                      setActiveTab("info");
+                                    }
+                                  }}
+                                >
+                                  {openRow === i ? (
+                                    <ChevronUp className="icon" />
+                                  ) : (
+                                    <ChevronDown className="icon" />
+                                  )}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                      )}
                     </tr>
-                  )}
-                </React.Fragment>
+
+                    {expandable && openRow === i && (
+                      <tr className="border-b border-gray-300 bg-white">
+                        <td
+                          colSpan={columns.length + (showActions ? 1 : 0) + (showExpandColumn ? 1 : 0)}
+                          className="px-4 py-3"
+                        >
+                          {renderExpanded ? renderExpanded(row) : null}
+                          {!renderExpanded && "info" in row && "details" in row && (
+                            <ReportExpandedDetails
+                              row={row}
+                              activeTab={activeTab}
+                              onTabChange={setActiveTab}
+                            />
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
                 );
               })}
           </tbody>
@@ -413,7 +416,7 @@ export default function NormalTable<T extends object>({
       </div>
 
       {pagination && (
-        <div className="flex items-center justify-end gap-2 border-t border-gray-300 bg-white px-3 py-2 text-[11px] text-gray-600">
+        <div className="flex items-center justify-end gap-2 border-t border-gray-300 bg-white px-3 py-2 text-[11px] text-gray-600 print:hidden">
           <span>{t("Items")}</span>
 
           <select

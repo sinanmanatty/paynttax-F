@@ -9,6 +9,8 @@ import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { adminRequestColumns } from "../../components/administrator/adminRequestColumns";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import { getAllAdmins, updateAdmin } from "../../services/adminService";
+import { exportTableToExcel } from "../../utils/exportToExcel";
+import RolesSummary from "../../components/superAdmin/RolesSummary";
 
 export default function AdminRequestsPage() {
   const [requests, setRequests] = useState<any[]>([]);
@@ -44,80 +46,19 @@ export default function AdminRequestsPage() {
 
         // EXPANDABLE DETAILS
         info: [
-          {
-            label: "Company Name",
-            value: admin.company_name,
-          },
-
-          {
-            label: "Admin Name",
-            value: admin.admin_name,
-          },
-
-          {
-            label: "Username",
-            value: admin.username,
-          },
-
-          {
-            label: "Email",
-            value: admin.email,
-          },
-
-          {
-            label: "Phone",
-            value: admin.phone,
-          },
-
-          {
-            label: "Country",
-            value: admin.country,
-          },
-
-          {
-            label: "City",
-            value: admin.city,
-          },
-
-          {
-            label: "Address",
-            value: admin.address,
-          },
-
-          {
-            label: "Tax Number",
-            value: admin.tax_number,
-          },
-
-          {
-            label: "Plan",
-            value: admin.plan,
-          },
-
-          {
-            label: "Allowed Users",
-            value: admin.allowed_users,
-          },
-
-          {
-            label: "Allowed Branches",
-            value: admin.allowed_branches,
-          },
-
-          {
-            label: "Expiry",
-            value: admin.expiry,
-          },
-
-          {
-            label: "Roles",
-            value: admin.custom_roles?.join(", "),
-          },
-
-          {
-            label: "Status",
-            value: admin.status,
-          },
+          { label: "Company Name", value: admin.company_name },
+          { label: "Admin Name", value: admin.admin_name },
+          { label: "Username", value: admin.username },
+          { label: "Email", value: admin.email },
+          { label: "Phone", value: admin.phone },
+          { label: "Country", value: admin.country },
+          { label: "City", value: admin.city },
+          { label: "Address", value: admin.address },
+          { label: "Tax Number", value: admin.tax_number },
+          { label: "Allowed Users", value: admin.allowed_users },
+          { label: "Allowed Branches", value: admin.allowed_branches },
+          { label: "Expiry", value: admin.expiry },
+          { label: "Status", value: admin.status },
         ],
       }));
 
@@ -205,21 +146,33 @@ export default function AdminRequestsPage() {
     }
   };
 
+  const handleExport = () => {
+    exportTableToExcel(filterColumns, filteredData, "Admin_Requests");
+  };
+
   return (
     <Layout>
       <div className="space-y-3">
         {/* BREADCRUMB */}
-        <Breadcrumb type="Admin_Requests" />
+        <div className="print:hidden">
+          <Breadcrumb type="Admin_Requests" />
+        </div>
 
         <MineWhiteBody>
           {/* HEADER */}
-          <BillingHeaderCard type="Admin_Requests" />
+          <div className="print:hidden">
+            <BillingHeaderCard type="Admin_Requests" onAction={(action) => {
+              if (action === "export") handleExport();
+            }} />
+          </div>
 
           {/* SEARCH */}
-          <SearchAndNavigateRow
-            columns={filterColumns}
-            onFilter={(filters) => applyFilter(filters)}
-          />
+          <div className="print:hidden">
+            <SearchAndNavigateRow
+              columns={filterColumns}
+              onFilter={(filters) => applyFilter(filters)}
+            />
+          </div>
 
           {/* TABLE */}
           <div className="p-4">
@@ -235,7 +188,25 @@ export default function AdminRequestsPage() {
                 if (type === "suspend") {
                   handleSuspendRequest(row);
                 }
+
+                if (type === "print") {
+                  window.print();
+                }
               }}
+              renderExpanded={(row: any) => (
+                <div>
+                  <div className="grid grid-cols-4 gap-4 rounded-md border border-gray-300 p-2 text-xs">
+                    {row.info?.map((item: any, index: number) => (
+                      <div key={index}>
+                        <p className="text-gray-400">{item.label}</p>
+                        <p className="font-medium">{item.value}</p>
+                      </div>
+                    ))}
+                  </div>
+
+                  <RolesSummary selectedRoles={row.custom_roles || []} />
+                </div>
+              )}
             />
           </div>
         </MineWhiteBody>

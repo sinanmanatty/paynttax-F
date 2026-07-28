@@ -30,11 +30,6 @@ export const superAdminReportColumns = [
   },
 
   {
-    key: "vat",
-    label: "VAT",
-  },
-
-  {
     key: "status",
     label: "Status",
   },
