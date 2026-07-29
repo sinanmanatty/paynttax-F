@@ -16,6 +16,13 @@ export const getAllSuperAdmins = async () => {
   return response.data;
 };
 
+// COUNTRY-WISE REPORT (companies / admins / users / revenue / status)
+export const getSuperAdminReport = async () => {
+  const response = await api.get("/super_admin/report");
+
+  return response.data;
+};
+
 export const getSuperAdminById = async (id: number) => {
   const response = await api.get(`/super_admin/${id}`);
 

@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 import Layout from "../../components/layout/Layout";
 
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -14,10 +16,35 @@ import { useTableFilter } from "../../components/hooks/useTableFilter";
 
 import { superAdminReportColumns } from "../../components/administrator/reportColumns";
 
-import { superAdminReportData } from "../../data/administrator/reportData";
+import { getSuperAdminReport } from "../../services/superAdminService";
+import { exportTableToExcel } from "../../utils/exportToExcel";
 
 export default function A_reportPage() {
-  const { filteredData, applyFilter } = useTableFilter(superAdminReportData);
+  const [reportRows, setReportRows] = useState<any[]>([]);
+
+  // LOAD REPORT
+  const loadReport = async () => {
+    try {
+      const response = await getSuperAdminReport();
+
+      const formattedData = (response.data || []).map((row: any) => ({
+        ...row,
+
+        // NUMBER FORMATTING
+        revenue: Number(row.revenue || 0).toLocaleString(),
+      }));
+
+      setReportRows(formattedData);
+    } catch (error) {
+      console.log(error);
+    }
+  };
+
+  useEffect(() => {
+    loadReport();
+  }, []);
+
+  const { filteredData, applyFilter } = useTableFilter(reportRows);
 
   const filterColumns = superAdminReportColumns
     .filter((col) => col.key && col.label)
@@ -26,21 +53,33 @@ export default function A_reportPage() {
       label: col.label as string,
     }));
 
+  const handleExport = () => {
+    exportTableToExcel(filterColumns, filteredData, "SuperAdmin_Report");
+  };
+
   return (
     <Layout>
       <div className="space-y-3">
         {/* BREADCRUMB */}
-        <Breadcrumb type="A_report" />
+        <div className="print:hidden">
+          <Breadcrumb type="A_report" />
+        </div>
 
         <MineWhiteBody>
           {/* HEADER */}
-          <BillingHeaderCard type="A_report" />
+          <div className="print:hidden">
+            <BillingHeaderCard type="A_report" onAction={(action) => {
+              if (action === "export") handleExport();
+            }} />
+          </div>
 
           {/* SEARCH */}
-          <SearchAndNavigateRow
-            columns={filterColumns}
-            onFilter={(filters) => applyFilter(filters)}
-          />
+          <div className="print:hidden">
+            <SearchAndNavigateRow
+              columns={filterColumns}
+              onFilter={(filters) => applyFilter(filters)}
+            />
+          </div>
 
           {/* TABLE */}
           <div className="p-4">
@@ -52,6 +91,11 @@ export default function A_reportPage() {
                 print: true,
                 edit: false,
                 delete: false,
+              }}
+              onActionClick={(type) => {
+                if (type === "print") {
+                  window.print();
+                }
               }}
             />
           </div>
