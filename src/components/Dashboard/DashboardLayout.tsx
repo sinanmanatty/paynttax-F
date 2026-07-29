@@ -377,7 +377,7 @@ function UserOperationsDashboard({
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-6">
         {loading &&
           Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="h-[104px] animate-pulse rounded-md border border-slate-200 bg-white p-4 shadow-sm" />
+            <div key={i} className="h-26 animate-pulse rounded-md border border-slate-200 bg-white p-4 shadow-sm" />
           ))}
         {!loading &&
           kpis.map((item) => {
@@ -411,7 +411,7 @@ function UserOperationsDashboard({
       <div className="mt-3 grid gap-3 xl:grid-cols-3">
         {loading &&
           Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="h-[116px] animate-pulse rounded-md border border-slate-200 bg-white p-4 shadow-sm" />
+            <div key={i} className="h-29 animate-pulse rounded-md border border-slate-200 bg-white p-4 shadow-sm" />
           ))}
         {!loading &&
           performanceSummary.map((item) => {
@@ -441,7 +441,7 @@ function UserOperationsDashboard({
           {loading ? (
             <div className="mt-4 grid grid-cols-2 gap-3">
               {Array.from({ length: 4 }).map((_, i) => (
-                <div key={i} className="h-[86px] animate-pulse rounded-md border border-slate-100" />
+                <div key={i} className="h-21.5 animate-pulse rounded-md border border-slate-100" />
               ))}
             </div>
           ) : (
@@ -786,7 +786,7 @@ function AdminOperationsDashboard({
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         {loading &&
           Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="h-[104px] animate-pulse rounded-md border border-slate-200 bg-white p-4 shadow-sm" />
+            <div key={i} className="h-26 animate-pulse rounded-md border border-slate-200 bg-white p-4 shadow-sm" />
           ))}
         {!loading &&
           kpis.map((item) => {
@@ -851,9 +851,9 @@ function AdminOperationsDashboard({
             )}
 
             {loading || trendLoading ? (
-              <div className="h-[260px] animate-pulse rounded-md border border-slate-100 bg-slate-50" />
+              <div className="h-65 animate-pulse rounded-md border border-slate-100 bg-slate-50" />
             ) : trendData && trendData.length > 0 ? (
-              <div className="h-[260px]">
+              <div className="h-65">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={trendData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
                     <defs>
@@ -888,7 +888,7 @@ function AdminOperationsDashboard({
                 </ResponsiveContainer>
               </div>
             ) : (
-              <p className="flex h-[260px] items-center justify-center rounded-md border border-slate-100 text-sm text-slate-400">
+              <p className="flex h-65 items-center justify-center rounded-md border border-slate-100 text-sm text-slate-400">
                 No sales or purchase activity in this period.
               </p>
             )}
@@ -910,11 +910,11 @@ function AdminOperationsDashboard({
             )}
           </div>
 
-          {loading ? (
-            <div className="h-[300px] animate-pulse rounded-md border border-slate-100 bg-slate-50" />
+          {loading || !data ? (
+            <div className="h-75 animate-pulse rounded-md border border-slate-100 bg-slate-50" />
           ) : (
             <div>
-              <div className="h-[250px]">
+              <div className="h-62.5">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={movementChart} margin={{ top: 24, right: 8, left: -18, bottom: 0 }} barCategoryGap="40%">
                     <CartesianGrid stroke={chartColors.grid} strokeDasharray="4 4" vertical={false} />
@@ -967,9 +967,9 @@ function AdminOperationsDashboard({
           <p className="mt-1 text-xs text-slate-500">How today&apos;s collection is split.</p>
 
           {loading ? (
-            <div className="mt-4 h-[140px] animate-pulse rounded-md bg-slate-50" />
+            <div className="mt-4 h-35 animate-pulse rounded-md bg-slate-50" />
           ) : (
-            <div className="relative mt-1 h-[140px]">
+            <div className="relative mt-1 h-35">
               <ResponsiveContainer width="100%" height="100%">
                 <RadialBarChart
                   data={collectionGaugeData}
@@ -1079,7 +1079,7 @@ function AdminOperationsDashboard({
           {loading ? (
             <div className="grid grid-cols-2 gap-3">
               {Array.from({ length: 4 }).map((_, i) => (
-                <div key={i} className="h-[86px] animate-pulse rounded-md border border-slate-100" />
+                <div key={i} className="h-21.5 animate-pulse rounded-md border border-slate-100" />
               ))}
             </div>
           ) : (

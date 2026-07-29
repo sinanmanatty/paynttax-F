@@ -979,8 +979,8 @@ function POSActionRail({
   ];
 
   return (
-    <aside className="flex h-full w-[72px] shrink-0 flex-col items-center border-r border-slate-200 bg-white py-[10px]">
-      <div className="relative flex flex-1 flex-col items-center gap-[34px]">
+    <aside className="flex h-full w-18 shrink-0 flex-col items-center border-r border-slate-200 bg-white py-2.5">
+      <div className="relative flex flex-1 flex-col items-center gap-8.5">
         {actions.map(({ label, icon: Icon, onClick, disabled }) => (
           <div key={label} className="relative">
             <button
@@ -1005,7 +1005,7 @@ function POSActionRail({
         ))}
 
         {layoutOpen && (
-          <div className="absolute bottom-0 left-[54px] z-50 w-[236px] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-[0_16px_38px_rgba(15,23,42,0.22)]">
+          <div className="absolute bottom-0 left-13.5 z-50 w-59 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-[0_16px_38px_rgba(15,23,42,0.22)]">
             <div className="border-b border-slate-100 px-4 py-3">
               <p className="text-sm font-bold text-[#081b3f]">Select Layout</p>
               <p className="mt-0.5 text-[11px] font-medium text-slate-400">
@@ -1141,7 +1141,7 @@ function CategorySection({
   );
 
   return (
-    <aside className="h-full w-[255px] shrink-0 border-l border-r border-slate-200 bg-white p-3">
+    <aside className="h-full w-63.75 shrink-0 border-l border-r border-slate-200 bg-white p-3">
       <h2 className="mb-3 text-base font-bold text-[#081b3f]">Categories</h2>
 
       <div className="relative mb-3">
@@ -1265,8 +1265,8 @@ function MoreSalesInfoModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[1000] flex justify-end bg-black/30 backdrop-blur-sm">
-      <aside className="flex h-full w-full max-w-[470px] flex-col bg-white shadow-xl">
+    <div className="fixed inset-0 z-1000 flex justify-end bg-black/30 backdrop-blur-sm">
+      <aside className="flex h-full w-full max-w-117.5 flex-col bg-white shadow-xl">
         <header className="flex items-center justify-between bg-[#24395d] px-4 py-3 text-white">
           <h2 className="text-sm font-semibold">More Sales Info</h2>
 

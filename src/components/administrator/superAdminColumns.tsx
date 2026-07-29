@@ -18,7 +18,10 @@ export const superAdminColumns = [
     key: "email",
     label: "Email",
   },
-
+  {
+    key: "phone",
+    label: "Phone",
+  },
   {
     key: "admins",
     label: "Admins",
