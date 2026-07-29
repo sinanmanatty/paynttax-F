@@ -20,6 +20,7 @@ import {
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import type { Product } from "../../types/creationTable";
 import ModuleTabs from "../../components/common/ModuleTabs";
+import { exportTableToExcel } from "../../utils/exportToExcel";
 
 const formatNumber = (value: unknown, decimals = 2) => {
   const number = Number(value ?? 0);
@@ -38,6 +39,7 @@ const formatProduct = (p: any) => ({
     { label: "Item Name", value: p.name ?? "-" },
     { label: "Item Code", value: p.code ?? "-" },
     { label: "Item Type", value: p.item_type?.toUpperCase() ?? "-" },
+    { label: "Manufacturer", value: p.manufacturer_name ?? "-" },
     { label: "Barcode", value: p.barcode ?? "-" },
     { label: "Local Name", value: p.local_name ?? "-" },
     { label: "Non-Inventory", value: p.is_non_inventory ? "Yes" : "No" },
@@ -59,6 +61,7 @@ const formatProduct = (p: any) => ({
     { label: "Min Stock Qty", value: `${p.min_stock_qty ?? 0}` },
     { label: "Max Stock Qty", value: `${p.max_stock_qty ?? 0}` },
     { label: "Reorder Level", value: `${p.reorder_level ?? 0}` },
+    { label: "Specifications", value: p.specifications ?? "-" },
     { label: "Created At", value: formatDateTime(p.created_at) },
   ],
 });
@@ -150,8 +153,11 @@ export default function AddProductPage() {
   const [formData, setFormData] = useState<ProductFormPayload | null>(null);
   const [errorPopup, setErrorPopup] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [successOpen, setSuccessOpen] = useState(false);
+  const [successMessage, setSuccessMessage] = useState("");
   const [deletePopup, setDeletePopup] = useState(false);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
+  const [formKey, setFormKey] = useState(0);
 
   const { filteredData, applyFilter } = useTableFilter(products);
 
@@ -175,6 +181,7 @@ export default function AddProductPage() {
     setDrawerMode("create");
     setSelectedProduct(null);
     setFormData(null);
+    setFormKey((key) => key + 1);
     setOpenDrawer(true);
   };
 
@@ -184,6 +191,8 @@ export default function AddProductPage() {
       await checkProductEditable(product.id);
       setDrawerMode("edit");
       setSelectedProduct(product);
+      setFormData(null);
+      setFormKey((key) => key + 1);
       setOpenDrawer(true);
     } catch (error: any) {
       setErrorMessage(error?.response?.data?.detail || "Something went wrong");
@@ -217,12 +226,17 @@ export default function AddProductPage() {
     try {
       if (drawerMode === "create") {
         await createProduct(formData);
+        setSuccessMessage("Product Created Successfully");
       } else {
         if (!selectedProduct) return;
         await updateProduct(selectedProduct.id, formData);
+        setSuccessMessage("Product Updated Successfully");
       }
       loadProducts();
+      setFormData(null);
+      setSelectedProduct(null);
       setOpenDrawer(false);
+      setSuccessOpen(true);
     } catch (error: any) {
       setErrorMessage(error?.response?.data?.detail || "Something went wrong");
       setErrorPopup(true);
@@ -234,6 +248,10 @@ export default function AddProductPage() {
     .filter((col) => col.key && col.label)
     .map((col) => ({ key: col.key as string, label: col.label as string }));
 
+  const handleExport = () => {
+    exportTableToExcel(filterColumns, filteredData, "Items");
+  };
+
   return (
     <Layout>
       <div className="space-y-2">
@@ -244,6 +262,9 @@ export default function AddProductPage() {
           <BillingHeaderCard
             type="add_product"
             onCreateClick={handleCreateProduct}
+            onAction={(action) => {
+              if (action === "export") handleExport();
+            }}
           />
           <SearchAndNavigateRow
             columns={filterColumns}
@@ -270,11 +291,12 @@ export default function AddProductPage() {
       <RightDrawer
         open={openDrawer}
         onClose={() => setOpenDrawer(false)}
-        title={drawerMode === "create" ? "Create Product" : "Edit Product"}
+        title={drawerMode === "create" ? "Create Item" : "Edit Item"}
         submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
         onSubmit={handleSubmit}
       >
         <ProductForm
+          key={`${drawerMode}-${selectedProduct?.id ?? "new"}-${formKey}`}
           mode={drawerMode}
           initialData={selectedProduct}
           setFormData={setFormData}
@@ -300,6 +322,9 @@ export default function AddProductPage() {
         message={errorMessage}
         onClose={() => setErrorPopup(false)}
         onConfirm={() => setErrorPopup(false)}
+        successOpen={successOpen}
+        successMessage={successMessage}
+        onSuccessClose={() => setSuccessOpen(false)}
       />
     </Layout>
   );

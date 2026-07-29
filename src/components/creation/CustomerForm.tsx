@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { PlusCircle, Trash2 } from "lucide-react";
 
 interface CustomerFormProps {
   mode?: "create" | "edit";
@@ -8,6 +10,63 @@ interface CustomerFormProps {
   onStatusChange?: (status: string) => void;
 }
 
+type PendingInvoiceRow = {
+  id: number;
+  invoice_no: string;
+  invoice_date: string;
+  invoice_amount: string;
+  remarks: string;
+};
+
+const makeInvoiceRow = (): PendingInvoiceRow => ({
+  id: Date.now() + Math.floor(Math.random() * 1000),
+  invoice_no: "",
+  invoice_date: "",
+  invoice_amount: "",
+  remarks: "",
+});
+
+const withInvoiceRowIds = (rows: any[] = []): PendingInvoiceRow[] =>
+  rows.map((row, index) => ({
+    id: row.id ?? Date.now() + index + Math.floor(Math.random() * 1000),
+    invoice_no: row.invoice_no || "",
+    invoice_date: row.invoice_date || "",
+    invoice_amount:
+      row.invoice_amount === undefined || row.invoice_amount === null
+        ? ""
+        : String(row.invoice_amount),
+    remarks: row.remarks || "",
+  }));
+
+const emptyForm = (isSupplierForm: boolean) => ({
+  ledger_name: "",
+  ledger_code: "",
+  ledger_local_name: "",
+  account_group: isSupplierForm ? "SUNDRY CREDITORS" : "SUNDRY DEBTORS",
+  maintain_billwise: false,
+  is_vendor: false,
+  is_customer: false,
+  opening_type: "Credit",
+  opening_balance: 0,
+  phone_number: "",
+  pricelist: "",
+  sub_ledger: false,
+  address: "",
+  local_address: "",
+  trn: "",
+  zipcode: "",
+  phone: "",
+  mobile: "",
+  email: "",
+  country: "",
+  state: "",
+  credit_limit: 0,
+  crn_number: "",
+  credit_period: 0,
+  opening_pending_invoices: [] as PendingInvoiceRow[],
+  status: "Active",
+});
+
 export default function CustomerForm({
   mode,
   formType = "customer",
@@ -16,48 +75,36 @@ export default function CustomerForm({
   onStatusChange,
 }: CustomerFormProps) {
   const isSupplierForm = formType === "supplier";
-
-  const [formData, setForm] = useState({
-    ledger_name: "",
-    ledger_code: "",
-    ledger_local_name: "",
-    account_group: isSupplierForm ? "SUNDRY CREDITORS" : "SUNDRY DEBTORS",
-    maintain_billwise: false,
-    is_vendor: false,
-    is_customer: false,
-    opening_type: "Credit",
-    opening_balance: 0,
-    phone_number: "",
-    pricelist: "",
-    sub_ledger: false,
-    address: "",
-    local_address: "",
-    trn: "",
-    zipcode: "",
-    phone: "",
-    mobile: "",
-    email: "",
-    country: "",
-    state: "",
-    status: "Active",
-  });
+  const [activeTab, setActiveTab] = useState<"address" | "additional">("address");
+  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
+  const [pendingInvoices, setPendingInvoices] = useState<PendingInvoiceRow[]>([
+    makeInvoiceRow(),
+  ]);
+  const [formData, setForm] = useState(() => emptyForm(isSupplierForm));
+  const modalRoot = typeof document === "undefined" ? null : document.body;
 
   const handleChange = (
-    e: React.ChangeEvent<
-      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-    >,
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
   ) => {
     const { name, value, type } = e.target;
-    setForm({
-      ...formData,
-      [name]:
-        type === "checkbox" ? (e.target as HTMLInputElement).checked : value,
-    });
+    setForm((prev) => ({
+      ...prev,
+      [name]: type === "checkbox" ? (e.target as HTMLInputElement).checked : value,
+    }));
   };
 
   useEffect(() => {
-    setFormData?.(formData);
-  }, [formData, setFormData]);
+    setFormData?.({
+      ...formData,
+      opening_pending_invoices: formData.maintain_billwise ? pendingInvoices : [],
+    });
+  }, [formData, pendingInvoices, setFormData]);
+
+  useEffect(() => {
+    if (formData.maintain_billwise) return;
+    setInvoiceModalOpen(false);
+    setPendingInvoices([makeInvoiceRow()]);
+  }, [formData.maintain_billwise]);
 
   useEffect(() => {
     if (mode === "edit" && initialData) {
@@ -86,19 +133,57 @@ export default function CustomerForm({
         email: initialData.email ?? "",
         country: initialData.country ?? "",
         state: initialData.state ?? "",
+        credit_limit: initialData.credit_limit ?? 0,
+        crn_number: initialData.crn_number ?? "",
+        credit_period: initialData.credit_period ?? 0,
+        opening_pending_invoices: initialData.opening_pending_invoices ?? [],
         status: initialData.status ?? "Active",
       }));
+      setPendingInvoices(
+        initialData.opening_pending_invoices?.length
+          ? withInvoiceRowIds(initialData.opening_pending_invoices)
+          : [makeInvoiceRow()],
+      );
     }
-  }, [mode, initialData]);
+  }, [mode, initialData, isSupplierForm]);
+
+  const updatePendingInvoice = (
+    rowId: number,
+    key: keyof Omit<PendingInvoiceRow, "id">,
+    value: string,
+  ) => {
+    setPendingInvoices((rows) =>
+      rows.map((row) => (row.id === rowId ? { ...row, [key]: value } : row)),
+    );
+  };
+
+  const addPendingInvoiceRow = () => {
+    setPendingInvoices((rows) => [...rows, makeInvoiceRow()]);
+  };
+
+  const removePendingInvoiceRow = (rowId: number) => {
+    setPendingInvoices((rows) =>
+      rows.length > 1 ? rows.filter((row) => row.id !== rowId) : [makeInvoiceRow()],
+    );
+  };
+
+  const fieldGap = "space-y-3";
+  const labelClass = "label";
+  const inputClass = "input";
+  const textareaClass = "input min-h-24 py-2";
+  const checkboxClass = "h-4 w-4 rounded border-slate-300 accent-[#0146AD]";
+  const checkboxLabelClass = "flex items-center gap-2";
+  const tabBase = "rounded-md px-3 py-1 text-xs font-semibold transition";
+  const activeTabClass = "bg-[#2d78d4] text-white";
+  const inactiveTabClass = "border border-slate-300 bg-white text-slate-600";
 
   return (
     <div className="space-y-4 text-sm">
-      {/* 🔹 BASIC INFO */}
-      <div className="space-y-3">
+      <div className={fieldGap}>
         <div>
-          <label className="label">Ledger Name</label>
+          <label className={labelClass}>Ledger Name</label>
           <input
-            className="input"
+            className={inputClass}
             name="ledger_name"
             value={formData.ledger_name}
             onChange={handleChange}
@@ -107,9 +192,9 @@ export default function CustomerForm({
         </div>
 
         <div>
-          <label className="label">Ledger Code</label>
+          <label className={labelClass}>Ledger Code</label>
           <input
-            className="input"
+            className={inputClass}
             name="ledger_code"
             value={formData.ledger_code}
             onChange={handleChange}
@@ -118,9 +203,9 @@ export default function CustomerForm({
         </div>
 
         <div>
-          <label className="label">Ledger Local Name</label>
+          <label className={labelClass}>Ledger Local Name</label>
           <input
-            className="input"
+            className={inputClass}
             name="ledger_local_name"
             value={formData.ledger_local_name}
             onChange={handleChange}
@@ -129,9 +214,9 @@ export default function CustomerForm({
         </div>
 
         <div>
-          <label className="label">Account Group</label>
+          <label className={labelClass}>Account Group</label>
           <select
-            className="input"
+            className={inputClass}
             name="account_group"
             value={formData.account_group}
             onChange={handleChange}
@@ -145,34 +230,35 @@ export default function CustomerForm({
         </div>
       </div>
 
-      {/* 🔹 CHECKBOX */}
-      <div className="space-y-2">
-        <label className="flex items-center gap-2">
+      <div className={isSupplierForm ? "space-y-8 pt-1" : "space-y-2"}>
+        <label className={checkboxLabelClass}>
           <input
             type="checkbox"
             name="maintain_billwise"
+            className={checkboxClass}
             checked={formData.maintain_billwise}
             onChange={handleChange}
           />
           Maintain BillWise Details
         </label>
 
-        {/* ✅ SWITCHES BASED ON formType */}
         {isSupplierForm ? (
-          <label className="flex items-center gap-2">
+          <label className={checkboxLabelClass}>
             <input
               type="checkbox"
               name="is_customer"
+              className={checkboxClass}
               checked={formData.is_customer}
               onChange={handleChange}
             />
             This supplier is also a customer
           </label>
         ) : (
-          <label className="flex items-center gap-2">
+          <label className={checkboxLabelClass}>
             <input
               type="checkbox"
               name="is_vendor"
+              className={checkboxClass}
               checked={formData.is_vendor}
               onChange={handleChange}
             />
@@ -181,13 +267,11 @@ export default function CustomerForm({
         )}
       </div>
 
-      {/* 🔹 OPENING BALANCE */}
-      <div className="space-y-2">
-        <label className="label">Opening Balance</label>
-
+      <div>
+        <label className={labelClass}>Opening Balance</label>
         <div className="flex gap-2">
           <select
-            className="input flex-1 w-[120px]"
+            className={`${inputClass} w-[120px] flex-1`}
             name="opening_type"
             value={formData.opening_type}
             onChange={handleChange}
@@ -197,22 +281,31 @@ export default function CustomerForm({
           </select>
 
           <input
-            className="input flex-1"
+            className={`${inputClass} flex-1`}
             type="number"
             name="opening_balance"
             value={formData.opening_balance}
             onChange={handleChange}
             placeholder="Opening Balance"
           />
+
+          {isSupplierForm && formData.maintain_billwise && (
+            <button
+              type="button"
+              onClick={() => setInvoiceModalOpen(true)}
+              className="btn-blue min-w-[150px] font-semibold"
+            >
+              Add Invoice Details
+            </button>
+          )}
         </div>
       </div>
 
-      {/* 🔹 CONTACT */}
-      <div className="space-y-3">
+      <div className={fieldGap}>
         <div>
-          <label className="label">Phone Number</label>
+          <label className={labelClass}>Phone Number</label>
           <input
-            className="input"
+            className={inputClass}
             name="phone_number"
             value={formData.phone_number}
             onChange={handleChange}
@@ -220,22 +313,25 @@ export default function CustomerForm({
           />
         </div>
 
-        <div>
-          <label className="label">Pricelist</label>
-          <select
-            className="input"
-            name="pricelist"
-            value={formData.pricelist}
-            onChange={handleChange}
-          >
-            <option>Select Pricelist</option>
-          </select>
-        </div>
+        {!isSupplierForm && (
+          <div>
+            <label className={labelClass}>Pricelist</label>
+            <select
+              className={inputClass}
+              name="pricelist"
+              value={formData.pricelist}
+              onChange={handleChange}
+            >
+              <option>Select Pricelist</option>
+            </select>
+          </div>
+        )}
 
-        <label className="flex items-center gap-2">
+        <label className={checkboxLabelClass}>
           <input
             type="checkbox"
             name="sub_ledger"
+            className={checkboxClass}
             checked={formData.sub_ledger}
             onChange={handleChange}
           />
@@ -243,137 +339,341 @@ export default function CustomerForm({
         </label>
       </div>
 
-      {/* 🔹 TABS */}
       <div className="flex gap-2 pt-2">
-        <button className="btn-blue text-xs">ADD/VIEW ADDRESS</button>
-        <button className="btn-outline text-xs">ADDITIONAL INFO</button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("address")}
+          className={`${tabBase} ${activeTab === "address" ? activeTabClass : inactiveTabClass}`}
+        >
+          ADD/VIEW ADDRESS
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("additional")}
+          className={`${tabBase} ${activeTab === "additional" ? activeTabClass : inactiveTabClass}`}
+        >
+          ADDITIONAL INFO
+        </button>
       </div>
 
-      {/* 🔹 ADDRESS */}
-      <div className="space-y-3">
-        <div>
-          <label className="label">Address</label>
-          <textarea
-            className="input"
-            name="address"
-            value={formData.address}
-            onChange={handleChange}
-            placeholder="Address"
-          />
-        </div>
-
-        <div>
-          <label className="label">Local Address</label>
-          <textarea
-            className="input"
-            name="local_address"
-            value={formData.local_address}
-            onChange={handleChange}
-            placeholder="Local Address"
-          />
-        </div>
-
-        <div>
-          <label className="label">TRN / VAT No</label>
-          <input
-            className="input"
-            name="trn"
-            value={formData.trn}
-            onChange={handleChange}
-            placeholder="TRN / VAT No"
-          />
-        </div>
-
-        <div>
-          <label className="label">ZipCode</label>
-          <input
-            className="input"
-            name="zipcode"
-            value={formData.zipcode}
-            onChange={handleChange}
-            placeholder="ZipCode"
-          />
-        </div>
-
-        <div>
-          <label className="label">Phone</label>
-          <input
-            className="input"
-            name="phone"
-            value={formData.phone}
-            onChange={handleChange}
-            placeholder="Phone"
-          />
-        </div>
-
-        <div>
-          <label className="label">Mobile</label>
-          <input
-            className="input"
-            name="mobile"
-            value={formData.mobile}
-            onChange={handleChange}
-            placeholder="Mobile"
-          />
-        </div>
-
-        <div>
-          <label className="label">Email</label>
-          <input
-            className="input"
-            name="email"
-            value={formData.email}
-            onChange={handleChange}
-            placeholder="Email"
-          />
-        </div>
-
-        <div>
-          <label className="label">Country</label>
-          <select
-            className="input"
-            name="country"
-            value={formData.country}
-            onChange={handleChange}
-          >
-            <option>Select Country</option>
-          </select>
-        </div>
-
-        <div>
-          <label className="label">State</label>
-          <select
-            className="input"
-            name="state"
-            value={formData.state}
-            onChange={handleChange}
-          >
-            <option>Select State</option>
-          </select>
-        </div>
-
-        {mode === "edit" && (
-          <div className="border-t pt-4">
-            {formData.status === "Active" ? (
-              <button
-                type="button"
-                className="w-full rounded-lg bg-red-600 py-2 text-white"
-                onClick={() => onStatusChange?.("Suspended")}
-              >
-                {isSupplierForm ? "Suspend Supplier" : "Suspend Customer"}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="w-full rounded-lg bg-green-600 py-2 text-white"
-                onClick={() => onStatusChange?.("Active")}
-              >
-                {isSupplierForm ? "Activate Supplier" : "Activate Customer"}
-              </button>
-            )}
+      {activeTab === "address" ? (
+        <div className={fieldGap}>
+          <div>
+            <label className={labelClass}>Address</label>
+            <textarea
+              className={textareaClass}
+              name="address"
+              value={formData.address}
+              onChange={handleChange}
+              placeholder="Address"
+            />
           </div>
-        )}
-      </div>
+
+          <div>
+            <label className={labelClass}>Local Address</label>
+            <textarea
+              className={textareaClass}
+              name="local_address"
+              value={formData.local_address}
+              onChange={handleChange}
+              placeholder="Local Address"
+            />
+          </div>
+
+          <div>
+            <label className={labelClass}>TRN / VAT No</label>
+            <input
+              className={inputClass}
+              name="trn"
+              value={formData.trn}
+              onChange={handleChange}
+              placeholder="TRN / VAT No"
+            />
+          </div>
+
+          <div>
+            <label className={labelClass}>ZipCode</label>
+            <input
+              className={inputClass}
+              name="zipcode"
+              value={formData.zipcode}
+              onChange={handleChange}
+              placeholder="ZipCode"
+            />
+          </div>
+
+          <div>
+            <label className={labelClass}>Phone</label>
+            <input
+              className={inputClass}
+              name="phone"
+              value={formData.phone}
+              onChange={handleChange}
+              placeholder="Phone"
+            />
+          </div>
+
+          <div>
+            <label className={labelClass}>Mobile</label>
+            <input
+              className={inputClass}
+              name="mobile"
+              value={formData.mobile}
+              onChange={handleChange}
+              placeholder="Mobile"
+            />
+          </div>
+
+          <div>
+            <label className={labelClass}>Email</label>
+            <input
+              className={inputClass}
+              name="email"
+              value={formData.email}
+              onChange={handleChange}
+              placeholder="Email"
+            />
+          </div>
+
+          <div>
+            <label className={labelClass}>Country</label>
+            <select
+              className={inputClass}
+              name="country"
+              value={formData.country}
+              onChange={handleChange}
+            >
+              <option value=""></option>
+              <option value="India">India</option>
+              <option value="UAE">UAE</option>
+              <option value="Qatar">Qatar</option>
+              <option value="Oman">Oman</option>
+              <option value="Saudi Arabia">Saudi Arabia</option>
+            </select>
+          </div>
+
+          <div>
+            <label className={labelClass}>State</label>
+            <select
+              className={inputClass}
+              name="state"
+              value={formData.state}
+              onChange={handleChange}
+            >
+              <option value=""></option>
+              <option value="Kerala">Kerala</option>
+              <option value="Tamil Nadu">Tamil Nadu</option>
+              <option value="Karnataka">Karnataka</option>
+              <option value="Dubai">Dubai</option>
+              <option value="Doha">Doha</option>
+            </select>
+          </div>
+        </div>
+      ) : (
+        <div className={fieldGap}>
+          <div>
+            <label className={labelClass}>Credit Limit</label>
+            <input
+              className={inputClass}
+              type="number"
+              name="credit_limit"
+              value={formData.credit_limit}
+              onChange={handleChange}
+              placeholder="0"
+            />
+          </div>
+
+          <div>
+            <label className={labelClass}>CRN Number</label>
+            <input
+              className={inputClass}
+              name="crn_number"
+              value={formData.crn_number}
+              onChange={handleChange}
+              placeholder="CRN Number"
+            />
+          </div>
+
+          <div>
+            <label className={labelClass}>Credit Period</label>
+            <input
+              className={inputClass}
+              type="number"
+              name="credit_period"
+              value={formData.credit_period}
+              onChange={handleChange}
+              placeholder="0"
+            />
+          </div>
+
+          <div>
+            <label className={labelClass}>Country</label>
+            <select
+              className={inputClass}
+              name="country"
+              value={formData.country}
+              onChange={handleChange}
+            >
+              <option value=""></option>
+              <option value="India">India</option>
+              <option value="UAE">UAE</option>
+              <option value="Qatar">Qatar</option>
+              <option value="Oman">Oman</option>
+              <option value="Saudi Arabia">Saudi Arabia</option>
+            </select>
+          </div>
+        </div>
+      )}
+
+      {mode === "edit" && (
+        <div className="border-t pt-4">
+          {formData.status === "Active" ? (
+            <button
+              type="button"
+              className="w-full rounded-lg bg-red-600 py-2 text-white"
+              onClick={() => onStatusChange?.("Suspended")}
+            >
+              {isSupplierForm ? "Suspend Supplier" : "Suspend Customer"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="w-full rounded-lg bg-green-600 py-2 text-white"
+              onClick={() => onStatusChange?.("Active")}
+            >
+              {isSupplierForm ? "Activate Supplier" : "Activate Customer"}
+            </button>
+          )}
+        </div>
+      )}
+
+      {invoiceModalOpen && modalRoot &&
+        createPortal(
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 px-4 backdrop-blur-sm">
+          <div className="w-full max-w-5xl rounded-lg bg-white p-6 shadow-xl">
+            <h3 className="mb-6 text-base font-semibold text-[#001b44]">
+              Add Opening Pending Invoice
+            </h3>
+
+            <div className="overflow-x-auto rounded-md border border-slate-200">
+              <table className="min-w-full text-sm">
+                <thead className="bg-slate-100 text-slate-600">
+                  <tr>
+                    <th className="border-r border-slate-200 px-4 py-3 text-left font-semibold">
+                      #
+                    </th>
+                    <th className="border-r border-slate-200 px-4 py-3 text-left font-semibold">
+                      Invoice No. <span className="text-red-500">*</span>
+                    </th>
+                    <th className="border-r border-slate-200 px-4 py-3 text-left font-semibold">
+                      Invoice Date <span className="text-red-500">*</span>
+                    </th>
+                    <th className="border-r border-slate-200 px-4 py-3 text-left font-semibold">
+                      Invoice Amount <span className="text-red-500">*</span>
+                    </th>
+                    <th className="border-r border-slate-200 px-4 py-3 text-left font-semibold">
+                      Remarks
+                    </th>
+                    <th className="w-14 px-4 py-3" />
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {pendingInvoices.map((row, index) => (
+                    <tr key={row.id} className="border-t border-slate-200">
+                      <td className="border-r border-slate-200 px-4 py-3 text-slate-700">
+                        {index + 1}
+                      </td>
+                      <td className="border-r border-slate-200 px-4 py-3">
+                        <input
+                          className="h-9 w-full rounded-md border border-transparent px-2 outline-none placeholder:text-slate-400 focus:border-[#0146AD]"
+                          value={row.invoice_no}
+                          onChange={(event) =>
+                            updatePendingInvoice(row.id, "invoice_no", event.target.value)
+                          }
+                          placeholder="Enter Invoice No"
+                        />
+                      </td>
+                      <td className="border-r border-slate-200 px-4 py-3">
+                        <input
+                          type="date"
+                          className="h-9 w-full rounded-md border border-transparent px-2 outline-none placeholder:text-slate-400 focus:border-[#0146AD]"
+                          value={row.invoice_date}
+                          onChange={(event) =>
+                            updatePendingInvoice(row.id, "invoice_date", event.target.value)
+                          }
+                        />
+                      </td>
+                      <td className="border-r border-slate-200 px-4 py-3">
+                        <input
+                          type="number"
+                          min="0"
+                          className="h-9 w-full rounded-md border border-transparent px-2 outline-none placeholder:text-slate-400 focus:border-[#0146AD]"
+                          value={row.invoice_amount}
+                          onChange={(event) =>
+                            updatePendingInvoice(row.id, "invoice_amount", event.target.value)
+                          }
+                          placeholder="Enter Amount"
+                        />
+                      </td>
+                      <td className="border-r border-slate-200 px-4 py-3">
+                        <input
+                          className="h-9 w-full rounded-md border border-transparent px-2 outline-none placeholder:text-slate-400 focus:border-[#0146AD]"
+                          value={row.remarks}
+                          onChange={(event) =>
+                            updatePendingInvoice(row.id, "remarks", event.target.value)
+                          }
+                          placeholder="Enter Remarks"
+                        />
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => removePendingInvoiceRow(row.id)}
+                          title="Delete row"
+                          aria-label="Delete row"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-red-500 hover:bg-red-50"
+                        >
+                          <Trash2 size={17} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mt-4 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={addPendingInvoiceRow}
+                className="inline-flex items-center gap-2 rounded-md border border-[#0146AD] px-4 py-2 text-sm font-semibold text-[#0146AD] hover:bg-blue-50"
+              >
+                <PlusCircle size={18} />
+                Add New Row
+              </button>
+
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setInvoiceModalOpen(false)}
+                  className="rounded-md bg-red-600 px-6 py-2 text-sm font-semibold text-white hover:bg-red-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInvoiceModalOpen(false)}
+                  className="rounded-md bg-[#0146AD] px-7 py-2 text-sm font-semibold text-white hover:bg-[#003f98]"
+                >
+                  OK
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>,
+        modalRoot,
+      )}
     </div>
   );
 }

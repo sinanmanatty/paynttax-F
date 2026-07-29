@@ -171,17 +171,27 @@ const makeEmptyRow = (): Row => ({
 
 // ─── Calculation ──────────────────────────────────────────────────────────────
 
-function calcRow(row: Row): Row {
+const round4 = (value: number) =>
+  Math.round((value + Number.EPSILON) * 10000) / 10000;
+
+function calcRow(row: Row, taxMode: "exclusive" | "inclusive" = "exclusive"): Row {
   const qty = Number(row.qty) || 0;
   const rate = Number(row.rate) || 0;
   const disPct = Number(row.dis_pct) || 0;
   const taxPct = Number(row.tax_pct) || 0;
 
-  const amount = qty * rate;
-  const dis_amt = (amount * disPct) / 100;
-  const net = amount - dis_amt;
-  const tax_amt = (net * taxPct) / 100;
-  const total = net + tax_amt;
+  const amount = round4(qty * rate);
+  const dis_amt = round4((amount * disPct) / 100);
+  const grossAfterDiscount = amount - dis_amt;
+  const net =
+    taxMode === "inclusive" && taxPct
+      ? round4(grossAfterDiscount / (1 + taxPct / 100))
+      : round4(grossAfterDiscount);
+  const tax_amt =
+    taxMode === "inclusive" && taxPct
+      ? round4(grossAfterDiscount - net)
+      : round4((net * taxPct) / 100);
+  const total = taxMode === "inclusive" ? round4(grossAfterDiscount) : round4(net + tax_amt);
 
   return { ...row, amount, dis_amt, tax_amt, total };
 }
@@ -257,6 +267,7 @@ interface Props {
   toolbarRight?: ReactNode;
   onCreateItemClick?: () => void;
   createItemLabel?: string;
+  taxMode?: "exclusive" | "inclusive";
 }
 
 // ─── Specification Modal ──────────────────────────────────────────────────────
@@ -398,6 +409,7 @@ export default function ProductTable({
   toolbarRight,
   onCreateItemClick,
   createItemLabel = "Create New Item",
+  taxMode = "exclusive",
 }: Props) {
   const isPresetMode = presetItems !== undefined;
   const cols = isPresetMode ? presetCols : (columnConfig[type] ?? standardCols);
@@ -456,11 +468,15 @@ export default function ProductTable({
           rate: it.rate,
           dis_pct: it.discount_pct ?? 0,
           tax_pct: it.tax_pct ?? 0,
-        }),
+        }, taxMode),
       ),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialItems, isPresetMode]);
+  }, [initialItems, isPresetMode, taxMode]);
+
+  useEffect(() => {
+    setRows((prev) => prev.map((row) => calcRow(row, taxMode)));
+  }, [taxMode]);
 
   // ── Expose getItems to parent ─────────────────────────────────────────────
   useEffect(() => {
@@ -492,7 +508,13 @@ export default function ProductTable({
       ? rows.filter((r) => r.selected && Number(r.qty) > 0)
       : rows;
     const subTotal = activeRows.reduce(
-      (sum, r) => sum + (Number(r.amount) || 0) - (Number(r.dis_amt) || 0),
+      (sum, r) => {
+        const grossAfterDiscount = (Number(r.amount) || 0) - (Number(r.dis_amt) || 0);
+        const net = taxMode === "inclusive"
+          ? grossAfterDiscount - (Number(r.tax_amt) || 0)
+          : grossAfterDiscount;
+        return sum + net;
+      },
       0,
     );
     const taxAmount = activeRows.reduce(
@@ -514,6 +536,7 @@ export default function ProductTable({
     onTaxChange,
     onSelectedCountChange,
     isPresetMode,
+    taxMode,
   ]);
 
   // ── Product selected (free-entry mode only) ───────────────────────────────
@@ -537,7 +560,7 @@ export default function ProductTable({
           tax_pct: forPurchase                              // ✅ fixed
             ? (product.purchase_tax_percent ?? 0)
             : (product.sale_tax_percent ?? 0),
-        });
+        }, taxMode);
       }),
     );
   };
@@ -552,7 +575,7 @@ export default function ProductTable({
           const clamped = Math.min(Math.max(Number(value) || 0, 0), max);
           next = { ...next, qty: clamped, selected: clamped > 0 };
         }
-        return calcRow(next);
+        return calcRow(next, taxMode);
       }),
     );
 
@@ -566,7 +589,7 @@ export default function ProductTable({
           ...r,
           selected: nextSelected,
           qty: nextSelected ? (Number(r.qty) > 0 ? r.qty : max) : 0,
-        });
+        }, taxMode);
       }),
     );
 
@@ -742,33 +765,48 @@ export default function ProductTable({
                           </td>
                         );
                       }
-                      const selectedStockQty = row.stock_qty;
-                      const hasSelectedStock =
-                        selectedStockQty !== "" &&
-                        selectedStockQty !== undefined &&
-                        selectedStockQty !== null;
-                      const selectedStockClass =
-                        Number(selectedStockQty) > 0
-                          ? "text-green-600"
-                          : "text-red-600";
+                      const hasSelectedProduct = Number(row.product_id || 0) !== 0;
+                      const productLabel = [
+                        row.product_name || row.code,
+                        row.product_code,
+                      ]
+                        .filter(Boolean)
+                        .join(" - ");
+                      const itemColorClass =
+                        Number(row.stock_qty ?? 0) <= 0
+                          ? "text-red-600"
+                          : "text-slate-700";
                       return (
                         <td
                           key={col.key}
                           className="px-1 py-1 border-b border-r border-gray-200"
                         >
-                          <ProductSearchInput
-                            value={String(val)}
-                            forPurchase={forPurchase}
-                            onSelect={(product) =>
-                              handleProductSelect(rowIdx, product)
-                            }
-                          />
-                          {hasSelectedStock && Number(row.product_id || 0) !== 0 && (
-                            <div className={`px-2 pb-1 text-[10px] font-semibold ${selectedStockClass}`}>
-                              Stock ({String(row.stock_unit || row.unit || defaultUnitName)}) :{" "}
-                              {String(selectedStockQty)}{" "}
-                              {String(row.stock_unit || row.unit || defaultUnitName)}
+                          {hasSelectedProduct ? (
+                            <div className="flex min-h-7 items-center justify-between gap-2 px-2 text-sm">
+                              <span className={`truncate font-medium ${itemColorClass}`}>
+                                {productLabel}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setRows((prev) =>
+                                    prev.map((r, i) => (i === rowIdx ? makeEmptyRow() : r)),
+                                  )
+                                }
+                                className="shrink-0 rounded px-1 text-lg font-semibold leading-none text-slate-500 hover:bg-slate-100 hover:text-red-600"
+                                aria-label="Clear item"
+                              >
+                                x
+                              </button>
                             </div>
+                          ) : (
+                            <ProductSearchInput
+                              value={String(val)}
+                              forPurchase={forPurchase}
+                              onSelect={(product) =>
+                                handleProductSelect(rowIdx, product)
+                              }
+                            />
                           )}
                         </td>
                       );

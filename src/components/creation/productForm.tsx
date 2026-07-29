@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import RightDrawer from "../common/RightDrawer";
 import CategoryForm from "./CategoryForm";
 import UnitForm from "./unitiForm";
 import { getParentCategories } from "../../services/creations/categoryService";
 import { getParentUnits } from "../../services/creations/unitService";
+import { getStockLocations } from "../../services/creations/stockLocationService";
 import { getResponseList } from "../../utils/apiResponse";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+type MainTab = "GENERAL" | "ADDITIONAL";
 type SubTab = "PRICING" | "OPENING" | "STOCK" | "IMAGE";
 
 export interface OpeningStockRow {
@@ -26,6 +29,7 @@ export interface ProductFormPayload {
   name: string;
   code: string;
   local_name: string;
+  manufacturer_name: string;
   unit_id: number | null;
   barcode: string;
   is_non_inventory: boolean;
@@ -44,6 +48,7 @@ export interface ProductFormPayload {
   reorder_level: number;
   stock_unit_id: number | null;
   image_url: string | null;
+  specifications: string;
   opening_stocks: Omit<OpeningStockRow, "location_label" | "unit_label">[];
 }
 
@@ -59,6 +64,7 @@ const DEFAULT = {
   name: "",
   code: "",
   local_name: "",
+  manufacturer_name: "",
   unit_id: "",
   barcode: "",
   is_non_inventory: false,
@@ -77,6 +83,27 @@ const DEFAULT = {
   reorder_level: "0",
   stock_unit_id: "",
   image_url: "",
+  specifications: "",
+};
+
+const toNumber = (value: unknown) => parseFloat(String(value ?? "")) || 0;
+const moneyString = (value: number) => String(parseFloat(value.toFixed(2)));
+
+const calculatePricing = (next: typeof DEFAULT) => {
+  const cost = toNumber(next.purchase_cost);
+  const marginPct = toNumber(next.margin_percent);
+  const saleTaxPct = toNumber(next.sale_tax_percent);
+  const marginAmount = (cost * marginPct) / 100;
+  const sellingExcTax = cost + marginAmount;
+  const taxableAmount = next.is_tax_on_margin ? marginAmount : sellingExcTax;
+  const taxAmount = (taxableAmount * saleTaxPct) / 100;
+
+  return {
+    ...next,
+    margin_amount: moneyString(marginAmount),
+    selling_price_exc_tax: moneyString(sellingExcTax),
+    selling_price_inc_tax: moneyString(sellingExcTax + taxAmount),
+  };
 };
 
 export default function ProductForm({
@@ -84,11 +111,14 @@ export default function ProductForm({
   initialData,
   setFormData,
 }: ProductFormProps) {
+  const [mainTab, setMainTab] = useState<MainTab>("GENERAL");
   const [subTab, setSubTab] = useState<SubTab>("PRICING");
   const [form, setForm] = useState(DEFAULT);
   const [openingStocks, setOpeningStocks] = useState<OpeningStockRow[]>([]);
   const [openCategory, setOpenCategory] = useState(false);
   const [openUnit, setOpenUnit] = useState(false);
+  const [categoryFormKey, setCategoryFormKey] = useState(0);
+  const [unitFormKey, setUnitFormKey] = useState(0);
 
   // ── Dropdown data ───────────────────────────────────────────────────────────
   const [categories, setCategories] = useState<any[]>([]);
@@ -126,6 +156,7 @@ export default function ProductForm({
         name: initialData.name ?? "",
         code: initialData.code ?? "",
         local_name: initialData.local_name ?? "",
+        manufacturer_name: initialData.manufacturer_name ?? "",
         unit_id: String(initialData.unit_id ?? ""),
         barcode: initialData.barcode ?? "",
         is_non_inventory: initialData.is_non_inventory ?? false,
@@ -144,6 +175,7 @@ export default function ProductForm({
         reorder_level: String(initialData.reorder_level ?? 0),
         stock_unit_id: String(initialData.stock_unit_id ?? ""),
         image_url: initialData.image_url ?? "",
+        specifications: initialData.specifications ?? "",
       });
       setOpeningStocks(initialData.opening_stocks ?? []);
     }
@@ -157,6 +189,7 @@ export default function ProductForm({
       name: form.name,
       code: form.code,
       local_name: form.local_name,
+      manufacturer_name: form.manufacturer_name,
       unit_id: form.unit_id ? Number(form.unit_id) : null,
       barcode: form.barcode,
       is_non_inventory: form.is_non_inventory,
@@ -175,6 +208,7 @@ export default function ProductForm({
       reorder_level: parseFloat(form.reorder_level) || 0,
       stock_unit_id: form.stock_unit_id ? Number(form.stock_unit_id) : null,
       image_url: form.image_url || null,
+      specifications: form.specifications,
       opening_stocks: openingStocks.map(
         ({ location_label, unit_label, ...rest }) => rest,
       ),
@@ -190,7 +224,10 @@ export default function ProductForm({
     const { name } = e.target;
     const target = e.target as HTMLInputElement;
     if (target.type === "checkbox") {
-      setForm((prev) => ({ ...prev, [name]: target.checked }));
+      setForm((prev) => {
+        const next = { ...prev, [name]: target.checked };
+        return name === "is_tax_on_margin" ? calculatePricing(next) : next;
+      });
     } else {
       setForm((prev) => ({ ...prev, [name]: target.value }));
     }
@@ -198,43 +235,28 @@ export default function ProductForm({
 
   const handleCostOrMarginChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    setForm((prev) => {
-      const updated = { ...prev, [name]: value };
-      const cost =
-        parseFloat(name === "purchase_cost" ? value : prev.purchase_cost) || 0;
-      const pct =
-        parseFloat(name === "margin_percent" ? value : prev.margin_percent) || 0;
-      const saleTaxPct =
-        parseFloat(
-          name === "sale_tax_percent" ? value : prev.sale_tax_percent,
-        ) || 0;
-
-      const marginAmt = parseFloat(((cost * pct) / 100).toFixed(2));
-      const sellingExcTax = parseFloat((cost + marginAmt).toFixed(2));
-
-      // ✅ Tax calculation depends on the checkbox
-      let taxAmount = 0;
-      if (prev.is_tax_on_margin) {
-        // Tax only on margin (profit)
-        taxAmount = parseFloat(((marginAmt * saleTaxPct) / 100).toFixed(2));
-      } else {
-        // Tax on full selling price
-        taxAmount = parseFloat(((sellingExcTax * saleTaxPct) / 100).toFixed(2));
-      }
-
-      const sellingIncTax = parseFloat((sellingExcTax + taxAmount).toFixed(2));
-
-      return {
-        ...updated,
-        margin_amount: String(marginAmt),
-        selling_price_exc_tax: String(sellingExcTax),
-        selling_price_inc_tax: String(sellingIncTax),
-      };
-    });
+    setForm((prev) => calculatePricing({ ...prev, [name]: value }));
   };
 
   return (
     <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-2">
+        {(["GENERAL", "ADDITIONAL"] as MainTab[]).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => setMainTab(tab)}
+            className={`rounded-md border border-slate-300 py-1.5 text-xs font-semibold ${
+              mainTab === tab
+                ? "bg-[#0146AD] text-white"
+                : "bg-white text-[#0d254b]"
+            }`}
+          >
+            {tab}
+          </button>
+        ))}
+      </div>
+      {mainTab === "GENERAL" ? (
       <div className="space-y-4 text-sm">
         {/* ROW 1 — Item Type + Category */}
         <div className="flex gap-4">
@@ -269,7 +291,11 @@ export default function ProductForm({
               </select>
             </div>
             <button
-              onClick={() => setOpenCategory(true)}
+              type="button"
+              onClick={() => {
+                setCategoryFormKey((key) => key + 1);
+                setOpenCategory(true);
+              }}
               className="bg-[#0146AD] text-white px-3 rounded mt-4"
             >
               +
@@ -315,10 +341,20 @@ export default function ProductForm({
 
         {/* ROW — Manufacturer + Unit */}
         <div className="flex gap-4">
+          <div className="w-1/2">
+            <label className="label">Manufacturer</label>
+            <input
+              name="manufacturer_name"
+              className="input"
+              placeholder="Manufacturer"
+              value={form.manufacturer_name}
+              onChange={handleChange}
+            />
+          </div>
 
           <div className="w-1/2 flex gap-2">
             <div className="flex-1">
-              <label className="label">Unit</label>
+              <label className="label">Base Unit</label>
               <select
                 name="unit_id"
                 className="input"
@@ -334,7 +370,11 @@ export default function ProductForm({
               </select>
             </div>
             <button
-              onClick={() => setOpenUnit(true)}
+              type="button"
+              onClick={() => {
+                setUnitFormKey((key) => key + 1);
+                setOpenUnit(true);
+              }}
               className="bg-[#0146AD] text-white px-3 rounded mt-4"
             >
               +
@@ -381,6 +421,7 @@ export default function ProductForm({
           {(["PRICING", "OPENING", "STOCK", "IMAGE"] as SubTab[]).map((t) => (
             <button
               key={t}
+              type="button"
               onClick={() => setSubTab(t)}
               className={`flex-1 py-2 rounded-md text-xs ${subTab === t ? "bg-[#0146AD] text-white" : "bg-gray-100"
                 }`}
@@ -388,7 +429,7 @@ export default function ProductForm({
               {t === "OPENING"
                 ? "OPENING STOCK"
                 : t === "STOCK"
-                  ? "STOCK LEVEL"
+                  ? "STOCK LEVELS"
                   : t}
             </button>
           ))}
@@ -597,36 +638,77 @@ export default function ProductForm({
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (!file) return;
-                  const preview = URL.createObjectURL(file);
-                  setForm((prev) => ({ ...prev, image_url: preview }));
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    setForm((prev) => ({
+                      ...prev,
+                      image_url:
+                        typeof reader.result === "string" ? reader.result : "",
+                    }));
+                  };
+                  reader.readAsDataURL(file);
                 }}
               />
             </label>
           </div>
         )}
       </div>
+      ) : (
+        <div className="space-y-5 text-sm">
+          <div>
+            <label className="label">Specifications</label>
+            <textarea
+              name="specifications"
+              className="input min-h-[140px] resize-y py-3"
+              placeholder="Specifications"
+              value={form.specifications}
+              onChange={handleChange}
+            />
+          </div>
+
+          <div className="border-t border-slate-200 pt-5">
+            <p className="mb-3 font-semibold text-[#0d254b]">Custom Fields</p>
+            <div className="w-full max-w-md rounded-md border border-slate-300 bg-white px-4 py-3 text-[#0d254b]">
+              <p className="font-semibold">No Custom Fields Available!</p>
+              <p className="mt-1 text-sm">
+                To create custom fields goto : Settings &gt; Custom Fields
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── DRAWERS ────────────────────────────────────────────────────────────── */}
       <RightDrawer
         open={openCategory}
-        onClose={() => setOpenCategory(false)}
+        onClose={() => {
+          setOpenCategory(false);
+          setCategoryFormKey((key) => key + 1);
+        }}
         title="Create Category"
       >
         <CategoryForm
+          key={categoryFormKey}
           onSuccess={() => {
             setOpenCategory(false);
+            setCategoryFormKey((key) => key + 1);
             loadCategories();
           }}
         />
       </RightDrawer>
       <RightDrawer
         open={openUnit}
-        onClose={() => setOpenUnit(false)}
+        onClose={() => {
+          setOpenUnit(false);
+          setUnitFormKey((key) => key + 1);
+        }}
         title="Create Unit"
       >
         <UnitForm
+          key={unitFormKey}
           onSuccess={() => {
             setOpenUnit(false);
+            setUnitFormKey((key) => key + 1);
             loadUnits();
           }}
         />
@@ -648,9 +730,30 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
   const [unitId, setUnitId] = useState("");
   const [qty, setQty] = useState("");
   const [cost, setCost] = useState("");
+  const [stockLocations, setStockLocations] = useState<any[]>([]);
+  const [stockLocationsLoading, setStockLocationsLoading] = useState(false);
+  const [stockLocationsError, setStockLocationsError] = useState("");
+
+  useEffect(() => {
+    setStockLocationsLoading(true);
+    setStockLocationsError("");
+    getStockLocations()
+      .then((res) => setStockLocations(getResponseList(res)))
+      .catch(() => {
+        setStockLocations([]);
+        setStockLocationsError("Stock locations could not be loaded");
+      })
+      .finally(() => setStockLocationsLoading(false));
+  }, []);
 
   const handleAdd = () => {
-    if (!unitId || !qty || !cost) return;
+    if (!locationId || !unitId || !qty) {
+      toast.error("Please fill stock location, unit and opening stock");
+      return;
+    }
+    const selectedLocation = stockLocations.find(
+      (location) => String(location.id) === locationId,
+    );
     const selectedUnit = units.find((u) => String(u.id) === unitId);
     setEntries((prev) => [
       ...prev,
@@ -658,8 +761,8 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
         location_id: Number(locationId) || 0,
         unit_id: Number(unitId),
         quantity: parseFloat(qty),
-        purchase_cost: parseFloat(cost),
-        location_label: locationId || "—",
+        purchase_cost: parseFloat(cost) || 0,
+        location_label: selectedLocation?.name ?? locationId,
         unit_label: selectedUnit?.name ?? unitId,
       },
     ]);
@@ -667,6 +770,7 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
     setUnitId("");
     setQty("");
     setCost("");
+    toast.success("Opening stock added");
   };
 
   const handleRemove = (index: number) =>
@@ -676,14 +780,33 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
     <div className="mt-4 space-y-4">
       <div className="grid grid-cols-2 gap-4 text-sm">
         <div>
-          <label className="label">Stock Location</label>
+          <label className="label">Stock Location *</label>
           <select
             className="input"
             value={locationId}
             onChange={(e) => setLocationId(e.target.value)}
           >
             <option value="">Select</option>
-            {/* TODO: load locations from API */}
+            {stockLocationsLoading && (
+              <option value="" disabled>
+                Loading stock locations...
+              </option>
+            )}
+            {!stockLocationsLoading && stockLocationsError && (
+              <option value="" disabled>
+                {stockLocationsError}
+              </option>
+            )}
+            {!stockLocationsLoading && !stockLocationsError && stockLocations.length === 0 && (
+              <option value="" disabled>
+                No stock locations found
+              </option>
+            )}
+            {stockLocations.map((location) => (
+              <option key={location.id} value={location.id}>
+                {location.name}
+              </option>
+            ))}
           </select>
         </div>
         <div>
@@ -702,7 +825,7 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
           </select>
         </div>
         <div>
-          <label className="label">Opening Stock</label>
+          <label className="label">Opening Stock *</label>
           <input
             className="input"
             type="number"
@@ -724,38 +847,42 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
       </div>
 
       <button
+        type="button"
         onClick={handleAdd}
-        className="bg-[#0146AD] text-white px-4 py-1 rounded"
+        className="rounded-md bg-[#0146AD] px-5 py-2 text-sm font-semibold text-white"
       >
         Add
       </button>
 
-      <table className="w-full text-xs mt-3 border border-gray-300 rounded-md">
-        <thead className="bg-[#0146AD] text-white">
+      <table className="w-full text-sm mt-3 border-collapse">
+        <thead className="bg-slate-50 text-slate-600">
           <tr>
-            <th className="p-2">Location</th>
-            <th className="p-2">Stock</th>
-            <th className="p-2">Unit</th>
-            <th className="p-2">Purchase Cost</th>
-            <th className="p-2">Actions</th>
+            <th className="border-b border-slate-200 p-3 text-left font-semibold">Location</th>
+            <th className="border-b border-slate-200 p-3 text-left font-semibold">Stock</th>
+            <th className="border-b border-slate-200 p-3 text-left font-semibold">Unit</th>
+            <th className="border-b border-slate-200 p-3 text-left font-semibold">Purchase Cost</th>
+            <th className="border-b border-slate-200 p-3 text-center font-semibold">Actions</th>
           </tr>
         </thead>
         <tbody>
           {entries.length === 0 ? (
             <tr>
-              <td colSpan={5} className="text-center p-4 text-gray-400">
-                No opening stock entries
+              <td colSpan={5} className="border-b border-slate-200 p-8 text-center text-slate-500">
+                No opening stock entries. Use the form above to add stock per location.
               </td>
             </tr>
           ) : (
             entries.map((e, i) => (
-              <tr key={i} className="border-t text-center">
-                <td className="p-2">{e.location_label ?? e.location_id}</td>
-                <td className="p-2">{e.quantity}</td>
-                <td className="p-2">{e.unit_label ?? e.unit_id}</td>
-                <td className="p-2">{e.purchase_cost}</td>
-                <td className="p-2">
+              <tr key={i} className="border-b border-slate-200">
+                <td className="p-3 text-slate-700">
+                  {e.location_label ?? (e.location_id === 0 ? "IN Store" : e.location_id)}
+                </td>
+                <td className="p-3 text-slate-700">{e.quantity}</td>
+                <td className="p-3 text-slate-700">{e.unit_label ?? e.unit_id}</td>
+                <td className="p-3 text-slate-700">{e.purchase_cost}</td>
+                <td className="p-3 text-center">
                   <button
+                    type="button"
                     onClick={() => handleRemove(i)}
                     className="text-red-500 hover:underline text-xs"
                   >
@@ -768,7 +895,7 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
         </tbody>
       </table>
 
-      <button className="border px-4 py-2 rounded text-blue-600">
+      <button type="button" className="border px-4 py-2 rounded text-blue-600">
         Add Serial Number (Optional)
       </button>
     </div>

@@ -7,6 +7,8 @@ export const taxReportColumns: Column<any>[] = [
   { key: "docType", label: "TYPE" },
   { key: "taxableAmount", label: "TAXABLE VALUE" },
   { key: "taxPercent", label: "TAX %" },
-  { key: "taxAmount", label: "TAX AMOUNT" },
+  { key: "outputTax", label: "OUTPUT TAX" },
+  { key: "inputTax", label: "INPUT TAX" },
+  { key: "netTax", label: "NET TAX" },
   { key: "netAmount", label: "NET AMOUNT" },
 ];

@@ -32,6 +32,7 @@ export interface InvoiceCreate {
   credit_period?: number;
   sales_ledger?: string;
   pricelist?: string;
+  stock_location_id?: number;
   stock_location?: string;
   store_location?: string;
   currency?: string;
@@ -84,6 +85,7 @@ export interface InvoiceOut {
   credit_period?: number;
   sales_ledger?: string;
   pricelist?: string;
+  stock_location_id?: number;
   stock_location?: string;
   store_location?: string;
   currency: string;
@@ -110,6 +112,9 @@ export interface InvoiceOut {
 export const getNextInvoiceNo = () => api.get("/sale/next-no");
 
 export const createInvoice = (data: InvoiceCreate) => api.post("/sale", data);
+
+export const updateInvoice = (id: number, data: InvoiceCreate) =>
+  api.put(`/sale/${id}`, data);
 
 export const getAllInvoices = () => api.get("/sale");
 

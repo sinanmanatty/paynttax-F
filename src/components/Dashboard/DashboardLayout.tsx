@@ -42,6 +42,7 @@ import DashboardOverview from "./DashboardOverview";
 import DashboardTable from "./DashboardTable";
 import StatsCards from "./StatsCards";
 import { type DashboardRoleConfig } from "../../config/dashboardConfig";
+import { hasPermission } from "../../utils/permissionAliases";
 import {
   getAdminDashboard,
   getDashboardTrend,
@@ -126,7 +127,7 @@ export default function DashboardLayout({
     : config.actions.filter((item: any) => {
         if (typeof item === "string") return true;
         const permission = permissionMap[item.title];
-        return !permission || permissions?.includes(permission);
+        return hasPermission(permissions, permission);
       });
 
   if (config.tableType !== "transaction") {
@@ -179,8 +180,7 @@ function UserOperationsDashboard({
 }) {
   const { t } = useLanguage();
   const permissions = useAuthStore((state) => state.permissions) ?? [];
-  const hasPermission = (perm: string) =>
-    permissions.includes("ALL") || permissions.includes(perm);
+  const canUse = (perm: string) => hasPermission(permissions, perm);
   const [data, setData] = useState<UserDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -301,9 +301,9 @@ function UserOperationsDashboard({
   const workSummary = data
     ? [
         { label: "Bills Created", value: data.kpis.myBillCount, icon: Receipt, color: "bg-blue-500", show: true },
-        { label: "Quotations", value: data.kpis.quotationCount, icon: FileText, color: "bg-cyan-500", show: hasPermission("QUOTATION") },
-        { label: "Sales Orders", value: data.kpis.salesOrderCount, icon: ShoppingCart, color: "bg-emerald-500", show: hasPermission("SALES_ORDER") },
-        { label: "Sales Returns", value: data.kpis.salesReturnCount, icon: RotateCcw, color: "bg-amber-500", show: hasPermission("SALES_RETURN") },
+        { label: "Quotations", value: data.kpis.quotationCount, icon: FileText, color: "bg-cyan-500", show: canUse("QUOTATION") },
+        { label: "Sales Orders", value: data.kpis.salesOrderCount, icon: ShoppingCart, color: "bg-emerald-500", show: canUse("SALES_ORDER") },
+        { label: "Sales Returns", value: data.kpis.salesReturnCount, icon: RotateCcw, color: "bg-amber-500", show: canUse("SALES_RETURN") },
       ].filter((item) => item.show)
     : [];
 

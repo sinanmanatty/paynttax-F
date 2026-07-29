@@ -24,6 +24,23 @@ const printColumns = [
   { key: "status", label: "Status" },
 ];
 
+function buildPendingInvoices(rows: any[] = []) {
+  return rows
+    .filter(
+      (row) =>
+        row?.invoice_no ||
+        row?.invoice_date ||
+        row?.invoice_amount ||
+        row?.remarks,
+    )
+    .map((row) => ({
+      invoice_no: row.invoice_no || "",
+      invoice_date: row.invoice_date || "",
+      invoice_amount: Number(row.invoice_amount || 0),
+      remarks: row.remarks || "",
+    }));
+}
+
 function buildPayload(f: any) {
   return {
     ledger_name: f?.ledger_name || "",
@@ -47,6 +64,9 @@ function buildPayload(f: any) {
     email: f?.email || "",
     country: f?.country || "",
     state: f?.state || "",
+    opening_pending_invoices: f?.maintain_billwise
+      ? buildPendingInvoices(f?.opening_pending_invoices)
+      : [],
     status: f?.status || "Active",
   };
 }

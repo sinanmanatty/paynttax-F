@@ -113,15 +113,6 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
     });
   };
 
-  const handlePrintSingleRow = (row: any) => {
-    openPrintForm("report", {
-      title: t(config.title),
-      subtitle: t(config.subtitleSingle ?? config.subtitle),
-      columns: printColumns,
-      rows: [row],
-    });
-  };
-
   const actions = config.actions ?? { print: true };
   const showActions = Object.values(actions).some(Boolean);
 
@@ -166,7 +157,10 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
                 pagination={config.pagination ?? true}
                 actions={actions}
                 onActionClick={(type, row) => {
-                  if (type === "print") handlePrintSingleRow(row);
+                  if (type === "print") {
+                    navigate("/settings/print");
+                    return;
+                  }
                   config.onActionClick?.(type, row);
                 }}
                 showTotal={totalKeys.length > 0}

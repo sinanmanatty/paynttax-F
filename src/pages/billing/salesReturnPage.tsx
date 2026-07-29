@@ -25,6 +25,7 @@ import {
   createSalesReturn,
   getNextReturnNo,
   getSalesReturnById,
+  updateSalesReturn,
   type SalesReturnCreate,
   type SalesReturnItemCreate,
   type SalesReturnSourceType,
@@ -189,6 +190,17 @@ export default function SalesReturnPage() {
   const banks = usePrintableBanks();
   const printAfterSaveRef = useRef(false);
   const loadedRouteStateRef = useRef(false);
+  const loadedReturnIdRef = useRef<number | null>(null);
+  const routeState = location.state as
+    | {
+        source?: string;
+        sourceType?: SalesReturnSourceType;
+        sourceId?: number;
+        returnId?: number;
+      }
+    | null;
+  const isSalesReturnReportOpen =
+    routeState?.source === "sales-return-report-open" && Boolean(routeState.returnId);
 
   const [returnNo, setReturnNo] = useState("");
   const [returnDate, setReturnDate] = useState(new Date().toISOString().split("T")[0]);
@@ -216,6 +228,7 @@ export default function SalesReturnPage() {
   const [successOpen, setSuccessOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
   const [savedReturnNo, setSavedReturnNo] = useState("");
+  const [editingReturnId, setEditingReturnId] = useState<number | null>(null);
   const [basicOpen, setBasicOpen] = usePersistentBooleanState(
     "paynttax.salesReturn.header.basicOpen",
     true,
@@ -234,7 +247,9 @@ export default function SalesReturnPage() {
       .catch(() => { });
   };
 
-  useEffect(() => { loadNextNo(); }, []);
+  useEffect(() => {
+    if (!isSalesReturnReportOpen) loadNextNo();
+  }, [isSalesReturnReportOpen]);
 
   const handleFormChange = (key: string, value: any) =>
     updateFormStateWithSharedMoreInfo(setFormState, key, value);
@@ -262,6 +277,7 @@ export default function SalesReturnPage() {
         employee_id: loaded.employee_id,
         branch_id: loaded.branch_id,
         branch_name: loaded.branch_name,
+        stock_location_id: loaded.stock_location_id,
         currency: loaded.currency,
         tax_mode: loaded.tax_mode,
         source_type: loaded.source_type,
@@ -279,35 +295,31 @@ export default function SalesReturnPage() {
 
   // ── Save ──────────────────────────────────────────────────────────────────
   useEffect(() => {
-    if (loadedRouteStateRef.current) return;
-
-    const state = location.state as
-      | {
-          source?: string;
-          sourceType?: SalesReturnSourceType;
-          sourceId?: number;
-          returnId?: number;
-        }
-      | null;
+    const state = routeState;
 
     if (!state?.source) {
       return;
     }
-
-    loadedRouteStateRef.current = true;
 
     if (
       state.source === "sales-report-return" &&
       state.sourceType === "invoice" &&
       state.sourceId
     ) {
+      if (loadedRouteStateRef.current) return;
+      loadedRouteStateRef.current = true;
       handleLoadFromSource("invoice", 0, Number(state.sourceId));
       return;
     }
 
     if (state.source === "sales-return-report-open" && state.returnId) {
+      const returnId = Number(state.returnId);
+      if (loadedReturnIdRef.current === returnId) return;
+
+      loadedReturnIdRef.current = returnId;
+      setEditingReturnId(returnId);
       setLoadingSource(true);
-      getSalesReturnById(Number(state.returnId))
+      getSalesReturnById(returnId)
         .then((res) => {
           const loaded = res.data?.data ?? res.data;
           setReturnNo(loaded.return_no || "");
@@ -322,6 +334,7 @@ export default function SalesReturnPage() {
             employee_id: loaded.employee_id || "",
             branch_id: loaded.branch_id || "",
             branch_name: loaded.branch_name || "",
+            stock_location_id: loaded.stock_location_id || "",
             currency: loaded.currency || "INR",
             tax_mode: loaded.tax_mode || "exclusive",
             refund_method: loaded.refund_method || "CASH",
@@ -353,7 +366,7 @@ export default function SalesReturnPage() {
         .catch(() => toast.error("Failed to load sales return"))
         .finally(() => setLoadingSource(false));
     }
-  }, [location.state]);
+  }, [routeState]);
 
   const handleSaveClick = () => {
     if (!formState.customer_id) {
@@ -398,6 +411,7 @@ export default function SalesReturnPage() {
         return_date: returnDate,
         branch_id: formState.branch_id ? Number(formState.branch_id) : undefined,
         branch_name: formState.branch_name || undefined,
+        stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
         currency: formState.currency || "INR",
         tax_mode: formState.tax_mode || "exclusive",
         refund_method:
@@ -427,7 +441,9 @@ export default function SalesReturnPage() {
         })),
       };
 
-      const res = await createSalesReturn(payload);
+      const res = editingReturnId
+        ? await updateSalesReturn(editingReturnId, payload)
+        : await createSalesReturn(payload);
       const savedData = res?.data?.data ?? payload;
 
       if (printAfterSaveRef.current) {
@@ -452,10 +468,16 @@ export default function SalesReturnPage() {
       setGrandTotal(0);
       setDiscountAmount(0);
       setAdjustmentAmount(0);
+      setEditingReturnId(null);
       loadNextNo();
 
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Failed to create Sales Return");
+      toast.error(
+        err?.response?.data?.detail ||
+          (editingReturnId
+            ? "Failed to update Sales Return"
+            : "Failed to create Sales Return"),
+      );
     } finally {
       setSaving(false);
     }
@@ -471,6 +493,7 @@ export default function SalesReturnPage() {
     setGrandTotal(0);
     setDiscountAmount(0);
     setAdjustmentAmount(0);
+    setEditingReturnId(null);
   };
 
   return (
@@ -538,6 +561,7 @@ export default function SalesReturnPage() {
 
             <ProductTable
               type="billing"
+              taxMode={formState.tax_mode || "exclusive"}
               initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               toolbarRight={
@@ -571,6 +595,7 @@ export default function SalesReturnPage() {
                   subTotal={subTotal}
                   taxAmount={taxAmount}
                   itemsTotal={itemsTotal}
+                  taxMode={formState.tax_mode || "exclusive"}
                   discountAmount={discountAmount}
                   onDiscountChange={(_pct, amt) => setDiscountAmount(amt)}
                   adjustmentAmount={adjustmentAmount}

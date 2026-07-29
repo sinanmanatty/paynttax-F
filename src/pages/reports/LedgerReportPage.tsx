@@ -1,56 +1,676 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { ChevronDown, ChevronUp, Download, Filter, Printer, Send } from "lucide-react";
+import toast from "react-hot-toast";
 import { useLocation } from "react-router-dom";
 import Layout from "../../components/layout/Layout";
-import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
-import { ledgerReportColumns } from "../../components/columns/ledgerReportColumns";
+import Breadcrumb from "../../components/common/Breadcrumb";
+import MineWhiteBody from "../../components/common/mineWhiteBody";
+import { usePrintModal } from "../../context/PrintModalContext";
+import { getAllLedgers } from "../../services/creations/ledgerService";
 import { getLedgerReport } from "../../services/reports/reportsService";
+import { exportTableToExcel } from "../../utils/exportToExcel";
+import { getResponseList } from "../../utils/apiResponse";
+
+type LedgerRow = {
+  id?: string;
+  date?: string;
+  createdTime?: string;
+  voucherNo?: string;
+  voucherType?: string;
+  ledgerName?: string;
+  debit?: number;
+  credit?: number;
+  balance?: number;
+  balanceType?: string;
+  narration?: string;
+  pdcCheque?: boolean;
+  itemDetails?: LedgerItemDetail[];
+  isSummary?: boolean;
+};
+
+type LedgerItemDetail = {
+  productName?: string;
+  productCode?: string;
+  qty?: number;
+  unit?: string;
+  rate?: number;
+  amount?: number;
+  discount?: number;
+  tax?: number;
+  total?: number;
+};
+
+type LedgerOption = {
+  id?: number;
+  ledger_name?: string;
+  name?: string;
+  ledger_code?: string;
+  code?: string;
+  account_group?: string;
+  status?: string;
+};
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+const firstDayOfMonth = () => {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+};
+
+const formatDateForInput = (value?: string) => {
+  if (!value) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString().slice(0, 10);
+};
+
+const money = (value: unknown) => {
+  const amount = Number(value || 0);
+  return `INR ${amount.toFixed(2)}`;
+};
+
+const balanceText = (row?: LedgerRow) => {
+  const amount = Math.abs(Number(row?.balance ?? 0));
+  if (!row && amount === 0) return "";
+  const type = row?.balanceType || (Number(row?.balance ?? 0) >= 0 ? "Dr" : "Cr");
+  return `${money(amount)} ${type}`;
+};
+
+const reportColumns = [
+  { key: "date", label: "Date" },
+  { key: "voucherNo", label: "Voucher No" },
+  { key: "voucherType", label: "Voucher Type" },
+  { key: "ledgerName", label: "Ledger Name" },
+  { key: "debit", label: "Debit" },
+  { key: "credit", label: "Credit" },
+  { key: "balance", label: "Balance" },
+];
+
+const actionClass =
+  "flex h-9 items-center gap-1 rounded-md bg-[#0146AD] px-3 text-sm font-bold text-white transition-colors hover:bg-[#003f98]";
+const labelClass = "mb-1 block text-xs font-medium text-slate-600";
+const inputClass =
+  "h-10 w-full rounded-md border border-[#B8C7DD] bg-white px-3 text-sm text-[#0d254b] outline-none focus:border-[#0146AD] focus:ring-1 focus:ring-[#0146AD]";
+const checkboxClass = "h-5 w-5 accent-[#0146AD]";
+const thClass =
+  "border-r border-[#2f66bd] px-3 py-2 text-left text-xs font-medium uppercase text-white last:border-r-0";
+const tdClass = "border-r border-gray-300 px-3 py-2 text-[#0d254b] last:border-r-0";
 
 export default function LedgerReportPage() {
   const location = useLocation();
+  const { openPrintForm } = usePrintModal();
   const routeState = location.state as
-    | { ledgerName?: string; fromDate?: string; toDate?: string; source?: string }
+    | { ledgerName?: string; fromDate?: string; toDate?: string }
     | null;
   const query = new URLSearchParams(location.search);
-  const selectedLedger = query.get("ledger") || routeState?.ledgerName || "";
-  const selectedFromDate = query.get("from_date") || routeState?.fromDate || "";
-  const selectedToDate = query.get("to_date") || routeState?.toDate || "";
-  const [data, setData] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
 
-  const loadLedgerReport = (filters?: { fromDate?: string; toDate?: string } | null) => {
-    setLoading(true);
-    getLedgerReport({
-      from_date: filters?.fromDate || selectedFromDate || undefined,
-      to_date: filters?.toDate || selectedToDate || undefined,
-      ledger_name: selectedLedger || undefined,
-    })
-      .then(setData)
-      .catch(() => setData([]))
-      .finally(() => setLoading(false));
-  };
+  const initialLedger = query.get("ledger") || routeState?.ledgerName || "";
+  const initialFrom = formatDateForInput(query.get("from_date") || routeState?.fromDate) || firstDayOfMonth();
+  const initialTo = formatDateForInput(query.get("to_date") || routeState?.toDate) || today();
+
+  const [fromDate, setFromDate] = useState(initialFrom);
+  const [toDate, setToDate] = useState(initialTo);
+  const [ledgerName, setLedgerName] = useState(initialLedger);
+  const [ledgerId, setLedgerId] = useState<number | undefined>(undefined);
+  const [searchType, setSearchType] = useState("");
+  const [sortBy, setSortBy] = useState("all");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
+  const [displayNarration, setDisplayNarration] = useState(true);
+  const [includePdc, setIncludePdc] = useState(false);
+  const [displayItemDetails, setDisplayItemDetails] = useState(false);
+  const [rows, setRows] = useState<LedgerRow[]>([]);
+  const [ledgers, setLedgers] = useState<LedgerOption[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [ledgerFocused, setLedgerFocused] = useState(false);
+  const [expandedItemRows, setExpandedItemRows] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    loadLedgerReport();
-  }, [selectedLedger, selectedFromDate, selectedToDate]);
+    getAllLedgers()
+      .then((res) => setLedgers(getResponseList<LedgerOption>(res)))
+      .catch(() => setLedgers([]));
+  }, []);
 
-  if (loading) return <Layout>Loading ledger report...</Layout>;
+  useEffect(() => {
+    if (initialLedger) {
+      void loadReport(initialLedger, initialFrom, initialTo);
+    }
+  }, []);
 
-  const config: ReportPageConfig = {
-    breadcrumbType: "ledger_report",
-    title: "Ledger Report",
-    docNo: selectedLedger || undefined,
-    subtitle: selectedLedger ? `Ledger entries for ${selectedLedger}` : "Ledger debit and credit summary",
-    subtitleSingle: "Selected ledger entry",
-    columns: ledgerReportColumns,
-    data,
-    dateKey: "date",
-    dateColumnKey: "date",
-    amountKeys: ["debit", "credit"],
-    totalKeys: ["debit", "credit"],
-    actions: { print: true },
-    serverDateFilter: true,
-    onFilterChange: loadLedgerReport,
+  const activeRows = useMemo(() => rows.filter((row) => !row.isSummary), [rows]);
+
+  const openingRow = rows.find((row) => row.id === "opening-balance");
+  const closingRow = rows.find((row) => row.id === "closing-balance");
+  const hasReport = rows.length > 0;
+  const debitTotal = activeRows.reduce((sum, row) => sum + Number(row.debit || 0), 0);
+  const creditTotal = activeRows.reduce((sum, row) => sum + Number(row.credit || 0), 0);
+
+  const sortedRows = useMemo(() => {
+    const copy = [...activeRows];
+    if (sortBy === "voucher") {
+      copy.sort((a, b) => String(a.voucherNo || "").localeCompare(String(b.voucherNo || "")));
+    } else if (sortBy === "type") {
+      copy.sort((a, b) => String(a.voucherType || "").localeCompare(String(b.voucherType || "")));
+    } else {
+      copy.sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+    }
+    return sortOrder === "desc" ? copy.reverse() : copy;
+  }, [activeRows, sortBy, sortOrder]);
+
+  const ledgerSearch = ledgerName.trim().toLowerCase();
+  const filteredLedgerNames = ledgerSearch
+    ? ledgers.filter((ledger) => {
+        const name = ledger.ledger_name || ledger.name || "";
+        const code = ledger.ledger_code || ledger.code || "";
+        const group = ledger.account_group || "";
+        if (searchType === "name") return name.toLowerCase().includes(ledgerSearch);
+        if (searchType === "code") return code.toLowerCase().includes(ledgerSearch);
+        if (searchType === "group") return group.toLowerCase().includes(ledgerSearch);
+        return [name, code, group].some((value) => value.toLowerCase().includes(ledgerSearch));
+      })
+    : [];
+
+  async function loadReport(
+    selectedLedger = ledgerName,
+    selectedFrom = fromDate,
+    selectedTo = toDate,
+    selectedIncludePdc = includePdc,
+  ) {
+    if (!selectedLedger.trim()) {
+      toast.error("Please select a ledger");
+      return;
+    }
+    if (selectedFrom && selectedTo && selectedFrom > selectedTo) {
+      toast.error("From date cannot be after To date");
+      return;
+    }
+    setLoading(true);
+    try {
+      const data = await getLedgerReport({
+        from_date: selectedFrom || undefined,
+        to_date: selectedTo || undefined,
+        ledger_name: selectedLedger.trim(),
+        ledger_id: selectedLedger === ledgerName ? ledgerId : undefined,
+        include_pdc: selectedIncludePdc,
+      });
+      setRows(Array.isArray(data) ? data : []);
+      setExpandedItemRows({});
+    } catch {
+      setRows([]);
+      toast.error("Failed to load ledger report");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const handleClear = () => {
+    setFromDate(firstDayOfMonth());
+    const current = today();
+    setToDate(current);
+    setLedgerName("");
+    setLedgerId(undefined);
+    setSearchType("");
+    setSortBy("all");
+    setSortOrder("asc");
+    setRows([]);
+    setExpandedItemRows({});
   };
 
-  return <ReportListPage config={config} />;
+  const toggleItemRow = (rowKey: string) => {
+    setExpandedItemRows((current) => ({
+      ...current,
+      [rowKey]: !current[rowKey],
+    }));
+  };
+
+  const exportRows = [
+    ...(openingRow ? [{ ...openingRow, ledgerName: "Opening Balance" }] : []),
+    ...sortedRows,
+    {
+      ledgerName: "Total",
+      debit: debitTotal,
+      credit: creditTotal,
+    },
+    ...(closingRow ? [{ ...closingRow, ledgerName: "Closing Balance" }] : []),
+  ];
+
+  const handleExport = () => {
+    exportTableToExcel(
+      reportColumns.map((column) => ({ key: column.key, label: column.label })),
+      exportRows,
+      `Ledger_Report_${ledgerName || "All"}`,
+    );
+  };
+
+  const handlePrint = () => {
+    openPrintForm("report", {
+      title: "Ledger Report",
+      subtitle: ledgerName ? `Ledger entries for ${ledgerName}` : "Ledger entries",
+      columns: reportColumns.map((column) => ({
+        key: column.key,
+        label: column.label,
+        align: ["debit", "credit", "balance"].includes(column.key) ? "right" : "left",
+        format:
+          column.key === "date"
+            ? "date"
+            : ["debit", "credit", "balance"].includes(column.key)
+              ? "currency"
+              : "text",
+      })),
+      rows: exportRows,
+      totals: { debit: debitTotal, credit: creditTotal },
+    });
+  };
+
+  return (
+    <Layout>
+      <div className="flex min-h-[calc(100vh-96px)] flex-col space-y-3">
+        <Breadcrumb type="ledger_report" />
+        <MineWhiteBody>
+          <div className="flex min-h-[calc(100vh-112px)] flex-col">
+            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+              <div>
+                <h1 className="text-lg font-semibold text-[#102c57]">Ledger Report</h1>
+              </div>
+              <div className="flex flex-wrap justify-end gap-2">
+                <button onClick={handlePrint} className={actionClass}>
+                  <Printer size={16} /> Print
+                </button>
+                <button onClick={handleExport} className={actionClass}>
+                  <Download size={16} /> Export
+                </button>
+                <button
+                  onClick={() => toast.success("Ledger report ready to send")}
+                  className={actionClass}
+                >
+                  Send <Send size={16} />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-6 border-b border-slate-200 px-5 py-5">
+              <div className="grid grid-cols-12 gap-x-3 gap-y-5">
+                <div className="col-span-2">
+                  <label className={labelClass}>From</label>
+                  <input
+                    type="date"
+                    className={inputClass}
+                    value={fromDate}
+                    onChange={(event) => setFromDate(event.target.value)}
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className={labelClass}>To</label>
+                  <input
+                    type="date"
+                    className={inputClass}
+                    value={toDate}
+                    onChange={(event) => setToDate(event.target.value)}
+                  />
+                </div>
+                <div className="relative col-span-8">
+                  <label className={labelClass}>Ledger <span className="text-red-500">*</span></label>
+                  <div className="relative">
+                    <input
+                      className={`${inputClass} pr-10`}
+                      placeholder="Select or type ledger"
+                      value={ledgerName}
+                      onFocus={() => setLedgerFocused(true)}
+                      onBlur={() => window.setTimeout(() => setLedgerFocused(false), 150)}
+                      onChange={(event) => {
+                        setLedgerName(event.target.value);
+                        setLedgerId(undefined);
+                        setLedgerFocused(true);
+                      }}
+                    />
+                    {ledgerName && (
+                      <button
+                        type="button"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-2xl font-semibold leading-none text-slate-500 hover:text-slate-700"
+                        onMouseDown={(event) => {
+                          event.preventDefault();
+                          setLedgerName("");
+                          setLedgerId(undefined);
+                          setRows([]);
+                          setLedgerFocused(true);
+                        }}
+                        aria-label="Clear ledger"
+                      >
+                        x
+                      </button>
+                    )}
+                  </div>
+                  {ledgerFocused && (
+                    <div className="absolute left-0 right-0 top-[64px] z-20 max-h-[370px] overflow-auto rounded-md border border-[#B8C7DD] bg-white text-sm text-[#0d254b] shadow-lg">
+                      {filteredLedgerNames.length === 0 ? (
+                        <div className="px-4 py-4 text-center text-slate-400">
+                          Select or type...
+                        </div>
+                      ) : (
+                        filteredLedgerNames.map((ledger, index) => {
+                          const name = ledger.ledger_name || ledger.name || "";
+                          const code = ledger.ledger_code || ledger.code || "";
+                          const group = ledger.account_group || "";
+                          return (
+                          <button
+                            key={`${name}-${code}-${index}`}
+                            type="button"
+                            className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-4 px-4 py-3 text-left hover:bg-[#d8e6ff] focus:bg-[#d8e6ff]"
+                            onMouseDown={() => {
+                              setLedgerName(name);
+                              setLedgerId(ledger.id);
+                              setLedgerFocused(false);
+                            }}
+                          >
+                            <span className="min-w-0">
+                              <span className="block truncate font-semibold text-slate-700">
+                                {name}
+                              </span>
+                              {code && (
+                                <span className="mt-2 block truncate text-sm text-black">
+                                  CODE : {code}
+                                </span>
+                              )}
+                            </span>
+                            {group && (
+                              <span className="self-center whitespace-nowrap text-xs font-medium italic text-sky-500">
+                                {group.toUpperCase()}
+                              </span>
+                            )}
+                          </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="col-span-2">
+                  <label className={labelClass}>Search Type</label>
+                  <select
+                    className={inputClass}
+                    value={searchType}
+                    onChange={(event) => setSearchType(event.target.value)}
+                  >
+                    <option value="">Choose</option>
+                    <option value="name">Ledger Name</option>
+                    <option value="code">Ledger Code</option>
+                    <option value="group">Account Group</option>
+                  </select>
+                </div>
+                <div className="col-span-2 col-start-1">
+                  <label className={labelClass}>Sort By</label>
+                  <select
+                    className={inputClass}
+                    value={sortBy}
+                    onChange={(event) => setSortBy(event.target.value)}
+                  >
+                    <option value="all">All</option>
+                    <option value="voucher">Voucher No</option>
+                    <option value="type">Voucher Type</option>
+                  </select>
+                </div>
+                <div className="col-span-2">
+                  <label className={labelClass}>Sort Order</label>
+                  <select
+                    className={inputClass}
+                    value={sortOrder}
+                    onChange={(event) => setSortOrder(event.target.value as "asc" | "desc")}
+                  >
+                    <option value="asc">Ascending</option>
+                    <option value="desc">Descending</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex min-w-[360px] items-start gap-7">
+                <div className="space-y-4 text-sm text-[#0d254b]">
+                  <label className="flex items-center gap-3 font-medium">
+                    <input
+                      type="checkbox"
+                      className={checkboxClass}
+                      checked={displayNarration}
+                      onChange={(event) => setDisplayNarration(event.target.checked)}
+                    />
+                    Display Narration
+                  </label>
+                  <label className="flex items-center gap-3 font-medium">
+                    <input
+                      type="checkbox"
+                      className={checkboxClass}
+                      checked={includePdc}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setIncludePdc(checked);
+                        if (rows.length > 0 && ledgerName.trim()) {
+                          void loadReport(ledgerName, fromDate, toDate, checked);
+                        }
+                      }}
+                    />
+                    <span>Include PDC Cheque<br />entries</span>
+                  </label>
+                  <label className="flex items-center gap-3 font-medium">
+                    <input
+                      type="checkbox"
+                      className={checkboxClass}
+                      checked={displayItemDetails}
+                      onChange={(event) => setDisplayItemDetails(event.target.checked)}
+                    />
+                    Display Item Details
+                  </label>
+                </div>
+                <div className="flex gap-3 pt-1">
+                  <button
+                    onClick={() => void loadReport()}
+                    className="inline-flex h-10 items-center gap-2 rounded-md bg-[#0146AD] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]"
+                  >
+                    <Filter size={16} /> {loading ? "Loading" : "Show"}
+                  </button>
+                  <button
+                    onClick={handleClear}
+                    className="h-10 rounded-md border border-[#0146AD] px-5 text-sm font-semibold text-[#0146AD] transition-colors hover:bg-[#eef5ff]"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="m-4 min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-300 bg-white">
+              <div className="h-full overflow-auto">
+                <table className="min-w-full border-collapse text-xs">
+                  <thead className="sticky top-0 z-10 bg-[#0146AD]">
+                    <tr>
+                      <th className={thClass}>Date</th>
+                      <th className={thClass}>Voucher No</th>
+                      <th className={thClass}>Voucher Type</th>
+                      <th className={thClass}>Ledger Name</th>
+                      <th className={`${thClass} text-right`}>Debit</th>
+                      <th className={`${thClass} text-right`}>Credit</th>
+                      <th className={`${thClass} text-right`}>Balance</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {hasReport ? (
+                      <>
+                        <SummaryRow
+                          label="Opening Balance"
+                          debit={openingRow?.debit}
+                          credit={openingRow?.credit}
+                          balance={balanceText(openingRow)}
+                        />
+                        {sortedRows.length === 0 && (
+                          <tr className="border-b border-gray-300">
+                            <td colSpan={7} className="py-8 text-center text-sm text-slate-400">
+                              No transactions found in this date range.
+                            </td>
+                          </tr>
+                        )}
+                        {sortedRows.map((row, index) => {
+                          const rowKey = row.id || `${row.voucherNo || "row"}-${index}`;
+                          return (
+                          <LedgerStatementRow
+                            key={rowKey}
+                            row={row}
+                            rowKey={rowKey}
+                            displayNarration={displayNarration}
+                            displayItemDetails={displayItemDetails}
+                            itemDetailsOpen={Boolean(expandedItemRows[rowKey])}
+                            onToggleItemDetails={toggleItemRow}
+                          />
+                          );
+                        })}
+                        <SummaryRow label="Total" debit={debitTotal} credit={creditTotal} emphasis />
+                        <SummaryRow
+                          label="Closing Balance"
+                          debit={closingRow?.debit}
+                          credit={closingRow?.credit}
+                          balance={balanceText(closingRow)}
+                        />
+                      </>
+                    ) : (
+                      <tr>
+                        <td colSpan={7} className="py-16 text-center text-sm text-slate-400">
+                          Select a ledger and click Show.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </MineWhiteBody>
+      </div>
+    </Layout>
+  );
+}
+
+function LedgerStatementRow({
+  row,
+  rowKey,
+  displayNarration,
+  displayItemDetails,
+  itemDetailsOpen,
+  onToggleItemDetails,
+}: {
+  row: LedgerRow;
+  rowKey: string;
+  displayNarration: boolean;
+  displayItemDetails: boolean;
+  itemDetailsOpen: boolean;
+  onToggleItemDetails: (rowKey: string) => void;
+}) {
+  const itemDetails = row.itemDetails ?? [];
+  const canShowItemDetails = displayItemDetails && itemDetails.length > 0;
+
+  return (
+    <>
+      <tr className="border-b border-gray-300 hover:bg-gray-50">
+        <td className={tdClass}>
+          <div className="flex items-center gap-2">
+            {canShowItemDetails ? (
+              <button
+                type="button"
+                onClick={() => onToggleItemDetails(rowKey)}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-gray-300 bg-white text-slate-600 hover:bg-blue-50 hover:text-[#0146AD]"
+                title={itemDetailsOpen ? "Hide item details" : "Show item details"}
+                aria-label={itemDetailsOpen ? "Hide item details" : "Show item details"}
+              >
+                {itemDetailsOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              </button>
+            ) : (
+              <span className="h-6 w-6" />
+            )}
+            <span>{row.date || "-"}</span>
+          </div>
+        </td>
+        <td className={tdClass}>{row.voucherNo || "-"}</td>
+        <td className={tdClass}>{row.voucherType || "-"}</td>
+        <td className={tdClass}>
+          {row.ledgerName || "-"}
+          {displayNarration && row.narration && (
+            <div className="mt-1 text-xs text-slate-400">{row.narration}</div>
+          )}
+        </td>
+        <td className={`${tdClass} text-right`}>{Number(row.debit || 0) ? money(row.debit) : "-"}</td>
+        <td className={`${tdClass} text-right`}>{Number(row.credit || 0) ? money(row.credit) : "-"}</td>
+        <td className={`${tdClass} text-right`}>{balanceText(row)}</td>
+      </tr>
+      {canShowItemDetails && itemDetailsOpen && (
+        <tr className="border-b border-gray-300 bg-[#f8fafc]">
+          <td colSpan={7} className="px-10 py-3">
+            <div className="overflow-hidden rounded-md border border-[#d8e0ec] bg-white">
+              <div className="border-b border-[#d8e0ec] bg-[#eef3fa] px-3 py-2 text-xs font-semibold text-[#0d254b]">
+                Item Details
+              </div>
+              <table className="w-full text-xs">
+                <thead className="bg-[#f6f8fb] text-slate-600">
+                  <tr>
+                    <th className="border-r border-[#e2e8f0] px-3 py-2 text-left font-semibold last:border-r-0">Item</th>
+                    <th className="border-r border-[#e2e8f0] px-3 py-2 text-left font-semibold last:border-r-0">Code</th>
+                    <th className="border-r border-[#e2e8f0] px-3 py-2 text-right font-semibold last:border-r-0">Qty</th>
+                    <th className="border-r border-[#e2e8f0] px-3 py-2 text-left font-semibold last:border-r-0">Unit</th>
+                    <th className="border-r border-[#e2e8f0] px-3 py-2 text-right font-semibold last:border-r-0">Rate</th>
+                    <th className="border-r border-[#e2e8f0] px-3 py-2 text-right font-semibold last:border-r-0">Amount</th>
+                    <th className="border-r border-[#e2e8f0] px-3 py-2 text-right font-semibold last:border-r-0">Tax</th>
+                    <th className="px-3 py-2 text-right font-semibold">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {itemDetails.map((item, itemIndex) => (
+                    <tr key={`${item.productName}-${itemIndex}`} className="border-t border-gray-200">
+                      <td className="border-r border-[#edf2f7] px-3 py-2 text-[#0d254b] last:border-r-0">{item.productName || "-"}</td>
+                      <td className="border-r border-[#edf2f7] px-3 py-2 text-slate-500 last:border-r-0">{item.productCode || "-"}</td>
+                      <td className="border-r border-[#edf2f7] px-3 py-2 text-right text-slate-700 last:border-r-0">{Number(item.qty || 0).toFixed(2)}</td>
+                      <td className="border-r border-[#edf2f7] px-3 py-2 text-slate-700 last:border-r-0">{item.unit || "-"}</td>
+                      <td className="border-r border-[#edf2f7] px-3 py-2 text-right text-slate-700 last:border-r-0">{money(item.rate)}</td>
+                      <td className="border-r border-[#edf2f7] px-3 py-2 text-right text-slate-700 last:border-r-0">{money(item.amount)}</td>
+                      <td className="border-r border-[#edf2f7] px-3 py-2 text-right text-slate-700 last:border-r-0">{money(item.tax)}</td>
+                      <td className="px-3 py-2 text-right font-semibold text-[#0d254b]">{money(item.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+function SummaryRow({
+  label,
+  debit,
+  credit,
+  balance,
+  emphasis = false,
+}: {
+  label: string;
+  debit?: number;
+  credit?: number;
+  balance?: string;
+  emphasis?: boolean;
+}) {
+  const rowClass = emphasis
+    ? "border-b border-gray-300 bg-gray-300 font-semibold"
+    : "border-b border-gray-300 bg-white font-semibold";
+
+  return (
+    <tr className={rowClass}>
+      <td className="border-r border-gray-300 px-3 py-2" colSpan={3} />
+      <td className="border-r border-gray-300 px-3 py-2 text-xs font-semibold uppercase text-[#0d254b]">
+        {label}
+      </td>
+      <td className="border-r border-gray-300 px-3 py-2 text-right text-xs font-semibold text-[#0d254b]">
+        {Number(debit || 0) ? money(debit) : label === "Total" ? money(0) : ""}
+      </td>
+      <td className="border-r border-gray-300 px-3 py-2 text-right text-xs font-semibold text-[#0d254b]">
+        {Number(credit || 0) ? money(credit) : label === "Total" ? money(0) : ""}
+      </td>
+      <td className="px-3 py-2 text-right text-xs font-semibold text-[#0d254b]">
+        {balance || ""}
+      </td>
+    </tr>
+  );
 }

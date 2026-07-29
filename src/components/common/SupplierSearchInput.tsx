@@ -25,6 +25,23 @@ interface Props {
   onClear?: () => void;
 }
 
+function buildPendingInvoices(rows: any[] = []) {
+  return rows
+    .filter(
+      (row) =>
+        row?.invoice_no ||
+        row?.invoice_date ||
+        row?.invoice_amount ||
+        row?.remarks,
+    )
+    .map((row) => ({
+      invoice_no: row.invoice_no || "",
+      invoice_date: row.invoice_date || "",
+      invoice_amount: Number(row.invoice_amount || 0),
+      remarks: row.remarks || "",
+    }));
+}
+
 export default function SupplierSearchInput({
   value,
   label,
@@ -42,6 +59,7 @@ export default function SupplierSearchInput({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [formData, setFormData] = useState<any>(null);
   const [saving, setSaving] = useState(false);
+  const [formKey, setFormKey] = useState(0);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -198,6 +216,9 @@ export default function SupplierSearchInput({
         email: formData?.email || "",
         country: formData?.country || "",
         state: formData?.state || "",
+        opening_pending_invoices: formData?.maintain_billwise
+          ? buildPendingInvoices(formData?.opening_pending_invoices)
+          : [],
         status: formData?.status || "Active",
       };
 
@@ -207,6 +228,7 @@ export default function SupplierSearchInput({
       loadSuppliers();
       setDrawerOpen(false);
       setFormData(null);
+      setFormKey((key) => key + 1);
 
       // Auto-select the newly created supplier
       const newId = res?.data?.data?.id;
@@ -308,21 +330,23 @@ export default function SupplierSearchInput({
   return (
     <>
       <div className="space-y-1">
-        {/* Label + New Vendor button */}
+        {/* Label + New Supplier button */}
         <div className="flex items-center justify-between">
           <label className="text-sm font-medium text-gray-700">
-            Vendor Name <span className="text-red-500">*</span>
+            Supplier Name <span className="text-red-500">*</span>
           </label>
           <button
             type="button"
-            onClick={() => {
-              setOpen(false);
-              setDrawerOpen(true);
-            }}
+          onClick={() => {
+            setOpen(false);
+            setFormData(null);
+            setFormKey((key) => key + 1);
+            setDrawerOpen(true);
+          }}
             className="flex items-center gap-1 text-[#0146AD] text-sm font-medium hover:opacity-80 transition-opacity"
           >
             <Plus className="w-4 h-4" />
-            New Vendor
+            New Supplier
           </button>
         </div>
 
@@ -368,12 +392,14 @@ export default function SupplierSearchInput({
         onClose={() => {
           setDrawerOpen(false);
           setFormData(null);
+          setFormKey((key) => key + 1);
         }}
         title="Create Supplier"
         submitLabel={saving ? "CREATING..." : "CREATE"}
         onSubmit={handleCreateSupplier}
       >
         <CustomerForm
+          key={formKey}
           formType="supplier"
           mode="create"
           initialData={null}

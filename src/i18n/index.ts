@@ -522,13 +522,19 @@ const autoTranslateLiteral = (value: string) => {
   if (exactPhrase) return exactPhrase;
 
   let translated = value;
+  const escapeRegExp = (text: string) =>
+    text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const phrasePattern = (phrase: string) => {
+    const escaped = escapeRegExp(phrase);
+    const startBoundary = /^[A-Za-z0-9]/.test(phrase) ? "(?<![A-Za-z0-9])" : "";
+    const endBoundary = /[A-Za-z0-9]$/.test(phrase) ? "(?![A-Za-z0-9])" : "";
+    return new RegExp(`${startBoundary}${escaped}${endBoundary}`, "gi");
+  };
+
   Object.entries(phraseTranslations)
     .sort(([left], [right]) => right.length - left.length)
     .forEach(([phrase, replacement]) => {
-      translated = translated.replace(
-        new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"),
-        replacement,
-      );
+      translated = translated.replace(phrasePattern(phrase), replacement);
     });
 
   translated = translated.replace(/[A-Za-z]+/g, (word) => {

@@ -19,9 +19,11 @@ export default function CreateItemDrawer({
 }: CreateItemDrawerProps) {
   const [formData, setFormData] = useState<ProductFormPayload | null>(null);
   const [saving, setSaving] = useState(false);
+  const [formKey, setFormKey] = useState(0);
 
   const handleClose = () => {
     setFormData(null);
+    setFormKey((key) => key + 1);
     onClose();
   };
 
@@ -53,7 +55,12 @@ export default function CreateItemDrawer({
       submitDisabled={saving}
       onSubmit={handleCreate}
     >
-      <ProductForm mode="create" initialData={null} setFormData={setFormData} />
+      <ProductForm
+        key={formKey}
+        mode="create"
+        initialData={null}
+        setFormData={setFormData}
+      />
     </RightDrawer>
   );
 }

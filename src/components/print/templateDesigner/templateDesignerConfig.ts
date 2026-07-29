@@ -10,6 +10,7 @@ export const defaultDesignerSettings: DesignerSettings = {
 
   preset: "minimal",
   primaryColor: "#0072bc",
+  fontFamily: "Arial",
   fontSize: 12,
   borderRadius: 8,
 
@@ -813,6 +814,7 @@ export function applyPresetToDesignerSettings(
     ...settings,
     preset,
     primaryColor: style.accent,
+    fontFamily: style.fontFamily === "inter" ? "Inter" : "Arial",
     fontSize: style.fontSize,
     borderRadius: style.radius,
     companyDetailsBackgroundColor: style.background,

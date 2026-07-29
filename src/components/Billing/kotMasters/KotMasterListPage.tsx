@@ -72,6 +72,7 @@ export default function KotMasterListPage<T extends { id: number }>({
   const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
   const [selectedRow, setSelectedRow] = useState<T | null>(null);
   const [formData, setFormData] = useState<any>(null);
+  const [formKey, setFormKey] = useState(0);
 
   const [deleteRow, setDeleteRow] = useState<T | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -158,6 +159,7 @@ export default function KotMasterListPage<T extends { id: number }>({
     setDrawerMode("create");
     setSelectedRow(null);
     setFormData(null);
+    setFormKey((key) => key + 1);
     setOpenDrawer(true);
   };
 
@@ -167,6 +169,8 @@ export default function KotMasterListPage<T extends { id: number }>({
 
       setDrawerMode("edit");
       setSelectedRow(row);
+      setFormData(null);
+      setFormKey((key) => key + 1);
       setOpenDrawer(true);
     } catch (error: any) {
       setErrorMessage(error?.response?.data?.detail || "Something went wrong");
@@ -195,6 +199,8 @@ export default function KotMasterListPage<T extends { id: number }>({
 
       await loadRows();
 
+      setFormData(null);
+      setSelectedRow(null);
       setOpenDrawer(false);
     } catch (error: any) {
       setErrorMessage(error?.response?.data?.detail || "Something went wrong");
@@ -397,6 +403,7 @@ export default function KotMasterListPage<T extends { id: number }>({
         }
       >
         <FormComponent
+          key={`${drawerMode}-${selectedRow?.id ?? "new"}-${formKey}`}
           mode={drawerMode}
           initialData={selectedRow}
           setFormData={setFormData}

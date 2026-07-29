@@ -14,9 +14,11 @@ type Props = {
 export default function CustomerCreationDrawer({ open, onClose, onCreated }: Props) {
   const [formData, setFormData] = useState<any>(null);
   const [saving, setSaving] = useState(false);
+  const [formKey, setFormKey] = useState(0);
 
   const handleClose = () => {
     setFormData(null);
+    setFormKey((key) => key + 1);
     onClose();
   };
 
@@ -79,6 +81,7 @@ export default function CustomerCreationDrawer({ open, onClose, onCreated }: Pro
       onSubmit={handleSubmit}
     >
       <CustomerForm
+        key={formKey}
         formType="customer"
         mode="create"
         initialData={null}

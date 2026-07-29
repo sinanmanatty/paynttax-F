@@ -42,6 +42,7 @@ export default function LedgerPage() {
   const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
   const [errorPopup, setErrorPopup] = useState(false);
   const [selectedLedger, setSelectedLedger] = useState<any>(null);
+  const [formKey, setFormKey] = useState(0);
   const [editSource, setEditSource] = useState<
     "ledger" | "customer" | "supplier"
   >("ledger");
@@ -125,11 +126,14 @@ export default function LedgerPage() {
     setSelectedLedger(null);
     setFormData(null);
     setEditSource("ledger");
+    setFormKey((key) => key + 1);
     setOpenDrawer(true);
   };
 
   const handleEditLedger = async (ledger: any) => {
     setDrawerMode("edit");
+    setFormData(null);
+    setFormKey((key) => key + 1);
 
     try {
       if (ledger.customer_id) {
@@ -165,6 +169,8 @@ export default function LedgerPage() {
       }
 
       loadLedgers();
+      setFormData(null);
+      setSelectedLedger(null);
       setOpenDrawer(false);
     } catch (error: any) {
       const message = error?.response?.data?.detail || "Something went wrong";
@@ -249,6 +255,7 @@ export default function LedgerPage() {
       >
         {editSource === "customer" ? (
           <CustomerForm
+            key={`customer-${selectedLedger?.id ?? "new"}-${formKey}`}
             formType="customer"
             mode={drawerMode}
             initialData={selectedLedger}
@@ -257,6 +264,7 @@ export default function LedgerPage() {
           />
         ) : editSource === "supplier" ? (
           <CustomerForm
+            key={`supplier-${selectedLedger?.id ?? "new"}-${formKey}`}
             formType="supplier"
             mode={drawerMode}
             initialData={selectedLedger}
@@ -265,7 +273,7 @@ export default function LedgerPage() {
           />
         ) : (
           <LedgerForm
-            key={`${drawerMode}-${selectedLedger?.id ?? "new"}`}
+            key={`${drawerMode}-${selectedLedger?.id ?? "new"}-${formKey}`}
             mode={drawerMode}
             initialData={selectedLedger}
             setFormData={setFormData}

@@ -28,6 +28,7 @@ import {
   createPurchase,
   getNextPurchaseNo,
   getPurchaseById,
+  updatePurchase,
   getPurchaseFromPO,
   type PurchaseCreate,
   type PurchaseItemCreate,
@@ -299,10 +300,20 @@ export default function PurchasePage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
   const [savedPurchaseNo, setSavedPurchaseNo] = useState("");
+  const [editingPurchaseId, setEditingPurchaseId] = useState<number | null>(null);
 
   const getItemsRef = useRef<(() => PurchaseItemCreate[]) | null>(null);
   const printAfterSaveRef = useRef(false);
-  const loadedRouteStateRef = useRef(false);
+  const loadedPurchaseIdRef = useRef<number | null>(null);
+  const routeState = location.state as
+    | {
+        source?: string;
+        purchaseId?: number;
+        purchaseNo?: string;
+      }
+    | null;
+  const isPurchaseReportEdit =
+    routeState?.source === "purchase-report-edit" && Boolean(routeState.purchaseId);
 
   const loadNextPurchaseNo = () => {
     getNextPurchaseNo()
@@ -310,7 +321,9 @@ export default function PurchasePage() {
       .catch(() => { });
   };
 
-  useEffect(() => { loadNextPurchaseNo(); }, []);
+  useEffect(() => {
+    if (!isPurchaseReportEdit) loadNextPurchaseNo();
+  }, [isPurchaseReportEdit]);
 
   const handleFormChange = (key: string, value: any) =>
     updateFormStateWithSharedMoreInfo(setFormState, key, value);
@@ -369,26 +382,20 @@ export default function PurchasePage() {
   }, [poIdFromUrl]);
 
   useEffect(() => {
-    if (loadedRouteStateRef.current) return;
-
-    const state = location.state as
-      | {
-          source?: string;
-          purchaseId?: number;
-          purchaseNo?: string;
-        }
-      | null;
-
-    if (state?.source !== "purchase-report-edit" || !state.purchaseId) {
+    if (routeState?.source !== "purchase-report-edit" || !routeState.purchaseId) {
       return;
     }
 
-    loadedRouteStateRef.current = true;
+    const purchaseId = Number(routeState.purchaseId);
+    if (loadedPurchaseIdRef.current === purchaseId) return;
+
+    loadedPurchaseIdRef.current = purchaseId;
+    setEditingPurchaseId(purchaseId);
     setLoadingSource(true);
-    getPurchaseById(Number(state.purchaseId))
+    getPurchaseById(purchaseId)
       .then((res) => {
         const loaded = res.data?.data ?? res.data;
-        setPurchaseNo(loaded.purchase_no || state.purchaseNo || "");
+        setPurchaseNo(loaded.purchase_no || routeState.purchaseNo || "");
         setPurchaseDate(String(loaded.purchase_date || "").split("T")[0] || new Date().toISOString().split("T")[0]);
         setFormState((prev) => ({
           ...prev,
@@ -424,11 +431,11 @@ export default function PurchasePage() {
         );
         setDiscountAmount(Number(loaded.discount_amount || 0));
         setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
-        toast.success(`Loaded ${loaded.purchase_no || state.purchaseNo || "purchase"}`);
+        toast.success(`Loaded ${loaded.purchase_no || routeState.purchaseNo || "purchase"}`);
       })
       .catch(() => toast.error("Failed to load purchase"))
       .finally(() => setLoadingSource(false));
-  }, [location.state]);
+  }, [routeState]);
 
   const getValidItems = () =>
     (getItemsRef.current ? getItemsRef.current() : []).filter(
@@ -523,12 +530,17 @@ export default function PurchasePage() {
           splits.length > 1 ? "MULTIPLE"
             : splits.length === 1 ? splits[0].mode
               : (formState.payment_method || "CREDIT"),
+        discount_amount: discountAmount,
         adjustment_amount: adjustmentAmount,
         narration: formState.narration || undefined,
         items: validItems,
       };
 
-      await createPurchase(payload);
+      if (editingPurchaseId) {
+        await updatePurchase(editingPurchaseId, payload);
+      } else {
+        await createPurchase(payload);
+      }
 
       const savedNo = purchaseNo;
       setSavedPurchaseNo(savedNo);
@@ -548,9 +560,13 @@ export default function PurchasePage() {
       setGrandTotal(0);
       setDiscountAmount(0);
       setAdjustmentAmount(0);
+      setEditingPurchaseId(null);
       loadNextPurchaseNo();
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Failed to create Purchase");
+      toast.error(
+        err?.response?.data?.detail ||
+          (editingPurchaseId ? "Failed to update Purchase" : "Failed to create Purchase"),
+      );
     } finally {
       setSaving(false);
     }
@@ -564,6 +580,7 @@ export default function PurchasePage() {
     setGrandTotal(0);
     setDiscountAmount(0);
     setAdjustmentAmount(0);
+    setEditingPurchaseId(null);
   };
 
   return (
@@ -604,6 +621,7 @@ export default function PurchasePage() {
           <div className="p-4 space-y-4">
             <ProductTable
               type="purchase"
+              taxMode={formState.tax_mode || "exclusive"}
               initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               onGetItems={(fn) => { getItemsRef.current = fn; }}
@@ -631,6 +649,7 @@ export default function PurchasePage() {
                   subTotal={subTotal}
                   taxAmount={taxAmount}
                   itemsTotal={itemsTotal}
+                  taxMode={formState.tax_mode || "exclusive"}
                   discountAmount={discountAmount}
                   onDiscountChange={(_pct, amt) => setDiscountAmount(amt)}
                   adjustmentAmount={adjustmentAmount}

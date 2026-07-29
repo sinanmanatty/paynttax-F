@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { normalizePermissions } from "../utils/permissionAliases";
 
 type Role = "administrator" | "superAdmin" | "admin" | "user";
 
@@ -23,7 +24,7 @@ export const useAuthStore = create<AuthState>()(
       permissions: [],
 
       login: (user, role, permissions, userId = null) =>
-        set({ user, userId, role, permissions }),
+        set({ user, userId, role, permissions: normalizePermissions(permissions) }),
       logout: () => set({ user: null, userId: null, role: null, permissions: [] }),
     }),
     {

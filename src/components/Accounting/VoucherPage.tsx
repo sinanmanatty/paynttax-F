@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import Layout from "../layout/Layout";
 import Breadcrumb from "../common/Breadcrumb";
@@ -76,6 +76,19 @@ type LedgerFormData = {
   opening_balance?: number;
   status?: "Active" | "Suspended";
 };
+
+type VoucherPrefillState = {
+  source?: string;
+  selectedLedger?: {
+    id?: number | string | null;
+    ledgerId?: number | string | null;
+    customerId?: number | string | null;
+    supplierId?: number | string | null;
+    ledgerName?: string;
+    name?: string;
+    amount?: number | string | null;
+  };
+} | null;
 const bankPaymentModeKeys = new Set([
   "bank",
   "bank transfer",
@@ -142,6 +155,7 @@ export type VoucherPageConfig = {
 
 export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const currentUser = useAuthStore((s) => s.user);
   const currentUserId = useAuthStore((s) => s.userId);
@@ -169,6 +183,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   const [showAttachments, setShowAttachments] = useState(false);
   const [ledgerFormData, setLedgerFormData] = useState<LedgerFormData | null>(null);
   const [employees, setEmployees] = useState<{ id: number; name: string }[]>([]);
+  const prefillState = location.state as VoucherPrefillState;
 
   const [moreInfo, setMoreInfo] = useState<MoreVoucherInfo>({
     date: new Date().toISOString().slice(0, 10),
@@ -266,6 +281,79 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
       window.removeEventListener("storage", handleSharedMoreInfoUpdate);
     };
   }, []);
+
+  useEffect(() => {
+    const selectedLedger = prefillState?.selectedLedger;
+    if (!selectedLedger) return;
+
+    const ledgerName = selectedLedger.ledgerName || selectedLedger.name || "";
+    if (!ledgerName.trim()) return;
+
+    const matchedLedger = ledgers.find(
+      (ledger) => ledger.ledger_name?.trim().toLowerCase() === ledgerName.trim().toLowerCase(),
+    );
+    const cashLedger = ledgers.find(
+      (ledger) => ledger.ledger_name?.trim().toLowerCase() === "cash",
+    );
+    const ledgerId =
+      matchedLedger?.id ??
+      (selectedLedger.ledgerId != null ? Number(selectedLedger.ledgerId) : null);
+    const amount = Number(selectedLedger.amount || 0);
+
+    setRows((prev) => {
+      const next = [...prev];
+      const firstRow = next[0] || {
+        id: 1,
+        type: config.initialRowType,
+        ledgerId: null,
+        ledgerName: "",
+        debitAmount: 0,
+        creditAmount: 0,
+        narration: "",
+      };
+      const prefilledRow = {
+        ...firstRow,
+        type: config.initialRowType,
+        ledgerId: typeof ledgerId === "number" && Number.isFinite(ledgerId) ? ledgerId : null,
+        ledgerName,
+        debitAmount: config.initialRowType === "Debit" ? amount : 0,
+        creditAmount: config.initialRowType === "Credit" ? amount : 0,
+      };
+
+      if (config.voucherType === "receipt") {
+        return [
+          prefilledRow,
+          {
+            id: 2,
+            type: "Debit",
+            ledgerId: cashLedger?.id ?? null,
+            ledgerName: cashLedger?.ledger_name || "CASH",
+            debitAmount: amount,
+            creditAmount: 0,
+            narration: "",
+          },
+        ];
+      }
+
+      if (config.voucherType === "payment") {
+        return [
+          prefilledRow,
+          {
+            id: 2,
+            type: "Credit",
+            ledgerId: cashLedger?.id ?? null,
+            ledgerName: cashLedger?.ledger_name || "CASH",
+            debitAmount: 0,
+            creditAmount: amount,
+            narration: "",
+          },
+        ];
+      }
+
+      next[0] = prefilledRow;
+      return next;
+    });
+  }, [config.initialRowType, config.voucherType, ledgers, prefillState]);
 
   useEffect(() => {
     getAllLedgers()

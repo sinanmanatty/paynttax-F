@@ -9,6 +9,8 @@ export type KotDetails = {
   section_name: string;
   table_id: string;
   table_name: string;
+  chair_id: string;
+  chair_name: string;
 };
 
 export const emptyKotDetails: KotDetails = {
@@ -20,6 +22,8 @@ export const emptyKotDetails: KotDetails = {
   section_name: "",
   table_id: "",
   table_name: "",
+  chair_id: "",
+  chair_name: "",
 };
 
 export const fallbackOrderTypes = [
@@ -85,6 +89,7 @@ type Props = {
   floors: any[];
   sections: any[];
   tables: any[];
+  chairs: any[];
   onChange: (value: KotDetails) => void;
   onClose: () => void;
 };
@@ -94,6 +99,7 @@ export function buildKotDetailPayload(details: KotDetails) {
   const floorId = Number(details.floor_id);
   const sectionId = Number(details.section_id);
   const tableId = Number(details.table_id);
+  const chairId = Number(details.chair_id);
 
   return {
     order_type_id: Number.isFinite(orderTypeId) ? orderTypeId : undefined,
@@ -105,6 +111,8 @@ export function buildKotDetailPayload(details: KotDetails) {
     table_id: Number.isFinite(tableId) ? tableId : undefined,
     table_name: details.table_name || undefined,
     table_no: details.table_name || undefined,
+    chair_id: Number.isFinite(chairId) ? chairId : undefined,
+    chair_name: details.chair_name || undefined,
   };
 }
 
@@ -115,6 +123,7 @@ export default function KotDetailsModal({
   floors,
   sections,
   tables,
+  chairs,
   onChange,
   onClose,
 }: Props) {
@@ -145,6 +154,21 @@ export default function KotDetailsModal({
     return matchesFloor && matchesSection;
   });
 
+  const filteredChairs = chairs.filter((chair) => {
+    const floorId = String(chair?.floor_id ?? chair?.floor?.id ?? "");
+    const sectionId = String(chair?.section_id ?? chair?.section?.id ?? "");
+    const tableId = String(chair?.table_id ?? chair?.table?.id ?? "");
+
+    const matchesFloor =
+      !value.floor_id || !floorId || floorId === value.floor_id;
+    const matchesSection =
+      !value.section_id || !sectionId || sectionId === value.section_id;
+    const matchesTable =
+      !value.table_id || !tableId || tableId === value.table_id;
+
+    return matchesFloor && matchesSection && matchesTable;
+  });
+
   const steps = [
     {
       title: "ORDER TYPE",
@@ -172,6 +196,8 @@ export default function KotDetailsModal({
           section_name: "",
           table_id: "",
           table_name: "",
+          chair_id: "",
+          chair_name: "",
         }),
     },
     {
@@ -186,6 +212,8 @@ export default function KotDetailsModal({
           section_name: itemName(item),
           table_id: "",
           table_name: "",
+          chair_id: "",
+          chair_name: "",
         }),
     },
     {
@@ -204,8 +232,22 @@ export default function KotDetailsModal({
           ...value,
           table_id: itemId(item),
           table_name: itemName(item),
+          chair_id: "",
+          chair_name: "",
         });
       },
+    },
+    {
+      title: "CHAIR",
+      items: filteredChairs,
+      empty: "No chairs found",
+      selectedId: value.chair_id,
+      onSelect: (item: any) =>
+        onChange({
+          ...value,
+          chair_id: itemId(item),
+          chair_name: itemName(item),
+        }),
     },
   ];
 
@@ -237,7 +279,7 @@ export default function KotDetailsModal({
         </div>
 
         <div className="bg-slate-50 px-28 py-6">
-          <div className="grid grid-cols-4 items-start gap-0">
+          <div className="grid grid-cols-5 items-start gap-0">
             {steps.map((item, index) => {
               const active = index === step;
               const done = index < step;
@@ -289,6 +331,7 @@ export default function KotDetailsModal({
                 const id = itemId(item);
                 const active = current.selectedId === id;
                 const isTableStep = current.title === "TABLE";
+                const isChairStep = current.title === "CHAIR";
 
                 const status = normalizeTableStatus(item?.status);
                 const statusLabel = getTableStatusLabel(status);
@@ -315,9 +358,9 @@ export default function KotDetailsModal({
                         : ""
                     }`}
                   >
-                    {!isTableStep ? (
+                    {!isTableStep && !isChairStep ? (
                       itemName(item)
-                    ) : (
+                    ) : isTableStep ? (
                       <span className="flex flex-col items-start gap-1 text-left">
                         <span>{itemName(item)}</span>
 
@@ -363,6 +406,23 @@ export default function KotDetailsModal({
                         {status === "inactive" && (
                           <span className="text-[10px] font-semibold text-red-600">
                             Cannot select
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      <span className="flex flex-col items-start gap-1 text-left">
+                        <span>{itemName(item)}</span>
+                        {[item?.floor_name, item?.section_name, item?.table_name]
+                          .filter(Boolean)
+                          .join(" / ") && (
+                          <span
+                            className={`text-xs font-medium ${
+                              active ? "text-white/80" : "text-slate-400"
+                            }`}
+                          >
+                            {[item?.floor_name, item?.section_name, item?.table_name]
+                              .filter(Boolean)
+                              .join(" / ")}
                           </span>
                         )}
                       </span>

@@ -1,12 +1,9 @@
 // config/commonActions.ts
 
-import { Printer, Download, Upload, Send, Plus } from "lucide-react";
+import { Printer, Download, Send, Plus } from "lucide-react";
 
 export const CRUD_ACTIONS = [
   { label: "Print",   action: "print",  icon: <Printer size={14} />,  variant: "primary" },
-  { label: "Export",  action: "export", icon: <Download size={14} />, variant: "primary" },
-  { label: "Import",  action: "import", icon: <Upload size={14} />,   variant: "primary" },
-  { label: "Send",    action: "send",   icon: <Send size={14} />,     variant: "primary" },
   { label: "Create",  action: "create", icon: <Plus size={14} />,     variant: "primary" },
 ];
 export const CRUD_ACTIONS_2 = [

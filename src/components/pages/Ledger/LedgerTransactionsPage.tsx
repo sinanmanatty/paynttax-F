@@ -1,7 +1,8 @@
 // pages/billing/LedgerTransactionsPage.tsx
 
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { useState, useEffect } from "react";
+import toast from "react-hot-toast";
 
 import Layout from "../../../components/layout/Layout";
 
@@ -18,36 +19,60 @@ import BillingHeaderCard from "../../../components/Billing/BillingHeaderCard";
 import { useTableFilter } from "../../hooks/useTableFilter";
 
 import {
-  customerCashData,
-  customerCreditData,
-  supplierCashData,
-  supplierCreditData,
-} from "../../../data/Billing/TransactionData";
-
-import {
   cashTransactionColumns,
   creditTransactionColumns,
 } from "./TransactionColumns";
+import {
+  getCustomerCashTransactions,
+  getCustomerCreditTransactions,
+  getSupplierCashTransactions,
+  getSupplierCreditTransactions,
+} from "../../../services/billing/Ledgerservice ";
 
 export default function LedgerTransactionsPage() {
   const { type } = useParams();
+  const location = useLocation();
+  const state = location.state as
+    | { ledgerId?: number; ledgerName?: string; label?: string }
+    | null;
 
   const isCustomer = type === "customer";
+  const ledgerId = state?.ledgerId;
 
   // ✅ TAB STATE
   const [tab, setTab] = useState<"cash" | "credit">("cash");
 
   // ✅ DYNAMIC DATA
-  const rawData = isCustomer
-    ? tab === "cash"
-      ? customerCashData
-      : customerCreditData
-    : tab === "cash"
-      ? supplierCashData
-      : supplierCreditData;
+  const [rawData, setRawData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
 
   // ✅ FILTER HOOK
   const { filteredData, applyFilter } = useTableFilter(rawData);
+
+  useEffect(() => {
+    const loadTransactions = async () => {
+      setLoading(true);
+
+      try {
+        const response = isCustomer
+          ? tab === "cash"
+            ? await getCustomerCashTransactions(ledgerId)
+            : await getCustomerCreditTransactions(ledgerId)
+          : tab === "cash"
+            ? await getSupplierCashTransactions(ledgerId)
+            : await getSupplierCreditTransactions(ledgerId);
+
+        setRawData(response.data?.data ?? []);
+      } catch {
+        setRawData([]);
+        toast.error("Failed to load ledger transactions");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    void loadTransactions();
+  }, [isCustomer, ledgerId, tab]);
 
   // ✅ RESET FILTER
   useEffect(() => {
@@ -57,6 +82,9 @@ export default function LedgerTransactionsPage() {
   // ✅ TABLE COLUMNS
   const tableColumns =
     tab === "cash" ? cashTransactionColumns : creditTransactionColumns;
+
+  const totalKeys =
+    tab === "cash" ? ["payments"] : ["due", "payments", "creditNote", "balance"];
 
   // ✅ FILTER COLUMNS
   const filterColumns = tableColumns
@@ -70,6 +98,7 @@ export default function LedgerTransactionsPage() {
   const title = isCustomer
     ? "Customer Fund Transactions"
     : "Supplier Fund Transactions";
+  const pageTitle = state?.ledgerName ? `${title} - ${state.ledgerName}` : title;
 
   return (
     <Layout>
@@ -90,7 +119,7 @@ export default function LedgerTransactionsPage() {
         <div className="bg-white rounded-xl shadow">
           <div className="space-y-2">
             {/* HEADER */}
-            <BillingHeaderCard type="ledger_fund" title={title} />
+            <BillingHeaderCard type="ledger_fund" title={pageTitle} />
 
             {/* TAB SWITCH */}
             <div className="px-4">
@@ -139,14 +168,20 @@ export default function LedgerTransactionsPage() {
 
             {/* TABLE */}
             <div className="p-4 pt-0 overflow-x-auto">
-              <NormalTable
-                columns={tableColumns}
-                data={filteredData}
-                pagination
-                showTotal
-                totalKeys={["payments"]}
-                showActions={false}
-              />
+              {loading ? (
+                <div className="flex min-h-[calc(100vh-335px)] items-center justify-center rounded-lg border border-gray-300 bg-white text-sm text-slate-500">
+                  Loading {tab === "cash" ? "cash" : "credit"} statement...
+                </div>
+              ) : (
+                <NormalTable
+                  columns={tableColumns}
+                  data={filteredData}
+                  pagination
+                  showTotal
+                  totalKeys={totalKeys as any}
+                  showActions={false}
+                />
+              )}
             </div>
           </div>
         </div>

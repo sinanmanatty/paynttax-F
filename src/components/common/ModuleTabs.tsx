@@ -1,5 +1,6 @@
 // components/common/ModuleTabs.tsx
 import { useAuthStore } from "../../store/authStore";
+import { hasPermission } from "../../utils/permissionAliases";
 import { useLocation, useNavigate } from "react-router-dom";
 
 const billingTabs = [
@@ -70,7 +71,7 @@ export default function ModuleTabs({
   const filteredTabs = permissions?.includes("ALL")
     ? tabs
     : tabs.filter(
-        (tab) => !tab.permission || permissions?.includes(tab.permission),
+        (tab) => hasPermission(permissions, tab.permission),
       );
 
   return (

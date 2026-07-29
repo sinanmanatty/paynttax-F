@@ -22,6 +22,12 @@ export interface MergedSalesOrderPrefill {
   branch_name?: string;
   currency?: string;
   tax_mode?: string;
+  stock_location_id?: number;
+  stock_location_name?: string;
+  stock_location?: string;
+  sales_ledger?: string;
+  pricelist?: string;
+  narration?: string;
   quotation_ids: number[];
   quotation_nos: string[];
   items: MergedQuotationItem[];
@@ -31,9 +37,9 @@ export interface MergedSalesOrderPrefill {
  * Fetches each quotation by id and merges their header info + line items
  * into a single Sales Order prefill payload.
  *
- * Header fields (customer, branch, employee, currency, tax_mode) are taken
- * from the FIRST quotation in the list, since they all belong to the same
- * customer. Items from every selected quotation are concatenated.
+ * Header fields are taken from the FIRST quotation in the list, since they
+ * all belong to the same customer. Items from every selected quotation are
+ * concatenated.
  */
 export async function mergeQuotationsIntoSalesOrder(
   quotationIds: number[],
@@ -75,6 +81,13 @@ export async function mergeQuotationsIntoSalesOrder(
     branch_name: first.branch_name,
     currency: first.currency,
     tax_mode: first.tax_mode,
+    stock_location_id: first.stock_location_id,
+    stock_location_name:
+      first.stock_location_name ?? first.stock_location ?? first.store_location,
+    stock_location: first.stock_location ?? first.stock_location_name,
+    sales_ledger: first.sales_ledger,
+    pricelist: first.pricelist,
+    narration: first.narration,
     quotation_ids: quotations.map((q: any) => q.id),
     quotation_nos: quotations.map((q: any) => q.quotation_no),
     items,

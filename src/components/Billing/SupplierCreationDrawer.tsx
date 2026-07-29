@@ -11,12 +11,31 @@ type Props = {
   onCreated: (supplier: SupplierOption) => void;
 };
 
+function buildPendingInvoices(rows: any[] = []) {
+  return rows
+    .filter(
+      (row) =>
+        row?.invoice_no ||
+        row?.invoice_date ||
+        row?.invoice_amount ||
+        row?.remarks,
+    )
+    .map((row) => ({
+      invoice_no: row.invoice_no || "",
+      invoice_date: row.invoice_date || "",
+      invoice_amount: Number(row.invoice_amount || 0),
+      remarks: row.remarks || "",
+    }));
+}
+
 export default function SupplierCreationDrawer({ open, onClose, onCreated }: Props) {
   const [formData, setFormData] = useState<any>(null);
   const [saving, setSaving] = useState(false);
+  const [formKey, setFormKey] = useState(0);
 
   const handleClose = () => {
     setFormData(null);
+    setFormKey((key) => key + 1);
     onClose();
   };
 
@@ -46,6 +65,9 @@ export default function SupplierCreationDrawer({ open, onClose, onCreated }: Pro
         email: formData?.email || "",
         country: formData?.country || "",
         state: formData?.state || "",
+        opening_pending_invoices: formData?.maintain_billwise
+          ? buildPendingInvoices(formData?.opening_pending_invoices)
+          : [],
         status: formData?.status || "Active",
       };
 
@@ -77,6 +99,7 @@ export default function SupplierCreationDrawer({ open, onClose, onCreated }: Pro
       onSubmit={handleSubmit}
     >
       <CustomerForm
+        key={formKey}
         formType="supplier"
         mode="create"
         initialData={null}

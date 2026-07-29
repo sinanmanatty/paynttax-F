@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Home, Search, Utensils, X } from "lucide-react";
 import toast from "react-hot-toast";
@@ -13,6 +13,7 @@ import KotDetailsModal from "../../../components/Billing/kotMasters/KotDetailsMo
 import type { KotDetails } from "../../../components/Billing/kotMasters/KotDetailsModal";
 import {
   createKot,
+  getChairs,
   getFloors,
   getOrderTypes,
   getSections,
@@ -47,7 +48,7 @@ const normalizeProduct = (product: any) => {
     category: product.category_name ?? product.category ?? "General",
     unit: product.unit_name ?? product.unit ?? "Nos",
     rate,
-    tax_pct: Number(product.tax_pct ?? product.tax_rate ?? product.vat ?? 0) || 0,
+    tax_pct: Number(product.sale_tax_percent ?? product.tax_pct ?? product.tax_rate ?? product.vat ?? 0) || 0,
   };
 };
 
@@ -59,6 +60,27 @@ const getTableStatusLabel = (status?: string | null) => {
   if (normalized === "inactive") return "Inactive";
 
   return "Available";
+};
+
+const round4 = (value: number) =>
+  Math.round((value + Number.EPSILON) * 10000) / 10000;
+
+const calculateKotTotals = (items: CartItem[]) => {
+  const rows = items.map((item) => {
+    const amount = round4(Number(item.qty || 0) * Number(item.rate || 0));
+    const taxAmount = round4((amount * Number(item.tax_pct || 0)) / 100);
+    return {
+      amount,
+      taxAmount,
+      total: round4(amount + taxAmount),
+    };
+  });
+
+  return {
+    subTotal: round4(rows.reduce((sum, row) => sum + row.amount, 0)),
+    taxAmount: round4(rows.reduce((sum, row) => sum + row.taxAmount, 0)),
+    grandTotal: round4(rows.reduce((sum, row) => sum + row.total, 0)),
+  };
 };
 
 interface CartItem {
@@ -104,6 +126,8 @@ type KotSavePayload = {
   table_id: number | null;
   table_name: string | null;
   table_no: string | null;
+  chair_id: number | null;
+  chair_name: string | null;
   currency: string;
   tax_mode: string;
   narration: string | null;
@@ -127,6 +151,7 @@ export default function KOTPage() {
   const [floors, setFloors] = useState<any[]>([]);
   const [sections, setSections] = useState<any[]>([]);
   const [tables, setTables] = useState<any[]>([]);
+  const [chairs, setChairs] = useState<any[]>([]);
 
   useEffect(() => {
     if (posState?.source !== "pos" || !Array.isArray(posState.cart)) return;
@@ -173,7 +198,8 @@ export default function KOTPage() {
       getFloors(),
       getSections(),
       getTables(),
-    ]).then(([orderTypeResult, floorResult, sectionResult, tableResult]) => {
+      getChairs(),
+    ]).then(([orderTypeResult, floorResult, sectionResult, tableResult, chairResult]) => {
       const loadedOrderTypes = responseList(orderTypeResult);
 
       setOrderTypes(
@@ -183,6 +209,7 @@ export default function KOTPage() {
       setFloors(responseList(floorResult));
       setSections(responseList(sectionResult));
       setTables(responseList(tableResult));
+      setChairs(responseList(chairResult));
     });
   };
 
@@ -234,7 +261,7 @@ export default function KOTPage() {
     setCart((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const cartTotal = cart.reduce((sum, c) => sum + c.qty * c.rate, 0);
+  const cartTotals = useMemo(() => calculateKotTotals(cart), [cart]);
 
   const selectedTable = tables.find(
     (table) => String(table.id) === String(kotDetails.table_id),
@@ -253,6 +280,7 @@ export default function KOTPage() {
     kotDetails.table_name
       ? `${kotDetails.table_name} (${selectedTableStatusLabel})`
       : "",
+    kotDetails.chair_name,
   ].filter(Boolean);
 
   const handleSaveKot = async () => {
@@ -300,6 +328,8 @@ export default function KOTPage() {
         table_id: detailPayload.table_id ?? null,
         table_name: detailPayload.table_name ?? null,
         table_no: detailPayload.table_no ?? null,
+        chair_id: detailPayload.chair_id ?? null,
+        chair_name: detailPayload.chair_name ?? null,
         currency: "INR",
         tax_mode: "exclusive",
         narration:
@@ -526,9 +556,19 @@ export default function KOTPage() {
               </div>
 
               <div className="mt-4 border-t border-slate-200 pt-4">
-                <div className="flex justify-between text-base font-semibold">
-                  <span>Total</span>
-                  <span>Rs. {cartTotal.toFixed(2)}</span>
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between text-slate-600">
+                    <span>Sub Total</span>
+                    <span>Rs. {cartTotals.subTotal.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>Tax</span>
+                    <span>Rs. {cartTotals.taxAmount.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold">
+                    <span>Total</span>
+                    <span>Rs. {cartTotals.grandTotal.toFixed(2)}</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -543,6 +583,7 @@ export default function KOTPage() {
         floors={floors}
         sections={sections}
         tables={tables}
+        chairs={chairs}
         onChange={setKotDetails}
         onClose={() => setDetailsOpen(false)}
       />

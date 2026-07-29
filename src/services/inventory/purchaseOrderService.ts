@@ -22,6 +22,8 @@ export interface PurchaseOrderCreate {
   stock_location_id?: number;
   currency: string;
   tax_mode: string;
+  discount_amount?: number;
+  adjustment_amount?: number;
   comment?: string;
   narration?: string;
   items: PurchaseOrderItemCreate[];

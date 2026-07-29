@@ -14,6 +14,7 @@ import {
   getNextInvoiceNo,
   type InvoiceCreate,
 } from "../../services/billing/invoiceService";
+import { getProductById } from "../../services/creations/productService";
 
 type Props = {
   total: number;
@@ -37,6 +38,35 @@ type SinglePaymentMode = "Cash" | "Credit";
 
 const normalizeSinglePaymentMode = (mode: string): SinglePaymentMode =>
   mode.trim().toLowerCase() === "credit" ? "Credit" : "Cash";
+
+const round4 = (value: number) => Math.round((value + Number.EPSILON) * 10000) / 10000;
+
+const calculateCartTotals = (cart: any[], discountAmount: number, adjustmentAmount: number) => {
+  const rows = cart.map((item) => {
+    const qty = Number(item.qty || 0);
+    const rate = Number(item.price || item.rate || 0);
+    const discountPct = Number(item.discount_pct || 0);
+    const taxPct = Number(item.tax_pct || 0);
+    const amount = round4(qty * rate);
+    const discountAmt = round4((amount * discountPct) / 100);
+    const net = round4(amount - discountAmt);
+    const taxAmt = round4((net * taxPct) / 100);
+
+    return {
+      amount,
+      net,
+      taxAmt,
+      total: round4(net + taxAmt),
+    };
+  });
+
+  const subTotal = round4(rows.reduce((sum, row) => sum + row.net, 0));
+  const taxAmount = round4(rows.reduce((sum, row) => sum + row.taxAmt, 0));
+  const lineTotal = round4(rows.reduce((sum, row) => sum + row.total, 0));
+  const grandTotal = round4(lineTotal - discountAmount + adjustmentAmount);
+
+  return { subTotal, taxAmount, grandTotal };
+};
 
 export default function POSPaymentPage({
   total,
@@ -76,7 +106,15 @@ export default function POSPaymentPage({
     return charges.reduce((sum, item) => sum + Number(item.amount || 0), 0);
   }, [charges]);
 
-  const grandTotal = total - discount.amount + adjustmentTotal;
+  const cartTotals = useMemo(
+    () => calculateCartTotals(cart, Number(discount.amount || 0), adjustmentTotal),
+    [adjustmentTotal, cart, discount.amount],
+  );
+  const taxableSubTotal = cart.length ? cartTotals.subTotal : total;
+  const taxAmount = cart.length ? cartTotals.taxAmount : 0;
+  const grandTotal = cart.length
+    ? cartTotals.grandTotal
+    : total - discount.amount + adjustmentTotal;
   const paidTotal = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
   const balance = Math.max(paidTotal - grandTotal, 0);
   const invoiceDate = salesInfo?.date || new Date().toISOString().slice(0, 10);
@@ -114,12 +152,21 @@ export default function POSPaymentPage({
       return validPayments;
     }
 
-    if (selectedPaymentMode === "Cash" && paidTotal > 0 && paidTotal + 0.01 < roundedGrandTotal) {
+    if (selectedPaymentMode === "Cash" && paidTotal <= 0 && roundedGrandTotal > 0) {
+      throw new Error("Enter the cash tendered amount before saving.");
+    }
+
+    if (selectedPaymentMode === "Cash" && paidTotal + 0.01 < roundedGrandTotal) {
       throw new Error("Cash tendered is less than the grand total.");
     }
 
     return roundedGrandTotal > 0
-      ? [{ mode: selectedPaymentMode, amount: roundedGrandTotal }]
+      ? [{
+          mode: selectedPaymentMode,
+          amount: selectedPaymentMode === "Cash"
+            ? Number(Math.min(paidTotal, roundedGrandTotal).toFixed(2))
+            : roundedGrandTotal,
+        }]
       : [];
   };
 
@@ -194,6 +241,12 @@ export default function POSPaymentPage({
 
     try {
       setIsSaving(true);
+      const missingProduct = await findMissingCartProduct(cart);
+      if (missingProduct) {
+        throw new Error(
+          `${missingProduct.product_name || missingProduct.name || "Selected item"} no longer exists. Remove it and add the item again.`,
+        );
+      }
       await createInvoice(buildPayload());
       if (printAfterSave) window.print();
       onSaved?.();
@@ -230,9 +283,10 @@ export default function POSPaymentPage({
           />
 
           <SummaryPanel
-            total={total}
+            total={taxableSubTotal}
             discount={discount}
             adjustmentTotal={adjustmentTotal}
+            taxAmount={taxAmount}
             grandTotal={grandTotal}
             onDiscountClick={() => setShowDiscount(true)}
             onAdjustmentClick={() => setShowCharges(true)}
@@ -409,7 +463,7 @@ export default function POSPaymentPage({
             amount: amt,
           })
         }
-        subTotal={total}
+        subTotal={taxableSubTotal}
       />
 
       <AdditionalChargeModal
@@ -434,6 +488,21 @@ export default function POSPaymentPage({
       />
     </div>
   );
+}
+
+async function findMissingCartProduct(cart: any[]) {
+  for (const item of cart) {
+    const productId = item.id ?? item.product_id;
+    if (!productId) continue;
+
+    try {
+      await getProductById(Number(productId));
+    } catch {
+      return item;
+    }
+  }
+
+  return null;
 }
 
 function PaymentModeTile({
@@ -510,6 +579,7 @@ function SummaryPanel({
   total,
   discount,
   adjustmentTotal,
+  taxAmount,
   grandTotal,
   onDiscountClick,
   onAdjustmentClick,
@@ -517,6 +587,7 @@ function SummaryPanel({
   total: number;
   discount: { percent: number; amount: number };
   adjustmentTotal: number;
+  taxAmount: number;
   grandTotal: number;
   onDiscountClick: () => void;
   onAdjustmentClick: () => void;
@@ -534,8 +605,8 @@ function SummaryPanel({
         value={adjustmentTotal}
         onClick={onAdjustmentClick}
       />
-      <SummaryRow label="Sub Total before TAX:" value={grandTotal} />
-      <SummaryRow label="Total TAX:" value={0} />
+      <SummaryRow label="Sub Total before TAX:" value={total - discount.amount + adjustmentTotal} />
+      <SummaryRow label="Total TAX:" value={taxAmount} />
       <SummaryRow label="Grand Total:" value={grandTotal} bold />
     </div>
   );

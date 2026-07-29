@@ -16,11 +16,59 @@ import { useTableFilter } from "../../hooks/useTableFilter";
 
 import { ledgerVoucherColumns } from "../../../components/pages/Ledger/ledgerVoucherColumns";
 
-import { ledgerVoucherData } from "../../../data/Billing/ledgerVoucherData";
+import {
+  getCustomerVouchers,
+  getSupplierVouchers,
+} from "../../../services/billing/Ledgerservice ";
+
+import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
+import { useLocation, useParams } from "react-router-dom";
 
 export default function LedgerVoucherPage() {
+  const { type } = useParams();
+  const location = useLocation();
+  const state = location.state as
+    | { ledgerId?: number; ledgerName?: string; label?: string }
+    | null;
+
+  const isCustomer = type === "customer";
+  const ledgerId = state?.ledgerId;
+  const [voucherData, setVoucherData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+
   // ✅ TABLE FILTER
-  const { filteredData, applyFilter } = useTableFilter(ledgerVoucherData);
+  const { filteredData, applyFilter } = useTableFilter(voucherData);
+
+  useEffect(() => {
+    const loadVouchers = async () => {
+      setLoading(true);
+
+      try {
+        const response = isCustomer
+          ? await getCustomerVouchers(ledgerId)
+          : await getSupplierVouchers(ledgerId);
+
+        const rows = response.data?.data ?? [];
+        const scopedRows = ledgerId
+          ? rows.filter((row: any) =>
+              isCustomer
+                ? Number(row.customerId ?? row.customer_id) === Number(ledgerId)
+                : Number(row.supplierId ?? row.supplier_id) === Number(ledgerId),
+            )
+          : rows;
+
+        setVoucherData(scopedRows);
+      } catch {
+        setVoucherData([]);
+        toast.error("Failed to load ledger vouchers");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    void loadVouchers();
+  }, [isCustomer, ledgerId]);
 
   // ✅ FILTER COLUMNS
   const filterColumns = ledgerVoucherColumns
@@ -29,6 +77,9 @@ export default function LedgerVoucherPage() {
       key: col.key as string,
       label: col.label,
     }));
+
+  const title = isCustomer ? "Customer Voucher" : "Supplier Voucher";
+  const pageTitle = state?.ledgerName ? `${title} - ${state.ledgerName}` : title;
 
   return (
     <Layout>
@@ -40,7 +91,7 @@ export default function LedgerVoucherPage() {
             label: "Ledger Fund",
             path: "/billing/ledger",
           }}
-          label="Voucher"
+          label={pageTitle}
         />
 
         {/* MODULE TABS */}
@@ -48,7 +99,7 @@ export default function LedgerVoucherPage() {
 
         <div className="bg-white rounded-xl shadow">
           {/* HEADER */}
-          <BillingHeaderCard type="ledger_fund" title="Ledger Voucher" />
+          <BillingHeaderCard type="ledger_fund" title={pageTitle} />
 
           <div className="space-y-4">
             {/* SEARCH */}
@@ -59,13 +110,21 @@ export default function LedgerVoucherPage() {
 
             {/* TABLE */}
             <div className="p-4 pt-0 overflow-x-auto">
-              <NormalTable
-                columns={ledgerVoucherColumns}
-                data={filteredData}
-                actions={{
-                  print: true,
-                }}
-              />
+              {loading ? (
+                <div className="flex min-h-[calc(100vh-335px)] items-center justify-center rounded-lg border border-gray-300 bg-white text-sm text-slate-500">
+                  Loading ledger vouchers...
+                </div>
+              ) : (
+                <NormalTable
+                  columns={ledgerVoucherColumns}
+                  data={filteredData}
+                  showTotal
+                  totalKeys={["amount"]}
+                  actions={{
+                    print: true,
+                  }}
+                />
+              )}
             </div>
           </div>
         </div>

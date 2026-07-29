@@ -35,6 +35,7 @@ export default function VehicleForm({
   >([]);
   const [openEmployeeDrawer, setOpenEmployeeDrawer] = useState(false);
   const [employeeFormData, setEmployeeFormData] = useState<any>(null);
+  const [employeeFormKey, setEmployeeFormKey] = useState(0);
 
   const loadEmployees = async () => {
     try {
@@ -104,6 +105,8 @@ export default function VehicleForm({
       await loadEmployees();
       // Auto-select the newly created employee
       setForm((prev) => ({ ...prev, employee: payload.name }));
+      setEmployeeFormData(null);
+      setEmployeeFormKey((key) => key + 1);
       setOpenEmployeeDrawer(false);
     } catch (err: any) {
       console.log(err?.response?.data?.detail || "Failed to create employee");
@@ -169,7 +172,11 @@ export default function VehicleForm({
             </div>
             <button
               type="button"
-              onClick={() => setOpenEmployeeDrawer(true)}
+              onClick={() => {
+                setEmployeeFormData(null);
+                setEmployeeFormKey((key) => key + 1);
+                setOpenEmployeeDrawer(true);
+              }}
               className="w-9 h-9 flex items-center justify-center rounded-md bg-blue-600 text-white hover:bg-blue-700 shrink-0"
             >
               <Plus className="w-4 h-4" />
@@ -214,12 +221,20 @@ export default function VehicleForm({
       {/* NESTED EMPLOYEE DRAWER */}
       <RightDrawer
         open={openEmployeeDrawer}
-        onClose={() => setOpenEmployeeDrawer(false)}
+        onClose={() => {
+          setOpenEmployeeDrawer(false);
+          setEmployeeFormData(null);
+          setEmployeeFormKey((key) => key + 1);
+        }}
         title="Create Employee"
         submitLabel="CREATE"
         onSubmit={handleCreateEmployee}
       >
-        <EmployeeForm mode="create" setFormData={setEmployeeFormData} />
+        <EmployeeForm
+          key={employeeFormKey}
+          mode="create"
+          setFormData={setEmployeeFormData}
+        />
       </RightDrawer>
     </div>
   );

@@ -1,52 +1,54 @@
-import * as XLSX from "xlsx";
-
 export interface ExportColumn {
   key: string;
   label: string;
 }
 
+const escapeHtml = (value: unknown) =>
+  String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
 /**
- * Exports table data to a real .xlsx spreadsheet using column labels as
- * headers. Works with the same `{ key, label }` column shape already used
- * across NormalTable-driven pages (e.g. adminRequestColumns, superAdminReportColumns).
+ * Exports table data as an Excel-compatible .xls file using the column labels
+ * as headers. This avoids requiring an extra runtime package in Vite.
  */
 export function exportTableToExcel(
   columns: ExportColumn[],
   rows: any[],
   fileName: string,
 ) {
-  const sheetRows = rows.map((row) => {
-    const record: Record<string, any> = {};
-
-    columns.forEach((col) => {
-      const value = row?.[col.key];
-
-      record[col.label] = value == null ? "" : value;
-    });
-
-    return record;
+  const headerRow = columns
+    .map((column) => `<th>${escapeHtml(column.label)}</th>`)
+    .join("");
+  const bodyRows = rows
+    .map(
+      (row) =>
+        `<tr>${columns
+          .map((column) => `<td>${escapeHtml(row?.[column.key])}</td>`)
+          .join("")}</tr>`,
+    )
+    .join("");
+  const html = `
+    <html>
+      <head><meta charset="utf-8" /></head>
+      <body>
+        <table>
+          <thead><tr>${headerRow}</tr></thead>
+          <tbody>${bodyRows}</tbody>
+        </table>
+      </body>
+    </html>
+  `;
+  const blob = new Blob([html], {
+    type: "application/vnd.ms-excel;charset=utf-8;",
   });
-
-  const worksheet = XLSX.utils.json_to_sheet(sheetRows, {
-    header: columns.map((col) => col.label),
-  });
-
-  // AUTO-SIZE COLUMNS (ROUGH ESTIMATE BASED ON CONTENT LENGTH)
-  worksheet["!cols"] = columns.map((col) => {
-    const longest = sheetRows.reduce((max, row) => {
-      const cellText = String(row[col.label] ?? "");
-
-      return Math.max(max, cellText.length);
-    }, col.label.length);
-
-    return { wch: Math.min(Math.max(longest + 2, 10), 40) };
-  });
-
-  const workbook = XLSX.utils.book_new();
-
-  XLSX.utils.book_append_sheet(workbook, worksheet, "Sheet1");
-
   const safeName = fileName.replace(/[^a-z0-9_\-]+/gi, "_");
+  const link = document.createElement("a");
 
-  XLSX.writeFile(workbook, `${safeName}.xlsx`);
+  link.href = URL.createObjectURL(blob);
+  link.download = `${safeName}.xls`;
+  link.click();
+  URL.revokeObjectURL(link.href);
 }

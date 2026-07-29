@@ -20,7 +20,9 @@ export interface PurchaseReturnCreate {
   employee_id?:        number;
   stock_location_id?:  number;
   return_date?:        string;
+  tax_mode?:           string;
   discount_amount?:    number;
+  adjustment_amount?:  number;
   generate_debit_note?: boolean;
   narration?:          string;
   items:               PurchaseReturnItemCreate[];
@@ -47,6 +49,9 @@ export const getReturnableItems = (purchaseId: number) =>
 
 export const createPurchaseReturn = (data: PurchaseReturnCreate) =>
   api.post("/purchase-return", data);
+
+export const updatePurchaseReturn = (id: number, data: PurchaseReturnCreate) =>
+  api.put(`/purchase-return/${id}`, data);
 
 export const getAllPurchaseReturns = () => api.get("/purchase-return");
 

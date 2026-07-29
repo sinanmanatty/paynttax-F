@@ -338,12 +338,18 @@ export default function BranchForm({
             type="file"
             accept="image/*"
             className="input"
-            onChange={(e) =>
-              setForm({
-                ...form,
-                logo: e.target.files?.[0] || null,
-              })
-            }
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) {
+                setForm({ ...form, logo: null });
+                return;
+              }
+              const reader = new FileReader();
+              reader.onload = () => {
+                setForm((prev) => ({ ...prev, logo: String(reader.result || "") }));
+              };
+              reader.readAsDataURL(file);
+            }}
           />
         </div>
 

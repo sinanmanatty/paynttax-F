@@ -73,6 +73,16 @@ export type CreationListPageConfig<T extends { id: number }> = {
 
   // ── Optional: extra props spread onto FormComponent ───────────────────────
   formExtraProps?: Record<string, any>;
+  drawerClassNames?: {
+    widthClassName?: string;
+    headerClassName?: string;
+    bodyClassName?: string;
+    footerClassName?: string;
+    submitClassName?: string;
+    cancelClassName?: string;
+    submitLabel?: string;
+    cancelLabel?: string;
+  };
 
   // ── Optional: custom response parsing (for non-standard API shapes) ───────
   processResponse?: (res: any) => T[];
@@ -106,6 +116,7 @@ export default function CreationListPage<T extends { id: number }>({
   const [openStatusPopup, setOpenStatusPopup] = useState(false);
   const [pendingStatus, setPendingStatus] = useState("");
   const [summary, setSummary] = useState<any>(undefined);
+  const [formKey, setFormKey] = useState(0);
 
   const { openPrintForm } = usePrintModal();
   const { filteredData, applyFilter } = useTableFilter(rows);
@@ -152,6 +163,7 @@ export default function CreationListPage<T extends { id: number }>({
     setDrawerMode("create");
     setSelectedRow(null);
     setFormData(null);
+    setFormKey((key) => key + 1);
     setOpenDrawer(true);
   };
 
@@ -176,6 +188,8 @@ export default function CreationListPage<T extends { id: number }>({
     }
     setDrawerMode("edit");
     setSelectedRow(row);
+    setFormData(null);
+    setFormKey((key) => key + 1);
     setOpenDrawer(true);
   };
 
@@ -225,6 +239,8 @@ export default function CreationListPage<T extends { id: number }>({
       }
       loadData();
       if (config.loadSummary) doLoadSummary();
+      setFormData(null);
+      setSelectedRow(null);
       setOpenDrawer(false);
     } catch (error: any) {
       setErrorMessage(error?.response?.data?.detail || "Something went wrong");
@@ -324,11 +340,18 @@ export default function CreationListPage<T extends { id: number }>({
         open={openDrawer}
         onClose={() => setOpenDrawer(false)}
         title={drawerTitle}
-        submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
+        submitLabel={config.drawerClassNames?.submitLabel ?? (drawerMode === "create" ? "CREATE" : "UPDATE")}
+        cancelLabel={config.drawerClassNames?.cancelLabel}
         onSubmit={handleSubmit}
+        widthClassName={config.drawerClassNames?.widthClassName}
+        headerClassName={config.drawerClassNames?.headerClassName}
+        bodyClassName={config.drawerClassNames?.bodyClassName}
+        footerClassName={config.drawerClassNames?.footerClassName}
+        submitClassName={config.drawerClassNames?.submitClassName}
+        cancelClassName={config.drawerClassNames?.cancelClassName}
       >
         <config.FormComponent
-          key={`${drawerMode}-${selectedRow ? getRowId(selectedRow) : "new"}`}
+          key={`${drawerMode}-${selectedRow ? getRowId(selectedRow) : "new"}-${formKey}`}
           mode={drawerMode}
           initialData={selectedRow}
           setFormData={setFormData}

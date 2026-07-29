@@ -32,7 +32,6 @@ import type { HoldItem } from "../../components/POS/RecallHoldModal";
 
 import POSPaymentPage from "../../components/payment/POSPaymentPage";
 
-import { posProducts } from "../../data/POS/POSData";
 import { getProducts } from "../../services/creations/productService";
 import { getCategories } from "../../services/creations/categoryService";
 import { getEmployees } from "../../services/creations/employeeService";
@@ -41,6 +40,7 @@ import { getAllCustomers } from "../../services/creations/customerService";
 const normalizeText = (value: any) => String(value || "").trim().toLowerCase();
 const POS_HOLDS_STORAGE_KEY = "paynttax_pos_holds";
 const todayISO = () => new Date().toISOString().slice(0, 10);
+const round4 = (value: number) => Math.round((value + Number.EPSILON) * 10000) / 10000;
 
 const extractRows = (response: any) => {
   const data = response?.data?.data ?? response?.data ?? [];
@@ -70,8 +70,8 @@ const normalizeProduct = (product: any) => {
   const price =
     Number(
       product.price ??
-        product.selling_price_inc_tax ??
         product.selling_price_exc_tax ??
+        product.selling_price_inc_tax ??
         product.min_selling_rate ??
         product.max_selling_rate ??
         product.sales_price ??
@@ -100,7 +100,7 @@ const normalizeProduct = (product: any) => {
       "",
     unit: product.unit_name ?? product.unit ?? "Nos",
     tax_pct:
-      Number(product.tax_pct ?? product.tax_rate ?? product.vat ?? 0) || 0,
+      Number(product.sale_tax_percent ?? product.tax_pct ?? product.tax_rate ?? product.vat ?? 0) || 0,
   };
 };
 
@@ -109,7 +109,7 @@ export default function POS() {
 
   const [openDrawer, setOpenDrawer] = useState(false);
 
-  const [products, setProducts] = useState<any[]>(posProducts);
+  const [products, setProducts] = useState<any[]>([]);
   const [masterCategories, setMasterCategories] = useState<any[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
@@ -165,7 +165,7 @@ export default function POS() {
         }
       })
       .catch(() => {
-        setProducts(posProducts.map(normalizeProduct));
+        setProducts([]);
       });
   }, []);
 
@@ -248,8 +248,13 @@ export default function POS() {
   }, []);
 
   const persistHeldInvoices = (nextHolds: HoldItem[]) => {
-    setHeldInvoices(nextHolds);
-    window.localStorage.setItem(POS_HOLDS_STORAGE_KEY, JSON.stringify(nextHolds));
+    try {
+      window.localStorage.setItem(POS_HOLDS_STORAGE_KEY, JSON.stringify(nextHolds));
+      setHeldInvoices(nextHolds);
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   const categoryNameById = useMemo(() => {
@@ -440,9 +445,12 @@ export default function POS() {
     commitCartChange(nextCart);
   };
 
-  const grandTotal = cart.reduce(
-    (sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0),
-    0,
+  const grandTotal = round4(
+    cart.reduce((sum, item) => {
+      const amount = Number(item.price || 0) * Number(item.qty || 0);
+      const taxAmount = amount * (Number(item.tax_pct || 0) / 100);
+      return sum + amount + taxAmount;
+    }, 0),
   );
 
   const handleKotClick = () => {
@@ -484,7 +492,11 @@ export default function POS() {
       salesInfo,
     };
 
-    persistHeldInvoices([heldInvoice, ...heldInvoices]);
+    if (!persistHeldInvoices([heldInvoice, ...heldInvoices])) {
+      alert("Could not hold this invoice. Please try again or complete the sale.");
+      setShowHoldInvoice(false);
+      return;
+    }
     setCartUndoStack([]);
     setCartRedoStack([]);
     setCart([]);
@@ -492,6 +504,16 @@ export default function POS() {
   };
 
   const handleRecallHold = (hold: HoldItem) => {
+    const productIds = new Set(productsForPos.map((product: any) => Number(product.id)));
+    const missingItems = (hold.cart || []).filter(
+      (item: any) => item.id && !productIds.has(Number(item.id)),
+    );
+
+    if (missingItems.length > 0) {
+      alert("This held invoice contains an item that no longer exists. Please delete the hold and create it again.");
+      return;
+    }
+
     setCart(hold.cart || []);
     setSelectedCustomer(hold.customer || null);
     setSelectedEmployee(hold.employee || null);

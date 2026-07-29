@@ -19,8 +19,13 @@ import {
   createPrintTemplate,
   getPrintTemplate,
   savePrintSettings,
+  type PrintTemplateRecord,
   updatePrintTemplate,
 } from "../../../services/printSettingsService";
+import {
+  usePrintSettings,
+  type SelectedPrintTemplate,
+} from "../../../context/PrintSettingsContext";
 
 type DotField = {
   id: string;
@@ -164,50 +169,57 @@ function loadDesignerState(): DotMatrixDesignerState {
   const saved = localStorage.getItem(STORAGE_KEY);
 
   if (!saved) {
-    return {
-      export_version: DOT_MATRIX_EXPORT_VERSION,
-      pageSettings: defaultPageSettings,
-      designerFields: defaultFields,
-      templateOptions: defaultTemplateOptions,
-    };
+    return getDefaultDesignerState();
   }
 
   try {
-    const parsed = JSON.parse(saved) as Partial<DotMatrixDesignerState>;
-
-    const savedFields =
-      parsed.designerFields && parsed.designerFields.length > 0
-        ? parsed.designerFields
-        : defaultFields;
-    const missingDefaultFields = defaultFields.filter(
-      (defaultField) =>
-        !savedFields.some((savedField) => savedField.id === defaultField.id),
+    return normalizeDesignerState(
+      JSON.parse(saved) as Partial<DotMatrixDesignerState>,
     );
-
-    return {
-      export_version: DOT_MATRIX_EXPORT_VERSION,
-      pageSettings: {
-        ...defaultPageSettings,
-        ...parsed.pageSettings,
-      },
-      designerFields: [...savedFields, ...missingDefaultFields],
-      templateOptions: {
-        ...defaultTemplateOptions,
-        ...parsed.templateOptions,
-      },
-    };
   } catch {
-    return {
-      export_version: DOT_MATRIX_EXPORT_VERSION,
-      pageSettings: defaultPageSettings,
-      designerFields: defaultFields,
-      templateOptions: defaultTemplateOptions,
-    };
+    return getDefaultDesignerState();
   }
+}
+
+function getDefaultDesignerState(): DotMatrixDesignerState {
+  return {
+    export_version: DOT_MATRIX_EXPORT_VERSION,
+    pageSettings: defaultPageSettings,
+    designerFields: defaultFields,
+    templateOptions: defaultTemplateOptions,
+  };
+}
+
+function normalizeDesignerState(
+  state: Partial<DotMatrixDesignerState> | null | undefined,
+): DotMatrixDesignerState {
+  const savedFields =
+    state?.designerFields && state.designerFields.length > 0
+      ? state.designerFields
+      : defaultFields;
+  const missingDefaultFields = defaultFields.filter(
+    (defaultField) =>
+      !savedFields.some((savedField) => savedField.id === defaultField.id),
+  );
+
+  return {
+    export_version: DOT_MATRIX_EXPORT_VERSION,
+    pageSettings: {
+      ...defaultPageSettings,
+      ...state?.pageSettings,
+    },
+    designerFields: [...savedFields, ...missingDefaultFields],
+    templateOptions: {
+      ...defaultTemplateOptions,
+      ...state?.templateOptions,
+    },
+  };
 }
 
 export default function DotMatrixDesignerPage() {
   const navigate = useNavigate();
+  const { settings: printSettings, updateSetting: updatePrintSetting } =
+    usePrintSettings();
   const [searchParams] = useSearchParams();
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
@@ -242,6 +254,8 @@ export default function DotMatrixDesignerPage() {
   const [zoom, setZoom] = useState(88);
   const [saveMessage, setSaveMessage] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [loadedTemplate, setLoadedTemplate] =
+    useState<PrintTemplateRecord | null>(null);
 
   useEffect(() => {
     document.body.style.overflow = previewOpen ? "hidden" : "";
@@ -262,22 +276,14 @@ export default function DotMatrixDesignerPage() {
 
     getPrintTemplate(editingTemplateId)
       .then((response) => {
-        const template = response.data.data
-          .settings as Partial<DotMatrixDesignerState>;
-
-        setPageSettings({
-          ...defaultPageSettings,
-          ...template.pageSettings,
-        });
-        setDesignerFields(
-          template.designerFields && template.designerFields.length > 0
-            ? template.designerFields
-            : defaultFields,
+        setLoadedTemplate(response.data.data);
+        const template = normalizeDesignerState(
+          response.data.data.settings as Partial<DotMatrixDesignerState>,
         );
-        setTemplateOptions({
-          ...defaultTemplateOptions,
-          ...template.templateOptions,
-        });
+
+        setPageSettings(template.pageSettings);
+        setDesignerFields(template.designerFields);
+        setTemplateOptions(template.templateOptions);
         setSelectedFieldId(null);
       })
       .catch(() => {
@@ -347,11 +353,12 @@ export default function DotMatrixDesignerPage() {
 
     const payload = {
       template_name: pageSettings.name || "Custom Dot Matrix Template",
-      print_type: "sales_invoice",
-      print_mode: "dot_matrix",
-      selected_template: "dot_matrix_custom",
+      print_type: loadedTemplate?.print_type || "sales_invoice",
+      print_mode: loadedTemplate?.print_mode || "dot_matrix",
+      selected_template:
+        loadedTemplate?.selected_template || "dot_matrix_custom",
       settings: templateState as unknown as Record<string, unknown>,
-      is_default: true,
+      is_default: loadedTemplate?.is_default ?? false,
     };
 
     const saveTemplate =
@@ -364,14 +371,28 @@ export default function DotMatrixDesignerPage() {
 
     saveTemplate
       .then((templateResponse) => {
+        const selectedTemplate =
+          `custom:dot_matrix:${templateResponse.data.data.id}` as SelectedPrintTemplate;
+
+        localStorage.setItem("dotMatrixTemplate", selectedTemplate);
+        updatePrintSetting("printMode", "dot_matrix");
+        updatePrintSetting("selectedTemplate", selectedTemplate);
+
         return savePrintSettings({
           print_mode: "dot_matrix",
-          selected_template: `custom:dot_matrix:${templateResponse.data.data.id}`,
+          selected_template: selectedTemplate,
           dot_matrix_settings: {
             dot_matrix_designer: templateState as unknown as Record<
               string,
               unknown
             >,
+          },
+          regular_settings: {
+            global_settings: {
+              ...printSettings,
+              printMode: "dot_matrix",
+              selectedTemplate,
+            } as unknown as Record<string, unknown>,
           },
         });
       })
@@ -534,19 +555,11 @@ export default function DotMatrixDesignerPage() {
           throw new Error("Unsupported dot matrix template version");
         }
 
-        setPageSettings({
-          ...defaultPageSettings,
-          ...parsed.pageSettings,
-        });
-        setDesignerFields(
-          parsed.designerFields && parsed.designerFields.length > 0
-            ? parsed.designerFields
-            : defaultFields,
-        );
-        setTemplateOptions({
-          ...defaultTemplateOptions,
-          ...parsed.templateOptions,
-        });
+        const importedTemplate = normalizeDesignerState(parsed);
+
+        setPageSettings(importedTemplate.pageSettings);
+        setDesignerFields(importedTemplate.designerFields);
+        setTemplateOptions(importedTemplate.templateOptions);
         setSelectedFieldId(null);
         showToast("Imported");
       } catch {

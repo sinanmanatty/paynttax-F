@@ -182,7 +182,11 @@ export default function ChooseTemplatePage() {
 
   const handleDesignTemplate = () => {
     localStorage.removeItem("regularTemplateDesigner");
-    navigate("/settings/print/template-designer");
+    navigate(
+      `/settings/print/template-designer?category=${encodeURIComponent(
+        activeCategory,
+      )}`,
+    );
   };
 
   const handleClearCategoryTemplate = (category: string, e: React.MouseEvent) => {

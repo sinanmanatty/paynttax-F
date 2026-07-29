@@ -1,6 +1,7 @@
 // pages/billing/LedgerFundPage.tsx
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
 
 import Layout from "../../components/layout/Layout";
@@ -14,12 +15,17 @@ import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow"
 import { customerLedgerColumns } from "../../components/columns/customerLedgerColumns";
 import { supplierLedgerColumns } from "../../components/columns/supplierLedgerColumns";
 
-import { customerLedgerData } from "../../data/Billing/customerLedgerData";
-import { supplierLedgerData } from "../../data/Billing/supplierLedgerData";
-
 import LedgerForm from "../../components/pages/Ledger/ReceiptForm";
 
 import { useTableFilter } from "../../components/hooks/useTableFilter";
+import {
+  getCustomerLedgerFund,
+  getSupplierLedgerFund,
+  transformCustomerLedgers,
+  transformSupplierLedgers,
+  type CustomerLedger,
+  type SupplierLedger,
+} from "../../services/billing/Ledgerservice ";
 
 export default function LedgerFundPage() {
   const [openDrawer, setOpenDrawer] = useState(false);
@@ -31,6 +37,31 @@ export default function LedgerFundPage() {
   const [formType, setFormType] = useState<"customer" | "supplier">("customer");
 
   const [selectedRow, setSelectedRow] = useState<any>(null);
+  const [customerLedgers, setCustomerLedgers] = useState<CustomerLedger[]>([]);
+  const [supplierLedgers, setSupplierLedgers] = useState<SupplierLedger[]>([]);
+  const [loadingLedgers, setLoadingLedgers] = useState(true);
+
+  const loadLedgerFund = async () => {
+    setLoadingLedgers(true);
+    try {
+      const [customerResponse, supplierResponse] = await Promise.all([
+        getCustomerLedgerFund(),
+        getSupplierLedgerFund(),
+      ]);
+      setCustomerLedgers(transformCustomerLedgers(customerResponse.data?.data ?? []));
+      setSupplierLedgers(transformSupplierLedgers(supplierResponse.data?.data ?? []));
+    } catch {
+      setCustomerLedgers([]);
+      setSupplierLedgers([]);
+      toast.error("Failed to load ledger fund data");
+    } finally {
+      setLoadingLedgers(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadLedgerFund();
+  }, []);
 
   // ======================================================
   // CUSTOMER FILTER
@@ -39,7 +70,7 @@ export default function LedgerFundPage() {
   const {
     filteredData: customerFilteredData,
     applyFilter: applyCustomerFilter,
-  } = useTableFilter(customerLedgerData);
+  } = useTableFilter(customerLedgers);
   // ======================================================
   // SUPPLIER FILTER
   // ======================================================
@@ -47,7 +78,7 @@ export default function LedgerFundPage() {
   const {
     filteredData: supplierFilteredData,
     applyFilter: applySupplierFilter,
-  } = useTableFilter(supplierLedgerData);
+  } = useTableFilter(supplierLedgers);
 
   // ======================================================
   // FILTER COLUMNS
@@ -83,49 +114,69 @@ export default function LedgerFundPage() {
             />
 
             <div className="mt-3 px-4">
-              <NormalTable
-                columns={customerLedgerColumns}
-                data={customerFilteredData}
-                showActions
-                pagination={true}
-                actions={{
-                  receipt: true,
-                  transaction: true,
-                  report: true,
-                  voucher: true,
-                }}
-                showTotal
-                totalKeys={["totalSale", "received", "balance"]}
-                onActionClick={(type, row) => {
-                  if (type === "receipt") {
-                    setFormType("customer");
+              {loadingLedgers ? (
+                <div className="rounded-lg border border-gray-300 bg-white py-10 text-center text-sm text-slate-500">
+                  Loading customer ledger fund...
+                </div>
+              ) : (
+                <NormalTable
+                  columns={customerLedgerColumns}
+                  data={customerFilteredData}
+                  showActions
+                  pagination={true}
+                  actions={{
+                    receipt: true,
+                    transaction: true,
+                    report: true,
+                    voucher: true,
+                  }}
+                  showTotal
+                  totalKeys={["totalSale", "received", "balance"]}
+                  onActionClick={(type, row) => {
+                    if (type === "receipt") {
+                      navigate("/accounting/receipt", {
+                        state: {
+                          source: "ledger-fund-receipt",
+                          selectedLedger: {
+                            customerId: row.id,
+                            ledgerName: row.name,
+                            amount: row.balance,
+                          },
+                        },
+                      });
+                    }
 
-                    setSelectedRow(row);
+                    if (type === "transaction") {
+                      navigate("/billing/ledger/transactions/customer", {
+                        state: {
+                          label: "Customer Transactions",
+                          ledgerId: row.id,
+                          ledgerName: row.name,
+                        },
+                      });
+                    }
 
-                    setOpenDrawer(true);
-                  }
+                    if (type === "report") {
+                      navigate("/billing/ledger/report/customer", {
+                        state: {
+                          ledgerId: row.id,
+                          ledgerName: row.name,
+                        },
+                      });
+                    }
 
-                  if (type === "transaction") {
-                    navigate("/billing/ledger/transactions/customer", {
-                      state: {
-                        label: "Customer Transactions",
-                      },
-                    });
-                  }
-
-                  if (type === "report") {
-                    navigate("/billing/ledger/report/customer");
-                  }
-
-                  if (type === "voucher") {
-                    navigate("/billing/ledger/voucher/customer", {
-                      state: {
-                        label: "Customer Voucher",
-                      },
-                    });
-                  }
-                }}
-              />
+                    if (type === "voucher") {
+                      navigate("/billing/ledger/voucher/customer", {
+                        state: {
+                          label: "Customer Voucher",
+                          ledgerId: row.id,
+                          ledgerName: row.name,
+                        },
+                      });
+                    }
+                  }}
+                />
+              )}
             </div>
           </div>
 
@@ -141,49 +192,69 @@ export default function LedgerFundPage() {
             />
 
             <div className="mt-3 px-4">
-              <NormalTable
-                columns={supplierLedgerColumns}
-                data={supplierFilteredData}
-                showActions
-                pagination={true}
-                actions={{
-                  payment: true,
-                  transaction: true,
-                  report: true,
-                  voucher: true,
-                }}
-                showTotal
-                totalKeys={["totalPurchase", "paid", "balance"]}
-                onActionClick={(type, row) => {
-                  if (type === "payment") {
-                    setFormType("supplier");
+              {loadingLedgers ? (
+                <div className="rounded-lg border border-gray-300 bg-white py-10 text-center text-sm text-slate-500">
+                  Loading supplier ledger fund...
+                </div>
+              ) : (
+                <NormalTable
+                  columns={supplierLedgerColumns}
+                  data={supplierFilteredData}
+                  showActions
+                  pagination={true}
+                  actions={{
+                    payment: true,
+                    transaction: true,
+                    report: true,
+                    voucher: true,
+                  }}
+                  showTotal
+                  totalKeys={["totalPurchase", "paid", "balance"]}
+                  onActionClick={(type, row) => {
+                    if (type === "payment") {
+                      navigate("/accounting/payment", {
+                        state: {
+                          source: "ledger-fund-payment",
+                          selectedLedger: {
+                            supplierId: row.id,
+                            ledgerName: row.name,
+                            amount: row.balance,
+                          },
+                        },
+                      });
+                    }
 
-                    setSelectedRow(row);
+                    if (type === "transaction") {
+                      navigate("/billing/ledger/transactions/supplier", {
+                        state: {
+                          label: "Supplier Transactions",
+                          ledgerId: row.id,
+                          ledgerName: row.name,
+                        },
+                      });
+                    }
 
-                    setOpenDrawer(true);
-                  }
+                    if (type === "report") {
+                      navigate("/billing/ledger/report/supplier", {
+                        state: {
+                          ledgerId: row.id,
+                          ledgerName: row.name,
+                        },
+                      });
+                    }
 
-                  if (type === "transaction") {
-                    navigate("/billing/ledger/transactions/supplier", {
-                      state: {
-                        label: "Supplier Transactions",
-                      },
-                    });
-                  }
-
-                  if (type === "report") {
-                    navigate("/billing/ledger/report/supplier");
-                  }
-
-                  if (type === "voucher") {
-                    navigate("/billing/ledger/voucher/supplier", {
-                      state: {
-                        label: "Supplier Voucher",
-                      },
-                    });
-                  }
-                }}
-              />
+                    if (type === "voucher") {
+                      navigate("/billing/ledger/voucher/supplier", {
+                        state: {
+                          label: "Supplier Voucher",
+                          ledgerId: row.id,
+                          ledgerName: row.name,
+                        },
+                      });
+                    }
+                  }}
+                />
+              )}
             </div>
           </div>
         </div>
@@ -196,7 +267,7 @@ export default function LedgerFundPage() {
         title={formType === "customer" ? "Receipt" : "Payment"}
         showFooter={false}
       >
-        <LedgerForm type={formType} data={selectedRow} />
+        <LedgerForm type={formType} data={selectedRow} onSuccess={loadLedgerFund} />
       </RightDrawer>
     </Layout>
   );

@@ -139,6 +139,7 @@ export type DesignerSettings = {
 
   preset: DesignerPreset;
   primaryColor: string;
+  fontFamily: "Arial" | "Inter" | "Roboto";
   fontSize: number;
   borderRadius: number;
 

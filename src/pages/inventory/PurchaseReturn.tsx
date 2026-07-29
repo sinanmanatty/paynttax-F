@@ -30,6 +30,7 @@ import {
   getNextReturnNo,
   getReturnableItems,
   createPurchaseReturn,
+  updatePurchaseReturn,
   getPurchaseReturnById,
   type ReturnableItem,
   type PurchaseReturnItemCreate,
@@ -122,6 +123,15 @@ function PurchaseReturnForm({
         </BillingField>
       </div>
 
+      <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+        <input
+          type="checkbox"
+          checked={Boolean(formState.generate_debit_note)}
+          onChange={(e) => h("generate_debit_note", e.target.checked)}
+        />
+        Generate Debit Note
+      </label>
+
     </div>
   );
 }
@@ -174,8 +184,19 @@ export default function PurchaseReturnPage() {
   // fix #6: ref pattern avoids stale closure in async save handler
   const printAfterSaveRef = useRef(false);
   const loadedRouteStateRef = useRef(false);
+  const loadedReturnIdRef = useRef<number | null>(null);
+  const routeState = location.state as
+    | {
+        source?: string;
+        purchaseId?: number;
+        returnId?: number;
+      }
+    | null;
+  const isPurchaseReturnReportOpen =
+    routeState?.source === "purchase-return-report-open" && Boolean(routeState.returnId);
   // fix #5: maps product_id → returnable_qty for over-qty validation
   const returnableLimitRef = useRef<Map<number, number>>(new Map());
+  const [editingReturnId, setEditingReturnId] = useState<number | null>(null);
 
   const loadNextReturnNo = () => {
     getNextReturnNo()
@@ -187,14 +208,14 @@ export default function PurchaseReturnPage() {
   };
 
   useEffect(() => {
-    loadNextReturnNo();
+    if (!isPurchaseReturnReportOpen) loadNextReturnNo();
     getAllPurchases()
       .then((res) => {
         const raw = res?.data?.data ?? res?.data ?? [];
         setPurchases(raw);
       })
       .catch(() => {});
-  }, []);
+  }, [isPurchaseReturnReportOpen]);
 
   const handleFormChange = (key: string, value: any) =>
     updateFormStateWithSharedMoreInfo(setFormState, key, value);
@@ -245,30 +266,27 @@ export default function PurchaseReturnPage() {
   };
 
   useEffect(() => {
-    if (loadedRouteStateRef.current) return;
-
-    const state = location.state as
-      | {
-          source?: string;
-          purchaseId?: number;
-          returnId?: number;
-        }
-      | null;
+    const state = routeState;
 
     if (!state?.source) {
       return;
     }
 
-    loadedRouteStateRef.current = true;
-
     if (state.source === "purchase-report-return" && state.purchaseId) {
+      if (loadedRouteStateRef.current) return;
+      loadedRouteStateRef.current = true;
       handleSelectPurchase(String(state.purchaseId));
       return;
     }
 
     if (state.source === "purchase-return-report-open" && state.returnId) {
+      const returnId = Number(state.returnId);
+      if (loadedReturnIdRef.current === returnId) return;
+
+      loadedReturnIdRef.current = returnId;
+      setEditingReturnId(returnId);
       setLoadingItems(true);
-      getPurchaseReturnById(Number(state.returnId))
+      getPurchaseReturnById(returnId)
         .then((res) => {
           const loaded = res.data?.data ?? res.data;
           setFormState((prev) => ({
@@ -281,7 +299,9 @@ export default function PurchaseReturnPage() {
             supplier_name: loaded.supplier_name || "",
             employee_id: loaded.employee_id || "",
             stock_location_id: loaded.stock_location_id || "",
+            tax_mode: loaded.tax_mode || "exclusive",
             narration: loaded.narration || "",
+            generate_debit_note: Boolean(loaded.generate_debit_note),
           }));
 
           const items = (loaded.items || []) as any[];
@@ -305,12 +325,13 @@ export default function PurchaseReturnPage() {
             })),
           );
           setDiscountAmount(Number(loaded.discount_amount || 0));
+          setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
           toast.success(`Loaded ${loaded.return_no || "purchase return"}`);
         })
         .catch(() => toast.error("Failed to load purchase return"))
         .finally(() => setLoadingItems(false));
     }
-  }, [location.state]);
+  }, [routeState]);
 
   // fix #3 + #5: filter valid items and validate qty caps
   const getValidItems = (): PurchaseOrderItemCreate[] => {
@@ -414,7 +435,7 @@ export default function PurchaseReturnPage() {
         tax_pct: r.tax_pct,
       }));
 
-      await createPurchaseReturn({
+      const payload = {
         // fix #2: avoid NaN — only send purchase_id when a purchase was selected
         purchase_id: formState.purchase_id ? Number(formState.purchase_id) : undefined,
         receipt_no: formState.purchase_no,
@@ -423,10 +444,19 @@ export default function PurchaseReturnPage() {
         employee_id: formState.employee_id ? Number(formState.employee_id) : undefined,
         stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
         return_date: formState.return_date,
+        tax_mode: formState.tax_mode || "exclusive",
         discount_amount: discountAmount,
+        adjustment_amount: adjustmentAmount,
+        generate_debit_note: Boolean(formState.generate_debit_note),
         narration: formState.narration || undefined,
         items,
-      });
+      };
+
+      if (editingReturnId) {
+        await updatePurchaseReturn(editingReturnId, payload);
+      } else {
+        await createPurchaseReturn(payload);
+      }
 
       const savedNo = formState.return_no || "PRTN";
       setSavedReturnNo(savedNo);
@@ -448,9 +478,15 @@ export default function PurchaseReturnPage() {
       setGrandTotal(0);
       setDiscountAmount(0);
       setAdjustmentAmount(0);
+      setEditingReturnId(null);
       loadNextReturnNo();
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Failed to create Purchase Return");
+      toast.error(
+        err?.response?.data?.detail ||
+          (editingReturnId
+            ? "Failed to update Purchase Return"
+            : "Failed to create Purchase Return"),
+      );
     } finally {
       setSaving(false);
     }
@@ -466,6 +502,7 @@ export default function PurchaseReturnPage() {
     setGrandTotal(0);
     setDiscountAmount(0);
     setAdjustmentAmount(0);
+    setEditingReturnId(null);
   };
 
   return (
@@ -528,6 +565,7 @@ export default function PurchaseReturnPage() {
 
             <ProductTable
               type="purchase_return"
+              taxMode={formState.tax_mode || "exclusive"}
               presetItems={presetItems}
               loadingPreset={loadingItems}
               loadingMessage="Loading returnable items..."
@@ -562,6 +600,7 @@ export default function PurchaseReturnPage() {
                   subTotal={subTotal}
                   taxAmount={taxAmount}
                   itemsTotal={itemsTotal}
+                  taxMode={formState.tax_mode || "exclusive"}
                   discountAmount={discountAmount}
                   onDiscountChange={(_pct, amt) => setDiscountAmount(amt)}
                   adjustmentAmount={adjustmentAmount}

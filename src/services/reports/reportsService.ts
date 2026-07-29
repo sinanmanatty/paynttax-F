@@ -1,12 +1,20 @@
 // services/reportsService.ts
 import api from "../../api/api";
 
-export type ReportDateFilter = { from_date?: string; to_date?: string; ledger_name?: string };
+export type ReportDateFilter = {
+  from_date?: string;
+  to_date?: string;
+  ledger_name?: string;
+  ledger_id?: number;
+  include_pdc?: boolean;
+};
 
 const buildParams = (f?: ReportDateFilter) => ({
   from_date: f?.from_date,
   to_date: f?.to_date,
   ledger_name: f?.ledger_name,
+  ledger_id: f?.ledger_id,
+  include_pdc: f?.include_pdc,
 });
 
 export const getPurchaseReport = async (filters?: ReportDateFilter) => {

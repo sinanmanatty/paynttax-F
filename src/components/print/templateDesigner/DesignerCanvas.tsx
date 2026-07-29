@@ -141,7 +141,7 @@ export default function DesignerCanvas({
         border: theme.pageBorder,
         borderRadius: Math.max(theme.pageRadius, 8),
         boxShadow: theme.pageShadow,
-        fontFamily: theme.fontFamily,
+        fontFamily: `${settings.fontFamily}, ${theme.fontFamily}`,
         fontSize: settings.fontSize,
       }}
     >

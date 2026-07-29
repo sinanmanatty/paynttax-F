@@ -10,6 +10,7 @@ interface SummaryProps {
   subTotal?: number;
   taxAmount?: number;
   itemsTotal?: number; // subTotal + tax, from ProductTable, pre discount/adjustment
+  taxMode?: "exclusive" | "inclusive" | string;
   discountAmount: number;
   onDiscountChange: (pct: number, amt: number) => void;
   adjustmentAmount: number;
@@ -22,6 +23,7 @@ export default function SummaryCard({
   subTotal = 0,
   taxAmount = 0,
   itemsTotal = 0,
+  taxMode = "exclusive",
   discountAmount,
   onDiscountChange,
   adjustmentAmount,
@@ -85,7 +87,7 @@ export default function SummaryCard({
               {row.type === "tax" ? (
                 <div className="flex items-center gap-4 w-full">
                   <button className="bg-[#0146AD] text-white px-2 py-0.5 rounded-lg font-semibold">
-                    Tax Exc
+                    {taxMode === "inclusive" ? "Tax Inc" : "Tax Exc"}
                   </button>
                   <span className="text-[#1b2b52] text-[15px]">Tax</span>
                 </div>

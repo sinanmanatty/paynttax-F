@@ -325,6 +325,7 @@ export default function DeliveryNotePage() {
           ? Number(formState.branch_id)
           : undefined,
         branch_name: formState.branch_name || undefined,
+        stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
         currency: formState.currency || "INR",
         tax_mode: formState.tax_mode || "exclusive",
         discount_amount: discountAmount,
@@ -495,6 +496,7 @@ export default function DeliveryNotePage() {
 
             <ProductTable
               type="delivery_note"
+              taxMode={formState.tax_mode || "exclusive"}
               initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               toolbarRight={
@@ -533,6 +535,7 @@ export default function DeliveryNotePage() {
                   subTotal={subTotal}
                   taxAmount={taxAmount}
                   itemsTotal={itemsTotal}
+                  taxMode={formState.tax_mode || "exclusive"}
                   discountAmount={discountAmount}
                   onDiscountChange={(_pct, amt) => setDiscountAmount(amt)}
                   adjustmentAmount={adjustmentAmount}

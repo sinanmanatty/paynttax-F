@@ -213,6 +213,7 @@ export interface Product {
   code: string | null;
   local_name: string | null;
   manufacturer_id: number | null;
+  manufacturer_name?: string | null;
   unit_id: number | null;
   barcode: string | null;
   is_non_inventory: boolean;
@@ -233,6 +234,7 @@ export interface Product {
   stock_unit_id: number | null;
 
   image_url: string | null;
+  specifications?: string | null;
   created_at: string;
   updated_at: string;
 

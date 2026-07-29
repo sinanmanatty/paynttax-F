@@ -17,16 +17,49 @@ import {
   createPrintTemplate,
   getPrintTemplate,
   savePrintSettings,
+  type PrintTemplateRecord,
   updatePrintTemplate,
 } from "../../../services/printSettingsService";
+import {
+  usePrintSettings,
+  type SelectedPrintTemplate,
+} from "../../../context/PrintSettingsContext";
 
 const STORAGE_KEY = "regularTemplateDesigner";
+const CATEGORY_TO_PRINT_TYPE: Record<string, string> = {
+  Invoice: "sales_invoice",
+  Purchase: "purchase_invoice",
+  Quotation: "quotation",
+  "RFQ Issued": "rfq",
+  "Sale Return": "sales_return",
+  "Purchase Return": "purchase_return",
+  "Sale Order": "sales_order",
+  "Purchase Order": "purchase_order",
+  "Delivery Note": "delivery_note",
+};
+
+function resolvePrintType(category: string | null) {
+  return (category && CATEGORY_TO_PRINT_TYPE[category]) || "sales_invoice";
+}
+
+function resolveCategory(category: string | null, printType: string) {
+  if (category && CATEGORY_TO_PRINT_TYPE[category]) return category;
+
+  return (
+    Object.entries(CATEGORY_TO_PRINT_TYPE).find(
+      ([, value]) => value === printType,
+    )?.[0] || "Invoice"
+  );
+}
 
 export default function TemplateDesigner() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { settings: printSettings, updateSetting: updatePrintSetting } =
+    usePrintSettings();
   const hydrated = useRef(false);
   const templateIdParam = searchParams.get("templateId");
+  const categoryParam = searchParams.get("category");
   const editingTemplateId = templateIdParam ? Number(templateIdParam) : null;
 
   const [activeSection, setActiveSection] =
@@ -38,6 +71,8 @@ export default function TemplateDesigner() {
   const [saveStatus, setSaveStatus] = useState<
     "idle" | "saving" | "saved" | "error"
   >("idle");
+  const [loadedTemplate, setLoadedTemplate] =
+    useState<PrintTemplateRecord | null>(null);
 
   const activeConfig = templateDesignerSections.find(
     (section) => section.key === activeSection,
@@ -80,6 +115,7 @@ export default function TemplateDesigner() {
 
     getPrintTemplate(editingTemplateId)
       .then((response) => {
+        setLoadedTemplate(response.data.data);
         setSettings(
           normalizeDesignerSettings(
             response.data.data.settings as Partial<DesignerSettings>,
@@ -117,11 +153,11 @@ export default function TemplateDesigner() {
 
     const templatePayload = {
       template_name: settings.templateName || "Custom Template",
-      print_type: "sales_invoice",
-      print_mode: "regular",
-      selected_template: settings.preset,
+      print_type: loadedTemplate?.print_type || resolvePrintType(categoryParam),
+      print_mode: loadedTemplate?.print_mode || "regular",
+      selected_template: loadedTemplate?.selected_template || settings.preset,
       settings: settings as unknown as Record<string, unknown>,
-      is_default: true,
+      is_default: loadedTemplate?.is_default ?? false,
     };
 
     const saveTemplate =
@@ -135,11 +171,33 @@ export default function TemplateDesigner() {
     saveTemplate
       .then((templateResponse) => {
         const templateId = templateResponse.data.data.id;
+        const selectedTemplate = `custom:${templateId}` as SelectedPrintTemplate;
+        const templateCategory = resolveCategory(
+          categoryParam,
+          templateResponse.data.data.print_type,
+        );
+        const categoryTemplates = {
+          ...printSettings.categoryTemplates,
+          [templateCategory]: selectedTemplate,
+        };
+
+        updatePrintSetting("categoryTemplates", categoryTemplates);
+        updatePrintSetting("selectedTemplate", selectedTemplate);
+        updatePrintSetting("designerSettings", settings);
 
         return savePrintSettings({
           print_mode: "regular",
-          selected_template: `custom:${templateId}`,
+          selected_template: selectedTemplate,
           designer_settings: settings as unknown as Record<string, unknown>,
+          regular_settings: {
+            global_settings: {
+              ...printSettings,
+              printMode: "regular",
+              selectedTemplate,
+              designerSettings: settings,
+              categoryTemplates,
+            } as unknown as Record<string, unknown>,
+          },
         });
       })
       .then(() => {

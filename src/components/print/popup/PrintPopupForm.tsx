@@ -68,10 +68,12 @@ export default function PrintPopupForm() {
       : "10mm";
 
   return (
-    <div
-      id="print-area"
-      className="fixed -left-[9999px] top-0 bg-white p-4 text-black print:static print:left-0 print:block"
-    >
+    <>
+      <div className="fixed inset-0 z-[9998] bg-white print:hidden" />
+      <div
+        id="print-area"
+        className="fixed -left-[9999px] top-0 z-[9999] bg-white p-4 text-black print:static print:left-0 print:block"
+      >
       <style>{`
         @page {
           size: ${pageSize};
@@ -84,6 +86,10 @@ export default function PrintPopupForm() {
             margin: 0;
             padding: 0;
             background: white;
+          }
+
+          #root {
+            background: white !important;
           }
 
           body * {
@@ -128,7 +134,8 @@ export default function PrintPopupForm() {
         printData={printData}
         onReady={() => setPrintReady(true)}
       />
-    </div>
+      </div>
+    </>
   );
 }
 

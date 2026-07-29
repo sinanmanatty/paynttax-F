@@ -18,7 +18,6 @@ import {
 import {
   getKotById,
   getKots,
-  mergeKots,
   updateKotStatus,
 } from "../../../services/creations/kotMasterService";
 import { getResponseList } from "../../../utils/apiResponse";
@@ -51,6 +50,7 @@ interface KotRow {
   sub_total?: number | null;
   tax_amount?: number | null;
   grand_total?: number | null;
+  tax_mode?: string | null;
   narration?: string | null;
 
   items?: KotItemRow[];
@@ -398,7 +398,6 @@ export default function KOTListPage() {
     }
 
     try {
-      await mergeKots(selectedRows.map((row) => row.id));
       const fullKots = await Promise.all(selectedRows.map(loadFullKot));
       const combinedItems = fullKots.flatMap((kot) =>
         (kot.items ?? []).map(mapKotItemToInvoiceItem),

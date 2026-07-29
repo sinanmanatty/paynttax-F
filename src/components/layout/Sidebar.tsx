@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useLanguage } from "../../i18n";
 import { sidebarConfig } from "../../config/sidebar";
 import { useAuthStore } from "../../store/authStore";
+import { hasPermission } from "../../utils/permissionAliases";
 import { useUIStore } from "../../store/uiStore";
 import { useState, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
@@ -420,11 +421,10 @@ const Sidebar = () => {
         return { ...item, children };
       })
       .filter((item) => {
-        const hasPermission =
-          !item.permission || permissions.includes(item.permission);
+        const hasItemPermission = hasPermission(permissions, item.permission);
         const hasVisibleChildren = !!item.children?.length;
 
-        return hasPermission || hasVisibleChildren;
+        return hasItemPermission || hasVisibleChildren;
       });
   };
 

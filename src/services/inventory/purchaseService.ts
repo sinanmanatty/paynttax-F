@@ -25,6 +25,7 @@ export interface PurchaseCreate {
   currency:           string;
   tax_mode:           string;
   payment_method:     string;
+  discount_amount:    number;
   adjustment_amount:  number;
   narration?:         string;
   source_type?:       string;
@@ -90,6 +91,9 @@ export const getNextPurchaseNo = () => api.get("/purchase/next-no");
 
 export const createPurchase = (data: PurchaseCreate) =>
   api.post("/purchase", data);
+
+export const updatePurchase = (id: number, data: PurchaseCreate) =>
+  api.put(`/purchase/${id}`, data);
 
 export const getAllPurchases = (params?: {
   supplier_id?: number;

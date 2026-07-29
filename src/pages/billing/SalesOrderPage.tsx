@@ -273,6 +273,13 @@ export default function SalesOrderPage() {
         branch_name: merged.branch_name,
         currency: merged.currency,
         tax_mode: merged.tax_mode,
+        stock_location_id: merged.stock_location_id,
+        stock_location_name:
+          merged.stock_location_name || merged.stock_location || prev.stock_location_name,
+        store_location: merged.stock_location || merged.stock_location_name || prev.store_location,
+        sales_ledger: merged.sales_ledger || prev.sales_ledger,
+        pricelist: merged.pricelist || prev.pricelist,
+        narration: merged.narration || prev.narration,
         quotation_id: merged.quotation_ids[0],
         quotation_no: merged.quotation_nos.join(", "),
       }));
@@ -333,6 +340,7 @@ export default function SalesOrderPage() {
           ? Number(formState.branch_id)
           : undefined,
         branch_name: formState.branch_name || undefined,
+        stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
         currency: formState.currency || "INR",
         tax_mode: formState.tax_mode || "exclusive",
         payment_method:
@@ -506,6 +514,7 @@ export default function SalesOrderPage() {
 
             <ProductTable
               type="sales_order"
+              taxMode={formState.tax_mode || "exclusive"}
               initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               toolbarRight={
@@ -541,6 +550,7 @@ export default function SalesOrderPage() {
                   subTotal={subTotal}
                   taxAmount={taxAmount}
                   itemsTotal={itemsTotal}
+                  taxMode={formState.tax_mode || "exclusive"}
                   discountAmount={discountAmount}
                   onDiscountChange={(_pct, amt) => setDiscountAmount(amt)}
                   adjustmentAmount={adjustmentAmount}

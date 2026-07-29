@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
@@ -29,6 +29,8 @@ export default function AdminPage() {
   const [pendingStatus, setPendingStatus] = useState<string>("");
   const [errorMessage, setErrorMessage] = useState<string>("");
   const [openErrorPopup, setOpenErrorPopup] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   // LOAD ADMINS
   const loadAdmins = async () => {
@@ -140,6 +142,11 @@ export default function AdminPage() {
 
   // SUBMIT
   const handleSubmit = async () => {
+    if (savingRef.current) return;
+
+    savingRef.current = true;
+    setSaving(true);
+
     try {
       // REQUIRED FIELD VALIDATION
       if (
@@ -218,7 +225,7 @@ export default function AdminPage() {
         }
       }
 
-      loadAdmins();
+      await loadAdmins();
 
       setOpenDrawer(false);
 
@@ -231,6 +238,9 @@ export default function AdminPage() {
       setErrorMessage(detail || "Something went wrong");
 
       setOpenErrorPopup(true);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
@@ -331,10 +341,15 @@ export default function AdminPage() {
       {/* DRAWER */}
       <RightDrawer
         open={openDrawer}
-        onClose={() => setOpenDrawer(false)}
+        onClose={() => {
+          if (!saving) setOpenDrawer(false);
+        }}
         title={drawerMode === "create" ? "Create Admin" : "Edit Admin"}
-        submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
+        submitLabel={
+          saving ? "SAVING..." : drawerMode === "create" ? "CREATE" : "UPDATE"
+        }
         onSubmit={handleSubmit}
+        submitDisabled={saving}
       >
         <CompanyForm
           key={formKey}

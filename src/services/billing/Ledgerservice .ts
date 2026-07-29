@@ -142,27 +142,39 @@ export const getPaymentSummary = () =>
 // TRANSACTION API CALLS — new /ledger-fund prefix
 // ═════════════════════════════════════════════════════════════════════════════
 
-export const getCustomerCashTransactions = () =>
-  api.get("/ledger-fund/customer/transactions/cash");
+export const getCustomerCashTransactions = (customerId?: number) =>
+  api.get("/ledger-fund/customer/transactions/cash", {
+    params: customerId ? { customer_id: customerId } : undefined,
+  });
 
-export const getCustomerCreditTransactions = () =>
-  api.get("/ledger-fund/customer/transactions/credit");
+export const getCustomerCreditTransactions = (customerId?: number) =>
+  api.get("/ledger-fund/customer/transactions/credit", {
+    params: customerId ? { customer_id: customerId } : undefined,
+  });
 
-export const getSupplierCashTransactions = () =>
-  api.get("/ledger-fund/supplier/transactions/cash");
+export const getSupplierCashTransactions = (supplierId?: number) =>
+  api.get("/ledger-fund/supplier/transactions/cash", {
+    params: supplierId ? { supplier_id: supplierId } : undefined,
+  });
 
-export const getSupplierCreditTransactions = () =>
-  api.get("/ledger-fund/supplier/transactions/credit");
+export const getSupplierCreditTransactions = (supplierId?: number) =>
+  api.get("/ledger-fund/supplier/transactions/credit", {
+    params: supplierId ? { supplier_id: supplierId } : undefined,
+  });
 
 // ═════════════════════════════════════════════════════════════════════════════
 // VOUCHER API CALLS — new /ledger-fund prefix
 // ═════════════════════════════════════════════════════════════════════════════
 
-export const getCustomerVouchers = () =>
-  api.get("/ledger-fund/customer/vouchers");
+export const getCustomerVouchers = (customerId?: number) =>
+  api.get("/ledger-fund/customer/vouchers", {
+    params: customerId ? { customer_id: customerId } : undefined,
+  });
 
-export const getSupplierVouchers = () =>
-  api.get("/ledger-fund/supplier/vouchers");
+export const getSupplierVouchers = (supplierId?: number) =>
+  api.get("/ledger-fund/supplier/vouchers", {
+    params: supplierId ? { supplier_id: supplierId } : undefined,
+  });
 
 export const getLedgerVouchers = () =>
   api.get("/ledger-fund/vouchers");
@@ -171,11 +183,15 @@ export const getLedgerVouchers = () =>
 // REPORT API CALLS — new /ledger-fund prefix
 // ═════════════════════════════════════════════════════════════════════════════
 
-export const getCustomerLedgerReport = () =>
-  api.get("/ledger-fund/customer/report");
+export const getCustomerLedgerReport = (customerId?: number) =>
+  api.get("/ledger-fund/customer/report", {
+    params: customerId ? { customer_id: customerId } : undefined,
+  });
 
-export const getSupplierLedgerReport = () =>
-  api.get("/ledger-fund/supplier/report");
+export const getSupplierLedgerReport = (supplierId?: number) =>
+  api.get("/ledger-fund/supplier/report", {
+    params: supplierId ? { supplier_id: supplierId } : undefined,
+  });
 
 // ═════════════════════════════════════════════════════════════════════════════
 // DATA TRANSFORMERS

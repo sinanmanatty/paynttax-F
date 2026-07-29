@@ -2,11 +2,12 @@
 
 import { Navigate } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
+import { hasPermission } from "../../utils/permissionAliases";
 
 export default function PermissionGuard({ permission, children }: any) {
   const permissions = useAuthStore((state) => state.permissions);
 
-  if (!permissions.includes("ALL") && !permissions.includes(permission)) {
+  if (!hasPermission(permissions, permission)) {
     return <Navigate to="/dashboard" replace />;
   }
 

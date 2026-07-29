@@ -468,7 +468,8 @@ function TextSettingsBlock({
             onChange={(value) =>
               updateSetting(
                 "fontFamily",
-                (value.charAt(0).toUpperCase() + value.slice(1)) as DesignerSettings["fontFamily"],
+                (value.charAt(0).toUpperCase() +
+                  value.slice(1)) as DesignerSettings["fontFamily"],
               )
             }
           />

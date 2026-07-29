@@ -17,9 +17,14 @@ import {
   createPrintTemplate,
   getPrintTemplate,
   savePrintSettings,
+  type PrintTemplateRecord,
   updatePrintTemplate,
 } from "../../../services/printSettingsService";
 import { useLanguage } from "../../../i18n";
+import {
+  usePrintSettings,
+  type SelectedPrintTemplate,
+} from "../../../context/PrintSettingsContext";
 
 type ElementType = "text" | "image" | "line" | "table" | "qr";
 
@@ -345,6 +350,8 @@ function loadTemplate(): ThermalTemplateState {
 export default function ThermalDesignerPage() {
   const navigate = useNavigate();
   const { t, isRTL } = useLanguage();
+  const { settings: printSettings, updateSetting: updatePrintSetting } =
+    usePrintSettings();
   const [searchParams] = useSearchParams();
   const editingTemplateId = Number(searchParams.get("templateId"));
   const isEditingTemplate =
@@ -360,6 +367,8 @@ export default function ThermalDesignerPage() {
   const [saveStatus, setSaveStatus] = useState<
     "idle" | "saving" | "saved" | "error"
   >("idle");
+  const [loadedTemplate, setLoadedTemplate] =
+    useState<PrintTemplateRecord | null>(null);
 
   const selectedElement = useMemo(
     () => template.elements.find((element) => element.id === selectedId),
@@ -371,6 +380,7 @@ export default function ThermalDesignerPage() {
 
     getPrintTemplate(editingTemplateId)
       .then((response) => {
+        setLoadedTemplate(response.data.data);
         setTemplate({
           ...defaultTemplate,
           ...(response.data.data.settings as Partial<ThermalTemplateState>),
@@ -508,11 +518,11 @@ export default function ThermalDesignerPage() {
 
     const payload = {
       template_name: template.name || "Custom Thermal Receipt",
-      print_type: "receipt",
-      print_mode: "thermal",
-      selected_template: "thermal_custom",
+      print_type: loadedTemplate?.print_type || "receipt",
+      print_mode: loadedTemplate?.print_mode || "thermal",
+      selected_template: loadedTemplate?.selected_template || "thermal_custom",
       settings: template as unknown as Record<string, unknown>,
-      is_default: true,
+      is_default: loadedTemplate?.is_default ?? false,
     };
 
     const saveTemplate =
@@ -525,9 +535,22 @@ export default function ThermalDesignerPage() {
 
     saveTemplate
       .then((templateResponse) => {
+        const selectedTemplate =
+          `custom:thermal:${templateResponse.data.data.id}` as SelectedPrintTemplate;
+
+        updatePrintSetting("printMode", "thermal");
+        updatePrintSetting("selectedTemplate", selectedTemplate);
+
         return savePrintSettings({
           print_mode: "thermal",
-          selected_template: `custom:thermal:${templateResponse.data.data.id}`,
+          selected_template: selectedTemplate,
+          regular_settings: {
+            global_settings: {
+              ...printSettings,
+              printMode: "thermal",
+              selectedTemplate,
+            } as unknown as Record<string, unknown>,
+          },
         });
       })
       .then(() => {

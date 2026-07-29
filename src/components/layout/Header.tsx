@@ -7,6 +7,7 @@ import { useAuthStore } from "../../store/authStore";
 import { useLanguage } from "../../i18n";
 import { getMyProfile } from "../../services/profileService";
 import type { SidebarItem } from "../../types/sidebar";
+import { hasPermission } from "../../utils/permissionAliases";
 
 type PageSearchItem = {
   name: string;
@@ -15,8 +16,7 @@ type PageSearchItem = {
 };
 
 const canUseItem = (item: SidebarItem, permissions: string[]) => {
-  if (!item.permission || permissions.includes("ALL")) return true;
-  return permissions.includes(item.permission);
+  return hasPermission(permissions, item.permission);
 };
 
 const flattenPages = (

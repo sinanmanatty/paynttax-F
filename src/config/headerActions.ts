@@ -117,10 +117,7 @@ purchase: [
 
   add_product: [
     { label: "Create",       action: "create",       variant: "primary" },
-    { label: "Drafts",       action: "drafts",       variant: "primary" },
     { label: "Export",       action: "export",       variant: "primary" },
-    { label: "Quick Create", action: "quick_create", variant: "primary" },
-    { label: "Refresh",      action: "refresh",      variant: "primary" },
   ],
 
   stock:        CRUD_ACTIONS_2,

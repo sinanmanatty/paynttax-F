@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { ChevronDown, ChevronUp, Printer, Settings } from "lucide-react";
 
@@ -18,7 +18,9 @@ import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 
 import {
   createPurchaseOrder,
+  getPurchaseOrderById,
   getNextOrderNo,
+  updatePurchaseOrder,
   type PurchaseOrderCreate,
   type PurchaseOrderItemCreate,
 } from "../../services/inventory/purchaseOrderService";
@@ -216,6 +218,7 @@ function PurchaseOrderForm({ formState, onFormChange, onMoreInfo }: POFormProps)
 
 export default function PurchaseOrderPage() {
   const navigate = useNavigate();
+  const { state } = useLocation() as { state?: any };
   const type = "purchase_order";
 
   const [formState, setFormState] = useState<Record<string, any>>({
@@ -236,6 +239,7 @@ export default function PurchaseOrderPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
   const [savedOrderNo, setSavedOrderNo] = useState("");
+  const [prefillItems, setPrefillItems] = useState<any[] | null>(null);
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
 
@@ -249,8 +253,26 @@ export default function PurchaseOrderPage() {
   };
 
   useEffect(() => {
-    loadNextOrderNo();
-  }, []);
+    const editOrderId = state?.purchaseOrderId || state?.orderId;
+    if (!editOrderId) {
+      loadNextOrderNo();
+      return;
+    }
+
+    getPurchaseOrderById(Number(editOrderId))
+      .then((res) => {
+        const loaded = res.data?.data;
+        if (!loaded) return;
+        setFormState((prev) => ({
+          ...prev,
+          ...loaded,
+          order_date: loaded.order_date?.slice?.(0, 10) || prev.order_date,
+          delivery_date: loaded.delivery_date?.slice?.(0, 10) || "",
+        }));
+        setPrefillItems(loaded.items || []);
+      })
+      .catch(() => toast.error("Failed to load Purchase Order"));
+  }, [state?.purchaseOrderId, state?.orderId]);
 
   const handleFormChange = (key: string, value: any) =>
     updateFormStateWithSharedMoreInfo(setFormState, key, value);
@@ -295,12 +317,19 @@ export default function PurchaseOrderPage() {
         stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
         currency: formState.currency || "INR",
         tax_mode: formState.tax_mode || "exclusive",
+        discount_amount: discountAmount,
+        adjustment_amount: adjustmentAmount,
         comment: formState.comment || undefined,
         narration: formState.narration || undefined,
         items: validItems,
       };
 
-      await createPurchaseOrder(payload);
+      const editOrderId = state?.purchaseOrderId || state?.orderId;
+      if (editOrderId) {
+        await updatePurchaseOrder(Number(editOrderId), payload);
+      } else {
+        await createPurchaseOrder(payload);
+      }
 
       setSavedOrderNo(formState.order_no || "PO");
       setSuccessOpen(true);
@@ -311,7 +340,7 @@ export default function PurchaseOrderPage() {
       setGrandTotal(0);
       setDiscountAmount(0);
       setAdjustmentAmount(0);
-      loadNextOrderNo();
+      if (!state?.purchaseOrderId && !state?.orderId) loadNextOrderNo();
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || "Failed to create Purchase Order");
     } finally {
@@ -371,6 +400,8 @@ export default function PurchaseOrderPage() {
 
             <ProductTable
               type="purchase_order"
+              initialItems={prefillItems ?? undefined}
+              taxMode={formState.tax_mode || "exclusive"}
               onGetItems={(fn) => { getItemsRef.current = fn; }}
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
@@ -396,6 +427,7 @@ export default function PurchaseOrderPage() {
                   subTotal={subTotal}
                   taxAmount={taxAmount}
                   itemsTotal={itemsTotal}
+                  taxMode={formState.tax_mode || "exclusive"}
                   discountAmount={discountAmount}
                   onDiscountChange={(_pct, amt) => setDiscountAmount(amt)}
                   adjustmentAmount={adjustmentAmount}

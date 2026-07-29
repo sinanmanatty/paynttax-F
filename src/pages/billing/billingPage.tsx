@@ -39,6 +39,7 @@ import {
   createInvoice,
   getInvoiceById,
   getNextInvoiceNo,
+  updateInvoice,
   type InvoiceCreate,
   type InvoiceItemCreate,
   type InvoiceSourceType,
@@ -368,13 +369,18 @@ export default function BillingPage() {
   const [successOpen, setSuccessOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
   const [savedInvoiceNo, setSavedInvoiceNo] = useState("");
+  const [editingInvoiceId, setEditingInvoiceId] = useState<number | null>(null);
   const [pendingKotInvoice, setPendingKotInvoice] =
     useState<PendingKotInvoice | null>(null);
   const banks = usePrintableBanks();
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
+  const loadedInvoiceIdRef = useRef<number | null>(null);
   const loadedRouteStateRef = useRef(false);
   const printAfterSaveRef = useRef(false);
+  const routeState = location.state as KotInvoiceState | ReportInvoiceEditState | null;
+  const isSalesReportEdit =
+    routeState?.source === "sales-report-edit" && Boolean(routeState.invoiceId);
 
   // ── Load next invoice number ────────────────────────────────────────────
   const loadNextNo = () => {
@@ -384,22 +390,24 @@ export default function BillingPage() {
   };
 
   useEffect(() => {
+    if (isSalesReportEdit) return;
     loadNextNo();
-  }, []);
+  }, [isSalesReportEdit]);
 
   useEffect(() => {
-    if (loadedRouteStateRef.current) return;
-
-    const state = location.state as KotInvoiceState | ReportInvoiceEditState | null;
+    const state = routeState;
     if (!state) {
       return;
     }
 
-    loadedRouteStateRef.current = true;
-
     if (state.source === "sales-report-edit" && state.invoiceId) {
+      const invoiceId = Number(state.invoiceId);
+      if (loadedInvoiceIdRef.current === invoiceId) return;
+
+      loadedInvoiceIdRef.current = invoiceId;
+      setEditingInvoiceId(invoiceId);
       setLoadingSource(true);
-      getInvoiceById(Number(state.invoiceId))
+      getInvoiceById(invoiceId)
         .then((res) => {
           const loaded = res.data?.data ?? res.data;
           setInvoiceNo(loaded.invoice_no || state.invoiceNo || "");
@@ -419,6 +427,7 @@ export default function BillingPage() {
             sales_ledger: loaded.sales_ledger || "SALE",
             pricelist: loaded.pricelist || "Default",
             stock_location_name: loaded.stock_location || loaded.store_location || "",
+            stock_location_id: loaded.stock_location_id || "",
             store_location: loaded.store_location || loaded.stock_location || "",
             currency: loaded.currency || "INR",
             tax_mode: loaded.tax_mode || "exclusive",
@@ -450,6 +459,9 @@ export default function BillingPage() {
         .finally(() => setLoadingSource(false));
       return;
     }
+
+    if (loadedRouteStateRef.current) return;
+    loadedRouteStateRef.current = true;
 
     if (state.source !== "kot" && state.source !== "kot-merge") {
       return;
@@ -526,7 +538,7 @@ export default function BillingPage() {
     setPrefillItems(items);
     setPendingKotInvoice({ ids: state.kotIds });
     toast.success(`Loaded ${state.kotIds.length} KOTs into invoice`);
-  }, [location.state]);
+  }, [routeState]);
 
   const handleFormChange = (key: string, value: any) =>
     updateFormStateWithSharedMoreInfo(setFormState, key, value);
@@ -622,6 +634,7 @@ export default function BillingPage() {
           : undefined,
         branch_name: formState.branch_name || undefined,
         stock_location: formState.stock_location_name || undefined,
+        stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
         // More Info fields
         series: formState.series || "BL-SALE",
         user_id: currentUserId ?? undefined,
@@ -661,7 +674,9 @@ export default function BillingPage() {
       const shouldPrint = printAfterSaveRef.current;
       const printSnapshot = shouldPrint ? buildPrintSnapshot() : null;
 
-      const response = await createInvoice(payload);
+      const response = editingInvoiceId
+        ? await updateInvoice(editingInvoiceId, payload)
+        : await createInvoice(payload);
       const savedInvoice = response.data?.data;
 
       if (pendingKotInvoice) {
@@ -705,10 +720,14 @@ export default function BillingPage() {
       setGrandTotal(0);
       setDiscountAmount(0);
       setAdjustmentAmount(0);
+      setEditingInvoiceId(null);
       loadNextNo();
     } catch (err: any) {
       printAfterSaveRef.current = false;
-      toast.error(err?.response?.data?.detail || "Failed to create Invoice");
+      toast.error(
+        err?.response?.data?.detail ||
+          (editingInvoiceId ? "Failed to update Invoice" : "Failed to create Invoice"),
+      );
     } finally {
       setSaving(false);
     }
@@ -761,6 +780,7 @@ export default function BillingPage() {
     setGrandTotal(0);
     setDiscountAmount(0);
     setAdjustmentAmount(0);
+    setEditingInvoiceId(null);
   };
 
   return (
@@ -789,6 +809,7 @@ export default function BillingPage() {
           <div className="p-4 space-y-3">
             <ProductTable
               type="billing"
+              taxMode={formState.tax_mode || "exclusive"}
               initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               toolbarRight={
@@ -824,6 +845,7 @@ export default function BillingPage() {
                   subTotal={subTotal}
                   taxAmount={taxAmount}
                   itemsTotal={itemsTotal}
+                  taxMode={formState.tax_mode || "exclusive"}
                   discountAmount={discountAmount}
                   onDiscountChange={(_pct, amt) => setDiscountAmount(amt)}
                   adjustmentAmount={adjustmentAmount}

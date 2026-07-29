@@ -21,9 +21,11 @@ export default function EmployeeCreationDrawer({
 }: Props) {
   const [formData, setFormData] = useState<any>(null);
   const [saving, setSaving] = useState(false);
+  const [formKey, setFormKey] = useState(0);
 
   const handleClose = () => {
     setFormData(null);
+    setFormKey((key) => key + 1);
     onClose();
   };
 
@@ -67,7 +69,11 @@ export default function EmployeeCreationDrawer({
       submitLabel={saving ? "CREATING..." : "CREATE"}
       onSubmit={handleSubmit}
     >
-      <EmployeeForm mode="create" setFormData={setFormData} />
+      <EmployeeForm
+        key={formKey}
+        mode="create"
+        setFormData={setFormData}
+      />
     </RightDrawer>
   );
 }

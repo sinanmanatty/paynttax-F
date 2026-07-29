@@ -32,6 +32,7 @@ export default function SuperAdminPage() {
   );
   const [errorPopup, setErrorPopup] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [formKey, setFormKey] = useState(0);
 
   // FETCH
   const fetchSuperAdmins = async () => {
@@ -59,6 +60,7 @@ export default function SuperAdminPage() {
     setFormMode("create");
     setSelectedSuperAdmin(null);
     setFormData(null);
+    setFormKey((key) => key + 1);
     setOpenDrawer(true);
   };
 
@@ -76,6 +78,8 @@ export default function SuperAdminPage() {
         country: row.country,
         status: row.status,
       });
+      setFormData(null);
+      setFormKey((key) => key + 1);
       setOpenDrawer(true);
     }
 
@@ -229,7 +233,7 @@ export default function SuperAdminPage() {
         submitDisabled={formMode === "create" ? !isCreateValid : false}
       >
         <SuperAdminForm
-          key={formMode}
+          key={`${formMode}-${selectedSuperAdmin?.id ?? "new"}-${formKey}`}
           mode={formMode}
           initialData={selectedSuperAdmin}
           onSubmit={setFormData}

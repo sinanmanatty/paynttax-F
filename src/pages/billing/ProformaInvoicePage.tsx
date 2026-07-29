@@ -311,6 +311,7 @@ export default function ProformaInvoicePage() {
       employee_id: formState.employee_id ? Number(formState.employee_id) : undefined,
       branch_id: formState.branch_id ? Number(formState.branch_id) : undefined,
       branch_name: formState.branch_name || undefined,
+      stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
       currency: formState.currency || "INR",
       tax_mode: formState.tax_mode || "exclusive",
       payment_method:
@@ -457,6 +458,7 @@ export default function ProformaInvoicePage() {
 
             <ProductTable
               type={type}
+              taxMode={formState.tax_mode || "exclusive"}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               toolbarRight={
                 <TaxModeToggle
@@ -492,6 +494,7 @@ export default function ProformaInvoicePage() {
                   subTotal={subTotal}
                   taxAmount={taxAmount}
                   itemsTotal={itemsTotal}
+                  taxMode={formState.tax_mode || "exclusive"}
                   discountAmount={discountAmount}
                   onDiscountChange={(_pct, amt) => setDiscountAmount(amt)}
                   adjustmentAmount={adjustmentAmount}

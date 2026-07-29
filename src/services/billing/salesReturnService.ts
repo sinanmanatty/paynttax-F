@@ -53,6 +53,9 @@ export const getNextReturnNo = () =>
 export const createSalesReturn = (data: SalesReturnCreate) =>
     api.post("/sales-return", data);
 
+export const updateSalesReturn = (returnId: number, data: SalesReturnCreate) =>
+    api.put(`/sales-return/${returnId}`, data);
+
 export const getAllSalesReturns = () =>
     api.get("/sales-return");
 
@@ -78,13 +81,13 @@ export const getDeliveryNotesByCustomer = (customerId: number) =>
     });
     
 export const postSalesReturn = (returnId: number) =>
-    api.post(`/sales-return/${returnId}/post`);
+  api.put(`/sales-return/${returnId}/post`);
 
 export const refundSalesReturn = (returnId: number) =>
-    api.post(`/sales-return/${returnId}/refund`);
+  api.put(`/sales-return/${returnId}/refund`);
 
 export const cancelSalesReturn = (returnId: number) =>
-    api.post(`/sales-return/${returnId}/cancel`);
+  api.put(`/sales-return/${returnId}/cancel`);
 
 export const getSalesReturnSummary = () =>
     api.get("/sales-return/summary");
