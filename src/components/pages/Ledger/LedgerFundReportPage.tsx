@@ -18,7 +18,7 @@ import { ledgerReportColumns } from "./ledgerReportColumns";
 import {
   getCustomerLedgerReport,
   getSupplierLedgerReport,
-} from "../../../services/billing/Ledgerservice ";
+} from "../../../services/billing/ledgerService";
 
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";

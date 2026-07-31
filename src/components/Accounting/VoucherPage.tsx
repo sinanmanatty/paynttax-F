@@ -971,13 +971,13 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
 
         {bankChooserOpen && (
           <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 px-4">
-            <div className="w-full max-w-xl rounded-xl bg-white shadow-2xl">
-              <div className="flex items-center justify-between border-b px-5 py-4">
+            <div className="w-full max-w-md rounded-xl bg-white shadow-2xl">
+              <div className="flex items-center justify-between border-b px-4 py-3">
                 <div>
-                  <h3 className="text-base font-semibold text-[#102c57]">
+                  <h3 className="text-sm font-semibold text-[#102c57]">
                     Choose Bank
                   </h3>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-0.5 text-[11px] text-slate-500">
                     Choose which bank account should be used for BANK payments.
                   </p>
                 </div>
@@ -985,15 +985,15 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                 <button
                   type="button"
                   onClick={() => setBankChooserOpen(false)}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+                  className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
                 >
-                  <X size={18} />
+                  <X size={16} />
                 </button>
               </div>
 
-              <div className="max-h-[360px] overflow-y-auto p-4">
+              <div className="max-h-[280px] overflow-y-auto p-3">
                 {bankSwitchError && (
-                  <div className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
+                  <div className="mb-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">
                     {bankSwitchError}
                   </div>
                 )}
@@ -1008,7 +1008,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                     return (
                       <div
                         key={bankId ?? bank.name}
-                        className={`group flex w-full items-center justify-between gap-4 rounded-lg border px-4 py-3 text-left ${
+                        className={`group flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-left ${
                           isSelected
                             ? "border-[#0b74c4] bg-blue-50"
                             : "border-slate-200 bg-white"
@@ -1020,7 +1020,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                               {bank.name || "Unnamed Bank"}
                             </span>
                             {isPrimary && (
-                              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                              <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
                                 Primary
                               </span>
                             )}
@@ -1029,7 +1029,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
 
                         <span className="flex shrink-0 items-center gap-2">
                           {isSelected ? (
-                            <span className="rounded-md bg-[#0146AD] px-3 py-1.5 text-xs font-semibold text-white">
+                            <span className="rounded-md bg-[#0146AD] px-2.5 py-1 text-xs font-semibold text-white">
                               Selected
                             </span>
                           ) : (
@@ -1037,7 +1037,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                               <button
                                 type="button"
                                 onClick={() => handleUseBank(bank)}
-                                className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#102c57] transition hover:bg-slate-100"
+                                className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-[#102c57] transition hover:bg-slate-100"
                               >
                                 Use as Primary
                               </button>
@@ -1047,7 +1047,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                                   type="button"
                                   disabled={!bankId || isSwitching}
                                   onClick={() => handleSavePrimaryBank(bank)}
-                                  className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
+                                  className="rounded-md bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
                                 >
                                   {isSwitching ? "Saving..." : "Make Primary"}
                                 </button>

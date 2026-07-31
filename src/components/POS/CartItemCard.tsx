@@ -1,15 +1,20 @@
-import { Minus, Plus, Trash2 } from "lucide-react";
+import { Minus, Pencil, Plus, Trash2 } from "lucide-react";
 
 type Props = {
   item: any;
   index: number;
   updateQty: (id: number, type: string) => void;
+  onEdit: (item: any) => void;
 };
 
-export default function CartItemCard({ item, index, updateQty }: Props) {
+export default function CartItemCard({ item, index, updateQty, onEdit }: Props) {
   const name = item.name || item.product_name || "Item";
   const qty = Number(item.qty || 0);
   const price = Number(item.price || 0);
+  const discountPct = Number(item.discount_pct || 0);
+  const lineAmount = price * qty;
+  const discountAmount = (lineAmount * discountPct) / 100;
+  const netAmount = lineAmount - discountAmount;
 
   return (
     <div className="rounded-md border border-slate-200 bg-white p-3 text-sm shadow-sm">
@@ -24,7 +29,12 @@ export default function CartItemCard({ item, index, updateQty }: Props) {
         </div>
 
         <div className="text-right font-bold text-[#081b3f]">
-          INR {(price * qty).toFixed(2)}
+          INR {netAmount.toFixed(2)}
+          {discountPct > 0 && (
+            <p className="text-xs font-semibold text-slate-500">
+              Dis %:{discountPct.toFixed(2)}
+            </p>
+          )}
         </div>
       </div>
 
@@ -51,14 +61,25 @@ export default function CartItemCard({ item, index, updateQty }: Props) {
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => updateQty(item.id, "remove")}
-          className="flex h-8 w-8 items-center justify-center rounded-md bg-slate-100 text-red-500 transition hover:bg-red-50"
-          aria-label="Remove item"
-        >
-          <Trash2 size={16} />
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onEdit(item)}
+            className="flex h-8 w-8 items-center justify-center rounded-md bg-blue-50 text-[#0146AD] transition hover:bg-blue-100"
+            aria-label="Edit item"
+          >
+            <Pencil size={16} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => updateQty(item.id, "remove")}
+            className="flex h-8 w-8 items-center justify-center rounded-md bg-slate-100 text-red-500 transition hover:bg-red-50"
+            aria-label="Remove item"
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
       </div>
     </div>
   );

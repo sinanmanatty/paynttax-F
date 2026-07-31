@@ -121,6 +121,13 @@
     outline-offset: 2px;
   }
 
+  .recharts-wrapper:focus,
+  .recharts-wrapper:focus-visible,
+  .recharts-surface:focus,
+  .recharts-surface:focus-visible {
+    outline: none;
+  }
+
   button,
   [role="button"],
   a,

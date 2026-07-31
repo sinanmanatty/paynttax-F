@@ -157,7 +157,7 @@ export default function ThermalPrintSettings({
   };
 
   return (
-    <div className="mx-auto max-w-[1210px] space-y-2">
+    <div className="mx-auto w-full max-w-[980px] space-y-2">
       {filteredItems.map((item) => {
         if (item.type === "template") {
           return (

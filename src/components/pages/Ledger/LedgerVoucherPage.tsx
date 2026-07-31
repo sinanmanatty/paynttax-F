@@ -19,7 +19,7 @@ import { ledgerVoucherColumns } from "../../../components/pages/Ledger/ledgerVou
 import {
   getCustomerVouchers,
   getSupplierVouchers,
-} from "../../../services/billing/Ledgerservice ";
+} from "../../../services/billing/ledgerService";
 
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";

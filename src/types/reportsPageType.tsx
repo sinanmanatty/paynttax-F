@@ -67,7 +67,6 @@ export interface SalesReportRow {
   createdTime?: string;
   customerName: string;
   stockLocation?: string;
-  areaName?: string;
   payMode: string;
   paymentStatus?: string;
 
@@ -110,7 +109,6 @@ export interface SalesReturnRow {
   invoiceDate: string;
   customerName: string;
   stockLocation?: string;
-  areaName?: string;
   payMode: string;
   paymentStatus?: string;
 

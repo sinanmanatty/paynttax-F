@@ -8,6 +8,13 @@ export default function PrintPopupForm() {
   const { isOpen, printType, printData, closePrintForm } = usePrintModal();
   const { settings, saveStatus } = usePrintSettings();
   const [printReady, setPrintReady] = useState(false);
+  const selectedPrintMode =
+    typeof printData === "object" &&
+    printData !== null &&
+    "_printMode" in printData
+      ? (printData as { _printMode?: typeof settings.printMode })._printMode
+      : undefined;
+  const effectivePrintMode = selectedPrintMode || settings.printMode;
 
   useEffect(() => {
     if (!isOpen) {
@@ -51,19 +58,20 @@ export default function PrintPopupForm() {
       "sales_order",
       "purchase_order",
       "delivery_note",
+      "proforma_invoice",
     ].includes(printType);
 
   const pageSize =
-    settings.printMode === "thermal"
+    effectivePrintMode === "thermal"
       ? `${settings.thermalReceiptWidth} auto`
-      : settings.printMode === "dot_matrix"
+      : effectivePrintMode === "dot_matrix"
         ? "24.2cm 28cm"
         : isInvoiceStylePrint
           ? "A4 landscape"
           : "A4 portrait";
 
   const pageMargin =
-    settings.printMode === "thermal" || settings.printMode === "dot_matrix"
+    effectivePrintMode === "thermal" || effectivePrintMode === "dot_matrix"
       ? "0"
       : "10mm";
 

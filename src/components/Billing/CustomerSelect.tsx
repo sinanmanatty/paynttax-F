@@ -7,6 +7,10 @@ type Customer = {
   trn?: string;
   phone?: string;
   email?: string;
+  code?: string;
+  closing_balance?: number;
+  balance_type?: string;
+  category?: string;
 };
 
 type Props = {
@@ -42,6 +46,7 @@ export default function CustomerSelect({
     if (!q) return [];
     return customers.filter((c) =>
       c.name.toLowerCase().includes(q) ||
+      (c.code && c.code.toLowerCase().includes(q)) ||
       (c.phone && c.phone.includes(q)) ||
       (c.trn && c.trn.toLowerCase().includes(q)),
     ).slice(0, 10);
@@ -52,6 +57,15 @@ export default function CustomerSelect({
     onClear();
     inputRef.current?.focus();
   };
+
+  const balanceType = (customer: Customer) => {
+    const rawType = String(customer.balance_type || "").trim().toUpperCase();
+    if (rawType.startsWith("CR") || rawType.startsWith("CREDIT")) return "CR";
+    return "DR";
+  };
+
+  const balanceClass = (customer: Customer) =>
+    balanceType(customer) === "CR" ? "text-red-600" : "text-green-700";
 
   return (
     <div className={`relative ${className}`}>
@@ -81,7 +95,7 @@ export default function CustomerSelect({
       </div>
 
       {open && (
-        <div className="absolute left-0 top-[calc(100%+6px)] z-50 max-h-56 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-[0_10px_24px_rgba(15,23,42,0.16)]">
+        <div className="absolute left-0 top-[calc(100%+6px)] z-50 max-h-72 w-full overflow-y-auto rounded-md border border-slate-200 bg-white shadow-[0_10px_24px_rgba(15,23,42,0.16)]">
           {filtered.length > 0 ? (
             filtered.map((c) => (
               <button
@@ -93,15 +107,34 @@ export default function CustomerSelect({
                   setQuery(c.name);
                   setOpen(false);
                 }}
-                className={`w-full px-4 py-2 text-left text-sm hover:bg-slate-50 ${
+                className={`w-full border-b border-slate-100 px-4 py-3 text-left text-sm last:border-b-0 hover:bg-[#d8e9fb] ${
                   String(c.id) === String(value)
-                    ? "bg-slate-100 font-semibold text-[#0146AD]"
+                    ? "bg-[#cfe2f3] text-[#102c57]"
                     : "text-[#102c57]"
                 }`}
               >
-                <span className="block">{c.name}</span>
-                {c.phone && (
-                  <span className="block text-[11px] text-slate-400">{c.phone}</span>
+                <span className="flex items-start justify-between gap-3">
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{c.name}</span>
+                    {c.code && (
+                      <span className="mt-2 block text-[13px] text-slate-900">
+                        CODE : {c.code}
+                      </span>
+                    )}
+                    {c.closing_balance !== undefined && (
+                      <span className={`mt-2 block text-[13px] font-medium ${balanceClass(c)}`}>
+                        CLOSING BALANCE: INR {Math.abs(Number(c.closing_balance || 0)).toFixed(2)} {balanceType(c)}
+                      </span>
+                    )}
+                  </span>
+                  {c.category && (
+                    <span className="mt-8 shrink-0 text-[12px] font-medium uppercase italic text-sky-400">
+                      {c.category}
+                    </span>
+                  )}
+                </span>
+                {!c.code && c.phone && (
+                  <span className="mt-1 block text-[11px] text-slate-500">{c.phone}</span>
                 )}
               </button>
             ))

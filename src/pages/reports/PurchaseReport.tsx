@@ -1,23 +1,42 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import Layout from "../../components/layout/Layout";
 import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
 import { purchaseReportColumns } from "../../components/columns/purchaseReportColumns";
-import { getPurchaseReport } from "../../services/reports/reportsService";
+import { getPurchaseReport, getReportErrorMessage } from "../../services/reports/reportsService";
+
+const localDate = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
 
 export default function PurchaseReportPage() {
   const navigate = useNavigate();
+  const today = localDate(new Date());
+  const [initialFilters] = useState(() => ({ fromDate: today, toDate: today }));
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const loadPurchaseReport = (filters?: { fromDate?: string; toDate?: string } | null) => {
+    setErrorMessage(null);
+    setLoading(true);
+    getPurchaseReport({
+      from_date: filters?.fromDate || undefined,
+      to_date: filters?.toDate || undefined,
+    })
+      .then((rows) => setData(Array.isArray(rows) ? rows : []))
+      .catch((error) => {
+        setData([]);
+        setErrorMessage(getReportErrorMessage(error, "Failed to load purchase report"));
+      })
+      .finally(() => setLoading(false));
+  };
 
   useEffect(() => {
-    getPurchaseReport()
-      .then(setData)
-      .catch(() => setData([]))
-      .finally(() => setLoading(false));
-  }, []);
-
-  if (loading) return <Layout>Loading purchase report...</Layout>;
+    loadPurchaseReport(initialFilters);
+  }, [initialFilters]);
 
   const config: ReportPageConfig = {
     breadcrumbType: "purchase_report",
@@ -30,6 +49,12 @@ export default function PurchaseReportPage() {
     dateColumnKey: "purchaseDate",
     amountKeys: ["netValue", "taxAmount", "netAmount"],
     totalKeys: ["netValue", "taxAmount", "netAmount"],
+    initialFilters,
+    serverDateFilter: true,
+    onFilterChange: loadPurchaseReport,
+    loading,
+    loadingMessage: "Loading purchase report...",
+    errorMessage,
     createRoute: "/user/inventory/purchase",
     expandable: true,
     actions: { print: true, returnSale: true, edit: true },

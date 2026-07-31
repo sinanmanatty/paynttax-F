@@ -7,6 +7,10 @@ export type CustomerOption = {
   trn: string;
   phone: string;
   email: string;
+  code?: string;
+  closing_balance?: number;
+  balance_type?: string;
+  category?: string;
 };
 
 export function useCustomers() {
@@ -23,6 +27,11 @@ export function useCustomers() {
             trn: c.trn ?? c.trn_no ?? "",
             phone: c.phone ?? c.mobile ?? c.phone_number ?? "",
             email: c.email ?? "",
+            code: c.code ?? c.customer_code ?? c.ledger_code ?? undefined,
+            closing_balance:
+              c.closing_balance ?? c.balance ?? c.opening_balance ?? undefined,
+            balance_type: c.balance_type ?? c.opening_type ?? undefined,
+            category: c.category ?? c.group_name ?? c.account_group ?? undefined,
           })),
         );
       })

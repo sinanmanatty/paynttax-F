@@ -1,17 +1,27 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import Layout from "../../components/layout/Layout";
 import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
 import cashBookColumns from "../../components/reports/cashBookColumns";
-import { getCashBook } from "../../services/reports/reportsService";
+import { getCashBook, getReportErrorMessage } from "../../services/reports/reportsService";
+
+const localDate = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
 
 export default function CashBookReportPage() {
   const navigate = useNavigate();
+  const today = localDate(new Date());
+  const [initialFilters] = useState(() => ({ fromDate: today, toDate: today }));
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeFilters, setActiveFilters] = useState<{ fromDate?: string; toDate?: string } | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const loadCashBook = (filters?: { fromDate?: string; toDate?: string } | null) => {
+    setErrorMessage(null);
     setActiveFilters(filters ?? null);
     setLoading(true);
     getCashBook({
@@ -19,15 +29,16 @@ export default function CashBookReportPage() {
       to_date: filters?.toDate || undefined,
     })
       .then(setData)
-      .catch(() => setData([]))
+      .catch((error) => {
+        setData([]);
+        setErrorMessage(getReportErrorMessage(error, "Failed to load cash book"));
+      })
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
-    loadCashBook();
-  }, []);
-
-  if (loading) return <Layout>Loading cash book...</Layout>;
+    loadCashBook(initialFilters);
+  }, [initialFilters]);
 
   const config: ReportPageConfig = {
     breadcrumbType: "cash_book",
@@ -49,8 +60,12 @@ export default function CashBookReportPage() {
       params.set("source", "cash-book");
       navigate(`/report/ledger-report?${params.toString()}`);
     },
+    initialFilters,
     serverDateFilter: true,
     onFilterChange: loadCashBook,
+    loading,
+    loadingMessage: "Loading cash book...",
+    errorMessage,
   };
 
   return <ReportListPage config={config} />;

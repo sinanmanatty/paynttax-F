@@ -290,7 +290,7 @@ export default function RegularPrintSettings({
         </div>
       </div>
     )}
-    <div className="mx-auto max-w-[1210px] space-y-2">
+    <div className="mx-auto w-full max-w-[980px] space-y-2">
       {filteredItems.map((item) => {
         if (item.type === "action") {
           return (
@@ -331,7 +331,7 @@ export default function RegularPrintSettings({
                 onChange={(event) =>
                   updateSetting(item.key, event.target.value as any)
                 }
-                className="h-8 w-[225px] rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-[#061b44]"
+                className="h-8 w-[190px] rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-[#061b44]"
               >
                 {item.key === "posPaperType" ? (
                   <>

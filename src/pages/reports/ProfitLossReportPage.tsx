@@ -3,7 +3,7 @@ import { Download, Eye, Filter, Printer, Send } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import Layout from "../../components/layout/Layout";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
-import { getProfitAndLoss } from "../../services/reports/reportsService";
+import { getProfitAndLoss, getReportErrorMessage } from "../../services/reports/reportsService";
 import { useLanguage } from "../../i18n";
 
 type PnLData = {
@@ -100,17 +100,22 @@ export default function ProfitLossReportPage() {
   const { t } = useLanguage();
   const [data, setData] = useState<PnLData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fromDate, setFromDate] = useState(defaultFrom);
   const [toDate, setToDate] = useState(defaultTo);
 
   const loadReport = () => {
+    setErrorMessage(null);
     setLoading(true);
     getProfitAndLoss({
       from_date: fromDate || undefined,
       to_date: toDate || undefined,
     })
       .then(setData)
-      .catch(() => setData(null))
+      .catch((error) => {
+        setData(null);
+        setErrorMessage(getReportErrorMessage(error, "Unable to load Profit & Loss data."));
+      })
       .finally(() => setLoading(false));
   };
 
@@ -243,15 +248,21 @@ export default function ProfitLossReportPage() {
                 </div>
               </div>
 
-              {loading && <div className="rounded-md border border-slate-200 bg-white p-8 text-sm text-slate-500">{t("Loading...")}</div>}
+              {loading && !data && <div className="rounded-md border border-slate-200 bg-white p-8 text-sm text-slate-500">{t("Loading...")}</div>}
 
-              {!loading && !data && (
-                <div className="rounded-md border border-red-100 bg-red-50 p-8 text-sm text-red-700">
-                  {t("Unable to load Profit & Loss data.")}
+              {loading && data && (
+                <div className="rounded-md border border-blue-100 bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700">
+                  {t("Refreshing report...")}
                 </div>
               )}
 
-              {!loading && data && (
+              {!loading && !data && (
+                <div className="rounded-md border border-red-100 bg-red-50 p-8 text-sm text-red-700">
+                  {t(errorMessage || "Unable to load Profit & Loss data.")}
+                </div>
+              )}
+
+              {data && (
                 <div dir="ltr" className="grid gap-6 pb-20 xl:grid-cols-2">
                   <section className="border-r border-gray-300 pr-6">
                     <HeaderCell />

@@ -70,6 +70,7 @@ const invoicePrintTypes = [
   "sales_order",
   "purchase_order",
   "delivery_note",
+  "proforma_invoice",
 ];
 
 // Maps each print type to the category name used in ChooseTemplatePage.
@@ -82,6 +83,7 @@ const PRINT_TYPE_TO_CATEGORY: Record<string, string> = {
   sales_order:      "Sale Order",
   purchase_order:   "Purchase Order",
   delivery_note:    "Delivery Note",
+  proforma_invoice: "Proforma Invoice",
 };
 
 const PRINT_TYPE_TO_API_TYPE: Record<string, string> = {
@@ -93,6 +95,7 @@ const PRINT_TYPE_TO_API_TYPE: Record<string, string> = {
   sales_order: "sales_order",
   purchase_order: "purchase_order",
   delivery_note: "delivery_note",
+  proforma_invoice: "proforma_invoice",
 };
 
 const defaultColumns: MasterPrintColumn[] = [
@@ -135,6 +138,13 @@ export default function PrintRenderer({
   onReady,
 }: PrintRendererProps) {
   const { settings } = usePrintSettings();
+  const selectedPrintMode =
+    typeof printData === "object" &&
+    printData !== null &&
+    "_printMode" in printData
+      ? (printData as { _printMode?: typeof settings.printMode })._printMode
+      : undefined;
+  const effectivePrintMode = selectedPrintMode || settings.printMode;
   const [backendTemplate, setBackendTemplate] =
     useState<PrintTemplateRecord | null>(null);
   const [templateLoading, setTemplateLoading] = useState(true);
@@ -170,7 +180,7 @@ export default function PrintRenderer({
         ? settings.selectedTemplate
         : "";
 
-    if (settings.printMode === "thermal") {
+    if (effectivePrintMode === "thermal") {
       const customThermalTemplateId = selectedTemplate.startsWith(
         "custom:thermal:",
       )
@@ -200,7 +210,7 @@ export default function PrintRenderer({
       };
     }
 
-    if (settings.printMode === "dot_matrix") {
+    if (effectivePrintMode === "dot_matrix") {
       const customDotMatrixTemplateId = selectedTemplate.startsWith(
         "custom:dot_matrix:",
       )
@@ -273,10 +283,10 @@ export default function PrintRenderer({
     };
   }, [
     category,
+    effectivePrintMode,
     printType,
     resolvedTemplate,
     settings.categoryTemplates,
-    settings.printMode,
     settings.selectedTemplate,
   ]);
 
@@ -313,7 +323,7 @@ export default function PrintRenderer({
   }
 
   if (invoicePrintTypes.includes(printType)) {
-    if (settings.printMode === "thermal") {
+    if (effectivePrintMode === "thermal") {
       return (
         <ThermalReceiptPreview
           printData={printData}
@@ -326,7 +336,7 @@ export default function PrintRenderer({
       );
     }
 
-    if (settings.printMode === "dot_matrix") {
+    if (effectivePrintMode === "dot_matrix") {
       return (
         <DotMatrixPrintPreview
           printData={printData}

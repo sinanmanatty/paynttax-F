@@ -49,6 +49,7 @@ function toPresetItems(items: ReturnableItem[]): PresetItem[] {
       product_name: i.product_name,
       product_code: i.product_code,
       qty: i.returnable_qty,
+      initial_qty: i.returnable_qty,
       unit: i.unit,
       rate: i.rate,
       tax_pct: i.tax_pct,

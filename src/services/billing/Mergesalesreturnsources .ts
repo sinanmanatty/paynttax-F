@@ -14,6 +14,7 @@ export interface LoadedSalesReturnSource {
   employee_id: number | null;
   branch_id: number | null;
   branch_name: string;
+  stock_location_id: number | null;
   currency: string;
   tax_mode: string;
   source_type: SalesReturnSourceType;
@@ -48,6 +49,7 @@ export async function loadSalesReturnFromSource(
     employee_id: data.employee_id ?? null,
     branch_id: data.branch_id ?? null,
     branch_name: data.branch_name ?? "",
+    stock_location_id: data.stock_location_id ?? null,
     currency: data.currency ?? "INR",
     tax_mode: data.tax_mode ?? "exclusive",
     source_type: data.source_type,

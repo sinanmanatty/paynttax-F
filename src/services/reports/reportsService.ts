@@ -6,6 +6,7 @@ export type ReportDateFilter = {
   to_date?: string;
   ledger_name?: string;
   ledger_id?: number;
+  bank_id?: number;
   include_pdc?: boolean;
 };
 
@@ -14,8 +15,23 @@ const buildParams = (f?: ReportDateFilter) => ({
   to_date: f?.to_date,
   ledger_name: f?.ledger_name,
   ledger_id: f?.ledger_id,
+  bank_id: f?.bank_id,
   include_pdc: f?.include_pdc,
 });
+
+export function getReportErrorMessage(error: any, fallback = "Failed to load report") {
+  const status = error?.response?.status;
+  const detail = error?.response?.data?.detail || error?.response?.data?.message;
+
+  if (detail) return String(detail);
+  if (status === 401) return "Your session has expired. Please login again.";
+  if (status === 403) return "You do not have permission to view this report.";
+  if (status === 404) return "Report endpoint was not found.";
+  if (status >= 500) return "Server error while loading this report.";
+  if (error?.message === "Network Error") return "Cannot connect to the server.";
+
+  return fallback;
+}
 
 export const getPurchaseReport = async (filters?: ReportDateFilter) => {
   const res = await api.get("/reports/purchase", { params: buildParams(filters) });

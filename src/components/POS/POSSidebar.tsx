@@ -5,6 +5,7 @@ interface Props {
   cart: any[];
   total: number;
   updateQty: (id: number, type: string) => void;
+  onEditItem: (item: any) => void;
 
   selectedCustomer?: any;
   selectedEmployee?: any;
@@ -28,6 +29,7 @@ export default function POSSidebar({
   cart,
   total,
   updateQty,
+  onEditItem,
   selectedCustomer,
   selectedEmployee,
   onCustomerClick,
@@ -107,6 +109,7 @@ export default function POSSidebar({
                 item={item}
                 index={index}
                 updateQty={updateQty}
+                onEdit={onEditItem}
               />
             ))
           )}

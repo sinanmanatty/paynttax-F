@@ -21,6 +21,7 @@ import EmployeeCreationDrawer from "../../components/POS/EmployeeCreationDrawer"
 import POSHeader from "../../components/POS/POSHeader";
 import ProductGrid from "../../components/POS/ProductGrid";
 import POSSidebar from "../../components/POS/POSSidebar";
+import CommonModal from "../../components/POS/CommonModal";
 
 import {
   CustomerModal,
@@ -41,6 +42,11 @@ const normalizeText = (value: any) => String(value || "").trim().toLowerCase();
 const POS_HOLDS_STORAGE_KEY = "paynttax_pos_holds";
 const todayISO = () => new Date().toISOString().slice(0, 10);
 const round4 = (value: number) => Math.round((value + Number.EPSILON) * 10000) / 10000;
+const lineNetAmount = (item: any) => {
+  const amount = Number(item.price || 0) * Number(item.qty || 0);
+  const discountAmount = amount * (Number(item.discount_pct || 0) / 100);
+  return round4(amount - discountAmount);
+};
 
 const extractRows = (response: any) => {
   const data = response?.data?.data ?? response?.data ?? [];
@@ -128,6 +134,7 @@ export default function POS() {
 
   const [showHoldInvoice, setShowHoldInvoice] = useState(false);
   const [showRecall, setShowRecall] = useState(false);
+  const [editingCartItem, setEditingCartItem] = useState<any | null>(null);
 
   const [showPaymentPage, setShowPaymentPage] = useState(false);
   const [showSalesInfo, setShowSalesInfo] = useState(false);
@@ -445,11 +452,30 @@ export default function POS() {
     commitCartChange(nextCart);
   };
 
+  const updateCartItem = (updatedItem: any) => {
+    commitCartChange(
+      cart.map((item) =>
+        item.id === updatedItem.id
+          ? {
+              ...item,
+              ...updatedItem,
+              price: Number(updatedItem.price || 0),
+              qty: Number(updatedItem.qty || 0),
+              discount_pct: Number(updatedItem.discount_pct || 0),
+              unit: updatedItem.unit || item.unit || "Nos",
+              specification: updatedItem.specification || "",
+            }
+          : item,
+      ).filter((item) => Number(item.qty || 0) > 0),
+    );
+    setEditingCartItem(null);
+  };
+
   const grandTotal = round4(
     cart.reduce((sum, item) => {
-      const amount = Number(item.price || 0) * Number(item.qty || 0);
-      const taxAmount = amount * (Number(item.tax_pct || 0) / 100);
-      return sum + amount + taxAmount;
+      const net = lineNetAmount(item);
+      const taxAmount = net * (Number(item.tax_pct || 0) / 100);
+      return sum + net + taxAmount;
     }, 0),
   );
 
@@ -467,7 +493,9 @@ export default function POS() {
           qty: Number(item.qty || 0),
           unit: item.unit || "Nos",
           rate: Number(item.price || 0),
+          discount_pct: Number(item.discount_pct || 0),
           tax_pct: Number(item.tax_pct || 0),
+          specification: item.specification || "",
         })),
       },
     });
@@ -631,6 +659,7 @@ export default function POS() {
           cart={cart}
           total={grandTotal}
           updateQty={updateQty}
+          onEditItem={setEditingCartItem}
           selectedCustomer={selectedCustomer}
           selectedEmployee={selectedEmployee}
           onCustomerClick={() => setShowCustomer(true)}
@@ -717,7 +746,187 @@ export default function POS() {
         onRecall={handleRecallHold}
         onDelete={handleDeleteHold}
       />
+
+      <CartItemEditModal
+        item={editingCartItem}
+        onClose={() => setEditingCartItem(null)}
+        onDone={updateCartItem}
+      />
     </div>
+  );
+}
+
+function CartItemEditModal({
+  item,
+  onClose,
+  onDone,
+}: {
+  item: any | null;
+  onClose: () => void;
+  onDone: (item: any) => void;
+}) {
+  const [form, setForm] = useState({
+    price: "0",
+    qty: "1",
+    unit: "Nos",
+    discountPct: "0",
+    discountAmount: "0.00",
+    specification: "",
+  });
+
+  useEffect(() => {
+    if (!item) return;
+    const price = Number(item.price || item.rate || 0);
+    const qty = Number(item.qty || 0);
+    const discountPct = Number(item.discount_pct || 0);
+    const amount = price * qty;
+
+    setForm({
+      price: String(price),
+      qty: String(qty),
+      unit: item.unit || "Nos",
+      discountPct: String(discountPct),
+      discountAmount: ((amount * discountPct) / 100).toFixed(2),
+      specification: item.specification || "",
+    });
+  }, [item]);
+
+  const amount = Number(form.price || 0) * Number(form.qty || 0);
+
+  const updateDiscountPct = (value: string) => {
+    const pct = Number(value || 0);
+    setForm((prev) => ({
+      ...prev,
+      discountPct: value,
+      discountAmount: ((amount * pct) / 100).toFixed(2),
+    }));
+  };
+
+  const updateDiscountAmount = (value: string) => {
+    const discountAmount = Number(value || 0);
+    const pct = amount > 0 ? (discountAmount / amount) * 100 : 0;
+    setForm((prev) => ({
+      ...prev,
+      discountAmount: value,
+      discountPct: pct.toFixed(2),
+    }));
+  };
+
+  const handleDone = () => {
+    if (!item) return;
+    onDone({
+      ...item,
+      price: Number(form.price || 0),
+      qty: Number(form.qty || 0),
+      unit: form.unit || "Nos",
+      discount_pct: Number(form.discountPct || 0),
+      specification: form.specification,
+    });
+  };
+
+  const fieldCls =
+    "h-9 w-full rounded-md border border-slate-300 px-3 text-sm text-[#081b3f] outline-none focus:border-[#0146AD] focus:ring-1 focus:ring-[#0146AD]";
+  const labelCls = "text-xs font-semibold text-[#081b3f]";
+
+  return (
+    <CommonModal open={Boolean(item)} onClose={onClose} title="Edit" width="max-w-md">
+      <div className="space-y-3">
+        <label className="block space-y-2">
+          <span className={labelCls}>Rate (Exc Rate)</span>
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={form.price}
+            onChange={(event) => setForm((prev) => ({ ...prev, price: event.target.value }))}
+            className={fieldCls}
+          />
+        </label>
+
+        <div className="grid grid-cols-2 gap-4">
+          <label className="block space-y-2">
+            <span className={labelCls}>Quantity</span>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={form.qty}
+              onChange={(event) => setForm((prev) => ({ ...prev, qty: event.target.value }))}
+              className={fieldCls}
+            />
+          </label>
+
+          <label className="block space-y-2">
+            <span className={labelCls}>Unit</span>
+            <select
+              value={form.unit}
+              onChange={(event) => setForm((prev) => ({ ...prev, unit: event.target.value }))}
+              className={fieldCls}
+            >
+              {[form.unit, "Nos", "Pcs", "Kg", "Ltr", "Cm", "Sq.Cm"]
+                .filter(Boolean)
+                .filter((unit, index, units) => units.indexOf(unit) === index)
+                .map((unit) => (
+                  <option key={unit} value={unit}>
+                    {unit}
+                  </option>
+                ))}
+            </select>
+          </label>
+        </div>
+
+        <label className="block space-y-2">
+          <span className={labelCls}>Discount Percentage</span>
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={form.discountPct}
+            onChange={(event) => updateDiscountPct(event.target.value)}
+            className={fieldCls}
+          />
+        </label>
+
+        <label className="block space-y-2">
+          <span className={labelCls}>Discount Amount</span>
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={form.discountAmount}
+            onChange={(event) => updateDiscountAmount(event.target.value)}
+            className={fieldCls}
+          />
+        </label>
+
+        <label className="block space-y-2">
+          <span className={labelCls}>Specification</span>
+          <textarea
+            value={form.specification}
+            onChange={(event) => setForm((prev) => ({ ...prev, specification: event.target.value }))}
+            placeholder="Specification"
+            className={`${fieldCls} min-h-14 resize-none py-2`}
+          />
+        </label>
+      </div>
+
+      <div className="-mx-5 -mb-5 mt-4 flex justify-end gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3">
+        <button
+          type="button"
+          onClick={onClose}
+          className="h-9 rounded-md bg-red-500 px-5 text-sm font-bold text-white transition hover:bg-red-600"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={handleDone}
+          className="h-9 rounded-md bg-[#0146AD] px-7 text-sm font-bold text-white transition hover:bg-[#003f98]"
+        >
+          Done
+        </button>
+      </div>
+    </CommonModal>
   );
 }
 
@@ -751,6 +960,7 @@ function POSActionRail({
   onSelectLayout: (layout: "compact" | "normal" | "large") => void;
 }) {
   const [layoutOpen, setLayoutOpen] = useState(false);
+  const [hoveredAction, setHoveredAction] = useState<string | null>(null);
 
   const actions = [
     { label: "Home", icon: Home, onClick: onHome },
@@ -772,16 +982,26 @@ function POSActionRail({
     <aside className="flex h-full w-[72px] shrink-0 flex-col items-center border-r border-slate-200 bg-white py-[10px]">
       <div className="relative flex flex-1 flex-col items-center gap-[34px]">
         {actions.map(({ label, icon: Icon, onClick, disabled }) => (
-          <button
-            key={label}
-            type="button"
-            onClick={disabled ? undefined : onClick}
-            disabled={disabled}
-            title={label}
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0146AD] text-white shadow-sm transition hover:bg-[#003f98] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-[#0146AD]"
-          >
-            <Icon size={23} strokeWidth={3} />
-          </button>
+          <div key={label} className="relative">
+            <button
+              type="button"
+              onClick={disabled ? undefined : onClick}
+              onMouseEnter={() => setHoveredAction(label)}
+              onMouseLeave={() => setHoveredAction((current) => (current === label ? null : current))}
+              onFocus={() => setHoveredAction(label)}
+              onBlur={() => setHoveredAction((current) => (current === label ? null : current))}
+              disabled={disabled}
+              aria-label={label}
+              className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0146AD] text-white shadow-sm transition hover:bg-[#003f98] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-[#0146AD]"
+            >
+              <Icon size={23} strokeWidth={3} />
+            </button>
+            {hoveredAction === label && (
+              <div className="pointer-events-none absolute left-[46px] top-1/2 z-[70] -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white opacity-100 shadow-lg">
+                {label}
+              </div>
+            )}
+          </div>
         ))}
 
         {layoutOpen && (

@@ -25,7 +25,7 @@ import {
   transformSupplierLedgers,
   type CustomerLedger,
   type SupplierLedger,
-} from "../../services/billing/Ledgerservice ";
+} from "../../services/billing/ledgerService";
 
 export default function LedgerFundPage() {
   const [openDrawer, setOpenDrawer] = useState(false);

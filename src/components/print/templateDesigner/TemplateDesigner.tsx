@@ -30,12 +30,12 @@ const CATEGORY_TO_PRINT_TYPE: Record<string, string> = {
   Invoice: "sales_invoice",
   Purchase: "purchase_invoice",
   Quotation: "quotation",
-  "RFQ Issued": "rfq",
   "Sale Return": "sales_return",
   "Purchase Return": "purchase_return",
   "Sale Order": "sales_order",
   "Purchase Order": "purchase_order",
   "Delivery Note": "delivery_note",
+  "Proforma Invoice": "proforma_invoice",
 };
 
 function resolvePrintType(category: string | null) {

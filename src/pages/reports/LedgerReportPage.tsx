@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronUp, Download, Filter, Printer, Send } from "lucide-react";
 import toast from "react-hot-toast";
 import { useLocation } from "react-router-dom";
@@ -50,11 +50,18 @@ type LedgerOption = {
   status?: string;
 };
 
-const today = () => new Date().toISOString().slice(0, 10);
+const formatLocalDate = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const today = () => formatLocalDate(new Date());
 
 const firstDayOfMonth = () => {
   const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+  return formatLocalDate(new Date(now.getFullYear(), now.getMonth(), 1));
 };
 
 const formatDateForInput = (value?: string) => {
@@ -96,6 +103,8 @@ const thClass =
   "border-r border-[#2f66bd] px-3 py-2 text-left text-xs font-medium uppercase text-white last:border-r-0";
 const tdClass = "border-r border-gray-300 px-3 py-2 text-[#0d254b] last:border-r-0";
 
+const rowKeyFor = (row: LedgerRow, index: number) => row.id || `${row.voucherNo || "row"}-${index}`;
+
 export default function LedgerReportPage() {
   const location = useLocation();
   const { openPrintForm } = usePrintModal();
@@ -105,8 +114,14 @@ export default function LedgerReportPage() {
   const query = new URLSearchParams(location.search);
 
   const initialLedger = query.get("ledger") || routeState?.ledgerName || "";
-  const initialFrom = formatDateForInput(query.get("from_date") || routeState?.fromDate) || firstDayOfMonth();
-  const initialTo = formatDateForInput(query.get("to_date") || routeState?.toDate) || today();
+  const initialBankId = Number(query.get("bank_id")) || undefined;
+  const isBankBookView = query.get("source") === "bank-book";
+  const initialFrom =
+    formatDateForInput(query.get("from_date") || routeState?.fromDate) ||
+    (isBankBookView ? "" : firstDayOfMonth());
+  const initialTo =
+    formatDateForInput(query.get("to_date") || routeState?.toDate) ||
+    (isBankBookView ? "" : today());
 
   const [fromDate, setFromDate] = useState(initialFrom);
   const [toDate, setToDate] = useState(initialTo);
@@ -123,6 +138,10 @@ export default function LedgerReportPage() {
   const [loading, setLoading] = useState(false);
   const [ledgerFocused, setLedgerFocused] = useState(false);
   const [expandedItemRows, setExpandedItemRows] = useState<Record<string, boolean>>({});
+
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  }, [location.key]);
 
   useEffect(() => {
     getAllLedgers()
@@ -155,6 +174,10 @@ export default function LedgerReportPage() {
     }
     return sortOrder === "desc" ? copy.reverse() : copy;
   }, [activeRows, sortBy, sortOrder]);
+
+  useEffect(() => {
+    if (!displayItemDetails) setExpandedItemRows({});
+  }, [displayItemDetails]);
 
   const ledgerSearch = ledgerName.trim().toLowerCase();
   const filteredLedgerNames = ledgerSearch
@@ -190,10 +213,11 @@ export default function LedgerReportPage() {
         to_date: selectedTo || undefined,
         ledger_name: selectedLedger.trim(),
         ledger_id: selectedLedger === ledgerName ? ledgerId : undefined,
+        bank_id: selectedLedger === initialLedger ? initialBankId : undefined,
         include_pdc: selectedIncludePdc,
       });
       setRows(Array.isArray(data) ? data : []);
-      setExpandedItemRows({});
+      if (!displayItemDetails) setExpandedItemRows({});
     } catch {
       setRows([]);
       toast.error("Failed to load ledger report");
@@ -272,13 +296,14 @@ export default function LedgerReportPage() {
                 <h1 className="text-lg font-semibold text-[#102c57]">Ledger Report</h1>
               </div>
               <div className="flex flex-wrap justify-end gap-2">
-                <button onClick={handlePrint} className={actionClass}>
+                <button type="button" onClick={handlePrint} className={actionClass}>
                   <Printer size={16} /> Print
                 </button>
-                <button onClick={handleExport} className={actionClass}>
+                <button type="button" onClick={handleExport} className={actionClass}>
                   <Download size={16} /> Export
                 </button>
                 <button
+                  type="button"
                   onClick={() => toast.success("Ledger report ready to send")}
                   className={actionClass}
                 >
@@ -460,12 +485,15 @@ export default function LedgerReportPage() {
                 </div>
                 <div className="flex gap-3 pt-1">
                   <button
+                    type="button"
+                    disabled={loading}
                     onClick={() => void loadReport()}
-                    className="inline-flex h-10 items-center gap-2 rounded-md bg-[#0146AD] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]"
+                    className="inline-flex h-10 w-28 items-center justify-center gap-2 rounded-md bg-[#0146AD] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#003f98] disabled:cursor-wait disabled:opacity-90"
                   >
                     <Filter size={16} /> {loading ? "Loading" : "Show"}
                   </button>
                   <button
+                    type="button"
                     onClick={handleClear}
                     className="h-10 rounded-md border border-[#0146AD] px-5 text-sm font-semibold text-[#0146AD] transition-colors hover:bg-[#eef5ff]"
                   >
@@ -506,7 +534,7 @@ export default function LedgerReportPage() {
                           </tr>
                         )}
                         {sortedRows.map((row, index) => {
-                          const rowKey = row.id || `${row.voucherNo || "row"}-${index}`;
+                          const rowKey = rowKeyFor(row, index);
                           return (
                           <LedgerStatementRow
                             key={rowKey}

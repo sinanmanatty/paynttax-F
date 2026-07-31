@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { useState } from "react";
 
 import Layout from "../layout/Layout";
 import Breadcrumb from "../common/Breadcrumb";
@@ -12,6 +13,7 @@ import NormalTable, {
 import { useTableFilter } from "../hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { useLanguage } from "../../i18n";
+import PrinterTypeDialog from "../print/PrinterTypeDialog";
 
 export type ReportPageConfig = {
   /** Used for Breadcrumb and BillingHeaderCard type */
@@ -48,12 +50,100 @@ export type ReportPageConfig = {
   initialFilters?: { fromDate?: string; toDate?: string };
   serverDateFilter?: boolean;
   pagination?: boolean;
+  loading?: boolean;
+  loadingMessage?: string;
+  errorMessage?: string | null;
+  emptyMessage?: string;
 };
+
+const reportPrintTypes: Record<string, "invoice" | "purchase" | "sales_return" | "purchase_return"> = {
+  sales_report: "invoice",
+  purchase_report: "purchase",
+  sales_return_report: "sales_return",
+  purchase_return_report: "purchase_return",
+};
+
+const documentTitles: Record<string, string> = {
+  invoice: "Tax Invoice",
+  purchase: "Purchase Invoice",
+  sales_return: "Sales Return",
+  purchase_return: "Purchase Return",
+};
+
+function numberValue(value: unknown) {
+  return Number(String(value ?? "").replace(/[^0-9.-]/g, "") || 0);
+}
+
+function fieldValue(row: any, labels: string[]) {
+  const info = Array.isArray(row?.info) ? row.info : [];
+  const found = info.find((item: any) =>
+    labels.some((label) =>
+      String(item?.label || "").trim().toLowerCase() === label.toLowerCase(),
+    ),
+  );
+  return found?.value;
+}
+
+function buildInvoicePrintData(row: any, printType: string) {
+  const details = Array.isArray(row?.details) ? row.details : [];
+  const invoiceNo =
+    row.invoiceNo ||
+    row.salesNo ||
+    row.purchaseNo ||
+    row.salesReturnNo ||
+    row.purchaseReturnNo ||
+    fieldValue(row, ["Invoice No", "Purchase No", "Return No"]) ||
+    "";
+  const invoiceDate =
+    row.invoiceDate ||
+    row.salesDate ||
+    row.purchaseDate ||
+    row.salesReturnDate ||
+    row.purchaseReturnDate ||
+    fieldValue(row, ["Invoice Date", "Purchase Date", "Return Date"]) ||
+    "";
+
+  return {
+    documentTitle: documentTitles[printType] || "Invoice",
+    invoiceNo,
+    invoiceDate,
+    dueDate: fieldValue(row, ["Due Date"]) || invoiceDate,
+    customerName:
+      row.customerName ||
+      row.supplierName ||
+      row.vendor ||
+      fieldValue(row, ["Customer Name", "Vendor Name", "Supplier"]) ||
+      "",
+    customerPhone: fieldValue(row, ["Phone Number", "Phone"]) || "",
+    customerAddress: fieldValue(row, ["Address", "TRN No"]) || "",
+    paymentMode: row.payMode || fieldValue(row, ["Payment Mode"]) || "",
+    salesman: fieldValue(row, ["Employee"]) || "",
+    items: details.map((item: any) => ({
+      name: item.itemName || item.product || "",
+      description: item.itemCode || item.code || "",
+      qty: numberValue(item.qty ?? item.quantity),
+      price: numberValue(item.rate ?? item.rateExcl ?? item.rateIncl),
+      tax: numberValue(item.tax),
+      total: numberValue(item.netAmount ?? item.net ?? item.total),
+    })),
+    subtotal: numberValue(row.netValue ?? fieldValue(row, ["Net Value", "Sub Total"])),
+    taxAmount: numberValue(row.taxAmount ?? fieldValue(row, ["Tax Amount"])),
+    discount: numberValue(fieldValue(row, ["Discount", "Discount Amount"])),
+    total: numberValue(row.netAmount ?? fieldValue(row, ["Net Amount", "Grand Total"])),
+    amountInWords: "",
+    terms: "",
+    companyName: "",
+    companyAddress: "",
+    companyPhone: "",
+    trn: "",
+  };
+}
 
 export default function ReportListPage({ config }: { config: ReportPageConfig }) {
   const navigate = useNavigate();
   const { openPrintForm } = usePrintModal();
   const { t } = useLanguage();
+  const [printRow, setPrintRow] = useState<any | null>(null);
 
   const resolvedColumns: Column<any>[] =
     typeof config.columns === "function" ? config.columns() : config.columns;
@@ -113,6 +203,52 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
     });
   };
 
+  const csvCell = (value: unknown) => {
+    const text = String(value ?? "");
+    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+
+  const handleExportCsv = () => {
+    const header = printColumns.map((c) => csvCell(t(c.label))).join(",");
+    const lines = filteredData.map((row) =>
+      printColumns.map((c) => csvCell(row[c.key])).join(","),
+    );
+    const csv = [header, ...lines].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${config.breadcrumbType || "report"}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleSelectedPrint = (printMode: "regular" | "thermal") => {
+    if (!printRow) return;
+    const documentPrintType = reportPrintTypes[config.breadcrumbType];
+
+    if (documentPrintType) {
+      openPrintForm(documentPrintType, {
+        ...buildInvoicePrintData(printRow, documentPrintType),
+        _printMode: printMode,
+      });
+      setPrintRow(null);
+      return;
+    }
+
+    openPrintForm("report", {
+      title: t(config.title),
+      subtitle: t(config.subtitleSingle ?? config.subtitle),
+      columns: printColumns,
+      rows: [printRow],
+      printedAt: new Date().toLocaleString(),
+      _printMode: printMode,
+    });
+    setPrintRow(null);
+  };
+
   const actions = config.actions ?? { print: true };
   const showActions = Object.values(actions).some(Boolean);
 
@@ -131,6 +267,9 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
                 config.createRoute ? () => navigate(config.createRoute!) : undefined
               }
               onPrintClick={handlePrintReport}
+              onAction={(action) => {
+                if (action === "export") handleExportCsv();
+              }}
             />
 
             <SearchAndNavigateRow
@@ -148,28 +287,46 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
             />
 
             <div className="flex min-h-0 w-full flex-1 p-4">
-              <NormalTable
-                columns={resolvedColumns}
-                data={filteredData}
-                expandable={config.expandable}
-                renderExpanded={config.renderExpanded}
-                showActions={showActions}
-                pagination={config.pagination ?? true}
-                actions={actions}
-                onActionClick={(type, row) => {
-                  if (type === "print") {
-                    navigate("/settings/print");
-                    return;
-                  }
-                  config.onActionClick?.(type, row);
-                }}
-                showTotal={totalKeys.length > 0}
-                totalKeys={totalKeys.length > 0 ? totalKeys : undefined}
-              />
+              <div className="relative min-h-[260px] w-full">
+                {config.errorMessage && (
+                  <div className="mb-3 rounded-md border border-red-100 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+                    {t(config.errorMessage)}
+                  </div>
+                )}
+                {!config.loading && !config.errorMessage && filteredData.length === 0 && config.emptyMessage && (
+                  <div className="mb-3 rounded-md border border-amber-100 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">
+                    {t(config.emptyMessage)}
+                  </div>
+                )}
+                <NormalTable
+                  columns={resolvedColumns}
+                  data={filteredData}
+                  expandable={config.expandable}
+                  renderExpanded={config.renderExpanded}
+                  showActions={showActions}
+                  pagination={config.pagination ?? true}
+                  actions={actions}
+                  onActionClick={(type, row) => {
+                    if (type === "print") {
+                      setPrintRow(row);
+                      return;
+                    }
+                    config.onActionClick?.(type, row);
+                  }}
+                  showTotal={totalKeys.length > 0}
+                  totalKeys={totalKeys.length > 0 ? totalKeys : undefined}
+                />
+              </div>
             </div>
           </div>
         </MineWhiteBody>
       </div>
+
+      <PrinterTypeDialog
+        open={Boolean(printRow)}
+        onClose={() => setPrintRow(null)}
+        onSelect={handleSelectedPrint}
+      />
     </Layout>
   );
 }

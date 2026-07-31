@@ -35,6 +35,37 @@ function fmtMoney(n: number, currency = "INR"): string {
   return `${currency} ${n.toFixed(2)}`;
 }
 
+function localDate(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function isoDate(value?: string) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
+  return localDate(date);
+}
+
+function filterPurchasesByDate(
+  rows: PurchaseOut[],
+  filters?: { fromDate?: string; toDate?: string } | null,
+) {
+  const fromDate = filters?.fromDate;
+  const toDate = filters?.toDate;
+  if (!fromDate && !toDate) return rows;
+
+  return rows.filter((purchase) => {
+    const purchaseDate = isoDate(purchase.purchase_date || purchase.created_at);
+    if (!purchaseDate) return false;
+    if (fromDate && purchaseDate < fromDate) return false;
+    if (toDate && purchaseDate > toDate) return false;
+    return true;
+  });
+}
+
 // ─── Map real Purchase → PurchaseRow (info + details for expanded panel) ─────
 
 function mapPurchase(p: PurchaseOut): PurchaseRow {
@@ -92,24 +123,29 @@ function mapPurchase(p: PurchaseOut): PurchaseRow {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function PurchaseHistoryPage() {
+  const today = localDate(new Date());
+  const [initialFilters] = useState(() => ({ fromDate: today, toDate: today }));
   const [purchases, setPurchases] = useState<PurchaseRow[]>([]);
   const [loading, setLoading] = useState(true);
 
   // ── Load all purchases on mount ───────────────────────────────────────────
-  const loadPurchases = (params?: { from_date?: string; to_date?: string }) => {
+  const loadPurchases = (filters?: { fromDate?: string; toDate?: string } | null) => {
     setLoading(true);
-    getAllPurchases(params)
+    getAllPurchases({
+      from_date: filters?.fromDate,
+      to_date: filters?.toDate,
+    })
       .then((res) => {
         const raw: PurchaseOut[] = res?.data?.data ?? [];
-        setPurchases(raw.map(mapPurchase));
+        setPurchases(filterPurchasesByDate(raw, filters).map(mapPurchase));
       })
-      .catch(() => {})
+      .catch(() => setPurchases([]))
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
-    loadPurchases();
-  }, []);
+    loadPurchases(initialFilters);
+  }, [initialFilters]);
 
   // ── Table filter (column search) ──────────────────────────────────────────
   const { filteredData, applyFilter } = useTableFilter(purchases);
@@ -134,13 +170,14 @@ export default function PurchaseHistoryPage() {
           <SearchAndNavigateRow
             columns={filterColumns}
             showDate
+            initialFromDate={initialFilters.fromDate}
+            initialToDate={initialFilters.toDate}
             onFilter={(filters) => {
               // Date filter → re-fetch from backend with date params
-              if (filters.from_date || filters.to_date) {
-                loadPurchases({
-                  from_date: filters.from_date,
-                  to_date: filters.to_date,
-                });
+              if (filters?.fromDate || filters?.toDate) {
+                loadPurchases(filters);
+              } else if (!filters) {
+                loadPurchases(initialFilters);
               } else {
                 // Column text filter → client-side via useTableFilter
                 applyFilter({ ...filters, dateKey: "date" });

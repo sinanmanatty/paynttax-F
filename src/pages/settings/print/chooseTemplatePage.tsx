@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, SyntheticEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Pencil, Trash2, X } from "lucide-react";
+import { Check, Pencil, Trash2, X } from "lucide-react";
+import hotToast from "react-hot-toast";
 
 import Layout from "../../../components/layout/Layout";
 import DeleteConfirmPopup from "../../../components/common/DeleteConfirmPopup";
@@ -28,28 +29,28 @@ import {
 } from "../../../services/printSettingsService";
 
 const categories = [
-  "Invoice",
-  "Purchase",
-  "Quotation",
-  "RFQ Issued",
-  "Sale Return",
-  "Purchase Return",
-  "Sale Order",
-  "Purchase Order",
-  "Delivery Note",
+  { key: "Invoice", label: "Sales" },
+  { key: "Purchase", label: "Purchase" },
+  { key: "Quotation", label: "Quotation" },
+  { key: "Sale Return", label: "Sale Return" },
+  { key: "Purchase Return", label: "Purchase Return" },
+  { key: "Sale Order", label: "Sale Order" },
+  { key: "Purchase Order", label: "Purchase Order" },
+  { key: "Delivery Note", label: "Delivery Note" },
+  { key: "Proforma Invoice", label: "Proforma Invoice" },
 ];
 
-// Map display category names to API print_type values.
+// Map saved category keys to API print_type values.
 const CATEGORY_TO_PRINT_TYPE: Record<string, string> = {
   Invoice:          "sales_invoice",
   Purchase:         "purchase_invoice",
   Quotation:        "quotation",
-  "RFQ Issued":     "rfq",
   "Sale Return":    "sales_return",
   "Purchase Return":"purchase_return",
   "Sale Order":     "sales_order",
   "Purchase Order": "purchase_order",
   "Delivery Note":  "delivery_note",
+  "Proforma Invoice": "proforma_invoice",
 };
 
 const bankDetailsPreviewData = {
@@ -113,11 +114,18 @@ export default function ChooseTemplatePage() {
   const location = useLocation();
   const { t, isRTL } = useLanguage();
   const { settings, updateSetting } = usePrintSettings();
-  const [toast, setToast] = useState<string | null>(null);
   const [customTemplates, setCustomTemplates] = useState<PrintTemplateRecord[]>([]);
   const [selectedCustomTemplateId, setSelectedCustomTemplateId] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PrintTemplateRecord | null>(null);
   const [activeCategory, setActiveCategory] = useState("Invoice");
+
+  const showSavedMessage = (message: string) => {
+    hotToast.success(t(message), { id: `print-template-${message}` });
+  };
+
+  const showErrorMessage = (message: string) => {
+    hotToast.error(t(message), { id: `print-template-${message}` });
+  };
 
   useEffect(() => {
     const printType = CATEGORY_TO_PRINT_TYPE[activeCategory] ?? "sales_invoice";
@@ -166,18 +174,14 @@ export default function ChooseTemplatePage() {
 
     if (!message) return;
 
-    setToast(message);
+    hotToast.success(message, { id: "print-template-page-toast" });
     window.history.replaceState({}, document.title);
-
-    const timeout = window.setTimeout(() => {
-      setToast(null);
-    }, 2000);
-
-    return () => window.clearTimeout(timeout);
   }, [location.state]);
 
   const handleSaveAndUpdate = () => {
-    navigate("/settings/print");
+    navigate("/settings/print", {
+      state: { toast: "Print settings updated" },
+    });
   };
 
   const handleDesignTemplate = () => {
@@ -189,7 +193,7 @@ export default function ChooseTemplatePage() {
     );
   };
 
-  const handleClearCategoryTemplate = (category: string, e: React.MouseEvent) => {
+  const handleClearCategoryTemplate = (category: string, e: SyntheticEvent) => {
     e.stopPropagation();
     const updated = { ...settings.categoryTemplates };
     delete updated[category];
@@ -199,6 +203,13 @@ export default function ChooseTemplatePage() {
     }
     updateSetting("selectedTemplate", null);
     updateSetting("designerSettings", null);
+    savePrintSettings({
+      print_mode: "regular",
+      selected_template: null,
+      designer_settings: null,
+    })
+      .then(() => showSavedMessage("Template selection removed"))
+      .catch(() => showErrorMessage("Failed to remove template selection"));
   };
 
   const handleBuiltInTemplateSelect = (templateId: InvoiceTemplate) => {
@@ -219,7 +230,8 @@ export default function ChooseTemplatePage() {
     savePrintSettings({
       print_mode: "regular",
       selected_template: templateId,
-    }).catch(() => {});
+    })
+      .catch(() => showErrorMessage("Failed to save template selection"));
   };
 
   const handleCustomTemplateSelect = (template: PrintTemplateRecord) => {
@@ -247,9 +259,8 @@ export default function ChooseTemplatePage() {
       print_mode: "regular",
       selected_template: `custom:${template.id}`,
       designer_settings: template.settings,
-    }).catch(() => {
-      // Local selection remains visible even if backend is offline.
-    });
+    })
+      .catch(() => showErrorMessage("Failed to save template selection"));
   };
 
   const handleCustomTemplateEdit = (templateId: number) => {
@@ -275,24 +286,16 @@ export default function ChooseTemplatePage() {
           setSelectedCustomTemplateId(null);
         }
 
-        setToast(t("Template deleted"));
-        window.setTimeout(() => setToast(null), 2000);
+        showSavedMessage("Template deleted");
       })
       .catch(() => {
-        setToast(t("Delete failed"));
-        window.setTimeout(() => setToast(null), 2000);
+        showErrorMessage("Delete failed");
       });
   };
 
   return (
     <Layout>
       <div className="min-h-screen bg-[#f4f7fb] px-3 py-4 text-slate-800">
-        {toast && (
-          <div className="fixed right-6 top-6 z-50 rounded-lg bg-green-600 px-5 py-3 text-sm font-semibold text-white shadow-lg">
-            {toast}
-          </div>
-        )}
-
         <div className="min-h-[calc(100vh-120px)] rounded-2xl bg-white px-6 py-6 shadow-sm">
           <div className="mb-10 flex items-center justify-between">
             <h1 className="text-[18px] font-semibold text-slate-800">
@@ -310,29 +313,55 @@ export default function ChooseTemplatePage() {
 
           <div className="scrollbar-hide mb-8 flex gap-3 overflow-x-auto px-7 pb-4">
             {categories.map((category) => {
-              const isActive = category === activeCategory;
-              const catTemplate = settings.categoryTemplates?.[category];
+              const isActive = category.key === activeCategory;
+              const catTemplate = settings.categoryTemplates?.[category.key];
               return (
                 <button
-                  key={category}
+                  key={category.key}
                   type="button"
-                  onClick={() => setActiveCategory(category)}
-                  className={`relative h-[54px] shrink-0 rounded-full border px-6 text-[14px] font-semibold shadow-sm transition ${
+                  onClick={() => setActiveCategory(category.key)}
+                  className={`group relative flex min-h-[54px] shrink-0 items-center gap-2 rounded-full border py-2 pl-6 pr-5 text-[14px] font-semibold shadow-sm transition ${
                     isActive
                       ? "border-[#0072bc] bg-[#0072bc] text-white"
                       : "border-slate-200 bg-white text-slate-700 hover:border-[#0072bc] hover:text-[#0072bc]"
                   }`}
                 >
-                  {t(category)}
+                  <span>{t(category.label)}</span>
                   {catTemplate && (
-                    <span
-                      className="ml-2 inline-flex items-center gap-0.5 rounded-full bg-green-500 pl-1.5 pr-1 py-0.5 text-[10px] font-bold text-white"
-                      onClick={(e) => handleClearCategoryTemplate(category, e)}
-                      title={t("Clear template selection")}
-                    >
-                      ✓
-                      <X size={9} strokeWidth={3} />
-                    </span>
+                    <>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                          isActive
+                            ? "bg-white/20 text-white"
+                            : "bg-emerald-50 text-emerald-700"
+                        }`}
+                      >
+                        <Check size={12} strokeWidth={3} />
+                        {t("Selected")}
+                      </span>
+
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        onClick={(event) =>
+                          handleClearCategoryTemplate(category.key, event)
+                        }
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            handleClearCategoryTemplate(category.key, event);
+                          }
+                        }}
+                        title={t("Clear template selection")}
+                        aria-label={t("Clear template selection")}
+                        className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition ${
+                          isActive
+                            ? "border-white/35 bg-white/10 text-white hover:bg-white/20"
+                            : "border-slate-200 bg-white text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                        }`}
+                      >
+                        <X size={14} strokeWidth={2.5} />
+                      </span>
+                    </>
                   )}
                 </button>
               );

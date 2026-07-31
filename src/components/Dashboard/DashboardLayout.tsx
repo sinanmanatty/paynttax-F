@@ -1,5 +1,6 @@
 // components/Dashboard/DashboardLayout.tsx
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useLanguage } from "../../i18n";
 import {
   AlertTriangle,
@@ -102,6 +103,11 @@ function compactMoney(value: number | undefined) {
   return String(amount);
 }
 
+function openInvoiceReport(navigate: ReturnType<typeof useNavigate>, status: string, date: "all" | "today" = "all") {
+  const params = new URLSearchParams({ status, date });
+  navigate(`/billing/transaction-report?${params.toString()}`);
+}
+
 export default function DashboardLayout({
   config,
   onAction,
@@ -179,8 +185,10 @@ function UserOperationsDashboard({
   onAction?: (action: string) => void;
 }) {
   const { t } = useLanguage();
+  const navigate = useNavigate();
   const permissions = useAuthStore((state) => state.permissions) ?? [];
   const canUse = (perm: string) => hasPermission(permissions, perm);
+  const attentionRef = useRef<HTMLElement | null>(null);
   const [data, setData] = useState<UserDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -309,12 +317,25 @@ function UserOperationsDashboard({
 
   const invoiceStatus = data
     ? [
-        { label: "Draft", value: data.invoiceStatus.draft, color: "bg-slate-500" },
-        { label: "Posted", value: data.invoiceStatus.posted, color: "bg-blue-500" },
-        { label: "Paid Today", value: data.invoiceStatus.paidToday, color: "bg-emerald-500" },
-        { label: "Open", value: data.invoiceStatus.open, color: "bg-amber-500" },
+        { label: "Draft", value: data.invoiceStatus.draft, color: "bg-slate-500", status: "draft" },
+        { label: "Posted", value: data.invoiceStatus.posted, color: "bg-blue-500", status: "posted" },
+        { label: "Paid Today", value: data.invoiceStatus.paidToday, color: "bg-emerald-500", status: "paid", date: "today" as const },
+        { label: "Open", value: data.invoiceStatus.open, color: "bg-amber-500", status: "open" },
       ]
     : [];
+
+  const getKpiAction = (label: string) => {
+    if (label === "Open Invoices" || label === "Pending Amount") {
+      return () => openInvoiceReport(navigate, "open");
+    }
+    if (label === "Paid Today") {
+      return () => openInvoiceReport(navigate, "paid", "today");
+    }
+    if (label === "Alerts") {
+      return () => attentionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    return undefined;
+  };
 
   return (
     <div className="min-h-[calc(100vh-96px)] bg-slate-50 px-1 py-2">
@@ -361,8 +382,17 @@ function UserOperationsDashboard({
         {!loading &&
           kpis.map((item) => {
             const Icon = item.icon;
+            const onClick = getKpiAction(item.label);
+            const CardTag = onClick ? "button" : "section";
             return (
-              <section key={item.label} className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
+              <CardTag
+                key={item.label}
+                type={onClick ? "button" : undefined}
+                onClick={onClick}
+                className={`w-full rounded-md border border-slate-200 bg-white p-4 text-left shadow-sm ${
+                  onClick ? "cursor-pointer transition hover:border-blue-200 hover:shadow-md" : ""
+                }`}
+              >
                 <div className="flex items-start justify-between">
                   <div>
                     <p className="text-xs font-semibold uppercase text-slate-400">{t(item.label)}</p>
@@ -373,7 +403,7 @@ function UserOperationsDashboard({
                     <Icon size={18} />
                   </span>
                 </div>
-              </section>
+              </CardTag>
             );
           })}
       </div>
@@ -446,13 +476,18 @@ function UserOperationsDashboard({
           ) : (
             <div className="mt-4 space-y-3">
               {invoiceStatus.map((item) => (
-                <div key={item.label} className="flex items-center justify-between rounded-md border border-slate-100 px-3 py-2">
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => openInvoiceReport(navigate, item.status, item.date ?? "all")}
+                  className="flex w-full items-center justify-between rounded-md border border-slate-100 px-3 py-2 text-left transition hover:border-blue-200 hover:bg-blue-50"
+                >
                   <div className="flex items-center gap-2">
                     <span className={`h-2.5 w-2.5 rounded-full ${item.color}`} />
                     <span className="text-sm font-semibold text-slate-600">{t(item.label)}</span>
                   </div>
                   <span className="text-base font-bold text-slate-950">{item.value}</span>
-                </div>
+                </button>
               ))}
             </div>
           )}
@@ -488,7 +523,7 @@ function UserOperationsDashboard({
         </section>
       </div>
 
-      <section className="mt-3 rounded-md border border-slate-200 bg-white p-4 shadow-sm">
+      <section ref={attentionRef} className="mt-3 rounded-md border border-slate-200 bg-white p-4 shadow-sm">
         <div className="mb-3 flex items-center gap-2">
           <AlertTriangle size={18} className="text-amber-600" />
           <h2 className="text-base font-semibold text-slate-950">{t("Attention")}</h2>
@@ -535,6 +570,8 @@ function AdminOperationsDashboard({
   onAction?: (action: string) => void;
 }) {
   const { t } = useLanguage();
+  const navigate = useNavigate();
+  const attentionRef = useRef<HTMLElement | null>(null);
   const chartColors = {
     grid: "#E2E8F0",
     axisTick: "#64748B",
@@ -659,12 +696,19 @@ function AdminOperationsDashboard({
 
   const workQueue = data
     ? [
-        { label: "Pending Invoices", value: String(data.kpis.pendingInvoiceCount), color: "bg-amber-500" },
+        { label: "Pending Invoices", value: String(data.kpis.pendingInvoiceCount), color: "bg-amber-500", action: () => openInvoiceReport(navigate, "open") },
         { label: "Low Stock Items", value: String(data.kpis.lowStockCount), color: "bg-red-500" },
         { label: "Today Payments", value: money(data.cashFlow.payments), color: "bg-blue-500" },
-        { label: "Alerts", value: String(data.alerts.length), color: "bg-slate-500" },
+        { label: "Alerts", value: String(data.alerts.length), color: "bg-slate-500", action: () => attentionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }) },
       ]
     : [];
+
+  const getAdminKpiAction = (label: string) => {
+    if (label === "Pending Dues") {
+      return () => openInvoiceReport(navigate, "open");
+    }
+    return undefined;
+  };
 
   // "Collection" (todayCollection) and "Receipts" (cashFlow.receipts) are the
   // same underlying figure from the backend — showing both as separate bars
@@ -747,8 +791,17 @@ function AdminOperationsDashboard({
         {!loading &&
           kpis.map((item) => {
             const Icon = item.icon;
+            const onClick = getAdminKpiAction(item.label);
+            const CardTag = onClick ? "button" : "section";
             return (
-              <section key={item.label} className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
+              <CardTag
+                key={item.label}
+                type={onClick ? "button" : undefined}
+                onClick={onClick}
+                className={`w-full rounded-md border border-slate-200 bg-white p-4 text-left shadow-sm ${
+                  onClick ? "cursor-pointer transition hover:border-blue-200 hover:shadow-md" : ""
+                }`}
+              >
                 <div className="flex items-start justify-between">
                   <div>
                     <p className="text-xs font-semibold uppercase text-slate-400">{t(item.label)}</p>
@@ -759,7 +812,7 @@ function AdminOperationsDashboard({
                     <Icon size={18} />
                   </span>
                 </div>
-              </section>
+              </CardTag>
             );
           })}
       </div>
@@ -894,13 +947,17 @@ function AdminOperationsDashboard({
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-              <div className="mt-3 flex items-center justify-between rounded-md border border-amber-100 bg-amber-50 px-4 py-3">
+              <button
+                type="button"
+                onClick={() => openInvoiceReport(navigate, "open")}
+                className="mt-3 flex w-full items-center justify-between rounded-md border border-amber-100 bg-amber-50 px-4 py-3 text-left transition hover:border-amber-200 hover:bg-amber-100"
+              >
                 <div>
                   <p className="text-xs font-semibold uppercase text-amber-700">{t("Pending Dues")}</p>
                   <p className="text-xs text-amber-700/80">Kept separate so today&apos;s movement stays readable.</p>
                 </div>
                 <p className="text-lg font-bold text-amber-700">{money(data.kpis.pendingDues)}</p>
-              </div>
+              </button>
             </div>
           )}
         </section>
@@ -1027,20 +1084,30 @@ function AdminOperationsDashboard({
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3">
-              {workQueue.map((item) => (
-                <div key={item.label} className="rounded-md border border-slate-100 p-3">
+              {workQueue.map((item) => {
+                const QueueTag = item.action ? "button" : "div";
+                return (
+                <QueueTag
+                  key={item.label}
+                  type={item.action ? "button" : undefined}
+                  onClick={item.action}
+                  className={`rounded-md border border-slate-100 p-3 text-left ${
+                    item.action ? "cursor-pointer transition hover:border-blue-200 hover:bg-blue-50" : ""
+                  }`}
+                >
                   <div className={`mb-3 h-1.5 w-12 rounded-full ${item.color}`} />
                   <p className="text-2xl font-bold text-slate-950">{item.value}</p>
                   <p className="mt-1 text-xs font-medium text-slate-500">{t(item.label)}</p>
-                </div>
-              ))}
+                </QueueTag>
+                );
+              })}
             </div>
           )}
         </section>
       </div>
 
       <div className="mt-3 grid gap-3 xl:grid-cols-[0.85fr_1.15fr]">
-        <section className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
+        <section ref={attentionRef} className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
           <div className="mb-3 flex items-center gap-2">
             <AlertTriangle size={18} className="text-amber-600" />
             <h2 className="text-base font-semibold text-slate-950">{t("Attention")}</h2>

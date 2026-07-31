@@ -30,6 +30,7 @@ import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import CreateInvoiceFromModal from "../../components/billing&inventory/Createinvoicefrommodal";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
+import { useUnsavedNavigationWarning } from "../../hooks/useUnsavedNavigationWarning";
 import {
   updateFormStateWithSharedMoreInfo,
   useSharedMoreInfoDefaults,
@@ -39,6 +40,7 @@ import {
   createInvoice,
   getInvoiceById,
   getNextInvoiceNo,
+  postInvoice,
   updateInvoice,
   type InvoiceCreate,
   type InvoiceItemCreate,
@@ -101,6 +103,23 @@ function isValidInvoiceItem(item: PurchaseOrderItemCreate) {
 }
 
 const Field = BillingField;
+const sharedDefaultKeys = new Set([
+  "credit_period",
+  "sales_ledger",
+  "purchase_ledger",
+  "pricelist",
+]);
+
+function hasMeaningfulFormValue(formState: Record<string, any>) {
+  return Object.entries(formState).some(([key, value]) => {
+    if (sharedDefaultKeys.has(key)) return false;
+    if (key === "tax_mode") return value && value !== "exclusive";
+    if (Array.isArray(value)) return value.length > 0;
+    if (typeof value === "number") return value !== 0;
+    if (typeof value === "string") return value.trim() !== "";
+    return Boolean(value);
+  });
+}
 
 // ─── Info cell ───────────────────────────────────────────────────────────────
 
@@ -381,6 +400,20 @@ export default function BillingPage() {
   const routeState = location.state as KotInvoiceState | ReportInvoiceEditState | null;
   const isSalesReportEdit =
     routeState?.source === "sales-report-edit" && Boolean(routeState.invoiceId);
+  const hasUnsavedChanges =
+    hasMeaningfulFormValue(formState) ||
+    Boolean(prefillItems?.length) ||
+    subTotal !== 0 ||
+    taxAmount !== 0 ||
+    itemsTotal !== 0 ||
+    grandTotal !== 0 ||
+    discountAmount !== 0 ||
+    adjustmentAmount !== 0;
+
+  const unsavedNavigationWarning = useUnsavedNavigationWarning(
+    hasUnsavedChanges,
+    "Sale",
+  );
 
   // ── Load next invoice number ────────────────────────────────────────────
   const loadNextNo = () => {
@@ -677,7 +710,12 @@ export default function BillingPage() {
       const response = editingInvoiceId
         ? await updateInvoice(editingInvoiceId, payload)
         : await createInvoice(payload);
-      const savedInvoice = response.data?.data;
+      let savedInvoice = response.data?.data;
+
+      if (savedInvoice?.id && savedInvoice.status === "draft") {
+        const postedResponse = await postInvoice(savedInvoice.id);
+        savedInvoice = postedResponse.data?.data || savedInvoice;
+      }
 
       if (pendingKotInvoice) {
         toast.success("Related KOTs marked as billed");
@@ -898,6 +936,7 @@ export default function BillingPage() {
         successDuration={3000}
         onSuccessClose={() => { setSuccessOpen(false); navigate("/billing"); }} />
 
+      {unsavedNavigationWarning}
     </Layout>
   );
 }

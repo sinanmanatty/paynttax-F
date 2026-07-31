@@ -36,9 +36,13 @@ export default function SmartSearch({
   const handleClear = () => {
     setType("");
     setValue("");
-    setFromDate("");
-    setToDate("");
-    onFilter(null);
+    setFromDate(initialFromDate);
+    setToDate(initialToDate);
+    onFilter(
+      initialFromDate || initialToDate
+        ? { type: "", value: "", fromDate: initialFromDate, toDate: initialToDate }
+        : null,
+    );
   };
 
   return (

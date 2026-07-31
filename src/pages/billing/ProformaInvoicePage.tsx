@@ -282,7 +282,7 @@ export default function ProformaInvoicePage() {
     const items = currentItems();
     const paymentMode = getPrintablePaymentMode(formState, "CASH");
     openPrintForm(
-      "invoice",
+      "proforma_invoice",
       buildPrintData({
         proformaNo,
         proformaDate,
@@ -368,7 +368,7 @@ export default function ProformaInvoicePage() {
 
       if (shouldPrint) {
         printAfterSaveRef.current = false;
-        openPrintForm("invoice", {
+        openPrintForm("proforma_invoice", {
           ...printSnapshot,
           ...(savedData ?? {}),
           paymentMode: savedData?.payment_method || printSnapshot?.paymentMode,

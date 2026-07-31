@@ -11,7 +11,7 @@ import {
   type InvoiceForReceipt,
   type BillForPayment,
   PAYMENT_TYPES,
-} from "../../../services/billing/Ledgerservice "; // ✅ FIXED IMPORT PATH
+} from "../../../services/billing/ledgerService";
 import { getBanks } from "../../../services/creations/bankService";
 import { getResponseList } from "../../../utils/apiResponse";
 

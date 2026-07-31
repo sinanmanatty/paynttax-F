@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { PageType } from "../../types/pageTypes";
 import { summaryData } from "../../data/Billing/summaryData";
 import { DiscountModal } from "../POS/DiscountModal";
@@ -42,6 +42,10 @@ export default function SummaryCard({
 
   const grandTotal = itemsTotal - discountAmount + adjustmentAmount;
 
+  useEffect(() => {
+    onGrandTotalChange(grandTotal);
+  }, [grandTotal, onGrandTotalChange]);
+
   const liveValue = (rowType: string): string => {
     switch (rowType) {
       case "subTotal":
@@ -67,7 +71,8 @@ export default function SummaryCard({
 
   const handleAdjustmentDone = (charges: { amount: number; type: string }[]) => {
     const total = charges.reduce(
-      (sum, c) => sum + (c.type === "Debit" ? -c.amount : c.amount),
+      (sum, c) =>
+        sum + (c.type === "Credit" ? -c.amount : c.amount),
       0,
     );
     onAdjustmentChange(total);
@@ -153,6 +158,7 @@ export default function SummaryCard({
         open={showAdjustment}
         onClose={() => setShowAdjustment(false)}
         onDone={handleAdjustmentDone}
+        typeOptions={["Debit", "Credit"]}
       />
     </div>
   );

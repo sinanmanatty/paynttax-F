@@ -27,7 +27,7 @@ import {
   getCustomerCreditTransactions,
   getSupplierCashTransactions,
   getSupplierCreditTransactions,
-} from "../../../services/billing/Ledgerservice ";
+} from "../../../services/billing/ledgerService";
 
 export default function LedgerTransactionsPage() {
   const { type } = useParams();

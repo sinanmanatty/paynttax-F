@@ -1,9 +1,5 @@
-// components/payment/MultiplePaymentModal.tsx
-//
-// ✅ UPDATED — accepts initialPayments (so re-opening keeps existing splits),
-// supports deleting a row, shows the REAL sale total + balance.
-
 import { useEffect, useState } from "react";
+import { Trash2 } from "lucide-react";
 import CommonModal from "../POS/CommonModal";
 
 export interface PaymentEntry {
@@ -22,6 +18,7 @@ interface PaymentModeModalProps {
 }
 
 const defaultModes = ["Cash", "Credit"];
+const formatAmount = (value: number) => Number(value || 0).toFixed(2);
 
 export function PaymentModeModal({
   open,
@@ -31,113 +28,166 @@ export function PaymentModeModal({
   paymentModes = defaultModes,
   initialPayments = [],
 }: PaymentModeModalProps) {
-
   const [payments, setPayments] = useState<PaymentEntry[]>(initialPayments);
   const [mode, setMode] = useState("");
   const [amount, setAmount] = useState("");
+  const [error, setError] = useState("");
 
-  // Re-sync with parent's payments every time the modal opens
   useEffect(() => {
-    if (open) setPayments(initialPayments);
+    if (open) {
+      setPayments(initialPayments);
+      setMode("");
+      setAmount("");
+      setError("");
+    }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const paidTotal = payments.reduce((sum, p) => sum + p.amount, 0);
-  const balance = saleTotal - paidTotal;
+  const balance = Number((saleTotal - paidTotal).toFixed(2));
+  const isPaid = Math.abs(balance) <= 0.01;
 
   const handleAdd = () => {
-    const amt = parseFloat(amount) || 0;
-    if (!mode || amt <= 0) return;
-    setPayments([...payments, { id: Date.now(), mode, amount: amt }]);
+    setError("");
+
+    if (!mode) {
+      setError("Please select payment mode");
+      return;
+    }
+
+    const fallbackAmount = balance > 0 ? balance : saleTotal;
+    const nextAmount = amount.trim() ? parseFloat(amount) : fallbackAmount;
+    const paymentAmount = Number((nextAmount || 0).toFixed(2));
+
+    if (paymentAmount <= 0) {
+      setError("Enter a valid amount");
+      return;
+    }
+
+    if (paymentAmount > balance + 0.01) {
+      setError("Amount cannot be more than balance");
+      return;
+    }
+
+    setPayments([
+      ...payments,
+      { id: Date.now(), mode: mode.toUpperCase(), amount: paymentAmount },
+    ]);
     setMode("");
     setAmount("");
   };
 
-  const handleRemove = (id: number) =>
+  const handleRemove = (id: number) => {
     setPayments(payments.filter((p) => p.id !== id));
+    setError("");
+  };
 
   const handleDone = () => {
-    onDone(payments);   // hand splits back to the page via PaymentSection
+    if (payments.length === 0) {
+      setError("Add at least one payment");
+      return;
+    }
+
+    if (!isPaid) {
+      setError("Payments must match sale total");
+      return;
+    }
+
+    onDone(payments);
     onClose();
   };
 
   return (
-    <CommonModal open={open} onClose={onClose} title="Payment Mode" width="max-w-lg">
-
-      {/* Mode selector */}
-      <div className="mb-3">
+    <CommonModal open={open} onClose={onClose} title="Payment Mode" width="max-w-xl">
+      <div className="space-y-4">
         <select
           value={mode}
-          onChange={(e) => setMode(e.target.value)}
-          className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-teal-500 text-gray-600"
+          onChange={(event) => {
+            setMode(event.target.value);
+            setError("");
+          }}
+          className="h-11 w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-[#1f2d5a] outline-none focus:border-[#0146AD] focus:ring-1 focus:ring-[#0146AD]"
         >
-          <option value="">Select payment mode</option>
-          {paymentModes.map((m) => (
-            <option key={m} value={m}>
-              {m}
+          <option value="">Payment Mode</option>
+          {paymentModes.map((paymentMode) => (
+            <option key={paymentMode} value={paymentMode}>
+              {paymentMode.toUpperCase()}
             </option>
           ))}
         </select>
-      </div>
 
-      {/* Amount + Add */}
-      <div className="flex gap-2 mb-4">
-        <input
-          type="number"
-          min={0}
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          placeholder="Amount"
-          className="flex-1 border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-teal-500"
-        />
-        <button
-          onClick={handleAdd}
-          className="px-6 py-2 bg-blue-600 text-white text-sm rounded hover:bg-blue-700 transition"
-        >
-          Add
-        </button>
-      </div>
-
-      {/* Payment list */}
-      <div className="min-h-[100px] max-h-[180px] overflow-y-auto space-y-1">
-        {payments.map((p) => (
-          <div
-            key={p.id}
-            className="flex justify-between items-center text-sm py-1 border-b border-gray-100"
+        <div className="flex gap-5">
+          <input
+            type="number"
+            min={0}
+            value={amount}
+            onChange={(event) => {
+              setAmount(event.target.value);
+              setError("");
+            }}
+            placeholder="Amount"
+            className="h-11 flex-1 rounded-md border border-gray-300 px-4 text-sm outline-none focus:border-[#0146AD] focus:ring-1 focus:ring-[#0146AD]"
+          />
+          <button
+            type="button"
+            onClick={handleAdd}
+            className="h-11 w-44 rounded-md bg-[#0b74c4] text-sm font-bold text-white transition hover:bg-[#075f9f]"
           >
-            <span className="text-gray-600">{p.mode}</span>
-            <span className="flex items-center gap-3">
-              <span className="font-medium">{p.amount.toFixed(2)}</span>
-              <button
-                onClick={() => handleRemove(p.id)}
-                className="text-red-500 hover:text-red-700 text-xs font-semibold"
-              >
-                ✕
-              </button>
-            </span>
+            Add
+          </button>
+        </div>
+
+        {error && (
+          <div className="rounded-md border border-red-100 bg-red-50 px-3 py-2 text-sm font-semibold text-red-600">
+            {error}
           </div>
-        ))}
+        )}
+
+        <div className="min-h-[145px] max-h-[220px] space-y-2 overflow-y-auto">
+          {payments.map((payment) => (
+            <div
+              key={payment.id}
+              className="flex h-11 items-center justify-between bg-gray-200 px-3 text-sm font-bold text-[#1f2d5a]"
+            >
+              <span>
+                {payment.mode.toUpperCase()} - {formatAmount(payment.amount)}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleRemove(payment.id)}
+                className="flex h-8 w-8 items-center justify-center rounded text-red-600 transition hover:bg-red-50"
+                aria-label="Remove payment"
+              >
+                <Trash2 size={17} />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-2 gap-y-3 text-sm font-bold text-[#1f2d5a]">
+          <span className={isPaid ? "text-green-600" : "text-red-600"}>
+            Balance : {formatAmount(Math.max(balance, 0))}
+          </span>
+          <span />
+          <span>Sale Total : {formatAmount(saleTotal)}</span>
+          <span className="text-right">Total : {formatAmount(paidTotal)}</span>
+        </div>
       </div>
 
-      {/* Totals */}
-      <div className="flex justify-between mt-3 text-sm font-semibold">
-        <span className="text-teal-600">Sale Total : {saleTotal.toFixed(2)}</span>
-        <span className="text-teal-600">Paid : {paidTotal.toFixed(2)}</span>
-        <span className={balance === 0 ? "text-green-600" : "text-red-500"}>
-          Balance : {balance.toFixed(2)}
-        </span>
-      </div>
-
-      {/* Footer */}
-      <div className="flex justify-end gap-2 mt-4">
+      <div className="-mx-5 -mb-5 mt-4 flex justify-end gap-5 border-t border-gray-200 px-5 py-3">
         <button
-          onClick={() => { setPayments(initialPayments); onClose(); }}
-          className="px-5 py-1.5 bg-red-500 text-white text-sm rounded hover:bg-red-600 transition"
+          type="button"
+          onClick={() => {
+            setPayments(initialPayments);
+            onClose();
+          }}
+          className="h-10 w-24 rounded-md bg-red-500 text-sm font-bold text-white transition hover:bg-red-600"
         >
           Cancel
         </button>
         <button
+          type="button"
           onClick={handleDone}
-          className="px-6 py-1.5 bg-blue-600 text-white text-sm rounded hover:bg-blue-700 transition"
+          className="h-10 w-20 rounded-md bg-[#0b74c4] text-sm font-bold text-white transition hover:bg-[#075f9f]"
         >
           Done
         </button>

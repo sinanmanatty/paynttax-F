@@ -11,9 +11,8 @@ import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import BillingField from "../../components/Billing/BillingField";
-import { inputCls, selectCls } from "../../components/Billing/billingStyles";
-import { useSuppliers } from "../../components/Billing/useSuppliers";
-import SupplierCreationDrawer from "../../components/Billing/SupplierCreationDrawer";
+import { inputCls } from "../../components/Billing/billingStyles";
+import SupplierSearchInput from "../../components/common/SupplierSearchInput";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 
 import {
@@ -50,7 +49,6 @@ interface POFormProps {
 }
 
 function PurchaseOrderForm({ formState, onFormChange, onMoreInfo }: POFormProps) {
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [basicOpen, setBasicOpen] = usePersistentBooleanState(
     "paynttax.purchaseOrder.header.basicOpen",
     true,
@@ -60,7 +58,6 @@ function PurchaseOrderForm({ formState, onFormChange, onMoreInfo }: POFormProps)
     true,
   );
 
-  const { suppliers, reloadSuppliers } = useSuppliers();
   const h = (key: string, val: any) => onFormChange(key, val);
 
   return (
@@ -151,35 +148,21 @@ function PurchaseOrderForm({ formState, onFormChange, onMoreInfo }: POFormProps)
 
         {advancedOpen && (
           <div className="grid grid-cols-4 gap-3 border-t border-gray-200 px-4 pb-4 pt-4">
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-gray-500">
-                  Vendor Name <span className="text-red-500">*</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setDrawerOpen(true)}
-                  className="flex items-center gap-1 text-sm font-semibold text-[#0146AD] hover:opacity-80"
-                >
-                  <span className="text-lg leading-none">+</span> New Supplier
-                </button>
-              </div>
-              <select
-                value={formState.supplier_id || ""}
-                onChange={(event) => {
-                  const found = suppliers.find((supplier) => String(supplier.id) === event.target.value);
-                  h("supplier_id", event.target.value);
-                  h("supplier_name", found?.name || "");
+            <div className="col-span-2">
+              <SupplierSearchInput
+                value={formState.supplier_id ? Number(formState.supplier_id) : null}
+                label={formState.supplier_name || ""}
+                onChange={(id, supplier) => {
+                  h("supplier_id", id);
+                  h("supplier_name", supplier.name);
+                  h("phone", supplier.phone || "");
                 }}
-                className={selectCls}
-              >
-                <option value="">Select Supplier</option>
-                {suppliers.map((supplier) => (
-                  <option key={supplier.id} value={supplier.id}>
-                    {supplier.name}
-                  </option>
-                ))}
-              </select>
+                onClear={() => {
+                  h("supplier_id", undefined);
+                  h("supplier_name", "");
+                  h("phone", "");
+                }}
+              />
             </div>
 
             <BillingField label="Phone Number">
@@ -203,15 +186,6 @@ function PurchaseOrderForm({ formState, onFormChange, onMoreInfo }: POFormProps)
         )}
       </div>
 
-      <SupplierCreationDrawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        onCreated={(supplier) => {
-          reloadSuppliers();
-          h("supplier_id", String(supplier.id));
-          h("supplier_name", supplier.name);
-        }}
-      />
     </>
   );
 }

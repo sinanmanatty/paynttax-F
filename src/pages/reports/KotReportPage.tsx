@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-import Layout from "../../components/layout/Layout";
 import ReportListPage, {
   type ReportPageConfig,
 } from "../../components/reports/ReportListPage";
@@ -10,6 +9,7 @@ import {
   type KotReportRow,
 } from "../../components/columns/kotReportColumns";
 import { getKots } from "../../services/creations/kotMasterService";
+import { getReportErrorMessage } from "../../services/reports/reportsService";
 import { getResponseList } from "../../utils/apiResponse";
 
 type KotApiRow = {
@@ -69,6 +69,13 @@ function toTimeOnly(value?: string | null) {
 function toNumber(value: number | string | null | undefined) {
   const numberValue = Number(value ?? 0);
   return Number.isFinite(numberValue) ? numberValue : 0;
+}
+
+function localDate(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 function normalizeKotItem(item: KotApiItem): KotReportItem {
@@ -149,28 +156,52 @@ function formatAmount(value: number) {
 export default function KotReportPage() {
   const [data, setData] = useState<KotReportRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const today = localDate(new Date());
+  const [activeFilters, setActiveFilters] = useState<{ fromDate?: string; toDate?: string } | null>({
+    fromDate: today,
+    toDate: today,
+  });
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    setErrorMessage(null);
     getKots()
       .then((response) =>
         setData(getResponseList<KotApiRow>(response).map(normalizeKot)),
       )
-      .catch(() => setData([]))
+      .catch((error) => {
+        setData([]);
+        setErrorMessage(getReportErrorMessage(error, "Failed to load KOT report"));
+      })
       .finally(() => setLoading(false));
   }, []);
 
-  if (loading) return <Layout>Loading KOT report...</Layout>;
+  const filteredData = useMemo(() => {
+    if (!activeFilters?.fromDate && !activeFilters?.toDate) return data;
+
+    return data.filter((row) => {
+      const rowDate = row.kotDate || "";
+      if (activeFilters?.fromDate && rowDate < activeFilters.fromDate) return false;
+      if (activeFilters?.toDate && rowDate > activeFilters.toDate) return false;
+      return true;
+    });
+  }, [activeFilters, data]);
 
   const config: ReportPageConfig = {
     breadcrumbType: "kot_report",
     title: "KOT Report",
     subtitle: "KOT Report",
     columns: kotReportColumns,
-    data,
+    data: filteredData,
     dateKey: "kotDate",
     dateColumnKey: "kotDate",
+    initialFilters: activeFilters ?? undefined,
+    onFilterChange: (filters) => setActiveFilters(filters),
     expandable: true,
     actions: { print: true },
+    loading,
+    loadingMessage: "Loading KOT report...",
+    errorMessage,
   };
 
   return <ReportListPage config={config} />;

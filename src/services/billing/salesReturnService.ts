@@ -28,6 +28,7 @@ export interface SalesReturnCreate {
     return_date?: string;
     branch_id?: number | null;
     branch_name?: string;
+    stock_location_id?: number | null;
     currency?: string;
     tax_mode?: string;
     refund_method?: "CASH" | "BANK" | "CREDIT_NOTE";

@@ -25,7 +25,7 @@ interface AdditionalChargeModalProps {
   typeOptions?: string[];
 }
 
-const defaultTypes = ["Cash", "Credit"];
+const defaultTypes = ["Debit", "Credit"];
 
 export function AdditionalChargeModal({
   open,
@@ -69,14 +69,15 @@ export function AdditionalChargeModal({
   }, [open, ledgerQuery, selectedLedger]);
 
   const handleAdd = () => {
-    if (!selectedLedger || !amount) return;
+    const parsedAmount = parseFloat(amount) || 0;
+    if (!parsedAmount) return;
 
     const entry: ChargeEntry = {
       id: Date.now(),
-      ledger: selectedLedger.ledger_name || selectedLedger.name || "",
-      ledger_id: selectedLedger.id,
-      type,
-      amount: parseFloat(amount) || 0,
+      ledger: selectedLedger?.ledger_name || selectedLedger?.name || "Adjustment Entry",
+      ledger_id: selectedLedger?.id,
+      type: type || "Debit",
+      amount: parsedAmount,
     };
     setCharges([...charges, entry]);
     setLedgerQuery("");
@@ -86,7 +87,11 @@ export function AdditionalChargeModal({
     setAmount("");
   };
 
-  const total = charges.reduce((sum, c) => sum + c.amount, 0);
+  const signedTotal = charges.reduce(
+    (sum, c) =>
+      sum + (c.type === "Credit" ? -c.amount : c.amount),
+    0,
+  );
 
   const handleDone = () => {
     onDone(charges);
@@ -143,7 +148,7 @@ export function AdditionalChargeModal({
           onChange={(e) => setType(e.target.value)}
           className="w-40 rounded border border-gray-200 px-3 py-2 text-sm text-gray-500 focus:outline-none focus:ring-1 focus:ring-[#0146AD]"
         >
-          <option value="">Payment Method</option>
+          <option value="">Select</option>
           {typeOptions.map((t) => (
             <option key={t} value={t}>
               {t}
@@ -164,7 +169,7 @@ export function AdditionalChargeModal({
           onClick={handleAdd}
           className="px-6 py-2 bg-blue-600 text-white text-sm rounded hover:bg-blue-700 transition"
         >
-          Add
+          Add Entry
         </button>
       </div>
 
@@ -185,7 +190,7 @@ export function AdditionalChargeModal({
 
       {/* Total */}
       <div className="mt-3 text-sm font-semibold text-teal-600">
-        Total : {total.toFixed(2)}
+        Total : {signedTotal.toFixed(2)}
       </div>
 
       {/* Footer */}

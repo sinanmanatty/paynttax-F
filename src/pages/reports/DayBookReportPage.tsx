@@ -1,35 +1,37 @@
 import { useEffect, useState } from "react";
-import Layout from "../../components/layout/Layout";
 import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
 import dayBookColumns from "../../components/reports/dayBookColumns";
-import { getDayBook } from "../../services/reports/reportsService";
+import { getDayBook, getReportErrorMessage } from "../../services/reports/reportsService";
 
 const getToday = () => new Date().toLocaleDateString("en-CA");
 
 export default function DayBookReportPage() {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [initialFilters] = useState(() => {
     const today = getToday();
     return { fromDate: today, toDate: today };
   });
 
   const loadDayBook = (filters?: { fromDate?: string; toDate?: string } | null) => {
+    setErrorMessage(null);
     setLoading(true);
     getDayBook({
       from_date: filters?.fromDate || undefined,
       to_date: filters?.toDate || undefined,
     })
       .then(setData)
-      .catch(() => setData([]))
+      .catch((error) => {
+        setData([]);
+        setErrorMessage(getReportErrorMessage(error, "Failed to load day book"));
+      })
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
     loadDayBook(initialFilters);
   }, [initialFilters]);
-
-  if (loading) return <Layout>Loading day book...</Layout>;
 
   const config: ReportPageConfig = {
     breadcrumbType: "day_book",
@@ -47,6 +49,9 @@ export default function DayBookReportPage() {
     serverDateFilter: true,
     onFilterChange: loadDayBook,
     pagination: false,
+    loading,
+    loadingMessage: "Loading day book...",
+    errorMessage,
   };
 
   return <ReportListPage config={config} />;

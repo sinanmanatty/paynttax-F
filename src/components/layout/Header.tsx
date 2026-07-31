@@ -1,5 +1,5 @@
 ﻿import React, { useEffect, useMemo, useState } from "react";
-import { Globe, Search } from "lucide-react";
+import { ChevronDown, Globe, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import ProfileDrawer from "./ProfileDrawer";
 import { sidebarConfig } from "../../config/sidebar";
@@ -41,8 +41,9 @@ const flattenPages = (
 };
 
 export const Header: React.FC = () => {
-  const { t, isRTL, toggleLanguage } = useLanguage();
+  const { t, language, setLanguage } = useLanguage();
   const [open, setOpen] = useState(false);
+  const [languageOpen, setLanguageOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [profile, setProfile] = useState<any>(null);
@@ -78,6 +79,13 @@ export const Header: React.FC = () => {
     navigate(path);
     setQuery("");
     setSearchOpen(false);
+  };
+
+  const currentLanguageLabel = language === "ar" ? "AR" : "ENG";
+
+  const chooseLanguage = (nextLanguage: "en" | "ar") => {
+    setLanguage(nextLanguage);
+    setLanguageOpen(false);
   };
 
   useEffect(() => {
@@ -159,21 +167,50 @@ export const Header: React.FC = () => {
         </div>
 
         <div className="ms-auto flex items-center gap-3">
-          <button
-            type="button"
-            onClick={toggleLanguage}
-            className="flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium transition border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-            title={
-              isRTL
-                ? t("Switch to English")
-                : t("Switch to Arabic")
-            }
-          >
-            <Globe size={16} />
-            <span className="hidden lg:inline">
-              {isRTL ? "EN" : "AR"}
-            </span>
-          </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setLanguageOpen((value) => !value)}
+              onBlur={() => setTimeout(() => setLanguageOpen(false), 120)}
+              className="flex h-9 min-w-[86px] items-center justify-between gap-2 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+              title={t("Choose language")}
+            >
+              <span className="flex items-center gap-2">
+                <Globe size={16} />
+                {currentLanguageLabel}
+              </span>
+              <ChevronDown size={15} />
+            </button>
+
+            {languageOpen && (
+              <div className="absolute end-0 top-11 z-30 w-36 overflow-hidden rounded-md border border-slate-200 bg-white py-1 shadow-xl">
+                <button
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => chooseLanguage("en")}
+                  className={`block w-full px-3 py-2 text-start text-sm transition hover:bg-blue-50 ${
+                    language === "en"
+                      ? "font-semibold text-[#0146AD]"
+                      : "text-slate-700"
+                  }`}
+                >
+                  English
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => chooseLanguage("ar")}
+                  className={`block w-full px-3 py-2 text-start text-sm transition hover:bg-blue-50 ${
+                    language === "ar"
+                      ? "font-semibold text-[#0146AD]"
+                      : "text-slate-700"
+                  }`}
+                >
+                  Arabic
+                </button>
+              </div>
+            )}
+          </div>
 
           <div className="text-end leading-tight">
             <p className="text-[15px] capitalize text-gray-600">

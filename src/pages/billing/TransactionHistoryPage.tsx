@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -16,6 +17,15 @@ import {
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 
 const INVOICE_DOC_TYPE = "invoice";
+
+function formatLocalDate(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+const today = formatLocalDate(new Date());
 
 type TransactionFieldBag = TransactionOut & {
   doc_no?: string;
@@ -148,8 +158,11 @@ function mapTransaction(transaction: TransactionOut) {
 
 export default function TransactionHistoryPage() {
   const { openPrintForm } = usePrintModal();
+  const [searchParams] = useSearchParams();
   const [transactions, setTransactions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const statusParam = (searchParams.get("status") || "").trim().toLowerCase();
+  const dateMode = searchParams.get("date");
 
   const loadTransactions = (params?: {
     from_date?: string;
@@ -172,10 +185,23 @@ export default function TransactionHistoryPage() {
   };
 
   useEffect(() => {
-    loadTransactions();
-  }, []);
+    if (dateMode === "all") {
+      loadTransactions();
+      return;
+    }
+
+    loadTransactions({ from_date: today, to_date: today });
+  }, [dateMode]);
 
   const { filteredData, applyFilter } = useTableFilter(transactions);
+  const reportRows = useMemo(() => {
+    if (!statusParam) return filteredData;
+
+    return filteredData.filter(
+      (row) => String(row.status || "").toLowerCase() === statusParam,
+    );
+  }, [filteredData, statusParam]);
+  const statusLabel = statusParam ? `${statusParam.toUpperCase()} invoices` : "";
 
   const filterColumns = transactionColumns
     .filter((column) => column.key && column.label)
@@ -199,7 +225,7 @@ export default function TransactionHistoryPage() {
         { key: "net", label: "Net Total", align: "right" },
         { key: "status", label: "Status" },
       ],
-      rows: filteredData,
+      rows: reportRows,
       printedAt: new Date().toLocaleString(),
     });
   };
@@ -220,7 +246,7 @@ export default function TransactionHistoryPage() {
       `"${String(value ?? "").replace(/"/g, '""')}"`;
     const csv = [
       columns.map(([, label]) => escapeCsv(label)).join(","),
-      ...filteredData.map((row) =>
+      ...reportRows.map((row) =>
         columns.map(([key]) => escapeCsv((row as any)[key])).join(","),
       ),
     ].join("\n");
@@ -253,6 +279,8 @@ export default function TransactionHistoryPage() {
           <SearchAndNavigateRow
             columns={filterColumns}
             showDate
+            initialFromDate={dateMode === "all" ? undefined : today}
+            initialToDate={dateMode === "all" ? undefined : today}
             onFilter={(filters) => {
               if (filters?.fromDate || filters?.toDate) {
                 loadTransactions({
@@ -260,7 +288,7 @@ export default function TransactionHistoryPage() {
                   to_date: filters.toDate,
                 });
               } else if (!filters) {
-                loadTransactions();
+                loadTransactions({ from_date: today, to_date: today });
               } else {
                 applyFilter({ ...filters, dateKey: "rawDate" });
               }
@@ -268,6 +296,12 @@ export default function TransactionHistoryPage() {
           />
 
           <div className="space-y-4 p-4">
+            {statusLabel && (
+              <div className="flex items-center justify-between rounded-md border border-blue-100 bg-blue-50 px-3 py-2 text-sm">
+                <span className="font-semibold text-blue-800">Showing {statusLabel}</span>
+                <span className="text-blue-700">{reportRows.length} record{reportRows.length === 1 ? "" : "s"}</span>
+              </div>
+            )}
             {loading ? (
               <div className="py-10 text-center text-sm text-gray-400">
                 Loading transaction report...
@@ -275,7 +309,7 @@ export default function TransactionHistoryPage() {
             ) : (
               <NormalTable
                 columns={transactionColumns}
-                data={filteredData}
+                data={reportRows}
                 expandable
                 pagination
                 actions={{
