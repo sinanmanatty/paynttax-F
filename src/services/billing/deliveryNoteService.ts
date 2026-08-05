@@ -23,6 +23,7 @@ export interface DeliveryNoteCreate {
   note_date?: string;
   branch_id?: number;
   branch_name?: string;
+  stock_location_id?: number;
   currency?: string;
   tax_mode?: string;
   discount_amount?: number;

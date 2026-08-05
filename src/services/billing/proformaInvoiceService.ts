@@ -23,6 +23,7 @@ export interface ProformaCreate {
   employee_id?:       number;
   branch_id?:         number;
   branch_name?:       string;
+  stock_location_id?: number;
   currency?:          string;
   tax_mode?:          string;
   discount_amount?:   number;
@@ -46,6 +47,7 @@ export interface ProformaUpdate {
   employee_id?:       number;
   branch_id?:         number;
   branch_name?:       string;
+  stock_location_id?: number;
   currency?:          string;
   tax_mode?:          string;
   discount_amount?:   number;
