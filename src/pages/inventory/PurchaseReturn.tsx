@@ -16,6 +16,7 @@ import SummaryCard from "../../components/Billing/SummaryCard";
 import ActionFooter from "../../components/Billing/ActionFooter";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
+import DraftsModal, { type DraftRow } from "../../components/common/DraftsModal";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { useAuthStore } from "../../store/authStore";
 import {
@@ -32,6 +33,8 @@ import {
   createPurchaseReturn,
   updatePurchaseReturn,
   getPurchaseReturnById,
+  getPurchaseReturnDrafts,
+  deleteDraftPurchaseReturn,
   type ReturnableItem,
   type PurchaseReturnItemCreate,
 } from "../../services/inventory/purchaseReturnService";
@@ -179,6 +182,7 @@ export default function PurchaseReturnPage() {
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
+  const [draftsOpen, setDraftsOpen] = useState(false);
   const [savedReturnNo, setSavedReturnNo] = useState("");
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
@@ -285,54 +289,68 @@ export default function PurchaseReturnPage() {
       if (loadedReturnIdRef.current === returnId) return;
 
       loadedReturnIdRef.current = returnId;
-      setEditingReturnId(returnId);
-      setLoadingItems(true);
-      getPurchaseReturnById(returnId)
-        .then((res) => {
-          const loaded = res.data?.data ?? res.data;
-          setFormState((prev) => ({
-            ...prev,
-            return_no: loaded.return_no || "",
-            return_date: String(loaded.return_date || "").split("T")[0] || new Date().toISOString().split("T")[0],
-            purchase_id: loaded.purchase_id || "",
-            purchase_no: loaded.receipt_no || "",
-            supplier_id: loaded.supplier_id || "",
-            supplier_name: loaded.supplier_name || "",
-            employee_id: loaded.employee_id || "",
-            stock_location_id: loaded.stock_location_id || "",
-            tax_mode: loaded.tax_mode || "exclusive",
-            narration: loaded.narration || "",
-            generate_debit_note: Boolean(loaded.generate_debit_note),
-          }));
-
-          const items = (loaded.items || []) as any[];
-          returnableLimitRef.current = new Map(
-            items.map((item) => [
-              Number(item.product_id),
-              Number(item.qty || 0),
-            ]),
-          );
-          setPresetItems(
-            items.map((item) => ({
-              product_id: Number(item.product_id),
-              product_name: item.product_name || "",
-              product_code: item.product_code || "",
-              qty: Number(item.qty || 0),
-              initial_qty: Number(item.qty || 0),
-              unit: item.unit || "Nos",
-              rate: Number(item.rate || 0),
-              tax_pct: Number(item.tax_pct || 0),
-              sub_label: `${item.product_code ? item.product_code + " - " : ""}Returned ${Number(item.qty || 0)}`,
-            })),
-          );
-          setDiscountAmount(Number(loaded.discount_amount || 0));
-          setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
-          toast.success(`Loaded ${loaded.return_no || "purchase return"}`);
-        })
-        .catch(() => toast.error("Failed to load purchase return"))
-        .finally(() => setLoadingItems(false));
+      loadPurchaseReturnById(returnId);
     }
   }, [routeState]);
+
+  // Reusable loader — used by the route-state edit effect AND by "Load Draft".
+  // Single code path so a loaded draft is edited in place, never duplicated.
+  function loadPurchaseReturnById(returnId: number) {
+    setEditingReturnId(returnId);
+    setLoadingItems(true);
+    getPurchaseReturnById(returnId)
+      .then((res) => {
+        const loaded = res.data?.data ?? res.data;
+        setFormState((prev) => ({
+          ...prev,
+          return_no: loaded.return_no || "",
+          return_date: String(loaded.return_date || "").split("T")[0] || new Date().toISOString().split("T")[0],
+          purchase_id: loaded.purchase_id || "",
+          purchase_no: loaded.receipt_no || "",
+          supplier_id: loaded.supplier_id || "",
+          supplier_name: loaded.supplier_name || "",
+          employee_id: loaded.employee_id || "",
+          stock_location_id: loaded.stock_location_id || "",
+          tax_mode: loaded.tax_mode || "exclusive",
+          narration: loaded.narration || "",
+          generate_debit_note: Boolean(loaded.generate_debit_note),
+        }));
+
+        const items = (loaded.items || []) as any[];
+        returnableLimitRef.current = new Map(
+          items.map((item) => [
+            Number(item.product_id),
+            Number(item.qty || 0),
+          ]),
+        );
+        setPresetItems(
+          items.map((item) => ({
+            product_id: Number(item.product_id),
+            product_name: item.product_name || "",
+            product_code: item.product_code || "",
+            qty: Number(item.qty || 0),
+            initial_qty: Number(item.qty || 0),
+            unit: item.unit || "Nos",
+            rate: Number(item.rate || 0),
+            tax_pct: Number(item.tax_pct || 0),
+            sub_label: `${item.product_code ? item.product_code + " - " : ""}Returned ${Number(item.qty || 0)}`,
+          })),
+        );
+        setDiscountAmount(Number(loaded.discount_amount || 0));
+        setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
+        toast.success(`Loaded ${loaded.return_no || "purchase return"}`);
+      })
+      .catch(() => toast.error("Failed to load purchase return"))
+      .finally(() => setLoadingItems(false));
+  }
+
+  // "Load Draft" from the Drafts modal — same loader, so editing continues
+  // on the same record (no duplicate document is ever created).
+  const handleLoadDraft = (returnId: number) => {
+    setDraftsOpen(false);
+    loadedReturnIdRef.current = returnId;
+    loadPurchaseReturnById(returnId);
+  };
 
   // fix #3 + #5: filter valid items and validate qty caps
   const getValidItems = (): PurchaseOrderItemCreate[] => {
@@ -409,11 +427,12 @@ export default function PurchaseReturnPage() {
     dueDate: formState.return_date || "",
   });
 
-  const handleConfirmedSave = async () => {
-    setConfirmOpen(false);
+  // Single save path shared by Save, Save & Print and Save Draft — the only
+  // difference between a draft and a posted Purchase Return is the `status`
+  // field. Same create/update service, same validation, same payload mapping.
+  const performSave = async (status: "draft" | "posted", shouldPrint: boolean) => {
     setSaving(true);
 
-    const shouldPrint = printAfterSaveRef.current;
     const returnNoSnapshot = formState.return_no || "PRTN";
     // capture before state is cleared
     const printSnapshot = shouldPrint ? buildPrintSnapshot(returnNoSnapshot) : null;
@@ -450,6 +469,7 @@ export default function PurchaseReturnPage() {
         adjustment_amount: adjustmentAmount,
         generate_debit_note: Boolean(formState.generate_debit_note),
         narration: formState.narration || undefined,
+        status,
         items,
       };
 
@@ -462,8 +482,9 @@ export default function PurchaseReturnPage() {
       const savedNo = formState.return_no || "PRTN";
       setSavedReturnNo(savedNo);
 
-      if (shouldPrint) {
-        printAfterSaveRef.current = false;
+      if (status === "draft") {
+        toast.success(`Draft ${savedNo} saved`);
+      } else if (shouldPrint) {
         openPrintForm("purchase_return", printSnapshot);
       } else {
         setSuccessOpen(true);
@@ -490,7 +511,27 @@ export default function PurchaseReturnPage() {
       );
     } finally {
       setSaving(false);
+      printAfterSaveRef.current = false;
     }
+  };
+
+  const handleConfirmedSave = async () => {
+    setConfirmOpen(false);
+    await performSave("posted", printAfterSaveRef.current);
+  };
+
+  // Save Draft — no stock/ledger side effects, so it skips the confirm dialog.
+  const handleSaveDraftClick = () => {
+    if (!formState.purchase_id && !formState.supplier_id) {
+      toast.error("Please select a Purchase Invoice or Supplier");
+      return;
+    }
+    if (getValidItems().length === 0) {
+      toast.error("Please add at least one item with a return quantity");
+      return;
+    }
+    printAfterSaveRef.current = false;
+    performSave("draft", false);
   };
 
   const handleReset = () => {
@@ -525,6 +566,7 @@ export default function PurchaseReturnPage() {
               if (action === "more_info") setMoreInfoOpen(true);
               if (action === "print") openPrintForm("purchase_return", buildPrintSnapshot(formState.return_no || "—"));
               if (action === "settings") navigate("/settings");
+              if (action === "drafts") setDraftsOpen(true);
             }}
             basicInfo={
               <BillingBasicInfoFields
@@ -617,12 +659,36 @@ export default function PurchaseReturnPage() {
             grandTotal={grandTotal}
             taxAmount={taxAmount}
             onTertiary={handleReset}
+            onSaveDraft={handleSaveDraftClick}
+            saveDraftLoading={saving}
             onSecondary={handleSaveAndPrint}
             onPrimary={handleSaveClick}
             primaryLoading={saving}
           />
         </div>
       </div>
+
+      <DraftsModal
+        open={draftsOpen}
+        onClose={() => setDraftsOpen(false)}
+        title="Purchase Return Drafts"
+        docNoLabel="Return No"
+        partyLabel="Supplier"
+        fetchDrafts={() =>
+          getPurchaseReturnDrafts().then((res) =>
+            (res.data?.data || []).map((r: any): DraftRow => ({
+              id: r.id,
+              docNo: r.return_no,
+              date: String(r.return_date || "").split("T")[0] || "",
+              partyName: r.supplier_name || "",
+              netAmount: Number(r.grand_total || 0),
+              updatedAt: r.updated_at,
+            })),
+          )
+        }
+        onLoad={handleLoadDraft}
+        onDelete={(id) => deleteDraftPurchaseReturn(id).then(() => {})}
+      />
 
       <DeleteConfirmPopup
         open={confirmOpen}

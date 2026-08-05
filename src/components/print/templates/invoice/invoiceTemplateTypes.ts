@@ -1,3 +1,9 @@
+export type InvoiceItemTaxComponent = {
+  component_name: string;
+  component_rate: number;
+  component_amount: number;
+};
+
 export type InvoiceItem = {
   name: string;
   description: string;
@@ -5,6 +11,10 @@ export type InvoiceItem = {
   price: number;
   tax: number;
   total: number;
+  /** Per-component breakdown (e.g. CGST 9% + SGST 9%) when the line's Tax
+   *  has Tax Components. When present, templates should show these
+   *  instead of a single flat "tax%" figure. Empty/omitted otherwise. */
+  components?: InvoiceItemTaxComponent[];
 };
 
 export type InvoiceTemplateProps = {
@@ -46,3 +56,16 @@ export const formatMoney = (amount: number | null | undefined) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
+
+/**
+ * Tax Component invoice display rule: instead of a single "GST 18%" figure,
+ * show each component separately, e.g. "CGST 9%" / "SGST 9%" on their own
+ * lines. Falls back to the flat tax % when the line's Tax has no
+ * components (VAT / flat Sales Tax) — unchanged from before this feature.
+ */
+export const formatTaxCellLines = (item: InvoiceItem): string[] => {
+  if (item.components && item.components.length > 0) {
+    return item.components.map((c) => `${c.component_name} ${c.component_rate}%`);
+  }
+  return [`${item.tax ?? 0}%`];
+};

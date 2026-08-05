@@ -14,13 +14,14 @@ import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import BillingBasicInfoFields from "../../components/Billing/BillingBasicInfoFields";
-import ProductTable from "../../components/Billing/ProductTable";
+import ProductTable, { type InitialItem } from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import ActionFooter from "../../components/Billing/ActionFooter";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
+import DraftsModal, { type DraftRow } from "../../components/common/DraftsModal";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import {
   updateFormStateWithSharedMoreInfo,
@@ -30,7 +31,11 @@ import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState
 
 import {
   createQuotation,
+  getQuotationById,
+  updateQuotation,
   getNextQuotationNo,
+  getQuotationDrafts,
+  deleteDraftQuotation,
   type QuotationCreate,
   type QuotationItemCreate,
 } from "../../services/billing/quotationService";
@@ -181,6 +186,7 @@ export default function QuotationPage() {
   useSharedMoreInfoDefaults(setFormState);
   const [saving, setSaving] = useState(false);
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
+  const [prefillItems, setPrefillItems] = useState<InitialItem[] | null>(null);
 
   // ── Totals ────────────────────────────────────────────────────────────────
   const [subTotal, setSubTotal] = useState(0);
@@ -195,7 +201,9 @@ export default function QuotationPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
+  const [draftsOpen, setDraftsOpen] = useState(false);
   const [savedQuotationNo, setSavedQuotationNo] = useState("");
+  const [editingQuotationId, setEditingQuotationId] = useState<number | null>(null);
   const [basicOpen, setBasicOpen] = usePersistentBooleanState(
     "paynttax.quotation.header.basicOpen",
     true,
@@ -222,6 +230,57 @@ export default function QuotationPage() {
   const handleFormChange = (key: string, value: any) =>
     updateFormStateWithSharedMoreInfo(setFormState, key, value);
 
+  // Reusable loader — used by "Load Draft". Single code path so a loaded
+  // draft is edited in place, never duplicated.
+  const loadQuotationById = (quotationId: number) => {
+    setEditingQuotationId(quotationId);
+    getQuotationById(quotationId)
+      .then((res) => {
+        const loaded = res.data?.data ?? res.data;
+        setQuotationNo(loaded.quotation_no || "");
+        setQuotationDate(String(loaded.quotation_date || "").split("T")[0] || new Date().toISOString().split("T")[0]);
+        setFormState((prev) => ({
+          ...prev,
+          customer_id: loaded.customer_id || "",
+          customer_name: loaded.customer_name || "",
+          trn_no: loaded.trn_no || "",
+          phone: loaded.phone || "",
+          email: loaded.email || "",
+          employee_id: loaded.employee_id || "",
+          branch_id: loaded.branch_id || "",
+          branch_name: loaded.branch_name || "",
+          stock_location_id: loaded.stock_location_id || "",
+          currency: loaded.currency || "INR",
+          tax_mode: loaded.tax_mode || "exclusive",
+          narration: loaded.narration || "",
+          series: loaded.series || "QT-Series",
+          sales_ledger: loaded.sales_ledger || "",
+          pricelist: loaded.pricelist || "Default",
+        }));
+        setPrefillItems(
+          (loaded.items || []).map((item: any) => ({
+            product_id: item.product_id,
+            product_name: item.product_name,
+            product_code: item.product_code,
+            qty: Number(item.qty || 0),
+            unit: item.unit || "Nos",
+            rate: Number(item.rate || 0),
+            discount_pct: Number(item.discount_pct || 0),
+            tax_pct: Number(item.tax_pct || 0),
+          })),
+        );
+        setDiscountAmount(Number(loaded.discount_amount || 0));
+        setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
+        toast.success(`Loaded ${loaded.quotation_no || "quotation"}`);
+      })
+      .catch(() => toast.error("Failed to load quotation"));
+  };
+
+  const handleLoadDraft = (quotationId: number) => {
+    setDraftsOpen(false);
+    loadQuotationById(quotationId);
+  };
+
   // ── Save button → validate → confirm ─────────────────────────────────────
   const handleSaveClick = () => {
     if (!formState.customer_id) {
@@ -245,15 +304,14 @@ export default function QuotationPage() {
     setConfirmOpen(true);
   };
 
-  // ── Confirmed → API save ──────────────────────────────────────────────────
-  const handleConfirmedSave = async () => {
-    setConfirmOpen(false);
+  // Single save path shared by Save, Save & Print and Save Draft — the only
+  // difference between a draft and a final Quotation is the `status` field.
+  // Same create/update service, same validation, same payload mapping.
+  const performSave = async (status: "draft" | "posted", shouldPrint: boolean) => {
     setSaving(true);
 
     const items = getItemsRef.current ? getItemsRef.current() : [];
     const validItems = items.filter((i) => i.product_id && i.product_id !== 0);
-
-
 
     try {
       const payload: QuotationCreate = {
@@ -280,6 +338,7 @@ export default function QuotationPage() {
         user_id: currentUserId ?? undefined,
         sales_ledger: formState.sales_ledger || undefined,
         pricelist: formState.pricelist || "Default",
+        status,
         items: validItems.map((i): QuotationItemCreate => ({
           product_id: i.product_id,
           product_name: i.product_name,
@@ -292,21 +351,28 @@ export default function QuotationPage() {
         })),
       };
 
-      const shouldPrint = printAfterSaveRef.current;
       const printSnapshot = shouldPrint ? buildPrintSnapshot() : null;
 
-      await createQuotation(payload);
+      if (editingQuotationId) {
+        await updateQuotation(editingQuotationId, payload);
+      } else {
+        await createQuotation(payload);
+      }
 
-      setSavedQuotationNo(quotationNo);
-      setSuccessOpen(true);
-
-      if (shouldPrint) {
-        printAfterSaveRef.current = false;
-        openPrintForm("quotation", printSnapshot);
+      if (status === "draft") {
+        toast.success(`Draft ${quotationNo} saved`);
+      } else {
+        setSavedQuotationNo(quotationNo);
+        setSuccessOpen(true);
+        if (shouldPrint) {
+          printAfterSaveRef.current = false;
+          openPrintForm("quotation", printSnapshot);
+        }
       }
 
       // Reset form + load next number
       setFormState({});
+      setPrefillItems(null);
       setQuotationDate(new Date().toISOString().split("T")[0]);
       setSubTotal(0);
       setTaxAmount(0);
@@ -314,13 +380,37 @@ export default function QuotationPage() {
       setGrandTotal(0);
       setDiscountAmount(0);
       setAdjustmentAmount(0);
+      setEditingQuotationId(null);
       loadNextNo();
     } catch (err: any) {
       printAfterSaveRef.current = false;
-      toast.error(err?.response?.data?.detail || "Failed to create Quotation");
+      toast.error(
+        err?.response?.data?.detail ||
+          (editingQuotationId ? "Failed to update Quotation" : "Failed to create Quotation"),
+      );
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleConfirmedSave = async () => {
+    setConfirmOpen(false);
+    await performSave("posted", printAfterSaveRef.current);
+  };
+
+  // Save Draft — no downstream effects, so it skips the confirm dialog.
+  const handleSaveDraftClick = () => {
+    if (!formState.customer_id) {
+      toast.error("Please select a Customer");
+      return;
+    }
+    const items = getItemsRef.current ? getItemsRef.current() : [];
+    if (items.filter((i) => i.product_id && i.product_id !== 0).length === 0) {
+      toast.error("Please add at least one item");
+      return;
+    }
+    printAfterSaveRef.current = false;
+    performSave("draft", false);
   };
 
   const buildPrintSnapshot = () => {
@@ -362,12 +452,14 @@ export default function QuotationPage() {
 
   const handleReset = () => {
     setFormState({});
+    setPrefillItems(null);
     setSubTotal(0);
     setTaxAmount(0);
     setItemsTotal(0);
     setGrandTotal(0);
     setDiscountAmount(0);
     setAdjustmentAmount(0);
+    setEditingQuotationId(null);
   };
 
   return (
@@ -387,6 +479,7 @@ export default function QuotationPage() {
             onAction={(action) => {
               if (action === "more_info") setMoreInfoOpen(true);
               if (action === "settings") navigate("/settings");
+              if (action === "drafts") setDraftsOpen(true);
             }}
             showDropdownControls
             basicInfo={
@@ -427,6 +520,7 @@ export default function QuotationPage() {
             <ProductTable
               type="quotation"
               taxMode={formState.tax_mode || "exclusive"}
+              initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               toolbarRight={
                 <TaxModeToggle
@@ -476,6 +570,8 @@ export default function QuotationPage() {
             grandTotal={grandTotal}
             taxAmount={taxAmount}
             onTertiary={handleReset}
+            onSaveDraft={handleSaveDraftClick}
+            saveDraftLoading={saving}
             onSecondary={() => {
               printAfterSaveRef.current = true;
               handleSaveClick();
@@ -505,6 +601,28 @@ export default function QuotationPage() {
           setSuccessOpen(false);
           navigate("/billing/quotation");
         }}
+      />
+
+      <DraftsModal
+        open={draftsOpen}
+        onClose={() => setDraftsOpen(false)}
+        title="Quotation Drafts"
+        docNoLabel="Quotation No"
+        partyLabel="Customer"
+        fetchDrafts={() =>
+          getQuotationDrafts().then((res) =>
+            (res.data?.data || []).map((q: any): DraftRow => ({
+              id: q.id,
+              docNo: q.quotation_no,
+              date: String(q.quotation_date || "").split("T")[0] || "",
+              partyName: q.customer_name || "",
+              netAmount: Number(q.grand_total || 0),
+              updatedAt: q.updated_at,
+            })),
+          )
+        }
+        onLoad={handleLoadDraft}
+        onDelete={(id) => deleteDraftQuotation(id).then(() => {})}
       />
 
       <CreateItemDrawer

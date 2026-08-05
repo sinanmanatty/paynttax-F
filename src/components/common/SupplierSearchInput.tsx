@@ -25,6 +25,14 @@ interface Props {
   onClear?: () => void;
 }
 
+// Sentinel id for the pinned "Cash Purchase" row — real supplier ids
+// start at 1, so 0 can never collide with an actual Supplier.
+export const CASH_PURCHASE_ID = 0;
+export const CASH_PURCHASE_SUPPLIER: Supplier = {
+  id: CASH_PURCHASE_ID,
+  name: "Cash Purchase",
+};
+
 function buildPendingInvoices(rows: any[] = []) {
   return rows
     .filter(
@@ -67,7 +75,7 @@ export default function SupplierSearchInput({
   // ── Fetch suppliers ───────────────────────────────────────────────────────
   const loadSuppliers = () => {
     setLoading(true);
-    getAllSuppliers()
+    getAllSuppliers({ direct_only: true })
       .then((res) => {
         const raw =
           res?.data?.data ??
@@ -267,6 +275,26 @@ export default function SupplierSearchInput({
           }}
           className="bg-white border border-gray-200 rounded-lg shadow-xl max-h-72 overflow-y-auto"
         >
+          {(!search.trim() ||
+            "cash purchase".includes(search.toLowerCase())) && (
+            <div
+              key="cash-purchase"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                handleSelect(CASH_PURCHASE_SUPPLIER);
+              }}
+              className={`px-4 py-3 cursor-pointer border-b border-gray-100
+                hover:bg-blue-50 transition-colors
+                ${value === CASH_PURCHASE_ID ? "bg-blue-50" : ""}`}
+            >
+              <span className="text-sm font-semibold text-[#0146AD]">
+                Cash Purchase
+              </span>
+              <p className="text-xs text-gray-500 mt-0.5">
+                No supplier — cash transaction
+              </p>
+            </div>
+          )}
           {loading ? (
             <div className="px-4 py-3 text-sm text-gray-400 text-center">
               Loading...

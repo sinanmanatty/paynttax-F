@@ -23,6 +23,7 @@ import ActionFooter from "../../components/Billing/ActionFooter";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
+import DraftsModal, { type DraftRow } from "../../components/common/DraftsModal";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import CreateDeliveryNoteFromModal from "../../components/billing&inventory/Createdeliverynotefrommodal";
 import {
@@ -33,7 +34,11 @@ import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState
 
 import {
   createDeliveryNote,
+  getDeliveryNoteById,
+  updateDeliveryNote,
   getNextDeliveryNoteNo,
+  getDeliveryNoteDrafts,
+  deleteDraftDeliveryNote,
   type DeliveryNoteCreate,
   type DeliveryNoteItemCreate,
 } from "../../services/billing/deliveryNoteService";
@@ -222,7 +227,9 @@ export default function DeliveryNotePage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
+  const [draftsOpen, setDraftsOpen] = useState(false);
   const [savedNoteNo, setSavedNoteNo] = useState("");
+  const [editingNoteId, setEditingNoteId] = useState<number | null>(null);
   const [basicOpen, setBasicOpen] = usePersistentBooleanState(
     "paynttax.deliveryNote.header.basicOpen",
     true,
@@ -248,6 +255,62 @@ export default function DeliveryNotePage() {
 
   const handleFormChange = (key: string, value: any) =>
     updateFormStateWithSharedMoreInfo(setFormState, key, value);
+
+  // Reusable loader — used by "Load Draft". Single code path so a loaded
+  // draft is edited in place, never duplicated.
+  const loadDeliveryNoteById = (noteId: number) => {
+    setEditingNoteId(noteId);
+    setLoadingSource(true);
+    getDeliveryNoteById(noteId)
+      .then((res) => {
+        const loaded = res.data?.data ?? res.data;
+        setNoteNo(loaded.note_no || "");
+        setNoteDate(String(loaded.note_date || "").split("T")[0] || new Date().toISOString().split("T")[0]);
+        setFormState((prev) => ({
+          ...prev,
+          customer_id: loaded.customer_id || "",
+          customer_name: loaded.customer_name || "",
+          trn_no: loaded.trn_no || "",
+          phone: loaded.phone || "",
+          email: loaded.email || "",
+          employee_id: loaded.employee_id || "",
+          branch_id: loaded.branch_id || "",
+          branch_name: loaded.branch_name || "",
+          stock_location_id: loaded.stock_location_id || "",
+          currency: loaded.currency || "INR",
+          tax_mode: loaded.tax_mode || "exclusive",
+          narration: loaded.narration || "",
+          series: loaded.series || "DN-Series",
+          sales_ledger: loaded.sales_ledger || "",
+          pricelist: loaded.pricelist || "Default",
+          source_type: loaded.source_type || undefined,
+          source_ids: loaded.source_ids || undefined,
+          source_nos: loaded.source_nos || undefined,
+        }));
+        setPrefillItems(
+          (loaded.items || []).map((item: any) => ({
+            product_id: item.product_id,
+            product_name: item.product_name,
+            product_code: item.product_code,
+            qty: Number(item.qty || 0),
+            unit: item.unit || "Nos",
+            rate: Number(item.rate || 0),
+            discount_pct: Number(item.discount_pct || 0),
+            tax_pct: Number(item.tax_pct || 0),
+          })),
+        );
+        setDiscountAmount(Number(loaded.discount_amount || 0));
+        setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
+        toast.success(`Loaded ${loaded.note_no || "delivery note"}`);
+      })
+      .catch(() => toast.error("Failed to load delivery note"))
+      .finally(() => setLoadingSource(false));
+  };
+
+  const handleLoadDraft = (noteId: number) => {
+    setDraftsOpen(false);
+    loadDeliveryNoteById(noteId);
+  };
 
   // ── Load from Sales Order(s) or Quotation(s) — supports merging ──────────
   const handleLoadFromSource = async (
@@ -303,8 +366,7 @@ export default function DeliveryNotePage() {
     setConfirmOpen(true);
   };
 
-  const handleConfirmedSave = async () => {
-    setConfirmOpen(false);
+  const performSave = async (status: "draft" | "posted", shouldPrint: boolean) => {
     setSaving(true);
 
     const items = getItemsRef.current ? getItemsRef.current() : [];
@@ -340,6 +402,7 @@ export default function DeliveryNotePage() {
         source_nos: formState.source_nos
           ? String(formState.source_nos).split(", ")
           : undefined,
+        status,
         items: validItems.map((i): DeliveryNoteItemCreate => ({
           product_id: i.product_id,
           product_name: i.product_name,
@@ -352,13 +415,20 @@ export default function DeliveryNotePage() {
         })),
       };
 
-      const shouldPrint = printAfterSaveRef.current;
       const printSnapshot = shouldPrint ? buildPrintSnapshot() : null;
 
-      await createDeliveryNote(payload);
+      if (editingNoteId) {
+        await updateDeliveryNote(editingNoteId, payload);
+      } else {
+        await createDeliveryNote(payload);
+      }
 
-      setSavedNoteNo(noteNo);
-      setSuccessOpen(true);
+      if (status === "draft") {
+        toast.success(`Draft ${noteNo || ""} saved`);
+      } else {
+        setSavedNoteNo(noteNo);
+        setSuccessOpen(true);
+      }
 
       if (shouldPrint) {
         printAfterSaveRef.current = false;
@@ -367,6 +437,7 @@ export default function DeliveryNotePage() {
 
       setFormState({});
       setPrefillItems(null);
+      setEditingNoteId(null);
       setNoteDate(new Date().toISOString().split("T")[0]);
       setSubTotal(0);
       setTaxAmount(0);
@@ -378,11 +449,30 @@ export default function DeliveryNotePage() {
     } catch (err: any) {
       printAfterSaveRef.current = false;
       toast.error(
-        err?.response?.data?.detail || "Failed to create Delivery Note",
+        err?.response?.data?.detail || "Failed to save Delivery Note",
       );
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleConfirmedSave = async () => {
+    setConfirmOpen(false);
+    await performSave("posted", printAfterSaveRef.current);
+  };
+
+  const handleSaveDraftClick = () => {
+    if (!formState.customer_id) {
+      toast.error("Please select a Customer");
+      return;
+    }
+    const items = getItemsRef.current ? getItemsRef.current() : [];
+    const validItems = items.filter((i) => i.product_id && i.product_id !== 0);
+    if (validItems.length === 0) {
+      toast.error("Please add at least one item");
+      return;
+    }
+    performSave("draft", false);
   };
 
   const buildPrintSnapshot = () => {
@@ -425,6 +515,7 @@ export default function DeliveryNotePage() {
   const handleReset = () => {
     setFormState({});
     setPrefillItems(null);
+    setEditingNoteId(null);
     setSubTotal(0);
     setTaxAmount(0);
     setItemsTotal(0);
@@ -463,6 +554,7 @@ export default function DeliveryNotePage() {
               if (action === "delivery_note_form") setShowFromSource(true);
               if (action === "more_info") setMoreInfoOpen(true);
               if (action === "settings") navigate("/settings");
+              if (action === "drafts") setDraftsOpen(true);
             }}
           />
 
@@ -559,6 +651,8 @@ export default function DeliveryNotePage() {
               handleSaveClick();
             }}
             primaryLoading={saving}
+            onSaveDraft={handleSaveDraftClick}
+            saveDraftLoading={saving}
           />
         </div>
       </div>
@@ -573,6 +667,30 @@ export default function DeliveryNotePage() {
       <CreateItemDrawer
         open={itemDrawerOpen}
         onClose={() => setItemDrawerOpen(false)}
+      />
+
+      <DraftsModal
+        open={draftsOpen}
+        onClose={() => setDraftsOpen(false)}
+        title="Delivery Note Drafts"
+        docNoLabel="Note No"
+        partyLabel="Customer"
+        fetchDrafts={() =>
+          getDeliveryNoteDrafts().then((res) =>
+            (res.data?.data ?? res.data ?? []).map(
+              (dn: any): DraftRow => ({
+                id: dn.id,
+                docNo: dn.note_no,
+                date: dn.note_date,
+                partyName: dn.customer_name,
+                netAmount: dn.grand_total,
+                updatedAt: dn.updated_at,
+              }),
+            ),
+          )
+        }
+        onLoad={handleLoadDraft}
+        onDelete={(id) => deleteDraftDeliveryNote(id).then(() => {})}
       />
 
       <DeleteConfirmPopup

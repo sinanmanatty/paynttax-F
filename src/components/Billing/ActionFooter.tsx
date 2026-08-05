@@ -8,11 +8,14 @@ type ActionFooterProps = {
   secondaryLabel?: string;
   tertiaryLabel?: string;
   tertiaryVariant?: "dark" | "outline";
+  saveDraftLabel?: string;
   primaryLoading?: boolean;
+  saveDraftLoading?: boolean;
   sticky?: boolean;
   onPrimary: () => void;
   onSecondary?: () => void;
   onTertiary?: () => void;
+  onSaveDraft?: () => void;
 };
 
 export default function ActionFooter({
@@ -25,11 +28,14 @@ export default function ActionFooter({
   secondaryLabel = "Save & Print",
   tertiaryLabel = "Reset",
   tertiaryVariant = "dark",
+  saveDraftLabel = "Save Draft",
   primaryLoading = false,
+  saveDraftLoading = false,
   sticky = false,
   onPrimary,
   onSecondary,
   onTertiary,
+  onSaveDraft,
 }: ActionFooterProps) {
   const wrapperClass = sticky
     ? "fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 bg-white px-6 py-1.5 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]"
@@ -72,6 +78,17 @@ export default function ActionFooter({
               className={tertiaryClass}
             >
               {tertiaryLabel}
+            </button>
+          )}
+
+          {onSaveDraft && (
+            <button
+              type="button"
+              onClick={onSaveDraft}
+              disabled={saveDraftLoading}
+              className="h-9 min-w-[112px] rounded-lg border border-gray-400 bg-white px-4 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50 disabled:opacity-60"
+            >
+              {saveDraftLoading ? "Saving..." : saveDraftLabel}
             </button>
           )}
 

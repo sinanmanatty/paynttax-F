@@ -25,6 +25,9 @@ export interface PurchaseReturnCreate {
   adjustment_amount?:  number;
   generate_debit_note?: boolean;
   narration?:          string;
+  // Immediate Posting workflow: "draft" -> document only, no stock.
+  // "posted" (default) -> full posting workflow.
+  status?:             "draft" | "posted";
   items:               PurchaseReturnItemCreate[];
 }
 
@@ -57,3 +60,10 @@ export const getAllPurchaseReturns = () => api.get("/purchase-return");
 
 export const getPurchaseReturnById = (id: number) =>
   api.get(`/purchase-return/${id}`);
+
+// ─── Drafts ─────────────────────────────────────────────────────────────────
+
+export const getPurchaseReturnDrafts = () => api.get("/purchase-return/drafts");
+
+export const deleteDraftPurchaseReturn = (id: number) =>
+  api.delete(`/purchase-return/${id}/draft`);

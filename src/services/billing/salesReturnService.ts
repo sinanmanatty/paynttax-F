@@ -43,6 +43,9 @@ export interface SalesReturnCreate {
     source_type?: SalesReturnSourceType | null;
     source_id?: number | null;
     source_no?: string | null;
+    // Immediate Posting workflow: "draft" -> document only, no stock.
+    // "posted" (default) -> full posting workflow.
+    status?: "draft" | "posted";
     items: SalesReturnItemCreate[];
 }
 
@@ -92,3 +95,11 @@ export const cancelSalesReturn = (returnId: number) =>
 
 export const getSalesReturnSummary = () =>
     api.get("/sales-return/summary");
+
+// ─── Drafts ─────────────────────────────────────────────────────────────────
+
+export const getSalesReturnDrafts = () =>
+    api.get("/sales-return/drafts");
+
+export const deleteDraftSalesReturn = (returnId: number) =>
+    api.delete(`/sales-return/${returnId}/draft`);

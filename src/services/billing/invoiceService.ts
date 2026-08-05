@@ -10,6 +10,7 @@ export interface InvoiceItemCreate {
   unit: string;
   rate: number;
   discount_pct: number;
+  tax_id?: number | null;
   tax_pct: number;
 }
 
@@ -46,6 +47,9 @@ export interface InvoiceCreate {
   source_id?: number;
   source_ids?: number[];
   source_no?: string;
+  // Immediate Posting workflow: "draft" -> document only, no stock/ledger.
+  // "posted" (default) -> full posting workflow.
+  status?: "draft" | "posted";
   items: InvoiceItemCreate[];
 }
 
@@ -125,6 +129,13 @@ export const postInvoice = (id: number) => api.put(`/sale/${id}/post`);
 export const payInvoice = (id: number) => api.put(`/sale/${id}/pay`);
 
 export const cancelInvoice = (id: number) => api.put(`/sale/${id}/cancel`);
+
+// ─── Drafts ─────────────────────────────────────────────────────────────────
+
+export const getInvoiceDrafts = () => api.get("/sale/drafts");
+
+export const deleteDraftInvoice = (id: number) =>
+  api.delete(`/sale/${id}/draft`);
 
 export const getInvoiceSummary = () => api.get("/sale/summary");
 

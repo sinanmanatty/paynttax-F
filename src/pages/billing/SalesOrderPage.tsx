@@ -23,6 +23,7 @@ import ActionFooter from "../../components/Billing/ActionFooter";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
+import DraftsModal, { type DraftRow } from "../../components/common/DraftsModal";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import CreateSalesOrderFromModal from "../../components/billing&inventory/CreateSalesOrderFrommodal";
 import {
@@ -33,7 +34,11 @@ import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState
 
 import {
   createSalesOrder,
+  getSalesOrderById,
+  updateSalesOrder,
   getNextSalesOrderNo,
+  getSalesOrderDrafts,
+  deleteDraftSalesOrder,
   type SalesOrderCreate,
   type SalesOrderItemCreate,
 } from "../../services/billing/salesOrderService";
@@ -222,7 +227,9 @@ export default function SalesOrderPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
+  const [draftsOpen, setDraftsOpen] = useState(false);
   const [savedOrderNo, setSavedOrderNo] = useState("");
+  const [editingOrderId, setEditingOrderId] = useState<number | null>(null);
   const [basicOpen, setBasicOpen] = usePersistentBooleanState(
     "paynttax.salesOrder.header.basicOpen",
     true,
@@ -248,6 +255,62 @@ export default function SalesOrderPage() {
 
   const handleFormChange = (key: string, value: any) =>
     updateFormStateWithSharedMoreInfo(setFormState, key, value);
+
+  // Reusable loader — used by "Load Draft". Single code path so a loaded
+  // draft is edited in place, never duplicated.
+  const loadSalesOrderById = (orderId: number) => {
+    setEditingOrderId(orderId);
+    setLoadingQ(true);
+    getSalesOrderById(orderId)
+      .then((res) => {
+        const loaded = res.data?.data ?? res.data;
+        setOrderNo(loaded.order_no || "");
+        setOrderDate(String(loaded.order_date || "").split("T")[0] || new Date().toISOString().split("T")[0]);
+        setFormState((prev) => ({
+          ...prev,
+          customer_id: loaded.customer_id || "",
+          customer_name: loaded.customer_name || "",
+          trn_no: loaded.trn_no || "",
+          phone: loaded.phone || "",
+          email: loaded.email || "",
+          employee_id: loaded.employee_id || "",
+          branch_id: loaded.branch_id || "",
+          branch_name: loaded.branch_name || "",
+          stock_location_id: loaded.stock_location_id || "",
+          currency: loaded.currency || "INR",
+          tax_mode: loaded.tax_mode || "exclusive",
+          payment_method: loaded.payment_method || "CREDIT",
+          narration: loaded.narration || "",
+          series: loaded.series || "SO-Series",
+          sales_ledger: loaded.sales_ledger || "",
+          pricelist: loaded.pricelist || "Default",
+          quotation_id: loaded.quotation_id || "",
+          quotation_no: loaded.quotation_no || "",
+        }));
+        setPrefillItems(
+          (loaded.items || []).map((item: any) => ({
+            product_id: item.product_id,
+            product_name: item.product_name,
+            product_code: item.product_code,
+            qty: Number(item.qty || 0),
+            unit: item.unit || "Nos",
+            rate: Number(item.rate || 0),
+            discount_pct: Number(item.discount_pct || 0),
+            tax_pct: Number(item.tax_pct || 0),
+          })),
+        );
+        setDiscountAmount(Number(loaded.discount_amount || 0));
+        setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
+        toast.success(`Loaded ${loaded.order_no || "sales order"}`);
+      })
+      .catch(() => toast.error("Failed to load sales order"))
+      .finally(() => setLoadingQ(false));
+  };
+
+  const handleLoadDraft = (orderId: number) => {
+    setDraftsOpen(false);
+    loadSalesOrderById(orderId);
+  };
 
   // ── Load from Quotation(s) — supports merging multiple quotations ─────────
   const handleLoadFromQuotations = async (
@@ -315,8 +378,10 @@ export default function SalesOrderPage() {
     setConfirmOpen(true);
   };
 
-  const handleConfirmedSave = async () => {
-    setConfirmOpen(false);
+  // Single save path shared by Save, Save & Print and Save Draft — the only
+  // difference between a draft and a final Sales Order is the `status` field.
+  // Same create/update service, same validation, same payload mapping.
+  const performSave = async (status: "draft" | "posted", shouldPrint: boolean) => {
     setSaving(true);
 
     const items = getItemsRef.current ? getItemsRef.current() : [];
@@ -358,6 +423,7 @@ export default function SalesOrderPage() {
           ? Number(formState.quotation_id)
           : undefined,
         quotation_no: formState.quotation_no || undefined,
+        status,
         items: validItems.map((i): SalesOrderItemCreate => ({
           product_id: i.product_id,
           product_name: i.product_name,
@@ -370,17 +436,23 @@ export default function SalesOrderPage() {
         })),
       };
 
-      const shouldPrint = printAfterSaveRef.current;
       const printSnapshot = shouldPrint ? buildPrintSnapshot() : null;
 
-      await createSalesOrder(payload);
+      if (editingOrderId) {
+        await updateSalesOrder(editingOrderId, payload);
+      } else {
+        await createSalesOrder(payload);
+      }
 
-      setSavedOrderNo(orderNo);
-      setSuccessOpen(true);
-
-      if (shouldPrint) {
-        printAfterSaveRef.current = false;
-        openPrintForm("sales_order", printSnapshot);
+      if (status === "draft") {
+        toast.success(`Draft ${orderNo} saved`);
+      } else {
+        setSavedOrderNo(orderNo);
+        setSuccessOpen(true);
+        if (shouldPrint) {
+          printAfterSaveRef.current = false;
+          openPrintForm("sales_order", printSnapshot);
+        }
       }
 
       setFormState({});
@@ -392,15 +464,37 @@ export default function SalesOrderPage() {
       setGrandTotal(0);
       setDiscountAmount(0);
       setAdjustmentAmount(0);
+      setEditingOrderId(null);
       loadNextNo();
     } catch (err: any) {
       printAfterSaveRef.current = false;
       toast.error(
-        err?.response?.data?.detail || "Failed to create Sales Order",
+        err?.response?.data?.detail ||
+          (editingOrderId ? "Failed to update Sales Order" : "Failed to create Sales Order"),
       );
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleConfirmedSave = async () => {
+    setConfirmOpen(false);
+    await performSave("posted", printAfterSaveRef.current);
+  };
+
+  // Save Draft — no downstream effects, so it skips the confirm dialog.
+  const handleSaveDraftClick = () => {
+    if (!formState.customer_id) {
+      toast.error("Please select a Customer");
+      return;
+    }
+    const items = getItemsRef.current ? getItemsRef.current() : [];
+    if (items.filter((i) => i.product_id && i.product_id !== 0).length === 0) {
+      toast.error("Please add at least one item");
+      return;
+    }
+    printAfterSaveRef.current = false;
+    performSave("draft", false);
   };
 
   const buildPrintSnapshot = () => {
@@ -449,6 +543,7 @@ export default function SalesOrderPage() {
     setGrandTotal(0);
     setDiscountAmount(0);
     setAdjustmentAmount(0);
+    setEditingOrderId(null);
   };
 
   return (
@@ -465,6 +560,7 @@ export default function SalesOrderPage() {
             onAction={(action) => {
               if (action === "more_info") setMoreInfoOpen(true);
               if (action === "settings") navigate("/settings");
+              if (action === "drafts") setDraftsOpen(true);
             }}
             basicOpen={basicOpen}
             advancedOpen={advancedOpen}
@@ -565,6 +661,8 @@ export default function SalesOrderPage() {
             grandTotal={grandTotal}
             taxAmount={taxAmount}
             onTertiary={handleReset}
+            onSaveDraft={handleSaveDraftClick}
+            saveDraftLoading={saving}
             onSecondary={() => {
               printAfterSaveRef.current = true;
               handleSaveClick();
@@ -588,6 +686,28 @@ export default function SalesOrderPage() {
       <CreateItemDrawer
         open={itemDrawerOpen}
         onClose={() => setItemDrawerOpen(false)}
+      />
+
+      <DraftsModal
+        open={draftsOpen}
+        onClose={() => setDraftsOpen(false)}
+        title="Sales Order Drafts"
+        docNoLabel="Order No"
+        partyLabel="Customer"
+        fetchDrafts={() =>
+          getSalesOrderDrafts().then((res) =>
+            (res.data?.data || []).map((so: any): DraftRow => ({
+              id: so.id,
+              docNo: so.order_no,
+              date: String(so.order_date || "").split("T")[0] || "",
+              partyName: so.customer_name || "",
+              netAmount: Number(so.grand_total || 0),
+              updatedAt: so.updated_at,
+            })),
+          )
+        }
+        onLoad={handleLoadDraft}
+        onDelete={(id) => deleteDraftSalesOrder(id).then(() => {})}
       />
 
       <DeleteConfirmPopup

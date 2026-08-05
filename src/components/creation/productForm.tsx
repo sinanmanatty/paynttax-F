@@ -6,6 +6,7 @@ import UnitForm from "./unitiForm";
 import { getParentCategories } from "../../services/creations/categoryService";
 import { getParentUnits } from "../../services/creations/unitService";
 import { getStockLocations } from "../../services/creations/stockLocationService";
+import { getAllTaxes } from "../../services/creations/taxService";
 import { getResponseList } from "../../utils/apiResponse";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -36,6 +37,8 @@ export interface ProductFormPayload {
   is_tax_on_margin: boolean;  // ✅ new
   sale_tax_percent: number;
   purchase_tax_percent: number;
+  default_purchase_tax_id: number | null;
+  default_sales_tax_id: number | null;
   purchase_cost: number;
   margin_percent: number;
   margin_amount: number;
@@ -71,6 +74,8 @@ const DEFAULT = {
   is_tax_on_margin: true, // ✅ new — checked by default
   sale_tax_percent: "0",  // ✅ changed from sale_tax_id
   purchase_tax_percent: "0", // ✅ changed from purchase_tax_id
+  default_purchase_tax_id: "",
+  default_sales_tax_id: "",
   purchase_cost: "0",
   margin_percent: "0",
   margin_amount: "0",
@@ -87,23 +92,89 @@ const DEFAULT = {
 };
 
 const toNumber = (value: unknown) => parseFloat(String(value ?? "")) || 0;
-const moneyString = (value: number) => String(parseFloat(value.toFixed(2)));
+const moneyString = (value: number) => String(parseFloat((value || 0).toFixed(2)));
 
-const calculatePricing = (next: typeof DEFAULT) => {
-  const cost = toNumber(next.purchase_cost);
-  const marginPct = toNumber(next.margin_percent);
-  const saleTaxPct = toNumber(next.sale_tax_percent);
-  const marginAmount = (cost * marginPct) / 100;
-  const sellingExcTax = cost + marginAmount;
-  const taxableAmount = next.is_tax_on_margin ? marginAmount : sellingExcTax;
-  const taxAmount = (taxableAmount * saleTaxPct) / 100;
+// ─── Two-way pricing calculation ───────────────────────────────────────────
+// Purchase Cost, Margin %, Margin Amount, Selling Price (Exc), Selling Price
+// (Inc) all stay in sync no matter which one the user edits. `changedField`
+// tells us which field is the source of truth for this pass, so every other
+// field is derived from it — a single derivation per keystroke, so there's
+// no feedback loop between fields.
+//
+// Tax always comes from `sale_tax_percent`, which mirrors the rate of the
+// product's Default Sales Tax (Tax Master) — see the default_sales_tax_id
+// handler below, which keeps the two in sync.
+const calculatePricing = (next: typeof DEFAULT, changedField?: string) => {
+  // Cost/margin % never get rewritten while the user is mid-keystroke on
+  // them — only the *other*, derived fields get formatted values written
+  // back, matching the pass-through-the-edited-field convention below.
+  const cost = Math.max(toNumber(next.purchase_cost), 0);
+  const taxPct = toNumber(next.sale_tax_percent);
+  const taxOnMargin = next.is_tax_on_margin;
+  const taxFactor = 1 + taxPct / 100;
 
-  return {
-    ...next,
-    margin_amount: moneyString(marginAmount),
-    selling_price_exc_tax: moneyString(sellingExcTax),
-    selling_price_inc_tax: moneyString(sellingExcTax + taxAmount),
-  };
+  let marginPct = toNumber(next.margin_percent);
+  let marginAmount = toNumber(next.margin_amount);
+  let sellingExc = toNumber(next.selling_price_exc_tax);
+  let sellingInc = toNumber(next.selling_price_inc_tax);
+
+  const derived: Partial<typeof DEFAULT> = {};
+
+  switch (changedField) {
+    case "selling_price_inc_tax": {
+      // Cascade backward: Selling Inc -> Selling Exc -> Margin Amount -> Margin %
+      if (taxOnMargin) {
+        marginAmount = taxFactor !== 0 ? (sellingInc - cost) / taxFactor : sellingInc - cost;
+        sellingExc = cost + marginAmount;
+      } else {
+        sellingExc = taxFactor !== 0 ? sellingInc / taxFactor : sellingInc;
+        marginAmount = sellingExc - cost;
+      }
+      if (marginAmount < 0) marginAmount = 0;
+      marginPct = cost > 0 ? (marginAmount / cost) * 100 : 0;
+      derived.margin_percent = moneyString(marginPct);
+      derived.margin_amount = moneyString(marginAmount);
+      derived.selling_price_exc_tax = moneyString(sellingExc);
+      break;
+    }
+    case "selling_price_exc_tax": {
+      marginAmount = sellingExc - cost;
+      if (marginAmount < 0) marginAmount = 0;
+      marginPct = cost > 0 ? (marginAmount / cost) * 100 : 0;
+      const taxableBase = taxOnMargin ? marginAmount : sellingExc;
+      sellingInc = sellingExc + (taxableBase * taxPct) / 100;
+      derived.margin_percent = moneyString(marginPct);
+      derived.margin_amount = moneyString(marginAmount);
+      derived.selling_price_inc_tax = moneyString(sellingInc);
+      break;
+    }
+    case "margin_amount": {
+      if (marginAmount < 0) marginAmount = 0;
+      marginPct = cost > 0 ? (marginAmount / cost) * 100 : 0;
+      sellingExc = cost + marginAmount;
+      const taxableBase = taxOnMargin ? marginAmount : sellingExc;
+      sellingInc = sellingExc + (taxableBase * taxPct) / 100;
+      derived.margin_percent = moneyString(marginPct);
+      derived.selling_price_exc_tax = moneyString(sellingExc);
+      derived.selling_price_inc_tax = moneyString(sellingInc);
+      break;
+    }
+    // margin_percent, purchase_cost, sale_tax_percent, is_tax_on_margin,
+    // and initial load all recompute forward from Purchase Cost + Margin %.
+    default: {
+      if (marginPct < 0) marginPct = 0;
+      marginAmount = (cost * marginPct) / 100;
+      sellingExc = cost + marginAmount;
+      const taxableBase = taxOnMargin ? marginAmount : sellingExc;
+      sellingInc = sellingExc + (taxableBase * taxPct) / 100;
+      derived.margin_amount = moneyString(marginAmount);
+      derived.selling_price_exc_tax = moneyString(sellingExc);
+      derived.selling_price_inc_tax = moneyString(sellingInc);
+      break;
+    }
+  }
+
+  return { ...next, ...derived };
 };
 
 export default function ProductForm({
@@ -123,6 +194,7 @@ export default function ProductForm({
   // ── Dropdown data ───────────────────────────────────────────────────────────
   const [categories, setCategories] = useState<any[]>([]);
   const [units, setUnits] = useState<any[]>([]);
+  const [taxes, setTaxes] = useState<any[]>([]);
 
   const loadCategories = async () => {
     try {
@@ -142,9 +214,19 @@ export default function ProductForm({
     }
   };
 
+  const loadTaxes = async () => {
+    try {
+      const res = await getAllTaxes({ status: "Active" });
+      setTaxes(getResponseList(res));
+    } catch (err) {
+      console.error("Failed to load taxes", err);
+    }
+  };
+
   useEffect(() => {
     loadCategories();
     loadUnits();
+    loadTaxes();
   }, []);
 
   // ── Populate on edit ────────────────────────────────────────────────────────
@@ -163,6 +245,8 @@ export default function ProductForm({
         is_tax_on_margin: initialData.is_tax_on_margin ?? true, // ✅ new
         sale_tax_percent: String(initialData.sale_tax_percent ?? 0), // ✅
         purchase_tax_percent: String(initialData.purchase_tax_percent ?? 0), // ✅
+        default_purchase_tax_id: String(initialData.default_purchase_tax_id ?? ""),
+        default_sales_tax_id: String(initialData.default_sales_tax_id ?? ""),
         purchase_cost: String(initialData.purchase_cost ?? 0),
         margin_percent: String(initialData.margin_percent ?? 0),
         margin_amount: String(initialData.margin_amount ?? 0),
@@ -196,6 +280,8 @@ export default function ProductForm({
       is_tax_on_margin: form.is_tax_on_margin, // ✅ new
       sale_tax_percent: parseFloat(form.sale_tax_percent) || 0, // ✅
       purchase_tax_percent: parseFloat(form.purchase_tax_percent) || 0, // ✅
+      default_purchase_tax_id: form.default_purchase_tax_id ? Number(form.default_purchase_tax_id) : null,
+      default_sales_tax_id: form.default_sales_tax_id ? Number(form.default_sales_tax_id) : null,
       purchase_cost: parseFloat(form.purchase_cost) || 0,
       margin_percent: parseFloat(form.margin_percent) || 0,
       margin_amount: parseFloat(form.margin_amount) || 0,
@@ -221,21 +307,38 @@ export default function ProductForm({
       HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
     >,
   ) => {
-    const { name } = e.target;
+    const { name, value } = e.target;
     const target = e.target as HTMLInputElement;
     if (target.type === "checkbox") {
       setForm((prev) => {
         const next = { ...prev, [name]: target.checked };
         return name === "is_tax_on_margin" ? calculatePricing(next) : next;
       });
+    } else if (name === "default_sales_tax_id") {
+      // Tax calculation always uses the Default Sales Tax selected here
+      // (Tax Master) — keep sale_tax_percent in sync with its rate, then
+      // recompute Selling Price (Inc) against the new rate.
+      const selectedTax = taxes.find((t) => String(t.id) === value);
+      setForm((prev) => {
+        const next = {
+          ...prev,
+          default_sales_tax_id: value,
+          sale_tax_percent: selectedTax
+            ? String(selectedTax.sales_rate ?? prev.sale_tax_percent)
+            : prev.sale_tax_percent,
+        };
+        return calculatePricing(next, "sale_tax_percent");
+      });
     } else {
-      setForm((prev) => ({ ...prev, [name]: target.value }));
+      setForm((prev) => ({ ...prev, [name]: value }));
     }
   };
 
-  const handleCostOrMarginChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Purchase Cost, Margin %, Margin Amount, Selling Price (Exc/Inc) and
+  // Sale Tax % all flow through here — real-time, no Save/Calculate button.
+  const handlePricingFieldChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    setForm((prev) => calculatePricing({ ...prev, [name]: value }));
+    setForm((prev) => calculatePricing({ ...prev, [name]: value }, name));
   };
 
   return (
@@ -450,7 +553,7 @@ export default function ProductForm({
                 className="input"
                 placeholder="0"
                 value={form.sale_tax_percent}
-                onChange={handleCostOrMarginChange}
+                onChange={handlePricingFieldChange}
               />
             </div>
 
@@ -470,14 +573,49 @@ export default function ProductForm({
             </div>
 
             <div>
+              <label className="block mb-1 text-gray-600">Default Sales Tax (Tax Master)</label>
+              <select
+                name="default_sales_tax_id"
+                className="input"
+                value={form.default_sales_tax_id}
+                onChange={handleChange}
+              >
+                <option value="">None</option>
+                {taxes.map((tax) => (
+                  <option key={tax.id} value={tax.id}>
+                    {tax.tax_name} ({tax.sales_rate}{tax.calculation_type === "percentage" ? "%" : ""})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block mb-1 text-gray-600">Default Purchase Tax (Tax Master)</label>
+              <select
+                name="default_purchase_tax_id"
+                className="input"
+                value={form.default_purchase_tax_id}
+                onChange={handleChange}
+              >
+                <option value="">None</option>
+                {taxes.map((tax) => (
+                  <option key={tax.id} value={tax.id}>
+                    {tax.tax_name} ({tax.purchase_rate}{tax.calculation_type === "percentage" ? "%" : ""})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
               <label className="label">Purchase Cost</label>
               <input
                 name="purchase_cost"
                 type="number"
+                min="0"
                 className="input"
                 placeholder="0"
                 value={form.purchase_cost}
-                onChange={handleCostOrMarginChange}
+                onChange={handlePricingFieldChange}
               />
             </div>
 
@@ -486,10 +624,11 @@ export default function ProductForm({
               <input
                 name="margin_percent"
                 type="number"
+                min="0"
                 className="input"
                 placeholder="0"
                 value={form.margin_percent}
-                onChange={handleCostOrMarginChange}
+                onChange={handlePricingFieldChange}
               />
             </div>
 
@@ -498,10 +637,11 @@ export default function ProductForm({
               <input
                 name="margin_amount"
                 type="number"
-                className="input bg-gray-50"
+                min="0"
+                className="input"
                 placeholder="0"
                 value={form.margin_amount}
-                readOnly
+                onChange={handlePricingFieldChange}
               />
             </div>
 
@@ -513,8 +653,13 @@ export default function ProductForm({
                 className="input"
                 placeholder="0"
                 value={form.selling_price_exc_tax}
-                onChange={handleChange}
+                onChange={handlePricingFieldChange}
               />
+              {toNumber(form.selling_price_exc_tax) < toNumber(form.purchase_cost) && (
+                <p className="mt-1 text-xs text-red-500">
+                  Selling price is below Purchase Cost
+                </p>
+              )}
             </div>
 
             <div>
@@ -525,7 +670,7 @@ export default function ProductForm({
                 className="input"
                 placeholder="0"
                 value={form.selling_price_inc_tax}
-                onChange={handleChange}
+                onChange={handlePricingFieldChange}
               />
             </div>
 

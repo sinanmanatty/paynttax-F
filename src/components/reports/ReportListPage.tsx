@@ -54,6 +54,9 @@ export type ReportPageConfig = {
   loadingMessage?: string;
   errorMessage?: string | null;
   emptyMessage?: string;
+  /** Optional extra filter controls (e.g. Tax Model / Tax / Component
+   *  dropdowns) rendered between the search row and the table. */
+  filtersSlot?: React.ReactNode;
 };
 
 const reportPrintTypes: Record<string, "invoice" | "purchase" | "sales_return" | "purchase_return"> = {
@@ -285,6 +288,8 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
                 });
               }}
             />
+
+            {config.filtersSlot}
 
             <div className="flex min-h-0 w-full flex-1 p-4">
               <div className="relative min-h-[260px] w-full">

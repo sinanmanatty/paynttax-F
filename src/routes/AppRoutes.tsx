@@ -80,6 +80,9 @@ import SupplierPage from "../pages/creation/SupplierPage";
 import UnitPage from "../pages/creation/UnitPage";
 import CreationCategoryPage from "../pages/creation/CategoryPage";
 import LedgerPage from "../pages/creation/LedgerPage";
+import TaxModelPage from "../pages/creation/TaxModelPage";
+import TaxPage from "../pages/creation/TaxPage";
+import TaxDetailsPage from "../pages/creation/TaxDetailsPage";
 import BankPage from "../pages/creation/BankPage";
 import EmployeePage from "../pages/creation/EmployeePage";
 import VehiclePage from "../pages/creation/VehiclePage";
@@ -98,6 +101,7 @@ import SalesReportPage from "../pages/reports/SalesReportPage";
 import SalesReturnReportPage from "../pages/reports/SalesReturnReportPage";
 import StockReportPage from "../pages/reports/StockReportPage";
 import TaxReportPage from "../pages/reports/TaxReportPage";
+import TaxSummaryReportPage from "../pages/reports/TaxSummaryReportPage";
 import LedgerReportPage from "../pages/reports/LedgerReportPage";
 import UserActivityReportPage from "../pages/reports/UserActivityReportPage";
 import AuditReportPage from "../pages/reports/AuditReportPage";
@@ -591,6 +595,33 @@ export default function AppRoutes() {
       />
 
       <Route
+        path="/creation/tax-model"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="TAX_MASTER">
+            <TaxModelPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/tax"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="TAX_MASTER">
+            <TaxPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/tax/:taxId"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="TAX_MASTER">
+            <TaxDetailsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
         path="/creation/bank"
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="BANK">
@@ -752,6 +783,18 @@ export default function AppRoutes() {
             permission="TAX_REPORT"
           >
             <TaxReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/tax-summary-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="TAX_SUMMARY_REPORT"
+          >
+            <TaxSummaryReportPage />
           </ProtectedRoute>
         }
       />

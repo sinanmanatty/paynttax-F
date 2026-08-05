@@ -35,6 +35,8 @@ export interface SalesOrderCreate {
   pricelist?: string;
   quotation_id?: number;
   quotation_no?: string;
+  // Draft Management: "draft" -> document only. "posted" (default) -> final.
+  status?: "draft" | "posted";
   items: SalesOrderItemCreate[];
 }
 
@@ -95,6 +97,16 @@ export const createSalesOrder = (data: SalesOrderCreate) =>
 export const getAllSalesOrders = () => api.get("/sales-order");
 
 export const getSalesOrderById = (id: number) => api.get(`/sales-order/${id}`);
+
+export const updateSalesOrder = (id: number, data: SalesOrderCreate) =>
+  api.put(`/sales-order/${id}`, data);
+
+// ─── Drafts ─────────────────────────────────────────────────────────────────
+
+export const getSalesOrderDrafts = () => api.get("/sales-order/drafts");
+
+export const deleteDraftSalesOrder = (id: number) =>
+  api.delete(`/sales-order/${id}/draft`);
 
 export const getSalesOrderFromQuotation = (quotationId: number) =>
   api.get(`/sales-order/from-quotation/${quotationId}`);

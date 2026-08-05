@@ -17,7 +17,7 @@ import ProductTable, {
   type InitialItem,
 } from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
-import CustomerSelect from "../../components/Billing/CustomerSelect";
+import CustomerSelect, { CASH_SALE_ID } from "../../components/Billing/CustomerSelect";
 import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
 import BillingField from "../../components/Billing/BillingField";
 import { inputCls } from "../../components/Billing/billingStyles";
@@ -27,6 +27,7 @@ import ActionFooter from "../../components/Billing/ActionFooter";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
+import DraftsModal, { type DraftRow } from "../../components/common/DraftsModal";
 import CreateInvoiceFromModal from "../../components/billing&inventory/Createinvoicefrommodal";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
@@ -42,6 +43,8 @@ import {
   getNextInvoiceNo,
   postInvoice,
   updateInvoice,
+  getInvoiceDrafts,
+  deleteDraftInvoice,
   type InvoiceCreate,
   type InvoiceItemCreate,
   type InvoiceSourceType,
@@ -146,6 +149,7 @@ interface InvoiceFormProps {
   onDateChange: (d: string) => void;
   onCreateInvoiceFrom: () => void;
   onPrint?: () => void;
+  onDrafts: () => void;
 }
 
 function InvoiceForm({
@@ -155,6 +159,7 @@ function InvoiceForm({
   invoiceDate,
   onDateChange,
   onCreateInvoiceFrom,
+  onDrafts,
 }: InvoiceFormProps) {
   const navigate = useNavigate();
   const { customers, reloadCustomers } = useCustomers();
@@ -172,6 +177,15 @@ function InvoiceForm({
   const h = (key: string, val: any) => onFormChange(key, val);
 
   const handleCustomerChange = (id: string) => {
+    if (id === CASH_SALE_ID) {
+      // Cash Sale -> no customer linked, no Customer Outstanding.
+      h("customer_id", "");
+      h("customer_name", "Cash Sale");
+      h("trn_no", "");
+      h("phone", "");
+      h("email", "");
+      return;
+    }
     const found = customers.find((c) => String(c.id) === id);
     h("customer_id", id);
     h("customer_name", found?.name || "");
@@ -253,6 +267,9 @@ function InvoiceForm({
                 </div>
 
                 <div className="flex flex-wrap justify-end gap-2">
+                  <button type="button" onClick={onDrafts} className="h-9 rounded-md bg-[#0146AD] px-3 text-sm font-bold text-white transition-colors hover:bg-[#003f98]">
+                    Drafts
+                  </button>
                   <button type="button" onClick={onCreateInvoiceFrom} className="h-9 rounded-md bg-[#0146AD] px-3 text-sm font-bold text-white transition-colors hover:bg-[#003f98]">
                     Create Invoice From
                   </button>
@@ -387,6 +404,7 @@ export default function BillingPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
+  const [draftsOpen, setDraftsOpen] = useState(false);
   const [savedInvoiceNo, setSavedInvoiceNo] = useState("");
   const [editingInvoiceId, setEditingInvoiceId] = useState<number | null>(null);
   const [pendingKotInvoice, setPendingKotInvoice] =
@@ -427,6 +445,71 @@ export default function BillingPage() {
     loadNextNo();
   }, [isSalesReportEdit]);
 
+  // Reusable loader — used by the route-state edit effect AND by "Load Draft".
+  // Single code path so a loaded draft is edited in place, never duplicated.
+  const loadInvoiceById = (invoiceId: number, fallbackNo?: string) => {
+    setEditingInvoiceId(invoiceId);
+    setLoadingSource(true);
+    getInvoiceById(invoiceId)
+      .then((res) => {
+        const loaded = res.data?.data ?? res.data;
+        setInvoiceNo(loaded.invoice_no || fallbackNo || "");
+        setInvoiceDate(String(loaded.invoice_date || "").split("T")[0] || new Date().toISOString().split("T")[0]);
+        setFormState((prev) => ({
+          ...prev,
+          customer_id: loaded.customer_id || "",
+          customer_name: loaded.customer_name || "",
+          trn_no: loaded.trn_no || "",
+          phone: loaded.phone || "",
+          email: loaded.email || "",
+          employee_id: loaded.employee_id || "",
+          branch_id: loaded.branch_id || "",
+          branch_name: loaded.branch_name || "",
+          series: loaded.series || "BL-SALE",
+          credit_period: loaded.credit_period || "",
+          sales_ledger: loaded.sales_ledger || "SALE",
+          pricelist: loaded.pricelist || "Default",
+          stock_location_name: loaded.stock_location || loaded.store_location || "",
+          stock_location_id: loaded.stock_location_id || "",
+          store_location: loaded.store_location || loaded.stock_location || "",
+          currency: loaded.currency || "INR",
+          tax_mode: loaded.tax_mode || "exclusive",
+          payment_method: loaded.payment_method || "CASH",
+          payments: loaded.payments || [],
+          narration: loaded.narration || "",
+          source_type: loaded.source_type || undefined,
+          source_id: loaded.source_id || undefined,
+          source_ids: loaded.source_ids || undefined,
+          source_no: loaded.source_no || undefined,
+        }));
+        setPrefillItems(
+          (loaded.items || []).map((item: any) => ({
+            product_id: item.product_id,
+            product_name: item.product_name,
+            product_code: item.product_code,
+            qty: Number(item.qty || 0),
+            unit: item.unit || "Nos",
+            rate: Number(item.rate || 0),
+            discount_pct: Number(item.discount_pct || 0),
+            tax_pct: Number(item.tax_pct || 0),
+          })),
+        );
+        setDiscountAmount(Number(loaded.discount_amount || 0));
+        setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
+        toast.success(`Loaded ${loaded.invoice_no || fallbackNo || "invoice"}`);
+      })
+      .catch(() => toast.error("Failed to load invoice"))
+      .finally(() => setLoadingSource(false));
+  };
+
+  // "Load Draft" from the Drafts modal — same loader, so editing continues
+  // on the same record (no duplicate document is ever created).
+  const handleLoadDraft = (invoiceId: number) => {
+    setDraftsOpen(false);
+    loadedInvoiceIdRef.current = invoiceId;
+    loadInvoiceById(invoiceId);
+  };
+
   useEffect(() => {
     const state = routeState;
     if (!state) {
@@ -438,58 +521,7 @@ export default function BillingPage() {
       if (loadedInvoiceIdRef.current === invoiceId) return;
 
       loadedInvoiceIdRef.current = invoiceId;
-      setEditingInvoiceId(invoiceId);
-      setLoadingSource(true);
-      getInvoiceById(invoiceId)
-        .then((res) => {
-          const loaded = res.data?.data ?? res.data;
-          setInvoiceNo(loaded.invoice_no || state.invoiceNo || "");
-          setInvoiceDate(String(loaded.invoice_date || "").split("T")[0] || new Date().toISOString().split("T")[0]);
-          setFormState((prev) => ({
-            ...prev,
-            customer_id: loaded.customer_id || "",
-            customer_name: loaded.customer_name || "",
-            trn_no: loaded.trn_no || "",
-            phone: loaded.phone || "",
-            email: loaded.email || "",
-            employee_id: loaded.employee_id || "",
-            branch_id: loaded.branch_id || "",
-            branch_name: loaded.branch_name || "",
-            series: loaded.series || "BL-SALE",
-            credit_period: loaded.credit_period || "",
-            sales_ledger: loaded.sales_ledger || "SALE",
-            pricelist: loaded.pricelist || "Default",
-            stock_location_name: loaded.stock_location || loaded.store_location || "",
-            stock_location_id: loaded.stock_location_id || "",
-            store_location: loaded.store_location || loaded.stock_location || "",
-            currency: loaded.currency || "INR",
-            tax_mode: loaded.tax_mode || "exclusive",
-            payment_method: loaded.payment_method || "CASH",
-            payments: loaded.payments || [],
-            narration: loaded.narration || "",
-            source_type: loaded.source_type || undefined,
-            source_id: loaded.source_id || undefined,
-            source_ids: loaded.source_ids || undefined,
-            source_no: loaded.source_no || undefined,
-          }));
-          setPrefillItems(
-            (loaded.items || []).map((item: any) => ({
-              product_id: item.product_id,
-              product_name: item.product_name,
-              product_code: item.product_code,
-              qty: Number(item.qty || 0),
-              unit: item.unit || "Nos",
-              rate: Number(item.rate || 0),
-              discount_pct: Number(item.discount_pct || 0),
-              tax_pct: Number(item.tax_pct || 0),
-            })),
-          );
-          setDiscountAmount(Number(loaded.discount_amount || 0));
-          setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
-          toast.success(`Loaded ${loaded.invoice_no || state.invoiceNo || "invoice"}`);
-        })
-        .catch(() => toast.error("Failed to load invoice"))
-        .finally(() => setLoadingSource(false));
+      loadInvoiceById(invoiceId, state.invoiceNo);
       return;
     }
 
@@ -616,8 +648,9 @@ export default function BillingPage() {
 
   // ── Save ──────────────────────────────────────────────────────────────────
   const handleSaveClick = () => {
-    if (!formState.customer_id && !pendingKotInvoice) {
-      toast.error("Please select a Customer");
+    const isCashSale = formState.customer_name === "Cash Sale";
+    if (!formState.customer_id && !isCashSale && !pendingKotInvoice) {
+      toast.error("Please select a Customer or Cash Sale");
       return;
     }
 
@@ -639,8 +672,10 @@ export default function BillingPage() {
     setConfirmOpen(true);
   };
 
-  const handleConfirmedSave = async () => {
-    setConfirmOpen(false);
+  // Single save path shared by Save, Save & Print and Save Draft — the only
+  // difference between a draft and a posted Invoice is the `status` field.
+  // Same create/update service, same validation, same payload mapping.
+  const performSave = async (status: "draft" | "posted", shouldPrint: boolean) => {
     setSaving(true);
 
     const items = getItemsRef.current ? getItemsRef.current() : [];
@@ -692,6 +727,7 @@ export default function BillingPage() {
         source_id: formState.source_id || undefined,
         source_ids: formState.source_ids || undefined,
         source_no: formState.source_no || undefined,
+        status,
         items: validItems.map((i): InvoiceItemCreate => ({
           product_id: i.product_id || undefined,
           product_name: i.product_name || "KOT Item",
@@ -704,7 +740,6 @@ export default function BillingPage() {
         })),
       };
 
-      const shouldPrint = printAfterSaveRef.current;
       const printSnapshot = shouldPrint ? buildPrintSnapshot() : null;
 
       const response = editingInvoiceId
@@ -722,9 +757,14 @@ export default function BillingPage() {
       }
 
       setSavedInvoiceNo(invoiceNo);
-      setSuccessOpen(true);
 
-      if (shouldPrint) {
+      if (status === "draft") {
+        toast.success(`Draft ${invoiceNo} saved`);
+      } else {
+        setSuccessOpen(true);
+      }
+
+      if (status === "posted" && shouldPrint) {
         printAfterSaveRef.current = false;
         const savedPaymentMode =
           savedInvoice?.payment_method || printSnapshot?.paymentMode || "CASH";
@@ -771,6 +811,27 @@ export default function BillingPage() {
     }
   };
 
+  const handleConfirmedSave = async () => {
+    setConfirmOpen(false);
+    await performSave("posted", printAfterSaveRef.current);
+  };
+
+  // Save Draft — no stock/ledger side effects, so it skips the confirm dialog.
+  const handleSaveDraftClick = () => {
+    const isCashSale = formState.customer_name === "Cash Sale";
+    if (!formState.customer_id && !isCashSale && !pendingKotInvoice) {
+      toast.error("Please select a Customer or Cash Sale");
+      return;
+    }
+    const items = getItemsRef.current ? getItemsRef.current() : [];
+    if (items.filter(isValidInvoiceItem).length === 0) {
+      toast.error("Please add at least one item");
+      return;
+    }
+    printAfterSaveRef.current = false;
+    performSave("draft", false);
+  };
+
   const buildPrintSnapshot = () => {
     const items = getItemsRef.current ? getItemsRef.current() : [];
     const paymentMode = getPrintablePaymentMode(formState, "CASH");
@@ -793,6 +854,7 @@ export default function BillingPage() {
           price: i.rate,
           tax: i.tax_pct,
           total: i.qty * i.rate,
+          components: (i as any).components || [],
         })),
       subtotal: subTotal,
       taxAmount,
@@ -842,6 +904,7 @@ export default function BillingPage() {
             onDateChange={setInvoiceDate}
             onCreateInvoiceFrom={() => setShowFromSource(true)}
             onPrint={() => openPrintForm("invoice", buildPrintSnapshot())}
+            onDrafts={() => setDraftsOpen(true)}
           />
 
           <div className="p-4 space-y-3">
@@ -898,6 +961,8 @@ export default function BillingPage() {
             grandTotal={grandTotal}
             taxAmount={taxAmount}
             onTertiary={handleReset}
+            onSaveDraft={handleSaveDraftClick}
+            saveDraftLoading={saving}
             onSecondary={() => {
               printAfterSaveRef.current = true;
               handleSaveClick();
@@ -915,6 +980,28 @@ export default function BillingPage() {
         open={showFromSource}
         onClose={() => setShowFromSource(false)}
         onConfirm={handleLoadFromSource}
+      />
+
+      <DraftsModal
+        open={draftsOpen}
+        onClose={() => setDraftsOpen(false)}
+        title="Invoice Drafts"
+        docNoLabel="Invoice No"
+        partyLabel="Customer"
+        fetchDrafts={() =>
+          getInvoiceDrafts().then((res) =>
+            (res.data?.data || []).map((inv: any): DraftRow => ({
+              id: inv.id,
+              docNo: inv.invoice_no,
+              date: inv.invoice_date || "",
+              partyName: inv.customer_name || "Cash Sale",
+              netAmount: Number(inv.grand_total || 0),
+              updatedAt: inv.updated_at,
+            })),
+          )
+        }
+        onLoad={handleLoadDraft}
+        onDelete={(id) => deleteDraftInvoice(id).then(() => {})}
       />
 
       <CreateItemDrawer

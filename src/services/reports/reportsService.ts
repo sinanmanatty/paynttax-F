@@ -58,6 +58,29 @@ export const getTaxReport = async (filters?: ReportDateFilter) => {
   return res.data.data;
 };
 
+export type TaxSummaryReportFilter = {
+  from_date?: string;
+  to_date?: string;
+  tax_model_id?: number;
+  tax_id?: number;
+  component_id?: number;
+  country?: string;
+};
+
+export const getTaxSummaryReport = async (filters?: TaxSummaryReportFilter) => {
+  const res = await api.get("/reports/tax-summary", {
+    params: {
+      from_date: filters?.from_date,
+      to_date: filters?.to_date,
+      tax_model_id: filters?.tax_model_id,
+      tax_id: filters?.tax_id,
+      component_id: filters?.component_id,
+      country: filters?.country,
+    },
+  });
+  return res.data.data;
+};
+
 export const getBranchReport = async (filters?: ReportDateFilter) => {
   const res = await api.get("/reports/branch", { params: buildParams(filters) });
   return res.data.data;

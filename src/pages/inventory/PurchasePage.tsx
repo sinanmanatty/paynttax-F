@@ -10,9 +10,10 @@ import ProductTable, { type InitialItem } from "../../components/Billing/Product
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
+import DraftsModal, { type DraftRow } from "../../components/common/DraftsModal";
 import BillingField from "../../components/Billing/BillingField";
 import { inputCls } from "../../components/Billing/billingStyles";
-import SupplierSearchInput from "../../components/common/SupplierSearchInput";
+import SupplierSearchInput, { CASH_PURCHASE_ID } from "../../components/common/SupplierSearchInput";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
@@ -30,6 +31,8 @@ import {
   getPurchaseById,
   updatePurchase,
   getPurchaseFromPO,
+  getPurchaseDrafts,
+  deleteDraftPurchase,
   type PurchaseCreate,
   type PurchaseItemCreate,
   type PurchaseSourceType,
@@ -62,6 +65,7 @@ interface PurchaseFormProps {
   onCreateFromPO: () => void;
   onMoreInfo: () => void;
   onPrint: () => void;
+  onDrafts: () => void;
 }
 
 function PurchaseForm({
@@ -73,6 +77,7 @@ function PurchaseForm({
   onCreateFromPO,
   onMoreInfo,
   onPrint,
+  onDrafts,
 }: PurchaseFormProps) {
   const [basicOpen, setBasicOpen] = usePersistentBooleanState(
     "paynttax.purchase.header.basicOpen",
@@ -145,6 +150,13 @@ function PurchaseForm({
               </div>
 
               <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={onDrafts}
+                  className="h-9 rounded-md bg-[#0146AD] px-3 text-sm font-bold text-white transition-colors hover:bg-[#003f98]"
+                >
+                  Drafts
+                </button>
                 <button
                   type="button"
                   onClick={onCreateFromPO}
@@ -233,7 +245,7 @@ function PurchaseForm({
                 onChange={(id, supplier) => {
                   h("supplier_id", id);
                   h("supplier_name", supplier.name);
-                  h("phone", supplier.phone || "");
+                  h("phone", id === CASH_PURCHASE_ID ? "" : supplier.phone || "");
                 }}
                 onClear={() => {
                   h("supplier_id", undefined);
@@ -286,6 +298,7 @@ export default function PurchasePage() {
   const [showFromSource, setShowFromSource] = useState(false);
   const [loadingSource, setLoadingSource] = useState(false);
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
+  const [draftsOpen, setDraftsOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
   const [prefillItems, setPrefillItems] = useState<InitialItem[] | null>(null);
 
@@ -381,21 +394,15 @@ export default function PurchasePage() {
     if (poIdFromUrl) handleLoadFromSource("purchase_order", 0, Number(poIdFromUrl));
   }, [poIdFromUrl]);
 
-  useEffect(() => {
-    if (routeState?.source !== "purchase-report-edit" || !routeState.purchaseId) {
-      return;
-    }
-
-    const purchaseId = Number(routeState.purchaseId);
-    if (loadedPurchaseIdRef.current === purchaseId) return;
-
-    loadedPurchaseIdRef.current = purchaseId;
+  // Reusable loader — used by the route-state edit effect AND by "Load Draft".
+  // Single code path so a loaded draft is edited in place, never duplicated.
+  const loadPurchaseById = (purchaseId: number, fallbackNo?: string) => {
     setEditingPurchaseId(purchaseId);
     setLoadingSource(true);
     getPurchaseById(purchaseId)
       .then((res) => {
         const loaded = res.data?.data ?? res.data;
-        setPurchaseNo(loaded.purchase_no || routeState.purchaseNo || "");
+        setPurchaseNo(loaded.purchase_no || fallbackNo || "");
         setPurchaseDate(String(loaded.purchase_date || "").split("T")[0] || new Date().toISOString().split("T")[0]);
         setFormState((prev) => ({
           ...prev,
@@ -431,25 +438,50 @@ export default function PurchasePage() {
         );
         setDiscountAmount(Number(loaded.discount_amount || 0));
         setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
-        toast.success(`Loaded ${loaded.purchase_no || routeState.purchaseNo || "purchase"}`);
+        toast.success(`Loaded ${loaded.purchase_no || fallbackNo || "purchase"}`);
       })
       .catch(() => toast.error("Failed to load purchase"))
       .finally(() => setLoadingSource(false));
+  };
+
+  useEffect(() => {
+    if (routeState?.source !== "purchase-report-edit" || !routeState.purchaseId) {
+      return;
+    }
+
+    const purchaseId = Number(routeState.purchaseId);
+    if (loadedPurchaseIdRef.current === purchaseId) return;
+
+    loadedPurchaseIdRef.current = purchaseId;
+    loadPurchaseById(purchaseId, routeState.purchaseNo);
   }, [routeState]);
+
+  // "Load Draft" from the Drafts modal — same loader, so editing continues
+  // on the same record (no duplicate document is ever created).
+  const handleLoadDraft = (purchaseId: number) => {
+    setDraftsOpen(false);
+    loadedPurchaseIdRef.current = purchaseId;
+    loadPurchaseById(purchaseId);
+  };
 
   const getValidItems = () =>
     (getItemsRef.current ? getItemsRef.current() : []).filter(
       (i) => i.product_id && i.product_id !== 0
     );
 
+  const isPartySelected = () =>
+    formState.supplier_id !== undefined &&
+    formState.supplier_id !== null &&
+    formState.supplier_id !== "";
+
   const validate = () => {
-    if (!formState.supplier_id) { toast.error("Please select a Supplier"); return false; }
+    if (!isPartySelected()) { toast.error("Please select a Supplier or Cash Purchase"); return false; }
     if (getValidItems().length === 0) { toast.error("Please add at least one item"); return false; }
     return true;
   };
 
   const handleSaveClick = () => {
-    if (!formState.supplier_id) { toast.error("Please select a Supplier"); return; }
+    if (!isPartySelected()) { toast.error("Please select a Supplier or Cash Purchase"); return; }
     const items = getItemsRef.current ? getItemsRef.current() : [];
     if (items.filter((i) => i.product_id && i.product_id !== 0).length === 0) {
       toast.error("Please add at least one item");
@@ -503,11 +535,12 @@ export default function PurchasePage() {
     dueDate: purchaseDate,
   });
 
-  const handleConfirmedSave = async () => {
-    setConfirmOpen(false);
+  // Single save path shared by Save, Save & Print and Save Draft — the only
+  // difference between a draft and a posted Purchase is the `status` field.
+  // Same create/update service, same validation, same payload mapping.
+  const performSave = async (status: "draft" | "posted", shouldPrint: boolean) => {
     setSaving(true);
 
-    const shouldPrint = printAfterSaveRef.current;
     const printSnapshot = shouldPrint ? buildPrintSnapshot(purchaseNo) : null;
     const validItems = getValidItems();
 
@@ -516,7 +549,11 @@ export default function PurchasePage() {
 
     try {
       const payload: PurchaseCreate = {
-        supplier_id: Number(formState.supplier_id),
+        // Cash Purchase (id 0) -> omit so backend resolves the sentinel supplier.
+        supplier_id:
+          formState.supplier_id === CASH_PURCHASE_ID
+            ? undefined
+            : Number(formState.supplier_id),
         invoice_number: formState.invoice_number || undefined,
         invoice_date: formState.invoice_date || undefined,
         purchase_date: purchaseDate,
@@ -533,6 +570,7 @@ export default function PurchasePage() {
         discount_amount: discountAmount,
         adjustment_amount: adjustmentAmount,
         narration: formState.narration || undefined,
+        status,
         items: validItems,
       };
 
@@ -545,7 +583,9 @@ export default function PurchasePage() {
       const savedNo = purchaseNo;
       setSavedPurchaseNo(savedNo);
 
-      if (shouldPrint) {
+      if (status === "draft") {
+        toast.success(`Draft ${savedNo} saved`);
+      } else if (shouldPrint) {
         printAfterSaveRef.current = false;
         openPrintForm("purchase", printSnapshot);
       } else {
@@ -570,6 +610,19 @@ export default function PurchasePage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleConfirmedSave = async () => {
+    setConfirmOpen(false);
+    await performSave("posted", printAfterSaveRef.current);
+  };
+
+  // Save Draft — no stock/ledger side effects, so it skips the confirm dialog.
+  const handleSaveDraftClick = () => {
+    if (!isPartySelected()) { toast.error("Please select a Supplier or Cash Purchase"); return; }
+    if (getValidItems().length === 0) { toast.error("Please add at least one item"); return; }
+    printAfterSaveRef.current = false;
+    performSave("draft", false);
   };
 
   const handleReset = () => {
@@ -605,6 +658,7 @@ export default function PurchasePage() {
             onCreateFromPO={() => setShowFromSource(true)}
             onMoreInfo={() => setMoreInfoOpen(true)}
             onPrint={() => openPrintForm("purchase", buildPrintSnapshot(purchaseNo))}
+            onDrafts={() => setDraftsOpen(true)}
           />
 
           <MoreSalesInfoDrawer
@@ -679,6 +733,13 @@ export default function PurchasePage() {
                 Reset
               </button>
               <button
+                onClick={handleSaveDraftClick}
+                disabled={saving}
+                className="px-4 h-9 rounded-lg border border-gray-400 text-gray-600 text-sm hover:bg-gray-50 disabled:opacity-60 transition-colors"
+              >
+                {saving ? "Saving..." : "Save Draft"}
+              </button>
+              <button
                 onClick={handleSaveAndPrint}
                 className="px-4 h-9 rounded-lg border border-[#0146AD] text-[#0146AD] text-sm hover:bg-blue-50 transition-colors"
               >
@@ -705,6 +766,28 @@ export default function PurchasePage() {
         open={showFromSource}
         onClose={() => setShowFromSource(false)}
         onConfirm={handleLoadFromSource}
+      />
+
+      <DraftsModal
+        open={draftsOpen}
+        onClose={() => setDraftsOpen(false)}
+        title="Purchase Drafts"
+        docNoLabel="Purchase No"
+        partyLabel="Supplier"
+        fetchDrafts={() =>
+          getPurchaseDrafts().then((res) =>
+            (res.data?.data || []).map((p: any): DraftRow => ({
+              id: p.id,
+              docNo: p.purchase_no,
+              date: p.purchase_date || p.invoice_date || "",
+              partyName: p.supplier_name || "Cash Purchase",
+              netAmount: Number(p.grand_total || 0),
+              updatedAt: p.updated_at,
+            })),
+          )
+        }
+        onLoad={handleLoadDraft}
+        onDelete={(id) => deleteDraftPurchase(id).then(() => {})}
       />
 
       <DeleteConfirmPopup

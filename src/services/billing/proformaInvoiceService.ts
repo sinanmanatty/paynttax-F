@@ -102,6 +102,7 @@ export interface ProformaOut {
   narration?:        string;
   status:            string;   // draft | sent | advance_pending | converted
   created_at:        string;
+  updated_at?:       string;
   items:             ProformaItemOut[];
 }
 
@@ -151,6 +152,17 @@ export const convertProforma = (id: number) =>
 
 export const getProformaSummary = () =>
   api.get("/proforma/summary");
+
+// ─── Drafts ─────────────────────────────────────────────────────────────────
+// Phase 3: "draft" is already the existing creation-time status for every
+// Proforma Invoice — no new lifecycle value is introduced. These just add
+// Draft History listing + delete-if-still-draft.
+
+export const getProformaDrafts = () =>
+  api.get("/proforma/drafts");
+
+export const deleteDraftProforma = (id: number) =>
+  api.delete(`/proforma/${id}/draft`);
 
 /**
  * Fetch all proforma invoices belonging to a given customer.

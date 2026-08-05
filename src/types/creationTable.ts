@@ -117,6 +117,63 @@ export type Ledger = {
   created_at?: string;
 };
 
+export type TaxModel = {
+  id: number;
+  name: string;
+  code?: string;
+  description?: string;
+  status: "Active" | "Inactive";
+  admin_id?: number;
+  created_by?: string;
+  created_by_role?: string;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type Tax = {
+  id: number;
+  tax_model_id: number;
+  tax_model_name?: string;
+  tax_name: string;
+  tax_code?: string;
+  purchase_rate: number;
+  sales_rate: number;
+  calculation_type: "percentage" | "fixed";
+  is_inclusive: boolean;
+  country?: string;
+  state?: string;
+  purchase_ledger_id?: number;
+  input_tax_ledger_id?: number;
+  sales_ledger_id?: number;
+  output_tax_ledger_id?: number;
+  status: "Active" | "Inactive";
+  admin_id?: number;
+  created_by?: string;
+  created_by_role?: string;
+  created_at?: string;
+  updated_at?: string;
+  components?: TaxComponent[];
+};
+
+export type TaxComponent = {
+  id: number;
+  tax_id: number;
+  component_name: string;
+  component_code?: string;
+  rate: number;
+  calculation_type: "percentage" | "fixed";
+  ledger_id: number;
+  ledger_name?: string;
+  priority: number;
+  status: "Active" | "Inactive";
+  soft_delete: boolean;
+  admin_id?: number;
+  created_by?: string;
+  created_by_role?: string;
+  created_at?: string;
+  updated_at?: string;
+};
+
 export type AccountGroup = {
   is_system: any;
   account_type: ReactNode;
@@ -220,6 +277,12 @@ export interface Product {
 
   sale_tax_id: number | null;
   purchase_tax_id: number | null;
+  default_purchase_tax_id?: number | null;
+  default_sales_tax_id?: number | null;
+  default_purchase_tax_name?: string | null;
+  default_purchase_tax_rate?: number | null;
+  default_sales_tax_name?: string | null;
+  default_sales_tax_rate?: number | null;
   purchase_cost: number;
   margin_percent: number;
   margin_amount: number;

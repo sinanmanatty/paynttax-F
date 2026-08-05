@@ -1,5 +1,5 @@
 import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
-import { formatMoney } from "./invoiceTemplateTypes";
+import { formatMoney, formatTaxCellLines } from "./invoiceTemplateTypes";
 
 export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
   return (
@@ -65,7 +65,9 @@ export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
                   {formatMoney(item.price)}
                 </td>
                 <td className="px-3 py-3 text-right">
-                  {formatMoney(item.tax)}
+                  {formatTaxCellLines(item).map((line) => (
+                    <div key={line}>{line}</div>
+                  ))}
                 </td>
                 <td className="px-3 py-3 text-right font-semibold">
                   {formatMoney(item.total)}

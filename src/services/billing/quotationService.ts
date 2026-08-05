@@ -33,6 +33,8 @@ export interface QuotationCreate {
   sales_ledger?: string;
   pricelist?: string;
   currentUserId?: number;
+  // Draft Management: "draft" -> document only. "posted" (default) -> final.
+  status?: "draft" | "posted";
   items: QuotationItemCreate[];
 
 }
@@ -100,6 +102,16 @@ export const createQuotation = (data: QuotationCreate) =>
 export const getAllQuotations = () => api.get("/quotation");
 
 export const getQuotationById = (id: number) => api.get(`/quotation/${id}`);
+
+export const updateQuotation = (id: number, data: QuotationCreate) =>
+  api.put(`/quotation/${id}`, data);
+
+// ─── Drafts ─────────────────────────────────────────────────────────────────
+
+export const getQuotationDrafts = () => api.get("/quotation/drafts");
+
+export const deleteDraftQuotation = (id: number) =>
+  api.delete(`/quotation/${id}/draft`);
 
 export const sendQuotation = (id: number) => api.put(`/quotation/${id}/send`);
 

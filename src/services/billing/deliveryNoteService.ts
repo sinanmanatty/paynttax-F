@@ -35,6 +35,8 @@ export interface DeliveryNoteCreate {
   source_type?: "sales_order" | "quotation";
   source_ids?: number[];
   source_nos?: string[];
+  // Draft Management: "draft" -> document only. "posted" (default) -> final.
+  status?: "draft" | "posted";
   items: DeliveryNoteItemCreate[];
 }
 
@@ -96,6 +98,16 @@ export const getAllDeliveryNotes = () => api.get("/delivery-note");
 
 export const getDeliveryNoteById = (id: number) =>
   api.get(`/delivery-note/${id}`);
+
+export const updateDeliveryNote = (id: number, data: DeliveryNoteCreate) =>
+  api.put(`/delivery-note/${id}`, data);
+
+// ─── Drafts ─────────────────────────────────────────────────────────────────
+
+export const getDeliveryNoteDrafts = () => api.get("/delivery-note/drafts");
+
+export const deleteDraftDeliveryNote = (id: number) =>
+  api.delete(`/delivery-note/${id}/draft`);
 
 export const issueDeliveryNote = (id: number) =>
   api.put(`/delivery-note/${id}/issue`);

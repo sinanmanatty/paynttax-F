@@ -15,6 +15,9 @@ import type { PageType } from "../../types/pageTypes";
 import ProductSearchInput from "../common/ProductSearchInput";
 import { useUnits } from "../common/useUnits";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
+import { getAllTaxes } from "../../services/creations/taxService";
+import { getAllTaxComponents } from "../../services/creations/taxComponentService";
+import { getResponseList } from "../../utils/apiResponse";
 
 // ─── Column config ────────────────────────────────────────────────────────────
 
@@ -136,7 +139,7 @@ const columnConfig: Record<string, ColDef[]> = {
 
 // ─── Row type ─────────────────────────────────────────────────────────────────
 
-type Row = Record<string, string | number | boolean>;
+type Row = Record<string, string | number | boolean | any[]>;
 
 const makeEmptyRow = (): Row => ({
   product_id: 0,
@@ -149,8 +152,13 @@ const makeEmptyRow = (): Row => ({
   amount: 0,
   dis_pct: 0,
   dis_amt: 0,
+  tax_id: 0,
   tax_pct: 0,
   tax_amt: 0,
+  // Per-component breakdown (e.g. CGST 9% + SGST 9%) of tax_amt above,
+  // computed from the selected Tax's active Tax Components. Empty when
+  // the Tax has no components — behaves exactly as before this feature.
+  components: [] as any[],
   total: 0,
   total_qty: 0,
   prev_rate: 0,
@@ -174,7 +182,46 @@ const makeEmptyRow = (): Row => ({
 const round4 = (value: number) =>
   Math.round((value + Number.EPSILON) * 10000) / 10000;
 
-function calcRow(row: Row, taxMode: "exclusive" | "inclusive" = "exclusive"): Row {
+// Splits a line's tax_amt across its Tax's active Tax Components (e.g.
+// CGST 9% + SGST 9%), proportional to each component's rate. Mirrors the
+// backend's split_tax_components() in repository/billing/taxCalculation.py
+// so the on-screen preview matches what gets saved. The backend recomputes
+// this authoritatively on save regardless — this is a preview only.
+function splitComponents(taxAmt: number, taxPct: number, components: any[]): any[] {
+  if (!components || components.length === 0) return [];
+
+  const rateTotal = components.reduce((sum, c) => sum + (Number(c.rate) || 0), 0);
+  let allocated = 0;
+
+  return components.map((c, idx) => {
+    const componentRate = Number(c.rate) || 0;
+    const share =
+      rateTotal > 0 ? componentRate / rateTotal : taxPct > 0 ? componentRate / taxPct : 1 / components.length;
+
+    let componentAmount: number;
+    if (idx === components.length - 1) {
+      componentAmount = round4(taxAmt - allocated);
+    } else {
+      componentAmount = round4(taxAmt * share);
+      allocated += componentAmount;
+    }
+
+    return {
+      tax_component_id: c.id,
+      component_name: c.component_name,
+      component_code: c.component_code,
+      component_rate: componentRate,
+      component_amount: componentAmount,
+      ledger_id: c.ledger_id,
+    };
+  });
+}
+
+function calcRow(
+  row: Row,
+  taxMode: "exclusive" | "inclusive" = "exclusive",
+  components: any[] = [],
+): Row {
   const qty = Number(row.qty) || 0;
   const rate = Number(row.rate) || 0;
   const disPct = Number(row.dis_pct) || 0;
@@ -193,7 +240,7 @@ function calcRow(row: Row, taxMode: "exclusive" | "inclusive" = "exclusive"): Ro
       : round4((net * taxPct) / 100);
   const total = taxMode === "inclusive" ? round4(grossAfterDiscount) : round4(net + tax_amt);
 
-  return { ...row, amount, dis_amt, tax_amt, total };
+  return { ...row, amount, dis_amt, tax_amt, total, components: splitComponents(tax_amt, taxPct, components) };
 }
 
 const purchaseTypes: PageType[] = [
@@ -226,6 +273,7 @@ export interface InitialItem {
   unit?: string;
   rate: number;
   discount_pct?: number;
+  tax_id?: number | null;
   tax_pct?: number;
 }
 
@@ -424,6 +472,39 @@ export default function ProductTable({
 
   const [rows, setRows] = useState<Row[]>(isPresetMode ? [] : [makeEmptyRow()]);
   const [specRowIdx, setSpecRowIdx] = useState<number | null>(null);
+  const [taxes, setTaxes] = useState<any[]>([]);
+  const [componentsByTax, setComponentsByTax] = useState<Record<number, any[]>>({});
+
+  // ── Load Tax Master list once (used to auto-load + override line tax) ────
+  useEffect(() => {
+    getAllTaxes({ status: "Active" })
+      .then((res) => setTaxes(getResponseList<any>(res)))
+      .catch(() => setTaxes([]));
+  }, []);
+
+  // ── Load Tax Components once, grouped by tax_id (Purchase/Sales Flow:
+  // "Load Tax Components" step) — used to split each line's tax_amt into
+  // its components (e.g. CGST 9% + SGST 9%) whenever a Tax with
+  // components is selected. Taxes with no components are unaffected.
+  useEffect(() => {
+    getAllTaxComponents({ status: "Active" })
+      .then((res) => {
+        const list = getResponseList<any>(res);
+        const grouped: Record<number, any[]> = {};
+        list.forEach((c) => {
+          if (!grouped[c.tax_id]) grouped[c.tax_id] = [];
+          grouped[c.tax_id].push(c);
+        });
+        Object.values(grouped).forEach((arr) => arr.sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0)));
+        setComponentsByTax(grouped);
+      })
+      .catch(() => setComponentsByTax({}));
+  }, []);
+
+  // Resolves a row's Tax Components + recalculates it in one step —
+  // replaces bare calcRow(row, taxMode) calls throughout this component.
+  const calcRowWithComponents = (row: Row, mode: "exclusive" | "inclusive" = taxMode): Row =>
+    calcRow(row, mode, componentsByTax[Number(row.tax_id) || 0] || []);
 
   // ── Seed rows from presetItems whenever the list changes ─────────────────
   useEffect(() => {
@@ -457,7 +538,7 @@ export default function ProductTable({
     if (!initialItems || initialItems.length === 0) return;
     setRows(
       initialItems.map((it) =>
-        calcRow({
+        calcRowWithComponents({
           ...makeEmptyRow(),
           product_id: it.product_id ?? 0,
           product_name: it.product_name,
@@ -467,6 +548,7 @@ export default function ProductTable({
           unit: it.unit || defaultUnitName,
           rate: it.rate,
           dis_pct: it.discount_pct ?? 0,
+          tax_id: it.tax_id ?? 0,
           tax_pct: it.tax_pct ?? 0,
         }, taxMode),
       ),
@@ -475,8 +557,9 @@ export default function ProductTable({
   }, [initialItems, isPresetMode, taxMode]);
 
   useEffect(() => {
-    setRows((prev) => prev.map((row) => calcRow(row, taxMode)));
-  }, [taxMode]);
+    setRows((prev) => prev.map((row) => calcRowWithComponents(row, taxMode)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taxMode, componentsByTax]);
 
   // ── Expose getItems to parent ─────────────────────────────────────────────
   useEffect(() => {
@@ -496,8 +579,12 @@ export default function ProductTable({
           unit: String(r.unit || "Nos"),
           rate: Number(r.rate),
           discount_pct: Number(r.dis_pct),
+          tax_id: Number(r.tax_id) || null,
           tax_pct: Number(r.tax_pct),
           specification: String(r.specification || ""),
+          // Per-component tax breakdown (CGST/SGST/IGST/...), if the
+          // selected Tax has Tax Components. [] when it doesn't.
+          components: Array.isArray(r.components) ? r.components : [],
         })),
     );
   }, [rows, onGetItems, isPresetMode]);
@@ -540,11 +627,20 @@ export default function ProductTable({
   ]);
 
   // ── Product selected (free-entry mode only) ───────────────────────────────
+  // Auto-loads the product's default Purchase/Sales Tax (Tax Master) — the
+  // Tax % cell still lets the user override it afterwards via the dropdown.
   const handleProductSelect = (rowIdx: number, product: any) => {
+    const defaultTaxId = forPurchase
+      ? product.default_purchase_tax_id
+      : product.default_sales_tax_id;
+    const defaultTaxRate = forPurchase
+      ? (product.default_purchase_tax_rate ?? product.purchase_tax_percent ?? 0)
+      : (product.default_sales_tax_rate ?? product.sale_tax_percent ?? 0);
+
     setRows((prev) =>
       prev.map((r, i) => {
         if (i !== rowIdx) return r;
-        return calcRow({
+        return calcRowWithComponents({
           ...r,
           product_id: product.id,
           product_name: product.name,
@@ -557,10 +653,28 @@ export default function ProductTable({
           stock_qty: product.stock_qty ?? "",
           stock_unit: product.stock_unit || product.unit_name || defaultUnitName,
           dis_pct: 0,
-          tax_pct: forPurchase                              // ✅ fixed
-            ? (product.purchase_tax_percent ?? 0)
-            : (product.sale_tax_percent ?? 0),
+          tax_id: defaultTaxId || 0,
+          tax_pct: defaultTaxId
+            ? defaultTaxRate
+            : forPurchase                                    // ✅ fixed
+              ? (product.purchase_tax_percent ?? 0)
+              : (product.sale_tax_percent ?? 0),
         }, taxMode);
+      }),
+    );
+  };
+
+  // ── Tax overridden from the Tax % dropdown (Tax Master aware) ────────────
+  // Load Tax Components step: switching the Tax also switches which
+  // components (if any) this line's tax_amt gets split across.
+  const handleTaxSelect = (rowIdx: number, taxIdValue: string) => {
+    const taxId = Number(taxIdValue) || 0;
+    const tax = taxes.find((t) => t.id === taxId);
+    const rate = tax ? (forPurchase ? tax.purchase_rate : tax.sales_rate) : 0;
+    setRows((prev) =>
+      prev.map((r, i) => {
+        if (i !== rowIdx) return r;
+        return calcRowWithComponents({ ...r, tax_id: taxId, tax_pct: rate }, taxMode);
       }),
     );
   };
@@ -575,7 +689,7 @@ export default function ProductTable({
           const clamped = Math.min(Math.max(Number(value) || 0, 0), max);
           next = { ...next, qty: clamped, selected: clamped > 0 };
         }
-        return calcRow(next, taxMode);
+        return calcRowWithComponents(next, taxMode);
       }),
     );
 
@@ -585,7 +699,7 @@ export default function ProductTable({
         if (i !== index) return r;
         const nextSelected = !r.selected;
         const max = Number(r.max_qty) || 0;
-        return calcRow({
+        return calcRowWithComponents({
           ...r,
           selected: nextSelected,
           qty: nextSelected ? (Number(r.qty) > 0 ? r.qty : max) : 0,
@@ -835,6 +949,40 @@ export default function ProductTable({
                               ))
                             )}
                           </select>
+                        </td>
+                      );
+                    }
+
+                    if (col.key === "tax_pct" && !isPresetMode) {
+                      const hasSelectedProduct = Number(row.product_id || 0) !== 0;
+                      return (
+                        <td
+                          key={col.key}
+                          className="px-1 py-1 border-b border-r border-gray-200"
+                        >
+                          {hasSelectedProduct && taxes.length > 0 ? (
+                            <select
+                              value={String(row.tax_id || "")}
+                              onChange={(e) => handleTaxSelect(rowIdx, e.target.value)}
+                              className="w-full border-0 px-2 py-1 text-xs focus:outline-none bg-transparent"
+                            >
+                              <option value="">No Tax</option>
+                              {taxes.map((tax) => (
+                                <option key={tax.id} value={tax.id}>
+                                  {tax.tax_name} (
+                                  {forPurchase ? tax.purchase_rate : tax.sales_rate}
+                                  {tax.calculation_type === "percentage" ? "%" : ""})
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <input
+                              type="number"
+                              value={val as string | number}
+                              onChange={(e) => updateRow(rowIdx, col.key, Number(e.target.value))}
+                              className="w-full border-0 bg-transparent px-2 py-1 text-xs text-right focus:outline-none"
+                            />
+                          )}
                         </td>
                       );
                     }

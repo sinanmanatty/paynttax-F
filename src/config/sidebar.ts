@@ -257,6 +257,12 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "CATEGORY",
         },
         { name: "Ledger", path: "/creation/ledger", permission: "LEDGER" },
+        {
+          name: "Tax Model",
+          path: "/creation/tax-model",
+          permission: "TAX_MASTER",
+        },
+        { name: "Tax", path: "/creation/tax", permission: "TAX_MASTER" },
         { name: "Bank", path: "/creation/bank", permission: "BANK" },
         {
           name: "Employee",
@@ -349,6 +355,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "Tax Report",
           path: "/report/tax-report",
           permission: "TAX_REPORT",
+        },
+        {
+          name: "Tax Summary Report",
+          path: "/report/tax-summary-report",
+          permission: "TAX_SUMMARY_REPORT",
         },
         {
           name: "Ledger Report",
@@ -618,6 +629,12 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "CATEGORY",
         },
         { name: "Ledger", path: "/creation/ledger", permission: "LEDGER" },
+        {
+          name: "Tax Model",
+          path: "/creation/tax-model",
+          permission: "TAX_MASTER",
+        },
+        { name: "Tax", path: "/creation/tax", permission: "TAX_MASTER" },
         { name: "Bank", path: "/creation/bank", permission: "BANK" },
         {
           name: "Employee",
@@ -694,6 +711,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "Tax Report",
           path: "/report/tax-report",
           permission: "TAX_REPORT",
+        },
+        {
+          name: "Tax Summary Report",
+          path: "/report/tax-summary-report",
+          permission: "TAX_SUMMARY_REPORT",
         },
         {
           name: "Ledger Report",

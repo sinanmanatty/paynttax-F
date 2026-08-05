@@ -10,11 +10,14 @@ export interface PurchaseItemCreate {
   unit: string;
   rate: number;
   discount_pct: number;
+  tax_id?: number | null;
   tax_pct: number;
 }
 
 export interface PurchaseCreate {
-  supplier_id: number;
+  // Omitted / undefined -> Cash Purchase (server resolves to the
+  // auto-created "Cash Purchase" sentinel supplier).
+  supplier_id?: number;
   invoice_number?: string;
   invoice_date?: string;
   purchase_date?: string;
@@ -35,6 +38,9 @@ export interface PurchaseCreate {
     mode: string;
     amount: number;
   }[];
+  // Immediate Posting workflow: "draft" -> document only, no stock/ledger.
+  // "posted" (default) -> full posting workflow.
+  status?:            "draft" | "posted";
   items:              PurchaseItemCreate[];
 }
 
@@ -126,3 +132,10 @@ export const getPurchaseFromSource = (
   source_type: PurchaseSourceType,
   source_id: number
 ) => api.get(`/purchase/from-source/${source_type}/${source_id}`);
+
+// ─── Drafts ─────────────────────────────────────────────────────────────────
+
+export const getPurchaseDrafts = () => api.get("/purchase/drafts");
+
+export const deleteDraftPurchase = (id: number) =>
+  api.delete(`/purchase/${id}/draft`);

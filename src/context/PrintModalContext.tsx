@@ -18,6 +18,8 @@ export type PrintType =
   | "unit"
   | "category"
   | "ledger"
+  | "tax_model"
+  | "tax"
   | "vehicle"
   | "stockLocation"
   | "counter"

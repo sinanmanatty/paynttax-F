@@ -13,13 +13,14 @@ import { inputCls } from "../../components/Billing/billingStyles";
 import { useCustomers } from "../../components/Billing/useCustomers";
 import CustomerSelect from "../../components/Billing/CustomerSelect";
 import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
-import ProductTable from "../../components/Billing/ProductTable";
+import ProductTable, { type InitialItem } from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import ActionFooter from "../../components/Billing/ActionFooter";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
+import DraftsModal, { type DraftRow } from "../../components/common/DraftsModal";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import { usePrintModal } from "../../context/PrintModalContext";
 import {
@@ -31,6 +32,10 @@ import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState
 import {
   createProforma,
   getNextProformaNo,
+  getProformaById,
+  updateProforma,
+  getProformaDrafts,
+  deleteDraftProforma,
   type ProformaCreate,
   type ProformaItemCreate,
 } from "../../services/billing/proformaInvoiceService";
@@ -76,6 +81,7 @@ function buildPrintData(data: {
         price: i.rate,
         tax: i.tax_pct,
         total: i.qty * i.rate,
+        components: (i as any).components || [],
       })),
     subtotal: data.subTotal,
     taxAmount: data.taxAmount,
@@ -211,6 +217,10 @@ export default function ProformaInvoicePage() {
   const [discountAmount, setDiscountAmount] = useState(0);
   const [adjustmentAmount, setAdjustmentAmount] = useState(0);
 
+  const [prefillItems, setPrefillItems] = useState<InitialItem[] | null>(null);
+  const [draftsOpen, setDraftsOpen] = useState(false);
+  const [editingProformaId, setEditingProformaId] = useState<number | null>(null);
+
   // ── Popups ───────────────────────────────────────────────────────────────
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
@@ -232,6 +242,60 @@ export default function ProformaInvoicePage() {
 
   const handleFormChange = (key: string, value: any) =>
     updateFormStateWithSharedMoreInfo(setFormState, key, value);
+
+  // Reusable loader — used by "Load Draft". Single code path so a loaded
+  // draft is edited in place, never duplicated. Existing lifecycle
+  // (draft/sent/advance_pending/converted) is untouched by this.
+  const loadProformaById = (proformaId: number) => {
+    setEditingProformaId(proformaId);
+    getProformaById(proformaId)
+      .then((res) => {
+        const loaded = res.data?.data ?? res.data;
+        setProformaNo(loaded.proforma_no || "");
+        setProformaDate(String(loaded.proforma_date || "").split("T")[0] || new Date().toISOString().split("T")[0]);
+        setFormState((prev) => ({
+          ...prev,
+          customer_id: loaded.customer_id || "",
+          customer_name: loaded.customer_name || "",
+          trn_no: loaded.trn_no || "",
+          phone: loaded.phone || "",
+          email: loaded.email || "",
+          employee_id: loaded.employee_id || "",
+          branch_id: loaded.branch_id || "",
+          branch_name: loaded.branch_name || "",
+          stock_location_id: loaded.stock_location_id || "",
+          currency: loaded.currency || "INR",
+          tax_mode: loaded.tax_mode || "exclusive",
+          narration: loaded.narration || "",
+          series: loaded.series || "",
+          pricelist: loaded.pricelist || "",
+          payment_method: loaded.payment_method || "",
+          advance_amount: loaded.advance_amount || 0,
+        }));
+        setPrefillItems(
+          (loaded.items || []).map((item: any) => ({
+            product_id: item.product_id,
+            product_name: item.product_name,
+            product_code: item.product_code,
+            specification: item.specification,
+            qty: Number(item.qty || 0),
+            unit: item.unit || "Nos",
+            rate: Number(item.rate || 0),
+            discount_pct: Number(item.discount_pct || 0),
+            tax_pct: Number(item.tax_pct || 0),
+          })),
+        );
+        setDiscountAmount(Number(loaded.discount_amount || 0));
+        setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
+        toast.success(`Loaded ${loaded.proforma_no || "Proforma Invoice"}`);
+      })
+      .catch(() => toast.error("Failed to load Proforma Invoice"));
+  };
+
+  const handleLoadDraft = (proformaId: number) => {
+    setDraftsOpen(false);
+    loadProformaById(proformaId);
+  };
 
   const currentItems = () =>
     (getItemsRef.current ? getItemsRef.current() : []).filter(
@@ -340,12 +404,16 @@ export default function ProformaInvoicePage() {
     };
   };
 
-  const handleConfirmedSave = async () => {
-    setConfirmOpen(false);
+  // isDraft=true  -> Save Draft: status stays "draft" (already the existing
+  //                  creation-time default — no new lifecycle value used).
+  // isDraft=false -> Save (Final): calls the exact same create/update path
+  //                  the page always has, with no status override — the
+  //                  existing Proforma workflow (draft/sent/advance_pending/
+  //                  converted) decides what happens next, unchanged.
+  const performSave = async (isDraft: boolean, shouldPrint: boolean) => {
     setSaving(true);
 
     // Capture print data before clearing state
-    const shouldPrint = printAfterSaveRef.current;
     const paymentMode = getPrintablePaymentMode(formState, "CASH");
     const printSnapshot = shouldPrint
       ? buildPrintData({
@@ -362,11 +430,16 @@ export default function ProformaInvoicePage() {
       : null;
 
     try {
-      const res = await createProforma(buildPayload());
+      const payload = buildPayload();
+      const res = editingProformaId
+        ? await updateProforma(editingProformaId, isDraft ? { ...payload, status: "draft" } : payload)
+        : await createProforma(payload);
       // Prefer API response data for print (has server-assigned proforma_no)
       const savedData = res?.data?.data;
 
-      if (shouldPrint) {
+      if (isDraft) {
+        toast.success(`Draft ${proformaNo || ""} saved`);
+      } else if (shouldPrint) {
         printAfterSaveRef.current = false;
         openPrintForm("proforma_invoice", {
           ...printSnapshot,
@@ -381,6 +454,8 @@ export default function ProformaInvoicePage() {
 
       // Reset form after capturing print data
       setFormState({});
+      setPrefillItems(null);
+      setEditingProformaId(null);
       setProformaDate(new Date().toISOString().split("T")[0]);
       setSubTotal(0);
       setTaxAmount(0);
@@ -390,14 +465,34 @@ export default function ProformaInvoicePage() {
       setAdjustmentAmount(0);
       loadNextNo();
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Failed to create Proforma Invoice");
+      printAfterSaveRef.current = false;
+      toast.error(err?.response?.data?.detail || "Failed to save Proforma Invoice");
     } finally {
       setSaving(false);
     }
   };
 
+  const handleConfirmedSave = async () => {
+    setConfirmOpen(false);
+    await performSave(false, printAfterSaveRef.current);
+  };
+
+  const handleSaveDraftClick = () => {
+    if (!formState.customer_id) {
+      toast.error("Please select a Customer");
+      return;
+    }
+    if (currentItems().length === 0) {
+      toast.error("Please add at least one item");
+      return;
+    }
+    performSave(true, false);
+  };
+
   const handleReset = () => {
     setFormState({});
+    setPrefillItems(null);
+    setEditingProformaId(null);
     setSubTotal(0);
     setTaxAmount(0);
     setItemsTotal(0);
@@ -423,6 +518,7 @@ export default function ProformaInvoicePage() {
             onAction={(action) => {
               if (action === "more_info") setMoreInfoOpen(true);
               if (action === "settings") navigate("/settings");
+              if (action === "drafts") setDraftsOpen(true);
             }}
             showDropdownControls
             basicInfo={
@@ -459,6 +555,7 @@ export default function ProformaInvoicePage() {
             <ProductTable
               type={type}
               taxMode={formState.tax_mode || "exclusive"}
+              initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               toolbarRight={
                 <TaxModeToggle
@@ -512,6 +609,8 @@ export default function ProformaInvoicePage() {
             onSecondary={handleSaveAndPrint}
             onPrimary={handleSaveClick}
             primaryLoading={saving}
+            onSaveDraft={handleSaveDraftClick}
+            saveDraftLoading={saving}
           />
         </div>
       </div>
@@ -534,6 +633,30 @@ export default function ProformaInvoicePage() {
       <CreateItemDrawer
         open={itemDrawerOpen}
         onClose={() => setItemDrawerOpen(false)}
+      />
+
+      <DraftsModal
+        open={draftsOpen}
+        onClose={() => setDraftsOpen(false)}
+        title="Proforma Invoice Drafts"
+        docNoLabel="Proforma No"
+        partyLabel="Customer"
+        fetchDrafts={() =>
+          getProformaDrafts().then((res) =>
+            (res.data?.data ?? res.data ?? []).map(
+              (p: any): DraftRow => ({
+                id: p.id,
+                docNo: p.proforma_no,
+                date: p.proforma_date,
+                partyName: p.customer_name,
+                netAmount: p.grand_total,
+                updatedAt: p.updated_at,
+              }),
+            ),
+          )
+        }
+        onLoad={handleLoadDraft}
+        onDelete={(id) => deleteDraftProforma(id).then(() => {})}
       />
     </Layout>
   );

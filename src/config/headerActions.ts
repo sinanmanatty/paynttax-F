@@ -16,18 +16,21 @@ export const headerActions = {
   ],
 
   sales_return: [
+    { label: "Drafts", action: "drafts", variant: "primary" },
     { label: "More Info", action: "more_info", variant: "primary" },
     { label: "Print", action: "print", icon: "printer", iconOnly: true, variant: "primary" },
     { label: "Settings", action: "settings", icon: "settings", iconOnly: true, variant: "primary" },
   ],
 
   quotation: [
+    { label: "Drafts", action: "drafts", variant: "primary" },
     { label: "More Info", action: "more_info", variant: "primary" },
     { label: "Print", action: "print", icon: "printer", iconOnly: true, variant: "primary" },
     { label: "Settings", action: "settings", icon: "settings", iconOnly: true, variant: "primary" },
   ],
 
   sales_order: [
+    { label: "Drafts", action: "drafts", variant: "primary" },
     { label: "Create Sales Order From", action: "from_quotation", variant: "primary" },
     { label: "More Info", action: "more_info", variant: "primary" },
     { label: "Print", action: "print", icon: "printer", iconOnly: true, variant: "primary" },
@@ -35,6 +38,7 @@ export const headerActions = {
   ],
 
   delivery_note: [
+    { label: "Drafts", action: "drafts", variant: "primary" },
     { label: "Create Delivery Note From", action: "delivery_note_form", variant: "primary" },
     { label: "More Info", action: "more_info", variant: "primary" },
     { label: "Print", action: "print", icon: "printer", iconOnly: true, variant: "primary" },
@@ -79,12 +83,14 @@ purchase: [
 ],
 
   purchase_return: [
+    { label: "Drafts", action: "drafts", variant: "primary" },
     { label: "More Info", action: "more_info", variant: "primary" },
     { label: "Print", action: "print", icon: "printer", iconOnly: true, variant: "primary" },
     { label: "Settings", action: "settings", icon: "settings", iconOnly: true, variant: "primary" },
   ],
 
   purchase_order: [
+    { label: "Drafts", action: "drafts", variant: "primary" },
     { label: "Custom Fields", icon: "settings", variant: "primary" },
     { label: "More Info", icon: "info-circle", variant: "primary" },
     { label: "Print", icon: "printer", variant: "primary" },
@@ -123,6 +129,7 @@ purchase: [
   stock:        CRUD_ACTIONS_2,
   stock_report: CRUD_ACTIONS_2,
   tax_report:   CRUD_ACTIONS_2,
+  tax_summary_report: CRUD_ACTIONS_2,
   ledger_report: CRUD_ACTIONS_2,
   user:         SIMPLE_CREATE,
 
@@ -133,6 +140,9 @@ purchase: [
   unit:                 CRUD_ACTIONS,
   category:             CRUD_ACTIONS,
   ledger:               CRUD_ACTIONS,
+  tax_model:            CRUD_ACTIONS,
+  tax:                  CRUD_ACTIONS,
+  tax_component:        CRUD_ACTIONS,
   account_group:        CRUD_ACTIONS,
   branch:               CRUD_ACTIONS,
   vehicle:              CRUD_ACTIONS,

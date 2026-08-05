@@ -10,6 +10,7 @@ export type PurchaseReportRow = {
   vendor: string;
   stockLocation?: string;
   payMode: string;
+  purchaseType?: "Cash" | "Credit" | string;
   netValue: string;
   taxAmount: string;
   netAmount: string;
@@ -35,12 +36,19 @@ export type PurchaseReportRow = {
 export const purchaseReportColumns: Column<PurchaseReportRow>[] = [
   { key: "purchaseNo", label: "PURCHASE NO" },
   { key: "purchaseDate", label: "PURCHASE DATE" },
-  { key: "createdTime", label: "CREATED TIME" },
   { key: "invoiceNo", label: "INVOICE NO" },
   { key: "invoiceDate", label: "INVOICE DATE" },
   { key: "supplierName", label: "SUPPLIER NAME" },
-  { key: "stockLocation", label: "STOCK LOCATION" },
   { key: "payMode", label: "PAY MODE" },
+  {
+    key: "purchaseType",
+    label: "PURCHASE TYPE",
+    render: (row) => (
+      <span className={row.purchaseType === "Cash" ? "text-green-600 font-medium" : "text-amber-600 font-medium"}>
+        {row.purchaseType || "-"}
+      </span>
+    ),
+  },
   { key: "netValue", label: "NET VALUE" },
   { key: "taxAmount", label: "TAX AMOUNT" },
   {

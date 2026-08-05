@@ -222,7 +222,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     );
   }, [banks, paymentMode, paymentModeOptions]);
   const primaryBank = useMemo(
-    () => banks.find((bank) => bank.is_primary) || banks.find((bank) => bank.is_default) || banks[0],
+    () => banks.find((bank) => bank.is_primary) || banks[0],
     [banks],
   );
 
@@ -555,7 +555,11 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
         };
         await config.saveFn(notePayload);
       } else {
-        await createAccountingVoucher(payload);
+        // payment/receipt only path — note types always pass config.saveFn above
+        await createAccountingVoucher({
+          ...payload,
+          voucher_type: payload.voucher_type as "payment" | "receipt",
+        });
       }
       toast.success(`${config.title} saved`);
       resetForm();

@@ -23,6 +23,15 @@ type Props = {
   className?: string;
 };
 
+// "Cash Sale" -> no customer_id at all (customer_id is nullable with no
+// FK check server-side), matching the existing KOT -> Invoice convention
+// that already sends customer_name "Cash Sale" with an empty customer_id.
+export const CASH_SALE_ID = "";
+export const CASH_SALE_CUSTOMER: Customer = {
+  id: CASH_SALE_ID,
+  name: "Cash Sale",
+};
+
 export default function CustomerSelect({
   customers,
   value,
@@ -96,6 +105,25 @@ export default function CustomerSelect({
 
       {open && (
         <div className="absolute left-0 top-[calc(100%+6px)] z-50 max-h-72 w-full overflow-y-auto rounded-md border border-slate-200 bg-white shadow-[0_10px_24px_rgba(15,23,42,0.16)]">
+          {(!query.trim() || "cash sale".includes(query.trim().toLowerCase())) && (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                onChange(CASH_SALE_CUSTOMER);
+                setQuery(CASH_SALE_CUSTOMER.name);
+                setOpen(false);
+              }}
+              className={`w-full border-b border-slate-100 px-4 py-2 text-left text-sm hover:bg-slate-50 ${
+                String(value) === CASH_SALE_ID
+                  ? "bg-slate-100 font-semibold text-[#0146AD]"
+                  : "text-[#0146AD] font-medium"
+              }`}
+            >
+              <span className="block">Cash Sale</span>
+              <span className="block text-[11px] text-slate-400">No customer — cash transaction</span>
+            </button>
+          )}
           {filtered.length > 0 ? (
             filtered.map((c) => (
               <button
