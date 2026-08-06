@@ -63,11 +63,6 @@ export const getInputTaxReport = async (filters?: ReportDateFilter) => {
   return res.data.data;
 };
 
-export const getTaxSummaryReport = async (filters?: ReportDateFilter) => {
-  const res = await api.get("/reports/tax-summary", { params: buildParams(filters) });
-  return res.data.data;
-};
-
 export type TaxSummaryReportFilter = {
   from_date?: string;
   to_date?: string;
