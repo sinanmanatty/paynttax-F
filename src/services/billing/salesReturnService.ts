@@ -31,7 +31,7 @@ export interface SalesReturnCreate {
     stock_location_id?: number | null;
     currency?: string;
     tax_mode?: string;
-    refund_method?: "CASH" | "BANK" | "CREDIT_NOTE";
+    refund_method?: "CASH" | "BANK" | "CREDIT_NOTE" | "MULTIPLE";
     discount_amount?: number;
     adjustment_amount?: number;
     reason?: string;

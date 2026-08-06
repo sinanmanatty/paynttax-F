@@ -22,6 +22,7 @@ import {
 } from "../../../services/creations/kotMasterService";
 import { getResponseList } from "../../../utils/apiResponse";
 import { printKotTicket } from "../../../utils/kotPrint";
+import { calcTaxLine } from "../../../utils/taxCalculation";
 
 interface KotRow {
   id: number;
@@ -912,12 +913,14 @@ function getKotGrandTotal(row: KotRow) {
       return sum + savedTotal;
     }
 
-    const qty = Number(item.qty || 0);
-    const rate = Number(item.rate || 0);
-    const taxPct = Number(item.tax_pct || 0);
-    const amount = qty * rate;
-
-    return sum + amount + (amount * taxPct) / 100;
+    return sum + calcTaxLine(
+      {
+        qty: item.qty,
+        rate: item.rate,
+        tax_pct: item.tax_pct,
+      },
+      "exclusive",
+    ).total;
   }, 0);
 
   return Number.isFinite(itemTotal) ? itemTotal : 0;

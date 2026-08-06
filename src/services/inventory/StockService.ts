@@ -42,9 +42,48 @@ export interface StockSummary {
   total_stock_value: number;
 }
 
+export interface OpeningStockReportRow {
+  id: number;
+  product_id: number;
+  itemName: string;
+  itemCode: string;
+  barCode: string;
+  category: string;
+  sellingPrice: number;
+  vat: number;
+  stockLocation: string;
+  unit: string;
+  quantity: number;
+  purchaseCost: number;
+  openingValue: number;
+  createdAt: string;
+}
+
+// Note: the document-style Stock Adjustment (header + line items, auto
+// numbered) lives in services/inventory/stockAdjustmentService.ts.
+
+export interface ItemExpiryRow {
+  product_id: number;
+  itemName: string;
+  itemCode: string;
+  barCode: string;
+  category_id?: number;
+  category: string;
+  expiryDate: string;
+  daysToExpiry: number;
+  status: "Expired" | "Expiring Soon" | "OK";
+  stock: number;
+  cost: number;
+  stockValue: number;
+}
+
 export const getStockReport = () => api.get("/stock/report");
 
 export const getStockSummary = () => api.get("/stock/summary");
 
 export const getProductLedger = (productId: number) =>
   api.get(`/stock/ledger/${productId}`);
+
+export const getOpeningStockReport = () => api.get("/stock/opening-report");
+
+export const getItemExpiryReport = () => api.get("/stock/expiry-report");

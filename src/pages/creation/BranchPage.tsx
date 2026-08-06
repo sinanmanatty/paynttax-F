@@ -18,7 +18,6 @@ const config: CreationListPageConfig<Branch> = {
   create: createBranch,
   update: updateBranch,
   FormComponent: BranchForm,
-  expandable: true,
   printColumns: [
     { key: "name", label: "Branch Name" },
     { key: "code", label: "Branch Code" },

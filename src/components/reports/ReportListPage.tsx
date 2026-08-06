@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { useState } from "react";
+import type { ReactNode } from "react";
 
 import Layout from "../layout/Layout";
 import Breadcrumb from "../common/Breadcrumb";
@@ -54,13 +55,13 @@ export type ReportPageConfig = {
   loadingMessage?: string;
   errorMessage?: string | null;
   emptyMessage?: string;
-  /** Optional extra filter controls (e.g. Tax Model / Tax / Component
-   *  dropdowns) rendered between the search row and the table. */
-  filtersSlot?: React.ReactNode;
+  renderBody?: (rows: any[]) => ReactNode;
+  footer?: ReactNode | ((rows: any[]) => ReactNode);
 };
 
 const reportPrintTypes: Record<string, "invoice" | "purchase" | "sales_return" | "purchase_return"> = {
   sales_report: "invoice",
+  service_report: "invoice",
   purchase_report: "purchase",
   sales_return_report: "sales_return",
   purchase_return_report: "purchase_return",
@@ -289,8 +290,6 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
               }}
             />
 
-            {config.filtersSlot}
-
             <div className="flex min-h-0 w-full flex-1 p-4">
               <div className="relative min-h-[260px] w-full">
                 {config.errorMessage && (
@@ -303,24 +302,35 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
                     {t(config.emptyMessage)}
                   </div>
                 )}
-                <NormalTable
-                  columns={resolvedColumns}
-                  data={filteredData}
-                  expandable={config.expandable}
-                  renderExpanded={config.renderExpanded}
-                  showActions={showActions}
-                  pagination={config.pagination ?? true}
-                  actions={actions}
-                  onActionClick={(type, row) => {
-                    if (type === "print") {
-                      setPrintRow(row);
-                      return;
-                    }
-                    config.onActionClick?.(type, row);
-                  }}
-                  showTotal={totalKeys.length > 0}
-                  totalKeys={totalKeys.length > 0 ? totalKeys : undefined}
-                />
+                {config.renderBody ? (
+                  config.renderBody(filteredData)
+                ) : (
+                  <NormalTable
+                    columns={resolvedColumns}
+                    data={filteredData}
+                    expandable={config.expandable}
+                    renderExpanded={config.renderExpanded}
+                    showActions={showActions}
+                    pagination={config.pagination ?? true}
+                    actions={actions}
+                    onActionClick={(type, row) => {
+                      if (type === "print") {
+                        setPrintRow(row);
+                        return;
+                      }
+                      config.onActionClick?.(type, row);
+                    }}
+                    showTotal={totalKeys.length > 0}
+                    totalKeys={totalKeys.length > 0 ? totalKeys : undefined}
+                  />
+                )}
+                {config.footer && (
+                  <div className="mt-3">
+                    {typeof config.footer === "function"
+                      ? config.footer(filteredData)
+                      : config.footer}
+                  </div>
+                )}
               </div>
             </div>
           </div>

@@ -68,7 +68,7 @@ const formatDateForInput = (value?: string) => {
   if (!value) return "";
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString().slice(0, 10);
+  return Number.isNaN(parsed.getTime()) ? "" : formatLocalDate(parsed);
 };
 
 const money = (value: unknown) => {

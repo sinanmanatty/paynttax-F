@@ -910,8 +910,12 @@ function AdminOperationsDashboard({
             )}
           </div>
 
-          {loading || !data ? (
-            <div className="h-75 animate-pulse rounded-md border border-slate-100 bg-slate-50" />
+          {loading ? (
+            <div className="h-[300px] animate-pulse rounded-md border border-slate-100 bg-slate-50" />
+          ) : !data ? (
+            <p className="flex h-[300px] items-center justify-center rounded-md border border-slate-100 text-sm text-slate-400">
+              {error || t("Couldn't load dashboard data.")}
+            </p>
           ) : (
             <div>
               <div className="h-62.5">

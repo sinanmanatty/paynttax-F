@@ -11,6 +11,7 @@ import {
 import { getKots } from "../../services/creations/kotMasterService";
 import { getReportErrorMessage } from "../../services/reports/reportsService";
 import { getResponseList } from "../../utils/apiResponse";
+import { toLocalDateInput } from "../../utils/localDate";
 
 type KotApiRow = {
   id?: number;
@@ -46,11 +47,17 @@ type KotApiItem = {
 function toDateOnly(value?: string | null) {
   if (!value) return "";
 
+  // If the value is already a plain "YYYY-MM-DD..." string with no timezone
+  // info, treat it as a local calendar date and take the date part directly
+  // rather than round-tripping through Date/toISOString (which reinterprets
+  // it in UTC and can shift the day for timezones ahead of UTC).
+  if (/^\d{4}-\d{2}-\d{2}/.test(value)) return value.split("T")[0];
+
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) return value.split("T")[0] || value;
 
-  return date.toISOString().slice(0, 10);
+  return toLocalDateInput(date);
 }
 
 function toTimeOnly(value?: string | null) {

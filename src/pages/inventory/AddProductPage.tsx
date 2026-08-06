@@ -210,6 +210,8 @@ export default function AddProductPage() {
     if (!productToDelete) return;
     try {
       await deleteProduct(productToDelete.id);
+      setSuccessMessage("Product Deleted Successfully");
+      setSuccessOpen(true);
       loadProducts();
     } catch (error: any) {
       setErrorMessage(error?.response?.data?.detail || "Something went wrong");
@@ -277,7 +279,7 @@ export default function AddProductPage() {
               pagination
               expandable
               renderExpanded={(row) => <ProductExpandedDetails product={row} />}
-              actions={{ edit: true, print: true }}
+              actions={{ edit: true, delete: true, print: true }}
               onActionClick={(type, row) => {
                 if (type === "edit") handleEditProduct(row);
                 if (type === "delete") handleDeleteProduct(row);

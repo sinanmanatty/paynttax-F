@@ -19,6 +19,7 @@ import Breadcrumb from "../common/Breadcrumb";
 import ModuleTabs from "../common/ModuleTabs";
 import RightDrawer from "../common/RightDrawer";
 import ActionFooter from "../Billing/ActionFooter";
+import { todayLocalDate } from "../../utils/localDate";
 import LedgerForm from "../creation/LedgerForm";
 import MoreVoucherInfoDrawer, { type MoreVoucherInfo } from "./MoreVoucherInfoDrawer";
 import {
@@ -108,8 +109,8 @@ function normalizePaymentMode(value: unknown) {
 // ─── Config passed in by the thin wrapper pages ───────────────────────────────
 
 export type VoucherPageConfig = {
-  /** "payment" | "receipt" | "debit_note" | "credit_note" */
-  voucherType: "payment" | "receipt" | "debit_note" | "credit_note";
+  /** "payment" | "receipt" | "journal" | "debit_note" | "credit_note" */
+  voucherType: "payment" | "receipt" | "journal" | "debit_note" | "credit_note";
   /** Breadcrumb type string */
   breadcrumbType: string;
   /** Page header title */
@@ -160,7 +161,11 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   const currentUser = useAuthStore((s) => s.user);
   const currentUserId = useAuthStore((s) => s.userId);
 
-  const [voucherNo, setVoucherNo] = useState("1");
+  // Backend is the sole authority on voucher numbers (VoucherNumberService).
+  // "" here means "not generated yet" — shown as a placeholder until either
+  // config.nextVoucherNoFn resolves a preview (debit/credit note) or a save
+  // completes and the backend hands back the real, persisted number.
+  const [voucherNo, setVoucherNo] = useState("");
   const currency = "Indian Rupee";
   const [ledgers, setLedgers] = useState<Ledger[]>([]);
   const [refNo, setRefNo] = useState("");
@@ -172,7 +177,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   const [switchingBankId, setSwitchingBankId] = useState<number | null>(null);
   const [bankSwitchError, setBankSwitchError] = useState("");
   const [chequeNumber, setChequeNumber] = useState("");
-  const [chequeDate, setChequeDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [chequeDate, setChequeDate] = useState(() => todayLocalDate());
   const [pdcCheque, setPdcCheque] = useState(false);
   const [activeNarrationRowId, setActiveNarrationRowId] = useState<number | null>(null);
 
@@ -186,7 +191,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   const prefillState = location.state as VoucherPrefillState;
 
   const [moreInfo, setMoreInfo] = useState<MoreVoucherInfo>({
-    date: new Date().toISOString().slice(0, 10),
+    date: todayLocalDate(),
     series: config.defaultSeries,
     user: currentUserId != null ? String(currentUserId) : (currentUser ?? ""),
     employee: getSharedMoreInfo().employee_id || "",
@@ -476,7 +481,9 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
       }));
 
     return {
-      voucher_no: voucherNo,
+      // voucher_no intentionally omitted — the backend generates and owns
+      // it (VoucherNumberService); sending a client-side value here would
+      // just be ignored server-side anyway.
       voucher_type: config.voucherType,
       voucher_date: moreInfo.date ? `${moreInfo.date}T00:00:00` : null,
       series: moreInfo.series || null,
@@ -502,22 +509,25 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     setNarration("");
     setPaymentMode("CASH");
     setChequeNumber("");
-    setChequeDate(new Date().toISOString().slice(0, 10));
+    setChequeDate(todayLocalDate());
     setPdcCheque(false);
     setAttachments([]);
     setShowAttachments(false);
     if (config.nextVoucherNoFn) {
+      // Debit/Credit note: ask their own backend for a preview of the next
+      // number (unrelated to VoucherNumberService — different table/route).
       config.nextVoucherNoFn()
         .then((no) => setVoucherNo(String(no)))
-        .catch(() => setVoucherNo((prev) => String((parseInt(prev, 10) || 0) + 1)));
+        .catch(() => setVoucherNo(""));
     } else {
-      setVoucherNo((prev) => {
-        const num = parseInt(prev, 10);
-        return isNaN(num) ? "1" : String(num + 1);
-      });
+      // Journal/Receipt/Payment: no client-side guess. The field stays
+      // blank ("Auto-generated" placeholder) until the next save — the
+      // real number only exists once VoucherNumberService assigns it
+      // inside the backend transaction.
+      setVoucherNo("");
     }
     if (!moreInfo.keepSameInfo) {
-      setMoreInfo((prev) => ({ ...prev, date: new Date().toISOString().slice(0, 10) }));
+      setMoreInfo((prev) => ({ ...prev, date: todayLocalDate() }));
     }
   };
 
@@ -554,14 +564,18 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
           })),
         };
         await config.saveFn(notePayload);
+        toast.success(`${config.title} saved`);
       } else {
         // payment/receipt only path — note types always pass config.saveFn above
-        await createAccountingVoucher({
+        const res = await createAccountingVoucher({
           ...payload,
           voucher_type: payload.voucher_type as "payment" | "receipt",
         });
+        // Backend is the sole authority on voucher numbers — surface
+        // whatever it actually persisted, not anything guessed client-side.
+        const savedNo = res?.data?.data?.voucher_no;
+        toast.success(savedNo ? `${config.title} saved — ${savedNo}` : `${config.title} saved`);
       }
-      toast.success(`${config.title} saved`);
       resetForm();
       return true;
     } catch (err: any) {
@@ -625,8 +639,10 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                   </span>
                   <input
                     value={voucherNo}
-                    onChange={(e) => setVoucherNo(e.target.value)}
-                    className="h-9 flex-1 px-3 text-sm outline-none"
+                    readOnly
+                    placeholder="Auto-generated"
+                    title="Assigned by the server on save — not editable"
+                    className="h-9 flex-1 cursor-default bg-slate-50 px-3 text-sm text-slate-600 outline-none placeholder:text-slate-400"
                   />
                 </div>
 

@@ -1,10 +1,15 @@
 // components/common/ModuleTabs.tsx
 import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 const billingTabs = [
   { name: "Billing", path: "/billing", permission: "BILLING" },
+  {
+    name: "Service Invoice",
+    path: "/billing/service",
+    permission: "SERVICE_INVOICE",
+  },
   {
     name: "Transaction Report",
     path: "/billing/transaction-report",
@@ -34,6 +39,11 @@ const billingTabs = [
 const inventoryTabs = [
   { name: "Item", path: "/inventory/add-product", permission: "ITEM" },
   { name: "Stock", path: "/inventory/stock", permission: "STOCK" },
+  {
+    name: "Stock Adjustment",
+    path: "/inventory/stock-adjustment",
+    permission: "STOCK_ADJUSTMENT",
+  },
   { name: "Purchase", path: "/inventory/purchase", permission: "PURCHASE" },
   {
     name: "Purchase Return",
@@ -63,7 +73,6 @@ export default function ModuleTabs({
   type?: "billing" | "inventory" | "creation";
 }) {
   const location = useLocation();
-  const navigate = useNavigate();
   const permissions = useAuthStore((state) => state.permissions);
 
   const tabs = type === "inventory" ? inventoryTabs : billingTabs;
@@ -80,9 +89,9 @@ export default function ModuleTabs({
         const isActive = location.pathname === tab.path;
 
         return (
-          <div
+          <Link
             key={i}
-            onClick={() => navigate(tab.path)}
+            to={tab.path}
             className={`pb-2 cursor-pointer ${
               isActive
                 ? "border-b-2 border-[#0146AD] text-[#0146AD]"
@@ -90,7 +99,7 @@ export default function ModuleTabs({
             }`}
           >
             {tab.name}
-          </div>
+          </Link>
         );
       })}
     </div>

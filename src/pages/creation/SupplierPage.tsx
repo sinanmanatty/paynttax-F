@@ -85,7 +85,6 @@ export default function SupplierPage() {
     update: updateSupplier,
     FormComponent: CustomerForm,
     formExtraProps: { formType: "supplier" },
-    expandable: true,
     summaryType: "supplier",
     loadSummary: async () => {
       const res = await getSupplierSummary();

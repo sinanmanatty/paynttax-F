@@ -36,3 +36,9 @@ export const EXPORT_CREATE_ACTION = [
   { label: "Export", action: "export", icon: <Download size={14} />, variant: "primary" },
   { label: "Create", action: "create", icon: <Plus size={14} />,     variant: "primary" },
 ];
+
+export const PRINT_EXPORT_CREATE_ACTIONS = [
+  { label: "Print",   action: "print",  icon: <Printer size={14} />,  variant: "primary" },
+  { label: "Export",  action: "export", icon: <Download size={14} />, variant: "primary" },
+  { label: "New Adjustment", action: "create", icon: <Plus size={14} />, variant: "primary" },
+];

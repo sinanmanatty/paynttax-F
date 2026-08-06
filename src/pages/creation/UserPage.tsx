@@ -20,7 +20,6 @@ const config: CreationListPageConfig<User> = {
   create: createUser,
   update: updateUser,
   FormComponent: UserForm,
-  expandable: true,
   fillHeight: true,
   printColumns: [
     { key: "username", label: "Username" },

@@ -318,7 +318,9 @@ export default function NormalTable<T extends object>({
                                 </button>
                               )}
 
-                              {actions.edit && (
+                              {actions.edit &&
+                                row?.canEdit !== false &&
+                                !row?.isEditLocked && (
                                 <Pencil
                                   onClick={() => onActionClick?.("edit", row)}
                                   className="icon cursor-pointer hover:text-blue-600"

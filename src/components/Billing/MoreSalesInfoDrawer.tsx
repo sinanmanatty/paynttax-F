@@ -15,7 +15,7 @@ type Props = {
   onDateChange: (date: string) => void;
   formState: Record<string, any>;
   onFormChange: (key: string, value: any) => void;
-  variant?: "sale" | "sales_return" | "quotation" | "proforma_invoice" | "sales_order" | "delivery_note" | "purchase_return" | "purchase" | "purchase_order";
+  variant?: "sale" | "sales_return" | "quotation" | "proforma_invoice" | "sales_order" | "delivery_note" | "purchase_return" | "purchase" | "purchase_order" | "stock_adjustment_create";
   disableEmployeeBranch?: boolean;
 };
 
@@ -82,6 +82,7 @@ export default function MoreSalesInfoDrawer({
   const isPurchaseReturn = variant === "purchase_return";
   const isPurchase      = variant === "purchase";
   const isPurchaseOrder = variant === "purchase_order";
+  const isStockAdjustment = variant === "stock_adjustment_create";
 
   const defaultSeries = isSalesReturn
     ? "BL SALE RETURN"
@@ -99,7 +100,9 @@ export default function MoreSalesInfoDrawer({
                 ? "PO-Series"
                 : isPurchase
                 ? "PUR-Series"
-                : "BL-SALE";
+                : isStockAdjustment
+                  ? "STK-ADJ-Series"
+                  : "BL-SALE";
 
   const dueDate = (() => {
     const value = new Date(`${date}T00:00:00`);
@@ -161,7 +164,7 @@ export default function MoreSalesInfoDrawer({
           </select>
         </DrawerField>
 
-        {!isSalesReturn && !isQuotation && !isProforma && !isSalesOrder && !isDeliveryNote && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && (
+        {!isSalesReturn && !isQuotation && !isProforma && !isSalesOrder && !isDeliveryNote && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && !isStockAdjustment && (
           <DrawerField label="Credit Period (Days)">
             <div className="grid grid-cols-[1fr_100px] items-center gap-3">
               <input type="number" min="0" value={formState.credit_period || ""} onChange={(e) => onFormChange("credit_period", e.target.value)} placeholder="Credit Period (Days)" className={inputClass} />
@@ -184,7 +187,7 @@ export default function MoreSalesInfoDrawer({
           </DrawerField>
         )}
 
-        {!isQuotation && !isProforma && !isSalesOrder && !isDeliveryNote && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && (
+        {!isQuotation && !isProforma && !isSalesOrder && !isDeliveryNote && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && !isStockAdjustment && (
           <DrawerField label={isSalesReturn ? "Sale Return Ledger" : "Sales Ledger"}>
             <select value={formState.sales_ledger || (isSalesReturn ? "SALE RETURN" : "SALE")} onChange={(e) => onFormChange("sales_ledger", e.target.value)} className={inputClass}>
               <option value={isSalesReturn ? "SALE RETURN" : "SALE"}>
@@ -202,7 +205,7 @@ export default function MoreSalesInfoDrawer({
           </DrawerField>
         )}
 
-        {!isSalesReturn && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && (
+        {!isSalesReturn && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && !isStockAdjustment && (
           <DrawerField label="Pricelist">
             <select value={formState.pricelist || "Default"} onChange={(e) => onFormChange("pricelist", e.target.value)} className={inputClass}>
               <option value="Default">Default</option>

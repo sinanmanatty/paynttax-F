@@ -22,6 +22,7 @@ import Dashboard from "../pages/dashboards/Dashboard";
 
 import POSPage from "../pages/billing/pos";
 import BillingPage from "../pages/billing/billingPage";
+import ServiceInvoicePage from "../pages/billing/ServiceInvoicePage";
 import TransactionHistoryPage from "../pages/billing/TransactionHistoryPage";
 import SalesReturnPage from "../pages/billing/salesReturnPage";
 import QuotationPage from "../pages/billing/QuotationPage";
@@ -57,6 +58,8 @@ import LedgerFundVoucher from "../components/pages/Ledger/LedgerVoucherPage";
 
 import PaymentPage from "../pages/accounting/PaymentPage";
 import ReceiptPage from "../pages/accounting/ReceiptPage";
+import JournalPage from "../pages/accounting/JournalPage";
+import BankReconciliationPage from "../pages/accounting/BankReconciliationPage";
 
 // ======================================================
 // INVENTORY
@@ -66,6 +69,7 @@ import AddProductPage from "../pages/inventory/AddProductPage";
 import StockPage from "../pages/inventory/StockPage";
 import PurchasePage from "../pages/inventory/PurchasePage";
 import PurchaseReturnPage from "../pages/inventory/PurchaseReturn";
+import StockAdjustmentPage from "../pages/inventory/StockAdjustmentPage";
 import PurchaseOrderPage from "../pages/inventory/PurchaseOrderPage";
 import PurchaseHistoryPage from "../pages/inventory/PurchaseHistoryPage";
 import DebitNotePage from "../pages/inventory/DebitNotePage";
@@ -79,6 +83,7 @@ import BranchPage from "../pages/creation/BranchPage";
 import SupplierPage from "../pages/creation/SupplierPage";
 import UnitPage from "../pages/creation/UnitPage";
 import CreationCategoryPage from "../pages/creation/CategoryPage";
+import StockAdjustmentTypePage from "../pages/creation/StockAdjustmentTypePage";
 import LedgerPage from "../pages/creation/LedgerPage";
 import TaxModelPage from "../pages/creation/TaxModelPage";
 import TaxPage from "../pages/creation/TaxPage";
@@ -98,18 +103,26 @@ import AccountGroupsPage from "../pages/creation/AccountGroupPage";
 import PurchaseReportPage from "../pages/reports/PurchaseReport";
 import PurchaseReturnReportPage from "../pages/reports/PurchaseReturnReportPage";
 import SalesReportPage from "../pages/reports/SalesReportPage";
+import ServiceReportPage from "../pages/reports/ServiceReportPage";
 import SalesReturnReportPage from "../pages/reports/SalesReturnReportPage";
 import StockReportPage from "../pages/reports/StockReportPage";
-import TaxReportPage from "../pages/reports/TaxReportPage";
+import OpeningStockReportPage from "../pages/reports/OpeningStockReportPage";
+import StockAdjustmentReportPage from "../pages/reports/StockAdjustmentReportPage";
+import ItemExpiryReportPage from "../pages/reports/ItemExpiryReportPage";
 import TaxSummaryReportPage from "../pages/reports/TaxSummaryReportPage";
+import OutputTaxReportPage from "../pages/reports/OutputTaxReportPage";
+import InputTaxReportPage from "../pages/reports/InputTaxReportPage";
 import LedgerReportPage from "../pages/reports/LedgerReportPage";
 import UserActivityReportPage from "../pages/reports/UserActivityReportPage";
 import AuditReportPage from "../pages/reports/AuditReportPage";
 import BranchReportPage from "../pages/reports/BranchReportPage";
 import BankBookReportPage from "../pages/reports/BankBookReportPage";
+import ChequeRegisterReportPage from "../pages/reports/ChequeRegisterReportPage";
 import CashBookReportPage from "../pages/reports/CashBookReportPage";
 import DayBookReportPage from "../pages/reports/DayBookReportPage";
+import PdcReportPage from "../pages/reports/PdcReportPage";
 import BalanceSheetReportPage from "../pages/reports/BalanceSheetReportPage";
+import TrialBalanceReportPage from "../pages/reports/TrialBalanceReportPage";
 import ProfitLossReportPage from "../pages/reports/ProfitLossReportPage";
 import KotReportPage from "../pages/reports/KotReportPage";
 
@@ -470,6 +483,18 @@ export default function AppRoutes() {
       />
 
       <Route
+        path="/inventory/stock-adjustment"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="STOCK_ADJUSTMENT"
+          >
+            <StockAdjustmentPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
         path="/inventory/purchase-order"
         element={
           <ProtectedRoute
@@ -523,6 +548,24 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]}>
             <ReceiptPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/accounting/journal"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="JOURNAL">
+            <JournalPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/accounting/bank-reconciliation"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="BANK_RECONCILIATION">
+            <BankReconciliationPage />
           </ProtectedRoute>
         }
       />
@@ -581,6 +624,18 @@ export default function AppRoutes() {
             permission="CATEGORY"
           >
             <CreationCategoryPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/stock-adjustment-type"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="STOCK_ADJUSTMENT_TYPE"
+          >
+            <StockAdjustmentTypePage />
           </ProtectedRoute>
         }
       />
@@ -776,13 +831,94 @@ export default function AppRoutes() {
       />
 
       <Route
-        path="/report/tax-report"
+        path="/report/opening-stock-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="OPENING_STOCK_REPORT"
+          >
+            <OpeningStockReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/stock-adjustment-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="STOCK_ADJUSTMENT_REPORT"
+          >
+            <StockAdjustmentReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/item-expiry-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="ITEM_EXPIRY_REPORT"
+          >
+            <ItemExpiryReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/tax-summary-report"
         element={
           <ProtectedRoute
             allowedRoles={["admin", "user"]}
-            permission="TAX_REPORT"
+            permission="TAX_SUMMARY_REPORT"
           >
-            <TaxReportPage />
+            <TaxSummaryReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/service-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="SERVICE_REPORT"
+          >
+            <ServiceReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/billing/service"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="SERVICE_INVOICE">
+            <ServiceInvoicePage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/output-tax-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="OUTPUT_TAX_REPORT"
+          >
+            <OutputTaxReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/input-tax-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="INPUT_TAX_REPORT"
+          >
+            <InputTaxReportPage />
           </ProtectedRoute>
         }
       />
@@ -861,6 +997,22 @@ export default function AppRoutes() {
           </ProtectedRoute>
         }
       />
+      <Route
+        path="/report/cheque-register"
+        element={
+          <ProtectedRoute allowedRoles={["admin", "user"]} permission="CHEQUE_REGISTER_REPORT">
+            <ChequeRegisterReportPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/report/pdc-report"
+        element={
+          <ProtectedRoute allowedRoles={["admin", "user"]} permission="PDC_REPORT">
+            <PdcReportPage />
+          </ProtectedRoute>
+        }
+      />
       
       <Route
         path="/report/profit-loss-report"
@@ -882,6 +1034,18 @@ export default function AppRoutes() {
             permission="BALANCE_SHEET_REPORT"
           >
             <BalanceSheetReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/trial-balance-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="TRIAL_BALANCE_REPORT"
+          >
+            <TrialBalanceReportPage />
           </ProtectedRoute>
         }
       />

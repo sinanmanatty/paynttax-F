@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { usePrintModal } from "../../context/PrintModalContext";
 import toast from "react-hot-toast";
 import { useAuthStore } from "../../store/authStore";
+import { todayLocalDate } from "../../utils/localDate";
 
 import Layout from "../../components/layout/Layout";
 import CustomerSelect from "../../components/Billing/CustomerSelect";
@@ -31,6 +32,7 @@ import {
   useSharedMoreInfoDefaults,
 } from "../../components/Billing/sharedMoreInfo";
 import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
+import { useDocumentUnsavedWarning } from "../../hooks/useDocumentUnsavedWarning";
 
 import {
   createSalesOrder,
@@ -202,7 +204,7 @@ export default function SalesOrderPage() {
 
   const [orderNo, setOrderNo] = useState("");
   const [orderDate, setOrderDate] = useState(
-    new Date().toISOString().split("T")[0],
+    todayLocalDate(),
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
   useSharedMoreInfoDefaults(setFormState);
@@ -241,6 +243,12 @@ export default function SalesOrderPage() {
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
   const printAfterSaveRef = useRef(false);
+  const unsavedNavigationWarning = useDocumentUnsavedWarning({
+    formState,
+    pageName: "Sales Order",
+    prefillItems,
+    totals: [subTotal, taxAmount, itemsTotal, grandTotal, discountAmount, adjustmentAmount],
+  });
 
   // ── Load next order number ────────────────────────────────────────────────
   const loadNextNo = () => {
@@ -457,7 +465,7 @@ export default function SalesOrderPage() {
 
       setFormState({});
       setPrefillItems(null);
-      setOrderDate(new Date().toISOString().split("T")[0]);
+      setOrderDate(todayLocalDate());
       setSubTotal(0);
       setTaxAmount(0);
       setItemsTotal(0);
@@ -727,6 +735,7 @@ export default function SalesOrderPage() {
           navigate("/billing/order");
         }}
       />
+      {unsavedNavigationWarning}
     </Layout>
   );
 }

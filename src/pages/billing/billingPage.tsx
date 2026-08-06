@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { todayLocalDate } from "../../utils/localDate";
 import { useAuthStore } from "../../store/authStore";
 import { useLocation, useNavigate } from "react-router-dom";
 import { usePrintModal } from "../../context/PrintModalContext";
@@ -380,7 +381,7 @@ export default function BillingPage() {
 
   const [invoiceNo, setInvoiceNo] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(
-    new Date().toISOString().split("T")[0],
+    todayLocalDate(),
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
   useSharedMoreInfoDefaults(setFormState);
@@ -454,7 +455,7 @@ export default function BillingPage() {
       .then((res) => {
         const loaded = res.data?.data ?? res.data;
         setInvoiceNo(loaded.invoice_no || fallbackNo || "");
-        setInvoiceDate(String(loaded.invoice_date || "").split("T")[0] || new Date().toISOString().split("T")[0]);
+        setInvoiceDate(String(loaded.invoice_date || "").split("T")[0] || todayLocalDate());
         setFormState((prev) => ({
           ...prev,
           customer_id: loaded.customer_id || "",
@@ -791,7 +792,7 @@ export default function BillingPage() {
       setFormState({});
       setPrefillItems(null);
       setPendingKotInvoice(null);
-      setInvoiceDate(new Date().toISOString().split("T")[0]);
+      setInvoiceDate(todayLocalDate());
       setSubTotal(0);
       setTaxAmount(0);
       setItemsTotal(0);

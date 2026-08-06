@@ -103,6 +103,8 @@ export interface InvoiceOut {
   grand_total: number;
   narration?: string;
   status: string;
+  posted_at?: string | null;
+  posted_by?: string | null;
   source_type?: InvoiceSourceType;
   source_id?: number;
   source_ids?: number[];

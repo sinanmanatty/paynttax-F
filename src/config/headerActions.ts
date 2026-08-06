@@ -6,6 +6,7 @@ import {
   SIMPLE_CREATE,
   EXPORT_ACTION,
   EXPORT_CREATE_ACTION,
+  PRINT_EXPORT_CREATE_ACTIONS,
 } from "./commonActions";
 
 export const headerActions = {
@@ -13,6 +14,13 @@ export const headerActions = {
     { label: "Print", action: "print", variant: "primary" },
     { label: "Create Invoice From", action: "create_invoice_from", variant: "primary" },
     ...BILLING_ACTIONS,
+  ],
+
+  service_invoice: [
+    { label: "Create Invoice From", action: "create_invoice_from", variant: "primary" },
+    { label: "More Info", action: "more_info", variant: "primary" },
+    { label: "Print", action: "print", icon: "printer", iconOnly: true, variant: "primary" },
+    { label: "Settings", action: "settings", icon: "settings", iconOnly: true, variant: "primary" },
   ],
 
   sales_return: [
@@ -77,7 +85,6 @@ export const headerActions = {
 purchase: [
   { label: "Custom Fields",        icon: "settings",    variant: "primary" },
   { label: "Create Purchase From",    variant: "primary", action: "create_purchase_from" },
-  { label: "More Info",            icon: "info-circle", variant: "primary" },
   { label: "Print",                icon: "printer",     variant: "primary" },
   { label: "Settings",             icon: "settings",    variant: "primary" },
 ],
@@ -92,7 +99,6 @@ purchase: [
   purchase_order: [
     { label: "Drafts", action: "drafts", variant: "primary" },
     { label: "Custom Fields", icon: "settings", variant: "primary" },
-    { label: "More Info", icon: "info-circle", variant: "primary" },
     { label: "Print", icon: "printer", variant: "primary" },
     { label: "Settings", icon: "settings", variant: "primary" },
   ],
@@ -101,6 +107,8 @@ purchase: [
   user_activity_report: EXPORT_ACTION,
   audit_report: EXPORT_ACTION,
   branch_report: EXPORT_ACTION,
+  cheque_register_report: CRUD_ACTIONS_2,
+  pdc_report: CRUD_ACTIONS_2,
   SA_report: EXPORT_ACTION,
   A_report: EXPORT_ACTION,
   Admin_Requests: EXPORT_ACTION,
@@ -128,6 +136,15 @@ purchase: [
 
   stock:        CRUD_ACTIONS_2,
   stock_report: CRUD_ACTIONS_2,
+  opening_stock_report: CRUD_ACTIONS_2,
+  stock_adjustment_report: PRINT_EXPORT_CREATE_ACTIONS,
+  stock_adjustment_create: [
+    { label: "More Info", action: "more_info", variant: "primary" },
+    { label: "Print", action: "print", icon: "printer", iconOnly: true, variant: "primary" },
+    { label: "Settings", action: "settings", icon: "settings", iconOnly: true, variant: "primary" },
+  ],
+  item_expiry_report: CRUD_ACTIONS_2,
+  tax_summary_report: CRUD_ACTIONS_2,
   tax_report:   CRUD_ACTIONS_2,
   tax_summary_report: CRUD_ACTIONS_2,
   ledger_report: CRUD_ACTIONS_2,
@@ -149,9 +166,11 @@ purchase: [
   stockLocation:            CRUD_ACTIONS,
   counter:              CRUD_ACTIONS,
   department:           CRUD_ACTIONS,
+  stock_adjustment_type: CRUD_ACTIONS,
   purchase_report:        CRUD_ACTIONS,
   purchase_return_report: CRUD_ACTIONS,
   sales_report:           CRUD_ACTIONS,
+  service_report:         CRUD_ACTIONS,
   sales_return_report:    CRUD_ACTIONS,
   kot_report:             CRUD_ACTIONS_2,
 

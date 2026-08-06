@@ -1,0 +1,40 @@
+import api from "../../api/api";
+
+export interface StockAdjustmentItemPayload {
+  product_id: number;
+  product_name: string;
+  product_code?: string | null;
+  adjustment_type_id?: number | null;
+  quantity: number; // signed: positive = increase, negative = decrease
+  unit_cost: number;
+  reason?: string | null;
+}
+
+export interface StockAdjustmentPayload {
+  reference_no?: string | null;
+  stock_location_id?: number | null;
+  employee_id?: number | null;
+  adjustment_date?: string | null;
+  narration?: string | null;
+  items: StockAdjustmentItemPayload[];
+}
+
+export interface StockAdjustmentListRow {
+  id: number;
+  adjustmentNo: string;
+  date: string;
+  referenceNo: string;
+  stockLocation: string;
+  employeeName: string;
+  amount: number;
+  itemCount: number;
+}
+
+export const getNextAdjustmentNo = () => api.get("/stock-adjustment/next-no");
+
+export const createStockAdjustment = (payload: StockAdjustmentPayload) =>
+  api.post("/stock-adjustment", payload);
+
+export const getStockAdjustments = () => api.get("/stock-adjustment");
+
+export const getStockAdjustmentById = (id: number) => api.get(`/stock-adjustment/${id}`);

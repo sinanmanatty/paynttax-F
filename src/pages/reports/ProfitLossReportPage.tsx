@@ -5,6 +5,7 @@ import Layout from "../../components/layout/Layout";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import { getProfitAndLoss, getReportErrorMessage } from "../../services/reports/reportsService";
 import { useLanguage } from "../../i18n";
+import { todayLocalDate } from "../../utils/localDate";
 
 type PnLData = {
   period: { from?: string; to?: string };
@@ -38,10 +39,12 @@ type AccountRowProps = {
 
 const today = new Date();
 const defaultFrom = `${today.getFullYear()}-01-01`;
-const defaultTo = today.toISOString().slice(0, 10);
+const defaultTo = todayLocalDate();
+
+const normalizeAmount = (value: number) => (Math.abs(value) < 0.005 ? 0 : value);
 
 const fmt = (n: number | null | undefined) =>
-  (n ?? 0).toLocaleString(undefined, {
+  normalizeAmount(n ?? 0).toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
@@ -141,7 +144,10 @@ export default function ProfitLossReportPage() {
     return Math.max(account?.total ?? 0, leftTotal, rightTotal);
   }, [account, data, grossProfit]);
 
-  const finalTotal = Math.max(Math.max(grossProfit, 0), operatingExpenses + Math.max(netProfit, 0), Math.max(-netProfit, 0));
+  const finalTotal = Math.max(
+    Math.max(-grossProfit, 0) + operatingExpenses + Math.max(netProfit, 0),
+    Math.max(grossProfit, 0) + Math.max(-netProfit, 0),
+  );
 
   const openLedgerReport = (ledgerName: string) => {
     const params = new URLSearchParams();
@@ -170,8 +176,10 @@ export default function ProfitLossReportPage() {
       ["(-) Sale Return", fmt(-data.revenue.salesReturns)],
       ["Net Sale", fmt(data.revenue.netRevenue)],
       ["Closing Stock", fmt(account?.closingStock)],
+      ["Gross Loss b/d", fmt(Math.max(-grossProfit, 0))],
       ["Gross Profit b/d", fmt(Math.max(grossProfit, 0))],
       ["Operating Expenses", fmt(operatingExpenses)],
+      ["Net Loss", fmt(Math.max(-netProfit, 0))],
       ["Net Profit", fmt(Math.max(netProfit, 0))],
     ];
 
@@ -280,13 +288,12 @@ export default function ProfitLossReportPage() {
                       <TotalBox value={tradingTotal} />
 
                       <div className="mt-10">
+                        {grossProfit < 0 && <AccountRow label="Gross Loss b/d" value={Math.abs(grossProfit)} bold />}
                         <AccountRow label="INDIRECT EXPENSE" underline />
                         {operatingExpenses > 0 && <AccountRow label="Operating Expenses" value={operatingExpenses} />}
                         {netProfit >= 0 ? (
                           <AccountRow label="Net Profit" value={netProfit} bold />
-                        ) : (
-                          <AccountRow label="Net Loss" value={null} bold />
-                        )}
+                        ) : null}
                         <TotalBox value={finalTotal} />
                       </div>
                     </div>
@@ -304,11 +311,7 @@ export default function ProfitLossReportPage() {
                       <TotalBox value={tradingTotal} />
 
                       <div className="mt-10">
-                        {grossProfit >= 0 ? (
-                          <AccountRow label="Gross Profit b/d" value={grossProfit} bold />
-                        ) : (
-                          <AccountRow label="Gross Loss b/d" value={Math.abs(grossProfit)} bold />
-                        )}
+                        {grossProfit >= 0 && <AccountRow label="Gross Profit b/d" value={grossProfit} bold />}
                         <AccountRow label="INDIRECT INCOME" underline />
                         {netProfit < 0 && <AccountRow label="Net Loss" value={Math.abs(netProfit)} bold />}
                         <TotalBox value={finalTotal} />

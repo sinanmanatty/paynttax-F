@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
+import { todayLocalDate } from "../../utils/localDate";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -24,6 +25,7 @@ import {
   useSharedMoreInfoDefaults,
 } from "../../components/Billing/sharedMoreInfo";
 import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
+import { useDocumentUnsavedWarning } from "../../hooks/useDocumentUnsavedWarning";
 // role: "user" = normal user, employee/branch locked in More Info drawer
 
 // ── fix #1: correct service path (was "Purchasereturnservice " — wrong case, trailing space)
@@ -83,9 +85,8 @@ function PurchaseReturnForm({
 
   return (
     <div className="space-y-4">
-      {/* Row 1: Party Name + Phone + Purchase Invoice */}
-      <div className="grid grid-cols-4 gap-4">
-        <div className="col-span-2">
+      <div className="grid grid-cols-3 gap-4">
+        <div>
           <SupplierSearchInput
             value={formState.supplier_id ?? null}
             label={formState.supplier_name || ""}
@@ -102,7 +103,7 @@ function PurchaseReturnForm({
           />
         </div>
 
-        <BillingField label="Phone">
+        <BillingField label="Phone Number">
           <input
             value={formState.phone || ""}
             onChange={(e) => h("phone", e.target.value)}
@@ -111,7 +112,7 @@ function PurchaseReturnForm({
           />
         </BillingField>
 
-        <BillingField label="Purchase Invoice (If Return against Purchase Invoice)">
+        <BillingField label="Purchase Invoice">
           <select
             value={formState.purchase_id || ""}
             onChange={(e) => onSelectPurchase(e.target.value)}
@@ -152,7 +153,7 @@ export default function PurchaseReturnPage() {
   const isNormalUser = role === "user";
 
   const [formState, setFormState] = useState<Record<string, any>>({
-    return_date: new Date().toISOString().split("T")[0],
+    return_date: todayLocalDate(),
   });
   useSharedMoreInfoDefaults(setFormState);
 
@@ -179,6 +180,13 @@ export default function PurchaseReturnPage() {
     true,
   );
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
+  const unsavedNavigationWarning = useDocumentUnsavedWarning({
+    formState,
+    pageName: "Purchase Return",
+    prefillItems: presetItems,
+    defaultValues: { return_date: todayLocalDate() },
+    totals: [subTotal, taxAmount, itemsTotal, grandTotal, discountAmount, adjustmentAmount],
+  });
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
@@ -491,7 +499,7 @@ export default function PurchaseReturnPage() {
       }
 
       // reset after capturing print data
-      setFormState({ return_date: new Date().toISOString().split("T")[0] });
+      setFormState({ return_date: todayLocalDate() });
       setPresetItems(undefined);
       returnableLimitRef.current = new Map();
       setSubTotal(0);
@@ -535,7 +543,7 @@ export default function PurchaseReturnPage() {
   };
 
   const handleReset = () => {
-    setFormState({ return_date: new Date().toISOString().split("T")[0] });
+    setFormState({ return_date: todayLocalDate() });
     setPresetItems(undefined);
     returnableLimitRef.current = new Map();
     setSubTotal(0);
@@ -704,6 +712,7 @@ export default function PurchaseReturnPage() {
           navigate("/inventory/purchase-return");
         }}
       />
+      {unsavedNavigationWarning}
     </Layout>
   );
 }

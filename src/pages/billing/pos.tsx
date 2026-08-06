@@ -37,17 +37,12 @@ import { getProducts } from "../../services/creations/productService";
 import { getCategories } from "../../services/creations/categoryService";
 import { getEmployees } from "../../services/creations/employeeService";
 import { getAllCustomers } from "../../services/creations/customerService";
+import { todayLocalDate } from "../../utils/localDate";
+import { calcTaxLine, round4 } from "../../utils/taxCalculation";
 
 const normalizeText = (value: any) => String(value || "").trim().toLowerCase();
 const POS_HOLDS_STORAGE_KEY = "paynttax_pos_holds";
-const todayISO = () => new Date().toISOString().slice(0, 10);
-const round4 = (value: number) => Math.round((value + Number.EPSILON) * 10000) / 10000;
-const lineNetAmount = (item: any) => {
-  const amount = Number(item.price || 0) * Number(item.qty || 0);
-  const discountAmount = amount * (Number(item.discount_pct || 0) / 100);
-  return round4(amount - discountAmount);
-};
-
+const todayISO = () => todayLocalDate();
 const extractRows = (response: any) => {
   const data = response?.data?.data ?? response?.data ?? [];
 
@@ -473,9 +468,16 @@ export default function POS() {
 
   const grandTotal = round4(
     cart.reduce((sum, item) => {
-      const net = lineNetAmount(item);
-      const taxAmount = net * (Number(item.tax_pct || 0) / 100);
-      return sum + net + taxAmount;
+      const calc = calcTaxLine(
+        {
+          qty: item.qty,
+          rate: item.price,
+          discount_pct: item.discount_pct,
+          tax_pct: item.tax_pct,
+        },
+        "exclusive",
+      );
+      return sum + calc.total;
     }, 0),
   );
 

@@ -21,6 +21,14 @@ export const paymentData: Partial<Record<PageType, PaymentSectionConfig>> = {
     showNarration: true,
   },
 
+  service_invoice: {
+    methods: defaultMethods,
+    showPaymentMethod: true,
+    showMultipleMode: true,
+    showAttachment: true,
+    showNarration: true,
+  },
+
   sales_return: {
     methods: defaultMethods,
     showPaymentMethod: true,
@@ -88,6 +96,14 @@ export const paymentData: Partial<Record<PageType, PaymentSectionConfig>> = {
   debit_note: {
     methods: defaultMethods,
     showPaymentMethod: true,
+    showMultipleMode: false,
+    showAttachment: true,
+    showNarration: true,
+  },
+
+  stock_adjustment_create: {
+    methods: [],
+    showPaymentMethod: false,
     showMultipleMode: false,
     showAttachment: true,
     showNarration: true,

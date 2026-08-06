@@ -16,6 +16,7 @@ export interface PurchaseOrderItemCreate {
   // Per-component tax breakdown (CGST/SGST/IGST/...) when the selected
   // Tax has Tax Components under it. Empty/omitted when it doesn't.
   components?: any[];
+  reason?: string;
 }
 
 export interface PurchaseOrderCreate {

@@ -50,6 +50,7 @@ export interface ProductFormPayload {
   max_stock_qty: number;
   reorder_level: number;
   stock_unit_id: number | null;
+  expiry_date: string | null;
   image_url: string | null;
   specifications: string;
   opening_stocks: Omit<OpeningStockRow, "location_label" | "unit_label">[];
@@ -87,6 +88,7 @@ const DEFAULT = {
   max_stock_qty: "0",
   reorder_level: "0",
   stock_unit_id: "",
+  expiry_date: "",
   image_url: "",
   specifications: "",
 };
@@ -177,6 +179,33 @@ const calculatePricing = (next: typeof DEFAULT, changedField?: string) => {
   return { ...next, ...derived };
 };
 
+const calculateServicePricing = (
+  next: typeof DEFAULT,
+  changed: "tax" | "exc" | "inc" = "exc",
+) => {
+  const saleTaxPct = toNumber(next.sale_tax_percent);
+  const divisor = 1 + saleTaxPct / 100;
+  const exc =
+    changed === "inc"
+      ? toNumber(next.selling_price_inc_tax) / (divisor || 1)
+      : toNumber(next.selling_price_exc_tax);
+  const inc =
+    changed === "inc"
+      ? toNumber(next.selling_price_inc_tax)
+      : exc * divisor;
+
+  return {
+    ...next,
+    purchase_cost: "0",
+    purchase_tax_percent: "0",
+    margin_percent: "0",
+    margin_amount: "0",
+    selling_price_exc_tax: moneyString(exc),
+    selling_price_inc_tax: moneyString(inc),
+    is_non_inventory: true,
+  };
+};
+
 export default function ProductForm({
   mode = "create",
   initialData,
@@ -258,6 +287,9 @@ export default function ProductForm({
         max_stock_qty: String(initialData.max_stock_qty ?? 0),
         reorder_level: String(initialData.reorder_level ?? 0),
         stock_unit_id: String(initialData.stock_unit_id ?? ""),
+        expiry_date: initialData.expiry_date
+          ? String(initialData.expiry_date).slice(0, 10)
+          : "",
         image_url: initialData.image_url ?? "",
         specifications: initialData.specifications ?? "",
       });
@@ -293,6 +325,7 @@ export default function ProductForm({
       max_stock_qty: parseFloat(form.max_stock_qty) || 0,
       reorder_level: parseFloat(form.reorder_level) || 0,
       stock_unit_id: form.stock_unit_id ? Number(form.stock_unit_id) : null,
+      expiry_date: form.expiry_date || null,
       image_url: form.image_url || null,
       specifications: form.specifications,
       opening_stocks: openingStocks.map(
@@ -312,6 +345,21 @@ export default function ProductForm({
     if (target.type === "checkbox") {
       setForm((prev) => {
         const next = { ...prev, [name]: target.checked };
+        if (name === "is_non_inventory" && target.checked) {
+          // Non-Inventory Item is the same ERP rule as a Service — no stock
+          // tracking. Clear whatever was already in Opening Stock / Stock
+          // Levels so a stale "0 stock" figure can't surface anywhere,
+          // matching the backend's force-clear on save.
+          setOpeningStocks([]);
+          setSubTab((tab) => (tab === "OPENING" || tab === "STOCK" ? "PRICING" : tab));
+          return {
+            ...next,
+            min_stock_qty: "0",
+            max_stock_qty: "0",
+            reorder_level: "0",
+            stock_unit_id: "",
+          };
+        }
         return name === "is_tax_on_margin" ? calculatePricing(next) : next;
       });
     } else if (name === "default_sales_tax_id") {
@@ -330,7 +378,23 @@ export default function ProductForm({
         return calculatePricing(next, "sale_tax_percent");
       });
     } else {
-      setForm((prev) => ({ ...prev, [name]: value }));
+      setForm((prev) => {
+        const next = { ...prev, [name]: target.value };
+        if (name === "item_type" && target.value === "service") {
+          setSubTab("PRICING");
+          return calculateServicePricing({
+            ...next,
+            is_non_inventory: true,
+          });
+        }
+        if (name === "item_type") {
+          return { ...next, is_non_inventory: false };
+        }
+        if (prev.item_type === "service" && name === "sale_tax_percent") {
+          return calculateServicePricing(next, "tax");
+        }
+        return next;
+      });
     }
   };
 
@@ -340,6 +404,19 @@ export default function ProductForm({
     const { name, value } = e.target;
     setForm((prev) => calculatePricing({ ...prev, [name]: value }, name));
   };
+
+  const handleServicePriceChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    setForm((prev) =>
+      calculateServicePricing(
+        { ...prev, [name]: value },
+        name === "selling_price_inc_tax" ? "inc" : "exc",
+      ),
+    );
+  };
+
+  const categoryLabel = form.item_type === "service" ? "Service Category" : "Product Category";
+  const itemLabel = form.item_type === "service" ? "Service" : "Product";
 
   return (
     <div className="space-y-4">
@@ -360,6 +437,198 @@ export default function ProductForm({
         ))}
       </div>
       {mainTab === "GENERAL" ? (
+      form.item_type === "service" ? (
+      <div className="space-y-4 text-sm">
+        <div className="flex gap-4">
+          <div className="w-1/2">
+            <label className="label">Item Type</label>
+            <select
+              name="item_type"
+              className="input"
+              value={form.item_type}
+              onChange={handleChange}
+            >
+              <option value="product">Product</option>
+              <option value="service">Service</option>
+            </select>
+          </div>
+
+          <div className="w-1/2 flex gap-2">
+            <div className="flex-1">
+              <label className="label">Service Category</label>
+              <select
+                name="category_id"
+                className="input"
+                value={form.category_id}
+                onChange={handleChange}
+              >
+                <option value="">General</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setCategoryFormKey((key) => key + 1);
+                setOpenCategory(true);
+              }}
+              className="bg-[#0146AD] text-white px-3 rounded mt-4"
+            >
+              +
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label className="label">Service Name</label>
+          <input
+            name="name"
+            className="input"
+            placeholder="Service Name"
+            value={form.name}
+            onChange={handleChange}
+          />
+        </div>
+
+        <div>
+          <label className="label">Service Code</label>
+          <input
+            name="code"
+            className="input"
+            placeholder="Service Code"
+            value={form.code}
+            onChange={handleChange}
+          />
+        </div>
+
+        <div>
+          <label className="label">Service Local Name</label>
+          <input
+            name="local_name"
+            className="input"
+            placeholder="Service Local Name"
+            value={form.local_name}
+            onChange={handleChange}
+          />
+        </div>
+
+        <div className="flex gap-4">
+          <div className="w-1/2 flex gap-2">
+            <div className="flex-1">
+              <label className="label">Base Unit</label>
+              <select
+                name="unit_id"
+                className="input"
+                value={form.unit_id}
+                onChange={handleChange}
+              >
+                <option value="">Number</option>
+                {units.map((unit) => (
+                  <option key={unit.id} value={unit.id}>
+                    {unit.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setUnitFormKey((key) => key + 1);
+                setOpenUnit(true);
+              }}
+              className="bg-[#0146AD] text-white px-3 rounded mt-4"
+            >
+              +
+            </button>
+          </div>
+
+          <div className="w-1/2">
+            <label className="label">Barcode</label>
+            <input
+              name="barcode"
+              className="input"
+              placeholder="Barcode"
+              value={form.barcode}
+              onChange={handleChange}
+            />
+          </div>
+        </div>
+
+        <div className="mt-8 rounded-md bg-[#0146AD] py-2 text-center text-xs font-semibold text-white">
+          PRICING
+        </div>
+
+        <div>
+          <label className="label">VAT</label>
+          <select
+            name="sale_tax_percent"
+            className="input"
+            value={form.sale_tax_percent}
+            onChange={handleChange}
+          >
+            <option value="0">Tax 0</option>
+            <option value="5">Tax 5%</option>
+            <option value="12">Tax 12%</option>
+            <option value="18">Tax 18%</option>
+            <option value="28">Tax 28%</option>
+          </select>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="label">Service Charge (Tax Inc)</label>
+            <input
+              name="selling_price_inc_tax"
+              type="number"
+              className="input"
+              placeholder="0"
+              value={form.selling_price_inc_tax}
+              onChange={handleServicePriceChange}
+            />
+          </div>
+
+          <div>
+            <label className="label">Service Charge (Tax Exc)</label>
+            <input
+              name="selling_price_exc_tax"
+              type="number"
+              className="input"
+              placeholder="0"
+              value={form.selling_price_exc_tax}
+              onChange={handleServicePriceChange}
+            />
+          </div>
+
+          <div>
+            <label className="label">Minimum Service Charge</label>
+            <input
+              name="min_selling_rate"
+              type="number"
+              className="input"
+              placeholder="0"
+              value={form.min_selling_rate}
+              onChange={handleChange}
+            />
+          </div>
+
+          <div>
+            <label className="label">Maximum Service Charge</label>
+            <input
+              name="max_selling_rate"
+              type="number"
+              className="input"
+              placeholder="0"
+              value={form.max_selling_rate}
+              onChange={handleChange}
+            />
+          </div>
+        </div>
+      </div>
+      ) : (
       <div className="space-y-4 text-sm">
         {/* ROW 1 — Item Type + Category */}
         <div className="flex gap-4">
@@ -378,7 +647,7 @@ export default function ProductForm({
 
           <div className="w-1/2 flex gap-2">
             <div className="flex-1">
-              <label className="label">Product Category</label>
+              <label className="label">{categoryLabel}</label>
               <select
                 name="category_id"
                 className="input"
@@ -408,11 +677,11 @@ export default function ProductForm({
 
         {/* Product Name */}
         <div>
-          <label className="label">Product Name</label>
+          <label className="label">{itemLabel} Name</label>
           <input
             name="name"
             className="input"
-            placeholder="Product Name"
+            placeholder={`${itemLabel} Name`}
             value={form.name}
             onChange={handleChange}
           />
@@ -420,11 +689,11 @@ export default function ProductForm({
 
         {/* Product Code */}
         <div>
-          <label className="label">Product Code</label>
+          <label className="label">{itemLabel} Code</label>
           <input
             name="code"
             className="input"
-            placeholder="Product Code"
+            placeholder={`${itemLabel} Code`}
             value={form.code}
             onChange={handleChange}
           />
@@ -432,11 +701,11 @@ export default function ProductForm({
 
         {/* Local Name */}
         <div>
-          <label className="label">Product Local Name</label>
+          <label className="label">{itemLabel} Local Name</label>
           <input
             name="local_name"
             className="input"
-            placeholder="Product Local Name"
+            placeholder={`${itemLabel} Local Name`}
             value={form.local_name}
             onChange={handleChange}
           />
@@ -520,8 +789,15 @@ export default function ProductForm({
         </div>
 
         {/* ── SUB TABS ──────────────────────────────────────────────────────── */}
+        {/* Non-Inventory Item follows the same "no stock tracking" ERP rule
+            as a Service — Opening Stock / Stock Levels don't apply, so those
+            tabs are hidden rather than shown-but-inert. */}
         <div className="flex gap-2 mt-4">
-          {(["PRICING", "OPENING", "STOCK", "IMAGE"] as SubTab[]).map((t) => (
+          {(
+            form.is_non_inventory
+              ? (["PRICING", "IMAGE"] as SubTab[])
+              : (["PRICING", "OPENING", "STOCK", "IMAGE"] as SubTab[])
+          ).map((t) => (
             <button
               key={t}
               type="button"
@@ -701,7 +977,7 @@ export default function ProductForm({
         )}
 
         {/* ── OPENING STOCK ─────────────────────────────────────────────────── */}
-        {subTab === "OPENING" && (
+        {subTab === "OPENING" && !form.is_non_inventory && (
           <OpeningStockTab
             entries={openingStocks}
             setEntries={setOpeningStocks}
@@ -710,7 +986,7 @@ export default function ProductForm({
         )}
 
         {/* ── STOCK LEVEL ───────────────────────────────────────────────────── */}
-        {subTab === "STOCK" && (
+        {subTab === "STOCK" && !form.is_non_inventory && (
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
               <label className="label">Minimum Stock Qty</label>
@@ -761,6 +1037,16 @@ export default function ProductForm({
                 ))}
               </select>
             </div>
+            <div>
+              <label className="label">Expiry Date</label>
+              <input
+                name="expiry_date"
+                type="date"
+                className="input"
+                value={form.expiry_date}
+                onChange={handleChange}
+              />
+            </div>
           </div>
         )}
 
@@ -798,6 +1084,7 @@ export default function ProductForm({
           </div>
         )}
       </div>
+      )
       ) : (
         <div className="space-y-5 text-sm">
           <div>

@@ -76,6 +76,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       children: [
         { name: "POS", path: "/billing/pos", permission: "POS" },
         { name: "Billing", path: "/billing", permission: "BILLING" },
+        { name: "Service Invoice", path: "/billing/service", permission: "SERVICE_INVOICE" },
         {
           name: "Transaction Report",
           path: "/billing/transaction-report",
@@ -183,6 +184,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         { name: "Item", path: "/inventory/add-product", permission: "ITEM" },
         { name: "Stock", path: "/inventory/stock", permission: "STOCK" },
         {
+          name: "Stock Adjustment",
+          path: "/inventory/stock-adjustment",
+          permission: "STOCK_ADJUSTMENT",
+        },
+        {
           name: "Purchase",
           path: "/inventory/purchase",
           permission: "PURCHASE",
@@ -225,6 +231,16 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         {
           name: "Receipt",
           path: "/accounting/receipt",
+        },
+        {
+          name: "Journal",
+          path: "/accounting/journal",
+          permission: "JOURNAL",
+        },
+        {
+          name: "Bank Reconciliation",
+          path: "/accounting/bank-reconciliation",
+          permission: "BANK_RECONCILIATION",
         },
       ],
     },
@@ -275,6 +291,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           path: "/creation/stock-location",
           permission: "STOCK_LOCATION",
         },
+        {
+          name: "Stock Adjustment Type",
+          path: "/creation/stock-adjustment-type",
+          permission: "STOCK_ADJUSTMENT_TYPE",
+        },
         { name: "Counter", path: "/creation/counter", permission: "COUNTRIES" },
         {
           name: "Departments",
@@ -324,6 +345,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
               path: "/report/sales-report",
             },
             {
+              name: "Service Report",
+              path: "/report/service-report",
+              permission: "SERVICE_REPORT",
+            },
+            {
               name: "Sales Return Report",
               path: "/report/sales-return-report",
             },
@@ -343,18 +369,60 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
               name: "Balance Sheet",
               path: "/report/balance-sheet-report",
             },
+            {
+              name: "Trial Balance",
+              path: "/report/trial-balance-report",
+            },
           ],
         },
 
         {
-          name: "Stock Report",
-          path: "/report/stock-report",
-          permission: "STOCK_REPORT",
+          name: "Tax Report",
+          path: "#",
+          children: [
+            {
+              name: "Input Tax Report",
+              path: "/report/input-tax-report",
+              permission: "INPUT_TAX_REPORT",
+            },
+            {
+              name: "Output Tax Report",
+              path: "/report/output-tax-report",
+              permission: "OUTPUT_TAX_REPORT",
+            },
+            {
+              name: "Tax Summary",
+              path: "/report/tax-summary-report",
+              permission: "TAX_SUMMARY_REPORT",
+            },
+          ],
         },
         {
-          name: "Tax Report",
-          path: "/report/tax-report",
-          permission: "TAX_REPORT",
+          name: "Stock Report",
+          path: "#",
+          permission: "STOCK_REPORT",
+          children: [
+            {
+              name: "Stock Report",
+              path: "/report/stock-report",
+              permission: "STOCK_REPORT",
+            },
+            {
+              name: "Opening Stock Report",
+              path: "/report/opening-stock-report",
+              permission: "OPENING_STOCK_REPORT",
+            },
+            {
+              name: "Stock Adjustments",
+              path: "/report/stock-adjustment-report",
+              permission: "STOCK_ADJUSTMENT_REPORT",
+            },
+            {
+              name: "Item Expiry Report",
+              path: "/report/item-expiry-report",
+              permission: "ITEM_EXPIRY_REPORT",
+            },
+          ],
         },
         {
           name: "Tax Summary Report",
@@ -397,6 +465,23 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "Bank Book Report",
           path: "/report/bank-book",
           permission: "BANK_BOOK_REPORT",
+        },
+        {
+          name: "Cheque Report",
+          path: "#",
+          permission: "CHEQUE_REPORT",
+          children: [
+            {
+              name: "Cheque Register",
+              path: "/report/cheque-register",
+              permission: "CHEQUE_REGISTER_REPORT",
+            },
+            {
+              name: "PDC Report",
+              path: "/report/pdc-report",
+              permission: "PDC_REPORT",
+            },
+          ],
         },
         {
           name: "KOT Report",
@@ -456,6 +541,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       children: [
         { name: "POS", path: "/billing/pos", permission: "POS" },
         { name: "Billing", path: "/billing", permission: "BILLING" },
+        { name: "Service Invoice", path: "/billing/service", permission: "SERVICE_INVOICE" },
         {
           name: "Transaction Report",
           path: "/billing/transaction-report",
@@ -560,6 +646,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         { name: "Item", path: "/inventory/add-product", permission: "ITEM" },
         { name: "Stock", path: "/inventory/stock", permission: "STOCK" },
         {
+          name: "Stock Adjustment",
+          path: "/inventory/stock-adjustment",
+          permission: "STOCK_ADJUSTMENT",
+        },
+        {
           name: "Purchase",
           path: "/inventory/purchase",
           permission: "PURCHASE",
@@ -602,6 +693,16 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         {
           name: "Receipt",
           path: "/accounting/receipt",
+        },
+        {
+          name: "Journal",
+          path: "/accounting/journal",
+          permission: "JOURNAL",
+        },
+        {
+          name: "Bank Reconciliation",
+          path: "/accounting/bank-reconciliation",
+          permission: "BANK_RECONCILIATION",
         },
       ],
     },
@@ -646,6 +747,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "Stock Location",
           path: "/creation/stock-location",
           permission: "STOCK_LOCATION",
+        },
+        {
+          name: "Stock Adjustment Type",
+          path: "/creation/stock-adjustment-type",
+          permission: "STOCK_ADJUSTMENT_TYPE",
         },
         {
           name: "Counter",
@@ -696,6 +802,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
               permission: "SALES_REPORT",
             },
             {
+              name: "Service Report",
+              path: "/report/service-report",
+              permission: "SERVICE_REPORT",
+            },
+            {
               name: "Sales Return Report",
               path: "/report/sales-return-report",
               permission: "SALES_RETURN_REPORT",
@@ -703,14 +814,52 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           ],
         },
         {
-          name: "Stock Report",
-          path: "/report/stock-report",
-          permission: "STOCK_REPORT",
+          name: "Tax Report",
+          path: "#",
+          children: [
+            {
+              name: "Input Tax Report",
+              path: "/report/input-tax-report",
+              permission: "INPUT_TAX_REPORT",
+            },
+            {
+              name: "Output Tax Report",
+              path: "/report/output-tax-report",
+              permission: "OUTPUT_TAX_REPORT",
+            },
+            {
+              name: "Tax Summary",
+              path: "/report/tax-summary-report",
+              permission: "TAX_SUMMARY_REPORT",
+            },
+          ],
         },
         {
-          name: "Tax Report",
-          path: "/report/tax-report",
-          permission: "TAX_REPORT",
+          name: "Stock Report",
+          path: "#",
+          permission: "STOCK_REPORT",
+          children: [
+            {
+              name: "Stock Report",
+              path: "/report/stock-report",
+              permission: "STOCK_REPORT",
+            },
+            {
+              name: "Opening Stock Report",
+              path: "/report/opening-stock-report",
+              permission: "OPENING_STOCK_REPORT",
+            },
+            {
+              name: "Stock Adjustments",
+              path: "/report/stock-adjustment-report",
+              permission: "STOCK_ADJUSTMENT_REPORT",
+            },
+            {
+              name: "Item Expiry Report",
+              path: "/report/item-expiry-report",
+              permission: "ITEM_EXPIRY_REPORT",
+            },
+          ],
         },
         {
           name: "Tax Summary Report",
@@ -753,6 +902,23 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "BANK_BOOK_REPORT",
         },
         {
+          name: "Cheque Report",
+          path: "#",
+          permission: "CHEQUE_REPORT",
+          children: [
+            {
+              name: "Cheque Register",
+              path: "/report/cheque-register",
+              permission: "CHEQUE_REGISTER_REPORT",
+            },
+            {
+              name: "PDC Report",
+              path: "/report/pdc-report",
+              permission: "PDC_REPORT",
+            },
+          ],
+        },
+        {
           name: "Final Report",
           path: "#",
           children: [
@@ -765,6 +931,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
               name: "Balance Sheet",
               path: "/report/balance-sheet-report",
               permission: "BALANCE_SHEET_REPORT",
+            },
+            {
+              name: "Trial Balance",
+              path: "/report/trial-balance-report",
+              permission: "TRIAL_BALANCE_REPORT",
             },
           ],
         },

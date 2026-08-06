@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
 import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
 import { salesReturnReportColumns } from "../../components/columns/salesReturnReportColumns";
 import { getReportErrorMessage, getSalesReturnReport } from "../../services/reports/reportsService";
@@ -80,6 +81,10 @@ export default function SalesReturnReportPage() {
     actions: { print: true, edit: true },
     onActionClick: (type, row) => {
       if (type === "edit") {
+        if (row?.canEdit === false || row?.isEditLocked) {
+          toast.error("This sales return was already edited once and cannot be edited again.");
+          return;
+        }
         navigate("/billing/return", {
           state: {
             source: "sales-return-report-open",

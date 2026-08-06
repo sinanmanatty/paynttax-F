@@ -69,6 +69,9 @@ export interface SalesReportRow {
   stockLocation?: string;
   payMode: string;
   salesType?: "Cash" | "Credit" | string;
+  paymentMode?: string;
+  invoiceStatus?: string;
+  documentStatus?: string;
   paymentStatus?: string;
 
   netValue: number;

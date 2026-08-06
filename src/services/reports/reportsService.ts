@@ -53,8 +53,18 @@ export const getSalesReturnReport = async (filters?: ReportDateFilter) => {
   return res.data.data;
 };
 
-export const getTaxReport = async (filters?: ReportDateFilter) => {
-  const res = await api.get("/reports/tax", { params: buildParams(filters) });
+export const getOutputTaxReport = async (filters?: ReportDateFilter) => {
+  const res = await api.get("/reports/output-tax", { params: buildParams(filters) });
+  return res.data.data;
+};
+
+export const getInputTaxReport = async (filters?: ReportDateFilter) => {
+  const res = await api.get("/reports/input-tax", { params: buildParams(filters) });
+  return res.data.data;
+};
+
+export const getTaxSummaryReport = async (filters?: ReportDateFilter) => {
+  const res = await api.get("/reports/tax-summary", { params: buildParams(filters) });
   return res.data.data;
 };
 
@@ -106,6 +116,16 @@ export const getBankBook = async (filters?: ReportDateFilter) => {
   return res.data.data;
 };
 
+export const getChequeRegisterReport = async (filters?: ReportDateFilter) => {
+  const res = await api.get("/reports/cheque-register", { params: buildParams(filters) });
+  return res.data.data;
+};
+
+export const getPdcReport = async (filters?: ReportDateFilter) => {
+  const res = await api.get("/reports/pdc", { params: buildParams(filters) });
+  return res.data.data;
+};
+
 export const getUserActivityReport = async (filters?: ReportDateFilter) => {
   const res = await api.get("/reports/user-activity", { params: buildParams(filters) });
   return res.data.data;
@@ -123,5 +143,10 @@ export const getProfitAndLoss = async (filters?: ReportDateFilter) => {
 
 export const getBalanceSheet = async (asOf?: string) => {
   const res = await api.get("/reports/balance-sheet", { params: { as_of: asOf } });
+  return res.data.data;
+};
+
+export const getTrialBalance = async (filters?: ReportDateFilter) => {
+  const res = await api.get("/reports/trial-balance", { params: buildParams(filters) });
   return res.data.data;
 };

@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useAuthStore } from "../../store/authStore";
 import { usePrintModal } from "../../context/PrintModalContext";
+import { todayLocalDate } from "../../utils/localDate";
 import CustomerSelect from "../../components/Billing/CustomerSelect";
 import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
 import BillingField from "../../components/Billing/BillingField";
@@ -38,6 +39,7 @@ import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseO
 import PaymentSection from "../../components/Billing/PaymentSection";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
+import { useDocumentUnsavedWarning } from "../../hooks/useDocumentUnsavedWarning";
 import {
   updateFormStateWithSharedMoreInfo,
   useSharedMoreInfoDefaults,
@@ -206,7 +208,7 @@ export default function SalesReturnPage() {
     routeState?.source === "sales-return-report-open" && Boolean(routeState.returnId);
 
   const [returnNo, setReturnNo] = useState("");
-  const [returnDate, setReturnDate] = useState(new Date().toISOString().split("T")[0]);
+  const [returnDate, setReturnDate] = useState(todayLocalDate());
   const [formState, setFormState] = useState<Record<string, any>>({});
   useSharedMoreInfoDefaults(setFormState);
   const [saving, setSaving] = useState(false);
@@ -243,6 +245,12 @@ export default function SalesReturnPage() {
   );
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
+  const unsavedNavigationWarning = useDocumentUnsavedWarning({
+    formState,
+    pageName: "Sales Return",
+    prefillItems,
+    totals: [subTotal, taxAmount, itemsTotal, grandTotal, discountAmount, adjustmentAmount],
+  });
 
   // ── Load next return number ─────────────────────────────────────────────
   const loadNextNo = () => {
@@ -333,8 +341,14 @@ export default function SalesReturnPage() {
     getSalesReturnById(returnId)
       .then((res) => {
         const loaded = res.data?.data ?? res.data;
+        if (loaded?.can_edit === false || loaded?.is_edit_locked) {
+          setEditingReturnId(null);
+          toast.error("This sales return was already edited once and cannot be edited again.");
+          navigate("/reports/sales-return");
+          return;
+        }
         setReturnNo(loaded.return_no || "");
-        setReturnDate(String(loaded.return_date || "").split("T")[0] || new Date().toISOString().split("T")[0]);
+        setReturnDate(String(loaded.return_date || "").split("T")[0] || todayLocalDate());
         setFormState((prev) => ({
           ...prev,
           customer_id: loaded.customer_id || "",
@@ -483,7 +497,7 @@ export default function SalesReturnPage() {
 
       setFormState({});
       setPrefillItems(null);
-      setReturnDate(new Date().toISOString().split("T")[0]);
+      setReturnDate(todayLocalDate());
       setSubTotal(0);
       setTaxAmount(0);
       setItemsTotal(0);
@@ -710,7 +724,7 @@ export default function SalesReturnPage() {
         successMessage={`✓ Sales Return ${savedReturnNo} created successfully!`}
         successDuration={3000}
         onSuccessClose={() => { setSuccessOpen(false); navigate("/billing/return"); }} />
-
+      {unsavedNavigationWarning}
     </Layout>
   );
 }

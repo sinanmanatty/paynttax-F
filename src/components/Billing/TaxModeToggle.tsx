@@ -15,7 +15,7 @@ export default function TaxModeToggle({
 }: TaxModeToggleProps) {
   return (
     <div className="flex items-center gap-2 text-sm">
-      <span className="text-xs font-medium text-gray-500">{label}</span>
+      {label && <span className="text-xs font-medium text-gray-500">{label}</span>}
       <button
         type="button"
         onClick={() => onChange("exclusive")}

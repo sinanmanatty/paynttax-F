@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { usePrintModal } from "../../context/PrintModalContext";
 import toast from "react-hot-toast";
 import { useAuthStore } from "../../store/authStore";
+import { todayLocalDate } from "../../utils/localDate";
 
 import Layout from "../../components/layout/Layout";
 import CustomerSelect from "../../components/Billing/CustomerSelect";
@@ -28,6 +29,7 @@ import {
   useSharedMoreInfoDefaults,
 } from "../../components/Billing/sharedMoreInfo";
 import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
+import { useDocumentUnsavedWarning } from "../../hooks/useDocumentUnsavedWarning";
 
 import {
   createQuotation,
@@ -180,7 +182,7 @@ export default function QuotationPage() {
 
   const [quotationNo, setQuotationNo] = useState("");
   const [quotationDate, setQuotationDate] = useState(
-    new Date().toISOString().split("T")[0],
+    todayLocalDate(),
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
   useSharedMoreInfoDefaults(setFormState);
@@ -215,6 +217,11 @@ export default function QuotationPage() {
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
   const printAfterSaveRef = useRef(false);
+  const unsavedNavigationWarning = useDocumentUnsavedWarning({
+    formState,
+    pageName: "Quotation",
+    totals: [subTotal, taxAmount, itemsTotal, grandTotal, discountAmount, adjustmentAmount],
+  });
 
   // ── Load next quotation number ────────────────────────────────────────────
   const loadNextNo = () => {
@@ -373,7 +380,7 @@ export default function QuotationPage() {
       // Reset form + load next number
       setFormState({});
       setPrefillItems(null);
-      setQuotationDate(new Date().toISOString().split("T")[0]);
+      setQuotationDate(todayLocalDate());
       setSubTotal(0);
       setTaxAmount(0);
       setItemsTotal(0);
@@ -629,6 +636,7 @@ export default function QuotationPage() {
         open={itemDrawerOpen}
         onClose={() => setItemDrawerOpen(false)}
       />
+      {unsavedNavigationWarning}
     </Layout>
   );
 }

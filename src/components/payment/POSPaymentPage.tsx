@@ -15,6 +15,8 @@ import {
   type InvoiceCreate,
 } from "../../services/billing/invoiceService";
 import { getProductById } from "../../services/creations/productService";
+import { todayLocalDate } from "../../utils/localDate";
+import { calcTaxLine, calcTaxTotals } from "../../utils/taxCalculation";
 
 type Props = {
   total: number;
@@ -39,33 +41,24 @@ type SinglePaymentMode = "Cash" | "Credit";
 const normalizeSinglePaymentMode = (mode: string): SinglePaymentMode =>
   mode.trim().toLowerCase() === "credit" ? "Credit" : "Cash";
 
-const round4 = (value: number) => Math.round((value + Number.EPSILON) * 10000) / 10000;
-
 const calculateCartTotals = (cart: any[], discountAmount: number, adjustmentAmount: number) => {
-  const rows = cart.map((item) => {
-    const qty = Number(item.qty || 0);
-    const rate = Number(item.price || item.rate || 0);
-    const discountPct = Number(item.discount_pct || 0);
-    const taxPct = Number(item.tax_pct || 0);
-    const amount = round4(qty * rate);
-    const discountAmt = round4((amount * discountPct) / 100);
-    const net = round4(amount - discountAmt);
-    const taxAmt = round4((net * taxPct) / 100);
-
-    return {
-      amount,
-      net,
-      taxAmt,
-      total: round4(net + taxAmt),
-    };
-  });
-
-  const subTotal = round4(rows.reduce((sum, row) => sum + row.net, 0));
-  const taxAmount = round4(rows.reduce((sum, row) => sum + row.taxAmt, 0));
-  const lineTotal = round4(rows.reduce((sum, row) => sum + row.total, 0));
-  const grandTotal = round4(lineTotal - discountAmount + adjustmentAmount);
-
-  return { subTotal, taxAmount, grandTotal };
+  const rows = cart.map((item) =>
+    calcTaxLine(
+      {
+        qty: item.qty,
+        rate: item.price || item.rate,
+        discount_pct: item.discount_pct,
+        tax_pct: item.tax_pct,
+      },
+      "exclusive",
+    ),
+  );
+  const totals = calcTaxTotals(rows, discountAmount, adjustmentAmount);
+  return {
+    subTotal: totals.sub_total,
+    taxAmount: totals.tax_amount,
+    grandTotal: totals.grand_total,
+  };
 };
 
 export default function POSPaymentPage({
@@ -117,7 +110,7 @@ export default function POSPaymentPage({
     : total - discount.amount + adjustmentTotal;
   const paidTotal = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
   const balance = Math.max(paidTotal - grandTotal, 0);
-  const invoiceDate = salesInfo?.date || new Date().toISOString().slice(0, 10);
+  const invoiceDate = salesInfo?.date || todayLocalDate();
   const displayDate = invoiceDate.split("-").reverse().join("-");
 
   useEffect(() => {

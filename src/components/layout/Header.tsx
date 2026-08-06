@@ -1,6 +1,6 @@
 ﻿import React, { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Globe, Search } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import ProfileDrawer from "./ProfileDrawer";
 import { sidebarConfig } from "../../config/sidebar";
 import { useAuthStore } from "../../store/authStore";
@@ -97,14 +97,13 @@ export const Header: React.FC = () => {
   return (
     <>
       <header className="h-14 border-b px-6 flex items-center gap-4 sticky top-0 z-10 bg-white border-gray-200">
-        <button
-          type="button"
-          onClick={() => navigate("/dashboard")}
+        <Link
+          to="/dashboard"
           className="shrink-0 text-xl font-semibold hover:text-[#0146AD] text-gray-800"
           title={t("Go to dashboard")}
         >
           PAYNTTAX
-        </button>
+        </Link>
 
         <div className="relative mx-2 hidden max-w-xl flex-1 md:block">
           <Search
@@ -136,11 +135,13 @@ export const Header: React.FC = () => {
             <div className="absolute start-0 end-0 top-11 overflow-hidden rounded-md border shadow-xl border-slate-200 bg-white">
               {matches.length ? (
                 matches.map((page) => (
-                  <button
+                  <Link
                     key={`${page.path}-${page.group}`}
-                    type="button"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => goToPage(page.path)}
+                    to={page.path}
+                    onClick={() => {
+                      setQuery("");
+                      setSearchOpen(false);
+                    }}
                     className="block w-full px-3 py-2 text-start transition hover:bg-blue-50"
                   >
                     <span className="block text-sm font-semibold text-slate-800">
@@ -155,7 +156,7 @@ export const Header: React.FC = () => {
                           .join(" > ")}
                       </span>
                     )}
-                  </button>
+                  </Link>
                 ))
               ) : (
                 <div className="px-3 py-2 text-sm text-slate-500">

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Download, Eye, Filter, Printer, Send } from "lucide-react";
+import { Download, Filter, Printer, Send } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import Layout from "../../components/layout/Layout";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import { getBalanceSheet, getReportErrorMessage } from "../../services/reports/reportsService";
 import { useLanguage } from "../../i18n";
+import { todayLocalDate } from "../../utils/localDate";
 
 type BalanceSheetData = {
   asOf: string;
@@ -14,11 +15,24 @@ type BalanceSheetData = {
     bankAccounts?: number;
     accountsReceivable: number;
     inventoryValue: number;
+    taxReceivable?: number;
+    supplierAdvances?: number;
+    operatingTotal?: number;
     total: number;
     customerDetails?: BalanceDetail[];
+    supplierAdvanceDetails?: BalanceDetail[];
     bankDetails?: BalanceDetail[];
+    otherGroups?: BalanceGroup[];
   };
-  liabilities: { accountsPayable: number; total: number; supplierDetails?: BalanceDetail[] };
+  liabilities: {
+    accountsPayable: number;
+    taxPayable?: number;
+    customerAdvances?: number;
+    total: number;
+    supplierDetails?: BalanceDetail[];
+    customerAdvanceDetails?: BalanceDetail[];
+    otherGroups?: BalanceGroup[];
+  };
   equity: {
     paidInCapital?: number;
     retainedEarnings: number;
@@ -26,6 +40,13 @@ type BalanceSheetData = {
     note: string;
   };
   totalLiabilitiesAndEquity: number;
+  gstSummary?: {
+    outputTax: number;
+    inputTax: number;
+    netGst: number;
+    taxPayable: number;
+    taxReceivable: number;
+  };
   suspense?: { asset: number; liability: number; difference: number };
   statementTotal?: number;
 };
@@ -34,6 +55,12 @@ type BalanceDetail = {
   id?: number | string;
   name: string;
   amount: number;
+};
+
+type BalanceGroup = {
+  name: string;
+  amount: number;
+  details?: BalanceDetail[];
 };
 
 type RowProps = {
@@ -49,7 +76,7 @@ type RowProps = {
 
 const today = new Date();
 const defaultFrom = `${today.getFullYear()}-01-01`;
-const defaultTo = today.toISOString().slice(0, 10);
+const defaultTo = todayLocalDate();
 
 const fmt = (n: number | null | undefined) =>
   (n ?? 0).toLocaleString(undefined, {
@@ -60,36 +87,30 @@ const fmt = (n: number | null | undefined) =>
 function AccountHeader({ leftTitle }: { leftTitle: string }) {
   const { t } = useLanguage();
   return (
-    <div dir="ltr" className="grid grid-cols-[minmax(0,1fr)_160px_36px] gap-3 bg-slate-100 px-4 py-3 text-xs font-semibold leading-5 text-slate-700">
+    <div dir="ltr" className="grid grid-cols-[minmax(0,1fr)_220px] border-b border-slate-300 bg-[#eeeeee] px-4 py-4 text-sm font-bold leading-5 text-black">
       <span dir="auto" className="text-left">{t(leftTitle)}</span>
-      <span className="text-right">{t("Amount")}</span>
-      <span />
+      <span className="text-center">{t("Amount")}</span>
     </div>
   );
 }
 
 function AccountRow({ label, value, indent = 0, bold = false, blue = false, action = false, ledgerName, onLedgerOpen }: RowProps) {
   const { t } = useLanguage();
-  const indentClass = indent === 2 ? "pl-24" : indent === 1 ? "pl-10" : "";
+  const indentClass = indent === 2 ? "pl-24" : indent === 1 ? "pl-9" : "";
   const targetLedger = ledgerName || label;
 
   return (
-    <div dir="ltr" className={`grid grid-cols-[minmax(0,1fr)_160px_36px] items-center gap-3 py-2 text-xs leading-5 ${bold ? "font-semibold" : "font-normal"}`}>
-      <span dir="auto" className={`min-w-0 text-left ${indentClass} ${blue ? "font-medium text-[#0146AD]" : bold ? "text-slate-900" : "text-slate-700"}`}>{t(label)}</span>
-      <span className={`text-right tabular-nums ${blue ? "font-medium text-[#0146AD]" : bold ? "font-semibold text-slate-900" : "font-medium text-slate-700"}`}>
+    <div dir="ltr" className={`grid grid-cols-[minmax(0,1fr)_220px] items-center gap-4 py-3 text-xs leading-5 ${bold ? "font-bold" : "font-semibold"}`}>
+      <button
+        type="button"
+        disabled={!action}
+        onClick={() => onLedgerOpen?.(targetLedger)}
+        className={`min-w-0 text-left ${indentClass} ${blue ? "text-[#315bff]" : "text-black"} ${action ? "cursor-pointer hover:underline" : "cursor-default"}`}
+      >
+        {t(label)}
+      </button>
+      <span className={`text-center tabular-nums ${blue ? "text-[#315bff]" : "text-black"}`}>
         {value === null || value === undefined ? "" : fmt(value)}
-      </span>
-      <span className="flex h-7 w-9 justify-center">
-        {action && (
-          <button
-            type="button"
-            onClick={() => onLedgerOpen?.(targetLedger)}
-            className="grid h-7 w-7 place-items-center rounded-full border border-blue-200 bg-blue-50 text-[#0146AD]"
-            aria-label={t("Open ledger report for {{ledger}}", { ledger: targetLedger })}
-          >
-            <Eye size={15} strokeWidth={2.4} />
-          </button>
-        )}
       </span>
     </div>
   );
@@ -98,10 +119,9 @@ function AccountRow({ label, value, indent = 0, bold = false, blue = false, acti
 function TotalRow({ value }: { value: number }) {
   const { t } = useLanguage();
   return (
-    <div dir="ltr" className="mt-10 grid grid-cols-[minmax(0,1fr)_160px_36px] items-center gap-3 text-slate-900">
-      <span className="text-sm font-semibold leading-5">{t("Total")}</span>
-      <div className="bg-gray-100 px-6 py-2.5 text-right text-sm font-semibold leading-5 tabular-nums">{fmt(value)}</div>
-      <span />
+    <div dir="ltr" className="grid grid-cols-[minmax(0,1fr)_minmax(240px,42%)] items-center gap-4 pt-9 text-sm font-bold text-black">
+      <span className="leading-5">{t("Total")}</span>
+      <div className="bg-[#eeeeee] px-8 py-3 text-center leading-5 tabular-nums">{fmt(value)}</div>
     </div>
   );
 }
@@ -112,7 +132,7 @@ export default function BalanceSheetReportPage() {
   const [data, setData] = useState<BalanceSheetData | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [fromDate, setFromDate] = useState(defaultFrom);
+  const fromDate = defaultFrom;
   const [toDate, setToDate] = useState(defaultTo);
 
   const loadReport = () => {
@@ -134,16 +154,28 @@ export default function BalanceSheetReportPage() {
 
   const currentPeriodProfit = data?.equity.retainedEarnings ?? 0;
   const paidInCapital = data?.equity.paidInCapital ?? 0;
-  const retainedOpening = Math.max(0, (data?.equity.retainedEarnings ?? 0) - currentPeriodProfit);
   const cashInHand = data?.assets.cashInHand ?? data?.assets.cashAndBank ?? 0;
   const bankAccounts = data?.assets.bankAccounts ?? 0;
+  const taxPayable = data?.liabilities.taxPayable ?? 0;
+  const taxReceivable = data?.assets.taxReceivable ?? 0;
+  const supplierAdvances = data?.assets.supplierAdvances ?? 0;
+  const customerAdvances = data?.liabilities.customerAdvances ?? 0;
   const customerDetails = data?.assets.customerDetails ?? [];
+  const customerAdvanceDetails = data?.liabilities.customerAdvanceDetails ?? [];
   const bankDetails = data?.assets.bankDetails ?? [];
   const supplierDetails = data?.liabilities.supplierDetails ?? [];
+  const supplierAdvanceDetails = data?.assets.supplierAdvanceDetails ?? [];
+  const otherAssetGroups = data?.assets.otherGroups ?? [];
+  const otherLiabilityGroups = data?.liabilities.otherGroups ?? [];
+  const reservesSurplus = currentPeriodProfit;
 
-  const statementTotal = useMemo(() => {
+  const assetSideTotal = useMemo(() => {
     if (!data) return 0;
-    return data.statementTotal ?? Math.max(data.totalLiabilitiesAndEquity, data.assets.total, data.liabilities.total + data.equity.total);
+    return data.assets.total;
+  }, [data]);
+  const liabilitySideTotal = useMemo(() => {
+    if (!data) return 0;
+    return data.totalLiabilitiesAndEquity;
   }, [data]);
 
   const openLedgerReport = (ledgerName: string) => {
@@ -162,12 +194,22 @@ export default function BalanceSheetReportPage() {
       ["Balance Sheet"],
       ["From", fromDate || "Start", "To", toDate || data.asOf],
       [],
-      ["Liabilities", ""],
+      ["Liabilities & Equity", ""],
       ["Capital Account", fmt(paidInCapital)],
-      ["Reserves & Surplus", fmt(data.equity.retainedEarnings)],
+      ["Reserves & Surplus", fmt(reservesSurplus)],
+      ["Current Period Loss", currentPeriodProfit < 0 ? fmt(currentPeriodProfit) : ""],
+      ["Current Period Profit", currentPeriodProfit > 0 ? fmt(currentPeriodProfit) : ""],
       ["Loans (Liabilities)", ""],
       ["Current Liabilities", fmt(data.liabilities.accountsPayable)],
+      ["Duties & Taxes", fmt(taxPayable)],
+      ["Net GST Payable", fmt(taxPayable)],
       ...supplierDetails.map((item) => [item.name, fmt(item.amount)]),
+      ["Customer Advances", fmt(customerAdvances)],
+      ...customerAdvanceDetails.map((item) => [item.name, fmt(item.amount)]),
+      ...otherLiabilityGroups.flatMap((group) => [
+        [group.name, fmt(group.amount)],
+        ...(group.details ?? []).map((item) => [item.name, fmt(item.amount)]),
+      ]),
       ["Suspense A/C", fmt(data.suspense?.liability)],
       ["Net Profit", fmt(Math.max(currentPeriodProfit, 0))],
       [],
@@ -175,14 +217,21 @@ export default function BalanceSheetReportPage() {
       ["Fixed Asset", fmt(0)],
       ["Investment", fmt(0)],
       ["Current Asset", fmt(data.assets.total)],
+      ["GST Input Credit / GST Receivable", fmt(taxReceivable)],
       ["Cash-in-Hand", fmt(cashInHand)],
       ["Stock in Hand", fmt(data.assets.inventoryValue)],
       ["Sundry Debtors", fmt(data.assets.accountsReceivable)],
       ...customerDetails.map((item) => [item.name, fmt(item.amount)]),
       ["Bank Accounts", fmt(bankAccounts)],
       ...bankDetails.map((item) => [item.name, fmt(item.amount)]),
+      ["Supplier Advances", fmt(supplierAdvances)],
+      ...supplierAdvanceDetails.map((item) => [item.name, fmt(item.amount)]),
+      ...otherAssetGroups.flatMap((group) => [
+        [group.name, fmt(group.amount)],
+        ...(group.details ?? []).map((item) => [item.name, fmt(item.amount)]),
+      ]),
       ["Suspense A/C", fmt(data.suspense?.asset)],
-      ["Total", fmt(statementTotal)],
+      ["Total", fmt(assetSideTotal)],
     ];
 
     const csv = rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
@@ -198,7 +247,7 @@ export default function BalanceSheetReportPage() {
     <Layout>
       <MineWhiteBody>
         <div className="min-h-[calc(100vh-100px)] bg-slate-100 font-sans text-slate-700">
-          <div className="rounded-xl bg-white shadow-sm">
+          <div className="rounded-lg bg-white shadow-sm">
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-gray-200 px-4 py-3">
               <div>
                 <h1 className="text-lg font-semibold text-slate-800">{t("Balance Sheet")}</h1>
@@ -219,19 +268,10 @@ export default function BalanceSheetReportPage() {
             </div>
 
             <div className="px-4 py-6">
-              <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+              <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
                 <div className="flex flex-wrap gap-3">
                   <label className="text-xs font-medium text-gray-500">
-                    {t("From")}
-                    <input
-                      type="date"
-                      value={fromDate}
-                      onChange={(event) => setFromDate(event.target.value)}
-                      className="mt-1 block h-9 min-w-[170px] rounded-md border border-gray-300 px-3 text-sm font-normal text-slate-700 outline-none focus:border-[#0146AD]"
-                    />
-                  </label>
-                  <label className="text-xs font-medium text-gray-500">
-                    {t("To")}
+                    {t("As Of")}
                     <input
                       type="date"
                       value={toDate}
@@ -248,7 +288,6 @@ export default function BalanceSheetReportPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      setFromDate("");
                       setToDate("");
                     }}
                     className="h-9 rounded-md border border-[#0146AD] px-4 text-sm font-semibold text-[#0146AD] transition-colors hover:bg-blue-50"
@@ -273,47 +312,59 @@ export default function BalanceSheetReportPage() {
               )}
 
               {data && (
-                <div dir="ltr" className="grid gap-6 pb-20 xl:grid-cols-2">
-                  <section className="border-r border-gray-300 pr-6">
-                    <AccountHeader leftTitle="Liabilities" />
-                    <div className="px-4 pt-3">
+                <div dir="ltr" className="grid min-h-[640px] gap-0 rounded-b-md bg-white pb-4 xl:grid-cols-2">
+                  <section className="flex min-h-[640px] flex-col border-r border-gray-300 pr-4">
+                    <AccountHeader leftTitle="Liabilities & Equity" />
+                    <div className="flex flex-1 flex-col px-4 pt-1">
+                      <div className="flex-1">
                       <AccountRow label="CAPITAL ACCOUNT" bold />
-                      <AccountRow label="RESERVES & SURPLUS" value={data.equity.retainedEarnings} indent={1} blue />
+                      <AccountRow label="RESERVES & SURPLUS" value={reservesSurplus || undefined} indent={1} blue />
+                      {currentPeriodProfit < 0 && <AccountRow label="Current Period Loss" value={currentPeriodProfit} indent={2} blue />}
+                      {currentPeriodProfit > 0 && <AccountRow label="Current Period Profit" value={currentPeriodProfit} indent={2} blue />}
                       {paidInCapital !== 0 && <AccountRow label="PAID-IN CAPITAL" value={paidInCapital} indent={1} blue />}
 
                       <AccountRow label="LOANS (LIABILITIES)" bold />
-                      <AccountRow label="SECURED LOANS" indent={1} blue />
-                      <AccountRow label="BANK OD A/C" indent={2} blue />
                       <AccountRow label="UNSECURED LOANS" indent={1} blue />
+                      <AccountRow label="SECURED LOANS" indent={1} blue />
+                      <AccountRow label="BANK OD A/C" indent={1} blue />
 
                       <AccountRow label="CURRENT LIABILITIES" bold />
-                      <AccountRow label="DUTIES & TAXES" indent={1} blue />
-                      <AccountRow label="PROVISIONS" indent={1} blue />
+                      <AccountRow label="DUTIES & TAXES" value={taxPayable} indent={1} blue />
+                      {taxPayable > 0 && <AccountRow label="Net GST Payable" value={taxPayable} indent={2} blue />}
                       <AccountRow label="SUNDRY CREDITORS" value={data.liabilities.accountsPayable} indent={1} blue />
                       {supplierDetails.map((item) => (
                         <AccountRow key={`supplier-${item.id ?? item.name}`} label={item.name} value={item.amount} indent={2} blue action onLedgerOpen={openLedgerReport} />
                       ))}
+                      {customerAdvances > 0 && <AccountRow label="CUSTOMER ADVANCES" value={customerAdvances} indent={1} blue />}
+                      {customerAdvanceDetails.map((item) => (
+                        <AccountRow key={`customer-advance-${item.id ?? item.name}`} label={item.name} value={item.amount} indent={2} blue action onLedgerOpen={openLedgerReport} />
+                      ))}
+                      <AccountRow label="PROVISIONS" indent={1} blue />
+                      {otherLiabilityGroups.map((group) => (
+                        <div key={`liability-group-${group.name}`}>
+                          <AccountRow label={group.name.toUpperCase()} value={group.amount} indent={1} blue />
+                          {(group.details ?? []).map((item) => (
+                            <AccountRow key={`liability-group-${group.name}-${item.id ?? item.name}`} label={item.name} value={item.amount} indent={2} blue action onLedgerOpen={openLedgerReport} />
+                          ))}
+                        </div>
+                      ))}
 
-                      <AccountRow label="SUSPENSE A/C" value={data.suspense?.liability ?? 0} bold />
-                      {currentPeriodProfit >= 0 && <AccountRow label="Net Profit" value={currentPeriodProfit} bold />}
-                      {currentPeriodProfit < 0 && <AccountRow label="Net Loss" value={Math.abs(currentPeriodProfit)} bold />}
-                      <AccountRow label="Opening" value={retainedOpening} indent={1} blue />
-                      <AccountRow label="Transferred" value={0} indent={1} blue />
-                      <AccountRow label="Current Period" value={Math.abs(currentPeriodProfit)} indent={1} blue />
+                      <AccountRow label="SUSPENSE A/C" value={(data.suspense?.liability ?? 0) || undefined} bold />
+                      </div>
 
-                      <TotalRow value={statementTotal} />
+                      <TotalRow value={liabilitySideTotal} />
                     </div>
                   </section>
 
-                  <section className="pl-1">
+                  <section className="flex min-h-[640px] flex-col pl-4">
                     <AccountHeader leftTitle="Assets" />
-                    <div className="px-4 pt-3">
+                    <div className="flex flex-1 flex-col px-4 pt-1">
+                      <div className="flex-1">
                       <AccountRow label="FIXED ASSET" bold />
                       <AccountRow label="INVESTMENT" bold />
-                      <AccountRow label="CURRENT ASSET" value={data.assets.total} bold />
-                      <AccountRow label="CASH-IN-HAND" value={cashInHand} indent={1} blue />
-                      <AccountRow label="CASH" value={cashInHand} indent={2} blue action ledgerName="CASH" onLedgerOpen={openLedgerReport} />
-                      <AccountRow label="STOCK IN HAND" value={data.assets.inventoryValue} indent={1} blue />
+                      <AccountRow label="CURRENT ASSET" bold />
+                      <AccountRow label="DEPOSITS(ASSETS)" indent={1} blue />
+                      {taxReceivable > 0 && <AccountRow label="GST INPUT CREDIT / GST RECEIVABLE" value={taxReceivable} indent={1} blue />}
                       <AccountRow label="SUNDRY DEBTORS" value={data.assets.accountsReceivable} indent={1} blue />
                       {customerDetails.map((item) => (
                         <AccountRow key={`customer-${item.id ?? item.name}`} label={item.name} value={item.amount} indent={2} blue action onLedgerOpen={openLedgerReport} />
@@ -322,12 +373,26 @@ export default function BalanceSheetReportPage() {
                       {bankDetails.map((item) => (
                         <AccountRow key={`bank-${item.id ?? item.name}`} label={item.name} value={item.amount} indent={2} blue action onLedgerOpen={openLedgerReport} />
                       ))}
-                      <AccountRow label="DEPOSITS(ASSETS)" indent={1} blue />
                       <AccountRow label="LOANS & ADVANCES(ASSET)" indent={1} blue />
+                      {supplierAdvances > 0 && <AccountRow label="SUPPLIER ADVANCES" value={supplierAdvances} indent={2} blue />}
+                      {supplierAdvanceDetails.map((item) => (
+                        <AccountRow key={`supplier-advance-${item.id ?? item.name}`} label={item.name} value={item.amount} indent={2} blue action onLedgerOpen={openLedgerReport} />
+                      ))}
+                      <AccountRow label="CASH-IN-HAND" value={cashInHand} indent={1} blue action ledgerName="CASH" onLedgerOpen={openLedgerReport} />
+                      <AccountRow label="STOCK IN HAND" value={data.assets.inventoryValue} indent={1} blue />
+                      {otherAssetGroups.map((group) => (
+                        <div key={`asset-group-${group.name}`}>
+                          <AccountRow label={group.name.toUpperCase()} value={group.amount} indent={1} blue />
+                          {(group.details ?? []).map((item) => (
+                            <AccountRow key={`asset-group-${group.name}-${item.id ?? item.name}`} label={item.name} value={item.amount} indent={2} blue action onLedgerOpen={openLedgerReport} />
+                          ))}
+                        </div>
+                      ))}
                       {(data.suspense?.asset ?? 0) > 0 && <AccountRow label="SUSPENSE A/C" value={data.suspense?.asset ?? 0} bold />}
-                      <AccountRow label="BRANCH/DIVISIONS" bold />
+                      {!otherAssetGroups.some((group) => group.name.trim().toLowerCase() === "branch/divisions") && <AccountRow label="BRANCH/DIVISIONS" bold />}
+                      </div>
 
-                      <TotalRow value={statementTotal} />
+                      <TotalRow value={assetSideTotal} />
                     </div>
                   </section>
                 </div>

@@ -6,6 +6,8 @@ type Props = {
   onDateChange: (value: string) => void;
   formState: Record<string, any>;
   onFormChange: (key: string, value: any) => void;
+  hideEmployee?: boolean;
+  hideStockLocation?: boolean;
 };
 
 const cellClass =
@@ -23,6 +25,8 @@ export default function BillingBasicInfoFields({
   dateValue,
   onDateChange,
   formState,
+  hideEmployee = false,
+  hideStockLocation = false,
 }: Props) {
   return (
     <div className="grid w-full grid-cols-2 gap-2">
@@ -41,23 +45,27 @@ export default function BillingBasicInfoFields({
         />
       </div>
 
-      <div className={cellClass}>
-        <div className={labelClass}>Employee</div>
-        <input
-          readOnly
-          value={formState.employee_name || "Default"}
-          className={readOnlyClass}
-        />
-      </div>
+      {!hideEmployee && (
+        <div className={cellClass}>
+          <div className={labelClass}>Employee</div>
+          <input
+            readOnly
+            value={formState.employee_name || "Default"}
+            className={readOnlyClass}
+          />
+        </div>
+      )}
 
-      <div className={cellClass}>
-        <div className={labelClass}>Stock Location</div>
-        <input
-          readOnly
-          value={formState.stock_location_name || "IN Store"}
-          className={readOnlyClass}
-        />
-      </div>
+      {!hideStockLocation && (
+        <div className={cellClass}>
+          <div className={labelClass}>Stock Location</div>
+          <input
+            readOnly
+            value={formState.stock_location_name || "IN Store"}
+            className={readOnlyClass}
+          />
+        </div>
+      )}
     </div>
   );
 }

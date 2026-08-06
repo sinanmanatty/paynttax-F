@@ -4,15 +4,21 @@ import { getAllProducts } from "../../services/inventory/productService";
 
 interface Product {
   id: number;
-  name: string;
+  name?: string;
+  product_name?: string;
   code?: string;
+  product_code?: string;
   barcode?: string;
   selling_price_exc_tax?: number;
   purchase_cost?: number;
   unit_id?: number;
   unit_name?: string;
-  stock_qty?: number;
+  stock_qty?: number | null;
   stock_unit?: string;
+  item_type?: string;
+  is_inventory_tracked?: boolean;
+  sale_tax_percent?: number;
+  selling_price_inc_tax?: number;
 }
 
 interface Props {
@@ -66,10 +72,15 @@ export default function ProductSearchInput({
     setFiltered(
       products
         .filter(
-          (p) =>
-            p.name.toLowerCase().includes(q) ||
-            (p.code && p.code.toLowerCase().includes(q)) ||
-            (p.barcode && p.barcode.toLowerCase().includes(q)),
+          (p) => {
+            const name = (p.name ?? p.product_name ?? "").toLowerCase();
+            const code = (p.code ?? p.product_code ?? "").toLowerCase();
+            return (
+              name.includes(q) ||
+              code.includes(q) ||
+              Boolean(p.barcode && p.barcode.toLowerCase().includes(q))
+            );
+          }
         )
         .slice(0, 10),
     );
@@ -124,7 +135,7 @@ export default function ProductSearchInput({
   }, [open]);
 
   const handleSelect = (p: Product) => {
-    setSearch(p.name);
+    setSearch(p.name ?? p.product_name ?? "");
     setOpen(false);
     onSelect(p);
   };
@@ -132,10 +143,16 @@ export default function ProductSearchInput({
   const displayRate = (p: Product) =>
     forPurchase ? (p.purchase_cost ?? 0) : (p.selling_price_exc_tax ?? 0);
 
-  const getStockToneClass = (stockQty?: number) => {
+  const getStockToneClass = (stockQty?: number | null) => {
     if (stockQty === undefined || stockQty === null) return "text-gray-500";
     return Number(stockQty) > 0 ? "text-green-600" : "text-red-600";
   };
+
+  // Service items never carry stock — an ERP rule, not just a display
+  // choice. Falls back to item_type when the backend flag isn't present
+  // (e.g. cached/older product records) so old data doesn't regress.
+  const isProductInventoryTracked = (p: Product) =>
+    p.is_inventory_tracked ?? (p.item_type || "product").toLowerCase() !== "service";
 
   // ── Portal dropdown ───────────────────────────────────────────────────────
   const dropdown = open
@@ -169,24 +186,28 @@ export default function ProductSearchInput({
                 }}
                 className="px-4 py-3 cursor-pointer border-b border-gray-100 last:border-0 hover:bg-blue-50 transition-colors"
               >
-                <p className="text-sm font-semibold text-gray-800">{p.name}</p>
-                {p.code && (
+                <p className="text-sm font-semibold text-gray-800">{p.name ?? p.product_name}</p>
+                {(p.code || p.product_code) && (
                   <p className="text-xs text-gray-500 mt-0.5">
-                    Code : {p.code}
+                    Code : {p.code ?? p.product_code}
                   </p>
                 )}
                 <div className="flex items-center gap-4 mt-1">
-                  {p.stock_qty !== undefined ? (
-                    <span className={`text-xs font-medium ${getStockToneClass(p.stock_qty)}`}>
-                      Stock ({p.stock_unit || p.unit_name || "Nos"}) :{" "}
-                      <strong>
-                        {p.stock_qty} {p.stock_unit || p.unit_name || "Nos"}
-                      </strong>
-                    </span>
+                  {isProductInventoryTracked(p) ? (
+                    p.stock_qty !== undefined && p.stock_qty !== null ? (
+                      <span className={`text-xs font-medium ${getStockToneClass(p.stock_qty)}`}>
+                        Stock ({p.stock_unit || p.unit_name || "Nos"}) :{" "}
+                        <strong>
+                          {p.stock_qty} {p.stock_unit || p.unit_name || "Nos"}
+                        </strong>
+                      </span>
+                    ) : (
+                      <span className="text-xs font-medium text-gray-500">
+                        Stock : <strong>No stock info</strong>
+                      </span>
+                    )
                   ) : (
-                    <span className="text-xs font-medium text-gray-500">
-                      Stock : <strong>No stock info</strong>
-                    </span>
+                    <span className="text-xs font-medium text-gray-500">Service item</span>
                   )}
                   <span className="text-xs font-medium text-gray-600">
                     Rate :{" "}

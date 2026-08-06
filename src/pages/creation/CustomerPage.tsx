@@ -64,7 +64,6 @@ export default function CustomerPage() {
     update: updateCustomer,
     FormComponent: CustomerForm,
     formExtraProps: { formType: "customer" },
-    expandable: true,
     summaryType: "customer",
     loadSummary: async () => {
       const res = await getCustomerSummary();

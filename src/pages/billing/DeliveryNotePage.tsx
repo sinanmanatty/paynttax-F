@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { usePrintModal } from "../../context/PrintModalContext";
 import toast from "react-hot-toast";
 import { useAuthStore } from "../../store/authStore";
+import { todayLocalDate } from "../../utils/localDate";
 
 import Layout from "../../components/layout/Layout";
 import CustomerSelect from "../../components/Billing/CustomerSelect";
@@ -31,6 +32,7 @@ import {
   useSharedMoreInfoDefaults,
 } from "../../components/Billing/sharedMoreInfo";
 import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
+import { useDocumentUnsavedWarning } from "../../hooks/useDocumentUnsavedWarning";
 
 import {
   createDeliveryNote,
@@ -202,7 +204,7 @@ export default function DeliveryNotePage() {
 
   const [noteNo, setNoteNo] = useState("");
   const [noteDate, setNoteDate] = useState(
-    new Date().toISOString().split("T")[0],
+    todayLocalDate(),
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
   useSharedMoreInfoDefaults(setFormState);
@@ -241,6 +243,12 @@ export default function DeliveryNotePage() {
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
   const printAfterSaveRef = useRef(false);
+  const unsavedNavigationWarning = useDocumentUnsavedWarning({
+    formState,
+    pageName: "Delivery Note",
+    prefillItems,
+    totals: [subTotal, taxAmount, itemsTotal, grandTotal, discountAmount, adjustmentAmount],
+  });
 
   // ── Load next note number ───────────────────────────────────────────────
   const loadNextNo = () => {
@@ -438,7 +446,7 @@ export default function DeliveryNotePage() {
       setFormState({});
       setPrefillItems(null);
       setEditingNoteId(null);
-      setNoteDate(new Date().toISOString().split("T")[0]);
+      setNoteDate(todayLocalDate());
       setSubTotal(0);
       setTaxAmount(0);
       setItemsTotal(0);
@@ -710,6 +718,7 @@ export default function DeliveryNotePage() {
           navigate("/billing/delivery");
         }}
       />
+      {unsavedNavigationWarning}
     </Layout>
   );
 }

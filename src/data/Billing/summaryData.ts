@@ -35,6 +35,17 @@ export const summaryData: Record<string, SummaryConfig> = {
     buttons: ["draft", "submit"],
   },
 
+  service_invoice: {
+    rows: [
+      { label: "Sub Total", type: "subTotal" },
+      { label: "Tax Amt", type: "taxAmt" },
+      { label: "Adjustment Entry", type: "adjustment" },
+      { label: "Discount Amount", type: "discount" },
+      { label: "Grand Total", type: "grandTotal" },
+    ],
+    buttons: ["draft", "submit"],
+  },
+
   /* ====================================== */
   /* SALES RETURN                           */
   /* ====================================== */

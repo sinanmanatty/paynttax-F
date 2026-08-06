@@ -24,6 +24,8 @@ import {
   useSharedMoreInfoDefaults,
 } from "../../components/Billing/sharedMoreInfo";
 import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
+import { useDocumentUnsavedWarning } from "../../hooks/useDocumentUnsavedWarning";
+import { todayLocalDate } from "../../utils/localDate";
 
 import {
   createPurchase,
@@ -237,8 +239,8 @@ function PurchaseForm({
             </BillingField>
           </div>
 
-          <div className="grid grid-cols-4 gap-3">
-            <div className="col-span-2">
+          <div className="grid grid-cols-3 gap-3">
+            <div>
               <SupplierSearchInput
                 value={formState.supplier_id ?? null}
                 label={formState.supplier_name || ""}
@@ -263,16 +265,16 @@ function PurchaseForm({
                 className={inputCls}
               />
             </BillingField>
-          </div>
 
-          <div className="flex items-center h-9">
-            <TaxModeToggle
-              value={formState.tax_mode}
-              onChange={(mode) => h("tax_mode", mode)}
-              label="Purchase Rate Is"
-              exclusiveLabel="Tax Excluded"
-              inclusiveLabel="Tax Included"
-            />
+            <BillingField label="Purchase Rate Is">
+              <TaxModeToggle
+                value={formState.tax_mode}
+                onChange={(mode) => h("tax_mode", mode)}
+                label=""
+                exclusiveLabel="Tax Excluded"
+                inclusiveLabel="Tax Included"
+              />
+            </BillingField>
           </div>
         </div>
       )}
@@ -291,7 +293,7 @@ export default function PurchasePage() {
   const { openPrintForm } = usePrintModal();
 
   const [purchaseNo, setPurchaseNo] = useState("");
-  const [purchaseDate, setPurchaseDate] = useState(new Date().toISOString().split("T")[0]);
+  const [purchaseDate, setPurchaseDate] = useState(todayLocalDate());
   const [formState, setFormState] = useState<Record<string, any>>({});
   useSharedMoreInfoDefaults(setFormState);
   const [saving, setSaving] = useState(false);
@@ -314,6 +316,12 @@ export default function PurchasePage() {
   const [successOpen, setSuccessOpen] = useState(false);
   const [savedPurchaseNo, setSavedPurchaseNo] = useState("");
   const [editingPurchaseId, setEditingPurchaseId] = useState<number | null>(null);
+  const unsavedNavigationWarning = useDocumentUnsavedWarning({
+    formState,
+    pageName: "Purchase",
+    prefillItems,
+    totals: [subTotal, taxAmount, itemsTotal, grandTotal, discountAmount, adjustmentAmount],
+  });
 
   const getItemsRef = useRef<(() => PurchaseItemCreate[]) | null>(null);
   const printAfterSaveRef = useRef(false);
@@ -403,7 +411,7 @@ export default function PurchasePage() {
       .then((res) => {
         const loaded = res.data?.data ?? res.data;
         setPurchaseNo(loaded.purchase_no || fallbackNo || "");
-        setPurchaseDate(String(loaded.purchase_date || "").split("T")[0] || new Date().toISOString().split("T")[0]);
+        setPurchaseDate(String(loaded.purchase_date || "").split("T")[0] || todayLocalDate());
         setFormState((prev) => ({
           ...prev,
           supplier_id: loaded.supplier_id || "",
@@ -593,7 +601,7 @@ export default function PurchasePage() {
       }
 
       setFormState({});
-      setPurchaseDate(new Date().toISOString().split("T")[0]);
+      setPurchaseDate(todayLocalDate());
       setSubTotal(0);
       setTaxAmount(0);
       setItemsTotal(0);
@@ -804,6 +812,7 @@ export default function PurchasePage() {
           navigate("/inventory/purchase");
         }}
       />
+      {unsavedNavigationWarning}
     </Layout>
   );
 }

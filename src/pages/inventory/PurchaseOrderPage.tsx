@@ -10,19 +10,18 @@ import ProductTable from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
-import DraftsModal, { type DraftRow } from "../../components/common/DraftsModal";
 import BillingField from "../../components/Billing/BillingField";
+import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import { inputCls } from "../../components/Billing/billingStyles";
 import SupplierSearchInput from "../../components/common/SupplierSearchInput";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
+import { todayLocalDate } from "../../utils/localDate";
 
 import {
   createPurchaseOrder,
   getPurchaseOrderById,
   getNextOrderNo,
   updatePurchaseOrder,
-  getPurchaseOrderDrafts,
-  deleteDraftPurchaseOrder,
   type PurchaseOrderCreate,
   type PurchaseOrderItemCreate,
 } from "../../services/inventory/purchaseOrderService";
@@ -31,6 +30,7 @@ import {
   useSharedMoreInfoDefaults,
 } from "../../components/Billing/sharedMoreInfo";
 import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
+import { useDocumentUnsavedWarning } from "../../hooks/useDocumentUnsavedWarning";
 
 function InfoCell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -49,10 +49,9 @@ interface POFormProps {
   formState: Record<string, any>;
   onFormChange: (key: string, value: any) => void;
   onMoreInfo: () => void;
-  onDrafts: () => void;
 }
 
-function PurchaseOrderForm({ formState, onFormChange, onMoreInfo, onDrafts }: POFormProps) {
+function PurchaseOrderForm({ formState, onFormChange, onMoreInfo }: POFormProps) {
   const [basicOpen, setBasicOpen] = usePersistentBooleanState(
     "paynttax.purchaseOrder.header.basicOpen",
     true,
@@ -125,13 +124,6 @@ function PurchaseOrderForm({ formState, onFormChange, onMoreInfo, onDrafts }: PO
                 <div className="flex flex-wrap justify-end gap-2">
                   <button
                     type="button"
-                    onClick={onDrafts}
-                    className="h-9 rounded-md bg-[#0146AD] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]"
-                  >
-                    Drafts
-                  </button>
-                  <button
-                    type="button"
                     onClick={onMoreInfo}
                     className="h-9 rounded-md bg-[#0146AD] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]"
                   >
@@ -159,7 +151,7 @@ function PurchaseOrderForm({ formState, onFormChange, onMoreInfo, onDrafts }: PO
 
         {advancedOpen && (
           <div className="grid grid-cols-4 gap-3 border-t border-gray-200 px-4 pb-4 pt-4">
-            <div className="col-span-2">
+            <div>
               <SupplierSearchInput
                 value={formState.supplier_id ? Number(formState.supplier_id) : null}
                 label={formState.supplier_name || ""}
@@ -193,6 +185,16 @@ function PurchaseOrderForm({ formState, onFormChange, onMoreInfo, onDrafts }: PO
                 className={inputCls}
               />
             </BillingField>
+
+            <BillingField label="Purchase Rate Is">
+              <TaxModeToggle
+                value={formState.tax_mode}
+                onChange={(mode) => h("tax_mode", mode)}
+                label=""
+                exclusiveLabel="Tax Excluded"
+                inclusiveLabel="Tax Included"
+              />
+            </BillingField>
           </div>
         )}
       </div>
@@ -207,7 +209,7 @@ export default function PurchaseOrderPage() {
   const type = "purchase_order";
 
   const [formState, setFormState] = useState<Record<string, any>>({
-    order_date: new Date().toISOString().split("T")[0],
+    order_date: todayLocalDate(),
   });
   useSharedMoreInfoDefaults(setFormState);
   const [saving, setSaving] = useState(false);
@@ -223,12 +225,17 @@ export default function PurchaseOrderPage() {
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
-  const [draftsOpen, setDraftsOpen] = useState(false);
   const [savedOrderNo, setSavedOrderNo] = useState("");
   const [prefillItems, setPrefillItems] = useState<any[] | null>(null);
-  const [editingOrderId, setEditingOrderId] = useState<number | null>(null);
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
+  const unsavedNavigationWarning = useDocumentUnsavedWarning({
+    formState,
+    pageName: "Purchase Order",
+    prefillItems,
+    defaultValues: { order_date: todayLocalDate() },
+    totals: [subTotal, taxAmount, itemsTotal, grandTotal, discountAmount, adjustmentAmount],
+  });
 
   const loadNextOrderNo = () => {
     getNextOrderNo()
@@ -239,11 +246,14 @@ export default function PurchaseOrderPage() {
       .catch(() => {});
   };
 
-  // Reusable loader — used by the route-state edit effect AND by "Load Draft".
-  // Single code path so a loaded draft is edited in place, never duplicated.
-  const loadPurchaseOrderById = (orderId: number) => {
-    setEditingOrderId(orderId);
-    getPurchaseOrderById(orderId)
+  useEffect(() => {
+    const editOrderId = state?.purchaseOrderId || state?.orderId;
+    if (!editOrderId) {
+      loadNextOrderNo();
+      return;
+    }
+
+    getPurchaseOrderById(Number(editOrderId))
       .then((res) => {
         const loaded = res.data?.data;
         if (!loaded) return;
@@ -254,26 +264,9 @@ export default function PurchaseOrderPage() {
           delivery_date: loaded.delivery_date?.slice?.(0, 10) || "",
         }));
         setPrefillItems(loaded.items || []);
-        toast.success(`Loaded ${loaded.order_no || "purchase order"}`);
       })
       .catch(() => toast.error("Failed to load Purchase Order"));
-  };
-
-  useEffect(() => {
-    const editOrderId = state?.purchaseOrderId || state?.orderId;
-    if (!editOrderId) {
-      loadNextOrderNo();
-      return;
-    }
-    loadPurchaseOrderById(Number(editOrderId));
   }, [state?.purchaseOrderId, state?.orderId]);
-
-  // "Load Draft" from the Drafts modal — same loader, so editing continues
-  // on the same record (no duplicate document is ever created).
-  const handleLoadDraft = (orderId: number) => {
-    setDraftsOpen(false);
-    loadPurchaseOrderById(orderId);
-  };
 
   const handleFormChange = (key: string, value: any) =>
     updateFormStateWithSharedMoreInfo(setFormState, key, value);
@@ -302,10 +295,8 @@ export default function PurchaseOrderPage() {
     setConfirmOpen(true);
   };
 
-  // Single save path shared by Save and Save Draft — the only difference
-  // between a draft and a final Purchase Order is the `status` field. Same
-  // create/update service, same validation, same payload mapping.
-  const performSave = async (status: "draft" | "pending") => {
+  const handleConfirmedSave = async () => {
+    setConfirmOpen(false);
     setSaving(true);
 
     const items = getItemsRef.current ? getItemsRef.current() : [];
@@ -324,72 +315,41 @@ export default function PurchaseOrderPage() {
         adjustment_amount: adjustmentAmount,
         comment: formState.comment || undefined,
         narration: formState.narration || undefined,
-        status,
         items: validItems,
       };
 
-      if (editingOrderId) {
-        await updatePurchaseOrder(editingOrderId, payload);
+      const editOrderId = state?.purchaseOrderId || state?.orderId;
+      if (editOrderId) {
+        await updatePurchaseOrder(Number(editOrderId), payload);
       } else {
         await createPurchaseOrder(payload);
       }
 
-      if (status === "draft") {
-        toast.success(`Draft ${formState.order_no || "PO"} saved`);
-      } else {
-        setSavedOrderNo(formState.order_no || "PO");
-        setSuccessOpen(true);
-      }
-
-      setFormState({ order_date: new Date().toISOString().split("T")[0] });
-      setPrefillItems(null);
+      setSavedOrderNo(formState.order_no || "PO");
+      setSuccessOpen(true);
+      setFormState({ order_date: todayLocalDate() });
       setSubTotal(0);
       setTaxAmount(0);
       setItemsTotal(0);
       setGrandTotal(0);
       setDiscountAmount(0);
       setAdjustmentAmount(0);
-      setEditingOrderId(null);
-      loadNextOrderNo();
+      if (!state?.purchaseOrderId && !state?.orderId) loadNextOrderNo();
     } catch (err: any) {
-      toast.error(
-        err?.response?.data?.detail ||
-          (editingOrderId ? "Failed to update Purchase Order" : "Failed to create Purchase Order"),
-      );
+      toast.error(err?.response?.data?.detail || "Failed to create Purchase Order");
     } finally {
       setSaving(false);
     }
   };
 
-  const handleConfirmedSave = async () => {
-    setConfirmOpen(false);
-    await performSave("pending");
-  };
-
-  // Save Draft — no downstream effects, so it skips the confirm dialog.
-  const handleSaveDraftClick = () => {
-    if (!formState.supplier_id) {
-      toast.error("Please select a Supplier");
-      return;
-    }
-    const items = getItemsRef.current ? getItemsRef.current() : [];
-    if (items.filter((item) => item.product_id && item.product_id !== 0).length === 0) {
-      toast.error("Please add at least one item");
-      return;
-    }
-    performSave("draft");
-  };
-
   const handleReset = () => {
-    setFormState({ order_date: new Date().toISOString().split("T")[0] });
-    setPrefillItems(null);
+    setFormState({ order_date: todayLocalDate() });
     setSubTotal(0);
     setTaxAmount(0);
     setItemsTotal(0);
     setGrandTotal(0);
     setDiscountAmount(0);
     setAdjustmentAmount(0);
-    setEditingOrderId(null);
   };
 
   return (
@@ -403,36 +363,9 @@ export default function PurchaseOrderPage() {
             formState={formState}
             onFormChange={handleFormChange}
             onMoreInfo={() => setMoreInfoOpen(true)}
-            onDrafts={() => setDraftsOpen(true)}
           />
 
           <div className="space-y-4 p-4">
-            <div className="flex items-center gap-4 text-sm">
-              <span className="font-medium text-gray-500">Purchase Rate Is</span>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => handleFormChange("tax_mode", "exclusive")}
-                  className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors ${
-                    formState.tax_mode !== "inclusive"
-                      ? "bg-blue-600 text-white"
-                      : "border border-gray-300 text-gray-600"
-                  }`}
-                >
-                  Tax Excluded
-                </button>
-                <button
-                  onClick={() => handleFormChange("tax_mode", "inclusive")}
-                  className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors ${
-                    formState.tax_mode === "inclusive"
-                      ? "bg-blue-600 text-white"
-                      : "border border-gray-300 text-gray-600"
-                  }`}
-                >
-                  Tax Included
-                </button>
-              </div>
-            </div>
-
             <ProductTable
               type="purchase_order"
               initialItems={prefillItems ?? undefined}
@@ -484,13 +417,6 @@ export default function PurchaseOrderPage() {
               >
                 Reset
               </button>
-              <button
-                onClick={handleSaveDraftClick}
-                disabled={saving}
-                className="h-9 rounded-lg border border-gray-400 px-4 text-sm text-gray-600 transition-colors hover:bg-gray-50 disabled:opacity-60"
-              >
-                {saving ? "Saving..." : "Save Draft"}
-              </button>
               <button className="h-9 rounded-lg border border-blue-600 px-4 text-sm text-blue-600 transition-colors hover:bg-blue-50">
                 Save &amp; Print
               </button>
@@ -517,28 +443,6 @@ export default function PurchaseOrderPage() {
         variant="purchase_order"
       />
 
-      <DraftsModal
-        open={draftsOpen}
-        onClose={() => setDraftsOpen(false)}
-        title="Purchase Order Drafts"
-        docNoLabel="Order No"
-        partyLabel="Supplier"
-        fetchDrafts={() =>
-          getPurchaseOrderDrafts().then((res) =>
-            (res.data?.data || []).map((po: any): DraftRow => ({
-              id: po.id,
-              docNo: po.order_no,
-              date: String(po.order_date || "").split("T")[0] || "",
-              partyName: po.supplier_name || "",
-              netAmount: Number(po.grand_total || 0),
-              updatedAt: po.updated_at,
-            })),
-          )
-        }
-        onLoad={handleLoadDraft}
-        onDelete={(id) => deleteDraftPurchaseOrder(id).then(() => {})}
-      />
-
       <DeleteConfirmPopup
         open={confirmOpen}
         title="Save Purchase Order"
@@ -553,6 +457,7 @@ export default function PurchaseOrderPage() {
           navigate("/inventory/purchase-order");
         }}
       />
+      {unsavedNavigationWarning}
     </Layout>
   );
 }

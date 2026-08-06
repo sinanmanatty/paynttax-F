@@ -360,7 +360,7 @@ export default function SupplierSearchInput({
       <div className="space-y-1">
         {/* Label + New Supplier button */}
         <div className="flex items-center justify-between">
-          <label className="text-sm font-medium text-gray-700">
+          <label className="text-xs font-medium text-gray-500">
             Supplier Name <span className="text-red-500">*</span>
           </label>
           <button
@@ -371,9 +371,9 @@ export default function SupplierSearchInput({
             setFormKey((key) => key + 1);
             setDrawerOpen(true);
           }}
-            className="flex items-center gap-1 text-[#0146AD] text-sm font-medium hover:opacity-80 transition-opacity"
+            className="flex items-center gap-1 text-xs font-medium text-[#0146AD] transition-opacity hover:opacity-80"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="h-4 w-4" />
             New Supplier
           </button>
         </div>

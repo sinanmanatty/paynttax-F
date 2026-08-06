@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useAuthStore } from "../../store/authStore";
+import { todayLocalDate } from "../../utils/localDate";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -28,6 +29,7 @@ import {
   useSharedMoreInfoDefaults,
 } from "../../components/Billing/sharedMoreInfo";
 import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
+import { useDocumentUnsavedWarning } from "../../hooks/useDocumentUnsavedWarning";
 
 import {
   createProforma,
@@ -192,7 +194,7 @@ export default function ProformaInvoicePage() {
 
   const [proformaNo, setProformaNo] = useState("");
   const [proformaDate, setProformaDate] = useState(
-    new Date().toISOString().split("T")[0],
+    todayLocalDate(),
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
   useSharedMoreInfoDefaults(setFormState);
@@ -229,6 +231,11 @@ export default function ProformaInvoicePage() {
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
   // Use ref so handleConfirmedSave closure always reads current value
   const printAfterSaveRef = useRef(false);
+  const unsavedNavigationWarning = useDocumentUnsavedWarning({
+    formState,
+    pageName: "Proforma Invoice",
+    totals: [subTotal, taxAmount, itemsTotal, grandTotal, discountAmount, adjustmentAmount],
+  });
 
   const loadNextNo = () => {
     getNextProformaNo()
@@ -456,7 +463,7 @@ export default function ProformaInvoicePage() {
       setFormState({});
       setPrefillItems(null);
       setEditingProformaId(null);
-      setProformaDate(new Date().toISOString().split("T")[0]);
+      setProformaDate(todayLocalDate());
       setSubTotal(0);
       setTaxAmount(0);
       setItemsTotal(0);
@@ -658,6 +665,7 @@ export default function ProformaInvoicePage() {
         onLoad={handleLoadDraft}
         onDelete={(id) => deleteDraftProforma(id).then(() => {})}
       />
+      {unsavedNavigationWarning}
     </Layout>
   );
 }

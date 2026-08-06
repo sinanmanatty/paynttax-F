@@ -20,6 +20,7 @@ import {
   getTables,
 } from "../../../services/creations/kotMasterService";
 import { getProducts } from "../../../services/creations/productService";
+import { calcTaxLine, calcTaxTotals } from "../../../utils/taxCalculation";
 
 const normalizeProduct = (product: any) => {
   const rate =
@@ -62,24 +63,22 @@ const getTableStatusLabel = (status?: string | null) => {
   return "Available";
 };
 
-const round4 = (value: number) =>
-  Math.round((value + Number.EPSILON) * 10000) / 10000;
-
 const calculateKotTotals = (items: CartItem[]) => {
-  const rows = items.map((item) => {
-    const amount = round4(Number(item.qty || 0) * Number(item.rate || 0));
-    const taxAmount = round4((amount * Number(item.tax_pct || 0)) / 100);
-    return {
-      amount,
-      taxAmount,
-      total: round4(amount + taxAmount),
-    };
-  });
-
+  const rows = items.map((item) =>
+    calcTaxLine(
+      {
+        qty: item.qty,
+        rate: item.rate,
+        tax_pct: item.tax_pct,
+      },
+      "exclusive",
+    ),
+  );
+  const totals = calcTaxTotals(rows);
   return {
-    subTotal: round4(rows.reduce((sum, row) => sum + row.amount, 0)),
-    taxAmount: round4(rows.reduce((sum, row) => sum + row.taxAmount, 0)),
-    grandTotal: round4(rows.reduce((sum, row) => sum + row.total, 0)),
+    subTotal: totals.sub_total,
+    taxAmount: totals.tax_amount,
+    grandTotal: totals.grand_total,
   };
 };
 

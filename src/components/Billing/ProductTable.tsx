@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import type { ReactNode } from "react";
-import { Trash2, FileText, X,
+import { Trash2, FileText, Layers, X,
   Bold as BoldIcon, Italic as ItalicIcon,
   Underline as UnderlineIcon, Strikethrough as StrikeIcon,
   List as ListIcon, ListOrdered as ListOrderedIcon,
@@ -13,11 +13,27 @@ import TiptapUnderline from "@tiptap/extension-underline";
 import TextAlign from "@tiptap/extension-text-align";
 import type { PageType } from "../../types/pageTypes";
 import ProductSearchInput from "../common/ProductSearchInput";
+import UnitSelect from "../common/UnitSelect";
 import { useUnits } from "../common/useUnits";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 import { getAllTaxes } from "../../services/creations/taxService";
 import { getAllTaxComponents } from "../../services/creations/taxComponentService";
 import { getResponseList } from "../../utils/apiResponse";
+import { calcTaxLine, round4 } from "../../utils/taxCalculation";
+import BatchPickerModal from "./BatchPickerModal";
+import BatchSelectionModal from "./BatchSelectionModal";
+import NewBatchModal from "./NewBatchModal";
+import type { Batch } from "../../services/inventory/batchService";
+
+// Batches originate on the purchase side — only these document types get
+// the "Create New Batch" option; everywhere else (sales side) can only
+// pick from batches that already exist.
+const PURCHASE_SIDE_TYPES = new Set([
+  "purchase",
+  "purchase_return",
+  "purchase_order",
+  "debit_note",
+]);
 
 // ─── Column config ────────────────────────────────────────────────────────────
 
@@ -42,6 +58,24 @@ const standardCols: ColDef[] = [
   { key: "unit", label: "Unit", width: "w-24", inputType: "select" },
   { key: "rate", label: "Rate", width: "w-20", inputType: "number" },
   { key: "amount", label: "Amount", width: "w-20", readOnly: true },
+  { key: "dis_pct", label: "Dis %", width: "w-16", inputType: "number" },
+  { key: "dis_amt", label: "Dis Amt", width: "w-20", readOnly: true },
+  { key: "tax_pct", label: "Tax %", width: "w-16", inputType: "number" },
+  { key: "tax_amt", label: "Tax Amt", width: "w-24", readOnly: true },
+  { key: "total", label: "Total", width: "w-24", readOnly: true },
+  { key: "_action", label: "", width: "w-14", isAction: true },
+];
+
+const serviceCols: ColDef[] = [
+  {
+    key: "code",
+    label: "Code or Item Name",
+    width: "w-64",
+    inputType: "product",
+  },
+  { key: "scope", label: "Scope Of Service", width: "w-64", inputType: "text" },
+  { key: "qty", label: "Qty", width: "w-16", inputType: "number" },
+  { key: "rate", label: "Rate", width: "w-24", inputType: "number" },
   { key: "dis_pct", label: "Dis %", width: "w-16", inputType: "number" },
   { key: "dis_amt", label: "Dis Amt", width: "w-20", readOnly: true },
   { key: "tax_pct", label: "Tax %", width: "w-16", inputType: "number" },
@@ -92,6 +126,7 @@ const presetCols: ColDef[] = [
 
 const columnConfig: Record<string, ColDef[]> = {
   billing: standardCols,
+  service_invoice: serviceCols,
   purchase_order: standardCols,
   purchase: standardCols,
   purchase_return: standardCols,
@@ -116,6 +151,25 @@ const columnConfig: Record<string, ColDef[]> = {
     { key: "total", label: "Total Amt", width: "w-20", readOnly: true },
     { key: "wo_disc", label: "W/O Disc", width: "w-20", readOnly: true },
     { key: "cn_amt", label: "CN Amt", width: "w-20", readOnly: true },
+    { key: "_action", label: "", width: "w-14", isAction: true },
+  ],
+
+  // Stock Adjustment create page — reuses the standard grid but swaps
+  // Dis%/Tax% (not applicable to an internal stock adjustment) for a
+  // free-text Reason column.
+  stock_adjustment_create: [
+    {
+      key: "code",
+      label: "Code Or Item Name",
+      width: "w-56",
+      inputType: "product",
+    },
+    { key: "qty", label: "Qty", width: "w-16", inputType: "number" },
+    { key: "unit", label: "Unit", width: "w-24", inputType: "select" },
+    { key: "rate", label: "Rate", width: "w-20", inputType: "number" },
+    { key: "amount", label: "Amount", width: "w-20", readOnly: true },
+    { key: "reason", label: "Reason", width: "w-48", inputType: "text" },
+    { key: "total", label: "Total", width: "w-24", readOnly: true },
     { key: "_action", label: "", width: "w-14", isAction: true },
   ],
 
@@ -146,6 +200,9 @@ const makeEmptyRow = (): Row => ({
   product_name: "",
   product_code: "",
   code: "",
+  item_type: "",
+  selling_price_exc_tax: 0,
+  selling_price_inc_tax: 0,
   qty: 0,
   unit: "",
   rate: 0,
@@ -173,14 +230,16 @@ const makeEmptyRow = (): Row => ({
   max_qty: 0,
   stock_qty: "",
   stock_unit: "",
+  is_inventory_tracked: true,
   sub_label: "",
+  scope: "",
   specification: "",
+  reason: "",
+  batch_id: 0,
+  batch_no: "",
 });
 
 // ─── Calculation ──────────────────────────────────────────────────────────────
-
-const round4 = (value: number) =>
-  Math.round((value + Number.EPSILON) * 10000) / 10000;
 
 // Splits a line's tax_amt across its Tax's active Tax Components (e.g.
 // CGST 9% + SGST 9%), proportional to each component's rate. Mirrors the
@@ -222,31 +281,46 @@ function calcRow(
   taxMode: "exclusive" | "inclusive" = "exclusive",
   components: any[] = [],
 ): Row {
-  const qty = Number(row.qty) || 0;
-  const rate = Number(row.rate) || 0;
-  const disPct = Number(row.dis_pct) || 0;
-  const taxPct = Number(row.tax_pct) || 0;
+  const calc = calcTaxLine(
+    {
+      qty: row.qty as number,
+      rate: row.rate as number,
+      discount_pct: row.dis_pct as number,
+      tax_pct: row.tax_pct as number,
+    },
+    taxMode,
+  );
 
-  const amount = round4(qty * rate);
-  const dis_amt = round4((amount * disPct) / 100);
-  const grossAfterDiscount = amount - dis_amt;
-  const net =
-    taxMode === "inclusive" && taxPct
-      ? round4(grossAfterDiscount / (1 + taxPct / 100))
-      : round4(grossAfterDiscount);
-  const tax_amt =
-    taxMode === "inclusive" && taxPct
-      ? round4(grossAfterDiscount - net)
-      : round4((net * taxPct) / 100);
-  const total = taxMode === "inclusive" ? round4(grossAfterDiscount) : round4(net + tax_amt);
+  return {
+    ...row,
+    amount: calc.amount,
+    dis_amt: calc.discount_amt,
+    tax_amt: calc.tax_amt,
+    total: calc.total,
+    components: splitComponents(calc.tax_amt, Number(row.tax_pct) || 0, components),
+  };
+}
 
-  return { ...row, amount, dis_amt, tax_amt, total, components: splitComponents(tax_amt, taxPct, components) };
+function saleRateForTaxMode(product: any, taxMode: "exclusive" | "inclusive") {
+  const exclusiveRate = Number(product.selling_price_exc_tax ?? 0);
+  const inclusiveRate = Number(product.selling_price_inc_tax ?? 0);
+  if (taxMode === "inclusive") return inclusiveRate || exclusiveRate;
+  return exclusiveRate || inclusiveRate;
+}
+
+function rowRateForTaxMode(row: Row, taxMode: "exclusive" | "inclusive") {
+  const exclusiveRate = Number(row.selling_price_exc_tax ?? 0);
+  const inclusiveRate = Number(row.selling_price_inc_tax ?? 0);
+  if (!exclusiveRate && !inclusiveRate) return Number(row.rate) || 0;
+  if (taxMode === "inclusive") return inclusiveRate || exclusiveRate;
+  return exclusiveRate || inclusiveRate;
 }
 
 const purchaseTypes: PageType[] = [
   "purchase",
   "purchase_order",
   "purchase_return",
+  "stock_adjustment_create",
 ];
 
 // ─── Preset item (for purchase_return / any "pick from existing list" mode) ───
@@ -506,6 +580,30 @@ export default function ProductTable({
   const calcRowWithComponents = (row: Row, mode: "exclusive" | "inclusive" = taxMode): Row =>
     calcRow(row, mode, componentsByTax[Number(row.tax_id) || 0] || []);
 
+  const [batchRowIdx, setBatchRowIdx] = useState<number | null>(null);
+  const [batchStep, setBatchStep] = useState<"selection" | "existing" | "create" | null>(null);
+  const allowCreateBatch = PURCHASE_SIDE_TYPES.has(type as string);
+
+  const openBatchFlow = (rowIdx: number) => {
+    setBatchRowIdx(rowIdx);
+    setBatchStep(allowCreateBatch ? "selection" : "existing");
+  };
+
+  const closeBatchFlow = () => {
+    setBatchRowIdx(null);
+    setBatchStep(null);
+  };
+
+  const handleBatchPicked = (batch: Batch) => {
+    if (batchRowIdx === null) return;
+    setRows((prev) =>
+      prev.map((r, i) =>
+        i === batchRowIdx ? { ...r, batch_id: batch.id, batch_no: batch.batch_no } : r,
+      ),
+    );
+    closeBatchFlow();
+  };
+
   // ── Seed rows from presetItems whenever the list changes ─────────────────
   useEffect(() => {
     if (!isPresetMode) return;
@@ -557,9 +655,16 @@ export default function ProductTable({
   }, [initialItems, isPresetMode, taxMode]);
 
   useEffect(() => {
-    setRows((prev) => prev.map((row) => calcRowWithComponents(row, taxMode)));
+    setRows((prev) =>
+      prev.map((row) => {
+        const next = forPurchase
+          ? row
+          : { ...row, rate: rowRateForTaxMode(row, taxMode) };
+        return calcRowWithComponents(next, taxMode);
+      }),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [taxMode, componentsByTax]);
+  }, [taxMode, forPurchase, componentsByTax]);
 
   // ── Expose getItems to parent ─────────────────────────────────────────────
   useEffect(() => {
@@ -581,10 +686,12 @@ export default function ProductTable({
           discount_pct: Number(r.dis_pct),
           tax_id: Number(r.tax_id) || null,
           tax_pct: Number(r.tax_pct),
+          scope: String(r.scope || ""),
           specification: String(r.specification || ""),
           // Per-component tax breakdown (CGST/SGST/IGST/...), if the
           // selected Tax has Tax Components. [] when it doesn't.
           components: Array.isArray(r.components) ? r.components : [],
+          reason: String(r.reason || ""),
         })),
     );
   }, [rows, onGetItems, isPresetMode]);
@@ -646,10 +753,15 @@ export default function ProductTable({
           product_name: product.name,
           product_code: product.code ?? "",
           code: product.name,
+          item_type: product.item_type ?? "",
+          selling_price_exc_tax: product.selling_price_exc_tax ?? 0,
+          selling_price_inc_tax: product.selling_price_inc_tax ?? 0,
           rate: forPurchase
             ? (product.purchase_cost ?? 0)
-            : (product.selling_price_exc_tax ?? 0),
+            : saleRateForTaxMode(product, taxMode),
           unit: product.unit_name || defaultUnitName,
+          is_inventory_tracked:
+            product.is_inventory_tracked ?? (String(product.item_type || "product").toLowerCase() !== "service"),
           stock_qty: product.stock_qty ?? "",
           stock_unit: product.stock_unit || product.unit_name || defaultUnitName,
           dis_pct: 0,
@@ -886,8 +998,10 @@ export default function ProductTable({
                       ]
                         .filter(Boolean)
                         .join(" - ");
+                      // Out-of-stock red only applies to stock-tracked items —
+                      // Service items never carry stock, so they stay neutral.
                       const itemColorClass =
-                        Number(row.stock_qty ?? 0) <= 0
+                        row.is_inventory_tracked !== false && Number(row.stock_qty ?? 0) <= 0
                           ? "text-red-600"
                           : "text-slate-700";
                       return (
@@ -932,23 +1046,11 @@ export default function ProductTable({
                           key={col.key}
                           className="px-1 py-1 border-b border-r border-gray-200"
                         >
-                          <select
+                          <UnitSelect
                             value={String(val || defaultUnitName)}
-                            onChange={(e) =>
-                              updateRow(rowIdx, col.key, e.target.value)
-                            }
-                            className="w-full border-0 px-2 py-1 text-xs focus:outline-none bg-transparent"
-                          >
-                            {units.length === 0 ? (
-                              <option>Nos</option>
-                            ) : (
-                              units.map((u) => (
-                                <option key={u.id} value={u.name}>
-                                  {u.symbol || u.short_name || u.name}
-                                </option>
-                              ))
-                            )}
-                          </select>
+                            units={units}
+                            onChange={(name) => updateRow(rowIdx, col.key, name)}
+                          />
                         </td>
                       );
                     }
@@ -1050,6 +1152,17 @@ export default function ProductTable({
                             <span className="absolute top-0 right-0 w-1.5 h-1.5 rounded-full bg-[#0146AD]" />
                           )}
                         </button>
+                        <button
+                          onClick={() => openBatchFlow(rowIdx)}
+                          disabled={!row.product_id}
+                          className={`relative p-1 rounded transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${row.batch_no ? "text-[#0146AD] hover:bg-blue-50" : "text-gray-400 hover:text-gray-600 hover:bg-gray-100"}`}
+                          title="Batch Details"
+                        >
+                          <Layers className="w-3.5 h-3.5" />
+                          {row.batch_no && (
+                            <span className="absolute top-0 right-0 w-1.5 h-1.5 rounded-full bg-[#0146AD]" />
+                          )}
+                        </button>
                       </div>
                     </td>
                   )}
@@ -1095,6 +1208,32 @@ export default function ProductTable({
           onClose={() => setSpecRowIdx(null)}
         />
       )}
+
+      <BatchSelectionModal
+        open={batchStep === "selection"}
+        onClose={closeBatchFlow}
+        onCreateNew={() => setBatchStep("create")}
+        onSelectExisting={() => setBatchStep("existing")}
+      />
+
+      <BatchPickerModal
+        open={batchStep === "existing"}
+        onClose={closeBatchFlow}
+        productId={batchRowIdx !== null ? Number(rows[batchRowIdx]?.product_id) || null : null}
+        productName={batchRowIdx !== null ? String(rows[batchRowIdx]?.product_name || "") : ""}
+        onSelect={handleBatchPicked}
+      />
+
+      <NewBatchModal
+        open={batchStep === "create"}
+        onClose={closeBatchFlow}
+        onBack={allowCreateBatch ? () => setBatchStep("selection") : undefined}
+        productId={batchRowIdx !== null ? Number(rows[batchRowIdx]?.product_id) || null : null}
+        productName={batchRowIdx !== null ? String(rows[batchRowIdx]?.product_name || "") : ""}
+        taxPercent={batchRowIdx !== null ? Number(rows[batchRowIdx]?.tax_pct) || 0 : 0}
+        defaultPurchaseCost={batchRowIdx !== null ? Number(rows[batchRowIdx]?.rate) || 0 : 0}
+        onCreated={handleBatchPicked}
+      />
     </div>
   );
 }

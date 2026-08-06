@@ -11,24 +11,17 @@ const localDate = (date: Date) => {
   return `${year}-${month}-${day}`;
 };
 
-const reportPaymentStatus = (row: any) => {
-  const status = String(row?.paymentStatus || row?.status || "").trim().toLowerCase();
-  const payMode = String(row?.payMode || "").trim().toUpperCase();
-
-  if (status === "paid" || status === "posted" || status === "cancelled") {
-    return status.toUpperCase();
-  }
-  if (payMode && payMode !== "CREDIT" && payMode !== "CREDIT SALE") {
-    return "PAID";
-  }
+const reportStatus = (value: any) => {
+  const status = String(value || "").trim();
   return status ? status.toUpperCase() : "-";
 };
 
 const normalizeSalesRows = (rows: any[]) =>
   rows.map((row) => ({
     ...row,
-    paymentStatus: reportPaymentStatus(row),
-    status: reportPaymentStatus(row),
+    paymentStatus: reportStatus(row.paymentStatus),
+    paymentMode: reportStatus(row.paymentMode || row.payMode),
+    status: reportStatus(row.paymentStatus || row.status),
   }));
 
 export default function SalesReportPage() {

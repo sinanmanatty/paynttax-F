@@ -1,0 +1,324 @@
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
+
+import Layout from "../../components/layout/Layout";
+import Breadcrumb from "../../components/common/Breadcrumb";
+import MineWhiteBody from "../../components/common/mineWhiteBody";
+import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
+import NormalTable, { type Column } from "../../components/Billing/NormalTable";
+import { usePrintModal } from "../../context/PrintModalContext";
+import { useLanguage } from "../../i18n";
+import {
+  getStockAdjustments,
+  type StockAdjustmentListRow,
+} from "../../services/inventory/stockAdjustmentService";
+
+const toNumber = (value: unknown) => Number(value ?? 0) || 0;
+const formatAmount = (value: unknown) =>
+  toNumber(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const formatDate = (value: string) => {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+  return date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+};
+const toDateInput = (date: Date) => date.toISOString().slice(0, 10);
+
+type SearchBy = "all" | "adjustmentNo" | "referenceNo" | "stockLocation" | "employeeName";
+type SortBy = "all" | "date" | "adjustmentNo" | "amount";
+type SortOrder = "asc" | "desc";
+
+const searchByOptions: { value: SearchBy; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "adjustmentNo", label: "Adjustment No" },
+  { value: "referenceNo", label: "Reference No" },
+  { value: "stockLocation", label: "Stock Location" },
+  { value: "employeeName", label: "Employee Name" },
+];
+
+const sortOptions: { value: SortBy; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "date", label: "Date" },
+  { value: "adjustmentNo", label: "Adjustment No" },
+  { value: "amount", label: "Amount" },
+];
+
+const printColumns = [
+  { key: "adjustmentNo", label: "Stk. Adj. No" },
+  { key: "date", label: "Date" },
+  { key: "referenceNo", label: "Reference No" },
+  { key: "stockLocation", label: "Stock Location" },
+  { key: "employeeName", label: "Employee Name" },
+  { key: "amount", label: "Amount", format: "currency" as const },
+];
+
+const columns: Column<StockAdjustmentListRow>[] = [
+  { key: "adjustmentNo", label: "STK. ADJ. NO" },
+  {
+    key: "date",
+    label: "DATE",
+    render: (row) => formatDate(row.date),
+  },
+  { key: "referenceNo", label: "REFERENCE NO" },
+  { key: "stockLocation", label: "STOCK LOCATION" },
+  { key: "employeeName", label: "EMPLOYEE NAME" },
+  {
+    key: "amount",
+    label: "AMOUNT",
+    render: (row) => (
+      <span className={row.amount < 0 ? "text-red-600" : "text-green-600"}>
+        {formatAmount(row.amount)} INR
+      </span>
+    ),
+  },
+];
+
+export default function StockAdjustmentReportPage() {
+  const { openPrintForm } = usePrintModal();
+  const { t } = useLanguage();
+  const navigate = useNavigate();
+
+  const [rows, setRows] = useState<StockAdjustmentListRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchBy, setSearchBy] = useState<SearchBy>("all");
+  const [fromDate, setFromDate] = useState(toDateInput(new Date()));
+  const [toDate, setToDate] = useState(toDateInput(new Date()));
+  const [sortBy, setSortBy] = useState<SortBy>("all");
+  const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
+
+  const loadReport = () => {
+    setLoading(true);
+    getStockAdjustments()
+      .then((res) => {
+        const raw: StockAdjustmentListRow[] = res?.data?.data ?? [];
+        setRows(raw);
+      })
+      .catch(() => {
+        setRows([]);
+        toast.error(t("Failed to load stock adjustment report"));
+      })
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadReport();
+  }, []);
+
+  const filteredRows = useMemo(() => {
+    const loweredSearch = appliedSearch.trim().toLowerCase();
+    const from = fromDate ? new Date(fromDate) : null;
+    const to = toDate ? new Date(toDate) : null;
+    if (to) to.setHours(23, 59, 59, 999);
+
+    const visible = rows.filter((row) => {
+      const rowDate = new Date(row.date);
+      if (from && rowDate < from) return false;
+      if (to && rowDate > to) return false;
+
+      if (!loweredSearch) return true;
+      const searchableValues =
+        searchBy === "all"
+          ? [row.adjustmentNo, row.referenceNo, row.stockLocation, row.employeeName]
+          : [String(row[searchBy])];
+      return searchableValues.some((value) => value.toLowerCase().includes(loweredSearch));
+    });
+
+    if (sortBy === "all") return visible;
+    return [...visible].sort((a, b) => {
+      const direction = sortOrder === "asc" ? 1 : -1;
+      if (sortBy === "amount") return (a.amount - b.amount) * direction;
+      if (sortBy === "date") return (new Date(a.date).getTime() - new Date(b.date).getTime()) * direction;
+      return String(a.adjustmentNo).localeCompare(String(b.adjustmentNo)) * direction;
+    });
+  }, [appliedSearch, fromDate, rows, searchBy, sortBy, sortOrder, toDate]);
+
+  const totals = useMemo(
+    () => ({ amount: filteredRows.reduce((sum, row) => sum + row.amount, 0) }),
+    [filteredRows],
+  );
+
+  const handlePrint = () => {
+    openPrintForm("report", {
+      title: "Stock Adjustment Report",
+      subtitle: "Keep track of the Stock Adjustments",
+      columns: printColumns.map((column) => ({ ...column, label: t(column.label) })),
+      rows: filteredRows,
+      totals,
+    });
+  };
+
+  const handleExport = () => {
+    const headers = printColumns.map((column) => t(column.label));
+    const csvRows = filteredRows.map((row) =>
+      [row.adjustmentNo, row.date, row.referenceNo, row.stockLocation, row.employeeName, row.amount]
+        .map((value) => `"${String(value).replace(/"/g, '""')}"`)
+        .join(","),
+    );
+    const blob = new Blob([[headers.join(","), ...csvRows].join("\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "stock-adjustment-report.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleClear = () => {
+    setSearchBy("all");
+    setFromDate(toDateInput(new Date()));
+    setToDate(toDateInput(new Date()));
+    setSortBy("all");
+    setSortOrder("asc");
+    setSearchTerm("");
+    setAppliedSearch("");
+  };
+
+  return (
+    <Layout>
+      <div className="space-y-3">
+        <Breadcrumb type="stock_adjustment_report" />
+
+        <MineWhiteBody>
+          <BillingHeaderCard
+            type="stock_adjustment_report"
+            docNo={String(filteredRows.length)}
+            onPrintClick={handlePrint}
+            onCreateClick={() => navigate("/inventory/stock-adjustment")}
+            onAction={(action) => {
+              if (action === "export") handleExport();
+            }}
+          />
+
+          <div className="border-b border-gray-200 px-4 py-3">
+            <p className="mb-3 text-xs text-gray-500">{t("Keep track of the Stock Adjustments")}</p>
+
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="flex flex-col gap-1">
+                <p className="text-[10px] text-gray-500">{t("Search By")}</p>
+                <select
+                  value={searchBy}
+                  onChange={(event) => setSearchBy(event.target.value as SearchBy)}
+                  className="h-7 min-w-[140px] rounded-md border border-slate-300 bg-gray-50 px-2 text-xs outline-none"
+                >
+                  {searchByOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {t(option.label)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <p className="text-[10px] text-gray-500">{t("From")}</p>
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(event) => setFromDate(event.target.value)}
+                  className="h-7 rounded-md border border-slate-300 bg-gray-50 px-2 text-xs outline-none"
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <p className="text-[10px] text-gray-500">{t("To")}</p>
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(event) => setToDate(event.target.value)}
+                  className="h-7 rounded-md border border-slate-300 bg-gray-50 px-2 text-xs outline-none"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <p className="text-[10px] text-gray-500">{t("Sort By")}</p>
+                <select
+                  value={sortBy}
+                  onChange={(event) => setSortBy(event.target.value as SortBy)}
+                  className="h-7 min-w-[120px] rounded-md border border-slate-300 bg-gray-50 px-2 text-xs outline-none"
+                >
+                  {sortOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {t(option.label)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex flex-col gap-1">
+                <p className="text-[10px] text-gray-500">{t("Sort Order")}</p>
+                <select
+                  value={sortOrder}
+                  onChange={(event) => setSortOrder(event.target.value as SortOrder)}
+                  className="h-7 min-w-[120px] rounded-md border border-slate-300 bg-gray-50 px-2 text-xs outline-none"
+                >
+                  <option value="asc">{t("Ascending")}</option>
+                  <option value="desc">{t("Descending")}</option>
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <p className="text-[10px] text-gray-500">{t("Search")}</p>
+                <input
+                  value={searchTerm}
+                  onChange={(event) => setSearchTerm(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") setAppliedSearch(searchTerm);
+                  }}
+                  placeholder={t("Search...")}
+                  className="h-7 min-w-[170px] rounded-md border border-slate-300 bg-gray-50 px-2 text-xs outline-none"
+                />
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAppliedSearch(searchTerm)}
+                  className="h-7 rounded bg-[#0146AD] px-4 text-xs text-white"
+                >
+                  {t("Show")}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="h-7 rounded border border-gray-300 px-4 text-xs text-gray-600"
+                >
+                  {t("Clear")}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="p-4">
+            {loading ? (
+              <div className="py-10 text-center text-sm text-gray-400">
+                {t("Loading stock adjustments...")}
+              </div>
+            ) : (
+              <NormalTable<StockAdjustmentListRow>
+                columns={columns}
+                data={filteredRows}
+                pagination
+                showActions
+                actions={{ print: true }}
+                onActionClick={(type, row) => {
+                  if (type === "print") {
+                    openPrintForm("report", {
+                      title: "Stock Adjustment Report",
+                      subtitle: `Adjustment ${row.adjustmentNo}`,
+                      columns: printColumns.map((column) => ({ ...column, label: t(column.label) })),
+                      rows: [row],
+                    });
+                  }
+                }}
+                showTotal
+                totalKeys={["amount"]}
+              />
+            )}
+          </div>
+        </MineWhiteBody>
+      </div>
+    </Layout>
+  );
+}
