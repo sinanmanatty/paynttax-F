@@ -246,14 +246,29 @@ const makeEmptyRow = (): Row => ({
 // backend's split_tax_components() in repository/billing/taxCalculation.py
 // so the on-screen preview matches what gets saved. The backend recomputes
 // this authoritatively on save regardless — this is a preview only.
-function splitComponents(taxAmt: number, taxPct: number, components: any[]): any[] {
+// Each Tax Component now carries its own Purchase Rate/Input Ledger and
+// Sales Rate/Output Ledger (see TaxComponentForm.tsx) instead of one shared
+// rate/ledger for both sides. `side` picks which pair applies to this line.
+// Falls back to the legacy single `rate`/`ledger_id` fields for any
+// component loaded before that change, so older data keeps working.
+function splitComponents(
+  taxAmt: number,
+  taxPct: number,
+  components: any[],
+  side: "purchase" | "sales",
+): any[] {
   if (!components || components.length === 0) return [];
 
-  const rateTotal = components.reduce((sum, c) => sum + (Number(c.rate) || 0), 0);
+  const sideRate = (c: any) =>
+    Number(side === "purchase" ? c.purchase_rate ?? c.rate : c.sales_rate ?? c.rate) || 0;
+  const sideLedgerId = (c: any) =>
+    side === "purchase" ? c.input_ledger_id ?? c.ledger_id : c.output_ledger_id ?? c.ledger_id;
+
+  const rateTotal = components.reduce((sum, c) => sum + sideRate(c), 0);
   let allocated = 0;
 
   return components.map((c, idx) => {
-    const componentRate = Number(c.rate) || 0;
+    const componentRate = sideRate(c);
     const share =
       rateTotal > 0 ? componentRate / rateTotal : taxPct > 0 ? componentRate / taxPct : 1 / components.length;
 
@@ -271,7 +286,7 @@ function splitComponents(taxAmt: number, taxPct: number, components: any[]): any
       component_code: c.component_code,
       component_rate: componentRate,
       component_amount: componentAmount,
-      ledger_id: c.ledger_id,
+      ledger_id: sideLedgerId(c),
     };
   });
 }
@@ -280,6 +295,7 @@ function calcRow(
   row: Row,
   taxMode: "exclusive" | "inclusive" = "exclusive",
   components: any[] = [],
+  side: "purchase" | "sales" = "sales",
 ): Row {
   const calc = calcTaxLine(
     {
@@ -297,7 +313,7 @@ function calcRow(
     dis_amt: calc.discount_amt,
     tax_amt: calc.tax_amt,
     total: calc.total,
-    components: splitComponents(calc.tax_amt, Number(row.tax_pct) || 0, components),
+    components: splitComponents(calc.tax_amt, Number(row.tax_pct) || 0, components, side),
   };
 }
 
@@ -359,6 +375,14 @@ interface Props {
   onTotalChange?: (total: number) => void;
   onSubTotalChange?: (subTotal: number) => void;
   onTaxChange?: (tax: number) => void;
+  /**
+   * Aggregated per-Tax-Component breakdown (e.g. CGST 9% ₹135 / SGST 9%
+   * ₹135) across all active rows, keyed by component_name. Sums each row's
+   * own `components` (already computed by splitComponents/calcRow — no new
+   * calculation, just re-aggregated for display). Empty array when no
+   * selected row's Tax has components.
+   */
+  onTaxComponentsChange?: (components: { component_name: string; amount: number }[]) => void;
 
   /**
    * Preset-items mode: instead of free product search + "Add New Row",
@@ -522,6 +546,7 @@ export default function ProductTable({
   onTotalChange,
   onSubTotalChange,
   onTaxChange,
+  onTaxComponentsChange,
   presetItems,
   emptyMessage = "No items available.",
   loadingPreset = false,
@@ -578,7 +603,12 @@ export default function ProductTable({
   // Resolves a row's Tax Components + recalculates it in one step —
   // replaces bare calcRow(row, taxMode) calls throughout this component.
   const calcRowWithComponents = (row: Row, mode: "exclusive" | "inclusive" = taxMode): Row =>
-    calcRow(row, mode, componentsByTax[Number(row.tax_id) || 0] || []);
+    calcRow(
+      row,
+      mode,
+      componentsByTax[Number(row.tax_id) || 0] || [],
+      forPurchase ? "purchase" : "sales",
+    );
 
   const [batchRowIdx, setBatchRowIdx] = useState<number | null>(null);
   const [batchStep, setBatchStep] = useState<"selection" | "existing" | "create" | null>(null);
@@ -723,11 +753,33 @@ export default function ProductTable({
     onSubTotalChange?.(subTotal);
     onTaxChange?.(taxAmount);
     onSelectedCountChange?.(activeRows.length);
+
+    if (onTaxComponentsChange) {
+      // Re-aggregate each row's already-computed components array (see
+      // splitComponents/calcRow above) by component_name — no tax math
+      // happens here, just summing amounts already calculated once.
+      const byName = new Map<string, number>();
+      for (const r of activeRows) {
+        const rowComponents = Array.isArray(r.components) ? r.components : [];
+        for (const c of rowComponents) {
+          const name = String(c.component_name || "");
+          if (!name) continue;
+          byName.set(name, (byName.get(name) || 0) + (Number(c.component_amount) || 0));
+        }
+      }
+      onTaxComponentsChange(
+        Array.from(byName.entries()).map(([component_name, amount]) => ({
+          component_name,
+          amount: round4(amount),
+        })),
+      );
+    }
   }, [
     rows,
     onTotalChange,
     onSubTotalChange,
     onTaxChange,
+    onTaxComponentsChange,
     onSelectedCountChange,
     isPresetMode,
     taxMode,
@@ -782,7 +834,21 @@ export default function ProductTable({
   const handleTaxSelect = (rowIdx: number, taxIdValue: string) => {
     const taxId = Number(taxIdValue) || 0;
     const tax = taxes.find((t) => t.id === taxId);
-    const rate = tax ? (forPurchase ? tax.purchase_rate : tax.sales_rate) : 0;
+    const comps = componentsByTax[taxId] || [];
+    // Split Tax: the parent Tax's own purchase_rate/sales_rate is no longer
+    // meaningful (each component has its own) — the line's effective rate
+    // is the sum of the active components' rate for this side instead.
+    // Single tax (no components): unchanged, reads the parent Tax's rate.
+    const rate =
+      comps.length > 0
+        ? comps.reduce(
+            (sum, c) =>
+              sum + (Number(forPurchase ? c.purchase_rate ?? c.rate : c.sales_rate ?? c.rate) || 0),
+            0,
+          )
+        : tax
+          ? (forPurchase ? tax.purchase_rate : tax.sales_rate)
+          : 0;
     setRows((prev) =>
       prev.map((r, i) => {
         if (i !== rowIdx) return r;

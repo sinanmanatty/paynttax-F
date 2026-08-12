@@ -306,6 +306,7 @@ export default function PurchasePage() {
 
   const [subTotal, setSubTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
+  const [taxComponents, setTaxComponents] = useState<{ component_name: string; amount: number }[]>([]);
   const [itemsTotal, setItemsTotal] = useState(0);
   const [grandTotal, setGrandTotal] = useState(0);
 
@@ -690,6 +691,7 @@ export default function PurchasePage() {
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}
+              onTaxComponentsChange={setTaxComponents}
             />
 
             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-3 bg-[#ebf2fe]">
@@ -710,6 +712,7 @@ export default function PurchasePage() {
                   type={type}
                   subTotal={subTotal}
                   taxAmount={taxAmount}
+                  taxComponents={taxComponents}
                   itemsTotal={itemsTotal}
                   taxMode={formState.tax_mode || "exclusive"}
                   discountAmount={discountAmount}

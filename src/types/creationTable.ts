@@ -160,10 +160,18 @@ export type TaxComponent = {
   tax_id: number;
   component_name: string;
   component_code?: string;
+  /** @deprecated mirrored from sales_rate/purchase_rate — use those instead */
   rate: number;
-  calculation_type: "percentage" | "fixed";
+  /** @deprecated mirrored from output_ledger_id/input_ledger_id — use those instead */
   ledger_id: number;
   ledger_name?: string;
+  purchase_rate?: number;
+  sales_rate?: number;
+  input_ledger_id?: number;
+  output_ledger_id?: number;
+  input_ledger_name?: string;
+  output_ledger_name?: string;
+  calculation_type: "percentage" | "fixed";
   priority: number;
   status: "Active" | "Inactive";
   soft_delete: boolean;

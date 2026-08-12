@@ -7,8 +7,6 @@ interface TaxComponentFormProps {
   mode?: "create" | "edit";
   initialData?: any;
   tax: Tax | null;
-  /** Sum of rates of the tax's OTHER active components (excludes the one being edited). */
-  otherComponentsTotal?: number;
   setFormData?: (data: any) => void;
   onStatusChange?: (status: string) => void;
 }
@@ -16,9 +14,11 @@ interface TaxComponentFormProps {
 const emptyComponentForm = {
   component_name: "",
   component_code: "",
-  rate: 0,
+  purchase_rate: 0,
+  sales_rate: 0,
   calculation_type: "percentage",
-  ledger_id: "",
+  input_ledger_id: "",
+  output_ledger_id: "",
   priority: 0,
   status: "Active",
 };
@@ -27,7 +27,6 @@ export default function TaxComponentForm({
   mode,
   initialData,
   tax,
-  otherComponentsTotal = 0,
   setFormData,
   onStatusChange,
 }: TaxComponentFormProps) {
@@ -51,8 +50,10 @@ export default function TaxComponentForm({
     setFormData?.({
       ...formData,
       tax_id: tax?.id ?? null,
-      rate: Number(formData.rate) || 0,
-      ledger_id: formData.ledger_id ? Number(formData.ledger_id) : null,
+      purchase_rate: Number(formData.purchase_rate) || 0,
+      sales_rate: Number(formData.sales_rate) || 0,
+      input_ledger_id: formData.input_ledger_id ? Number(formData.input_ledger_id) : null,
+      output_ledger_id: formData.output_ledger_id ? Number(formData.output_ledger_id) : null,
       priority: Number(formData.priority) || 0,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -67,22 +68,19 @@ export default function TaxComponentForm({
       setForm({
         ...emptyComponentForm,
         ...initialData,
-        ledger_id: String(initialData.ledger_id ?? ""),
+        purchase_rate: initialData.purchase_rate ?? initialData.rate ?? 0,
+        sales_rate: initialData.sales_rate ?? initialData.rate ?? 0,
+        input_ledger_id: String(initialData.input_ledger_id ?? initialData.ledger_id ?? ""),
+        output_ledger_id: String(initialData.output_ledger_id ?? initialData.ledger_id ?? ""),
       });
     }
   }, [mode, initialData]);
-
-  const taxRate = tax ? (tax.sales_rate || tax.purchase_rate || 0) : 0;
-  const enteredRate = Number(formData.rate) || 0;
-  const allocatedAfter = round2(otherComponentsTotal + enteredRate);
-  const remaining = round2(taxRate - allocatedAfter);
-  const exceeds = taxRate > 0 && allocatedAfter - taxRate > 0.01;
 
   return (
     <div className="space-y-4 text-sm">
       {tax && (
         <div className="rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-800">
-          <span className="font-semibold">{tax.tax_name}</span> — Tax Rate: {taxRate}%
+          <span className="font-semibold">{tax.tax_name}</span> — Split Tax Component
         </div>
       )}
 
@@ -98,7 +96,7 @@ export default function TaxComponentForm({
       </div>
 
       <div>
-        <label className="label">Component Code</label>
+        <label className="label">Component Code *</label>
         <input
           className="input"
           name="component_code"
@@ -110,16 +108,30 @@ export default function TaxComponentForm({
 
       <div className="flex gap-4">
         <div className="w-1/2">
-          <label className="label">Rate</label>
+          <label className="label">Purchase Rate</label>
           <input
-            className={`input ${exceeds ? "border-red-500" : ""}`}
+            className="input"
             type="number"
             step="0.01"
-            name="rate"
-            value={formData.rate}
+            name="purchase_rate"
+            value={formData.purchase_rate}
             onChange={handleChange}
           />
         </div>
+        <div className="w-1/2">
+          <label className="label">Sales Rate</label>
+          <input
+            className="input"
+            type="number"
+            step="0.01"
+            name="sales_rate"
+            value={formData.sales_rate}
+            onChange={handleChange}
+          />
+        </div>
+      </div>
+
+      <div className="flex gap-4">
         <div className="w-1/2">
           <label className="label">Calculation Type</label>
           <select
@@ -132,36 +144,6 @@ export default function TaxComponentForm({
             <option value="fixed">Fixed Amount</option>
           </select>
         </div>
-      </div>
-
-      {/* ── Inline validation: Total Component Rate must equal Tax Rate ── */}
-      {taxRate > 0 && (
-        <p className={`text-xs ${exceeds ? "text-red-600" : "text-gray-500"}`}>
-          {exceeds
-            ? `Total allocated (${allocatedAfter}%) exceeds the Tax Rate (${taxRate}%). Reduce this rate by ${Math.abs(remaining)}%.`
-            : remaining === 0
-              ? `Fully allocated — components sum to the Tax Rate (${taxRate}%).`
-              : `Allocated so far: ${allocatedAfter}% of ${taxRate}%. Remaining: ${remaining}%.`}
-        </p>
-      )}
-
-      <div className="flex gap-4">
-        <div className="w-1/2">
-          <label className="label">Ledger</label>
-          <select
-            className="input"
-            name="ledger_id"
-            value={formData.ledger_id}
-            onChange={handleChange}
-          >
-            <option value="">Select ledger</option>
-            {ledgers.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.ledger_name}
-              </option>
-            ))}
-          </select>
-        </div>
         <div className="w-1/2">
           <label className="label">Priority</label>
           <input
@@ -172,6 +154,43 @@ export default function TaxComponentForm({
             onChange={handleChange}
             placeholder="Calculation / display order"
           />
+        </div>
+      </div>
+
+      <div className="flex gap-4">
+        <div className="w-1/2">
+          <label className="label">Input Ledger *</label>
+          <select
+            className="input"
+            name="input_ledger_id"
+            value={formData.input_ledger_id}
+            onChange={handleChange}
+          >
+            <option value="">Select Input Ledger</option>
+            {ledgers.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.ledger_name}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-gray-500">Used by Purchase &amp; Purchase Return.</p>
+        </div>
+        <div className="w-1/2">
+          <label className="label">Output Ledger *</label>
+          <select
+            className="input"
+            name="output_ledger_id"
+            value={formData.output_ledger_id}
+            onChange={handleChange}
+          >
+            <option value="">Select Output Ledger</option>
+            {ledgers.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.ledger_name}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-gray-500">Used by Sales &amp; Sales Return / Credit Note.</p>
         </div>
       </div>
 
@@ -198,8 +217,4 @@ export default function TaxComponentForm({
       )}
     </div>
   );
-}
-
-function round2(value: number) {
-  return Math.round(value * 100) / 100;
 }

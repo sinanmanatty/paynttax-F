@@ -165,6 +165,7 @@ export default function PurchaseReturnPage() {
   const [saving, setSaving] = useState(false);
   const [subTotal, setSubTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
+  const [taxComponents, setTaxComponents] = useState<{ component_name: string; amount: number }[]>([]);
   const [itemsTotal, setItemsTotal] = useState(0); // subTotal + tax, pre discount/adjustment
   const [grandTotal, setGrandTotal] = useState(0); // final total, owned by SummaryCard
 
@@ -320,6 +321,7 @@ export default function PurchaseReturnPage() {
           employee_id: loaded.employee_id || "",
           stock_location_id: loaded.stock_location_id || "",
           tax_mode: loaded.tax_mode || "exclusive",
+          payment_method: loaded.refund_method || "CREDIT",
           narration: loaded.narration || "",
           generate_debit_note: Boolean(loaded.generate_debit_note),
         }));
@@ -460,7 +462,9 @@ export default function PurchaseReturnPage() {
         unit: r.unit,
         rate: r.rate,
         discount_pct: r.discount_pct,
+        tax_id: r.tax_id ?? null,
         tax_pct: r.tax_pct,
+        components: r.components ?? [],
       }));
 
       const payload = {
@@ -473,6 +477,11 @@ export default function PurchaseReturnPage() {
         stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
         return_date: formState.return_date,
         tax_mode: formState.tax_mode || "exclusive",
+        // How the supplier settles this return. Was collected by the
+        // payment-mode control below but never sent, so the backend could
+        // never post a CASH/BANK refund differently from a CREDIT
+        // adjustment. CREDIT keeps the original payable-adjustment behavior.
+        refund_method: (formState.payment_method || "CREDIT").toUpperCase(),
         discount_amount: discountAmount,
         adjustment_amount: adjustmentAmount,
         generate_debit_note: Boolean(formState.generate_debit_note),
@@ -629,6 +638,7 @@ export default function PurchaseReturnPage() {
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}
+              onTaxComponentsChange={setTaxComponents}
               onSelectedCountChange={setSelectedCount}
             />
 
@@ -637,7 +647,7 @@ export default function PurchaseReturnPage() {
                 <PaymentSection
                   type={type}
                   saleTotal={grandTotal}
-                  paymentMethod={formState.payment_method || "CASH"}
+                  paymentMethod={formState.payment_method || "CREDIT"}
                   onPaymentMethodChange={(m) => handleFormChange("payment_method", m)}
                   payments={formState.payments || []}
                   onPaymentsChange={(p) => handleFormChange("payments", p)}
@@ -650,6 +660,7 @@ export default function PurchaseReturnPage() {
                   type={type}
                   subTotal={subTotal}
                   taxAmount={taxAmount}
+                  taxComponents={taxComponents}
                   itemsTotal={itemsTotal}
                   taxMode={formState.tax_mode || "exclusive"}
                   discountAmount={discountAmount}

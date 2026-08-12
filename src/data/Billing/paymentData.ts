@@ -4,6 +4,14 @@ import type { PageType } from "../../types/pageTypes";
 
 const defaultMethods = ["CASH", "CREDIT"];
 
+// Sales Return posts to schemas/billing/salesReturnSchema.py :: SalesReturnCreate
+// .refund_method, which the backend validates against a fixed enum:
+// ("CASH", "BANK", "CREDIT_NOTE", "MULTIPLE"). It does not accept "CREDIT" —
+// that value belongs to the unrelated, unvalidated `payment_method` field
+// used by Invoice/Purchase/etc, hence the separate list here rather than
+// reusing defaultMethods.
+const salesReturnMethods = ["CASH", "CREDIT_NOTE"];
+
 export type PaymentSectionConfig = {
   methods: string[];
   showPaymentMethod: boolean;
@@ -30,7 +38,7 @@ export const paymentData: Partial<Record<PageType, PaymentSectionConfig>> = {
   },
 
   sales_return: {
-    methods: defaultMethods,
+    methods: salesReturnMethods,
     showPaymentMethod: true,
     showMultipleMode: false,
     showAttachment: true,

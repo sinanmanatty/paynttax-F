@@ -5,12 +5,25 @@ import { DiscountModal } from "../POS/DiscountModal";
 import { AdditionalChargeModal } from "../POS/AdditionalChargeModal";
 import { CirclePlus } from "lucide-react";
 
+// One row per active Tax Component aggregated across the transaction's
+// line items (e.g. CGST 9% / SGST 9% under a GST 18% split tax). Driven
+// entirely by Tax Master data via ProductTable's onTaxComponentsChange —
+// no component name/rate is ever hardcoded here.
+export interface TaxComponentBreakdownRow {
+  component_name: string;
+  amount: number;
+}
+
 interface SummaryProps {
   type?: PageType;
   subTotal?: number;
   taxAmount?: number;
   itemsTotal?: number; // subTotal + tax, from ProductTable, pre discount/adjustment
   taxMode?: "exclusive" | "inclusive" | string;
+  // Optional — when provided and non-empty, the existing Tax figure gets a
+  // component-wise breakdown (CGST/SGST/...) shown alongside it. Omitted or
+  // empty leaves the row exactly as it renders today.
+  taxComponents?: TaxComponentBreakdownRow[];
   discountAmount: number;
   onDiscountChange: (pct: number, amt: number) => void;
   adjustmentAmount: number;
@@ -24,6 +37,7 @@ export default function SummaryCard({
   taxAmount = 0,
   itemsTotal = 0,
   taxMode = "exclusive",
+  taxComponents = [],
   discountAmount,
   onDiscountChange,
   adjustmentAmount,
@@ -128,13 +142,41 @@ export default function SummaryCard({
             {/* RIGHT */}
             <div className="px-5 flex items-center justify-end">
               {row.type === "tax" ? (
-                <select className="w-full border-none focus:outline-none text-gray-400 bg-transparent">
-                  <option> </option>
-                </select>
+                taxComponents.length > 0 ? (
+                  <div className="w-full py-1 text-right">
+                    {taxComponents.map((c, i) => (
+                      <div
+                        key={i}
+                        className="flex justify-between gap-4 text-[13px] text-[#5b6b8c]"
+                      >
+                        <span>{c.component_name}</span>
+                        <span>{fmt(c.amount)}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <select className="w-full border-none focus:outline-none text-gray-400 bg-transparent">
+                    <option> </option>
+                  </select>
+                )
               ) : row.type === "grandTotal" ? (
                 <span className="text-[16px] font-bold text-[#1b2b52]">
                   {fmt(grandTotal)}
                 </span>
+              ) : row.type === "taxAmt" && taxComponents.length > 0 ? (
+                <div className="text-right">
+                  <span
+                    className={`text-[15px] ${row.className || "text-[#1b2b52]"}`}
+                  >
+                    {liveValue(row.type ?? "")}
+                  </span>
+                  {taxComponents.map((c, i) => (
+                    <div key={i} className="flex justify-between gap-4 text-[12px] text-[#5b6b8c]">
+                      <span>{c.component_name}</span>
+                      <span>{fmt(c.amount)}</span>
+                    </div>
+                  ))}
+                </div>
               ) : (
                 <span
                   className={`text-[15px] ${row.className || "text-[#1b2b52]"}`}

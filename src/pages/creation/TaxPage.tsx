@@ -32,6 +32,7 @@ export default function TaxPage() {
   const [errorPopup, setErrorPopup] = useState(false);
   const [selectedTax, setSelectedTax] = useState<any>(null);
   const [formKey, setFormKey] = useState(0);
+  const [formValid, setFormValid] = useState(true);
 
   const { openPrintForm } = usePrintModal();
   const { filteredData, applyFilter } = useTableFilter(taxes);
@@ -87,6 +88,7 @@ export default function TaxPage() {
     setDrawerMode("create");
     setSelectedTax(null);
     setFormData(null);
+    setFormValid(true);
     setFormKey((key) => key + 1);
     setOpenDrawer(true);
   };
@@ -94,6 +96,7 @@ export default function TaxPage() {
   const handleEdit = (tax: any) => {
     setDrawerMode("edit");
     setFormData(null);
+    setFormValid(true);
     setFormKey((key) => key + 1);
     setSelectedTax(tax);
     setOpenDrawer(true);
@@ -174,6 +177,7 @@ export default function TaxPage() {
         onClose={() => setOpenDrawer(false)}
         title={drawerMode === "create" ? "Create Tax" : "Edit Tax"}
         submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
+        submitDisabled={!formValid}
         onSubmit={handleSubmit}
       >
         <TaxForm
@@ -182,6 +186,7 @@ export default function TaxPage() {
           initialData={selectedTax}
           setFormData={setFormData}
           onStatusChange={handleStatusChange}
+          onValidityChange={setFormValid}
         />
       </RightDrawer>
 

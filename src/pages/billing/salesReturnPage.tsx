@@ -222,6 +222,7 @@ export default function SalesReturnPage() {
   // ── Totals ────────────────────────────────────────────────────────────────
   const [subTotal, setSubTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
+  const [taxComponents, setTaxComponents] = useState<{ component_name: string; amount: number }[]>([]);
   const [itemsTotal, setItemsTotal] = useState(0); // subTotal + tax, pre discount/adjustment
   const [grandTotal, setGrandTotal] = useState(0); // final total, owned by SummaryCard
 
@@ -472,7 +473,9 @@ export default function SalesReturnPage() {
           unit: i.unit,
           rate: i.rate,
           discount_pct: i.discount_pct,
+          tax_id: i.tax_id ?? null,
           tax_pct: i.tax_pct,
+          components: i.components ?? [],
         })),
       };
 
@@ -631,6 +634,7 @@ export default function SalesReturnPage() {
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}
+              onTaxComponentsChange={setTaxComponents}
             />
 
             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe]">
@@ -651,6 +655,7 @@ export default function SalesReturnPage() {
                   type={type}
                   subTotal={subTotal}
                   taxAmount={taxAmount}
+                  taxComponents={taxComponents}
                   itemsTotal={itemsTotal}
                   taxMode={formState.tax_mode || "exclusive"}
                   discountAmount={discountAmount}

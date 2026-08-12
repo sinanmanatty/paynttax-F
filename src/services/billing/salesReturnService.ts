@@ -7,6 +7,16 @@ import api from "../../api/api";
 
 export type SalesReturnSourceType = "invoice" | "delivery_note";
 
+/** Mirrors backend schemas/billing/salesReturnSchema.py :: SalesReturnItemTaxComponentCreate */
+export interface SalesReturnItemTaxComponentCreate {
+    tax_component_id?: number | null;
+    component_name: string;
+    component_code?: string | null;
+    component_rate: number;
+    component_amount: number;
+    ledger_id?: number | null;
+}
+
 export interface SalesReturnItemCreate {
     product_id?: number | null;
     product_name: string;
@@ -15,7 +25,10 @@ export interface SalesReturnItemCreate {
     unit?: string;
     rate: number;
     discount_pct?: number;
+    tax_id?: number | null;
     tax_pct?: number;
+    // Per-component tax breakdown, same convention as InvoiceItemCreate.
+    components?: SalesReturnItemTaxComponentCreate[];
 }
 
 export interface SalesReturnCreate {

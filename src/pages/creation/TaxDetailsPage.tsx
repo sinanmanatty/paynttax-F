@@ -25,6 +25,7 @@ import {
   updateTaxComponent,
   deleteTaxComponent,
 } from "../../services/creations/taxComponentService";
+import { getAllLedgers } from "../../services/creations/ledgerService";
 
 export default function TaxDetailsPage() {
   const navigate = useNavigate();
@@ -33,6 +34,7 @@ export default function TaxDetailsPage() {
   const [tax, setTax] = useState<Tax | null>(null);
   const [components, setComponents] = useState<TaxComponent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [ledgerNames, setLedgerNames] = useState<Record<number, string>>({});
 
   const [formData, setFormData] = useState<any>(null);
   const [openDrawer, setOpenDrawer] = useState(false);
@@ -83,6 +85,22 @@ export default function TaxDetailsPage() {
     Promise.all([loadTax(), loadComponents()]).finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taxId]);
+
+  // Single Tax's Ledger Mapping (Purchase/Input/Sales/Output) is stored as
+  // ledger ids only — fetched once here to display names on the read-only
+  // panel below instead of raw ids.
+  useEffect(() => {
+    getAllLedgers()
+      .then((res) => {
+        const list = getResponseList<any>(res);
+        const map: Record<number, string> = {};
+        list.forEach((l) => {
+          map[l.id] = l.ledger_name;
+        });
+        setLedgerNames(map);
+      })
+      .catch(() => setLedgerNames({}));
+  }, []);
 
   const handleCreate = () => {
     setDrawerMode("create");
@@ -149,14 +167,31 @@ export default function TaxDetailsPage() {
     }
   };
 
-  const otherComponentsTotal = components
-    .filter((c) => c.status === "Active" && c.id !== selectedComponent?.id)
-    .reduce((sum, c) => sum + (c.rate || 0), 0);
+  // Split Tax is derived from whether this Tax has any (non-deleted) Tax
+  // Components — not a stored column — same signal TaxForm's edit mode
+  // uses, so the two pages never disagree about what a given Tax "is".
+  const isSplit = components.length > 0;
 
-  const allocatedRate = components
-    .filter((c) => c.status === "Active")
-    .reduce((sum, c) => sum + (c.rate || 0), 0);
-  const taxRate = tax ? (tax.sales_rate || tax.purchase_rate || 0) : 0;
+  // For a Split Tax the top-level Tax.purchase_rate/sales_rate are 0 (the
+  // Create Tax form no longer collects them — see Part 3), so the
+  // meaningful headline rate is the sum of the active components' own
+  // per-side rates instead.
+  const activeComponents = components.filter((c) => c.status === "Active");
+  const displayPurchaseRate = isSplit
+    ? activeComponents.reduce((sum, c) => sum + Number(c.purchase_rate ?? c.rate ?? 0), 0)
+    : tax?.purchase_rate ?? 0;
+  const displaySalesRate = isSplit
+    ? activeComponents.reduce((sum, c) => sum + Number(c.sales_rate ?? c.rate ?? 0), 0)
+    : tax?.sales_rate ?? 0;
+
+  const ledgerMappingRows = tax
+    ? [
+        { label: "Purchase Ledger", id: tax.purchase_ledger_id },
+        { label: "Input Tax Ledger", id: tax.input_tax_ledger_id },
+        { label: "Sales Ledger", id: tax.sales_ledger_id },
+        { label: "Output Tax Ledger", id: tax.output_tax_ledger_id },
+      ]
+    : [];
 
   return (
     <Layout>
@@ -193,12 +228,10 @@ export default function TaxDetailsPage() {
               <div className="flex items-center gap-3">
                 <span
                   className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                    allocatedRate === taxRate
-                      ? "bg-green-100 text-green-700"
-                      : "bg-orange-100 text-orange-700"
+                    isSplit ? "bg-indigo-100 text-indigo-700" : "bg-slate-100 text-slate-600"
                   }`}
                 >
-                  Allocated {allocatedRate}% / {taxRate}%
+                  {isSplit ? "Split Tax" : "Single Tax"}
                 </span>
                 <ActionButton label="Create" icon={null} onClick={handleCreate} variant="primary" />
               </div>
@@ -206,6 +239,61 @@ export default function TaxDetailsPage() {
           </div>
 
           {tax && (
+            <div className="grid grid-cols-2 gap-x-6 gap-y-2 border-b border-gray-200 px-5 py-4 text-sm sm:grid-cols-3">
+              <div>
+                <span className="text-xs text-slate-400">Tax Model</span>
+                <p className="font-medium text-[#0f2440]">{tax.tax_model_name || "—"}</p>
+              </div>
+              <div>
+                <span className="text-xs text-slate-400">Tax Code</span>
+                <p className="font-medium text-[#0f2440]">{tax.tax_code || "—"}</p>
+              </div>
+              <div>
+                <span className="text-xs text-slate-400">Tax Rate</span>
+                <p className="font-medium text-[#0f2440]">
+                  {displayPurchaseRate === displaySalesRate
+                    ? `${displaySalesRate}%`
+                    : `Purchase ${displayPurchaseRate}% · Sales ${displaySalesRate}%`}
+                </p>
+              </div>
+              <div>
+                <span className="text-xs text-slate-400">Country</span>
+                <p className="font-medium text-[#0f2440]">{tax.country || "—"}</p>
+              </div>
+              <div>
+                <span className="text-xs text-slate-400">State</span>
+                <p className="font-medium text-[#0f2440]">{tax.state || "—"}</p>
+              </div>
+              <div>
+                <span className="text-xs text-slate-400">Mode</span>
+                <p className="font-medium text-[#0f2440]">
+                  {tax.is_inclusive ? "Inclusive" : "Exclusive"}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {tax && !isSplit && (
+            <div className="border-b border-gray-200 px-5 py-4">
+              <p className="text-sm font-medium text-[#0f2440]">Single Tax · No Components</p>
+              <p className="mb-3 text-xs text-slate-500">
+                This tax posts directly using its Ledger Mapping below — no Tax
+                Components are configured for it.
+              </p>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                {ledgerMappingRows.map((row) => (
+                  <div key={row.label}>
+                    <span className="text-xs text-slate-400">{row.label}</span>
+                    <p className="text-sm font-medium text-[#0f2440]">
+                      {row.id ? ledgerNames[row.id] || `#${row.id}` : "Not mapped"}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {tax && isSplit && (
             <>
               <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
 
@@ -238,7 +326,6 @@ export default function TaxDetailsPage() {
           mode={drawerMode}
           initialData={selectedComponent}
           tax={tax}
-          otherComponentsTotal={otherComponentsTotal}
           setFormData={setFormData}
           onStatusChange={handleStatusChange}
         />

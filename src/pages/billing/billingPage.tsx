@@ -395,6 +395,7 @@ export default function BillingPage() {
   // ── Totals ────────────────────────────────────────────────────────────────
   const [subTotal, setSubTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
+  const [taxComponents, setTaxComponents] = useState<{ component_name: string; amount: number }[]>([]);
   const [itemsTotal, setItemsTotal] = useState(0); // subTotal + tax, pre discount/adjustment
   const [grandTotal, setGrandTotal] = useState(0); // final total, owned by SummaryCard
 
@@ -737,7 +738,9 @@ export default function BillingPage() {
           unit: i.unit || "Nos",
           rate: Number(i.rate || 0),
           discount_pct: Number(i.discount_pct || 0),
+          tax_id: i.tax_id ?? null,
           tax_pct: Number(i.tax_pct || 0),
+          components: i.components ?? [],
         })),
       };
 
@@ -926,6 +929,7 @@ export default function BillingPage() {
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}
+              onTaxComponentsChange={setTaxComponents}
             />
 
             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe]">
@@ -946,6 +950,7 @@ export default function BillingPage() {
                   type={type}
                   subTotal={subTotal}
                   taxAmount={taxAmount}
+                  taxComponents={taxComponents}
                   itemsTotal={itemsTotal}
                   taxMode={formState.tax_mode || "exclusive"}
                   discountAmount={discountAmount}

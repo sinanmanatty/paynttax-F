@@ -7,6 +7,17 @@ const defaultPaymentModes = [
   { label: "Cheque", value: "CHEQUE" },
 ];
 
+// Backend refund_method enum value for Sales Return "Credit Note" payments
+// (schemas/billing/salesReturnSchema.py :: SalesReturnCreate.refund_method).
+// The raw enum string should never be shown to the user — this is the only
+// mode value in the app where the display label intentionally differs from
+// the value sent to the backend.
+const modeDisplayLabels: Record<string, string> = {
+  CREDIT_NOTE: "Credit",
+};
+
+const displayLabel = (value: string) => modeDisplayLabels[value] || value;
+
 type PaymentModeSelectProps = {
   value: string;
   onChange: (value: string) => void;
@@ -31,7 +42,7 @@ export function PaymentModeSelect({
 }: PaymentModeSelectProps) {
   const [open, setOpen] = useState(false);
   const paymentModes = modes
-    ? modes.map((m) => ({ label: m, value: m }))
+    ? modes.map((m) => ({ label: displayLabel(m), value: m }))
     : defaultPaymentModes;
   const selected = paymentModes.find((mode) => mode.value === value);
 
@@ -45,7 +56,7 @@ export function PaymentModeSelect({
           open ? "border-[#0146AD] ring-1 ring-[#0146AD]" : "border-slate-300"
         }`}
       >
-        <span className="truncate">{selected?.label || value}</span>
+        <span className="truncate">{selected?.label || displayLabel(value)}</span>
         <ChevronDown
           size={16}
           className={`shrink-0 text-slate-400 transition ${open ? "rotate-180" : ""}`}

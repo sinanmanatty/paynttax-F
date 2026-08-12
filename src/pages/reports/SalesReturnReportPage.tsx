@@ -19,7 +19,10 @@ const reportReturnStatus = (row: any) => {
   if (status === "refunded" || status === "posted" || status === "cancelled") {
     return status.toUpperCase();
   }
-  if (payMode && payMode !== "CREDIT" && payMode !== "CREDIT NOTE") {
+  // "CREDIT" / "CREDIT NOTE" (space) are legacy refund_method values from
+  // historical rows; "CREDIT_NOTE" (underscore) is the current backend enum
+  // value (schemas/billing/salesReturnSchema.py :: SalesReturnCreate).
+  if (payMode && payMode !== "CREDIT" && payMode !== "CREDIT NOTE" && payMode !== "CREDIT_NOTE") {
     return "REFUNDED";
   }
   return status ? status.toUpperCase() : "-";

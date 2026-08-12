@@ -15,19 +15,34 @@ export const taxComponentColumns = (isAdmin: boolean): Column<TaxComponent>[] =>
     },
     { key: "component_code", label: "CODE" },
     {
-      key: "rate",
-      label: "RATE",
+      key: "purchase_rate",
+      label: "PURCHASE RATE",
       render: (row) => (
         <span>
-          {row.rate ?? 0}
+          {row.purchase_rate ?? row.rate ?? 0}
           {row.calculation_type === "percentage" ? "%" : ""}
         </span>
       ),
     },
     {
-      key: "ledger_name",
-      label: "LEDGER",
-      render: (row) => row.ledger_name || "-",
+      key: "sales_rate",
+      label: "SALES RATE",
+      render: (row) => (
+        <span>
+          {row.sales_rate ?? row.rate ?? 0}
+          {row.calculation_type === "percentage" ? "%" : ""}
+        </span>
+      ),
+    },
+    {
+      key: "input_ledger_name",
+      label: "INPUT LEDGER",
+      render: (row) => row.input_ledger_name || row.ledger_name || "-",
+    },
+    {
+      key: "output_ledger_name",
+      label: "OUTPUT LEDGER",
+      render: (row) => row.output_ledger_name || row.ledger_name || "-",
     },
     { key: "priority", label: "PRIORITY" },
     {

@@ -105,8 +105,16 @@ export default function TaxSummaryReportPage() {
     subtitleSingle: "Selected tax summary entry",
     columns: taxSummaryReportColumns,
     data,
+    // purchaseAmount/salesAmount are taxable BASE — each component row (CGST,
+    // SGST, ...) of the same tax carries the full base by design (so a
+    // per-row "taxable base" figure is always correct to read on its own),
+    // but that means summing the column across rows in the footer Total
+    // would double-count the same transaction's base once per component.
+    // purchaseTax/salesTax/netTax are the actual tax AMOUNTS, which genuinely
+    // are additive across components (CGST tax + SGST tax = total tax), so
+    // those stay in totalKeys.
     amountKeys: ["purchaseAmount", "purchaseTax", "salesAmount", "salesTax", "netTax"],
-    totalKeys: ["purchaseAmount", "purchaseTax", "salesAmount", "salesTax", "netTax"],
+    totalKeys: ["purchaseTax", "salesTax", "netTax"],
     actions: { print: true },
     serverDateFilter: true,
     filtersSlot,

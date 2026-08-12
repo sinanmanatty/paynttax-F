@@ -1,5 +1,15 @@
 import api from "../../api/api";
 
+/** Mirrors backend schemas/inventory/purchaseReturnSchema.py :: PurchaseReturnItemTaxComponentCreate */
+export interface PurchaseReturnItemTaxComponentCreate {
+  tax_component_id?: number | null;
+  component_name: string;
+  component_code?: string | null;
+  component_rate: number;
+  component_amount: number;
+  ledger_id?: number | null;
+}
+
 export interface PurchaseReturnItemCreate {
   product_id: number;
   product_name: string;
@@ -10,7 +20,10 @@ export interface PurchaseReturnItemCreate {
   unit: string;
   rate: number;
   discount_pct: number;
+  tax_id?: number | null;
   tax_pct: number;
+  // Per-component tax breakdown, same convention as PurchaseItemCreate.
+  components?: PurchaseReturnItemTaxComponentCreate[];
 }
 
 export interface PurchaseReturnCreate {
@@ -21,6 +34,9 @@ export interface PurchaseReturnCreate {
   stock_location_id?:  number;
   return_date?:        string;
   tax_mode?:           string;
+  /** CREDIT (payable adjustment) | CASH | BANK — drives which ledger the
+   *  settlement leg posts to on the backend. */
+  refund_method?:      string;
   discount_amount?:    number;
   adjustment_amount?:  number;
   generate_debit_note?: boolean;

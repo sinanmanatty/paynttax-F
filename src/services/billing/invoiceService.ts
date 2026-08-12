@@ -2,6 +2,16 @@ import api from "../../api/api";
 
 // ─── Request Types ────────────────────────────────────────────────────────────
 
+/** Mirrors backend schemas/billing/invoiceSchema.py :: InvoiceItemTaxComponentCreate */
+export interface InvoiceItemTaxComponentCreate {
+  tax_component_id?: number | null;
+  component_name: string;
+  component_code?: string | null;
+  component_rate: number;
+  component_amount: number;
+  ledger_id?: number | null;
+}
+
 export interface InvoiceItemCreate {
   product_id?: number;
   product_name: string;
@@ -12,6 +22,11 @@ export interface InvoiceItemCreate {
   discount_pct: number;
   tax_id?: number | null;
   tax_pct: number;
+  // Per-component tax breakdown (CGST/SGST/IGST/...) when the selected Tax
+  // has Tax Components under it. Empty/omitted when it doesn't. Must be
+  // forwarded from ProductTable — dropping it forces the posting engine
+  // down the legacy rate-bucket path.
+  components?: InvoiceItemTaxComponentCreate[];
 }
 
 export type InvoiceSourceType =
