@@ -11,6 +11,7 @@ import { useLanguage } from "../../i18n";
 import {
   getStockReport,
   type StockItem,
+  type StockBatchRow,
 } from "../../services/inventory/StockService";
 
 type StockReportRow = {
@@ -18,7 +19,9 @@ type StockReportRow = {
   itemName: string;
   itemCode: string;
   barCode: string;
+  barcodeSource: string;
   category: string;
+  itemType: string;
   sellingPrice: number;
   vat: number;
   cost: number;
@@ -39,6 +42,7 @@ type StockReportRow = {
   sellingPriceIncTax: number;
   minSellingRate: number;
   maxSellingRate: number;
+  batches: StockBatchRow[];
 };
 
 type FilterBy = "all" | "itemName" | "itemCode" | "category" | "stock";
@@ -52,7 +56,7 @@ type SortBy =
   | "stock"
   | "stockValue";
 type SortOrder = "asc" | "desc";
-type DetailTab = "info" | "specifications" | "image";
+type DetailTab = "info" | "batches" | "specifications" | "image";
 
 const filterOptions: { value: FilterBy; label: string }[] = [
   { value: "all", label: "All" },
@@ -73,11 +77,20 @@ const sortOptions: { value: SortBy; label: string }[] = [
   { value: "stockValue", label: "Stock Value" },
 ];
 
+const itemTypeLabels: Record<string, string> = {
+  product: "Product",
+  raw_material: "Raw Material",
+  finished_good: "Finished Good",
+  service: "Service",
+};
+
 const printColumns = [
   { key: "itemName", label: "Item Name" },
   { key: "itemCode", label: "Item Code" },
   { key: "barCode", label: "Bar Code" },
+  { key: "barcodeSource", label: "Source" },
   { key: "category", label: "Category" },
+  { key: "itemType", label: "Item Type" },
   { key: "stockLocation", label: "Stock Location" },
   { key: "sellingPrice", label: "Selling Price", format: "currency" as const },
   { key: "vat", label: "VAT %", format: "number" as const },
@@ -104,7 +117,17 @@ const stockColumns: Column<StockReportRow>[] = [
   { key: "itemName", label: "ITEM NAME" },
   { key: "itemCode", label: "ITEM CODE" },
   { key: "barCode", label: "BAR CODE" },
+  { key: "barcodeSource", label: "SOURCE" },
   { key: "category", label: "CATEGORY" },
+  {
+    key: "itemType",
+    label: "ITEM TYPE",
+    render: (row) => (
+      <span className="bg-purple-100 text-purple-600 px-2 py-1 rounded text-xs uppercase">
+        {row.itemType}
+      </span>
+    ),
+  },
   { key: "stockLocation", label: "STOCK LOCATION" },
   {
     key: "sellingPrice",
@@ -144,8 +167,10 @@ function mapStockItem(item: StockItem): StockReportRow {
     id: item.product_id,
     itemName: item.name || "-",
     itemCode: item.code || "--",
-    barCode: item.code || "--",
+    barCode: item.barcode || "--",
+    barcodeSource: item.barcode_source || "-",
     category: item.category_id != null ? String(item.category_id) : "-",
+    itemType: itemTypeLabels[item.item_type ?? "product"] ?? (item.item_type || "Product"),
     sellingPrice: toNumber(item.selling_price_exc_tax),
     vat: saleTax,
     cost,
@@ -166,8 +191,33 @@ function mapStockItem(item: StockItem): StockReportRow {
     sellingPriceIncTax: toNumber(item.selling_price_inc_tax),
     minSellingRate: toNumber(item.min_selling_rate),
     maxSellingRate: toNumber(item.max_selling_rate),
+    batches: item.batches || [],
   };
 }
+
+const formatBatchDate = (value: string | null) => {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+  return date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+};
+
+const getBatchStatus = (expiryDate: string | null): "expired" | "soon" | "ok" | "none" => {
+  if (!expiryDate) return "none";
+  const date = new Date(expiryDate);
+  if (Number.isNaN(date.getTime())) return "none";
+  const days = Math.floor((date.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+  if (days < 0) return "expired";
+  if (days <= 30) return "soon";
+  return "ok";
+};
+
+const batchStatusClass: Record<string, string> = {
+  expired: "bg-red-50 text-red-600",
+  soon: "bg-amber-50 text-amber-600",
+  ok: "bg-green-50 text-green-600",
+  none: "text-slate-500",
+};
 
 function DetailTile({ label, value }: { label: string; value: string }) {
   const { t } = useLanguage();
@@ -189,6 +239,7 @@ function StockExpandedDetails({ row }: { row: StockReportRow }) {
     stockGap > 0 ? `${stockGap} Nos below reorder` : "Within reorder level";
   const tabs: { key: DetailTab; label: string }[] = [
     { key: "info", label: "STOCK INFO" },
+    ...(row.batches.length > 0 ? [{ key: "batches" as DetailTab, label: "BATCHES" }] : []),
     { key: "specifications", label: "STOCK SPECIFICATIONS" },
     { key: "image", label: "STOCK IMAGE" },
   ];
@@ -196,6 +247,7 @@ function StockExpandedDetails({ row }: { row: StockReportRow }) {
     { label: "Item Name", value: row.itemName },
     { label: "Item Code", value: row.itemCode },
     { label: "Bar Code", value: row.barCode },
+    { label: "Source", value: row.barcodeSource },
     { label: "Category", value: row.category },
     { label: "Current Stock", value: `${stock} Nos` },
     { label: "Opening Stock", value: `${row.openingStock} Nos` },
@@ -235,6 +287,42 @@ function StockExpandedDetails({ row }: { row: StockReportRow }) {
           {infoItems.map((item) => (
             <DetailTile key={item.label} label={item.label} value={item.value} />
           ))}
+        </div>
+      )}
+
+      {activeTab === "batches" && (
+        <div className="mx-auto w-[92%] max-w-[1550px] overflow-hidden rounded-md border border-slate-300">
+          <table className="w-full text-left text-[12px]">
+            <thead className="bg-slate-50 text-slate-500">
+              <tr>
+                <th className="px-3 py-2 font-semibold">{t("Batch No")}</th>
+                <th className="px-3 py-2 font-semibold">{t("Qty")}</th>
+                <th className="px-3 py-2 font-semibold">{t("Pack Date")}</th>
+                <th className="px-3 py-2 font-semibold">{t("Expiry Date")}</th>
+                <th className="px-3 py-2 font-semibold">{t("Warehouse")}</th>
+                <th className="px-3 py-2 font-semibold">{t("Status")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {row.batches.map((batch) => {
+                const status = getBatchStatus(batch.expiryDate);
+                return (
+                  <tr key={batch.batch_id} className="border-t border-slate-200">
+                    <td className="px-3 py-2 font-medium text-[#0d254b]">{batch.batchNo}</td>
+                    <td className="px-3 py-2">{batch.quantity}</td>
+                    <td className="px-3 py-2">{formatBatchDate(batch.packDate)}</td>
+                    <td className="px-3 py-2">{formatBatchDate(batch.expiryDate)}</td>
+                    <td className="px-3 py-2">{batch.warehouse}</td>
+                    <td className="px-3 py-2">
+                      <span className={`rounded px-2 py-0.5 text-[10px] font-semibold ${batchStatusClass[status]}`}>
+                        {status === "none" ? "-" : status === "soon" ? "Expiring Soon" : status === "expired" ? "Expired" : "OK"}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 
@@ -325,6 +413,7 @@ export default function StockReportPage() {
   const [rows, setRows] = useState<StockReportRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [stockLocation, setStockLocation] = useState("all");
+  const [itemTypeFilter, setItemTypeFilter] = useState("all");
   const [filterBy, setFilterBy] = useState<FilterBy>("all");
   const [sortBy, setSortBy] = useState<SortBy>("all");
   const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
@@ -355,6 +444,14 @@ export default function StockReportPage() {
     ];
   }, [rows]);
 
+  const itemTypes = useMemo(() => {
+    const uniqueTypes = Array.from(new Set(rows.map((row) => row.itemType)));
+    return [
+      { value: "all", label: "All" },
+      ...uniqueTypes.map((type) => ({ value: type, label: type })),
+    ];
+  }, [rows]);
+
   const filteredRows = useMemo(() => {
     const loweredSearch = appliedSearch.trim().toLowerCase();
     const selectedStockFilters = [
@@ -365,6 +462,7 @@ export default function StockReportPage() {
 
     const visibleRows = rows.filter((row) => {
       if (stockLocation !== "all" && row.stockLocation !== stockLocation) return false;
+      if (itemTypeFilter !== "all" && row.itemType !== itemTypeFilter) return false;
 
       if (selectedStockFilters.length > 0) {
         const matchesStockFilter = selectedStockFilters.some((filter) => {
@@ -401,6 +499,7 @@ export default function StockReportPage() {
   }, [
     appliedSearch,
     filterBy,
+    itemTypeFilter,
     rows,
     showAvailable,
     showNegative,
@@ -435,7 +534,9 @@ export default function StockReportPage() {
         row.itemName,
         row.itemCode,
         row.barCode,
+        row.barcodeSource,
         row.category,
+        row.itemType,
         row.stockLocation,
         row.sellingPrice,
         row.vat,
@@ -459,6 +560,7 @@ export default function StockReportPage() {
 
   const handleClear = () => {
     setStockLocation("all");
+    setItemTypeFilter("all");
     setFilterBy("all");
     setSortBy("all");
     setSortOrder("asc");
@@ -494,6 +596,12 @@ export default function StockReportPage() {
                 value={stockLocation}
                 options={stockLocations}
                 onChange={setStockLocation}
+              />
+              <SmallSelect
+                label="Item Type"
+                value={itemTypeFilter}
+                options={itemTypes}
+                onChange={setItemTypeFilter}
               />
               <SmallSelect
                 label="Filter By"

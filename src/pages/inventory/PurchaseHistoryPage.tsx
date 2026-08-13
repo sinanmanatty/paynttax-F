@@ -15,6 +15,7 @@ import {
   getAllPurchases,
   type PurchaseOut,
 } from "../../services/inventory/purchaseService";
+import { getProducts } from "../../services/creations/productService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -67,8 +68,15 @@ function filterPurchasesByDate(
 }
 
 // ─── Map real Purchase → PurchaseRow (info + details for expanded panel) ─────
+// barcodeById: product_id -> {barcode, barcode_source} — items only snapshot
+// product_name/product_code at purchase time, never barcode, so this always
+// reflects the product's current barcode/source (same convention as every
+// other barcode-consuming view).
 
-function mapPurchase(p: PurchaseOut): PurchaseRow {
+function mapPurchase(
+  p: PurchaseOut,
+  barcodeById: Map<number, { barcode: string | null; barcode_source: string | null }>,
+): PurchaseRow {
   const currency = p.currency || "INR";
 
   return {
@@ -108,6 +116,8 @@ function mapPurchase(p: PurchaseOut): PurchaseRow {
       date: fmtDate(p.purchase_date || p.created_at),
       product: item.product_name,
       code: item.product_code || "—",
+      barcode: barcodeById.get(item.product_id)?.barcode || "—",
+      barcodeSource: barcodeById.get(item.product_id)?.barcode_source || "—",
       qty: String(item.qty),
       unit: item.unit || "Nos",
       rate: fmtMoney(item.rate, currency),
@@ -127,6 +137,27 @@ export default function PurchaseHistoryPage() {
   const [initialFilters] = useState(() => ({ fromDate: today, toDate: today }));
   const [purchases, setPurchases] = useState<PurchaseRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [barcodeById, setBarcodeById] = useState<
+    Map<number, { barcode: string | null; barcode_source: string | null }>
+  >(new Map());
+
+  // Product barcode/source loaded once — item rows never carry barcode
+  // themselves, only a product_id to look it up by.
+  useEffect(() => {
+    getProducts()
+      .then((res) => {
+        const products: any[] = res?.data?.data ?? [];
+        setBarcodeById(
+          new Map(
+            products.map((p) => [
+              p.id,
+              { barcode: p.barcode ?? null, barcode_source: p.barcode_source ?? null },
+            ]),
+          ),
+        );
+      })
+      .catch(() => setBarcodeById(new Map()));
+  }, []);
 
   // ── Load all purchases on mount ───────────────────────────────────────────
   const loadPurchases = (filters?: { fromDate?: string; toDate?: string } | null) => {
@@ -137,7 +168,9 @@ export default function PurchaseHistoryPage() {
     })
       .then((res) => {
         const raw: PurchaseOut[] = res?.data?.data ?? [];
-        setPurchases(filterPurchasesByDate(raw, filters).map(mapPurchase));
+        setPurchases(
+          filterPurchasesByDate(raw, filters).map((p) => mapPurchase(p, barcodeById)),
+        );
       })
       .catch(() => setPurchases([]))
       .finally(() => setLoading(false));
@@ -145,7 +178,10 @@ export default function PurchaseHistoryPage() {
 
   useEffect(() => {
     loadPurchases(initialFilters);
-  }, [initialFilters]);
+    // Re-runs once the product barcode map lands (it starts empty) so the
+    // Barcode/Source columns don't stay stuck on placeholders after mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFilters, barcodeById]);
 
   // ── Table filter (column search) ──────────────────────────────────────────
   const { filteredData, applyFilter } = useTableFilter(purchases);

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Download, Filter, Printer, Send } from "lucide-react";
+import { Download, Filter, Printer } from "lucide-react";
 import toast from "react-hot-toast";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -60,6 +60,10 @@ export default function BankReconciliationPage() {
   const [data, setData] = useState<BankReconciliationData | null>(null);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
+  // Row ids with a reconcile/cleared-date mutation currently in flight —
+  // disables that row's checkbox/date input and is the source of truth for
+  // "don't show Reconciled until the backend actually confirms it" below.
+  const [pendingRowIds, setPendingRowIds] = useState<Set<number>>(new Set());
 
   useEffect(() => {
     getBankLedgers()
@@ -156,25 +160,63 @@ export default function BankReconciliationPage() {
     });
   };
 
-  const handleToggleReconciled = async (row: BankReconciliationRow, checked: boolean) => {
-    const clearedDate = checked ? (row.cleared_date || today()) : null;
-    updateRow(row.id, { is_reconciled: checked, cleared_date: clearedDate });
+  const withRowPending = async (rowId: number, work: () => Promise<void>) => {
+    setPendingRowIds((prev) => new Set(prev).add(rowId));
     try {
-      await setLineReconciliation(row.id, { cleared_date: clearedDate, is_reconciled: checked });
-    } catch {
-      updateRow(row.id, { is_reconciled: row.is_reconciled, cleared_date: row.cleared_date });
-      toast.error("Failed to update reconciliation");
+      await work();
+    } finally {
+      setPendingRowIds((prev) => {
+        const next = new Set(prev);
+        next.delete(rowId);
+        return next;
+      });
     }
   };
 
-  const handleClearedDateChange = async (row: BankReconciliationRow, value: string) => {
+  // Backend now returns a real reason for a rejected reconciliation (e.g.
+  // "This line belongs to a reversed voucher and can no longer be
+  // reconciled.") — surface it instead of a generic failure message.
+  const errorMessage = (err: unknown, fallback: string) =>
+    (err as any)?.response?.data?.detail || fallback;
+
+  const handleToggleReconciled = (row: BankReconciliationRow, checked: boolean) => {
+    const clearedDate = checked ? (row.cleared_date || today()) : null;
+    void withRowPending(row.id, async () => {
+      try {
+        const res = await setLineReconciliation(row.id, { cleared_date: clearedDate, is_reconciled: checked });
+        const saved = getResponseObject<Partial<BankReconciliationRow> | null>(res, null);
+        // Only reflect the change once the backend has actually confirmed
+        // it — never optimistically before this point. Prefer the
+        // backend's own returned state over the locally-computed value,
+        // since it's the authority (e.g. it also sets reconciled_by/at).
+        updateRow(row.id, {
+          is_reconciled: saved?.is_reconciled ?? checked,
+          cleared_date: saved?.cleared_date ?? clearedDate,
+          reconciled_by: saved?.reconciled_by ?? null,
+          reconciled_at: saved?.reconciled_at ?? null,
+        });
+      } catch (err) {
+        // Nothing was optimistically changed, so there's nothing to roll
+        // back — the row simply stays exactly as it was.
+        toast.error(errorMessage(err, "Failed to update reconciliation"));
+      }
+    });
+  };
+
+  const handleClearedDateChange = (row: BankReconciliationRow, value: string) => {
     const clearedDate = value || null;
-    updateRow(row.id, { cleared_date: clearedDate });
-    try {
-      await setLineReconciliation(row.id, { cleared_date: clearedDate, is_reconciled: row.is_reconciled });
-    } catch {
-      toast.error("Failed to update cleared date");
-    }
+    void withRowPending(row.id, async () => {
+      try {
+        const res = await setLineReconciliation(row.id, { cleared_date: clearedDate, is_reconciled: row.is_reconciled });
+        const saved = getResponseObject<Partial<BankReconciliationRow> | null>(res, null);
+        updateRow(row.id, {
+          cleared_date: saved?.cleared_date ?? clearedDate,
+          is_reconciled: saved?.is_reconciled ?? row.is_reconciled,
+        });
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to update cleared date"));
+      }
+    });
   };
 
   const exportRows = [
@@ -244,13 +286,6 @@ export default function BankReconciliationPage() {
                 </button>
                 <button type="button" onClick={handleExport} className={actionClass}>
                   <Download size={16} /> Export
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toast.success("Bank reconciliation ready to send")}
-                  className={actionClass}
-                >
-                  Send <Send size={16} />
                 </button>
               </div>
             </div>
@@ -439,17 +474,24 @@ export default function BankReconciliationPage() {
                             <td className={tdClass}>
                               <input
                                 type="date"
-                                className="h-8 w-36 rounded border border-[#B8C7DD] px-2 text-xs"
+                                disabled={pendingRowIds.has(row.id)}
+                                className="h-8 w-36 rounded border border-[#B8C7DD] px-2 text-xs disabled:cursor-not-allowed disabled:opacity-50"
                                 value={row.cleared_date ? row.cleared_date.slice(0, 10) : ""}
-                                onChange={(event) => void handleClearedDateChange(row, event.target.value)}
+                                onChange={(event) => handleClearedDateChange(row, event.target.value)}
                               />
                             </td>
                             <td className={tdClass}>
                               <input
                                 type="checkbox"
-                                className={checkboxClass}
+                                disabled={pendingRowIds.has(row.id)}
+                                className={`${checkboxClass} disabled:cursor-not-allowed disabled:opacity-50`}
                                 checked={row.is_reconciled}
-                                onChange={(event) => void handleToggleReconciled(row, event.target.checked)}
+                                title={
+                                  row.reconciled_by
+                                    ? `Reconciled by ${row.reconciled_by}${row.reconciled_at ? ` on ${row.reconciled_at.slice(0, 10)}` : ""}`
+                                    : undefined
+                                }
+                                onChange={(event) => handleToggleReconciled(row, event.target.checked)}
                               />
                             </td>
                           </tr>

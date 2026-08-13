@@ -1,6 +1,6 @@
 type Props = {
   products: any[];
-  addToCart: (product: any) => void;
+  addToCart: (product: any) => void | Promise<void>;
   layout: "compact" | "normal" | "large";
 };
 

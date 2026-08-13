@@ -43,6 +43,7 @@ import { createAccountingVoucher } from "../../services/accounting/voucherServic
 import type { Ledger } from "../../types/creationTable";
 import { getResponseList, getResponseObject } from "../../utils/apiResponse";
 import { useAuthStore } from "../../store/authStore";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -157,6 +158,7 @@ export type VoucherPageConfig = {
 export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { openPrintForm } = usePrintModal();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const currentUser = useAuthStore((s) => s.user);
   const currentUserId = useAuthStore((s) => s.userId);
@@ -531,20 +533,80 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     }
   };
 
-  const handleSave = async () => {
+  const voucherPrintTitle =
+    config.voucherType === "payment"
+      ? "Payment Voucher"
+      : config.voucherType === "receipt"
+        ? "Receipt Voucher"
+        : config.voucherType === "journal"
+          ? "Journal Voucher"
+          : config.voucherType === "debit_note"
+            ? "Debit Note"
+            : "Credit Note";
+
+  // Print a voucher through the shared pipeline. Ledger lines render as the
+  // item table; documentTitle carries the voucher kind. Passing data overrides
+  // form state (used after save, when the form has already been reset).
+  const openVoucherPrint = (data?: {
+    voucherNo?: string;
+    date?: string;
+    rows?: typeof rows;
+    total?: number;
+    paymentMode?: string;
+    narration?: string;
+    employee?: string;
+  }) => {
+    const rowsToPrint = data?.rows ?? rows;
+    const dateToPrint = data?.date || moreInfo.date;
+    const totalToPrint = data?.total ?? grandTotal;
+
+    openPrintForm("invoice", {
+      documentTitle: voucherPrintTitle,
+      invoiceNo: data?.voucherNo || voucherNo,
+      invoiceDate: dateToPrint,
+      customerName: "",
+      customerPhone: "",
+      customerAddress: "",
+      paymentMode: data?.paymentMode || paymentMode || "CASH",
+      salesman: data?.employee ?? moreInfo.employee ?? "",
+      items: rowsToPrint.map((row) => ({
+        name: row.ledgerName || "-",
+        description: row.narration || "",
+        qty: 1,
+        price: row.debitAmount || row.creditAmount || 0,
+        tax: 0,
+        total: row.debitAmount || row.creditAmount || 0,
+      })),
+      subtotal: totalToPrint,
+      taxAmount: 0,
+      discount: 0,
+      total: totalToPrint,
+      amountInWords: "",
+      terms: data?.narration ?? narration ?? "",
+      companyName: "",
+      companyAddress: "",
+      companyPhone: "",
+      trn: "",
+      dueDate: dateToPrint,
+      bankDetails: null,
+    });
+  };
+
+  const handleSave = async (): Promise<string | null> => {
     const payload = buildVoucherPayload();
     if (!payload.lines.length) {
       toast.error("Please choose a ledger and enter an amount");
-      return false;
+      return null;
     }
     const debitSum = Math.round(payload.debit_total * 100) / 100;
     const creditSum = Math.round(payload.credit_total * 100) / 100;
     if (debitSum !== creditSum) {
       toast.error(`Debit total (${debitSum.toFixed(2)}) must equal Credit total (${creditSum.toFixed(2)})`);
-      return false;
+      return null;
     }
     try {
       setSaving(true);
+      let savedNo = "";
       if (config.saveFn) {
         // Note types (debit_note / credit_note) use a different API shape
         const notePayload = {
@@ -563,8 +625,12 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
             credit_amount: line.credit_amount,
           })),
         };
-        await config.saveFn(notePayload);
+        const res = await config.saveFn(notePayload);
         toast.success(`${config.title} saved`);
+        savedNo =
+          res?.data?.data?.voucher_no ||
+          res?.data?.data?.note_no ||
+          "";
       } else {
         // payment/receipt only path — note types always pass config.saveFn above
         const res = await createAccountingVoucher({
@@ -573,22 +639,38 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
         });
         // Backend is the sole authority on voucher numbers — surface
         // whatever it actually persisted, not anything guessed client-side.
-        const savedNo = res?.data?.data?.voucher_no;
+        savedNo = res?.data?.data?.voucher_no || "";
         toast.success(savedNo ? `${config.title} saved — ${savedNo}` : `${config.title} saved`);
       }
+      // Capture the voucher number BEFORE resetForm clears the field.
+      const voucherNoBeforeReset = savedNo || voucherNo;
       resetForm();
-      return true;
+      return voucherNoBeforeReset || null;
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || err?.message || "Failed to save voucher");
-      return false;
+      return null;
     } finally {
       setSaving(false);
     }
   };
 
   const handleSaveAndPrint = async () => {
-    const saved = await handleSave();
-    if (saved) navigate("/settings/print");
+    // Snapshot the form BEFORE save — resetForm() clears it on success.
+    const snapshot = {
+      voucherNo: voucherNo || "",
+      date: moreInfo.date,
+      rows: rows.map((row) => ({ ...row })),
+      total: grandTotal,
+      paymentMode,
+      narration,
+      employee: moreInfo.employee,
+    };
+    const savedNo = await handleSave();
+    if (savedNo === null) return;
+    openVoucherPrint({
+      ...snapshot,
+      voucherNo: savedNo || snapshot.voucherNo,
+    });
   };
 
   const handleAttachmentChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -669,7 +751,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => navigate("/settings/print")}
+                  onClick={() => openVoucherPrint()}
                   className="flex h-9 w-9 items-center justify-center rounded-md bg-[#0146AD] text-white hover:bg-[#003f98]"
                   aria-label="Print"
                 >

@@ -85,15 +85,23 @@ type PendingKotInvoice = {
 };
 
 function mapKotItemToInitialItem(item: Record<string, any>): InitialItem {
+  const qty = Number(item.qty || 0);
+  const billedQty = Number(item.billed_qty || 0);
+  const remainingQty = Math.max(qty - billedQty, 0);
+
   return {
     product_id: item.product_id ?? undefined,
     product_name: item.product_name || "KOT Item",
     product_code: item.product_code || "",
-    qty: Number(item.qty || 0),
+    qty: remainingQty,
     unit: item.unit || "Nos",
     rate: Number(item.rate || 0),
     discount_pct: Number(item.discount_pct || 0),
     tax_pct: Number(item.tax_pct || 0),
+    specification: item.specification || "",
+    kot_item_id: item.id,
+    ordered_qty: qty,
+    billed_qty: billedQty,
   };
 }
 
@@ -663,6 +671,15 @@ export default function BillingPage() {
       toast.error("Please add at least one item");
       return;
     }
+    const missingBatch = validItems.find(
+      (i: any) => i.requires_batch && !i.batch_id,
+    );
+    if (missingBatch) {
+      toast.error(
+        `Select a batch for "${missingBatch.product_name || "item"}" — this product requires a batch on every sale.`,
+      );
+      return;
+    }
     const splits = formState.payments || [];
     if (splits.length > 0) {
       const paid = splits.reduce((s: number, p: any) => s + p.amount, 0);
@@ -729,6 +746,17 @@ export default function BillingPage() {
         source_id: formState.source_id || undefined,
         source_ids: formState.source_ids || undefined,
         source_no: formState.source_no || undefined,
+        kot_items:
+          formState.source_type === "kot"
+            ? validItems
+                .filter(
+                  (i) => Number((i as any).kot_item_id || 0) > 0,
+                )
+                .map((i) => ({
+                  id: Number((i as any).kot_item_id),
+                  billed_qty: Number(i.qty || 0),
+                }))
+            : undefined,
         status,
         items: validItems.map((i): InvoiceItemCreate => ({
           product_id: i.product_id || undefined,
@@ -741,6 +769,7 @@ export default function BillingPage() {
           tax_id: i.tax_id ?? null,
           tax_pct: Number(i.tax_pct || 0),
           components: i.components ?? [],
+          batch_id: (i as any).batch_id ? Number((i as any).batch_id) : undefined,
         })),
       };
 
@@ -751,9 +780,14 @@ export default function BillingPage() {
         : await createInvoice(payload);
       let savedInvoice = response.data?.data;
 
+      const expiryWarnings: string[] = response.data?.data?.expiryWarnings || [];
+      expiryWarnings.forEach((message) => toast.error(message, { duration: 6000 }));
+
       if (savedInvoice?.id && savedInvoice.status === "draft") {
         const postedResponse = await postInvoice(savedInvoice.id);
         savedInvoice = postedResponse.data?.data || savedInvoice;
+        const postWarnings: string[] = postedResponse.data?.data?.expiryWarnings || [];
+        postWarnings.forEach((message) => toast.error(message, { duration: 6000 }));
       }
 
       if (pendingKotInvoice) {

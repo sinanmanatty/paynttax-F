@@ -50,6 +50,7 @@ const printColumns = [
   { key: "itemName", label: "Item Name" },
   { key: "itemCode", label: "Item Code" },
   { key: "barCode", label: "Bar Code" },
+  { key: "barcodeSource", label: "Source" },
   { key: "category", label: "Category" },
   { key: "sellingPrice", label: "Selling Price", format: "currency" as const },
   { key: "vat", label: "VAT %", format: "number" as const },
@@ -67,6 +68,7 @@ const columns: Column<OpeningStockReportRow>[] = [
   { key: "itemName", label: "ITEM NAME" },
   { key: "itemCode", label: "ITEM CODE" },
   { key: "barCode", label: "BAR CODE" },
+  { key: "barcodeSource", label: "SOURCE" },
   { key: "category", label: "CATEGORY" },
   {
     key: "sellingPrice",
@@ -208,6 +210,7 @@ export default function OpeningStockReportPage() {
         row.itemName,
         row.itemCode,
         row.barCode,
+        row.barcodeSource,
         row.category,
         row.sellingPrice,
         row.vat,

@@ -61,6 +61,10 @@ export interface ReceiptCreate {
   payment_type: "Cash" | "Bank Transfer" | "Cheque" | "Online";
   remarks?: string;
   payment_date?: string;
+  // Only meaningful when payment_type === "Cheque".
+  cheque_number?: string;
+  cheque_date?: string;
+  pdc_cheque?: boolean;
 }
 
 export interface PaymentCreate {
@@ -71,6 +75,9 @@ export interface PaymentCreate {
   payment_type: "Cash" | "Bank Transfer" | "Cheque" | "Online";
   remarks?: string;
   payment_date?: string;
+  cheque_number?: string;
+  cheque_date?: string;
+  pdc_cheque?: boolean;
 }
 
 // ═════════════════════════════════════════════════════════════════════════════

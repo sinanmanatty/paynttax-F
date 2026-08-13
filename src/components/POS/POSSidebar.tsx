@@ -4,7 +4,7 @@ import CartItemCard from "./CartItemCard";
 interface Props {
   cart: any[];
   total: number;
-  updateQty: (id: number, type: string) => void;
+  updateQty: (lineKey: string, type: string) => void;
   onEditItem: (item: any) => void;
 
   selectedCustomer?: any;
@@ -105,7 +105,7 @@ export default function POSSidebar({
           ) : (
             cart.map((item, index) => (
               <CartItemCard
-                key={item.id}
+                key={item.line_key ?? `${item.id}::none`}
                 item={item}
                 index={index}
                 updateQty={updateQty}

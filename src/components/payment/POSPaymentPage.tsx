@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ArrowLeft, CircleDollarSign, CreditCard, Download, Plus, Save } from "lucide-react";
 
@@ -15,6 +15,7 @@ import {
   type InvoiceCreate,
 } from "../../services/billing/invoiceService";
 import { getProductById } from "../../services/creations/productService";
+import { getKotById } from "../../services/creations/kotMasterService";
 import { todayLocalDate } from "../../utils/localDate";
 import { calcTaxLine, calcTaxTotals } from "../../utils/taxCalculation";
 
@@ -32,9 +33,24 @@ type Props = {
     storeLocation?: string;
   };
   cart?: any[];
+  // Active KOT Context — ids only (Phase 2, pos.tsx). Presence of this
+  // array (non-empty) is what switches buildPayload() from plain walk-in
+  // shape to the KOT-linked shape. Absent/empty -> behavior byte-identical
+  // to before this change.
+  kotIds?: number[];
+  // Called when the pre-save KOT re-check clamps/drops a cart line because
+  // another terminal billed some/all of it in the meantime. pos.tsx wires
+  // this to its own setCart so the correction is visible on screen (and in
+  // the recomputed grand total) before the cashier retries Save — never
+  // silently bills a different amount than what was shown.
+  onCartAdjusted?: (nextCart: any[]) => void;
   onBack: () => void;
   onSaved?: () => void;
 };
+
+// Mirrors KOT_BILLABLE_STATUSES in pos.tsx / isInvoiceSelectable() in
+// KotListPage.tsx — kept in sync manually (Phase 1 dedup deferred).
+const KOT_BILLABLE_STATUSES = ["ready", "served", "partially_billed"];
 
 type SinglePaymentMode = "Cash" | "Credit";
 
@@ -68,6 +84,8 @@ export default function POSPaymentPage({
   employee,
   salesInfo,
   cart = [],
+  kotIds = [],
+  onCartAdjusted,
   onBack,
   onSaved,
 }: Props) {
@@ -88,6 +106,7 @@ export default function POSPaymentPage({
   ]);
   const [invoiceNo, setInvoiceNo] = useState("2");
   const [isSaving, setIsSaving] = useState(false);
+  const savingRef = useRef(false);
   const [saveError, setSaveError] = useState("");
 
   const [showDiscount, setShowDiscount] = useState(false);
@@ -188,6 +207,15 @@ export default function POSPaymentPage({
     setPayments(validPayments);
   };
 
+  // When kotIds is non-empty (Active KOT Context set by pos.tsx, Phase 2),
+  // this payload MUST carry the same source_type/source_id/source_ids/
+  // kot_items shape billingPage.tsx's performSave() sends — reusing the
+  // existing, already-guarded invoiceRepository.create_invoice() /
+  // mark_kots_billed() path exactly, not a new one. When kotIds is empty
+  // (walk-in), every one of these fields stays undefined — identical to
+  // pre-Phase-3 behavior.
+  const hasKotContext = kotIds.length > 0;
+
   const buildPayload = (): InvoiceCreate => ({
     customer_id: customer?.id && Number(customer.id) > 0 ? Number(customer.id) : undefined,
     customer_name:
@@ -212,6 +240,22 @@ export default function POSPaymentPage({
     discount_amount: Number(discount.amount || 0),
     adjustment_amount: Number(adjustmentTotal || 0),
     narration,
+    source_type: hasKotContext ? "kot" : undefined,
+    source_id: hasKotContext ? kotIds[0] : undefined,
+    source_ids: hasKotContext ? kotIds : undefined,
+    // kot_items shape matches billingPage.tsx performSave() exactly:
+    // {id: kot_item_id, billed_qty: qty}. Backend's create_invoice()
+    // requires this whenever source_type==="kot" (raises 400 otherwise) —
+    // that existing guard is what protects against an incomplete payload,
+    // not any new frontend validation.
+    kot_items: hasKotContext
+      ? cart
+          .filter((item) => Number(item.kot_item_id || 0) > 0)
+          .map((item) => ({
+            id: Number(item.kot_item_id),
+            billed_qty: Number(item.qty || 0),
+          }))
+      : undefined,
     items: cart.map((item) => ({
       product_id: item.id ? Number(item.id) : undefined,
       product_name: item.product_name || item.name || "Item",
@@ -221,13 +265,23 @@ export default function POSPaymentPage({
       rate: Number(item.price || item.rate || 0),
       discount_pct: Number(item.discount_pct || 0),
       tax_pct: Number(item.tax_pct || 0),
+      batch_id: item.batch_id ? Number(item.batch_id) : undefined,
     })),
   });
 
   const handleSave = async (printAfterSave = false) => {
+    // Synchronous re-entrancy guard — disabled={isSaving} on the button
+    // only takes effect after React re-renders, leaving a brief window
+    // where a double-click or key-repeat could fire handleSave twice
+    // before either sees isSaving=true. savingRef is set synchronously,
+    // closing that window regardless of render timing.
+    if (savingRef.current) return;
+    savingRef.current = true;
+
     setSaveError("");
 
     if (cart.length === 0) {
+      savingRef.current = false;
       setSaveError("Add at least one item before saving.");
       return;
     }
@@ -240,6 +294,111 @@ export default function POSPaymentPage({
           `${missingProduct.product_name || missingProduct.name || "Selected item"} no longer exists. Remove it and add the item again.`,
         );
       }
+
+      // Re-validate the linked KOT(s) immediately before saving — the
+      // cashier may have sat on this payment screen for a while, and
+      // another terminal could have billed/cancelled the KOT(s) in the
+      // meantime. This is a UX-only early check: the backend's own guard
+      // (create_invoice's kot_items requirement + mark_kots_billed's
+      // atomic oversell-safe UPDATE) is the actual source of truth and is
+      // never bypassed — this just gives a clearer message before the
+      // round-trip instead of a raw 400 after.
+      if (hasKotContext) {
+        const kotItemLines = cart.filter((item) => Number(item.kot_item_id || 0) > 0);
+        if (kotItemLines.length === 0) {
+          throw new Error(
+            "This cart lost its KOT item linkage. Go back and reload it from the KOT list.",
+          );
+        }
+
+        const freshKots = await Promise.all(
+          kotIds.map((id) =>
+            getKotById(id).then(
+              (res) => res?.data?.data ?? null,
+              () => null,
+            ),
+          ),
+        );
+
+        const missingKots = freshKots.filter((kot) => !kot);
+        if (missingKots.length > 0) {
+          throw new Error("One or more linked KOTs could not be found. Go back and reload from the KOT list.");
+        }
+
+        const nonBillable = freshKots.filter(
+          (kot: any) => !KOT_BILLABLE_STATUSES.includes(String(kot.status || "").toLowerCase()),
+        );
+        if (nonBillable.length > 0) {
+          const nos = nonBillable.map((kot: any) => kot.kot_no || `#${kot.id}`).join(", ");
+          throw new Error(
+            `KOT ${nos} is no longer billable (already billed or cancelled). Go back and reload from the KOT list.`,
+          );
+        }
+
+        // Quantity sync — not just an overall billable/not-billable check.
+        // Example: KOT has Burger x5, another terminal bills 2 while this
+        // cart still shows 5 (loaded before that happened, or just sitting
+        // idle on this screen) — remaining is 3, not 0, so the status-only
+        // check above would pass right through and let this terminal try
+        // to bill 5 against 3 remaining. Compare each line's requested qty
+        // against the FRESH remaining, not the cart's own stale qty.
+        const freshItemById = new Map<number, any>(
+          freshKots.flatMap((kot: any) =>
+            (kot.items ?? []).map((item: any): [number, any] => [item.id, item]),
+          ),
+        );
+
+        let anyDropped = false;
+        let anyClamped = false;
+        const droppedNames: string[] = [];
+        const clampedNames: string[] = [];
+
+        const reconciledKotLines = kotItemLines
+          .map((line) => {
+            const freshItem = freshItemById.get(Number(line.kot_item_id));
+            const remaining = freshItem
+              ? Number(freshItem.qty || 0) - Number(freshItem.billed_qty || 0)
+              : 0;
+            const requested = Number(line.qty || 0);
+            const name = line.product_name || line.name || "item";
+
+            if (!freshItem || remaining <= 0) {
+              anyDropped = true;
+              droppedNames.push(name);
+              return null;
+            }
+            if (requested > remaining) {
+              anyClamped = true;
+              clampedNames.push(`${name} (${requested} → ${remaining})`);
+              return { ...line, qty: remaining };
+            }
+            return line;
+          })
+          .filter(Boolean) as any[];
+
+        if (anyDropped || anyClamped) {
+          // Rebuild the full cart: reconciled KOT lines + any non-KOT
+          // lines untouched, in original order.
+          const reconciledByLineKey = new Map(
+            reconciledKotLines.map((line) => [line.line_key, line]),
+          );
+          const kotLineKeys = new Set(kotItemLines.map((line) => line.line_key));
+          const nextCart = cart
+            .filter((item) => !kotLineKeys.has(item.line_key) || reconciledByLineKey.has(item.line_key))
+            .map((item) => reconciledByLineKey.get(item.line_key) ?? item);
+
+          onCartAdjusted?.(nextCart);
+
+          const parts: string[] = [];
+          if (droppedNames.length) parts.push(`fully billed and removed: ${droppedNames.join(", ")}`);
+          if (clampedNames.length) parts.push(`reduced to remaining quantity: ${clampedNames.join(", ")}`);
+
+          throw new Error(
+            `Another terminal already billed part of this order. Cart updated (${parts.join("; ")}). Review the new total and click Save again.`,
+          );
+        }
+      }
+
       await createInvoice(buildPayload());
       if (printAfterSave) window.print();
       onSaved?.();
@@ -251,6 +410,7 @@ export default function POSPaymentPage({
       setSaveError(String(message));
     } finally {
       setIsSaving(false);
+      savingRef.current = false;
     }
   };
 
@@ -261,7 +421,14 @@ export default function POSPaymentPage({
           <button
             type="button"
             onClick={onBack}
-            className="mb-4 flex h-7 w-9 items-center justify-center rounded-lg bg-[#0146AD] text-white transition hover:bg-[#003f98]"
+            disabled={isSaving}
+            // Prevented while saving: navigating away mid-save would unmount
+            // this component while createInvoice() is still in flight — the
+            // request completes anyway (backend doesn't know the cashier
+            // "left"), silently creating the invoice after an apparent
+            // cancel. Disabling Back keeps the cashier on-screen until the
+            // in-flight save actually resolves.
+            className="mb-4 flex h-7 w-9 items-center justify-center rounded-lg bg-[#0146AD] text-white transition hover:bg-[#003f98] disabled:cursor-not-allowed disabled:opacity-50"
             aria-label="Back to POS"
           >
             <ArrowLeft size={20} strokeWidth={3} />

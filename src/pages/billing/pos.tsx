@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
 import {
   ArrowLeft,
   BarChart3,
@@ -32,13 +33,56 @@ import {
 import type { HoldItem } from "../../components/POS/RecallHoldModal";
 
 import POSPaymentPage from "../../components/payment/POSPaymentPage";
+import BatchPickerModal from "../../components/Billing/BatchPickerModal";
 
 import { getProducts } from "../../services/creations/productService";
+import { resolveBatchForSale, getBatchByBarcode } from "../../services/inventory/batchService";
+import { getStockReport } from "../../services/inventory/StockService";
 import { getCategories } from "../../services/creations/categoryService";
 import { getEmployees } from "../../services/creations/employeeService";
 import { getAllCustomers } from "../../services/creations/customerService";
+import { getKotById } from "../../services/creations/kotMasterService";
 import { todayLocalDate } from "../../utils/localDate";
 import { calcTaxLine, round4 } from "../../utils/taxCalculation";
+
+// KOT statuses that can still be billed. Mirrors isInvoiceSelectable() in
+// KotListPage.tsx — kept in sync manually here (Phase 1 shared-util
+// extraction was explicitly deferred), not re-implemented differently.
+const KOT_BILLABLE_STATUSES = ["ready", "served", "partially_billed"];
+
+// Maps one fetched KOTItem (raw backend row) into a POS cart line carrying
+// the KOT-billing metadata (kot_item_id/ordered_qty/billed_qty) needed by
+// POSPaymentPage.buildPayload() to populate InvoiceCreate.kot_items later.
+// Mirrors mapKotItemToInvoiceItem() in KotListPage.tsx — same shape, kept
+// in sync manually (see note above).
+const mapKotItemToCartLine = (item: any) => {
+  const qty = Number(item.qty || 0);
+  const billedQty = Number(item.billed_qty || 0);
+  const remainingQty = Math.max(qty - billedQty, 0);
+
+  return {
+    id: item.product_id ?? undefined,
+    product_id: item.product_id ?? undefined,
+    name: item.product_name || "KOT Item",
+    product_name: item.product_name || "KOT Item",
+    product_code: item.product_code || "",
+    qty: remainingQty,
+    unit: item.unit || "Nos",
+    price: Number(item.rate || 0),
+    rate: Number(item.rate || 0),
+    discount_pct: Number(item.discount_pct || 0),
+    tax_pct: Number(item.tax_pct || 0),
+    specification: item.specification || "",
+    // KOT-billing linkage — consumed by POSPaymentPage.buildPayload().
+    kot_item_id: item.id,
+    ordered_qty: qty,
+    billed_qty: billedQty,
+    // Distinct per KOT item (not per product+batch) so multiple KOTs/items
+    // for the same product never silently merge into one cart line and
+    // lose their individual kot_item_id linkage.
+    line_key: `kot-item-${item.id}`,
+  };
+};
 
 const normalizeText = (value: any) => String(value || "").trim().toLowerCase();
 const POS_HOLDS_STORAGE_KEY = "paynttax_pos_holds";
@@ -107,10 +151,33 @@ const normalizeProduct = (product: any) => {
 
 export default function POS() {
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [openDrawer, setOpenDrawer] = useState(false);
 
+  // Active KOT Context — only identifiers are retained (kotIds), never the
+  // full KOT objects. Whenever POS opens with a KOT context (route state
+  // from KotListPage/KitchenPage "Pay via POS"), the actual KOT data is
+  // always re-fetched fresh from the backend below (never trusted from
+  // route state), so a stale/already-billed/cancelled KOT can't silently
+  // ride along into the cart.
+  const [activeKotIds, setActiveKotIds] = useState<number[]>([]);
+  const [loadingKotContext, setLoadingKotContext] = useState(false);
+  const consumedKotRouteState = useRef(false);
+
+  // Guards async setState calls (KOT-context load effect, hold-resume
+  // refresh) against firing after this component has unmounted — e.g. the
+  // cashier navigates away while the fetch is still in flight.
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const [products, setProducts] = useState<any[]>([]);
+  const [stockByProductId, setStockByProductId] = useState<Map<number, number>>(new Map());
   const [masterCategories, setMasterCategories] = useState<any[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
@@ -146,6 +213,11 @@ export default function POS() {
 
   const [isFullscreen, setIsFullscreen] = useState(false);
 
+  // Batch resolution for a product awaiting a manual pick (>1 valid batch
+  // found) — set by addToCart, resolved by the user picking from
+  // BatchPickerModal, which then re-adds the item with batch_id attached.
+  const [batchPromptProduct, setBatchPromptProduct] = useState<any | null>(null);
+
   const [search, setSearch] = useState("");
   const [categorySearch, setCategorySearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
@@ -169,6 +241,20 @@ export default function POS() {
       .catch(() => {
         setProducts([]);
       });
+  }, []);
+
+  useEffect(() => {
+    getStockReport()
+      .then((res) => {
+        const raw = extractRows(res);
+        const map = new Map<number, number>();
+        (Array.isArray(raw) ? raw : []).forEach((row: any) => {
+          const pid = Number(row.product_id);
+          if (pid) map.set(pid, Number(row.stock ?? 0));
+        });
+        setStockByProductId(map);
+      })
+      .catch(() => setStockByProductId(new Map()));
   }, []);
 
   useEffect(() => {
@@ -240,6 +326,100 @@ export default function POS() {
     loadCustomers();
   }, []);
 
+  // Consume an incoming Active KOT Context (route state from KotListPage's
+  // "Pay via POS" action) exactly once. Supports one or many kot ids
+  // (single KOT or merged-billing selection) — mirrors the shape
+  // KotListPage already navigates with (kotIds: number[]). Walk-in mode
+  // (no route state) is completely unaffected: this effect no-ops.
+  useEffect(() => {
+    const state = location.state as { source?: string; kotIds?: number[] } | null;
+    if (!state || state.source !== "kot-pay" || consumedKotRouteState.current) return;
+    consumedKotRouteState.current = true;
+
+    const kotIds = (state.kotIds || []).filter((id) => Number(id) > 0);
+    if (kotIds.length === 0) return;
+
+    setLoadingKotContext(true);
+
+    (async () => {
+      try {
+        const results = await Promise.all(
+          kotIds.map((id) =>
+            getKotById(id).then(
+              (res) => res?.data?.data ?? null,
+              () => null,
+            ),
+          ),
+        );
+
+        if (!isMountedRef.current) return;
+
+        const validKots = results.filter(Boolean);
+        const missingCount = kotIds.length - validKots.length;
+        if (missingCount > 0) {
+          toast.error(
+            `${missingCount} selected KOT${missingCount > 1 ? "s" : ""} could not be loaded and ${missingCount > 1 ? "were" : "was"} skipped.`,
+          );
+        }
+
+        // Never trust route-state status — only just-fetched data decides
+        // billability, since time may have passed between navigation and
+        // this screen mounting (another terminal could have billed or
+        // cancelled the KOT in the meantime).
+        const billableKots = validKots.filter((kot) =>
+          KOT_BILLABLE_STATUSES.includes(String(kot.status || "").toLowerCase()),
+        );
+        const skippedCount = validKots.length - billableKots.length;
+        if (skippedCount > 0) {
+          toast.error(
+            `${skippedCount} selected KOT${skippedCount > 1 ? "s are" : " is"} no longer billable (already billed/cancelled) and ${skippedCount > 1 ? "were" : "was"} skipped.`,
+          );
+        }
+
+        if (billableKots.length === 0) {
+          toast.error("No billable KOTs to load — opening POS as a normal sale.");
+          setLoadingKotContext(false);
+          return;
+        }
+
+        const cartLines = billableKots
+          .flatMap((kot) => (kot.items ?? []).map(mapKotItemToCartLine))
+          .filter((line) => Number(line.qty || 0) > 0);
+
+        if (cartLines.length === 0) {
+          toast.error("Selected KOT(s) have nothing left to bill.");
+          setLoadingKotContext(false);
+          return;
+        }
+
+        const firstKot = billableKots[0];
+        setCart(cartLines);
+        setActiveKotIds(billableKots.map((kot) => kot.id));
+
+        if (firstKot.customer_id || firstKot.customer_name) {
+          setSelectedCustomer({
+            id: firstKot.customer_id || 0,
+            name: firstKot.customer_name || "Cash Sale",
+          });
+        }
+        if (firstKot.employee_id || firstKot.employee_name) {
+          setSelectedEmployee({
+            id: firstKot.employee_id,
+            name: firstKot.employee_name,
+          });
+        }
+
+        setShowPaymentPage(true);
+      } catch {
+        if (isMountedRef.current) {
+          toast.error("Failed to load selected KOT(s). Opening POS as a normal sale.");
+        }
+      } finally {
+        if (isMountedRef.current) setLoadingKotContext(false);
+      }
+    })();
+  }, [location.state]);
+
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(POS_HOLDS_STORAGE_KEY);
@@ -287,9 +467,29 @@ export default function POS() {
       return {
         ...normalizedProduct,
         category: categoryFromId || normalizedProduct.category || "General",
+        stock: stockByProductId.get(Number(normalizedProduct.id)) ?? 0,
       };
     });
-  }, [products, categoryNameById]);
+  }, [products, categoryNameById, stockByProductId]);
+
+  // Services and Non-Inventory items never carry stock — same rule the rest
+  // of the app uses (see is_inventory_tracked backend-side). Only actual
+  // stock-tracked products need a stock check before sale.
+  const isStockTracked = (product: any) =>
+    !product.is_non_inventory && String(product.item_type || "product") !== "service";
+
+  // Blocks adding a product that can't actually be sold: no sellable price,
+  // or (for stock-tracked items) nothing left in stock. Returns a reason
+  // string for the toast, or null if the product is sellable.
+  const getUnsellableReason = (product: any): string | null => {
+    if (!(Number(product.price) > 0)) {
+      return `${product.name || "Item"} has no selling price set`;
+    }
+    if (isStockTracked(product) && !(Number(product.stock) > 0)) {
+      return `${product.name || "Item"} is out of stock`;
+    }
+    return null;
+  };
 
   const searchedProducts = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -398,23 +598,49 @@ export default function POS() {
   const resetCart = () => {
     if (cart.length === 0) return;
     commitCartChange([]);
+    // Clearing the cart invalidates any KOT linkage it carried — a fresh
+    // walk-in cart must not silently inherit a stale kot_items payload.
+    setActiveKotIds([]);
   };
 
-  const addToCart = (product: any) => {
-    const exist = cart.find((item) => item.id === product.id);
+  // Cart line identity: product_id alone is NOT a unique line identifier
+  // once batches exist — the same product can legitimately have two cart
+  // lines (one per batch). Every cart item carries a `line_key` computed
+  // from (product_id, batch_id), and every operation that targets "this
+  // one line" (qty +/-, remove, edit) must match on line_key, never on
+  // item.id/product_id alone.
+  //
+  // RULE (project-wide, not just this file): line_key is only correct as
+  // long as (product_id, batch_id) don't change after a line is created.
+  // Today that holds by construction — CartItemEditModal has no batch
+  // selector, so product_id/batch_id are immutable post-add for every
+  // existing code path. If a future change ever lets a cart line's batch
+  // (or product) be reassigned in place, line_key MUST be regenerated at
+  // that point, not carried over stale. updateCartItem below already
+  // regenerates defensively so this holds automatically even if that
+  // happens without every caller remembering the rule.
+  const makeLineKey = (productId: any, batchId?: number | null) =>
+    `${productId}::${batchId || "none"}`;
+
+  // Adds `product` (already batch-resolved, batch_id may be undefined for
+  // non-batch-tracked items) to the cart — the actual qty-increment /
+  // fresh-line logic, shared by both the auto-resolved and manually-picked
+  // paths below.
+  const commitAddToCart = (
+    product: any,
+    batchId?: number,
+    batchNo?: string,
+    expiryDate?: string | null,
+  ) => {
+    const lineKey = makeLineKey(product.id, batchId);
+    const exist = cart.find((item) => item.line_key === lineKey);
 
     if (exist) {
       commitCartChange(
         cart.map((item) =>
-          item.id === product.id
-            ? {
-                ...item,
-                qty: item.qty + 1,
-              }
-            : item,
+          item.line_key === lineKey ? { ...item, qty: item.qty + 1 } : item,
         ),
       );
-
       return;
     }
 
@@ -423,14 +649,146 @@ export default function POS() {
       {
         ...product,
         qty: 1,
+        batch_id: batchId,
+        batch_no: batchNo,
+        expiry_date: expiryDate ?? null,
+        line_key: lineKey,
       },
     ]);
   };
 
-  const updateQty = (id: number, type: string) => {
+  // Resolves which batch (if any) a stock-out of `product` should use,
+  // per the mandatory-batch-resolution design: 0 valid batches + required
+  // -> block, exactly 1 -> silently auto-assign (FEFO), >1 -> open a
+  // picker and let the cashier choose. Products with requires_batch=false
+  // and no batches at all skip straight through unaffected (action="none").
+  const addToCart = async (product: any) => {
+    const blockReason = getUnsellableReason(product);
+    if (blockReason) {
+      toast.error(blockReason);
+      return;
+    }
+
+    if (!isStockTracked(product)) {
+      commitAddToCart(product);
+      return;
+    }
+
+    try {
+      const res = await resolveBatchForSale(Number(product.id));
+      const resolution = res?.data?.data;
+
+      if (!resolution || resolution.action === "none") {
+        commitAddToCart(product);
+        return;
+      }
+      if (resolution.action === "auto") {
+        const batch = resolution.batches[0];
+        commitAddToCart(product, batch.id, batch.batch_no, batch.expiry_date);
+        return;
+      }
+      if (resolution.action === "block") {
+        toast.error(
+          `${product.name || "Item"} requires a batch, but no in-stock/non-expired batch is available.`,
+        );
+        return;
+      }
+      // action === "prompt" -> multiple valid batches, ask the cashier.
+      setBatchPromptProduct(product);
+    } catch {
+      // Resolution endpoint failed (network/etc.) — fail safe by NOT
+      // silently selling a possibly batch-required item with no batch_id;
+      // let the cashier retry rather than add an item that would just get
+      // rejected at save time anyway.
+      toast.error(`Could not check batch availability for ${product.name || "item"}. Try again.`);
+    }
+  };
+
+  // Barcode scanner input (keyboard-wedge: types the barcode, sends Enter).
+  // Hybrid resolution (Part 10/11 of the batch-barcode design):
+  //   1. Try Batch barcode first — an EXACT batch, scanned intentionally.
+  //      If found: validate quantity/expiry, add that exact batch, bypass
+  //      FEFO entirely (the whole point of scanning a specific batch).
+  //   2. Not a batch barcode (404) -> fall through to the existing Product
+  //      barcode + FEFO/mandatory-batch resolution path (addToCart), fully
+  //      unchanged from before this task.
+  //   3. Neither resolves -> "barcode not found".
+  // Batch quantity is NOT mutated here — only validated for a clear error
+  // message. The backend (expiryPolicyService.validate_and_consume_batches)
+  // remains the sole place batch.quantity is actually decremented, at
+  // invoice save.
+  const handleScan = async (rawValue: string) => {
+    const value = rawValue.trim();
+    if (!value) return;
+
+    try {
+      const res = await getBatchByBarcode(value);
+      const batch = res?.data?.data;
+      if (batch) {
+        const product = productsForPos.find((p: any) => Number(p.id) === Number(batch.product_id));
+        if (!product) {
+          toast.error(`Batch ${batch.batch_no} found, but its product is no longer available.`);
+          return;
+        }
+
+        const lineKey = makeLineKey(product.id, batch.batch_id);
+        const alreadyInCart = cart.find((item) => item.line_key === lineKey)?.qty || 0;
+        if (batch.quantity <= 0 || alreadyInCart + 1 > batch.quantity) {
+          toast.error(`Batch ${batch.batch_no} does not have enough stock (${batch.quantity} available).`);
+          return;
+        }
+
+        if (batch.isExpired) {
+          // Warn only — do not block here. The server (expiryPolicyService,
+          // reused unchanged) is the single source of truth for whether an
+          // expired batch is allow/warn/block at actual invoice save; this
+          // is just an immediate heads-up for the cashier at scan time.
+          toast.error(`Batch ${batch.batch_no} expired on ${batch.expiry_date}.`, { duration: 6000 });
+        }
+
+        commitAddToCart(product, batch.batch_id, batch.batch_no, batch.expiry_date);
+        return;
+      }
+    } catch (err: any) {
+      const status = err?.response?.status;
+      if (status !== 404) {
+        // A genuine server/network failure — NOT "this barcode isn't a
+        // batch", which is the only case a silent fall-through is correct
+        // for. Surface it so the cashier knows the batch-lookup step
+        // itself failed, rather than silently proceeding as if this were
+        // just a normal product barcode. Still fall through to the
+        // product-barcode path below afterward — that lookup is purely
+        // client-side against the already-loaded product list and doesn't
+        // depend on this failed request, so one flaky batch-lookup call
+        // shouldn't block normal product scanning.
+        toast.error(
+          `Batch lookup failed (${status ? `HTTP ${status}` : "network error"}) — checked product barcode instead.`,
+        );
+      }
+      // status === 404 -> no batch matches this barcode, fall through
+      // silently to the product-barcode path below (the expected/common
+      // case for a normal product barcode scan).
+    }
+
+    const product = productsForPos.find(
+      (p: any) => p.barcode && String(p.barcode) === value,
+    );
+
+    if (!product) {
+      toast.error(`Barcode not found: ${value}`);
+      return;
+    }
+
+    void addToCart(product);
+  };
+
+  // `lineKey` — the (product_id, batch_id) composite identity, NOT just
+  // product id — see makeLineKey above. Targets exactly one cart line even
+  // when the same product appears on multiple lines for different batches.
+  const updateQty = (lineKey: string, type: string) => {
     const nextCart = cart
       .map((item) =>
-        item.id === id
+        item.line_key === lineKey
           ? {
               ...item,
               qty:
@@ -449,19 +807,25 @@ export default function POS() {
 
   const updateCartItem = (updatedItem: any) => {
     commitCartChange(
-      cart.map((item) =>
-        item.id === updatedItem.id
-          ? {
-              ...item,
-              ...updatedItem,
-              price: Number(updatedItem.price || 0),
-              qty: Number(updatedItem.qty || 0),
-              discount_pct: Number(updatedItem.discount_pct || 0),
-              unit: updatedItem.unit || item.unit || "Nos",
-              specification: updatedItem.specification || "",
-            }
-          : item,
-      ).filter((item) => Number(item.qty || 0) > 0),
+      cart.map((item) => {
+        if (item.line_key !== updatedItem.line_key) return item;
+        const merged = {
+          ...item,
+          ...updatedItem,
+          price: Number(updatedItem.price || 0),
+          qty: Number(updatedItem.qty || 0),
+          discount_pct: Number(updatedItem.discount_pct || 0),
+          unit: updatedItem.unit || item.unit || "Nos",
+          specification: updatedItem.specification || "",
+        };
+        // Defensive regen, not currently reachable: CartItemEditModal has
+        // no batch/product selector today, so product_id/batch_id never
+        // actually change here. If a future edit flow adds one, this keeps
+        // line_key correct instead of silently going stale (see the RULE
+        // comment on makeLineKey above).
+        merged.line_key = makeLineKey(merged.id ?? merged.product_id, merged.batch_id);
+        return merged;
+      }).filter((item) => Number(item.qty || 0) > 0),
     );
     setEditingCartItem(null);
   };
@@ -482,6 +846,10 @@ export default function POS() {
   );
 
   const handleKotClick = () => {
+    if (activeKotIds.length > 0) {
+      toast.error("This cart is already linked to an existing KOT — use Pay to bill it, not KOT.");
+      return;
+    }
     navigate("/billing/kot/new", {
       state: {
         source: "pos",
@@ -520,6 +888,9 @@ export default function POS() {
       customer: selectedCustomer,
       employee: selectedEmployee,
       salesInfo,
+      // Carry the Active KOT Context into the hold so resuming doesn't
+      // silently strand the linkage (see HoldItem.kotIds comment).
+      kotIds: activeKotIds.length > 0 ? activeKotIds : undefined,
     };
 
     if (!persistHeldInvoices([heldInvoice, ...heldInvoices])) {
@@ -530,10 +901,73 @@ export default function POS() {
     setCartUndoStack([]);
     setCartRedoStack([]);
     setCart([]);
+    setActiveKotIds([]);
     setShowHoldInvoice(false);
   };
 
-  const handleRecallHold = (hold: HoldItem) => {
+  const handleRecallHold = async (hold: HoldItem) => {
+    // A held cart linked to KOT(s) must never resume from the stale
+    // snapshot stored in localStorage — another terminal could have
+    // billed/cancelled the KOT(s) while this cart sat on hold. Re-fetch
+    // fresh and rebuild the cart from that, exactly like the Phase 2
+    // route-state path, instead of trusting hold.cart's kot_item_id/qty.
+    if (hold.kotIds && hold.kotIds.length > 0) {
+      try {
+        const results = await Promise.all(
+          hold.kotIds.map((id) =>
+            getKotById(id).then(
+              (res) => res?.data?.data ?? null,
+              () => null,
+            ),
+          ),
+        );
+
+        if (!isMountedRef.current) return;
+
+        const billableKots = results
+          .filter(Boolean)
+          .filter((kot: any) =>
+            KOT_BILLABLE_STATUSES.includes(String(kot.status || "").toLowerCase()),
+          );
+
+        if (billableKots.length === 0) {
+          alert(
+            "The KOT(s) linked to this held order are no longer billable (already billed/cancelled). Delete this hold — it can't be resumed as a KOT sale anymore.",
+          );
+          return;
+        }
+
+        const skippedCount = hold.kotIds.length - billableKots.length;
+        if (skippedCount > 0) {
+          toast.error(
+            `${skippedCount} of the linked KOT(s) are no longer billable and were dropped from this resumed order.`,
+          );
+        }
+
+        const cartLines = billableKots
+          .flatMap((kot: any) => (kot.items ?? []).map(mapKotItemToCartLine))
+          .filter((line) => Number(line.qty || 0) > 0);
+
+        if (cartLines.length === 0) {
+          alert("Nothing left to bill on the linked KOT(s). Delete this hold.");
+          return;
+        }
+
+        setCart(cartLines);
+        setActiveKotIds(billableKots.map((kot: any) => kot.id));
+        setSelectedCustomer(hold.customer || null);
+        setSelectedEmployee(hold.employee || null);
+        if (hold.salesInfo) setSalesInfo(hold.salesInfo);
+        setCartUndoStack([]);
+        setCartRedoStack([]);
+        persistHeldInvoices(heldInvoices.filter((item) => item.id !== hold.id));
+        setShowRecall(false);
+      } catch {
+        alert("Could not refresh the linked KOT(s). Try again.");
+      }
+      return;
+    }
+
     const productIds = new Set(productsForPos.map((product: any) => Number(product.id)));
     const missingItems = (hold.cart || []).filter(
       (item: any) => item.id && !productIds.has(Number(item.id)),
@@ -544,7 +978,40 @@ export default function POS() {
       return;
     }
 
-    setCart(hold.cart || []);
+    // Stale requires_batch check: a hold can predate the product being
+    // flagged Product.requires_batch=true in Product Master. Recalling it
+    // as-is would put a batch-required product back on screen with no
+    // batch_id — the backend (enforce_batch_required) would still catch
+    // this at save, but only after the cashier has gone through the whole
+    // payment flow. Block the recall itself instead, with a clear message,
+    // and do NOT auto-pick a batch — that's the cashier's decision via the
+    // normal add-to-cart batch resolution, not something to fabricate here.
+    const productById = new Map(productsForPos.map((p: any) => [Number(p.id), p]));
+    const staleBatchItems = (hold.cart || []).filter((item: any) => {
+      const product = productById.get(Number(item.id ?? item.product_id));
+      return product?.requires_batch && !item.batch_id;
+    });
+    if (staleBatchItems.length > 0) {
+      const names = staleBatchItems
+        .map((item: any) => item.name || item.product_name || "item")
+        .join(", ");
+      alert(
+        `This held invoice can't be recalled as-is: ${names} now require${staleBatchItems.length === 1 ? "s" : ""} a batch to be selected, but the held line has none. Delete this hold and re-add the item(s) with a batch, or edit the hold's items after deleting the hold.`,
+      );
+      return;
+    }
+
+    // Backfill line_key for holds saved before it existed (or any future
+    // path that builds a cart array without going through
+    // commitAddToCart) — without this, a recalled line with no line_key
+    // never matches updateQty/updateCartItem's line_key comparison and
+    // silently becomes un-editable (+/-/remove no-op on it).
+    setCart(
+      (hold.cart || []).map((item: any) => ({
+        ...item,
+        line_key: item.line_key ?? makeLineKey(item.id ?? item.product_id, item.batch_id),
+      })),
+    );
     setSelectedCustomer(hold.customer || null);
     setSelectedEmployee(hold.employee || null);
     if (hold.salesInfo) setSalesInfo(hold.salesInfo);
@@ -580,6 +1047,21 @@ export default function POS() {
     }
   };
 
+  if (loadingKotContext) {
+    // Blocks the walk-in POS grid from flashing empty while the selected
+    // KOT(s) are being fetched fresh from the backend (Phase 2). Without
+    // this, the cashier briefly sees a normal empty POS screen before the
+    // cart populates, which reads as "the KOT didn't load."
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-[#f1f4f8]">
+        <div className="flex flex-col items-center gap-3 text-[#0146AD]">
+          <RotateCw size={32} className="animate-spin" />
+          <p className="text-sm font-semibold">Loading selected KOT(s)…</p>
+        </div>
+      </div>
+    );
+  }
+
   if (showPaymentPage) {
     return (
       <POSPaymentPage
@@ -589,11 +1071,14 @@ export default function POS() {
         employee={selectedEmployee}
         salesInfo={salesInfo}
         cart={cart}
+        kotIds={activeKotIds}
+        onCartAdjusted={setCart}
         onBack={() => setShowPaymentPage(false)}
         onSaved={() => {
           setCart([]);
           setCartUndoStack([]);
           setCartRedoStack([]);
+          setActiveKotIds([]);
           setShowPaymentPage(false);
         }}
       />
@@ -637,6 +1122,7 @@ export default function POS() {
             onAddItem={() => setOpenDrawer(true)}
             search={search}
             setSearch={setSearch}
+            onScan={handleScan}
           />
 
           <div className="min-h-0 flex-1 overflow-y-auto px-0 py-4">
@@ -674,6 +1160,19 @@ export default function POS() {
           onKotClick={handleKotClick}
         />
       </div>
+
+      <BatchPickerModal
+        open={!!batchPromptProduct}
+        onClose={() => setBatchPromptProduct(null)}
+        productId={batchPromptProduct?.id}
+        productName={batchPromptProduct?.name}
+        onSelect={(batch) => {
+          if (batchPromptProduct) {
+            commitAddToCart(batchPromptProduct, batch.id, batch.batch_no, batch.expiry_date);
+          }
+          setBatchPromptProduct(null);
+        }}
+      />
 
       <MoreSalesInfoModal
         open={showSalesInfo}
@@ -794,6 +1293,7 @@ function CartItemEditModal({
   }, [item]);
 
   const amount = Number(form.price || 0) * Number(form.qty || 0);
+  const itemName = item?.name || item?.product_name || "Item";
 
   const updateDiscountPct = (value: string) => {
     const pct = Number(value || 0);
@@ -833,6 +1333,18 @@ function CartItemEditModal({
   return (
     <CommonModal open={Boolean(item)} onClose={onClose} title="Edit" width="max-w-md">
       <div className="space-y-3">
+        <div className="rounded-md bg-slate-50 px-3 py-2 text-sm">
+          <p className="font-semibold text-[#081b3f]">{itemName}</p>
+          {item?.batch_no ? (
+            <p className="mt-0.5 text-xs text-slate-500">
+              Batch: <span className="font-medium text-[#0146AD]">{item.batch_no}</span>
+              {item?.expiry_date ? ` · Expiry: ${item.expiry_date}` : ""}
+            </p>
+          ) : (
+            <p className="mt-0.5 text-xs text-slate-400">No batch (not batch-tracked)</p>
+          )}
+        </div>
+
         <label className="block space-y-2">
           <span className={labelCls}>Rate (Exc Rate)</span>
           <input

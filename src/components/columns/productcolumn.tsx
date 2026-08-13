@@ -40,13 +40,46 @@ export const productColumns: Column<Product>[] = [
       ),
   },
   {
+    key: "barcode",
+    label: "BARCODE",
+    render: (row) =>
+      row.barcode ? (
+        <span className="font-mono text-xs bg-gray-100 px-2 py-0.5 rounded">
+          {row.barcode}
+        </span>
+      ) : (
+        <span className="text-gray-300 text-xs">—</span>
+      ),
+  },
+  {
+    key: "barcode_source",
+    label: "SOURCE",
+    render: (row) =>
+      row.barcode_source ? (
+        <span className="text-xs bg-blue-50 text-blue-600 px-2 py-0.5 rounded">
+          {row.barcode_source}
+        </span>
+      ) : (
+        <span className="text-gray-300 text-xs">—</span>
+      ),
+  },
+  {
     key: "item_type",
     label: "TYPE",
-    render: (row) => (
-      <span className="bg-purple-100 text-purple-600 px-2 py-1 rounded text-xs uppercase">
-        {row.item_type}
-      </span>
-    ),
+    render: (row) => {
+      const labels: Record<string, string> = {
+        product: "Product",
+        raw_material: "Raw Material",
+        finished_good: "Finished Good",
+        service: "Service",
+      };
+      const label = labels[row.item_type] ?? row.item_type;
+      return (
+        <span className="bg-purple-100 text-purple-600 px-2 py-1 rounded text-xs uppercase">
+          {label}
+        </span>
+      );
+    },
   },
   {
     key: "purchase_cost",

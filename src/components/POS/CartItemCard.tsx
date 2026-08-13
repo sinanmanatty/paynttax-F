@@ -3,7 +3,7 @@ import { Minus, Pencil, Plus, Trash2 } from "lucide-react";
 type Props = {
   item: any;
   index: number;
-  updateQty: (id: number, type: string) => void;
+  updateQty: (lineKey: string, type: string) => void;
   onEdit: (item: any) => void;
 };
 
@@ -22,6 +22,11 @@ export default function CartItemCard({ item, index, updateQty, onEdit }: Props) 
         <div className="min-w-0">
           <p className="truncate font-semibold text-[#081b3f]">
             #{index + 1}. {name}
+            {item.batch_no && (
+              <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#0146AD]">
+                Batch: {item.batch_no}
+              </span>
+            )}
           </p>
           <p className="mt-1 text-xs font-semibold text-[#0146AD]">
             {qty} x {price.toFixed(2)}
@@ -42,7 +47,7 @@ export default function CartItemCard({ item, index, updateQty, onEdit }: Props) 
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => updateQty(item.id, "dec")}
+            onClick={() => updateQty(item.line_key, "dec")}
             className="flex h-7 w-7 items-center justify-center rounded-full bg-red-500 text-white transition hover:bg-red-600"
             aria-label="Decrease quantity"
           >
@@ -53,7 +58,7 @@ export default function CartItemCard({ item, index, updateQty, onEdit }: Props) 
           </span>
           <button
             type="button"
-            onClick={() => updateQty(item.id, "inc")}
+            onClick={() => updateQty(item.line_key, "inc")}
             className="flex h-7 w-7 items-center justify-center rounded-full bg-[#0146AD] text-white transition hover:bg-[#003f98]"
             aria-label="Increase quantity"
           >
@@ -73,7 +78,7 @@ export default function CartItemCard({ item, index, updateQty, onEdit }: Props) 
 
           <button
             type="button"
-            onClick={() => updateQty(item.id, "remove")}
+            onClick={() => updateQty(item.line_key, "remove")}
             className="flex h-8 w-8 items-center justify-center rounded-md bg-slate-100 text-red-500 transition hover:bg-red-50"
             aria-label="Remove item"
           >

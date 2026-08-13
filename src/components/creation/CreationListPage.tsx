@@ -39,6 +39,11 @@ export type CreationListPageConfig<T extends { id: number }> = {
   // ── Optional: edit guard ──────────────────────────────────────────────────
   checkEditable?: (id: number) => Promise<any>;
 
+  // ── Optional: delete ──────────────────────────────────────────────────────
+  // Only shown when provided — existing pages that don't pass this are
+  // unaffected (no delete column, no confirm popup).
+  remove?: (id: number) => Promise<any>;
+
   // ── Optional: summary cards ───────────────────────────────────────────────
   /** Type string passed to CreditSummaryCards e.g. "customer" */
   summaryType?: string;
@@ -115,6 +120,8 @@ export default function CreationListPage<T extends { id: number }>({
   const [errorMessage, setErrorMessage] = useState("");
   const [openStatusPopup, setOpenStatusPopup] = useState(false);
   const [pendingStatus, setPendingStatus] = useState("");
+  const [deleteRow, setDeleteRow] = useState<T | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [summary, setSummary] = useState<any>(undefined);
   const [formKey, setFormKey] = useState(0);
 
@@ -248,6 +255,30 @@ export default function CreationListPage<T extends { id: number }>({
     }
   };
 
+  const handleDelete = async () => {
+    if (!deleteRow || !config.remove) return;
+    const rowId = getRowId(deleteRow);
+    if (rowId === undefined || rowId === null || rowId === "") {
+      setDeleteRow(null);
+      setErrorMessage(`Unable to delete this ${config.entityLabel.toLowerCase()} because its id is missing.`);
+      setErrorPopup(true);
+      return;
+    }
+    setDeleting(true);
+    try {
+      await config.remove(Number(rowId));
+      await loadData();
+      if (config.loadSummary) doLoadSummary();
+      setDeleteRow(null);
+    } catch (error: any) {
+      setDeleteRow(null);
+      setErrorMessage(error?.response?.data?.detail || "Delete failed");
+      setErrorPopup(true);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const handleStatusChange = (status: string) => {
     setPendingStatus(status);
     setOpenStatusPopup(true);
@@ -326,10 +357,11 @@ export default function CreationListPage<T extends { id: number }>({
               expandable={config.expandable}
               fillHeight={config.fillHeight}
               renderExpanded={config.renderExpanded}
-              actions={{ edit: true, print: true }}
+              actions={{ edit: true, print: true, delete: Boolean(config.remove) }}
               onActionClick={(type, row) => {
                 if (type === "edit") handleEdit(row);
                 if (type === "print") handlePrintRow(row);
+                if (type === "delete") setDeleteRow(row);
               }}
             />
           </div>
@@ -359,6 +391,14 @@ export default function CreationListPage<T extends { id: number }>({
           {...(config.formExtraProps ?? {})}
         />
       </RightDrawer>
+
+      <DeleteConfirmPopup
+        open={!!deleteRow}
+        title={`Delete ${config.entityLabel}`}
+        message={`Are you sure you want to delete this ${config.entityLabel.toLowerCase()}? This cannot be undone.`}
+        onClose={() => setDeleteRow(null)}
+        onConfirm={handleDelete}
+      />
 
       <DeleteConfirmPopup
         open={openStatusPopup}

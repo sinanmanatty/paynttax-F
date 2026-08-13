@@ -27,6 +27,7 @@ export interface InvoiceItemCreate {
   // forwarded from ProductTable — dropping it forces the posting engine
   // down the legacy rate-bucket path.
   components?: InvoiceItemTaxComponentCreate[];
+  batch_id?: number;
 }
 
 export type InvoiceSourceType =
@@ -62,6 +63,9 @@ export interface InvoiceCreate {
   source_id?: number;
   source_ids?: number[];
   source_no?: string;
+  // Partial billing from KOT — [{ id: kot_item_id, billed_qty: number }].
+  // Optional; absent → full billing (backward compat).
+  kot_items?: { id: number; billed_qty: number }[];
   // Immediate Posting workflow: "draft" -> document only, no stock/ledger.
   // "posted" (default) -> full posting workflow.
   status?: "draft" | "posted";

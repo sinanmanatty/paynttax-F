@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
+import { Printer } from "lucide-react";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -26,6 +27,7 @@ import {
   type CustomerLedger,
   type SupplierLedger,
 } from "../../services/billing/ledgerService";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 export default function LedgerFundPage() {
   const [openDrawer, setOpenDrawer] = useState(false);
@@ -33,6 +35,7 @@ export default function LedgerFundPage() {
   const type = "ledger_fund";
 
   const navigate = useNavigate();
+  const { openPrintForm } = usePrintModal();
 
   const [formType, setFormType] = useState<"customer" | "supplier">("customer");
 
@@ -94,6 +97,24 @@ export default function LedgerFundPage() {
     label: col.label,
   }));
 
+  // Print a ledger-fund list through the shared pipeline (ReportPrintForm).
+  const openLedgerFundPrint = (
+    title: string,
+    columns: { key: string; label: string }[],
+    rows: any[],
+  ) => {
+    openPrintForm("report", {
+      title,
+      columns: columns.map((column) => ({
+        key: column.key,
+        label: column.label,
+        align: /total|sale|received|balance|paid/i.test(column.key) ? "right" : "left",
+        format: /total|sale|received|balance|paid/i.test(column.key) ? "currency" : "text",
+      })),
+      rows,
+    });
+  };
+
   return (
     <Layout>
       <div className="space-y-2">
@@ -104,9 +125,22 @@ export default function LedgerFundPage() {
         <div className="bg-white pb-4 rounded-xl shadow">
           {/* CUSTOMER */}
           <div>
-            <h2 className="text-lg px-4 pt-2 font-semibold">
-              Sales - Customer Ledger
-            </h2>
+            <div className="flex items-center justify-between px-4 pt-2">
+              <h2 className="text-lg font-semibold">Sales - Customer Ledger</h2>
+              <button
+                type="button"
+                onClick={() =>
+                  openLedgerFundPrint(
+                    "Customer Ledger Fund",
+                    customerFilterColumns,
+                    customerFilteredData,
+                  )
+                }
+                className="flex h-8 items-center gap-1 rounded-md border border-[#0146AD] bg-white px-3 text-xs font-semibold text-[#0146AD] transition-colors hover:bg-blue-50"
+              >
+                <Printer size={14} /> Print
+              </button>
+            </div>
 
             <SearchAndNavigateRow
               columns={customerFilterColumns}
@@ -182,9 +216,22 @@ export default function LedgerFundPage() {
 
           {/* SUPPLIER */}
           <div className="border-t border-gray-200 mt-4">
-            <h2 className="text-lg px-4 pt-2 font-semibold">
-              Purchase - Supplier Ledger
-            </h2>
+            <div className="flex items-center justify-between px-4 pt-2">
+              <h2 className="text-lg font-semibold">Purchase - Supplier Ledger</h2>
+              <button
+                type="button"
+                onClick={() =>
+                  openLedgerFundPrint(
+                    "Supplier Ledger Fund",
+                    supplierFilterColumns,
+                    supplierFilteredData,
+                  )
+                }
+                className="flex h-8 items-center gap-1 rounded-md border border-[#0146AD] bg-white px-3 text-xs font-semibold text-[#0146AD] transition-colors hover:bg-blue-50"
+              >
+                <Printer size={14} /> Print
+              </button>
+            </div>
 
             <SearchAndNavigateRow
               columns={supplierFilterColumns}

@@ -476,6 +476,7 @@ export default function SalesReturnPage() {
           tax_id: i.tax_id ?? null,
           tax_pct: i.tax_pct,
           components: i.components ?? [],
+          batch_id: (i as any).batch_id ? Number((i as any).batch_id) : undefined,
         })),
       };
 

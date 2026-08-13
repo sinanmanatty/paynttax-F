@@ -4,6 +4,7 @@ type KotPrintItem = {
   qty?: number | string | null;
   unit?: string | null;
   note?: string | null;
+  specification?: string | null;
   preparation_note?: string | null;
   preparation_message?: string | null;
 };
@@ -75,7 +76,10 @@ const normalizeStatus = (status?: string | null) =>
     .toUpperCase();
 
 const getItemNote = (item: KotPrintItem) =>
-  item.preparation_note || item.preparation_message || item.note || "";
+  item.specification ||
+  item.preparation_note ||
+  item.preparation_message ||
+  item.note || "";
 
 export function printKotTicket(kot: KotPrintData) {
   if (typeof document === "undefined" || typeof window === "undefined") return;

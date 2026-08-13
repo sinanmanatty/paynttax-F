@@ -28,6 +28,7 @@ export type PageType =
   | "vehicle"
   | "category"
   | "unit"
+  | "barcode_series"
   | "stockLocation"
   | "counter"
   | "department"
@@ -66,4 +67,11 @@ export type PageType =
   | "A_plan"
   | "settings"
   | "Admin_Requests"
-  | "kot";
+  | "kot"
+  | "floor"
+  | "section"
+  | "table"
+  | "chair"
+  | "order-type"
+  | "kitchen"
+  | "preparation-message";

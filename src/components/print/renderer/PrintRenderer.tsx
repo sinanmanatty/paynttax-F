@@ -10,6 +10,10 @@ import ReportPrintForm, {
   type ReportPrintData,
 } from "../forms/ReportPrintForm";
 
+import BarcodePrintForm, {
+  type BarcodePrintData,
+} from "../forms/BarcodePrintForm";
+
 import ClassicTemplate from "../templates/invoice/ClassicTemplate";
 import ModernTemplate from "../templates/invoice/ModernTemplate";
 import CompactTemplate from "../templates/invoice/CompactTemplate";
@@ -38,6 +42,7 @@ const masterPrintTypes = [
   "user",
   "branch",
   "unit",
+  "barcode_series",
   "category",
   "ledger",
   "tax_model",
@@ -115,6 +120,7 @@ const defaultTitles: Record<string, string> = {
   user: "User List",
   branch: "Branch List",
   unit: "Unit List",
+  barcode_series: "Barcode Series List",
   category: "Category List",
   ledger: "Ledger List",
   tax_model: "Tax Model List",
@@ -324,6 +330,15 @@ export default function PrintRenderer({
 
   if (printType === "report") {
     return <ReportPrintForm data={printData as ReportPrintData} />;
+  }
+
+  if (printType === "barcode") {
+    return (
+      <BarcodePrintForm
+        data={printData as BarcodePrintData}
+        settings={settings.barcodeSettings}
+      />
+    );
   }
 
   if (invoicePrintTypes.includes(printType)) {

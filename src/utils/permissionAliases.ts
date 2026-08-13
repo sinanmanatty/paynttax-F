@@ -7,6 +7,11 @@ export function hasPermission(permissions: string[] | undefined, permission?: st
     CHEQUE_REPORT: ["REPORT"],
     CHEQUE_REGISTER_REPORT: ["REPORT", "CHEQUE_REPORT"],
     PDC_REPORT: ["REPORT", "CHEQUE_REPORT"],
+    // Barcode Designer used to live under Settings > Print (gated by
+    // SETTINGS). Keep existing admins/users who already have SETTINGS
+    // from losing access now that it's a standalone page with its own
+    // permission — they can be scoped down later via role edit.
+    BARCODE: ["SETTINGS"],
   };
   return (
     available.includes("ALL") ||

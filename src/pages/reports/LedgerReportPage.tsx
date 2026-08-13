@@ -131,7 +131,13 @@ export default function LedgerReportPage() {
   const [sortBy, setSortBy] = useState("all");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
   const [displayNarration, setDisplayNarration] = useState(true);
-  const [includePdc, setIncludePdc] = useState(false);
+  // PDC audit Bug 3: this report used to exclude PDC-flagged vouchers by
+  // default while Trial Balance/Bank Book/Cash Book/Day Book always
+  // included them, so a ledger balance here could disagree with the Trial
+  // Balance for the same period. Default flipped to true so this view
+  // agrees with the rest of the books by default; the checkbox still lets
+  // a user explicitly exclude PDC entries if they want that narrower view.
+  const [includePdc, setIncludePdc] = useState(true);
   const [displayItemDetails, setDisplayItemDetails] = useState(false);
   const [rows, setRows] = useState<LedgerRow[]>([]);
   const [ledgers, setLedgers] = useState<LedgerOption[]>([]);

@@ -16,6 +16,7 @@ export type PrintType =
   | "user"
   | "branch"
   | "unit"
+  | "barcode_series"
   | "category"
   | "ledger"
   | "tax_model"
@@ -43,7 +44,8 @@ export type PrintType =
   | "order-type"
   | "kitchen"
   | "preparation-message"
-  | "transaction_report";
+  | "transaction_report"
+  | "barcode";
 
 type PrintModalContextType = {
   isOpen: boolean;

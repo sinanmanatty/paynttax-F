@@ -82,6 +82,7 @@ import CustomerPage from "../pages/creation/CustomerPage";
 import BranchPage from "../pages/creation/BranchPage";
 import SupplierPage from "../pages/creation/SupplierPage";
 import UnitPage from "../pages/creation/UnitPage";
+import BarcodeSeriesPage from "../pages/creation/BarcodeSeriesPage";
 import CreationCategoryPage from "../pages/creation/CategoryPage";
 import StockAdjustmentTypePage from "../pages/creation/StockAdjustmentTypePage";
 import LedgerPage from "../pages/creation/LedgerPage";
@@ -157,6 +158,7 @@ import ThermalTemplatesPage from "../pages/settings/print/ThermalTemplatesPage";
 import ThermalDesignerPage from "../pages/settings/print/ThermalDesignerPage";
 import DotMatrixDesignerPage from "../pages/settings/print/DotMatrixDesignerPage";
 import ChooseDotMatrixTemplatePage from "../pages/settings/print/ChooseDotMatrixTemplatePage";
+import BarcodeDesignerPage from "../pages/settings/barcode/BarcodeDesignerPage";
 
 
 
@@ -612,6 +614,18 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="UNIT">
             <UnitPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/barcode-series"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="BARCODE_SERIES"
+          >
+            <BarcodeSeriesPage />
           </ProtectedRoute>
         }
       />
@@ -1147,6 +1161,18 @@ export default function AppRoutes() {
             permission="SETTINGS"
           >
             <ChooseDotMatrixTemplatePage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings/barcode"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="BARCODE"
+          >
+            <BarcodeDesignerPage />
           </ProtectedRoute>
         }
       />

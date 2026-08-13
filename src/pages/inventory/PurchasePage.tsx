@@ -19,6 +19,8 @@ import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import { usePrintModal } from "../../context/PrintModalContext";
 import CreatePurchaseFromModal from "../../components/billing&inventory/Createpurchasefrommodal";
+import { getProducts } from "../../services/creations/productService";
+import { getBatches } from "../../services/inventory/batchService";
 import {
   updateFormStateWithSharedMoreInfo,
   useSharedMoreInfoDefaults,
@@ -515,6 +517,87 @@ export default function PurchasePage() {
     setConfirmOpen(true);
   };
 
+  // Was previously wired to openPrintForm("purchase", ...) — printed the
+  // purchase document a second time instead of barcode labels (Bug 5 in the
+  // barcode workflow audit). Builds labels from this purchase's line items
+  // via the same shared barcode print pipeline the Product master and
+  // Barcode Preview screens already use.
+  //
+  // Batch-aware as of this task: a purchase line that created/selected a
+  // batch (row.batch_id, set via ProductTable's NewBatchModal flow) prints
+  // a BATCH label — product fields plus batch_no/pack_date/expiry_date and
+  // the batch's own barcode if it has one. Previously this re-fetched only
+  // Product Master and discarded the batch data entered moments earlier.
+  // Lines with no batch_id (non-batch-tracked products) still print a
+  // plain PRODUCT label exactly as before — unaffected.
+  const printBarcodeLabelsForPurchase = async () => {
+    const validItems = getValidItems();
+    if (validItems.length === 0) {
+      toast.error("Please add at least one item");
+      return;
+    }
+    try {
+      const res = await getProducts();
+      const products: any[] = res?.data?.data ?? [];
+      const byId = new Map(products.map((p) => [p.id, p]));
+
+      // Batch lookups grouped by product_id and cached — avoids one API
+      // call per line when several lines share a product's batches.
+      const batchIdsByProduct = new Map<number, Set<number>>();
+      for (const item of validItems as any[]) {
+        if (!item.batch_id) continue;
+        const pid = Number(item.product_id);
+        if (!batchIdsByProduct.has(pid)) batchIdsByProduct.set(pid, new Set());
+        batchIdsByProduct.get(pid)!.add(Number(item.batch_id));
+      }
+      const batchById = new Map<number, any>();
+      await Promise.all(
+        Array.from(batchIdsByProduct.keys()).map(async (productId) => {
+          const batchRes = await getBatches({ product_id: productId, in_stock_only: false });
+          const rows: any[] = batchRes?.data?.data ?? [];
+          for (const b of rows) batchById.set(Number(b.id), b);
+        }),
+      );
+
+      const labels = validItems
+        .map((item: any) => {
+          const product = byId.get(item.product_id);
+          const batch = item.batch_id ? batchById.get(Number(item.batch_id)) : null;
+
+          // BATCH label: prefer the batch's own barcode (Batch.barcode) —
+          // per the "don't print a product barcode and call it a batch
+          // barcode" rule — falling back to the product barcode only when
+          // the batch has none set, so the label is still scannable.
+          const barcode = batch ? (batch.barcode || product?.barcode || "") : (product?.barcode || "");
+          if (!barcode) return null;
+
+          return {
+            name: item.product_name,
+            code: product?.code || "",
+            barcode,
+            barcodeType: product?.barcode_type || null,
+            price: item.rate,
+            batchNo: batch?.batch_no || null,
+            packDate: batch?.pack_date || null,
+            expiry: batch?.expiry_date || null,
+          };
+        })
+        .filter(Boolean);
+
+      if (labels.length === 0) {
+        toast.error("None of these items have a barcode set on the product or batch");
+        return;
+      }
+
+      openPrintForm("barcode", {
+        title: "Purchase Barcode Labels",
+        labels,
+      });
+    } catch {
+      toast.error("Failed to load product/batch barcodes");
+    }
+  };
+
   const buildPrintSnapshot = (no: string) => ({
     documentTitle: "Purchase Invoice",
     invoiceNo: no,
@@ -733,7 +816,7 @@ export default function PurchasePage() {
             <div className="flex items-center gap-2">
               <button
                 className="px-4 h-9 rounded-lg border border-gray-300 text-gray-600 text-sm hover:bg-gray-50 transition-colors"
-                onClick={() => openPrintForm("purchase", buildPrintSnapshot(purchaseNo))}
+                onClick={printBarcodeLabelsForPurchase}
               >
                 Print Barcode Label
               </button>

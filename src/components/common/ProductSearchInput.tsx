@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import toast from "react-hot-toast";
 import { getAllProducts } from "../../services/inventory/productService";
 
 interface Product {
@@ -62,6 +63,15 @@ export default function ProductSearchInput({
     if (value !== undefined) setSearch(value);
   }, [value]);
 
+  // Raw Material is purchase/stock-only — not sellable. When this input is
+  // used on a sales-side document (forPurchase=false, the default), raw
+  // materials are excluded from the dropdown entirely so they can never be
+  // picked in the first place. Purchase-side callers (forPurchase=true —
+  // Purchase, Purchase Order, Purchase Return, Stock Adjustment) are
+  // unaffected and keep seeing every inventory-tracked product.
+  const isRawMaterial = (p: Product) =>
+    (p.item_type || "product").toLowerCase() === "raw_material";
+
   // ── Filter on search ──────────────────────────────────────────────────────
   useEffect(() => {
     if (!search.trim()) {
@@ -71,6 +81,7 @@ export default function ProductSearchInput({
     const q = search.toLowerCase();
     setFiltered(
       products
+        .filter((p) => forPurchase || !isRawMaterial(p))
         .filter(
           (p) => {
             const name = (p.name ?? p.product_name ?? "").toLowerCase();
@@ -84,7 +95,7 @@ export default function ProductSearchInput({
         )
         .slice(0, 10),
     );
-  }, [search, products]);
+  }, [search, products, forPurchase]);
 
   // ── Calculate dropdown position from input element ────────────────────────
   const updateDropPos = () => {
@@ -135,6 +146,14 @@ export default function ProductSearchInput({
   }, [open]);
 
   const handleSelect = (p: Product) => {
+    // Defensive re-check on top of the dropdown filter above — covers the
+    // case where `products` hasn't refreshed yet after a type change.
+    if (!forPurchase && isRawMaterial(p)) {
+      toast.error(
+        `"${p.name ?? p.product_name}" is a Raw Material and cannot be sold. Raw Materials are purchase/stock-only.`,
+      );
+      return;
+    }
     setSearch(p.name ?? p.product_name ?? "");
     setOpen(false);
     onSelect(p);

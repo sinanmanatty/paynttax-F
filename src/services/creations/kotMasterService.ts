@@ -100,8 +100,16 @@ export const createKot = (data: any) => api.post("/kot", data);
 export const cancelKot = (id: number) => api.put(`/kot/${id}/cancel`);
 export const updateKotStatus = (id: number, status: string) =>
   api.put(`/kot/${id}/status`, { status });
-export const mergeKots = (kotIds: number[]) =>
-  api.put("/kot/merge", { kot_ids: kotIds });
+export const mergeKots = (kotIds: number[], targetKotId?: number) =>
+  api.put("/kot/merge", {
+    kot_ids: kotIds,
+    target_kot_id: targetKotId ?? null,
+  });
+export const updateKotItemStatus = (
+  kotId: number,
+  itemId: number,
+  status: string,
+) => api.put(`/kot/${kotId}/items/${itemId}/status`, { status });
 
 // =====================================================================
 // DELETE FUNCTIONS

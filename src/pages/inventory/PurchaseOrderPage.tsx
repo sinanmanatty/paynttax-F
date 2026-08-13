@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import { ChevronDown, ChevronUp, Printer, Settings } from "lucide-react";
+import { ChevronDown, ChevronUp, Printer } from "lucide-react";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -31,6 +31,12 @@ import {
 } from "../../components/Billing/sharedMoreInfo";
 import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
 import { useDocumentUnsavedWarning } from "../../hooks/useDocumentUnsavedWarning";
+import { usePrintModal } from "../../context/PrintModalContext";
+import {
+  getPrintablePaymentMode,
+  resolvePrintBankDetails,
+  usePrintableBanks,
+} from "../../utils/printBankDetails";
 
 function InfoCell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -49,9 +55,10 @@ interface POFormProps {
   formState: Record<string, any>;
   onFormChange: (key: string, value: any) => void;
   onMoreInfo: () => void;
+  onPrint?: () => void;
 }
 
-function PurchaseOrderForm({ formState, onFormChange, onMoreInfo }: POFormProps) {
+function PurchaseOrderForm({ formState, onFormChange, onMoreInfo, onPrint }: POFormProps) {
   const [basicOpen, setBasicOpen] = usePersistentBooleanState(
     "paynttax.purchaseOrder.header.basicOpen",
     true,
@@ -131,17 +138,11 @@ function PurchaseOrderForm({ formState, onFormChange, onMoreInfo }: POFormProps)
                   </button>
                   <button
                     type="button"
+                    onClick={onPrint}
                     className="flex h-9 w-9 items-center justify-center rounded-md border border-[#0146AD] bg-white text-[#0146AD] transition-colors hover:bg-blue-50"
                     aria-label="Print"
                   >
                     <Printer size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    className="flex h-9 w-9 items-center justify-center rounded-md border border-[#0146AD] bg-white text-[#0146AD] transition-colors hover:bg-blue-50"
-                    aria-label="Settings"
-                  >
-                    <Settings size={16} />
                   </button>
                 </div>
               </>
@@ -207,6 +208,8 @@ export default function PurchaseOrderPage() {
   const navigate = useNavigate();
   const { state } = useLocation() as { state?: any };
   const type = "purchase_order";
+  const { openPrintForm } = usePrintModal();
+  const banks = usePrintableBanks();
 
   const [formState, setFormState] = useState<Record<string, any>>({
     order_date: todayLocalDate(),
@@ -271,16 +274,17 @@ export default function PurchaseOrderPage() {
   const handleFormChange = (key: string, value: any) =>
     updateFormStateWithSharedMoreInfo(setFormState, key, value);
 
-  const handleSaveClick = () => {
+  // Shared validation used by Save and Save & Print.
+  const validatePurchaseOrder = () => {
     if (!formState.supplier_id) {
       toast.error("Please select a Supplier");
-      return;
+      return false;
     }
 
     const items = getItemsRef.current ? getItemsRef.current() : [];
     if (items.filter((item) => item.product_id && item.product_id !== 0).length === 0) {
       toast.error("Please add at least one item");
-      return;
+      return false;
     }
 
     const splits = formState.payments || [];
@@ -288,14 +292,73 @@ export default function PurchaseOrderPage() {
       const paid = splits.reduce((sum: number, payment: any) => sum + payment.amount, 0);
       if (Math.abs(paid - grandTotal) > 0.01) {
         toast.error(`Split payments (${paid.toFixed(2)}) must equal Grand Total (${grandTotal.toFixed(2)})`);
-        return;
+        return false;
       }
     }
 
-    setConfirmOpen(true);
+    return true;
   };
 
-  const handleConfirmedSave = async () => {
+  const handleSaveClick = () => {
+    if (validatePurchaseOrder()) setConfirmOpen(true);
+  };
+
+  // Build the invoice-shaped snapshot for the shared print pipeline.
+  const buildPrintSnapshot = () => {
+    const items = (getItemsRef.current ? getItemsRef.current() : []).filter(
+      (item) => item.product_id && item.product_id !== 0,
+    );
+    const paymentMode = getPrintablePaymentMode(formState, "CREDIT");
+    return {
+      documentTitle: "Purchase Order",
+      invoiceNo: formState.order_no || "PO",
+      invoiceDate: formState.order_date,
+      customerName: formState.supplier_name || "",
+      customerPhone: formState.phone || "",
+      customerAddress: formState.registration_no || "",
+      paymentMode,
+      bankDetails: resolvePrintBankDetails(banks, paymentMode),
+      salesman: formState.employee_name || "",
+      items: items.map((item) => ({
+        name: item.product_name || item.product_code || "",
+        description: item.specification || "",
+        qty: item.qty,
+        price: item.rate,
+        tax: item.tax_pct || 0,
+        total: item.qty * item.rate,
+        components: item.components || undefined,
+      })),
+      subtotal: subTotal,
+      taxAmount,
+      discount: discountAmount,
+      total: grandTotal,
+      amountInWords: "",
+      terms: formState.narration || "",
+      companyName: "",
+      companyAddress: "",
+      companyPhone: "",
+      trn: "",
+      dueDate: formState.delivery_date || formState.order_date,
+    };
+  };
+
+  const openPurchaseOrderPrint = () => {
+    openPrintForm("purchase_order", buildPrintSnapshot());
+  };
+
+  const handleSaveAndPrint = async () => {
+    if (!validatePurchaseOrder()) return;
+    // Snapshot BEFORE save — handleConfirmedSave resets the form on success.
+    const snapshot = buildPrintSnapshot();
+    const savedOrderNo = await handleConfirmedSave();
+    // Print the server-confirmed order number, not the client preview.
+    openPrintForm("purchase_order", {
+      ...snapshot,
+      invoiceNo: savedOrderNo || snapshot.invoiceNo,
+    });
+  };
+
+  const handleConfirmedSave = async (): Promise<string | null> => {
     setConfirmOpen(false);
     setSaving(true);
 
@@ -319,13 +382,15 @@ export default function PurchaseOrderPage() {
       };
 
       const editOrderId = state?.purchaseOrderId || state?.orderId;
-      if (editOrderId) {
-        await updatePurchaseOrder(Number(editOrderId), payload);
-      } else {
-        await createPurchaseOrder(payload);
-      }
+      // The backend assigns the authoritative order_no — capture it from the
+      // response so the success popup and Save & Print show the persisted
+      // number rather than the page-load preview.
+      const res = editOrderId
+        ? await updatePurchaseOrder(Number(editOrderId), payload)
+        : await createPurchaseOrder(payload);
+      const savedOrderNo = res?.data?.data?.order_no || formState.order_no || "PO";
 
-      setSavedOrderNo(formState.order_no || "PO");
+      setSavedOrderNo(savedOrderNo);
       setSuccessOpen(true);
       setFormState({ order_date: todayLocalDate() });
       setSubTotal(0);
@@ -335,8 +400,11 @@ export default function PurchaseOrderPage() {
       setDiscountAmount(0);
       setAdjustmentAmount(0);
       if (!state?.purchaseOrderId && !state?.orderId) loadNextOrderNo();
+
+      return savedOrderNo;
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || "Failed to create Purchase Order");
+      return null;
     } finally {
       setSaving(false);
     }
@@ -363,6 +431,7 @@ export default function PurchaseOrderPage() {
             formState={formState}
             onFormChange={handleFormChange}
             onMoreInfo={() => setMoreInfoOpen(true)}
+            onPrint={openPurchaseOrderPrint}
           />
 
           <div className="space-y-4 p-4">
@@ -417,7 +486,10 @@ export default function PurchaseOrderPage() {
               >
                 Reset
               </button>
-              <button className="h-9 rounded-lg border border-blue-600 px-4 text-sm text-blue-600 transition-colors hover:bg-blue-50">
+              <button
+                onClick={handleSaveAndPrint}
+                className="h-9 rounded-lg border border-blue-600 px-4 text-sm text-blue-600 transition-colors hover:bg-blue-50"
+              >
                 Save &amp; Print
               </button>
               <button

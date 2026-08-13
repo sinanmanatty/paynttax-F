@@ -18,6 +18,13 @@ export const pageTitles: Record<string, string> = {
 
   kot: "KOT",
   kot_report: "KOT Report",
+  floor: "Floor",
+  section: "Section",
+  table: "Table",
+  chair: "Chair",
+  "order-type": "Order Type",
+  kitchen: "Kitchen",
+  "preparation-message": "Preparation Message",
 
   purchase: "Purchase",
   purchase_return: "Purchase Return",
@@ -34,6 +41,7 @@ export const pageTitles: Record<string, string> = {
   employee: "Employee",
   bank: "Bank",
   unit: "Unit",
+  barcode_series: "Barcode Series",
   category: "Category",
   ledger: "Ledger",
   tax_model: "Tax Model",

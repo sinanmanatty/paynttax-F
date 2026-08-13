@@ -6,6 +6,7 @@ import MineWhiteBody from "../../components/common/mineWhiteBody";
 import { getProfitAndLoss, getReportErrorMessage } from "../../services/reports/reportsService";
 import { useLanguage } from "../../i18n";
 import { todayLocalDate } from "../../utils/localDate";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 type PnLData = {
   period: { from?: string; to?: string };
@@ -101,11 +102,77 @@ function HeaderCell() {
 export default function ProfitLossReportPage() {
   const navigate = useNavigate();
   const { t } = useLanguage();
+  const { openPrintForm } = usePrintModal();
   const [data, setData] = useState<PnLData | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fromDate, setFromDate] = useState(defaultFrom);
   const [toDate, setToDate] = useState(defaultTo);
+
+  // Route printing through the shared pipeline (ReportPrintForm) instead of a
+  // bare window.print() so Print Settings apply consistently. Amounts are
+  // pre-formatted with the same fmt() used on screen (no currency symbol).
+  const handlePrint = () => {
+    if (!data) return;
+
+    const acct = data.tradingAccount;
+    const rows: Record<string, string>[] = [
+      { particulars: "Revenue — Gross Sales", amount: fmt(data.revenue.grossSales) },
+      {
+        particulars: "Less: Sales Returns",
+        amount: fmt(-Math.abs(data.revenue.salesReturns)),
+      },
+      { particulars: "Net Revenue", amount: fmt(data.revenue.netRevenue) },
+    ];
+
+    if (acct) {
+      rows.push(
+        { particulars: "Trading Account — Opening Stock", amount: fmt(acct.openingStock) },
+        { particulars: "Trading Account — Purchases", amount: fmt(acct.purchases) },
+        {
+          particulars: "Trading Account — Less: Purchase Returns",
+          amount: fmt(-Math.abs(acct.purchaseReturns)),
+        },
+        { particulars: "Trading Account — Net Purchase", amount: fmt(acct.netPurchase) },
+        {
+          particulars: "Trading Account — Less: Closing Stock",
+          amount: fmt(-Math.abs(acct.closingStock)),
+        },
+        { particulars: "Trading Account — Total", amount: fmt(acct.total) },
+      );
+    }
+
+    rows.push(
+      { particulars: "Cost of Goods Sold", amount: fmt(data.costOfGoodsSold) },
+      { particulars: "Gross Profit", amount: fmt(data.grossProfit) },
+      {
+        particulars: "Gross Margin %",
+        amount: `${normalizeAmount(data.grossMarginPct).toLocaleString(undefined, {
+          maximumFractionDigits: 2,
+        })}%`,
+      },
+    );
+
+    if (data.operatingExpenses != null) {
+      rows.push({
+        particulars: "Operating Expenses",
+        amount: fmt(data.operatingExpenses),
+      });
+    }
+
+    rows.push({ particulars: "Net Profit", amount: fmt(netProfit) });
+
+    openPrintForm("report", {
+      title: "Profit & Loss",
+      subtitle: `${fromDate || "…"} — ${toDate || "…"}`,
+      columns: [
+        { key: "particulars", label: "Particulars" },
+        { key: "amount", label: "Amount", align: "right" },
+      ],
+      rows,
+      totals: { amount: fmt(netProfit) },
+    });
+  };
 
   const loadReport = () => {
     setErrorMessage(null);
@@ -204,7 +271,7 @@ export default function ProfitLossReportPage() {
               </div>
 
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => window.print()} className="flex h-9 items-center gap-1 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]">
+                <button type="button" onClick={handlePrint} className="flex h-9 items-center gap-1 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]">
                   <Printer size={16} /> {t("Print")}
                 </button>
                 <button type="button" onClick={exportReport} className="flex h-9 items-center gap-1 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]">

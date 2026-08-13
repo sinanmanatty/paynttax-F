@@ -6,6 +6,7 @@ import MineWhiteBody from "../../components/common/mineWhiteBody";
 import { getBalanceSheet, getReportErrorMessage } from "../../services/reports/reportsService";
 import { useLanguage } from "../../i18n";
 import { todayLocalDate } from "../../utils/localDate";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 type BalanceSheetData = {
   asOf: string;
@@ -129,11 +130,100 @@ function TotalRow({ value }: { value: number }) {
 export default function BalanceSheetReportPage() {
   const navigate = useNavigate();
   const { t } = useLanguage();
+  const { openPrintForm } = usePrintModal();
   const [data, setData] = useState<BalanceSheetData | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const fromDate = defaultFrom;
   const [toDate, setToDate] = useState(defaultTo);
+
+  // Route printing through the shared pipeline (ReportPrintForm) instead of a
+  // bare window.print() so Print Settings apply consistently. Amounts are
+  // pre-formatted with the same fmt() used on screen.
+  const handlePrint = () => {
+    if (!data) return;
+
+    const amount = (n?: number | null) => (n === null || n === undefined ? "" : fmt(n));
+    const rows: Record<string, string>[] = [];
+    const detailRows = (details?: BalanceDetail[], extra?: BalanceDetail[]) => {
+      for (const detail of details || []) {
+        rows.push({ particulars: `   ${detail.name}`, amount: amount(detail.amount) });
+      }
+      for (const detail of extra || []) {
+        rows.push({ particulars: `   ${detail.name}`, amount: amount(detail.amount) });
+      }
+    };
+    const groupRows = (groups?: BalanceGroup[]) => {
+      for (const group of groups || []) {
+        rows.push({ particulars: group.name, amount: amount(group.amount) });
+        for (const detail of group.details || []) {
+          rows.push({ particulars: `   ${detail.name}`, amount: amount(detail.amount) });
+        }
+      }
+    };
+
+    // Assets
+    rows.push({ particulars: "ASSETS", amount: "" });
+    rows.push({ particulars: "Cash & Bank", amount: amount(data.assets.cashAndBank) });
+    rows.push({ particulars: "Accounts Receivable", amount: amount(data.assets.accountsReceivable) });
+    rows.push({ particulars: "Inventory", amount: amount(data.assets.inventoryValue) });
+    if (data.assets.taxReceivable != null) rows.push({ particulars: "Tax Receivable", amount: amount(data.assets.taxReceivable) });
+    if (data.assets.supplierAdvances != null) rows.push({ particulars: "Supplier Advances", amount: amount(data.assets.supplierAdvances) });
+    if (data.assets.operatingTotal != null) rows.push({ particulars: "Operating Total", amount: amount(data.assets.operatingTotal) });
+    detailRows(data.assets.customerDetails, data.assets.bankDetails);
+    detailRows(data.assets.supplierAdvanceDetails);
+    groupRows(data.assets.otherGroups);
+    rows.push({ particulars: "Total Assets", amount: amount(data.assets.total) });
+
+    // Liabilities
+    rows.push({ particulars: "LIABILITIES", amount: "" });
+    rows.push({ particulars: "Accounts Payable", amount: amount(data.liabilities.accountsPayable) });
+    if (data.liabilities.taxPayable != null) rows.push({ particulars: "Tax Payable", amount: amount(data.liabilities.taxPayable) });
+    if (data.liabilities.customerAdvances != null) rows.push({ particulars: "Customer Advances", amount: amount(data.liabilities.customerAdvances) });
+    detailRows(data.liabilities.supplierDetails, data.liabilities.customerAdvanceDetails);
+    groupRows(data.liabilities.otherGroups);
+    rows.push({ particulars: "Total Liabilities", amount: amount(data.liabilities.total) });
+
+    // Equity
+    rows.push({ particulars: "EQUITY", amount: "" });
+    if (data.equity.paidInCapital != null) rows.push({ particulars: "Paid-in Capital", amount: amount(data.equity.paidInCapital) });
+    rows.push({ particulars: "Retained Earnings", amount: amount(data.equity.retainedEarnings) });
+    rows.push({ particulars: "Total Equity", amount: amount(data.equity.total) });
+
+    // GST summary
+    if (data.gstSummary) {
+      rows.push({ particulars: "GST SUMMARY", amount: "" });
+      rows.push({ particulars: "Output Tax", amount: amount(data.gstSummary.outputTax) });
+      rows.push({ particulars: "Input Tax", amount: amount(data.gstSummary.inputTax) });
+      rows.push({ particulars: "Net GST", amount: amount(data.gstSummary.netGst) });
+      rows.push({ particulars: "GST Payable", amount: amount(data.gstSummary.taxPayable) });
+      rows.push({ particulars: "GST Receivable", amount: amount(data.gstSummary.taxReceivable) });
+    }
+
+    // Suspense
+    if (data.suspense) {
+      rows.push({ particulars: "SUSPENSE", amount: "" });
+      rows.push({ particulars: "Suspense (Asset)", amount: amount(data.suspense.asset) });
+      rows.push({ particulars: "Suspense (Liability)", amount: amount(data.suspense.liability) });
+      rows.push({ particulars: "Suspense Difference", amount: amount(data.suspense.difference) });
+    }
+
+    rows.push({
+      particulars: "Total Liabilities & Equity",
+      amount: amount(data.totalLiabilitiesAndEquity ?? data.statementTotal),
+    });
+
+    openPrintForm("report", {
+      title: "Balance Sheet",
+      subtitle: `As of ${toDate || "…"}`,
+      columns: [
+        { key: "particulars", label: "Particulars" },
+        { key: "amount", label: "Amount", align: "right" },
+      ],
+      rows,
+      totals: { amount: amount(data.totalLiabilitiesAndEquity ?? data.statementTotal) },
+    });
+  };
 
   const loadReport = () => {
     setErrorMessage(null);
@@ -255,7 +345,7 @@ export default function BalanceSheetReportPage() {
               </div>
 
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => window.print()} className="flex h-9 items-center gap-1 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]">
+                <button type="button" onClick={handlePrint} className="flex h-9 items-center gap-1 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]">
                   <Printer size={16} /> {t("Print")}
                 </button>
                 <button type="button" onClick={exportReport} className="flex h-9 items-center gap-1 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]">

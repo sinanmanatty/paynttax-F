@@ -7,6 +7,7 @@ export type PrintSettingsPayload = {
   thermal_settings?: Record<string, unknown> | null;
   dot_matrix_settings?: Record<string, unknown> | null;
   designer_settings?: Record<string, unknown> | null;
+  barcode_settings?: Record<string, unknown> | null;
 };
 
 export type PrintSettingsRecord = {
@@ -18,6 +19,7 @@ export type PrintSettingsRecord = {
   thermal_settings: Record<string, unknown> | null;
   dot_matrix_settings: Record<string, unknown> | null;
   designer_settings: Record<string, unknown> | null;
+  barcode_settings: Record<string, unknown> | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;

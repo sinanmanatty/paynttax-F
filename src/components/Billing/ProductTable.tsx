@@ -234,6 +234,9 @@ const makeEmptyRow = (): Row => ({
   sub_label: "",
   scope: "",
   specification: "",
+  kot_item_id: 0,
+  ordered_qty: 0,
+  billed_qty: 0,
   reason: "",
   batch_id: 0,
   batch_no: "",
@@ -369,6 +372,11 @@ export interface InitialItem {
   discount_pct?: number;
   tax_id?: number | null;
   tax_pct?: number;
+  specification?: string;
+  kot_item_id?: number;
+  /** Original ordered qty + already-billed qty (KOT partial billing display). */
+  ordered_qty?: number;
+  billed_qty?: number;
 }
 
 // ─── Props ────────────────────────────────────────────────────────────────────
@@ -690,6 +698,10 @@ export default function ProductTable({
           dis_pct: it.discount_pct ?? 0,
           tax_id: it.tax_id ?? 0,
           tax_pct: it.tax_pct ?? 0,
+          specification: it.specification ?? "",
+          kot_item_id: it.kot_item_id ?? 0,
+          ordered_qty: it.ordered_qty ?? 0,
+          billed_qty: it.billed_qty ?? 0,
         }, taxMode),
       ),
     );
@@ -730,6 +742,7 @@ export default function ProductTable({
           tax_pct: Number(r.tax_pct),
           scope: String(r.scope || ""),
           specification: String(r.specification || ""),
+          kot_item_id: Number(r.kot_item_id) || 0,
           // Per-component tax breakdown (CGST/SGST/IGST/...), if the
           // selected Tax has Tax Components. [] when it doesn't.
           components: Array.isArray(r.components) ? r.components : [],
@@ -826,6 +839,14 @@ export default function ProductTable({
           unit: product.unit_name || defaultUnitName,
           is_inventory_tracked:
             product.is_inventory_tracked ?? (String(product.item_type || "product").toLowerCase() !== "service"),
+          requires_batch: product.requires_batch ?? false,
+          // A newly-selected product always starts with no batch attached —
+          // the user (or POS auto-resolution, for POS specifically) must
+          // pick one. Backend rejects save if requires_batch is true and
+          // this is still unset (services/inventory/expiryPolicyService.py
+          // enforce_batch_required).
+          batch_id: 0,
+          batch_no: "",
           stock_qty: product.stock_qty ?? "",
           stock_unit: product.stock_unit || product.unit_name || defaultUnitName,
           dis_pct: 0,
@@ -1089,9 +1110,18 @@ export default function ProductTable({
                         >
                           {hasSelectedProduct ? (
                             <div className="flex min-h-7 items-center justify-between gap-2 px-2 text-sm">
-                              <span className={`truncate font-medium ${itemColorClass}`}>
-                                {productLabel}
-                              </span>
+                              <div className="min-w-0">
+                                <span className={`truncate font-medium ${itemColorClass}`}>
+                                  {productLabel}
+                                </span>
+                                {Number(row.billed_qty || 0) > 0 ? (
+                                  <div className="text-[11px] text-orange-600">
+                                    Ordered {Number(row.ordered_qty || 0)} · Billed{" "}
+                                    {Number(row.billed_qty || 0)} · Remaining{" "}
+                                    {Math.max(Number(row.ordered_qty || 0) - Number(row.billed_qty || 0), 0)}
+                                  </div>
+                                ) : null}
+                              </div>
                               <button
                                 type="button"
                                 onClick={() =>
@@ -1233,12 +1263,21 @@ export default function ProductTable({
                         <button
                           onClick={() => openBatchFlow(rowIdx)}
                           disabled={!row.product_id}
-                          className={`relative p-1 rounded transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${row.batch_no ? "text-[#0146AD] hover:bg-blue-50" : "text-gray-400 hover:text-gray-600 hover:bg-gray-100"}`}
-                          title="Batch Details"
+                          className={`relative p-1 rounded transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${row.batch_no ? "text-[#0146AD] hover:bg-blue-50" : (row as any).requires_batch ? "text-red-500 hover:bg-red-50" : "text-gray-400 hover:text-gray-600 hover:bg-gray-100"}`}
+                          title={
+                            row.batch_no
+                              ? "Batch Details"
+                              : (row as any).requires_batch
+                                ? "Batch required for this product — click to select"
+                                : "Batch Details"
+                          }
                         >
                           <Layers className="w-3.5 h-3.5" />
                           {row.batch_no && (
                             <span className="absolute top-0 right-0 w-1.5 h-1.5 rounded-full bg-[#0146AD]" />
+                          )}
+                          {!row.batch_no && (row as any).requires_batch && (
+                            <span className="absolute top-0 right-0 w-1.5 h-1.5 rounded-full bg-red-500" />
                           )}
                         </button>
                       </div>

@@ -6,6 +6,7 @@ import MineWhiteBody from "../../components/common/mineWhiteBody";
 import { getTrialBalance, getReportErrorMessage } from "../../services/reports/reportsService";
 import { useLanguage } from "../../i18n";
 import { todayLocalDate } from "../../utils/localDate";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 type TreeNode = {
   type: "group" | "ledger";
@@ -49,6 +50,7 @@ const flattenLedgers = (nodes: TreeNode[]): TreeNode[] => {
 export default function TrialBalanceReportPage() {
   const { t } = useLanguage();
   const navigate = useNavigate();
+  const { openPrintForm } = usePrintModal();
   const [data, setData] = useState<TrialBalanceData | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -57,6 +59,61 @@ export default function TrialBalanceReportPage() {
   const [toDate, setToDate] = useState(defaultTo);
   const [ledgersOnly, setLedgersOnly] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+
+  // Route printing through the shared pipeline (ReportPrintForm) instead of a
+  // bare window.print() so Print Settings (mode, template) apply consistently.
+  const handlePrint = () => {
+    if (!data) return;
+
+    const flattenForPrint = (
+      nodes: TreeNode[],
+      depth = 0,
+    ): Record<string, string | number>[] => {
+      const result: Record<string, string | number>[] = [];
+      for (const node of nodes) {
+        result.push({
+          account: `${"   ".repeat(depth)}${node.name}`,
+          opening: fmt(node.openingBalance),
+          debit: node.debit,
+          credit: node.credit,
+          closing: node.closingBalance
+            ? `${fmt(node.closingBalance)} ${node.closingSide}`
+            : "",
+        });
+        if (node.children?.length) {
+          result.push(...flattenForPrint(node.children, depth + 1));
+        }
+      }
+      return result;
+    };
+
+    const diff = data.difference;
+    openPrintForm("report", {
+      title: "Trial Balance",
+      subtitle: `${fromDate || "…"} — ${toDate || "…"}`,
+      columns: [
+        { key: "account", label: "Account" },
+        { key: "opening", label: "Opening", align: "right" },
+        { key: "debit", label: "Debit", align: "right", format: "currency" },
+        { key: "credit", label: "Credit", align: "right", format: "currency" },
+        { key: "closing", label: "Closing", align: "right" },
+      ],
+      rows: [
+        ...flattenForPrint(data.groups),
+        { account: "Total", debit: data.totalDebit, credit: data.totalCredit },
+        ...(Math.abs(diff) >= 0.01
+          ? [
+              {
+                account: "Difference",
+                debit: diff > 0 ? diff : 0,
+                credit: diff < 0 ? Math.abs(diff) : 0,
+              },
+            ]
+          : []),
+      ],
+      totals: { debit: data.totalDebit, credit: data.totalCredit },
+    });
+  };
 
   const loadReport = () => {
     setErrorMessage(null);
@@ -224,7 +281,7 @@ export default function TrialBalanceReportPage() {
               </div>
 
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => window.print()} className="flex h-9 items-center gap-1 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]">
+                <button type="button" onClick={handlePrint} className="flex h-9 items-center gap-1 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]">
                   <Printer size={16} /> {t("Print")}
                 </button>
                 <button type="button" onClick={exportReport} className="flex h-9 items-center gap-1 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white transition-colors hover:bg-[#003f98]">

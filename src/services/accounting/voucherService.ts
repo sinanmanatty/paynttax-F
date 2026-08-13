@@ -87,6 +87,8 @@ export type BankReconciliationRow = {
   credit: number;
   cleared_date: string | null;
   is_reconciled: boolean;
+  reconciled_by?: string | null;
+  reconciled_at?: string | null;
 };
 
 export type BankReconciliationData = {

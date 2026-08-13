@@ -465,6 +465,7 @@ export default function PurchaseReturnPage() {
         tax_id: r.tax_id ?? null,
         tax_pct: r.tax_pct,
         components: r.components ?? [],
+        batch_id: (r as any).batch_id ? Number((r as any).batch_id) : undefined,
       }));
 
       const payload = {

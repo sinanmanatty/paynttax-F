@@ -13,14 +13,17 @@ import KotDetailsModal from "../../../components/Billing/kotMasters/KotDetailsMo
 import type { KotDetails } from "../../../components/Billing/kotMasters/KotDetailsModal";
 import {
   createKot,
+  createPreparationMessage,
   getChairs,
   getFloors,
   getOrderTypes,
+  getPreparationMessages,
   getSections,
   getTables,
 } from "../../../services/creations/kotMasterService";
 import { getProducts } from "../../../services/creations/productService";
 import { calcTaxLine, calcTaxTotals } from "../../../utils/taxCalculation";
+import KotNotesModal from "../../../components/Billing/kotMasters/KotNotesModal";
 
 const normalizeProduct = (product: any) => {
   const rate =
@@ -90,6 +93,8 @@ interface CartItem {
   unit: string;
   rate: number;
   tax_pct: number;
+  specification?: string;
+  discount_pct?: number;
 }
 
 type PosState = {
@@ -108,6 +113,8 @@ type KotSaveItem = {
   unit: string;
   rate: number;
   tax_pct: number;
+  specification?: string;
+  discount_pct?: number;
 };
 
 type KotSavePayload = {
@@ -152,6 +159,29 @@ export default function KOTPage() {
   const [tables, setTables] = useState<any[]>([]);
   const [chairs, setChairs] = useState<any[]>([]);
 
+  const [presetMessages, setPresetMessages] = useState<
+    { id: number; message: string }[]
+  >([]);
+  const [pendingNotes, setPendingNotes] = useState<Record<string, string>>({});
+  const [notesTarget, setNotesTarget] = useState<
+    { type: "product"; product: any } | { type: "cart"; index: number } | null
+  >(null);
+
+  const loadPresetMessages = () => {
+    getPreparationMessages()
+      .then((res) => {
+        const list = (res?.data?.data || res?.data || []).filter(
+          (m: any) => !m.is_deleted,
+        );
+        setPresetMessages(list);
+      })
+      .catch(() => setPresetMessages([]));
+  };
+
+  useEffect(() => {
+    loadPresetMessages();
+  }, []);
+
   useEffect(() => {
     if (posState?.source !== "pos" || !Array.isArray(posState.cart)) return;
 
@@ -165,6 +195,8 @@ export default function KOTPage() {
           unit: item.unit || "Nos",
           rate: Number(item.rate || 0),
           tax_pct: Number(item.tax_pct || 0),
+          specification: item.specification || "",
+          discount_pct: Number(item.discount_pct || 0),
         }))
         .filter((item) => item.qty > 0),
     );
@@ -221,17 +253,25 @@ export default function KOTPage() {
     const matchesCategory =
       activeCategory === "All" || (p.category || "General") === activeCategory;
     const matchesSearch = name.toLowerCase().includes(search.toLowerCase());
+    // Strict opt-in: ONLY explicit `show_in_kot === true` reaches the kitchen.
+    // Missing/null/undefined never does — the safe failure mode for a KOT grid
+    // is to hide an item, never to silently send it to the kitchen.
+    const matchesKotVisibility = p.show_in_kot === true;
 
-    return matchesCategory && matchesSearch;
+    return matchesCategory && matchesSearch && matchesKotVisibility;
   });
 
   const addToCart = (p: any) => {
+    const note = pendingNotes[String(p.id)] || "";
+
     setCart((prev) => {
       const existing = prev.find((c) => c.product_id === p.id);
 
       if (existing) {
         return prev.map((c) =>
-          c.product_id === p.id ? { ...c, qty: c.qty + 1 } : c,
+          c.product_id === p.id
+            ? { ...c, qty: c.qty + 1, specification: note || c.specification }
+            : c,
         );
       }
 
@@ -245,9 +285,60 @@ export default function KOTPage() {
           unit: p.unit || "Nos",
           rate: Number(p.rate || 0),
           tax_pct: Number(p.tax_pct || 0),
+          specification: note || p.specification || "",
+          discount_pct: Number(p.discount_pct || 0),
         },
       ];
     });
+
+    if (note) {
+      setPendingNotes((prev) => {
+        const next = { ...prev };
+        delete next[String(p.id)];
+        return next;
+      });
+    }
+  };
+
+  const handleCreatePreset = async (message: string) => {
+    try {
+      const res = await createPreparationMessage({ message });
+      const created = res?.data?.data || res?.data || { id: Date.now(), message };
+      loadPresetMessages();
+      return created;
+    } catch (err: any) {
+      toast.error(
+        err?.response?.data?.detail || "Failed to create preparation message",
+      );
+      return null;
+    }
+  };
+
+  const notesInitialValue = (() => {
+    if (!notesTarget) return "";
+    if (notesTarget.type === "product") {
+      return pendingNotes[String(notesTarget.product.id)] || "";
+    }
+    return cart[notesTarget.index]?.specification || "";
+  })();
+
+  const handleNotesDone = (note: string) => {
+    if (!notesTarget) return;
+
+    if (notesTarget.type === "product") {
+      setPendingNotes((prev) => ({
+        ...prev,
+        [String(notesTarget.product.id)]: note,
+      }));
+    } else {
+      setCart((prev) =>
+        prev.map((c, i) =>
+          i === notesTarget.index ? { ...c, specification: note } : c,
+        ),
+      );
+    }
+
+    setNotesTarget(null);
   };
 
   const updateQty = (index: number, qty: number) => {
@@ -345,6 +436,8 @@ export default function KOTPage() {
           unit: c.unit,
           rate: c.rate,
           tax_pct: c.tax_pct,
+          specification: c.specification || "",
+          discount_pct: Number(c.discount_pct || 0),
         })),
       };
 
@@ -460,12 +553,11 @@ export default function KOTPage() {
                 const name =
                   product.name || product.product_name || "Unnamed Item";
                 const rate = Number(product.rate || 0);
+                const hasNote = Boolean(pendingNotes[String(product.id)]);
 
                 return (
-                  <button
+                  <div
                     key={product.id}
-                    type="button"
-                    onClick={() => addToCart(product)}
                     className="rounded-lg border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#820911] hover:shadow-md"
                   >
                     <div className="text-sm font-semibold text-slate-900">
@@ -475,7 +567,31 @@ export default function KOTPage() {
                     <div className="mt-2 text-xs text-slate-500">
                       Rs. {rate.toFixed(2)}
                     </div>
-                  </button>
+
+                    <div className="mt-3 flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setNotesTarget({ type: "product", product })
+                        }
+                        className={`flex h-8 flex-1 items-center justify-center rounded-md border text-xs font-semibold ${
+                          hasNote
+                            ? "border-[#820911] bg-[#fff4f5] text-[#820911]"
+                            : "border-slate-300 text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        Notes
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => addToCart(product)}
+                        className="flex h-8 flex-1 items-center justify-center rounded-md bg-[#820911] text-xs font-semibold text-white hover:bg-[#6f0710]"
+                      >
+                        Add
+                      </button>
+                    </div>
+                  </div>
                 );
               })}
             </div>
@@ -531,6 +647,18 @@ export default function KOTPage() {
                         <div className="mt-1 text-xs text-slate-500">
                           Rs. {item.rate.toFixed(2)} x {item.qty}
                         </div>
+
+                        {item.specification ? (
+                          <div className="mt-1 text-xs italic text-amber-700">
+                            Note: {item.specification}
+                          </div>
+                        ) : null}
+
+                        {item.discount_pct ? (
+                          <div className="mt-0.5 text-xs text-slate-400">
+                            Discount {item.discount_pct}%
+                          </div>
+                        ) : null}
                       </div>
 
                       <button
@@ -543,13 +671,25 @@ export default function KOTPage() {
                       </button>
                     </div>
 
-                    <input
-                      type="number"
-                      min={0}
-                      className="mt-3 h-9 w-20 rounded-md border border-slate-300 text-center text-sm outline-none focus:border-[#820911]"
-                      value={item.qty}
-                      onChange={(e) => updateQty(index, Number(e.target.value))}
-                    />
+                    <div className="mt-3 flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={0}
+                        className="h-9 w-20 rounded-md border border-slate-300 text-center text-sm outline-none focus:border-[#820911]"
+                        value={item.qty}
+                        onChange={(e) =>
+                          updateQty(index, Number(e.target.value))
+                        }
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() => setNotesTarget({ type: "cart", index })}
+                        className="h-9 rounded-md border border-slate-300 px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                      >
+                        Notes
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -585,6 +725,15 @@ export default function KOTPage() {
         chairs={chairs}
         onChange={setKotDetails}
         onClose={() => setDetailsOpen(false)}
+      />
+
+      <KotNotesModal
+        open={notesTarget !== null}
+        presets={presetMessages}
+        initialValue={notesInitialValue}
+        onClose={() => setNotesTarget(null)}
+        onDone={handleNotesDone}
+        onCreatePreset={handleCreatePreset}
       />
     </div>
   );

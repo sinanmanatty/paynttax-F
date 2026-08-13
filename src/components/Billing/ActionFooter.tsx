@@ -96,7 +96,15 @@ export default function ActionFooter({
             <button
               type="button"
               onClick={onSecondary}
-              className="h-9 min-w-[132px] rounded-lg border border-blue-600 bg-white px-4 text-sm font-medium text-blue-600 transition-colors hover:bg-blue-50"
+              // Every current onSecondary usage (Save & Print / equivalent)
+              // triggers the same save flow as onPrimary and shares its
+              // loading state — reusing primaryLoading here closes a real
+              // double-click gap: this button previously had no disabled
+              // guard at all, unlike primary/draft, so a rapid double-click
+              // (or click Save & Print then Save) could fire two save
+              // requests before either completed.
+              disabled={primaryLoading}
+              className="h-9 min-w-[132px] rounded-lg border border-blue-600 bg-white px-4 text-sm font-medium text-blue-600 transition-colors hover:bg-blue-50 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {secondaryLabel}
             </button>

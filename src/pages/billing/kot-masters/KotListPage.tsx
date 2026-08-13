@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { Eye, Printer } from "lucide-react";
 import toast from "react-hot-toast";
@@ -18,6 +18,8 @@ import {
 import {
   getKotById,
   getKots,
+  mergeKots,
+  updateKotItemStatus,
   updateKotStatus,
 } from "../../../services/creations/kotMasterService";
 import { getResponseList } from "../../../utils/apiResponse";
@@ -56,6 +58,9 @@ interface KotRow {
 
   items?: KotItemRow[];
   merged?: boolean;
+  is_merged?: boolean;
+  merged_source_kot_ids?: { id: number; kot_no: string }[] | null;
+  merged_into_kot_id?: number | null;
 }
 
 interface KotItemRow {
@@ -70,13 +75,27 @@ interface KotItemRow {
   amount?: number | string | null;
   tax_amt?: number | string | null;
   total?: number | string | null;
+  specification?: string | null;
+  discount_pct?: number | string | null;
+  billed_qty?: number | string | null;
+  line_status?: string | null;
 }
+
+type LineStatus = "pending" | "in_progress" | "completed" | "cancelled";
+
+const LINE_STATUS_OPTIONS: { label: string; value: LineStatus }[] = [
+  { label: "Pending", value: "pending" },
+  { label: "InProgress", value: "in_progress" },
+  { label: "Completed", value: "completed" },
+  { label: "Cancelled", value: "cancelled" },
+];
 
 type KotStatus =
   | "new"
   | "preparing"
   | "ready"
   | "served"
+  | "partially_billed"
   | "cancelled"
   | "merged"
   | "billed";
@@ -94,6 +113,10 @@ type InvoiceSourceItem = {
   tax_pct: number;
   amount?: number;
   total?: number;
+  specification?: string;
+  kot_item_id?: number;
+  ordered_qty?: number;
+  billed_qty?: number;
 };
 
 const PAGE_SIZE = 10;
@@ -149,6 +172,15 @@ export default function KOTListPage() {
             />
 
             <span>{row.kot_no}</span>
+
+            {row.is_merged && (
+              <span
+                title="Merged KOT — cannot edit"
+                className="inline-flex rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-semibold text-purple-700"
+              >
+                Merged
+              </span>
+            )}
           </div>
         );
       },
@@ -248,7 +280,6 @@ export default function KOTListPage() {
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const selectedRows = rows.filter((row) => selectedKotIds.includes(row.id));
   const canCreateInvoice = selectedRows.length > 0;
-  const canMergeSelected = selectedRows.length >= 2;
 
   const handleShow = () => {
     setAppliedSearchBy(searchBy);
@@ -381,6 +412,32 @@ export default function KOTListPage() {
     }
   };
 
+  const handleItemStatusChange = async (
+    row: KotRow,
+    itemId: number,
+    status: LineStatus,
+  ) => {
+    try {
+      const res = await updateKotItemStatus(row.id, itemId, status);
+      const updated = res?.data?.data;
+
+      if (updated) {
+        setDetailsCache((prev) => ({ ...prev, [row.id]: updated }));
+        setRows((prev) =>
+          prev.map((item) =>
+            item.id === row.id ? { ...item, ...updated } : item,
+          ),
+        );
+      }
+
+      toast.success("Item status updated");
+    } catch (error: any) {
+      toast.error(
+        error?.response?.data?.detail || "Failed to update item status",
+      );
+    }
+  };
+
   const handlePrint = async (row: KotRow) => {
     try {
       const kot = await loadFullKot(row);
@@ -400,9 +457,9 @@ export default function KOTListPage() {
 
     try {
       const fullKots = await Promise.all(selectedRows.map(loadFullKot));
-      const combinedItems = fullKots.flatMap((kot) =>
-        (kot.items ?? []).map(mapKotItemToInvoiceItem),
-      );
+      const combinedItems = fullKots
+        .flatMap((kot) => (kot.items ?? []).map(mapKotItemToInvoiceItem))
+        .filter((item) => Number(item.qty || 0) > 0);
 
       navigate("/billing", {
         state: {
@@ -417,37 +474,69 @@ export default function KOTListPage() {
     }
   };
 
-  const handleCreateMergedInvoice = async () => {
-    if (selectedRows.length < 2) {
-      toast.error("Select at least two ready or served KOTs to merge");
+  // "Pay via POS" — the return leg the POS Pay button was missing. Loads
+  // POS with an Active KOT Context (ids only) instead of the /billing
+  // manual-invoice screen. pos.tsx (Phase 2) re-fetches these fresh from
+  // the backend on mount, so no full KOT object needs to travel in route
+  // state here — just ids, same identifier-only pattern as source_ids.
+  const handlePayViaPos = () => {
+    const selected = rows.filter((row) => selectedKotIds.includes(row.id));
+
+    if (selected.length === 0) {
+      toast.error("Select at least one ready or served KOT");
       return;
     }
 
-    const compatibilityError = getMergeCompatibilityError(selectedRows);
+    navigate("/billing/pos", {
+      state: {
+        source: "kot-pay",
+        kotIds: selected.map((row) => row.id),
+      },
+    });
+  };
+
+  const [mergeModalOpen, setMergeModalOpen] = useState(false);
+  const [merging, setMerging] = useState(false);
+  const mergeInFlight = useRef(false);
+
+  const handleConfirmMerge = async (idsToMerge: number[], targetId: number) => {
+    // React state updates aren't synchronous, so `merging` (state) can't
+    // guard against a double-click landing before the first call's
+    // synchronous validation below has run — that's what produced the
+    // duplicate toast. A ref updates immediately, so it can.
+    if (mergeInFlight.current) return;
+    mergeInFlight.current = true;
+
+    const compatibilityError = getMergeCompatibilityError(
+      rows.filter((row) => idsToMerge.includes(row.id)),
+    );
 
     if (compatibilityError) {
       toast.error(compatibilityError);
+      mergeInFlight.current = false;
       return;
     }
 
+    setMerging(true);
     try {
-      const fullKots = await Promise.all(selectedRows.map(loadFullKot));
-      const combinedItems = fullKots.flatMap((kot) =>
-        (kot.items ?? []).map(mapKotItemToInvoiceItem),
-      );
+      const res = await mergeKots(idsToMerge, targetId);
+      const merged = res?.data?.data;
 
-      navigate("/billing", {
-        state: {
-          source: "kot-merge",
-          kotIds: fullKots.map((kot) => kot.id),
-          kots: fullKots,
-          items: combinedItems,
-        },
-      });
+      toast.success("KOTs merged successfully");
+      setMergeModalOpen(false);
+      setSelectedKotIds([]);
+      setDetailsCache({});
+
+      if (merged) {
+        setExpandedKotId(merged.id);
+      }
+
+      await loadKots();
     } catch (error: any) {
-      toast.error(
-        error?.response?.data?.detail || "Failed to open merged invoice",
-      );
+      toast.error(error?.response?.data?.detail || "Failed to merge KOTs");
+    } finally {
+      setMerging(false);
+      mergeInFlight.current = false;
     }
   };
 
@@ -471,6 +560,7 @@ export default function KOTListPage() {
               { label: "Preparing", value: "preparing" },
               { label: "Ready", value: "ready" },
               { label: "Served", value: "served" },
+              { label: "Partially Billed", value: "partially_billed" },
               { label: "Billed", value: "billed" },
               { label: "Cancelled", value: "cancelled" },
               { label: "Merged", value: "merged" },
@@ -516,9 +606,17 @@ export default function KOTListPage() {
 
                 <button
                   type="button"
-                  disabled={!canMergeSelected}
-                  onClick={handleCreateMergedInvoice}
-                  className="h-9 rounded-md bg-[#108670] px-4 text-sm font-semibold text-white hover:bg-[#0d735f] disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={!canCreateInvoice}
+                  onClick={handlePayViaPos}
+                  className="h-9 rounded-md bg-[#0146AD] px-4 text-sm font-semibold text-white hover:bg-[#003f98] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Pay via POS
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setMergeModalOpen(true)}
+                  className="h-9 rounded-md bg-[#108670] px-4 text-sm font-semibold text-white hover:bg-[#0d735f]"
                 >
                   Merge KOTs
                 </button>
@@ -573,6 +671,9 @@ export default function KOTListPage() {
                 row={row}
                 details={detailsCache[row.id]}
                 loading={loadingDetailsId === row.id}
+                onItemStatusChange={(itemId, status) =>
+                  handleItemStatusChange(row, itemId, status)
+                }
               />
             ) : null
           }
@@ -602,7 +703,204 @@ export default function KOTListPage() {
         onClose={() => setErrorPopup(false)}
         onConfirm={() => setErrorPopup(false)}
       />
+
+      <MergeKotsModal
+        open={mergeModalOpen}
+        rows={rows.filter((row) => isInvoiceSelectable(row) && !isMergedKot(row))}
+        merging={merging}
+        onCancel={() => setMergeModalOpen(false)}
+        onMerge={handleConfirmMerge}
+      />
     </Layout>
+  );
+}
+
+function MergeKotsModal({
+  open,
+  rows,
+  merging,
+  onCancel,
+  onMerge,
+}: {
+  open: boolean;
+  rows: KotRow[];
+  merging: boolean;
+  onCancel: () => void;
+  onMerge: (ids: number[], targetId: number) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<number[]>([]);
+  const [targetId, setTargetId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setSearch("");
+      setSelected([]);
+      setTargetId(null);
+    }
+  }, [open]);
+
+  if (!open) return null;
+
+  const filtered = rows.filter((row) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      String(row.kot_no || "").toLowerCase().includes(q) ||
+      String(row.table_name || row.table_no || "").toLowerCase().includes(q) ||
+      String(row.order_type_name || "").toLowerCase().includes(q)
+    );
+  });
+
+  const toggle = (id: number) => {
+    setSelected((prev) => {
+      const next = prev.includes(id)
+        ? prev.filter((v) => v !== id)
+        : [...prev, id];
+
+      // Default the surviving ticket to the first one selected; keep it
+      // explicit (not silently "lowest id") so the operator always knows
+      // — and can change — which KOT number their combined ticket becomes.
+      setTargetId((prevTarget) => {
+        if (!next.includes(prevTarget as number)) {
+          return next[0] ?? null;
+        }
+        return prevTarget;
+      });
+
+      return next;
+    });
+  };
+
+  const selectedRowsForCheck = rows.filter((row) => selected.includes(row.id));
+
+  // A row that would make the current selection incompatible (different
+  // table/customer/order-type) gets disabled up front — catching this only
+  // after "Merge KOTs" is clicked (a toast bounce) is a worse experience
+  // than never letting the mismatched combination happen at all.
+  const isRowSelectable = (row: KotRow) => {
+    if (selected.includes(row.id)) return true;
+    if (selectedRowsForCheck.length === 0) return true;
+    return !getMergeCompatibilityError([...selectedRowsForCheck, row]);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
+      <div className="w-full max-w-2xl rounded-lg bg-white shadow-xl">
+        <div className="border-b border-slate-200 px-5 py-4">
+          <h3 className="text-base font-semibold text-slate-900">
+            Merge Kitchen Order Tickets (KOTs)
+          </h3>
+        </div>
+
+        <div className="px-5 py-4">
+          <input
+            className="mb-3 h-10 w-full rounded-md border border-slate-300 px-3 text-sm outline-none focus:border-[#087bc1]"
+            placeholder="Search by KOT No., Tables, or Order Type..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+
+          <div className="max-h-[45vh] overflow-y-auto rounded-md border border-slate-200">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
+                <tr>
+                  <th className="w-10 px-3 py-2"></th>
+                  <th className="px-3 py-2">KOT No.</th>
+                  <th className="px-3 py-2">Date</th>
+                  <th className="px-3 py-2">Order Type</th>
+                  <th className="px-3 py-2">Tables</th>
+                  <th className="px-3 py-2 text-right">Amount</th>
+                  <th className="px-3 py-2 text-center">Survives</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-3 py-5 text-center text-slate-400">
+                      No mergeable KOTs found
+                    </td>
+                  </tr>
+                ) : (
+                  filtered.map((row) => {
+                    const selectable = isRowSelectable(row);
+
+                    return (
+                      <tr
+                        key={row.id}
+                        className={`border-t border-slate-100 ${
+                          selectable ? "" : "opacity-40"
+                        }`}
+                        title={
+                          selectable
+                            ? undefined
+                            : "Different table/customer/order type from your current selection"
+                        }
+                      >
+                        <td className="px-3 py-2">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-[#108670] disabled:cursor-not-allowed"
+                            checked={selected.includes(row.id)}
+                            disabled={!selectable}
+                            onChange={() => toggle(row.id)}
+                          />
+                        </td>
+                        <td className="px-3 py-2 font-medium">{row.kot_no}</td>
+                        <td className="px-3 py-2">{formatDateTime(row.kot_date)}</td>
+                        <td className="px-3 py-2">{row.order_type_name || "-"}</td>
+                        <td className="px-3 py-2">{row.table_name || row.table_no || "-"}</td>
+                        <td className="px-3 py-2 text-right">
+                          {getKotGrandTotal(row).toFixed(2)}
+                        </td>
+                        <td className="px-3 py-2 text-center">
+                          <input
+                            type="radio"
+                            name="merge-target"
+                            className="h-4 w-4 accent-[#108670]"
+                            disabled={!selected.includes(row.id)}
+                            checked={targetId === row.id}
+                            onChange={() => setTargetId(row.id)}
+                            title="This KOT survives as the merged ticket"
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <p className="mt-2 text-xs font-semibold text-[#087bc1]">
+            Selected KOTs: {selected.length} (minimum 2 required)
+            {targetId
+              ? ` — ${
+                  rows.find((r) => r.id === targetId)?.kot_no || targetId
+                } will survive as the merged ticket`
+              : ""}
+          </p>
+        </div>
+
+        <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-4">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="h-9 rounded-md border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={selected.length < 2 || !targetId || merging}
+            onClick={() => targetId && onMerge(selected, targetId)}
+            className="h-9 rounded-md bg-[#108670] px-4 text-sm font-semibold text-white hover:bg-[#0d735f] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {merging ? "Merging..." : "Merge KOTs"}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -614,6 +912,7 @@ function KotStatusBadge({ status }: { status?: string | null }) {
     preparing: "bg-amber-50 text-amber-700",
     ready: "bg-emerald-50 text-emerald-700",
     served: "bg-slate-100 text-slate-700",
+    partially_billed: "bg-orange-50 text-orange-700",
     cancelled: "bg-red-50 text-red-700",
     merged: "bg-purple-50 text-purple-700",
     billed: "bg-indigo-50 text-indigo-700",
@@ -720,10 +1019,12 @@ function KotInlineDetails({
   row,
   details,
   loading,
+  onItemStatusChange,
 }: {
   row: KotRow;
   details?: KotRow;
   loading: boolean;
+  onItemStatusChange?: (itemId: number, status: LineStatus) => void;
 }) {
   const data = details ?? row;
   const items = data.items ?? [];
@@ -797,6 +1098,7 @@ function KotInlineDetails({
                   <th className="px-4 py-3 text-right">Qty</th>
                   <th className="px-4 py-3 text-right">Rate</th>
                   <th className="px-4 py-3 text-right">Total</th>
+                  <th className="px-4 py-3 text-right">Status</th>
                 </tr>
               </thead>
 
@@ -804,7 +1106,7 @@ function KotInlineDetails({
                 {items.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={4}
+                      colSpan={5}
                       className="px-4 py-5 text-center text-slate-400"
                     >
                       No items found
@@ -824,6 +1126,18 @@ function KotInlineDetails({
                             Code: {item.product_code}
                           </div>
                         )}
+
+                        {item.specification && (
+                          <div className="mt-1 text-xs italic text-amber-700">
+                            Note: {item.specification}
+                          </div>
+                        )}
+
+                        {Number(item.billed_qty || 0) > 0 && (
+                          <div className="mt-1 text-xs font-normal text-orange-600">
+                            Billed: {item.billed_qty} / {item.qty}
+                          </div>
+                        )}
                       </td>
 
                       <td className="px-4 py-3 text-right">
@@ -836,6 +1150,27 @@ function KotInlineDetails({
 
                       <td className="px-4 py-3 text-right font-semibold">
                         {Number(item.total || 0).toFixed(2)}
+                      </td>
+
+                      <td className="px-4 py-3 text-right">
+                        <select
+                          value={item.line_status || "pending"}
+                          disabled={!onItemStatusChange || !item.id}
+                          onChange={(e) =>
+                            item.id &&
+                            onItemStatusChange?.(
+                              item.id,
+                              e.target.value as LineStatus,
+                            )
+                          }
+                          className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs font-semibold capitalize outline-none focus:border-[#087bc1] disabled:opacity-50"
+                        >
+                          {LINE_STATUS_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
                       </td>
                     </tr>
                   ))
@@ -880,6 +1215,7 @@ function normalizeStatus(status?: string | null): KotStatus {
     value === "preparing" ||
     value === "ready" ||
     value === "served" ||
+    value === "partially_billed" ||
     value === "cancelled" ||
     value === "merged" ||
     value === "billed"
@@ -892,11 +1228,15 @@ function normalizeStatus(status?: string | null): KotStatus {
 
 function isInvoiceSelectable(row: KotRow) {
   const status = normalizeStatus(row.status);
-  return status === "ready" || status === "served";
+  return status === "ready" || status === "served" || status === "partially_billed";
 }
 
 function isMergedKot(row: KotRow) {
-  return normalizeStatus(row.status) === "merged" || Boolean(row.merged);
+  return (
+    normalizeStatus(row.status) === "merged" ||
+    Boolean(row.merged) ||
+    Boolean(row.is_merged)
+  );
 }
 
 function getKotGrandTotal(row: KotRow) {
@@ -957,17 +1297,25 @@ function getMergeCompatibilityError(rows: KotRow[]) {
 }
 
 function mapKotItemToInvoiceItem(item: KotItemRow): InvoiceSourceItem {
+  const qty = Number(item.qty || 0);
+  const billedQty = Number(item.billed_qty || 0);
+  const remainingQty = Math.max(qty - billedQty, 0);
+
   return {
     product_id: item.product_id ?? undefined,
     product_name: item.product_name || "KOT Item",
     product_code: item.product_code || "",
-    qty: Number(item.qty || 0),
+    qty: remainingQty,
     unit: item.unit || "Nos",
     rate: Number(item.rate || 0),
-    discount_pct: 0,
+    discount_pct: Number(item.discount_pct || 0),
     tax_pct: Number(item.tax_pct || 0),
     amount: Number(item.amount || 0),
     total: Number(item.total || 0),
+    specification: item.specification || "",
+    kot_item_id: item.id,
+    ordered_qty: qty,
+    billed_qty: billedQty,
   };
 }
 

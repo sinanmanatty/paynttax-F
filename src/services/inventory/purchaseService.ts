@@ -12,6 +12,7 @@ export interface PurchaseItemCreate {
   discount_pct: number;
   tax_id?: number | null;
   tax_pct: number;
+  batch_id?: number;
 }
 
 export interface PurchaseCreate {

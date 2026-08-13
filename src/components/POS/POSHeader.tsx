@@ -1,14 +1,37 @@
+import { useRef, useState } from "react";
+
 type Props = {
   onAddItem: () => void;
   search: string;
   setSearch: (value: string) => void;
+  /** Called with the scanned value on Enter. Exact-match lookup happens in
+   * the parent (POS) against the loaded product list; this component just
+   * owns the input box, clears it, and keeps focus for continuous scanning. */
+  onScan: (barcode: string) => void | Promise<void>;
 };
 
 export default function POSHeader({
   onAddItem,
   search,
   setSearch,
+  onScan,
 }: Props) {
+  const [scanValue, setScanValue] = useState("");
+  const scanInputRef = useRef<HTMLInputElement>(null);
+
+  const handleScanKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const value = scanValue.trim();
+    if (value) {
+      onScan(value);
+    }
+    // Clear + refocus regardless of hit/miss so scanning can continue
+    // without any mouse interaction.
+    setScanValue("");
+    scanInputRef.current?.focus();
+  };
+
   return (
     <div className="rounded-md border border-slate-200 bg-white shadow-sm">
       <div className="flex items-center gap-3 px-4 py-3">
@@ -23,6 +46,22 @@ export default function POSHeader({
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Item Name..."
             className="h-11 w-full rounded-md border border-slate-300 bg-white pl-14 pr-4 text-base outline-none placeholder:text-slate-400 focus:border-[#0146AD]"
+          />
+        </div>
+
+        <div className="relative w-64">
+          <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-700">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M3 5v14M7 5v14M11 5v9M15 5v14M19 5v9M11 17v2M19 17v2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+          </span>
+          <input
+            ref={scanInputRef}
+            value={scanValue}
+            onChange={(e) => setScanValue(e.target.value)}
+            onKeyDown={handleScanKeyDown}
+            placeholder="Scan barcode..."
+            className="h-11 w-full rounded-md border border-slate-300 bg-white pl-11 pr-3 text-base outline-none placeholder:text-slate-400 focus:border-[#0146AD]"
           />
         </div>
 

@@ -83,6 +83,18 @@ export type Unit = {
   category: "VOLUME" | "AREA" | "QUANTITY";
 };
 
+export type BarcodeSeries = {
+  id: number;
+  name: string;
+  local_name?: string | null;
+  prefix?: string | null;
+  suffix?: string | null;
+  number_of_digits: number;
+  starting_number: number;
+  current_number: number;
+  is_active: boolean;
+};
+
 export type Category = {
   id: number;
   name: string;
@@ -281,6 +293,7 @@ export interface Product {
   manufacturer_name?: string | null;
   unit_id: number | null;
   barcode: string | null;
+  barcode_source: string | null;
   is_non_inventory: boolean;
 
   sale_tax_id: number | null;

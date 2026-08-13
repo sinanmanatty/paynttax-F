@@ -60,6 +60,11 @@ export default function LedgerForm({
       | "Cheque"
       | "Online",
     remarks: "",
+    // Only used/sent when paymentType === "Cheque" (PDC audit Bug 4 fix —
+    // this workflow never captured cheque metadata before).
+    chequeNumber: "",
+    chequeDate: "",
+    pdcCheque: false,
   });
 
   // ════════════════════════════════════════════════════════════════════════════
@@ -163,6 +168,14 @@ export default function LedgerForm({
   ) => {
     const { name, value } = e.target;
 
+    if (name === "pdcCheque") {
+      setFormData((prev) => ({
+        ...prev,
+        pdcCheque: (e.target as HTMLInputElement).checked,
+      }));
+      return;
+    }
+
     if (name === "selectedDocument") {
       setFormData((prev) => ({
         ...prev,
@@ -221,6 +234,14 @@ export default function LedgerForm({
       return false;
     }
 
+    if (
+      formData.paymentType === "Cheque" &&
+      !formData.chequeNumber.trim()
+    ) {
+      setError("Please enter the cheque number");
+      return false;
+    }
+
     return true;
   };
 
@@ -234,6 +255,7 @@ export default function LedgerForm({
       const amount = parseFloat(
         formData.amount
       );
+      const isCheque = formData.paymentType === "Cheque";
 
       if (isCustomer) {
         const payload: ReceiptCreate = {
@@ -247,6 +269,9 @@ export default function LedgerForm({
             formData.paymentType,
           remarks:
             formData.remarks || undefined,
+          cheque_number: isCheque ? formData.chequeNumber.trim() : undefined,
+          cheque_date: isCheque ? formData.chequeDate || undefined : undefined,
+          pdc_cheque: isCheque ? formData.pdcCheque : false,
         };
 
         const response =
@@ -260,6 +285,9 @@ export default function LedgerForm({
             amount: "",
             paymentType: "Cash",
             remarks: "",
+            chequeNumber: "",
+            chequeDate: "",
+            pdcCheque: false,
           });
         } else {
           setError(
@@ -279,6 +307,9 @@ export default function LedgerForm({
             formData.paymentType,
           remarks:
             formData.remarks || undefined,
+          cheque_number: isCheque ? formData.chequeNumber.trim() : undefined,
+          cheque_date: isCheque ? formData.chequeDate || undefined : undefined,
+          pdc_cheque: isCheque ? formData.pdcCheque : false,
         };
 
         const response =
@@ -292,6 +323,9 @@ export default function LedgerForm({
             amount: "",
             paymentType: "Cash",
             remarks: "",
+            chequeNumber: "",
+            chequeDate: "",
+            pdcCheque: false,
           });
         } else {
           setError(
@@ -450,6 +484,52 @@ export default function LedgerForm({
             ))}
           </select>
         </div>
+
+        {/* CHEQUE DETAILS — only when payment type is Cheque */}
+        {formData.paymentType === "Cheque" && (
+          <>
+            <div>
+              <label className="text-xs font-medium">
+                CHEQUE NUMBER
+              </label>
+              <input
+                type="text"
+                name="chequeNumber"
+                placeholder="Cheque number"
+                value={formData.chequeNumber}
+                onChange={handleInputChange}
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-medium">
+                CHEQUE DATE
+              </label>
+              <input
+                type="date"
+                name="chequeDate"
+                value={formData.chequeDate}
+                onChange={handleInputChange}
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div className="flex items-center gap-2 pt-5">
+              <input
+                type="checkbox"
+                id="pdcCheque"
+                name="pdcCheque"
+                checked={formData.pdcCheque}
+                onChange={handleInputChange}
+                className="h-4 w-4"
+              />
+              <label htmlFor="pdcCheque" className="text-xs font-medium">
+                POST-DATED CHEQUE (PDC)
+              </label>
+            </div>
+          </>
+        )}
       </div>
 
       {/* REMARKS */}

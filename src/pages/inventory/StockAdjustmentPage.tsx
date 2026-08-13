@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { FileText, Plus, Trash2 } from "lucide-react";
@@ -19,6 +18,9 @@ import { inputCls } from "../../components/Billing/billingStyles";
 import ActionFooter from "../../components/Billing/ActionFooter";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import RightDrawer from "../../components/common/RightDrawer";
+import BatchSelectionModal from "../../components/Billing/BatchSelectionModal";
+import BatchPickerModal from "../../components/Billing/BatchPickerModal";
+import NewBatchModal from "../../components/Billing/NewBatchModal";
 import { usePrintModal } from "../../context/PrintModalContext";
 
 import {
@@ -26,6 +28,7 @@ import {
   createStockAdjustment,
   type StockAdjustmentItemPayload,
 } from "../../services/inventory/stockAdjustmentService";
+import { getBatchByBarcode, type Batch } from "../../services/inventory/batchService";
 import {
   getStockAdjustmentTypes,
   createStockAdjustmentType,
@@ -48,6 +51,16 @@ type LineRow = {
   adjustmentTypeId: string;
   effect: "in" | "out";
   note: string;
+  // Batch fields — mirrors ProductTable's (Purchase/Sales) batch flow.
+  // requires_batch comes straight off the selected product (Product.
+  // requires_batch), same source of truth used server-side in
+  // enforce_batch_required.
+  requires_batch: boolean;
+  batch_id: number | null;
+  batch_no: string;
+  batch_barcode: string | null;
+  batch_expiry: string | null;
+  batch_available: number | null;
 };
 
 const emptyRow = (): LineRow => ({
@@ -62,6 +75,12 @@ const emptyRow = (): LineRow => ({
   adjustmentTypeId: "",
   effect: "out",
   note: "",
+  requires_batch: false,
+  batch_id: null,
+  batch_no: "",
+  batch_barcode: null,
+  batch_expiry: null,
+  batch_available: null,
 });
 
 const toNumber = (value: unknown) => Number(value ?? 0) || 0;
@@ -147,6 +166,14 @@ export default function StockAdjustmentPage() {
       stock: toNumber(product.stock_qty),
       unit: product.stock_unit || product.unit_name || "Nos",
       rate: String(product.purchase_cost ?? 0),
+      requires_batch: Boolean(product.requires_batch),
+      // A newly-selected product always starts with no batch attached —
+      // matches ProductTable's same reset-on-reselect behaviour.
+      batch_id: null,
+      batch_no: "",
+      batch_barcode: null,
+      batch_expiry: null,
+      batch_available: null,
     });
   };
 
@@ -154,11 +181,98 @@ export default function StockAdjustmentPage() {
   const removeRow = (key: string) =>
     setRows((prev) => (prev.length > 1 ? prev.filter((row) => row.key !== key) : prev));
 
-  // Stock Effect is a manual per-row choice (Stock In / Stock Out), set
-  // directly in the table — independent of Adjustment Type, which is just
-  // the reason (Damaged, Recount, ...).
-  // Signed so the total shown here matches what gets saved and later shown
-  // in the Stock Adjustment Report (net value impact, not gross value).
+  // ── Batch flow (mirrors ProductTable's Purchase-side batch flow) ─────────
+  // Keyed by row.key (not index) so it stays correct if rows are
+  // added/removed while a batch flow is open for a specific row.
+  const [batchRowKey, setBatchRowKey] = useState<string | null>(null);
+  const [batchStep, setBatchStep] = useState<"selection" | "existing" | "create" | null>(null);
+
+  const batchRow = rows.find((r) => r.key === batchRowKey) || null;
+
+  const openBatchFlow = (key: string) => {
+    setBatchRowKey(key);
+    setBatchStep("selection");
+  };
+  const closeBatchFlow = () => {
+    setBatchRowKey(null);
+    setBatchStep(null);
+  };
+
+  const applyBatchToRow = (key: string, batch: {
+    id: number; batch_no: string; barcode?: string | null; expiry_date?: string | null; quantity: number;
+  }) => {
+    const row = rows.find((r) => r.key === key);
+    if (row && row.effect === "out") {
+      const requested = Math.abs(toNumber(row.qty));
+      if (requested > 0 && requested > batch.quantity) {
+        toast.error(
+          `Batch ${batch.batch_no} only has ${batch.quantity} available — requested ${requested}. ` +
+          `You can still save; the server will reject it if quantity isn't corrected.`,
+          { duration: 6000 },
+        );
+      }
+    }
+    updateRow(key, {
+      batch_id: batch.id,
+      batch_no: batch.batch_no,
+      batch_barcode: batch.barcode || null,
+      batch_expiry: batch.expiry_date || null,
+      batch_available: batch.quantity,
+    });
+  };
+
+  const handleBatchPicked = (batch: Batch) => {
+    if (!batchRowKey) return;
+    applyBatchToRow(batchRowKey, batch as any);
+    closeBatchFlow();
+  };
+
+  const handleBatchCreated = (batch: Batch) => {
+    if (!batchRowKey) return;
+    // New batch always starts at quantity 0 (see NewBatchModal — no qty
+    // field, deliberately, per the Purchase->Batch fix's design: the
+    // *adjustment itself* is what applies the quantity, exactly once).
+    applyBatchToRow(batchRowKey, batch as any);
+    closeBatchFlow();
+  };
+
+  // Batch-barcode scan, reusing the same GET /batch/by-barcode/{barcode}
+  // endpoint POS uses. Distinguishes "not found" (404 — tell the user, try
+  // something else) from an actual lookup failure (network/5xx — tell the
+  // user the lookup itself failed, don't imply the barcode is simply
+  // unknown). Batch.ean is never used here, same rule as everywhere else.
+  const handleBatchScan = async (barcode: string) => {
+    if (!batchRowKey) return;
+    const row = rows.find((r) => r.key === batchRowKey);
+    if (!row) return;
+    try {
+      const res = await getBatchByBarcode(barcode);
+      const batch = res?.data?.data;
+      if (!batch) return; // shouldn't happen — 404 goes through the catch below
+      if (row.product_id && Number(batch.product_id) !== Number(row.product_id)) {
+        toast.error(`This barcode belongs to a different product (${batch.product_name || "unknown"}), not ${row.product_name}.`);
+        return;
+      }
+      applyBatchToRow(batchRowKey, {
+        id: batch.batch_id, batch_no: batch.batch_no, barcode: batch.barcode,
+        expiry_date: batch.expiry_date, quantity: batch.quantity,
+      });
+      closeBatchFlow();
+    } catch (err: any) {
+      const status = err?.response?.status;
+      if (status === 404) {
+        toast.error(`No batch found for barcode "${barcode}".`);
+      } else {
+        toast.error(`Batch lookup failed (${status ? `HTTP ${status}` : "network error"}) — try again.`);
+      }
+    }
+  };
+
+  // row.effect is derived from the selected Adjustment Type (see the
+  // adjustmentTypeId <select> onChange) — Stock In/Out is fixed per type,
+  // not chosen independently per row. Signed so the total shown here
+  // matches what gets saved and later shown in the Stock Adjustment Report
+  // (net value impact, not gross value).
   const rowTotal = (row: LineRow) => {
     const magnitude = Math.abs(toNumber(row.qty)) * toNumber(row.rate);
     return row.effect === "out" ? -magnitude : magnitude;
@@ -187,6 +301,18 @@ export default function StockAdjustmentPage() {
       toast.error("Select an Adjustment Type for each line item");
       return null;
     }
+    // Client-side mirror of enforce_batch_required (services/inventory/
+    // expiryPolicyService.py) — same rule, checked here too so the user
+    // sees it before hitting Save instead of only after a 400 comes back.
+    // Only applies to "out" lines — an "in" line is receiving stock, not
+    // depleting a specific batch, so nothing to require a batch against.
+    const missingBatch = validRows.find(
+      (row) => row.requires_batch && row.effect === "out" && !row.batch_id,
+    );
+    if (missingBatch) {
+      toast.error(`${missingBatch.product_name} requires a batch to be selected for a Stock Out adjustment.`);
+      return null;
+    }
 
     return validRows.map((row) => {
       const adjType = adjustmentTypes.find((t) => String(t.id) === row.adjustmentTypeId);
@@ -200,6 +326,7 @@ export default function StockAdjustmentPage() {
         quantity: signedQty,
         unit_cost: toNumber(row.rate),
         reason: [adjType?.name, row.note].filter(Boolean).join(" — ") || null,
+        batch_id: row.batch_id ?? null,
       };
     });
   };
@@ -386,6 +513,7 @@ export default function StockAdjustmentPage() {
                     <th className="px-3 py-2 text-left border-b border-r border-gray-200">Stock</th>
                     <th className="px-3 py-2 text-left border-b border-r border-gray-200">Qty</th>
                     <th className="px-3 py-2 text-left border-b border-r border-gray-200">Unit</th>
+                    <th className="px-3 py-2 text-left border-b border-r border-gray-200">Batch</th>
                     <th className="px-3 py-2 text-left border-b border-r border-gray-200">Rate</th>
                     <th className="px-3 py-2 text-left border-b border-r border-gray-200">Total</th>
                     <th className="px-3 py-2 text-left border-b border-r border-gray-200">Adjustment Type</th>
@@ -430,6 +558,41 @@ export default function StockAdjustmentPage() {
                           />
                         </td>
                         <td className="px-3 py-1.5 text-gray-500 border-b border-r border-gray-200">{row.unit}</td>
+                        <td className="px-2 py-1.5 min-w-[150px] border-b border-r border-gray-200">
+                          {row.product_id ? (
+                            <button
+                              type="button"
+                              onClick={() => openBatchFlow(row.key)}
+                              className={`flex w-full flex-col items-start rounded px-1.5 py-1 text-left text-xs transition-colors ${
+                                row.batch_no
+                                  ? "text-[#0146AD] hover:bg-blue-50"
+                                  : row.requires_batch
+                                    ? "text-red-500 hover:bg-red-50"
+                                    : "text-gray-400 hover:bg-gray-100"
+                              }`}
+                              title={
+                                row.batch_no
+                                  ? `Batch ${row.batch_no}${row.batch_expiry ? ` — exp ${row.batch_expiry}` : ""}`
+                                  : row.requires_batch
+                                    ? "Batch required for a Stock Out on this product — click to select"
+                                    : "Optional — click to attach a batch"
+                              }
+                            >
+                              {row.batch_no ? (
+                                <>
+                                  <span className="font-medium">{row.batch_no}</span>
+                                  <span className="text-[10px] text-gray-400">
+                                    {row.batch_expiry ? `exp ${row.batch_expiry}` : "no expiry"} · avail {row.batch_available ?? "-"}
+                                  </span>
+                                </>
+                              ) : (
+                                <span>{row.requires_batch ? "Batch required" : "+ Batch"}</span>
+                              )}
+                            </button>
+                          ) : (
+                            <span className="text-xs text-gray-300">—</span>
+                          )}
+                        </td>
                         <td className="px-1 py-1 border-b border-r border-gray-200">
                           <input
                             type="number"
@@ -444,23 +607,27 @@ export default function StockAdjustmentPage() {
                           <select
                             className="w-full min-w-[150px] border-0 bg-transparent px-2 py-1 text-xs focus:outline-none"
                             value={row.adjustmentTypeId}
-                            onChange={(event) =>
-                              updateRow(row.key, { adjustmentTypeId: event.target.value })
-                            }
+                            onChange={(event) => {
+                              const selected = adjustmentTypes.find(
+                                (t) => String(t.id) === event.target.value,
+                              );
+                              updateRow(row.key, {
+                                adjustmentTypeId: event.target.value,
+                                // Direction follows the type — see AdjustmentTypeForm.
+                                effect: selected?.effect === "in" ? "in" : "out",
+                              });
+                            }}
                           >
                             <option value="">Select</option>
                             {adjustmentTypes.map((adjType) => (
                               <option key={adjType.id} value={adjType.id}>
-                                {adjType.name}
+                                {adjType.name} ({adjType.effect === "in" ? "Stock In" : "Stock Out"})
                               </option>
                             ))}
                           </select>
                         </td>
                         <td className="px-1 py-1.5 border-b border-r border-gray-200">
-                          <StockEffectSelect
-                            value={row.effect}
-                            onChange={(effect) => updateRow(row.key, { effect })}
-                          />
+                          <StockEffectBadge value={row.effect} />
                         </td>
                         <td className="px-2 py-1.5 text-right border-b border-gray-200">
                           <div className="flex items-center justify-end gap-1">
@@ -595,13 +762,46 @@ export default function StockAdjustmentPage() {
           }}
         />
       </RightDrawer>
+
+      <BatchSelectionModal
+        open={batchStep === "selection"}
+        onClose={closeBatchFlow}
+        onCreateNew={() => setBatchStep("create")}
+        onSelectExisting={() => setBatchStep("existing")}
+        onScanBarcode={handleBatchScan}
+        // Stock Out can only draw from a batch that already exists — you
+        // can't take stock out of a batch you're creating in the same
+        // breath. Stock In (or no adjustment type picked yet) allows both.
+        hideCreateNew={batchRow?.effect === "out"}
+      />
+
+      <BatchPickerModal
+        open={batchStep === "existing"}
+        onClose={closeBatchFlow}
+        productId={batchRow ? Number(batchRow.product_id) || null : null}
+        productName={batchRow?.product_name || ""}
+        onSelect={handleBatchPicked}
+      />
+
+      <NewBatchModal
+        open={batchStep === "create"}
+        onClose={closeBatchFlow}
+        onBack={() => setBatchStep("selection")}
+        productId={batchRow ? Number(batchRow.product_id) || null : null}
+        productName={batchRow?.product_name || ""}
+        defaultPurchaseCost={batchRow ? Number(batchRow.rate) || 0 : 0}
+        onCreated={handleBatchCreated}
+      />
     </Layout>
   );
 }
 
 // ─── New Adjustment Type (inline) ──────────────────────────────────────────
-// Just the reason (Damaged, Recount, ...) — Stock In / Stock Out is set per
-// row in the table itself via StockEffectSelect, not here.
+// Stock Adjustment Type is the SOURCE OF TRUTH for direction — the reason
+// (Damaged, Recount, Found Extra...) has a fixed Stock In/Out effect chosen
+// here once, at type-creation time. It is NOT chosen per-row on the
+// adjustment itself (see StockEffectBadge below — read-only display,
+// derived from whichever type the row has selected).
 function AdjustmentTypeForm({
   onCancel,
   onCreated,
@@ -610,6 +810,7 @@ function AdjustmentTypeForm({
   onCreated: () => void;
 }) {
   const [name, setName] = useState("");
+  const [effect, setEffect] = useState<"in" | "out">("out");
   const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
@@ -619,10 +820,7 @@ function AdjustmentTypeForm({
     }
     setSaving(true);
     try {
-      // effect no longer chosen here — kept only because the backend still
-      // requires the column; the row's own Stock Effect select is what
-      // actually determines the signed quantity that gets saved.
-      await createStockAdjustmentType({ name: name.trim(), effect: "out" });
+      await createStockAdjustmentType({ name: name.trim(), effect });
       toast.success("Adjustment type created");
       onCreated();
     } catch (error: any) {
@@ -652,110 +850,54 @@ function AdjustmentTypeForm({
           }}
         />
       </div>
+      <div>
+        <label className="mb-1 block text-xs font-medium text-slate-600">Stock Effect</label>
+        <div className="grid grid-cols-2 gap-2 text-xs">
+          {(
+            [
+              ["in", "Stock In"],
+              ["out", "Stock Out"],
+            ] as [ "in" | "out", string][]
+          ).map(([value, label]) => (
+            <label
+              key={value}
+              className={`flex items-center gap-1.5 rounded border px-2 py-1.5 cursor-pointer ${
+                effect === value
+                  ? value === "in"
+                    ? "border-green-500 bg-green-50 text-green-700"
+                    : "border-red-500 bg-red-50 text-red-700"
+                  : "border-slate-300 text-slate-600"
+              }`}
+            >
+              <input
+                type="radio"
+                name="inline-effect"
+                value={value}
+                checked={effect === value}
+                onChange={() => setEffect(value)}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
 
-// ─── Stock Effect (per-row, manual Stock In / Stock Out) ──────────────────
-const EFFECT_OPTIONS: { value: "in" | "out"; label: string }[] = [
-  { value: "in", label: "Stock In" },
-  { value: "out", label: "Stock Out" },
-];
-
-function StockEffectSelect({
-  value,
-  onChange,
-}: {
-  value: "in" | "out";
-  onChange: (effect: "in" | "out") => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [dropPos, setDropPos] = useState({ top: 0, left: 0, width: 0 });
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  const updateDropPos = () => {
-    if (triggerRef.current) {
-      const rect = triggerRef.current.getBoundingClientRect();
-      setDropPos({
-        top: rect.bottom + window.scrollY + 4,
-        left: rect.left + window.scrollX,
-        width: Math.max(rect.width, 110),
-      });
-    }
-  };
-
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      const target = e.target as Node;
-      const portalEl = document.getElementById("stock-effect-portal");
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(target) &&
-        portalEl &&
-        !portalEl.contains(target)
-      ) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, []);
-
-  const dropdown = open
-    ? createPortal(
-        <div
-          id="stock-effect-portal"
-          style={{
-            position: "absolute",
-            top: dropPos.top,
-            left: dropPos.left,
-            width: dropPos.width,
-            zIndex: 9999,
-          }}
-          className="overflow-hidden rounded-md border border-gray-200 bg-white shadow-lg"
-        >
-          {EFFECT_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                onChange(option.value);
-                setOpen(false);
-              }}
-              className={`block w-full px-3 py-1.5 text-left text-xs font-semibold transition-colors ${
-                option.value === value
-                  ? option.value === "in"
-                    ? "bg-green-50 text-green-700"
-                    : "bg-red-50 text-red-700"
-                  : "text-gray-600 hover:bg-gray-50"
-              }`}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>,
-        document.body,
-      )
-    : null;
-
+// ─── Stock Effect (read-only, derived from the row's Adjustment Type) ─────
+// Direction is fixed by the chosen type (StockAdjustmentType.effect) — this
+// is display-only so the user can see what will happen before saving, not
+// an independent control. Backend recomputes the sign from the type either
+// way, so this can never disagree with what actually gets saved.
+function StockEffectBadge({ value }: { value: "in" | "out" }) {
   return (
-    <div ref={containerRef} className="relative">
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => {
-          updateDropPos();
-          setOpen((prev) => !prev);
-        }}
-        className={`rounded px-2 py-0.5 text-xs font-semibold ${
-          value === "in" ? "text-green-600" : "text-red-600"
-        }`}
-      >
-        {value === "in" ? "Stock In" : "Stock Out"}
-      </button>
-      {dropdown}
-    </div>
+    <span
+      className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${
+        value === "in" ? "bg-green-50 text-green-600" : "bg-red-50 text-red-600"
+      }`}
+    >
+      {value === "in" ? "Stock In" : "Stock Out"}
+    </span>
   );
 }

@@ -24,6 +24,7 @@ export interface PurchaseReturnItemCreate {
   tax_pct: number;
   // Per-component tax breakdown, same convention as PurchaseItemCreate.
   components?: PurchaseReturnItemTaxComponentCreate[];
+  batch_id?: number;
 }
 
 export interface PurchaseReturnCreate {

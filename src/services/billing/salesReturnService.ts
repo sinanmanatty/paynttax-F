@@ -29,6 +29,7 @@ export interface SalesReturnItemCreate {
     tax_pct?: number;
     // Per-component tax breakdown, same convention as InvoiceItemCreate.
     components?: SalesReturnItemTaxComponentCreate[];
+    batch_id?: number;
 }
 
 export interface SalesReturnCreate {

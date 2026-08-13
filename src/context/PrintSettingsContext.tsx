@@ -13,6 +13,11 @@ import {
   savePrintSettings,
 } from "../services/printSettingsService";
 import type { DesignerSettings } from "../components/print/templateDesigner/designerTypes";
+import type { BarcodeDesignerSettings } from "../components/print/settings/barcode/barcodeDesignerTypes";
+import {
+  defaultBarcodeSettings,
+  normalizeBarcodeSettings,
+} from "../components/print/settings/barcode/barcodeDesignerTypes";
 
 export type PrintMode = "regular" | "thermal" | "dot_matrix";
 export type PaperSize = "A4" | "A5" | "Letter" | "80mm" | "58mm";
@@ -60,6 +65,9 @@ type PrintSettings = {
   // Per-document-category template selection (keyed by category name from ChooseTemplatePage)
   categoryTemplates: Record<string, SelectedPrintTemplate>;
   thermalTemplate: ThermalTemplate;
+
+  // Barcode label designer (Settings > Print > BARCODE)
+  barcodeSettings: BarcodeDesignerSettings;
 
   salesTerms: boolean;
   posTerms: boolean;
@@ -118,6 +126,8 @@ const defaultSettings: PrintSettings = {
   categoryTemplates: {},
   thermalTemplate: "thermal_template_1",
 
+  barcodeSettings: defaultBarcodeSettings,
+
   salesTerms: false,
   posTerms: false,
   serviceTerms: false,
@@ -162,7 +172,14 @@ const PrintSettingsContext = createContext<
 
 export function PrintSettingsProvider({ children }: { children: ReactNode }) {
   const hydrated = useRef(false);
-  const saveTimer = useRef<number | undefined>(undefined);
+  // Debounces the actual network PUT — every keystroke/slider-drag in the
+  // Designer (font size, X/Y position, module width, margins, etc.) calls
+  // updateSetting, which previously fired an immediate PUT of the entire
+  // print-settings payload on every single change with no throttling.
+  const saveDebounceTimer = useRef<number | undefined>(undefined);
+  // Separate timer: just resets the "saved" status pill back to "idle" a
+  // couple seconds after a successful save.
+  const saveStatusTimer = useRef<number | undefined>(undefined);
 
   const [settings, setSettings] = useState<PrintSettings>(() => {
     const saved = localStorage.getItem("printSettings");
@@ -199,6 +216,13 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
             (settingsRecord.designer_settings as Partial<DesignerSettings> | null) ??
             savedSettings?.designerSettings ??
             prev.designerSettings,
+          barcodeSettings: normalizeBarcodeSettings(
+            ((settingsRecord.barcode_settings as Record<string, unknown> | null)
+              ?.barcode_panel as Partial<BarcodeDesignerSettings> | undefined) ??
+              (savedSettings?.barcodeSettings as
+                | Partial<BarcodeDesignerSettings>
+                | undefined),
+          ),
         }));
       })
       .catch(() => {
@@ -220,25 +244,38 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
     if (!hydrated.current) return;
 
     setSaveStatus("saving");
-    window.clearTimeout(saveTimer.current);
+    window.clearTimeout(saveDebounceTimer.current);
+    window.clearTimeout(saveStatusTimer.current);
 
-    savePrintSettings({
-      print_mode: settings.printMode,
-      selected_template: settings.selectedTemplate,
-      designer_settings: settings.designerSettings as Record<string, unknown> | null,
-      regular_settings: {
-        global_settings: settings as unknown as Record<string, unknown>,
-      },
-    })
-      .then(() => {
-        setSaveStatus("saved");
-        saveTimer.current = window.setTimeout(() => {
-          setSaveStatus("idle");
-        }, 2000);
+    saveDebounceTimer.current = window.setTimeout(() => {
+      savePrintSettings({
+        print_mode: settings.printMode,
+        selected_template: settings.selectedTemplate,
+        designer_settings: settings.designerSettings as Record<string, unknown> | null,
+        barcode_settings: {
+          barcode_panel: settings.barcodeSettings as unknown as Record<
+            string,
+            unknown
+          >,
+        },
+        regular_settings: {
+          global_settings: settings as unknown as Record<string, unknown>,
+        },
       })
-      .catch(() => {
-        setSaveStatus("error");
-      });
+        .then(() => {
+          setSaveStatus("saved");
+          saveStatusTimer.current = window.setTimeout(() => {
+            setSaveStatus("idle");
+          }, 2000);
+        })
+        .catch(() => {
+          setSaveStatus("error");
+        });
+    }, 600);
+
+    return () => {
+      window.clearTimeout(saveDebounceTimer.current);
+    };
   }, [settings]);
 
   const updateSetting = <K extends keyof PrintSettings>(

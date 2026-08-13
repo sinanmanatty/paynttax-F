@@ -301,7 +301,8 @@ export default function StockAdjustmentReportPage() {
                 data={filteredRows}
                 pagination
                 showActions
-                actions={{ print: true }}
+                expandable
+                actions={{ print: true, view: true }}
                 onActionClick={(type, row) => {
                   if (type === "print") {
                     openPrintForm("report", {

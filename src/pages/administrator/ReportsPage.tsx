@@ -10,6 +10,7 @@ import { superAdminReportColumns } from "../../components/administrator/reportCo
 import { getAllAdmins } from "../../services/adminService";
 import { getAllSuperAdmins } from "../../services/superAdminService";
 import { exportTableToExcel } from "../../utils/exportToExcel";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 type SuperAdminRecord = {
   id: number;
@@ -56,15 +57,26 @@ const toNumber = (value: number | string | null | undefined) => {
 
 export default function A_reportPage() {
   const [reportRows, setReportRows] = useState<AdministratorReportRow[]>([]);
-  const [printRows, setPrintRows] = useState<AdministratorReportRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   const { filteredData, applyFilter } = useTableFilter(reportRows);
+  const { openPrintForm } = usePrintModal();
 
+  // Route through the shared pipeline (ReportPrintForm) instead of a bare
+  // window.print() so Print Settings apply consistently.
   const handlePrint = (rows: AdministratorReportRow[] = filteredData) => {
-    setPrintRows(rows);
-    setTimeout(() => window.print(), 0);
+    const numericKeys = ["companies", "admins", "users"];
+    openPrintForm("report", {
+      title: "Super Admin Report",
+      columns: superAdminReportColumns.map((col: any) => ({
+        key: col.key,
+        label: col.label,
+        align: numericKeys.includes(col.key) ? "right" : "left",
+        format: numericKeys.includes(col.key) ? "number" : "text",
+      })),
+      rows,
+    });
   };
 
   useEffect(() => {
@@ -160,7 +172,6 @@ export default function A_reportPage() {
         })),
     [],
   );
-  const printedAt = new Date().toLocaleString();
 
   const handleExport = () => {
     exportTableToExcel(filterColumns, filteredData, "SuperAdmin_Report");
@@ -215,52 +226,6 @@ export default function A_reportPage() {
             </MineWhiteBody>
           </div>
         </Layout>
-      </div>
-
-      <div className="hidden bg-white p-8 text-black print:block">
-        <div className="border border-black p-5">
-          <div className="mb-5 flex items-start justify-between border-b border-black pb-3">
-            <div>
-              <h1 className="text-xl font-bold">PAYNTTAX</h1>
-              <p className="text-sm font-semibold text-slate-700">
-                Administrator Report
-              </p>
-            </div>
-            <div className="text-right text-xs text-slate-600">
-              <p>Printed: {printedAt}</p>
-              <p>Total Records: {printRows.length}</p>
-            </div>
-          </div>
-
-          <table className="w-full border-collapse border border-black text-xs">
-            <thead>
-              <tr>
-                {superAdminReportColumns.map((column) => (
-                  <th
-                    key={String(column.key)}
-                    className="border border-black bg-slate-100 px-2 py-2 text-left font-semibold"
-                  >
-                    {column.label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {printRows.map((row) => (
-                <tr key={row.id}>
-                  {superAdminReportColumns.map((column) => (
-                    <td
-                      key={String(column.key)}
-                      className="border border-black px-2 py-2"
-                    >
-                      {row[column.key as keyof AdministratorReportRow] ?? "-"}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       </div>
     </>
   );

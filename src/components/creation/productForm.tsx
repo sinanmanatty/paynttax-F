@@ -7,12 +7,20 @@ import { getParentCategories } from "../../services/creations/categoryService";
 import { getParentUnits } from "../../services/creations/unitService";
 import { getStockLocations } from "../../services/creations/stockLocationService";
 import { getAllTaxes } from "../../services/creations/taxService";
+import {
+  getBarcodeSeries,
+  previewBarcodeSeriesCode,
+} from "../../services/creations/barcodeSeriesService";
 import { getResponseList } from "../../utils/apiResponse";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type MainTab = "GENERAL" | "ADDITIONAL";
 type SubTab = "PRICING" | "OPENING" | "STOCK" | "IMAGE";
+// How this product's barcode was assigned. Drives which controls show and
+// what barcode_source gets sent to the server — the server re-validates
+// this itself, this is just the UX front for it.
+type BarcodeMode = "NONE" | "COMPANY" | "MANUAL" | "ERP";
 
 export interface OpeningStockRow {
   id?: number;
@@ -33,8 +41,12 @@ export interface ProductFormPayload {
   manufacturer_name: string;
   unit_id: number | null;
   barcode: string;
+  barcode_type: string;
+  barcode_series_id: number | null;
+  barcode_source: string | null;
   is_non_inventory: boolean;
   is_tax_on_margin: boolean;  // ✅ new
+  show_in_kot: boolean;
   sale_tax_percent: number;
   purchase_tax_percent: number;
   default_purchase_tax_id: number | null;
@@ -51,6 +63,7 @@ export interface ProductFormPayload {
   reorder_level: number;
   stock_unit_id: number | null;
   expiry_date: string | null;
+  requires_batch: boolean;
   image_url: string | null;
   specifications: string;
   opening_stocks: Omit<OpeningStockRow, "location_label" | "unit_label">[];
@@ -71,8 +84,10 @@ const DEFAULT = {
   manufacturer_name: "",
   unit_id: "",
   barcode: "",
+  barcode_type: "Code128",
   is_non_inventory: false,
   is_tax_on_margin: true, // ✅ new — checked by default
+  show_in_kot: true, // shown in the KOT (kitchen) grid by default
   sale_tax_percent: "0",  // ✅ changed from sale_tax_id
   purchase_tax_percent: "0", // ✅ changed from purchase_tax_id
   default_purchase_tax_id: "",
@@ -89,6 +104,7 @@ const DEFAULT = {
   reorder_level: "0",
   stock_unit_id: "",
   expiry_date: "",
+  requires_batch: false,
   image_url: "",
   specifications: "",
 };
@@ -214,6 +230,10 @@ export default function ProductForm({
   const [mainTab, setMainTab] = useState<MainTab>("GENERAL");
   const [subTab, setSubTab] = useState<SubTab>("PRICING");
   const [form, setForm] = useState(DEFAULT);
+  // Tracks whether the user manually toggled "Show in KOT". Once touched,
+  // switching Item Type must NEVER silently change the checkbox again
+  // (business rule: manual overrides are preserved).
+  const [showInKotTouched, setShowInKotTouched] = useState(false);
   const [openingStocks, setOpeningStocks] = useState<OpeningStockRow[]>([]);
   const [openCategory, setOpenCategory] = useState(false);
   const [openUnit, setOpenUnit] = useState(false);
@@ -224,6 +244,18 @@ export default function ProductForm({
   const [categories, setCategories] = useState<any[]>([]);
   const [units, setUnits] = useState<any[]>([]);
   const [taxes, setTaxes] = useState<any[]>([]);
+  const [barcodeSeries, setBarcodeSeries] = useState<any[]>([]);
+  const [selectedSeriesId, setSelectedSeriesId] = useState("");
+  const [generatingBarcode, setGeneratingBarcode] = useState(false);
+  const [barcodeMode, setBarcodeMode] = useState<BarcodeMode>("NONE");
+  // The barcode value/source as loaded from the server on edit — used so
+  // switching modes and back doesn't lose or fabricate anything, and so a
+  // no-op save (mode never touched) sends back exactly what came in.
+  const [originalBarcode, setOriginalBarcode] = useState<{
+    barcode: string;
+    barcode_source: string | null;
+    barcode_series_id: number | null;
+  } | null>(null);
 
   const loadCategories = async () => {
     try {
@@ -252,10 +284,56 @@ export default function ProductForm({
     }
   };
 
+  const loadBarcodeSeries = async () => {
+    try {
+      const res = await getBarcodeSeries();
+      const list = getResponseList(res) as any[];
+      setBarcodeSeries(list.filter((series) => series.is_active !== false));
+    } catch (err) {
+      console.error("Failed to load barcode series", err);
+    }
+  };
+
+  // Shows a preview of the next code without advancing the series counter.
+  // The counter only advances once the product is actually saved — the
+  // backend regenerates (and consumes) the authoritative code atomically
+  // during product creation, so this preview can be shown, re-shown, or
+  // abandoned freely without ever burning a series number.
+  const handleGenerateBarcode = async () => {
+    if (!selectedSeriesId) return;
+    setGeneratingBarcode(true);
+    try {
+      const res = await previewBarcodeSeriesCode(Number(selectedSeriesId));
+      const code = res?.data?.code;
+      if (code) {
+        setForm((prev) => ({ ...prev, barcode: code }));
+      }
+    } catch (err) {
+      console.error("Failed to generate barcode", err);
+      toast.error("Failed to generate barcode from series");
+    } finally {
+      setGeneratingBarcode(false);
+    }
+  };
+
+  // Explicit mode switch — the only place barcode/series state gets reset
+  // as a side effect of a UI choice, never as a side effect of typing.
+  const handleBarcodeModeChange = (mode: BarcodeMode) => {
+    setBarcodeMode(mode);
+    if (mode === "NONE") {
+      setForm((prev) => ({ ...prev, barcode: "" }));
+      setSelectedSeriesId("");
+    } else if (mode !== "ERP") {
+      // COMPANY / MANUAL — a typed value, not a series link.
+      setSelectedSeriesId("");
+    }
+  };
+
   useEffect(() => {
     loadCategories();
     loadUnits();
     loadTaxes();
+    loadBarcodeSeries();
   }, []);
 
   // ── Populate on edit ────────────────────────────────────────────────────────
@@ -270,8 +348,13 @@ export default function ProductForm({
         manufacturer_name: initialData.manufacturer_name ?? "",
         unit_id: String(initialData.unit_id ?? ""),
         barcode: initialData.barcode ?? "",
+        barcode_type: initialData.barcode_type ?? "Code128",
         is_non_inventory: initialData.is_non_inventory ?? false,
         is_tax_on_margin: initialData.is_tax_on_margin ?? true, // ✅ new
+        // Stored DB value is authoritative when editing; fall back to the
+        // type-based default only if the API ever omits the field.
+        show_in_kot:
+          initialData.show_in_kot ?? (initialData.item_type !== "service"),
         sale_tax_percent: String(initialData.sale_tax_percent ?? 0), // ✅
         purchase_tax_percent: String(initialData.purchase_tax_percent ?? 0), // ✅
         default_purchase_tax_id: String(initialData.default_purchase_tax_id ?? ""),
@@ -290,15 +373,53 @@ export default function ProductForm({
         expiry_date: initialData.expiry_date
           ? String(initialData.expiry_date).slice(0, 10)
           : "",
+        requires_batch: initialData.requires_batch ?? false,
         image_url: initialData.image_url ?? "",
         specifications: initialData.specifications ?? "",
       });
+      setSelectedSeriesId(
+        initialData.barcode_series_id ? String(initialData.barcode_series_id) : "",
+      );
+      setOriginalBarcode({
+        barcode: initialData.barcode ?? "",
+        barcode_source: initialData.barcode_source ?? null,
+        barcode_series_id: initialData.barcode_series_id ?? null,
+      });
+      // Existing barcode's mode is whatever source is on record. A barcode
+      // with no source (legacy row, predates this field) still needs a
+      // mode so the UI has something to show — MANUAL is the closest fit
+      // (it's a stored value, not a series link) but its source stays NULL
+      // on save unless the user actually edits the barcode.
+      if (!initialData.barcode) {
+        setBarcodeMode("NONE");
+      } else if (initialData.barcode_series_id) {
+        setBarcodeMode("ERP");
+      } else if (initialData.barcode_source === "COMPANY") {
+        setBarcodeMode("COMPANY");
+      } else {
+        setBarcodeMode("MANUAL");
+      }
       setOpeningStocks(initialData.opening_stocks ?? []);
     }
   }, [mode, initialData]);
 
   // ── Push payload up to parent ───────────────────────────────────────────────
   useEffect(() => {
+    // barcodeMode is the single source of truth for what gets sent — the
+    // free-text barcode input is shared across COMPANY/MANUAL, but NONE
+    // always clears it and ERP always ties it to the selected series.
+    let payloadBarcode = form.barcode;
+    let payloadBarcodeSource: string | null = null;
+    let payloadSeriesId: number | null = null;
+    if (barcodeMode === "NONE") {
+      payloadBarcode = "";
+    } else if (barcodeMode === "ERP") {
+      payloadBarcodeSource = "ERP";
+      payloadSeriesId = selectedSeriesId ? Number(selectedSeriesId) : null;
+    } else {
+      payloadBarcodeSource = barcodeMode; // "COMPANY" | "MANUAL"
+    }
+
     setFormData?.({
       item_type: form.item_type,
       category_id: form.category_id ? Number(form.category_id) : null,
@@ -307,9 +428,13 @@ export default function ProductForm({
       local_name: form.local_name,
       manufacturer_name: form.manufacturer_name,
       unit_id: form.unit_id ? Number(form.unit_id) : null,
-      barcode: form.barcode,
+      barcode: payloadBarcode,
+      barcode_type: form.barcode_type,
+      barcode_series_id: payloadSeriesId,
+      barcode_source: payloadBarcodeSource,
       is_non_inventory: form.is_non_inventory,
       is_tax_on_margin: form.is_tax_on_margin, // ✅ new
+      show_in_kot: form.show_in_kot,
       sale_tax_percent: parseFloat(form.sale_tax_percent) || 0, // ✅
       purchase_tax_percent: parseFloat(form.purchase_tax_percent) || 0, // ✅
       default_purchase_tax_id: form.default_purchase_tax_id ? Number(form.default_purchase_tax_id) : null,
@@ -326,13 +451,14 @@ export default function ProductForm({
       reorder_level: parseFloat(form.reorder_level) || 0,
       stock_unit_id: form.stock_unit_id ? Number(form.stock_unit_id) : null,
       expiry_date: form.expiry_date || null,
+      requires_batch: form.requires_batch,
       image_url: form.image_url || null,
       specifications: form.specifications,
       opening_stocks: openingStocks.map(
         ({ location_label, unit_label, ...rest }) => rest,
       ),
     });
-  }, [form, openingStocks, setFormData]);
+  }, [form, openingStocks, setFormData, barcodeMode, selectedSeriesId]);
 
   // ── Handlers ────────────────────────────────────────────────────────────────
   const handleChange = (
@@ -343,6 +469,7 @@ export default function ProductForm({
     const { name, value } = e.target;
     const target = e.target as HTMLInputElement;
     if (target.type === "checkbox") {
+      if (name === "show_in_kot") setShowInKotTouched(true);
       setForm((prev) => {
         const next = { ...prev, [name]: target.checked };
         if (name === "is_non_inventory" && target.checked) {
@@ -385,10 +512,18 @@ export default function ProductForm({
           return calculateServicePricing({
             ...next,
             is_non_inventory: true,
+            // Services default to hidden from KOT — but ONLY when the user
+            // hasn't manually changed the Show in KOT checkbox. Once touched,
+            // their choice wins over the type-based default.
+            show_in_kot: showInKotTouched ? next.show_in_kot : false,
           });
         }
         if (name === "item_type") {
-          return { ...next, is_non_inventory: false };
+          return {
+            ...next,
+            is_non_inventory: false,
+            show_in_kot: showInKotTouched ? next.show_in_kot : true,
+          };
         }
         if (prev.item_type === "service" && name === "sale_tax_percent") {
           return calculateServicePricing(next, "tax");
@@ -415,8 +550,119 @@ export default function ProductForm({
     );
   };
 
-  const categoryLabel = form.item_type === "service" ? "Service Category" : "Product Category";
-  const itemLabel = form.item_type === "service" ? "Service" : "Product";
+  // Shared by both the Service and Product/Raw Material/Finished Good
+  // layouts below — identical barcode-assignment UI either way.
+  const renderBarcodeAssignment = () => (
+    <div>
+      <label className="label">Barcode</label>
+      <div className="grid grid-cols-2 gap-2 mb-2 text-xs">
+        {(
+          [
+            ["NONE", "No Barcode"],
+            ["COMPANY", "Company / Manufacturer"],
+            ["MANUAL", "Manual Internal"],
+            ["ERP", "Generate PAYNTTAX Barcode"],
+          ] as [BarcodeMode, string][]
+        ).map(([value, label]) => (
+          <label
+            key={value}
+            className={`flex items-center gap-1.5 rounded border px-2 py-1.5 cursor-pointer ${
+              barcodeMode === value
+                ? "border-[#0146AD] bg-blue-50 text-[#0146AD]"
+                : "border-slate-300 text-slate-600"
+            }`}
+          >
+            <input
+              type="radio"
+              name="barcodeMode"
+              value={value}
+              checked={barcodeMode === value}
+              onChange={() => handleBarcodeModeChange(value)}
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+
+      {barcodeMode === "COMPANY" || barcodeMode === "MANUAL" ? (
+        <>
+          <input
+            name="barcode"
+            className="input"
+            placeholder={
+              barcodeMode === "COMPANY"
+                ? "Barcode printed on the item"
+                : "Internal barcode"
+            }
+            value={form.barcode}
+            onChange={handleChange}
+          />
+          {originalBarcode &&
+          originalBarcode.barcode === form.barcode &&
+          !originalBarcode.barcode_source ? (
+            <p className="mt-1 text-xs text-amber-600">
+              Existing barcode has no recorded source — stays unchanged unless you edit it.
+            </p>
+          ) : null}
+        </>
+      ) : null}
+
+      {barcodeMode === "ERP" ? (
+        <div className="flex gap-2">
+          <input
+            className="input flex-1 font-mono"
+            placeholder="Generated on save"
+            value={form.barcode}
+            readOnly
+          />
+          <select
+            className="input w-24"
+            value={selectedSeriesId}
+            onChange={(e) => setSelectedSeriesId(e.target.value)}
+          >
+            <option value="">Series</option>
+            {barcodeSeries.map((series: any) => (
+              <option key={series.id} value={series.id}>
+                {series.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={!selectedSeriesId || generatingBarcode}
+            onClick={handleGenerateBarcode}
+            className="bg-[#0146AD] text-white px-3 rounded text-xs disabled:opacity-50"
+          >
+            Preview
+          </button>
+        </div>
+      ) : null}
+
+      {barcodeMode !== "NONE" ? (
+        <select
+          name="barcode_type"
+          className="input mt-2 w-24"
+          value={form.barcode_type}
+          onChange={handleChange}
+        >
+          <option value="Code128">Code128</option>
+          <option value="Code39">Code39</option>
+          <option value="EAN13">EAN13</option>
+          <option value="UPC">UPC</option>
+        </select>
+      ) : null}
+    </div>
+  );
+
+  const itemTypeLabels: Record<string, string> = {
+    service: "Service",
+    raw_material: "Raw Material",
+    finished_good: "Finished Good",
+    product: "Product",
+  };
+  const itemLabel = itemTypeLabels[form.item_type] ?? "Product";
+  const categoryLabel =
+    form.item_type === "service" ? "Service Category" : `${itemLabel} Category`;
 
   return (
     <div className="space-y-4">
@@ -449,6 +695,8 @@ export default function ProductForm({
               onChange={handleChange}
             >
               <option value="product">Product</option>
+              <option value="raw_material">Raw Material</option>
+              <option value="finished_good">Finished Good</option>
               <option value="service">Service</option>
             </select>
           </div>
@@ -546,16 +794,7 @@ export default function ProductForm({
             </button>
           </div>
 
-          <div className="w-1/2">
-            <label className="label">Barcode</label>
-            <input
-              name="barcode"
-              className="input"
-              placeholder="Barcode"
-              value={form.barcode}
-              onChange={handleChange}
-            />
-          </div>
+          <div className="w-1/2">{renderBarcodeAssignment()}</div>
         </div>
 
         <div className="mt-8 rounded-md bg-[#0146AD] py-2 text-center text-xs font-semibold text-white">
@@ -641,6 +880,8 @@ export default function ProductForm({
               onChange={handleChange}
             >
               <option value="product">Product</option>
+              <option value="raw_material">Raw Material</option>
+              <option value="finished_good">Finished Good</option>
               <option value="service">Service</option>
             </select>
           </div>
@@ -755,16 +996,7 @@ export default function ProductForm({
         </div>
 
         {/* Barcode */}
-        <div>
-          <label className="label">Barcode</label>
-          <input
-            name="barcode"
-            className="input"
-            placeholder="Barcode"
-            value={form.barcode}
-            onChange={handleChange}
-          />
-        </div>
+        {renderBarcodeAssignment()}
 
         {/* Non-Inventory */}
         <div className="flex items-center gap-2">
@@ -786,6 +1018,20 @@ export default function ProductForm({
             onChange={handleChange}
           />
           <span>Calculate Tax on Margin</span>
+        </div>
+
+        {/* Show in KOT — kitchen grid visibility */}
+        <div className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            name="show_in_kot"
+            checked={form.show_in_kot}
+            onChange={handleChange}
+          />
+          <span>Show in KOT</span>
+          <span className="text-xs text-gray-400">
+            (appears in the kitchen ordering grid)
+          </span>
         </div>
 
         {/* ── SUB TABS ──────────────────────────────────────────────────────── */}
@@ -1037,15 +1283,27 @@ export default function ProductForm({
                 ))}
               </select>
             </div>
-            <div>
-              <label className="label">Expiry Date</label>
+            <div className="col-span-2 flex items-start gap-2 rounded-md border border-slate-200 bg-white px-3 py-2">
               <input
-                name="expiry_date"
-                type="date"
-                className="input"
-                value={form.expiry_date}
+                id="requires_batch"
+                name="requires_batch"
+                type="checkbox"
+                checked={form.requires_batch}
                 onChange={handleChange}
+                className="mt-0.5"
               />
+              <label htmlFor="requires_batch" className="text-sm text-slate-700">
+                <span className="font-medium">Require batch on every sale</span>
+                <div className="text-xs text-slate-500">
+                  When checked, Invoice, POS, and Stock Adjustment (out) cannot sell/remove stock
+                  of this product without a valid batch selected — enforced server-side. Leave
+                  unchecked for products that don't need batch/expiry tracking.
+                </div>
+              </label>
+            </div>
+            <div className="col-span-2 rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-500">
+              Expiry dates are tracked per batch, not on the product itself — add or view expiry
+              when creating/selecting a batch in Purchase, or check the Item Expiry Report.
             </div>
           </div>
         )}

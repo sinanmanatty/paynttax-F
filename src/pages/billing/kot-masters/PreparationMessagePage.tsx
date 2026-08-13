@@ -1,4 +1,5 @@
-import KotMasterListPage from "../../../components/Billing/kotMasters/KotMasterListPage";
+import CreationListPage from "../../../components/creation/CreationListPage";
+import KotActionsColumnFix from "../../../components/Billing/kotMasters/KotActionsColumnFix";
 import PreparationMessageForm from "../../../components/Billing/kotMasters/PreparationMessageForm";
 import { preparationMessageColumns } from "../../../components/Billing/kotMasters/kotMasterColumns";
 import {
@@ -9,26 +10,28 @@ import {
   deletePreparationMessage,
 } from "../../../services/creations/kotMasterService";
 import type { PreparationMessage } from "../../../types/kotMasterTypes";
+import type { CreationListPageConfig } from "../../../components/creation/CreationListPage";
+
+const config: CreationListPageConfig<PreparationMessage> = {
+  breadcrumbType: "preparation-message",
+  entityLabel: "Preparation Message",
+  columns: preparationMessageColumns,
+  getAll: getPreparationMessages,
+  create: createPreparationMessage,
+  update: updatePreparationMessage,
+  checkEditable: checkPreparationMessageEditable,
+  remove: deletePreparationMessage,
+  FormComponent: PreparationMessageForm,
+  buildPayload: (f) => ({
+    message: f?.message || "",
+  }),
+};
 
 export default function PreparationMessagePage() {
   return (
-    <KotMasterListPage<PreparationMessage>
-      breadcrumbType="preparation-message"
-      entityLabel="Preparation Message"
-      columns={preparationMessageColumns}
-      getAll={getPreparationMessages}
-      create={createPreparationMessage}
-      update={updatePreparationMessage}
-      checkEditable={checkPreparationMessageEditable}
-      remove={deletePreparationMessage}
-      FormComponent={PreparationMessageForm}
-      buildPayload={(f) => ({
-        message: f?.message || "",
-      })}
-      headerActions="createOnly"
-      showFilters={false}
-      emptyStateVariant="illustration"
-      emptyStateHeightClassName="min-h-[390px]"
-    />
+    <div className="kot-master-page">
+      <KotActionsColumnFix />
+      <CreationListPage<PreparationMessage> config={config} />
+    </div>
   );
 }

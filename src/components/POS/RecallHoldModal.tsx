@@ -9,6 +9,11 @@ export type HoldItem = {
   customer?: any;
   employee?: any;
   salesInfo?: any;
+  // Active KOT Context (Phase 2/3) — ids only, same identifier-only rule.
+  // Without this, holding then resuming a KOT-linked cart would silently
+  // drop the KOT linkage and Pay would produce an orphan walk-in invoice
+  // even though the cart still visually shows the same items.
+  kotIds?: number[];
 };
 
 type Props = {

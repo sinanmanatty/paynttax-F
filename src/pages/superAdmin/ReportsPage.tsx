@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import Layout from "../../components/layout/Layout";
 
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -17,15 +15,27 @@ import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { reportColumns } from "../../components/superAdmin/reportColumns";
 
 import { reportData } from "../../data/superAdmin/reportData";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 export default function ReportsPage() {
   const { filteredData, applyFilter } = useTableFilter(reportData);
-  const [printRows, setPrintRows] = useState(reportData);
-  const handlePrint = (rows = filteredData) => {
-    setPrintRows(rows);
-    setTimeout(() => window.print(), 0);
+  const { openPrintForm } = usePrintModal();
+
+  // Route through the shared pipeline (ReportPrintForm) instead of a bare
+  // window.print() so Print Settings apply consistently.
+  const handlePrint = (rows: any[] = filteredData) => {
+    const numericKeys = ["users", "branches"];
+    openPrintForm("report", {
+      title: "Super Admin Report",
+      columns: reportColumns.map((column) => ({
+        key: String(column.key),
+        label: String(column.label),
+        align: numericKeys.includes(String(column.key)) ? "right" : "left",
+        format: numericKeys.includes(String(column.key)) ? "number" : "text",
+      })),
+      rows,
+    });
   };
-  const printedAt = new Date().toLocaleString();
 
   const filterColumns = reportColumns
     .filter((col) => col.key && col.label)
@@ -72,45 +82,6 @@ export default function ReportsPage() {
             </MineWhiteBody>
           </div>
         </Layout>
-      </div>
-
-      <div className="hidden bg-white p-8 text-black print:block">
-        <div className="mb-5 flex items-start justify-between border-b border-slate-300 pb-3">
-          <div>
-            <h1 className="text-xl font-bold">PAYNTTAX</h1>
-            <p className="text-sm font-semibold text-slate-700">Super Admin Report</p>
-          </div>
-          <div className="text-right text-xs text-slate-600">
-            <p>Printed: {printedAt}</p>
-            <p>Total Records: {printRows.length}</p>
-          </div>
-        </div>
-
-        <table className="w-full border-collapse text-xs">
-          <thead>
-            <tr>
-              {reportColumns.map((column) => (
-                <th
-                  key={String(column.key)}
-                  className="border border-slate-400 bg-slate-100 px-2 py-2 text-left font-semibold"
-                >
-                  {column.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {printRows.map((row) => (
-              <tr key={row.id}>
-                {reportColumns.map((column) => (
-                  <td key={String(column.key)} className="border border-slate-300 px-2 py-2">
-                    {row[column.key as keyof typeof row] ?? "-"}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </div>
     </>
   );

@@ -8,6 +8,10 @@ export interface StockAdjustmentItemPayload {
   quantity: number; // signed: positive = increase, negative = decrease
   unit_cost: number;
   reason?: string | null;
+  // Which batch this line applies to — optional unless the product has
+  // requires_batch=true and the line's resolved effect is "out" (enforced
+  // server-side in enforce_batch_required, stockAdjustmentRepository.py).
+  batch_id?: number | null;
 }
 
 export interface StockAdjustmentPayload {
@@ -28,6 +32,8 @@ export interface StockAdjustmentListRow {
   employeeName: string;
   amount: number;
   itemCount: number;
+  info?: { label: string; value: string | number | null | undefined }[];
+  details?: Record<string, any>[];
 }
 
 export const getNextAdjustmentNo = () => api.get("/stock-adjustment/next-no");

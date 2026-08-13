@@ -11,12 +11,31 @@ import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import { getAllAdmins, updateAdmin } from "../../services/adminService";
 import { exportTableToExcel } from "../../utils/exportToExcel";
 import RolesSummary from "../../components/superAdmin/RolesSummary";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 export default function AdminRequestsPage() {
+  const { openPrintForm } = usePrintModal();
   const [requests, setRequests] = useState<any[]>([]);
   const [openSuspendPopup, setOpenSuspendPopup] = useState(false);
   const [selectedSuspendRequest, setSelectedSuspendRequest] =
     useState<any>(null);
+
+  // Route the row print through the shared pipeline (ReportPrintForm) instead
+  // of a bare window.print() so Print Settings apply consistently.
+  const handlePrintRequests = (rows: any[] = filteredData) => {
+    openPrintForm("report", {
+      title: "Admin Requests",
+      columns: adminRequestColumns
+        .filter((column: any) => column.key && column.label)
+        .map((column: any) => ({
+          key: column.key,
+          label: column.label,
+          align: "left",
+          format: "text",
+        })),
+      rows,
+    });
+  };
 
   // LOAD REQUESTS
   const loadRequests = async () => {
@@ -190,7 +209,7 @@ export default function AdminRequestsPage() {
                 }
 
                 if (type === "print") {
-                  window.print();
+                  handlePrintRequests([row]);
                 }
               }}
               renderExpanded={(row: any) => (

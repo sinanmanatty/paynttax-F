@@ -17,6 +17,39 @@ const formatExpiry = (value?: string | null) => {
   return date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 };
 
+// Batches are already FEFO-sorted (nearest expiry first, no-expiry last) by
+// the backend query (batchRepository.get_batches order_by expiry_date.asc
+// .nulls_last()) — this just adds the visual status on top of that order.
+const WARN_DAYS = 30;
+type ExpiryStatus = "expired" | "soon" | "ok" | "none";
+const getExpiryStatus = (value?: string | null): ExpiryStatus => {
+  if (!value) return "none";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "none";
+  const days = Math.floor((date.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+  if (days < 0) return "expired";
+  if (days <= WARN_DAYS) return "soon";
+  return "ok";
+};
+const expiryRowClass: Record<ExpiryStatus, string> = {
+  expired: "border-red-300 bg-red-50/60 hover:border-red-400",
+  soon: "border-amber-300 bg-amber-50/60 hover:border-amber-400",
+  ok: "border-gray-200 hover:border-[#0146AD] hover:bg-blue-50/40",
+  none: "border-gray-200 hover:border-[#0146AD] hover:bg-blue-50/40",
+};
+const expiryBadge: Record<ExpiryStatus, string> = {
+  expired: "bg-red-100 text-red-700",
+  soon: "bg-amber-100 text-amber-700",
+  ok: "",
+  none: "",
+};
+const expiryBadgeLabel: Record<ExpiryStatus, string> = {
+  expired: "Expired",
+  soon: "Expiring Soon",
+  ok: "",
+  none: "",
+};
+
 export default function BatchPickerModal({
   open,
   onClose,
@@ -117,27 +150,37 @@ export default function BatchPickerModal({
             </div>
           ) : (
             <div className="space-y-2">
-              {batches.map((batch) => (
-                <button
-                  key={batch.id}
-                  type="button"
-                  onClick={() => {
-                    onSelect(batch);
-                    onClose();
-                  }}
-                  className="flex w-full items-center justify-between rounded-md border border-gray-200 px-3 py-2 text-left text-sm hover:border-[#0146AD] hover:bg-blue-50/40 transition-colors"
-                >
-                  <div>
-                    <p className="font-medium text-gray-800">{batch.batch_no}</p>
-                    <p className="text-xs text-gray-500">Expiry: {formatExpiry(batch.expiry_date)}</p>
-                  </div>
-                  <span
-                    className={`text-xs font-semibold ${batch.quantity > 0 ? "text-green-600" : "text-red-500"}`}
+              {batches.map((batch) => {
+                const status = getExpiryStatus(batch.expiry_date);
+                return (
+                  <button
+                    key={batch.id}
+                    type="button"
+                    onClick={() => {
+                      onSelect(batch);
+                      onClose();
+                    }}
+                    className={`flex w-full items-center justify-between rounded-md border px-3 py-2 text-left text-sm transition-colors ${expiryRowClass[status]}`}
                   >
-                    {batch.quantity} in stock
-                  </span>
-                </button>
-              ))}
+                    <div>
+                      <p className="font-medium text-gray-800">{batch.batch_no}</p>
+                      <p className="flex items-center gap-2 text-xs text-gray-500">
+                        Expiry: {formatExpiry(batch.expiry_date)}
+                        {expiryBadgeLabel[status] && (
+                          <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${expiryBadge[status]}`}>
+                            {expiryBadgeLabel[status]}
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                    <span
+                      className={`text-xs font-semibold ${batch.quantity > 0 ? "text-green-600" : "text-red-500"}`}
+                    >
+                      {batch.quantity} in stock
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

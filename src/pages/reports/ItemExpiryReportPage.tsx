@@ -56,34 +56,43 @@ const statusStyles: Record<string, string> = {
 const printColumns = [
   { key: "itemName", label: "Item Name" },
   { key: "itemCode", label: "Item Code" },
-  { key: "barCode", label: "Barcode" },
+  { key: "batchNo", label: "Batch No" },
+  { key: "stock", label: "Available Qty", format: "number" as const },
+  { key: "packDate", label: "Pack Date" },
   { key: "expiryDate", label: "Expiry Date" },
+  { key: "daysToExpiry", label: "Days Remaining" },
+  { key: "warehouse", label: "Warehouse" },
   { key: "category", label: "Category" },
-  { key: "stock", label: "Qty", format: "number" as const },
   { key: "cost", label: "Cost", format: "currency" as const },
   { key: "stockValue", label: "Amount", format: "currency" as const },
 ];
 
 const columns: Column<ItemExpiryRow>[] = [
-  { key: "itemName", label: "ITEM NAME" },
+  { key: "itemName", label: "PRODUCT" },
   { key: "itemCode", label: "ITEM CODE" },
-  { key: "barCode", label: "BARCODE" },
+  { key: "batchNo", label: "BATCH NO" },
+  {
+    key: "stock",
+    label: "AVAILABLE QTY",
+    render: (row) => `${row.stock}`,
+  },
+  {
+    key: "packDate",
+    label: "PACK DATE",
+    render: (row) => (row.packDate ? formatDate(row.packDate) : "-"),
+  },
   {
     key: "expiryDate",
     label: "EXPIRY DATE",
     render: (row) => formatDate(row.expiryDate),
   },
+  {
+    key: "daysToExpiry",
+    label: "DAYS REMAINING",
+    render: (row) => (row.daysToExpiry < 0 ? `${Math.abs(row.daysToExpiry)} days ago` : `${row.daysToExpiry}`),
+  },
+  { key: "warehouse", label: "WAREHOUSE" },
   { key: "category", label: "CATEGORY" },
-  {
-    key: "stock",
-    label: "QTY",
-    render: (row) => `${row.stock}`,
-  },
-  {
-    key: "cost",
-    label: "COST",
-    render: (row) => formatAmount(row.cost),
-  },
   {
     key: "stockValue",
     label: "AMOUNT",
@@ -180,7 +189,7 @@ export default function ItemExpiryReportPage() {
   const handleExport = () => {
     const headers = printColumns.map((column) => t(column.label));
     const csvRows = filteredRows.map((row) =>
-      [row.itemName, row.itemCode, row.barCode, row.expiryDate, row.category, row.stock, row.cost, row.stockValue]
+      [row.itemName, row.itemCode, row.batchNo, row.stock, row.packDate ?? "-", row.expiryDate, row.daysToExpiry, row.warehouse, row.category, row.cost, row.stockValue]
         .map((value) => `"${String(value).replace(/"/g, '""')}"`)
         .join(","),
     );

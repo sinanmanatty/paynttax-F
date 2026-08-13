@@ -21,6 +21,7 @@ import { useTableFilter } from "../../components/hooks/useTableFilter";
 import type { Product } from "../../types/creationTable";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import { exportTableToExcel } from "../../utils/exportToExcel";
+import { usePrintModal } from "../../context/PrintModalContext";
 
 const formatNumber = (value: unknown, decimals = 2) => {
   const number = Number(value ?? 0);
@@ -38,7 +39,15 @@ const formatProduct = (p: any) => ({
   info: [
     { label: "Item Name", value: p.name ?? "-" },
     { label: "Item Code", value: p.code ?? "-" },
-    { label: "Item Type", value: p.item_type?.toUpperCase() ?? "-" },
+    {
+      label: "Item Type",
+      value:
+        { raw_material: "RAW MATERIAL", finished_good: "FINISHED GOOD" }[
+          p.item_type as string
+        ] ??
+        p.item_type?.toUpperCase() ??
+        "-",
+    },
     { label: "Manufacturer", value: p.manufacturer_name ?? "-" },
     { label: "Barcode", value: p.barcode ?? "-" },
     { label: "Local Name", value: p.local_name ?? "-" },
@@ -146,6 +155,7 @@ function ProductExpandedDetails({ product }: { product: any }) {
 }
 
 export default function AddProductPage() {
+  const { openPrintForm } = usePrintModal();
   const [products, setProducts] = useState<any[]>([]);
   const [openDrawer, setOpenDrawer] = useState(false);
   const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
@@ -160,6 +170,23 @@ export default function AddProductPage() {
   const [formKey, setFormKey] = useState(0);
 
   const { filteredData, applyFilter } = useTableFilter(products);
+
+  // Print barcode label(s) through the shared pipeline. Uses the product's
+  // stored barcode value, falling back to its code; price is passed through
+  // so the BARCODE designer can show it when enabled.
+  const printBarcodes = (rows: any[]) => {
+    openPrintForm("barcode", {
+      title: "Product Barcode Labels",
+      labels: rows.map((row) => ({
+        name: row.name ?? "",
+        code: row.code ?? "",
+        barcode: row.barcode ?? "",
+        barcodeType: row.barcode_type ?? null,
+        price:
+          row.selling_price_inc_tax ?? row.selling_price_exc_tax ?? null,
+      })),
+    });
+  };
 
   // ── Load ──────────────────────────────────────────────────────────────────────
   const loadProducts = async () => {
@@ -283,6 +310,7 @@ export default function AddProductPage() {
               onActionClick={(type, row) => {
                 if (type === "edit") handleEditProduct(row);
                 if (type === "delete") handleDeleteProduct(row);
+                if (type === "print") printBarcodes([row]);
               }}
             />
           </div>

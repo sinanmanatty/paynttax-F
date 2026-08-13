@@ -3,6 +3,8 @@ import api from "../../api/api";
 export interface StockItem {
   product_id: number;
   code?: string;
+  barcode?: string | null;
+  barcode_source?: string | null;
   name: string;
   local_name?: string;
   specification?: string;
@@ -13,6 +15,7 @@ export interface StockItem {
   /** Issue 4 fix: real Unit Master short name (e.g. PCS, BOX, KG), now
    * returned by GET /stock (get_stock_report) alongside unit_id. */
   unit?: string;
+  item_type?: string;
 
   purchase_cost: number;
   selling_price_exc_tax: number;
@@ -36,6 +39,20 @@ export interface StockItem {
   stock_location?: string;
 
   status: "IN STOCK" | "LOW STOCK" | "OUT OF STOCK";
+
+  // Per-batch breakdown for this product (empty when the product has no
+  // open batches — e.g. batch tracking never used for it). See Item Expiry
+  // Report for the equivalent one-row-per-batch view across all products.
+  batches?: StockBatchRow[];
+}
+
+export interface StockBatchRow {
+  batch_id: number;
+  batchNo: string;
+  packDate: string | null;
+  expiryDate: string | null;
+  quantity: number;
+  warehouse: string;
 }
 
 export interface StockSummary {
@@ -51,6 +68,7 @@ export interface OpeningStockReportRow {
   itemName: string;
   itemCode: string;
   barCode: string;
+  barcodeSource: string;
   category: string;
   sellingPrice: number;
   vat: number;
@@ -66,16 +84,21 @@ export interface OpeningStockReportRow {
 // numbered) lives in services/inventory/stockAdjustmentService.ts.
 
 export interface ItemExpiryRow {
+  batch_id: number;
   product_id: number;
   itemName: string;
   itemCode: string;
   barCode: string;
+  barcodeSource: string;
   category_id?: number;
   category: string;
+  batchNo: string;
+  packDate: string | null;
   expiryDate: string;
   daysToExpiry: number;
   status: "Expired" | "Expiring Soon" | "OK";
   stock: number;
+  warehouse: string;
   cost: number;
   stockValue: number;
 }

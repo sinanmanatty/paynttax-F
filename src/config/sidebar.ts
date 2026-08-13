@@ -25,7 +25,14 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
     },
     { name: "Reports", icon: BarChart3, path: "/A_reports" },
 
-    { name: "Settings", icon: Settings, path: "/A_SettingsPage" },
+    {
+      name: "Settings",
+      icon: Settings,
+      path: "#",
+      children: [
+        { name: "Print", path: "/settings/print" },
+      ],
+    },
   ],
 
   superAdmin: [
@@ -50,7 +57,10 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
     {
       name: "Settings",
       icon: Settings,
-      path: "/SA_SettingsPage",
+      path: "#",
+      children: [
+        { name: "Print", path: "/settings/print" },
+      ],
     },
   ],
 
@@ -267,6 +277,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "SUPPLIER",
         },
         { name: "Unit", path: "/creation/unit", permission: "UNIT" },
+        {
+          name: "Barcode Series",
+          path: "/creation/barcode-series",
+          permission: "BARCODE_SERIES",
+        },
         {
           name: "Category",
           path: "/creation/category",
@@ -521,6 +536,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "SECURITY",
         },
         { name: "Print", path: "/settings/print", permission: "SETTINGS" },
+        {
+          name: "Barcode Designer",
+          path: "/settings/barcode",
+          permission: "BARCODE",
+        },
       ],
     },
   ],
@@ -724,6 +744,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "SUPPLIER",
         },
         { name: "Unit", path: "/creation/unit", permission: "UNIT" },
+        {
+          name: "Barcode Series",
+          path: "/creation/barcode-series",
+          permission: "BARCODE_SERIES",
+        },
         {
           name: "Category",
           path: "/creation/category",
@@ -949,8 +974,16 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
     {
       name: "Settings",
       icon: Settings,
-      path: "/SettingsPage",
+      path: "#",
       permission: "SETTINGS",
+      children: [
+        { name: "Print", path: "/settings/print", permission: "SETTINGS" },
+        {
+          name: "Barcode Designer",
+          path: "/settings/barcode",
+          permission: "BARCODE",
+        },
+      ],
     },
   ],
 };
