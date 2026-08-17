@@ -28,6 +28,7 @@ export interface LoadedSalesReturnSource {
     unit: string;
     rate: number;
     discount_pct: number;
+    tax_id: number | null;
     tax_pct: number;
   }>;
 }
@@ -63,6 +64,10 @@ export async function loadSalesReturnFromSource(
       unit: i.unit ?? "Nos",
       rate: Number(i.rate ?? 0),
       discount_pct: Number(i.discount_pct ?? 0),
+      // Issue 1 fix: was dropped here, so every source-hydrated Sales
+      // Return row lost tax_id → couldn't resolve CGST/SGST components
+      // (ProductTable's componentsByTax[tax_id] lookup needs a real id).
+      tax_id: i.tax_id ?? null,
       tax_pct: Number(i.tax_pct ?? 0),
     })),
   };

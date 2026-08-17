@@ -293,7 +293,9 @@ export default function LedgerReportPage() {
           <div className="flex min-h-[calc(100vh-112px)] flex-col">
             <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
               <div>
-                <h1 className="text-lg font-semibold text-[#102c57]">Ledger Report</h1>
+                <h1 className="text-lg font-bold tracking-tight text-[#0a1c3d] border-b-2 border-[#0146AD]/20 pb-0.5">
+                  Ledger Report
+                </h1>
               </div>
               <div className="flex flex-wrap justify-end gap-2">
                 <button type="button" onClick={handlePrint} className={actionClass}>

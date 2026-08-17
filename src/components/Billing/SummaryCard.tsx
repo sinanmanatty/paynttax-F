@@ -104,11 +104,10 @@ export default function SummaryCard({
             {/* LEFT */}
             <div className="bg-[#eef3f8] px-5 flex items-center">
               {row.type === "tax" ? (
-                <div className="flex items-center gap-4 w-full">
-                  <button className="bg-[#0146AD] text-white px-2 py-0.5 rounded-lg font-semibold">
-                    {taxMode === "inclusive" ? "Tax Inc" : "Tax Exc"}
-                  </button>
-                  <span className="text-[#1b2b52] text-[15px]">Tax</span>
+                <div className="flex items-center gap-2 w-full">
+                  <span className="text-[#1b2b52] text-[15px]">
+                    Tax ({taxMode === "inclusive" ? "Inc" : "Exc"})
+                  </span>
                 </div>
               ) : row.type === "adjustment" ? (
                 <button

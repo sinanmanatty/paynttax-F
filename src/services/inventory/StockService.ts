@@ -10,6 +10,9 @@ export interface StockItem {
   image_url?: string;
   category_id?: number;
   unit_id?: number;
+  /** Issue 4 fix: real Unit Master short name (e.g. PCS, BOX, KG), now
+   * returned by GET /stock (get_stock_report) alongside unit_id. */
+  unit?: string;
 
   purchase_cost: number;
   selling_price_exc_tax: number;

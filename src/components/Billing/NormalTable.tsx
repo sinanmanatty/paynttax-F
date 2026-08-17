@@ -47,6 +47,14 @@ type Props<T> = {
   expandable?: boolean;
   /** When provided, renders this instead of the default info/details tab UI for expanded rows. */
   renderExpanded?: (row: T) => React.ReactNode;
+  /**
+   * Fires once, the moment a row is expanded open (not on collapse, not on
+   * re-clicks of an already-open row). Optional — every existing caller
+   * that doesn't pass it behaves exactly as before. Lets a caller lazy-load
+   * data (e.g. Stock's per-product ledger movements) into `row.details`
+   * instead of eagerly fetching it for every row up front.
+   */
+  onRowExpand?: (row: T, index: number) => void;
   actions?: TableActions;
   showActions?: boolean;
   showTotal?: boolean;
@@ -61,6 +69,7 @@ export default function NormalTable<T extends object>({
   data,
   expandable = false,
   renderExpanded,
+  onRowExpand,
   actions = { print: false, edit: true, delete: true },
   showActions = true,
   showTotal = false,
@@ -307,6 +316,7 @@ export default function NormalTable<T extends object>({
                                       const isOpen = openRow === i;
                                       setOpenRow(isOpen ? null : i);
                                       setActiveTab("details");
+                                      if (!isOpen) onRowExpand?.(row, i);
                                     }
                                   }}
                                   className="rounded-md bg-[#0146AD] px-5 py-2 text-xs font-semibold text-white hover:bg-[#003f98]"
@@ -377,6 +387,7 @@ export default function NormalTable<T extends object>({
 
                                     if (!isOpen) {
                                       setActiveTab("info");
+                                      onRowExpand?.(row, i);
                                     }
                                   }}
                                 >

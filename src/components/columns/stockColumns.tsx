@@ -23,7 +23,7 @@ export const stockColumns: Column<StockRow>[] = [
     label: "STOCK",
     render: (row) => (
       <span className={Number(row.stock ?? 0) <= 0 ? "text-red-600 font-medium" : "text-green-600 font-medium"}>
-        {row.stock} Nos
+        {row.stock} {row.unit || "Nos"}
       </span>
     ),
   },

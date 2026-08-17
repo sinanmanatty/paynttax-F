@@ -157,4 +157,9 @@ export interface StockRow {
   stock: number;
   stockValue: number;
   status: "IN STOCK" | "LOW STOCK" | "OUT OF STOCK";
+  /** Product's real Unit Master name (e.g. PCS, BOX, KG) — falls back to
+   * "Nos" only when the product genuinely has no unit assigned. */
+  unit?: string;
+  /** Expanded-panel "DETAILS" tab rows (stock movements) — lazy-loaded. */
+  details?: Record<string, any>[];
 }

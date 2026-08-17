@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import Breadcrumb from "../../components/common/Breadcrumb";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
@@ -12,11 +12,24 @@ import { stockColumns } from "../../components/columns/stockColumns";
 import type { StockRow } from "../../types/reportsPageType";
 import {
   getStockReport,
+  getProductLedger,
   type StockItem,
 } from "../../services/inventory/StockService";
 
 import { useTableFilter } from "../hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
+
+// One row of the "DETAILS" tab in a Stock row's expanded panel — a single
+// real StockLedger movement (Purchase/Purchase Return/Sale/Sales Return/
+// Opening/Adjustment), via the existing GET /stock/ledger/{product_id} API.
+type StockMovementRow = {
+  date: string;
+  type: string;
+  reference: string;
+  quantity: number;
+  unitCost: number;
+  note: string;
+};
 
 function mapStockItem(item: StockItem): StockRow {
   const fmt = (n: number) => (n ?? 0).toFixed(3);
@@ -33,6 +46,14 @@ function mapStockItem(item: StockItem): StockRow {
     stock: item.stock,
     stockValue: item.stock_value,
     status: item.status,
+    // Issue 4 fix: real Unit Master name, not a hardcoded "Nos".
+    unit: item.unit || "Nos",
+    // Issue 5 fix: NormalTable only renders the expanded panel at all when
+    // BOTH "info" and "details" exist as keys on the row (see NormalTable.tsx
+    // "info" in row && "details" in row) — details was never set here, so
+    // the panel silently rendered nothing. Starts empty, lazy-filled with
+    // real StockLedger movements via handleRowExpand below on first expand.
+    details: [] as StockMovementRow[],
     info: [
       {
         label: "Sale Tax",
@@ -56,7 +77,7 @@ function mapStockItem(item: StockItem): StockRow {
       { label: "Minimum Stock Level", value: `${item.min_stock_qty}` },
       { label: "Maximum Stock Level", value: `${item.max_stock_qty}` },
       { label: "Reorder Level", value: `${item.reorder_level}` },
-      { label: "Opening Stock", value: `${item.opening_stock_qty} Nos` },
+      { label: "Opening Stock", value: `${item.opening_stock_qty} ${item.unit || "Nos"}` },
       { label: "Opening Stock Cost", value: fmt(item.opening_stock_cost) },
     ],
   };
@@ -118,6 +139,35 @@ export default function StockTableLayout({
     });
   };
 
+  // Issue 5 fix: lazy-load real stock movements the first time a row is
+  // expanded, reusing the existing get_product_ledger repository function /
+  // GET /stock/ledger/{product_id} route / getProductLedger service — all
+  // already built, just never called from this page. No mock data.
+  const loadedDetailsRef = useRef<Set<number>>(new Set());
+  const handleRowExpand = (row: StockRow) => {
+    if (loadedDetailsRef.current.has(row.id)) return;
+    loadedDetailsRef.current.add(row.id);
+    getProductLedger(row.id)
+      .then((res) => {
+        const ledgerRows: any[] = res?.data?.data ?? [];
+        const details: StockMovementRow[] = ledgerRows.map((l) => ({
+          date: l.created_at ? String(l.created_at).split("T")[0] : "-",
+          type: String(l.ref_type || "-").replace(/_/g, " "),
+          reference: l.ref_no || "-",
+          quantity: Number(l.qty ?? 0),
+          unitCost: Number(l.unit_cost ?? 0),
+          note: l.note || "-",
+        }));
+        setStockData((prev) =>
+          prev.map((r) => (r.id === row.id ? { ...r, details } : r)),
+        );
+      })
+      .catch(() => {
+        // Leave details as [] — ReportExpandedDetails already shows a
+        // clean "No details found" state for an empty array.
+      });
+  };
+
   const handlePrintRow = (row: StockRow) => {
     openPrintForm("report", {
       title: breadcrumbType === "stock_report" ? "Stock Report" : "Stock",
@@ -170,6 +220,7 @@ export default function StockTableLayout({
               columns={stockColumns}
               data={finalData}
               expandable
+              onRowExpand={handleRowExpand}
               pagination
               showActions
               actions={{ print: true }}

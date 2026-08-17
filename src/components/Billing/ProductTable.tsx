@@ -349,6 +349,10 @@ export interface PresetItem {
   initial_qty?: number;
   unit?: string;
   rate: number;
+  // Issue 1 fix: needed so preset rows (return-from-existing-source) can
+  // resolve the same componentsByTax[tax_id] lookup free-entry rows already
+  // use — without it, CGST/SGST breakdown can never be shown or saved.
+  tax_id?: number | null;
   tax_pct?: number;
   sub_label?: string; // small grey text under the product name (e.g. "Purchased 10 · Returned 2")
 }
@@ -635,27 +639,35 @@ export default function ProductTable({
   };
 
   // ── Seed rows from presetItems whenever the list changes ─────────────────
+  // Issue 1 fix: now routes through calcRowWithComponents, same as the
+  // initialItems (free-entry prefill) path below — once tax_id is present
+  // on the preset item, this resolves componentsByTax[tax_id] from Tax
+  // Master and computes the real CGST/SGST split, instead of leaving
+  // row.components permanently empty (no new calc logic, reuses calcRow).
   useEffect(() => {
     if (!isPresetMode) return;
     setRows(
-      (presetItems ?? []).map((p) => ({
-        ...makeEmptyRow(),
-        product_id: p.product_id,
-        product_name: p.product_name,
-        product_code: p.product_code ?? "",
-        code: p.product_name,
-        sub_label: p.sub_label ?? "",
-        max_qty: p.qty,
-        qty: p.initial_qty ?? 0,
-        unit: p.unit || defaultUnitName,
-        rate: p.rate,
-        tax_pct: p.tax_pct ?? 0,
-        dis_pct: 0,
-        selected: Boolean(p.initial_qty),
-      })),
+      (presetItems ?? []).map((p) =>
+        calcRowWithComponents({
+          ...makeEmptyRow(),
+          product_id: p.product_id,
+          product_name: p.product_name,
+          product_code: p.product_code ?? "",
+          code: p.product_name,
+          sub_label: p.sub_label ?? "",
+          max_qty: p.qty,
+          qty: p.initial_qty ?? 0,
+          unit: p.unit || defaultUnitName,
+          rate: p.rate,
+          tax_id: p.tax_id ?? 0,
+          tax_pct: p.tax_pct ?? 0,
+          dis_pct: 0,
+          selected: Boolean(p.initial_qty),
+        }),
+      ),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [presetItems, isPresetMode]);
+  }, [presetItems, isPresetMode, componentsByTax]);
 
   // ── Seed rows from initialItems (free-entry mode only) ───────────────────
   // Replaces current rows whenever a new initialItems array arrives (e.g.

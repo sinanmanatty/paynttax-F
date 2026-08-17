@@ -56,6 +56,7 @@ export interface ReturnableItem {
   returnable_qty: number;
   unit: string;
   rate: number;
+  tax_id?: number | null;
   tax_pct: number;
 }
 
