@@ -648,7 +648,9 @@ export default function ProductForm({
           <option value="Code128">Code128</option>
           <option value="Code39">Code39</option>
           <option value="EAN13">EAN13</option>
-          <option value="UPC">UPC</option>
+          {/* UPC removed — no encoder exists (utils/barcode.ts only handles
+              Code128/Code39/EAN13); selecting it used to silently fall
+              through to Code39 with no error, producing a wrong barcode. */}
         </select>
       ) : null}
     </div>

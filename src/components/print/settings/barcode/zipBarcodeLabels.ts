@@ -1,15 +1,28 @@
 import JSZip from "jszip";
 
-import { encodeBarcode, code39ToSvgPath } from "../../../../utils/barcode";
+import {
+  encodeBarcode,
+  code39ToSvgPath,
+  getEan13DisplayValue,
+} from "../../../../utils/barcode";
 import {
   MM_TO_PX,
   normalizeBarcodeSettings,
+  weightToCss,
   type BarcodeContentFieldSetting,
   type BarcodeDesignerSettings,
   type BarcodeLabelData,
 } from "./barcodeDesignerTypes";
 
 type Positioned = Pick<BarcodeContentFieldSetting, "x" | "y" | "align" | "rotation">;
+
+/** A field carrying the Appearance/Style/Weight settings this module reads
+ * (fontSize/fontFamily/color/italic/weight), with or without a manual
+ * position. Both BarcodeContentFieldSetting and CustomBarcodeField satisfy
+ * this shape, matching the equivalent type in BarcodeDesignLabel.tsx (the
+ * on-screen/print renderer) so the two stay visually in sync. */
+type StyledPositioned = Positioned &
+  Pick<BarcodeContentFieldSetting, "fontSize" | "fontFamily" | "color" | "italic" | "weight">;
 
 function isPositioned(field: Positioned): boolean {
   return field.x !== undefined || field.y !== undefined;
@@ -38,12 +51,13 @@ function truncateToWidth(
   text: string,
   maxWidthPx: number,
   fontSize: number,
-  bold: boolean,
+  fontFamily: string,
+  weightCss: number,
 ): string {
   const ctx = getMeasureCtx();
   if (!ctx || maxWidthPx <= 0) return text;
 
-  ctx.font = `${bold ? "bold " : ""}${fontSize}px Arial, sans-serif`;
+  ctx.font = `${weightCss} ${fontSize}px ${fontFamily}, sans-serif`;
   if (ctx.measureText(text).width <= maxWidthPx) return text;
 
   const ellipsis = "…";
@@ -71,6 +85,11 @@ function labelToPngBlob(
 
   return new Promise((resolve) => {
     const value = label.barcode || label.code || "";
+    // D3 fix: same reasoning as BarcodeDesignLabel.tsx — printed EAN-13
+    // human-readable text must match the check-digit-corrected value the
+    // bars actually encode, not the raw stored value.
+    const isEan13 = (label.barcodeType || "").toLowerCase() === "ean13";
+    const displayValue = isEan13 ? getEan13DisplayValue(value) ?? value : value;
     const elements = encodeBarcode(value, label.barcodeType);
 
     if (!elements) {
@@ -93,43 +112,49 @@ function labelToPngBlob(
     const positionedLines: string[] = [];
     let y = 14;
 
-    const addLine = (text: string, fontSize: number, bold = false) => {
-      const fitted = truncateToWidth(text, maxTextWidth, fontSize, bold);
+    const addLine = (
+      text: string,
+      field: Pick<StyledPositioned, "fontSize" | "fontFamily" | "color" | "italic" | "weight">,
+    ) => {
+      const family = field.fontFamily || "Arial";
+      const weightCss = weightToCss(field.weight);
+      const fitted = truncateToWidth(text, maxTextWidth, field.fontSize, family, weightCss);
       lines.push(
-        `<text x="${widthPx / 2}" y="${y}" text-anchor="middle" font-family="Arial, sans-serif" font-size="${fontSize}" ${
-          bold ? 'font-weight="bold"' : ""
+        `<text x="${widthPx / 2}" y="${y}" text-anchor="middle" font-family="${escapeXml(family)}, sans-serif" font-size="${field.fontSize}" font-weight="${weightCss}" fill="${escapeXml(field.color || "#000000")}"${
+          field.italic ? ' font-style="italic"' : ""
         }>${escapeXml(fitted)}</text>`,
       );
-      y += fontSize + 3;
+      y += field.fontSize + 3;
     };
 
-    const addPositioned = (text: string, field: Positioned & { fontSize: number }, bold = false) => {
+    const addPositioned = (text: string, field: StyledPositioned) => {
       const px = (field.x ?? 0) * MM_TO_PX;
       const py = (field.y ?? 0) * MM_TO_PX + field.fontSize;
+      const family = field.fontFamily || "Arial";
+      const weightCss = weightToCss(field.weight);
       // Positioned fields can start anywhere, so the true remaining width
       // depends on x/anchor/rotation — cap at the label's own width as a
       // safe upper bound rather than computing an exact per-field budget.
-      const fitted = truncateToWidth(text, maxTextWidth, field.fontSize, bold);
+      const fitted = truncateToWidth(text, maxTextWidth, field.fontSize, family, weightCss);
       const transform = field.rotation ? ` transform="rotate(${field.rotation} ${px} ${py})"` : "";
       positionedLines.push(
-        `<text x="${px}" y="${py}" text-anchor="${anchorFor(field.align)}" font-family="Arial, sans-serif" font-size="${field.fontSize}" ${
-          bold ? 'font-weight="bold"' : ""
+        `<text x="${px}" y="${py}" text-anchor="${anchorFor(field.align)}" font-family="${escapeXml(family)}, sans-serif" font-size="${field.fontSize}" font-weight="${weightCss}" fill="${escapeXml(field.color || "#000000")}"${
+          field.italic ? ' font-style="italic"' : ""
         }${transform}>${escapeXml(fitted)}</text>`,
       );
     };
 
     // Renders a field either into the auto-flow stack (addLine) or at its
     // manually pinned spot (addPositioned) when x/y has been set via the
-    // Designer tab's position/align/rotation controls.
-    const render = (
-      text: string,
-      field: BarcodeContentFieldSetting,
-      bold = false,
-    ) => {
+    // Designer tab's position/align/rotation controls. Appearance (color/
+    // font/style/weight) always comes from the field itself, matching
+    // BarcodeDesignLabel.tsx's fieldStyle() so ZIP exports and the on-screen
+    // preview render identically.
+    const render = (text: string, field: StyledPositioned) => {
       if (isPositioned(field)) {
-        addPositioned(text, field, bold);
+        addPositioned(text, field);
       } else {
-        addLine(text, field.fontSize, bold);
+        addLine(text, field);
       }
     };
 
@@ -137,7 +162,7 @@ function labelToPngBlob(
       render(label.companyName, fields.companyName);
     }
     if (fields.name.visible && label.name) {
-      render(label.name, fields.name, true);
+      render(label.name, fields.name);
     }
     if (
       fields.price.visible &&
@@ -167,7 +192,7 @@ function labelToPngBlob(
     y += settings.barHeight + 4;
 
     if (settings.showText && value) {
-      render(value, fields.code);
+      render(displayValue, fields.code);
     }
 
     if (fields.batchNo.visible && label.batchNo) {
@@ -188,10 +213,14 @@ function labelToPngBlob(
       !isPositioned(fields.packDate) &&
       !isPositioned(fields.expiry)
     ) {
-      addLine(
-        [packDateText, expiryText].filter(Boolean).join("   "),
-        Math.min(fields.packDate.fontSize, fields.expiry.fontSize),
-      );
+      // Combined line renders with packDate's own styling (family/color/
+      // italic/weight) — it's the same pragmatic single-field choice
+      // BarcodeDesignLabel.tsx's combinedPackingNode makes implicitly by
+      // rendering each half as its own independently-styled span.
+      addLine([packDateText, expiryText].filter(Boolean).join("   "), {
+        ...fields.packDate,
+        fontSize: Math.min(fields.packDate.fontSize, fields.expiry.fontSize),
+      });
     } else {
       if (fields.packDate.visible && packDateText) render(packDateText, fields.packDate);
       if (fields.expiry.visible && expiryText) render(expiryText, fields.expiry);

@@ -7,6 +7,10 @@ type Props = {
   message?: unknown;
   onClose: () => void;
   onConfirm: () => void;
+  // Disables both buttons and shows a busy label on "Yes" while the
+  // caller's onConfirm is in flight — previously there was no way to
+  // signal this, so a slow request + a second click could double-submit.
+  confirmLoading?: boolean;
 
   // ── Success toast props (optional) ───────────────────────────────────────
   successOpen?: boolean;
@@ -21,6 +25,7 @@ export default function DeleteConfirmPopup({
   message = "Are you sure?",
   onClose,
   onConfirm,
+  confirmLoading = false,
   successOpen = false,
   successMessage = "Saved successfully!",
   successDuration = 3000,
@@ -72,15 +77,17 @@ export default function DeleteConfirmPopup({
             <div className="flex justify-end gap-3">
               <button
                 onClick={onClose}
-                className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50 transition-colors"
+                disabled={confirmLoading}
+                className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 onClick={onConfirm}
-                className="px-4 py-2 bg-red-500 text-white rounded-lg text-sm hover:bg-red-600 transition-colors"
+                disabled={confirmLoading}
+                className="px-4 py-2 bg-red-500 text-white rounded-lg text-sm hover:bg-red-600 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Yes
+                {confirmLoading ? "Working…" : "Yes"}
               </button>
             </div>
           </div>

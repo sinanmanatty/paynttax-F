@@ -1,8 +1,13 @@
 import { useMemo } from "react";
-import { encodeBarcode, code39ToSvgPath } from "../../../../utils/barcode";
+import {
+  encodeBarcode,
+  code39ToSvgPath,
+  getEan13DisplayValue,
+} from "../../../../utils/barcode";
 import {
   MM_TO_PX,
   normalizeBarcodeSettings,
+  weightToCss,
   type BarcodeContentFieldSetting,
   type BarcodeDesignerSettings,
   type BarcodeLabelData,
@@ -18,6 +23,29 @@ type Positioned = Pick<
   BarcodeContentFieldSetting,
   "x" | "y" | "align" | "rotation"
 >;
+
+/** Fields carrying the Appearance/Style/Weight settings from the Designer
+ * tab's per-field panel. Both BarcodeContentFieldSetting and
+ * CustomBarcodeField satisfy this shape. */
+type Styled = Pick<
+  BarcodeContentFieldSetting,
+  "fontSize" | "align" | "fontFamily" | "color" | "italic" | "weight"
+>;
+
+/** Turns a field's Appearance/Style/Weight settings into the inline style
+ * every label text node renders with — the single place both the on-screen
+ * preview and print output pick these up (the ZIP/PNG export path in
+ * zipBarcodeLabels.ts mirrors this logic for its own SVG-text output). */
+function fieldStyle(field: Styled): React.CSSProperties {
+  return {
+    fontSize: field.fontSize,
+    textAlign: alignToTextAlign(field.align),
+    fontFamily: field.fontFamily || "Arial",
+    color: field.color || "#000000",
+    fontStyle: field.italic ? "italic" : "normal",
+    fontWeight: weightToCss(field.weight),
+  };
+}
 
 function formatPrice(value: number | string | null | undefined): string {
   if (value === null || value === undefined || value === "") return "";
@@ -50,6 +78,14 @@ export default function BarcodeDesignLabel({ label, settings: raw }: Props) {
   const fields = settings.fields;
 
   const value = label.barcode || label.code || "";
+  // D3 fix: EAN-13 bars always encode a freshly computed check digit (see
+  // getEan13DisplayValue/encodeEAN13 in utils/barcode.ts), discarding
+  // whatever the 13th digit in the raw stored value was. The printed
+  // human-readable text must show that SAME corrected value, not the raw
+  // one — otherwise a stale/wrong stored check digit prints a number that
+  // disagrees with what a scanner reads off the bars right next to it.
+  const isEan13 = (label.barcodeType || "").toLowerCase() === "ean13";
+  const displayValue = isEan13 ? getEan13DisplayValue(value) ?? value : value;
   // Re-encoding is cheap per call, but a Barcode Preview list can render
   // 50-100 of these at once, and any Designer-tab edit (a new settings
   // object reference on every keystroke) re-renders all of them — memoize
@@ -72,29 +108,20 @@ export default function BarcodeDesignLabel({ label, settings: raw }: Props) {
 
   const companyNameNode =
     fields.companyName.visible && label.companyName ? (
-      <div
-        className="w-full truncate text-gray-600"
-        style={{ fontSize: fields.companyName.fontSize, textAlign: alignToTextAlign(fields.companyName.align) }}
-      >
+      <div className="w-full truncate" style={fieldStyle(fields.companyName)}>
         {label.companyName}
       </div>
     ) : null;
 
   const nameNode =
     fields.name.visible && label.name ? (
-      <div
-        className="line-clamp-2 w-full font-semibold leading-tight"
-        style={{ fontSize: fields.name.fontSize, textAlign: alignToTextAlign(fields.name.align) }}
-      >
+      <div className="line-clamp-2 w-full leading-tight" style={fieldStyle(fields.name)}>
         {label.name}
       </div>
     ) : null;
 
   const priceNode = hasPrice ? (
-    <div
-      className="w-full font-medium"
-      style={{ fontSize: fields.price.fontSize, textAlign: alignToTextAlign(fields.price.align) }}
-    >
+    <div className="w-full" style={fieldStyle(fields.price)}>
       {fields.cursymbol.visible && fields.cursymbol.label
         ? `${fields.cursymbol.label} `
         : ""}
@@ -104,20 +131,14 @@ export default function BarcodeDesignLabel({ label, settings: raw }: Props) {
 
   const codeTextNode =
     settings.showText && fields.code.visible && value ? (
-      <div
-        className="w-full truncate font-mono tracking-wider"
-        style={{ fontSize: fields.code.fontSize, textAlign: alignToTextAlign(fields.code.align) }}
-      >
-        {value}
+      <div className="w-full truncate tracking-wider" style={fieldStyle(fields.code)}>
+        {displayValue}
       </div>
     ) : null;
 
   const batchNoNode =
     fields.batchNo.visible && label.batchNo ? (
-      <div
-        className="w-full truncate"
-        style={{ fontSize: fields.batchNo.fontSize, textAlign: alignToTextAlign(fields.batchNo.align) }}
-      >
+      <div className="w-full truncate" style={fieldStyle(fields.batchNo)}>
         {fields.batchNo.showLabel ? fields.batchNo.label : ""} {label.batchNo}
       </div>
     ) : null;
@@ -125,14 +146,14 @@ export default function BarcodeDesignLabel({ label, settings: raw }: Props) {
 
   const packDateOnlyNode =
     fields.packDate.visible && label.packDate ? (
-      <span className="truncate">
+      <span className="truncate" style={fieldStyle(fields.packDate)}>
         {fields.packDate.showLabel ? fields.packDate.label : ""} {label.packDate}
       </span>
     ) : null;
 
   const expiryOnlyNode =
     fields.expiry.visible && label.expiry ? (
-      <span className="truncate">
+      <span className="truncate" style={fieldStyle(fields.expiry)}>
         {fields.expiry.showLabel ? fields.expiry.label : ""} {label.expiry}
       </span>
     ) : null;
@@ -144,10 +165,7 @@ export default function BarcodeDesignLabel({ label, settings: raw }: Props) {
   // positioned — otherwise each renders (or doesn't) independently.
   const combinedPackingNode =
     !packDatePositioned && !expiryPositioned && (packDateOnlyNode || expiryOnlyNode) ? (
-      <div
-        className="flex w-full items-center justify-between gap-1"
-        style={{ fontSize: Math.min(fields.packDate.fontSize, fields.expiry.fontSize) }}
-      >
+      <div className="flex w-full items-center justify-between gap-1">
         {packDateOnlyNode}
         {expiryOnlyNode}
       </div>
@@ -196,46 +214,19 @@ export default function BarcodeDesignLabel({ label, settings: raw }: Props) {
   if (batchNoNode && batchNoPositioned) {
     positionedOverlays.push({
       key: "batchNo",
-      node: (
-        <div
-          style={{
-            ...positionStyle(fields.batchNo, settings.labelWidth),
-            fontSize: fields.batchNo.fontSize,
-          }}
-        >
-          {batchNoNode}
-        </div>
-      ),
+      node: <div style={positionStyle(fields.batchNo, settings.labelWidth)}>{batchNoNode}</div>,
     });
   }
   if (packDateOnlyNode && packDatePositioned) {
     positionedOverlays.push({
       key: "packDate",
-      node: (
-        <div
-          style={{
-            ...positionStyle(fields.packDate, settings.labelWidth),
-            fontSize: fields.packDate.fontSize,
-          }}
-        >
-          {packDateOnlyNode}
-        </div>
-      ),
+      node: <div style={positionStyle(fields.packDate, settings.labelWidth)}>{packDateOnlyNode}</div>,
     });
   }
   if (expiryOnlyNode && expiryPositioned) {
     positionedOverlays.push({
       key: "expiry",
-      node: (
-        <div
-          style={{
-            ...positionStyle(fields.expiry, settings.labelWidth),
-            fontSize: fields.expiry.fontSize,
-          }}
-        >
-          {expiryOnlyNode}
-        </div>
-      ),
+      node: <div style={positionStyle(fields.expiry, settings.labelWidth)}>{expiryOnlyNode}</div>,
     });
   }
 
@@ -243,7 +234,7 @@ export default function BarcodeDesignLabel({ label, settings: raw }: Props) {
   for (const field of settings.customFields) {
     if (!field.visible || !field.value) continue;
     const node = (
-      <div className="w-full truncate" style={{ fontSize: field.fontSize, textAlign: alignToTextAlign(field.align) }}>
+      <div className="w-full truncate" style={fieldStyle(field)}>
         {field.name ? `${field.name}: ` : ""}
         {field.value}
       </div>
@@ -288,18 +279,14 @@ export default function BarcodeDesignLabel({ label, settings: raw }: Props) {
 
         {combinedPackingNode}
         {!combinedPackingNode && packDateOnlyNode && !packDatePositioned ? (
-          <div className="w-full" style={{ fontSize: fields.packDate.fontSize }}>
-            {packDateOnlyNode}
-          </div>
+          <div className="w-full">{packDateOnlyNode}</div>
         ) : null}
         {!combinedPackingNode && expiryOnlyNode && !expiryPositioned ? (
-          <div className="w-full" style={{ fontSize: fields.expiry.fontSize }}>
-            {expiryOnlyNode}
-          </div>
+          <div className="w-full">{expiryOnlyNode}</div>
         ) : null}
 
         {customFlow.map((field) => (
-          <div key={field.id} className="w-full truncate" style={{ fontSize: field.fontSize }}>
+          <div key={field.id} className="w-full truncate" style={fieldStyle(field)}>
             {field.name ? `${field.name}: ` : ""}
             {field.value}
           </div>

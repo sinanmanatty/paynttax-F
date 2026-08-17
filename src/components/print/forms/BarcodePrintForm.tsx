@@ -1,4 +1,8 @@
-import { encodeBarcode, code39ToSvgPath } from "../../../utils/barcode";
+import {
+  encodeBarcode,
+  code39ToSvgPath,
+  getEan13DisplayValue,
+} from "../../../utils/barcode";
 import BarcodeDesignLabel from "../settings/barcode/BarcodeDesignLabel";
 import type {
   BarcodeDesignerSettings,
@@ -32,6 +36,13 @@ const COLUMN_CLASSES: Record<number, string> = {
 /** Legacy fixed-layout label card (fallback when no designer settings). */
 function BarcodeCard({ label }: { label: BarcodeLabel }) {
   const value = label.barcode || label.code || "";
+  // Same fix as BarcodeDesignLabel.tsx/zipBarcodeLabels.ts: EAN-13 bars
+  // always encode a freshly computed check digit, discarding whatever the
+  // 13th digit in the raw stored value was — printed text must show that
+  // same corrected value, not the raw one, or it disagrees with what a
+  // scanner reads off the bars right next to it.
+  const isEan13 = (label.barcodeType || "").toLowerCase() === "ean13";
+  const displayValue = isEan13 ? getEan13DisplayValue(value) ?? value : value;
   const elements = encodeBarcode(value, label.barcodeType);
   const svg = elements ? code39ToSvgPath(elements, 1.6, 40) : null;
   const text = (label.name || value).trim();
@@ -56,7 +67,7 @@ function BarcodeCard({ label }: { label: BarcodeLabel }) {
         </div>
       )}
       {value && (
-        <div className="font-mono text-[9px] tracking-wider">{value}</div>
+        <div className="font-mono text-[9px] tracking-wider">{displayValue}</div>
       )}
     </div>
   );

@@ -20,6 +20,10 @@ export type BarcodeContentFieldKey =
   | "packDate"
   | "expiry";
 
+/** Font weight choices offered in each field's "Weight" panel — see
+ * WEIGHT_OPTIONS for the CSS font-weight each one maps to. */
+export type FieldWeight = "light" | "normal" | "medium" | "semibold" | "bold";
+
 export type BarcodeContentFieldSetting = {
   /** Whether this line/value is rendered on the label. */
   visible: boolean;
@@ -46,6 +50,14 @@ export type BarcodeContentFieldSetting = {
   align?: "left" | "center" | "right";
   /** Rotation in degrees, applied around the field's anchor point. */
   rotation?: number;
+  /** Font family — see FONT_FAMILY_OPTIONS. */
+  fontFamily?: string;
+  /** Text color as a hex string, e.g. "#000000". */
+  color?: string;
+  /** Italic vs upright text style. */
+  italic?: boolean;
+  /** Font weight — see WEIGHT_OPTIONS. */
+  weight?: FieldWeight;
 };
 
 export type BarcodeDesignerSettings = {
@@ -95,6 +107,14 @@ export type CustomBarcodeField = {
   y?: number;
   align?: "left" | "center" | "right";
   rotation?: number;
+  /** Font family — see FONT_FAMILY_OPTIONS. */
+  fontFamily?: string;
+  /** Text color as a hex string, e.g. "#000000". */
+  color?: string;
+  /** Italic vs upright text style. */
+  italic?: boolean;
+  /** Font weight — see WEIGHT_OPTIONS. */
+  weight?: FieldWeight;
 };
 
 /** A single label's data — the union of fields a label can render. */
@@ -118,6 +138,32 @@ export type BarcodeLabelData = {
 /** Physical print scale: 1mm ≈ 3.78 CSS px at 96dpi. */
 export const MM_TO_PX = 3.779528;
 
+/** Font choices offered in each field's Appearance panel. */
+export const FONT_FAMILY_OPTIONS = [
+  "Arial",
+  "Helvetica",
+  "Times New Roman",
+  "Courier New",
+  "Georgia",
+  "Verdana",
+] as const;
+
+/** Weight choices offered in each field's Weight panel, and the CSS
+ * font-weight number each maps to. Both the on-screen/print renderer
+ * (BarcodeDesignLabel.tsx) and the ZIP/PNG export (zipBarcodeLabels.ts)
+ * read this same table via weightToCss so the two outputs stay in sync. */
+export const WEIGHT_OPTIONS: { key: FieldWeight; label: string; css: number }[] = [
+  { key: "light", label: "Light", css: 300 },
+  { key: "normal", label: "Norm", css: 400 },
+  { key: "medium", label: "Med", css: 500 },
+  { key: "semibold", label: "Semi", css: 600 },
+  { key: "bold", label: "Bold", css: 700 },
+];
+
+export function weightToCss(weight: FieldWeight | undefined): number {
+  return WEIGHT_OPTIONS.find((option) => option.key === weight)?.css ?? 400;
+}
+
 export const defaultBarcodeSettings: BarcodeDesignerSettings = {
   barcodeType: "code39",
   barHeight: 40,
@@ -133,28 +179,85 @@ export const defaultBarcodeSettings: BarcodeDesignerSettings = {
   margins: { top: 2, bottom: 2, left: 2, right: 2 },
   logoUrl: null,
   fields: {
-    cursymbol: { visible: true, fontSize: 8, label: "AED" },
-    companyName: { visible: false, fontSize: 8 },
-    name: { visible: true, fontSize: 9 },
-    code: { visible: true, fontSize: 9 },
-    price: { visible: true, fontSize: 9, label: "" },
+    // fontFamily/color/italic/weight below are rendering defaults chosen to
+    // match what each field looked like before these controls existed (see
+    // BarcodeDesignLabel.tsx / zipBarcodeLabels.ts) — e.g. `code` keeps a
+    // monospace-ish family since it previously always rendered with the
+    // Tailwind `font-mono` class, and `name`/`price` keep their old
+    // semibold/medium weight instead of a flat "normal".
+    cursymbol: {
+      visible: true,
+      fontSize: 8,
+      label: "AED",
+      fontFamily: "Arial",
+      color: "#000000",
+      italic: false,
+      weight: "bold",
+    },
+    companyName: {
+      visible: false,
+      fontSize: 8,
+      // Gray (Tailwind gray-600), not black — matches the `text-gray-600`
+      // class this field rendered with before Color became configurable.
+      fontFamily: "Arial",
+      color: "#4B5563",
+      italic: false,
+      weight: "normal",
+    },
+    name: {
+      visible: true,
+      fontSize: 9,
+      fontFamily: "Arial",
+      color: "#000000",
+      italic: false,
+      weight: "semibold",
+    },
+    code: {
+      visible: true,
+      fontSize: 9,
+      fontFamily: "Courier New",
+      color: "#000000",
+      italic: false,
+      weight: "normal",
+    },
+    price: {
+      visible: true,
+      fontSize: 9,
+      label: "",
+      fontFamily: "Arial",
+      color: "#000000",
+      italic: false,
+      weight: "medium",
+    },
     batchNo: {
       visible: false,
       fontSize: 7,
       label: "Batch:",
       showLabel: true,
+      fontFamily: "Arial",
+      color: "#000000",
+      italic: false,
+      weight: "normal",
     },
     packDate: {
       visible: false,
       fontSize: 7,
       label: "Pack Dt:",
       showLabel: true,
+      fontFamily: "Arial",
+      color: "#000000",
+      italic: false,
+      weight: "normal",
     },
     expiry: {
       visible: false,
       fontSize: 7,
       label: "Exp. Dt:",
       showLabel: true,
+      fontFamily: "Arial",
+      color: "#000000",
+      italic: false,
+      weight: "normal",
     },
   },
   customFields: [],

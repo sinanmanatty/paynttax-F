@@ -67,6 +67,10 @@ export default function BarcodeFieldsPanel() {
       value: "",
       visible: true,
       fontSize: 9,
+      fontFamily: "Arial",
+      color: "#000000",
+      italic: false,
+      weight: "normal",
     };
     save({ ...designer, customFields: [...designer.customFields, field] });
     setModal({ mode: "edit-custom", id: field.id });

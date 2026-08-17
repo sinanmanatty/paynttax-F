@@ -61,8 +61,19 @@ export default function PrintPopupForm() {
       "proforma_invoice",
     ].includes(printType);
 
-  const pageSize =
-    effectivePrintMode === "thermal"
+  // D1 fix: barcode prints previously fell through to the generic A4
+  // branch below regardless of the Designer's configured label size —
+  // "Barcode / label printer" mode only changed the CSS grid column
+  // count (BarcodePreviewPanel.tsx), never the actual @page geometry.
+  // labelWidth/labelHeight/margins are always stored in mm (see
+  // barcodeDesignerTypes.ts), independent of the display unit shown in
+  // the Designer UI, so no unit conversion is needed here.
+  const isBarcodePrint = printType === "barcode";
+  const barcode = settings.barcodeSettings;
+
+  const pageSize = isBarcodePrint
+    ? `${barcode.labelWidth}mm ${barcode.labelHeight}mm`
+    : effectivePrintMode === "thermal"
       ? `${settings.thermalReceiptWidth} auto`
       : effectivePrintMode === "dot_matrix"
         ? "24.2cm 28cm"
@@ -70,8 +81,9 @@ export default function PrintPopupForm() {
           ? "A4 landscape"
           : "A4 portrait";
 
-  const pageMargin =
-    effectivePrintMode === "thermal" || effectivePrintMode === "dot_matrix"
+  const pageMargin = isBarcodePrint
+    ? `${barcode.margins.top}mm ${barcode.margins.right}mm ${barcode.margins.bottom}mm ${barcode.margins.left}mm`
+    : effectivePrintMode === "thermal" || effectivePrintMode === "dot_matrix"
       ? "0"
       : "10mm";
 

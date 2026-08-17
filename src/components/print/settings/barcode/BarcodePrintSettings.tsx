@@ -24,7 +24,7 @@ import BarcodeFieldModal, {
   newCustomFieldId,
   type ModalState,
 } from "./BarcodeFieldModal";
-import { NumberField, PositionControls } from "./barcodeSettingsUI";
+import { AppearanceControls, NumberField, PositionControls } from "./barcodeSettingsUI";
 
 const COLUMN_OPTIONS = [1, 2, 3, 4] as const;
 const UNIT_OPTIONS = ["mm", "cm", "in"] as const;
@@ -119,6 +119,10 @@ export default function BarcodePrintSettings() {
       value: "",
       visible: true,
       fontSize: 9,
+      fontFamily: "Arial",
+      color: "#000000",
+      italic: false,
+      weight: "normal",
     };
     patch({ customFields: [...designer.customFields, field] });
     setModal({ mode: "edit-custom", id: field.id });
@@ -511,34 +515,35 @@ export default function BarcodePrintSettings() {
 
                     {expanded ? (
                       <div className="space-y-3 border-t border-gray-200 px-4 py-3">
-                        <div className="flex flex-wrap items-end gap-4">
-                          {canHaveValue ? (
-                            <label className="flex flex-col gap-1 text-[12px] text-gray-500">
-                              {editsPrefix ? "Prefix text" : "Value"}
-                              <input
-                                type="text"
-                                value={field.label ?? ""}
-                                onChange={(event) => patchField(key, { label: event.target.value })}
-                                className="h-8 w-40 rounded-lg border border-gray-300 px-2 text-[12px] outline-none focus:border-[#0146AD]"
-                              />
-                            </label>
-                          ) : null}
-                          <NumberField
-                            label="Font size"
-                            value={field.fontSize}
-                            min={6}
-                            max={24}
-                            onChange={(fontSize) => patchField(key, { fontSize })}
-                          />
-                        </div>
+                        {canHaveValue ? (
+                          <label className="flex flex-col gap-1 text-[12px] text-gray-500">
+                            {editsPrefix ? "Prefix text" : "Value"}
+                            <input
+                              type="text"
+                              value={field.label ?? ""}
+                              onChange={(event) => patchField(key, { label: event.target.value })}
+                              className="h-8 w-40 rounded-lg border border-gray-300 px-2 text-[12px] outline-none focus:border-[#0146AD]"
+                            />
+                          </label>
+                        ) : null}
                         {/* cursymbol is never drawn as its own node — it's only ever
                             spliced into the price line as a text prefix (see
                             BarcodeDesignLabel.tsx / zipBarcodeLabels.ts), so a
                             standalone position/rotation control for it would be
-                            dead UI: it'd change nothing on the label. */}
+                            dead UI: it'd change nothing on the label. Its Appearance/
+                            Style/Weight controls below are similarly inert for now —
+                            the price line renders with the price field's own style. */}
                         {key !== "cursymbol" ? (
                           <PositionControls value={field} onChange={(partial) => patchField(key, partial)} />
                         ) : null}
+                        <AppearanceControls
+                          fontSize={field.fontSize}
+                          fontFamily={field.fontFamily ?? "Arial"}
+                          color={field.color ?? "#000000"}
+                          italic={!!field.italic}
+                          weight={field.weight ?? "normal"}
+                          onChange={(partial) => patchField(key, partial)}
+                        />
                       </div>
                     ) : null}
                   </div>
@@ -576,25 +581,24 @@ export default function BarcodePrintSettings() {
 
                     {expanded ? (
                       <div className="space-y-3 border-t border-gray-200 px-4 py-3">
-                        <div className="flex flex-wrap items-end gap-4">
-                          <label className="flex flex-col gap-1 text-[12px] text-gray-500">
-                            Value
-                            <input
-                              type="text"
-                              value={field.value}
-                              onChange={(event) => patchCustom(field.id, { value: event.target.value })}
-                              className="h-8 w-40 rounded-lg border border-gray-300 px-2 text-[12px] outline-none focus:border-[#0146AD]"
-                            />
-                          </label>
-                          <NumberField
-                            label="Font size"
-                            value={field.fontSize}
-                            min={6}
-                            max={24}
-                            onChange={(fontSize) => patchCustom(field.id, { fontSize })}
+                        <label className="flex flex-col gap-1 text-[12px] text-gray-500">
+                          Value
+                          <input
+                            type="text"
+                            value={field.value}
+                            onChange={(event) => patchCustom(field.id, { value: event.target.value })}
+                            className="h-8 w-40 rounded-lg border border-gray-300 px-2 text-[12px] outline-none focus:border-[#0146AD]"
                           />
-                        </div>
+                        </label>
                         <PositionControls value={field} onChange={(partial) => patchCustom(field.id, partial)} />
+                        <AppearanceControls
+                          fontSize={field.fontSize}
+                          fontFamily={field.fontFamily ?? "Arial"}
+                          color={field.color ?? "#000000"}
+                          italic={!!field.italic}
+                          weight={field.weight ?? "normal"}
+                          onChange={(partial) => patchCustom(field.id, partial)}
+                        />
                       </div>
                     ) : null}
                   </div>

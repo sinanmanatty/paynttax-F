@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import hotToast from "react-hot-toast";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
@@ -16,9 +17,24 @@ import { usePrintModal } from "../../context/PrintModalContext";
 export default function AdminRequestsPage() {
   const { openPrintForm } = usePrintModal();
   const [requests, setRequests] = useState<any[]>([]);
-  const [openSuspendPopup, setOpenSuspendPopup] = useState(false);
-  const [selectedSuspendRequest, setSelectedSuspendRequest] =
-    useState<any>(null);
+  // Generalized confirm popup — covers both Suspend and Reject (both are
+  // destructive/impactful; previously only Suspend had a confirmation
+  // dialog at all, Reject fired immediately with no confirmation).
+  const [confirmAction, setConfirmAction] = useState<
+    { type: "suspend" | "reject"; row: any } | null
+  >(null);
+  // In-flight guards — previously every action (Accept/Reject/Suspend/
+  // Unsuspend) had no loading/disabled state, so a double-click could fire
+  // duplicate requests, and success/failure were indistinguishable to the
+  // user (both just left the row as-is with no toast). actionPendingId
+  // tracks which row's non-suspend action is running (Accept/Reject/
+  // Unsuspend); suspendConfirmLoading tracks the confirm-popup's own
+  // in-flight state separately since it has its own "Yes" button.
+  const [actionPendingId, setActionPendingId] = useState<number | null>(null);
+  const [suspendConfirmLoading, setSuspendConfirmLoading] = useState(false);
+
+  const extractErrorMessage = (error: any, fallback: string): string =>
+    error?.response?.data?.detail || error?.message || fallback;
 
   // Route the row print through the shared pipeline (ReportPrintForm) instead
   // of a bare window.print() so Print Settings apply consistently.
@@ -83,7 +99,7 @@ export default function AdminRequestsPage() {
 
       setRequests(formattedData);
     } catch (error) {
-      console.log(error);
+      hotToast.error(extractErrorMessage(error, "Failed to load admin requests"));
     }
   };
 
@@ -93,28 +109,28 @@ export default function AdminRequestsPage() {
 
   // ACTIONS
   const handleAction = async (type: string, row: any) => {
+    // SUSPEND and REJECT open the confirm popup — no request in flight
+    // yet, so they don't need the pending guard below.
+    if (type === "suspend" || type === "reject") {
+      setConfirmAction({ type, row });
+      return;
+    }
+
+    if (actionPendingId !== null) return; // already mid-action, ignore double-click
+
+    const labels: Record<string, [string, string]> = {
+      accept: ["Admin accepted", "Failed to accept admin"],
+      unsuspend: ["Admin reactivated", "Failed to reactivate admin"],
+    };
+    const [successMessage, failureFallback] = labels[type] ?? ["Done", "Action failed"];
+
+    setActionPendingId(row.id);
     try {
       // ACCEPT
       if (type === "accept") {
         await updateAdmin(row.id, {
           status: "Active",
         });
-      }
-
-      // REJECT
-      if (type === "reject") {
-        await updateAdmin(row.id, {
-          status: "Rejected",
-        });
-      }
-
-      // SUSPEND
-      if (type === "suspend") {
-        setSelectedSuspendRequest(row);
-
-        setOpenSuspendPopup(true);
-
-        return;
       }
 
       // UNSUSPEND
@@ -124,10 +140,13 @@ export default function AdminRequestsPage() {
         });
       }
 
+      hotToast.success(successMessage);
       // RELOAD
-      loadRequests();
+      await loadRequests();
     } catch (error) {
-      console.log(error);
+      hotToast.error(extractErrorMessage(error, failureFallback));
+    } finally {
+      setActionPendingId(null);
     }
   };
 
@@ -146,22 +165,26 @@ export default function AdminRequestsPage() {
     }));
 
   const handleSuspendRequest = (row: any) => {
-    setSelectedSuspendRequest(row);
-
-    setOpenSuspendPopup(true);
+    setConfirmAction({ type: "suspend", row });
   };
 
-  const handleConfirmSuspend = async () => {
+  const handleConfirmAction = async () => {
+    if (!confirmAction) return;
+    const { type, row } = confirmAction;
+    const targetStatus = type === "suspend" ? "Suspended" : "Rejected";
+    const successMessage = type === "suspend" ? "Admin suspended" : "Admin rejected";
+    const failureFallback = type === "suspend" ? "Failed to suspend admin" : "Failed to reject admin";
+
+    setSuspendConfirmLoading(true);
     try {
-      await updateAdmin(selectedSuspendRequest.id, {
-        status: "Suspended",
-      });
-
-      setOpenSuspendPopup(false);
-
-      loadRequests();
+      await updateAdmin(row.id, { status: targetStatus });
+      hotToast.success(successMessage);
+      setConfirmAction(null);
+      await loadRequests();
     } catch (error) {
-      console.log(error);
+      hotToast.error(extractErrorMessage(error, failureFallback));
+    } finally {
+      setSuspendConfirmLoading(false);
     }
   };
 
@@ -197,7 +220,10 @@ export default function AdminRequestsPage() {
           <div className="p-4">
             <NormalTable
               columns={adminRequestColumns}
-              data={filteredData}
+              data={filteredData.map((row) => ({
+                ...row,
+                actionPending: row.id === actionPendingId,
+              }))}
               pagination
               expandable
               actions={{
@@ -232,11 +258,16 @@ export default function AdminRequestsPage() {
       </div>
 
       <DeleteConfirmPopup
-        open={openSuspendPopup}
-        title="Suspend Admin"
-        message="Are you sure you want to suspend this admin?"
-        onClose={() => setOpenSuspendPopup(false)}
-        onConfirm={handleConfirmSuspend}
+        open={confirmAction !== null}
+        title={confirmAction?.type === "reject" ? "Reject Admin" : "Suspend Admin"}
+        message={
+          confirmAction?.type === "reject"
+            ? "Are you sure you want to reject this admin request?"
+            : "Are you sure you want to suspend this admin?"
+        }
+        onClose={() => setConfirmAction(null)}
+        onConfirm={handleConfirmAction}
+        confirmLoading={suspendConfirmLoading}
       />
     </Layout>
   );

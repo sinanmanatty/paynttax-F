@@ -2,6 +2,8 @@
 // tab of the Barcode Label page — kept in one place so the two panels stay
 // visually identical.
 
+import { FONT_FAMILY_OPTIONS, WEIGHT_OPTIONS, type FieldWeight } from "./barcodeDesignerTypes";
+
 export function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
     <h4 className="border-b border-gray-100 px-5 py-3 text-[13px] font-semibold uppercase tracking-wide text-slate-500">
@@ -208,5 +210,177 @@ export function ToggleSwitch({
         {checked ? "ON" : "OFF"}
       </span>
     </button>
+  );
+}
+
+export function ColorField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="flex flex-col gap-1 text-[12px] text-gray-500">
+      {label}
+      <input
+        type="color"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="h-9 w-12 cursor-pointer rounded-lg border border-gray-300 p-1"
+      />
+    </label>
+  );
+}
+
+export function FontFamilySelect({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="flex flex-col gap-1 text-[12px] text-gray-500">
+      Font
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="h-9 min-w-[140px] rounded-lg border border-gray-300 px-2 text-[13px] outline-none focus:border-[#0146AD]"
+      >
+        {FONT_FAMILY_OPTIONS.map((font) => (
+          <option key={font} value={font}>
+            {font}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Upright/Italic style toggle — mirrors the reference Barcode Designer's
+ * "Style" section inside each field's expanded panel. */
+export function StyleToggle({
+  italic,
+  onChange,
+}: {
+  italic: boolean;
+  onChange: (italic: boolean) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1 text-[12px] text-gray-500">
+      Style
+      <div className="flex gap-1">
+        <button
+          type="button"
+          onClick={() => onChange(false)}
+          className={`flex h-9 items-center gap-1 rounded-lg border px-4 text-[12px] font-medium transition ${
+            !italic
+              ? "border-[#2f73d8] bg-[#2f73d8] text-white"
+              : "border-gray-300 bg-white text-gray-600 hover:border-[#2f73d8]"
+          }`}
+        >
+          Upright
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange(true)}
+          className={`flex h-9 items-center gap-1 rounded-lg border px-4 text-[12px] italic font-medium transition ${
+            italic
+              ? "border-[#2f73d8] bg-[#2f73d8] text-white"
+              : "border-gray-300 bg-white text-gray-600 hover:border-[#2f73d8]"
+          }`}
+        >
+          Italic
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Light/Norm/Med/Semi/Bold weight picker — mirrors the reference Barcode
+ * Designer's "Weight" section. Options and their CSS font-weight numbers
+ * live in WEIGHT_OPTIONS (barcodeDesignerTypes.ts) so the renderer
+ * (BarcodeDesignLabel.tsx) and the ZIP export (zipBarcodeLabels.ts) apply
+ * the exact same weight this picker shows as selected. */
+export function WeightPicker({
+  value,
+  onChange,
+}: {
+  value: FieldWeight;
+  onChange: (weight: FieldWeight) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1 text-[12px] text-gray-500">
+      Weight
+      <div className="flex gap-1">
+        {WEIGHT_OPTIONS.map((option) => (
+          <button
+            key={option.key}
+            type="button"
+            onClick={() => onChange(option.key)}
+            style={{ fontWeight: option.css }}
+            className={`h-9 flex-1 rounded-lg border px-2 text-[12px] transition ${
+              value === option.key
+                ? "border-[#2f73d8] bg-[#2f73d8] text-white"
+                : "border-gray-300 bg-white text-gray-600 hover:border-[#2f73d8]"
+            }`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Bundles Color/Size/Font ("Appearance"), Upright/Italic ("Style"), and
+ * Light–Bold ("Weight") into one block — matches the reference Barcode
+ * Designer's per-field expanded panel. Shared by both the 9 built-in fields
+ * and custom fields so they get identical controls. */
+export function AppearanceControls({
+  fontSize,
+  fontFamily,
+  color,
+  italic,
+  weight,
+  onChange,
+}: {
+  fontSize: number;
+  fontFamily: string;
+  color: string;
+  italic: boolean;
+  weight: FieldWeight;
+  onChange: (partial: {
+    fontSize?: number;
+    fontFamily?: string;
+    color?: string;
+    italic?: boolean;
+    weight?: FieldWeight;
+  }) => void;
+}) {
+  return (
+    <div className="space-y-3">
+      <div>
+        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+          Appearance
+        </p>
+        <div className="flex flex-wrap items-end gap-4">
+          <ColorField label="Color" value={color} onChange={(color) => onChange({ color })} />
+          <NumberField
+            label="Size"
+            value={fontSize}
+            min={6}
+            max={24}
+            onChange={(fontSize) => onChange({ fontSize })}
+          />
+          <FontFamilySelect value={fontFamily} onChange={(fontFamily) => onChange({ fontFamily })} />
+        </div>
+      </div>
+      <StyleToggle italic={italic} onChange={(italic) => onChange({ italic })} />
+      <WeightPicker value={weight} onChange={(weight) => onChange({ weight })} />
+    </div>
   );
 }

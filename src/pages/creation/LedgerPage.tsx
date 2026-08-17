@@ -43,6 +43,7 @@ export default function LedgerPage() {
   const [errorPopup, setErrorPopup] = useState(false);
   const [selectedLedger, setSelectedLedger] = useState<any>(null);
   const [formKey, setFormKey] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
   const [editSource, setEditSource] = useState<
     "ledger" | "customer" | "supplier"
   >("ledger");
@@ -157,6 +158,12 @@ export default function LedgerPage() {
   };
 
   const handleSubmit = async () => {
+    // Guards against a fast double-click firing two create/update requests
+    // before the first responds — that's how "Cash" and "Cash" could end
+    // up as two separate ledger rows (see uq_ledgers_admin_lower_name /
+    // ledgerRepository.create_ledger for the DB/backend side of this fix).
+    if (submitting) return;
+    setSubmitting(true);
     try {
       if (editSource === "customer") {
         await updateCustomer(selectedLedger.id, formData);
@@ -176,6 +183,8 @@ export default function LedgerPage() {
       const message = error?.response?.data?.detail || "Something went wrong";
       setErrorMessage(message);
       setErrorPopup(true);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -252,6 +261,7 @@ export default function LedgerPage() {
         }
         submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
         onSubmit={handleSubmit}
+        submitDisabled={submitting}
       >
         {editSource === "customer" ? (
           <CustomerForm

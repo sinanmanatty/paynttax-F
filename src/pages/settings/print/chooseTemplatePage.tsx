@@ -128,32 +128,39 @@ export default function ChooseTemplatePage() {
   };
 
   useEffect(() => {
+    // Switching the Sales/Purchase (etc.) tab used to clear customTemplates
+    // and selectedCustomTemplateId to empty/null BEFORE the new category's
+    // data came back, so the whole template grid blanked out for a beat on
+    // every click — visually indistinguishable from a page reload. Instead:
+    // keep showing the previous category's data until the new category's
+    // fetch actually resolves, and use a staleness guard so a fast
+    // double-click (still-in-flight request from the previous tab landing
+    // after the new one) can't clobber the correct state.
+    let cancelled = false;
     const printType = CATEGORY_TO_PRINT_TYPE[activeCategory] ?? "sales_invoice";
-
-    setCustomTemplates([]);
-    setSelectedCustomTemplateId(null);
 
     getPrintTemplates({
       print_type: printType,
       print_mode: "regular",
     })
       .then((response) => {
+        if (cancelled) return;
         setCustomTemplates(response.data.data);
 
         const defaultTemplate = response.data.data.find(
           (template) => template.is_default,
         );
-
-        if (defaultTemplate) {
-          setSelectedCustomTemplateId(defaultTemplate.id);
-        }
+        setSelectedCustomTemplateId(defaultTemplate ? defaultTemplate.id : null);
       })
       .catch(() => {
+        if (cancelled) return;
         setCustomTemplates([]);
+        setSelectedCustomTemplateId(null);
       });
 
     getPrintSettings()
       .then((response) => {
+        if (cancelled) return;
         const selectedTemplate = response.data.data?.selected_template;
 
         if (!selectedTemplate?.startsWith("custom:")) return;
@@ -167,6 +174,10 @@ export default function ChooseTemplatePage() {
       .catch(() => {
         // Template selection remains usable with local settings.
       });
+
+    return () => {
+      cancelled = true;
+    };
   }, [activeCategory]);
 
   useEffect(() => {

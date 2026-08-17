@@ -279,6 +279,25 @@ export function isValidEAN13(value: string): boolean {
  * (using the first 12 digits), instead of silently producing a barcode that
  * looks right but fails at the register. Returns null under 12 digits.
  */
+/**
+ * D3 fix: the corrected 13-digit string (12 input digits + freshly computed
+ * check digit) that encodeEAN13 actually encodes into bars. Previously this
+ * value was computed inside encodeEAN13 and discarded — render paths
+ * (BarcodeDesignLabel.tsx, zipBarcodeLabels.ts) printed the raw, unmodified
+ * stored value as the human-readable text underneath the bars. If a
+ * product's stored barcode had a stale/wrong 13th digit, the printed
+ * digits would not match what a scanner reads from the bars. Callers that
+ * render human-readable EAN-13 text should use this instead of the raw
+ * value. Returns null under the same condition as encodeEAN13 (fewer than
+ * 12 digits).
+ */
+export function getEan13DisplayValue(input: string): string | null {
+  const digits = String(input ?? "").replace(/\D/g, "");
+  if (digits.length < 12) return null;
+  const twelve = digits.slice(0, 12);
+  return twelve + ean13CheckDigit(twelve);
+}
+
 export function encodeEAN13(input: string): BarcodeElement[] | null {
   const digits = String(input ?? "").replace(/\D/g, "");
   if (digits.length < 12) return null;

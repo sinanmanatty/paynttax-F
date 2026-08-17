@@ -24,15 +24,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       path: "/adminRequests",
     },
     { name: "Reports", icon: BarChart3, path: "/A_reports" },
-
-    {
-      name: "Settings",
-      icon: Settings,
-      path: "#",
-      children: [
-        { name: "Print", path: "/settings/print" },
-      ],
-    },
   ],
 
   superAdmin: [
@@ -52,15 +43,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       name: "Reports",
       icon: FileText,
       path: "/reports",
-    },
-
-    {
-      name: "Settings",
-      icon: Settings,
-      path: "#",
-      children: [
-        { name: "Print", path: "/settings/print" },
-      ],
     },
   ],
 
@@ -438,11 +420,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
               permission: "ITEM_EXPIRY_REPORT",
             },
           ],
-        },
-        {
-          name: "Tax Summary Report",
-          path: "/report/tax-summary-report",
-          permission: "TAX_SUMMARY_REPORT",
         },
         {
           name: "Ledger Report",
@@ -885,11 +862,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
               permission: "ITEM_EXPIRY_REPORT",
             },
           ],
-        },
-        {
-          name: "Tax Summary Report",
-          path: "/report/tax-summary-report",
-          permission: "TAX_SUMMARY_REPORT",
         },
         {
           name: "Ledger Report",
