@@ -78,6 +78,7 @@ const invoicePrintTypes = [
   "purchase_order",
   "delivery_note",
   "proforma_invoice",
+  "service_invoice",
 ];
 
 // Maps each print type to the category name used in ChooseTemplatePage.
@@ -91,6 +92,7 @@ const PRINT_TYPE_TO_CATEGORY: Record<string, string> = {
   purchase_order:   "Purchase Order",
   delivery_note:    "Delivery Note",
   proforma_invoice: "Proforma Invoice",
+  service_invoice:  "Service",
 };
 
 const PRINT_TYPE_TO_API_TYPE: Record<string, string> = {
@@ -103,6 +105,7 @@ const PRINT_TYPE_TO_API_TYPE: Record<string, string> = {
   purchase_order: "purchase_order",
   delivery_note: "delivery_note",
   proforma_invoice: "proforma_invoice",
+  service_invoice: "service_invoice",
 };
 
 const defaultColumns: MasterPrintColumn[] = [
@@ -160,22 +163,30 @@ export default function PrintRenderer({
   const [templateLoading, setTemplateLoading] = useState(true);
 
   const category = printType ? PRINT_TYPE_TO_CATEGORY[printType] ?? "Invoice" : "Invoice";
-  const resolvedTemplate = useMemo(
-    () =>
-      printType
-        ? settings.categoryTemplates?.[category] ??
-          settings.selectedTemplate ??
-          settings.invoiceTemplate ??
-          "classic"
-        : "classic",
-    [
-      category,
-      printType,
-      settings.categoryTemplates,
-      settings.invoiceTemplate,
-      settings.selectedTemplate,
-    ],
-  );
+  const resolvedTemplate = useMemo(() => {
+    if (!printType) return "classic";
+
+    const categoryPick = settings.categoryTemplates?.[category];
+    if (categoryPick) return categoryPick;
+
+    // settings.selectedTemplate/invoiceTemplate are legacy global fields
+    // only ever written by the "Invoice" category's picker (see
+    // chooseTemplatePage.tsx) — falling back to them for any OTHER
+    // category here would resurrect the cross-category leak: whatever was
+    // last picked for e.g. "Sale Return" showing up on a Sales invoice
+    // print that never had its own category pick.
+    if (category === "Invoice") {
+      return settings.selectedTemplate ?? settings.invoiceTemplate ?? "classic";
+    }
+
+    return "classic";
+  }, [
+    category,
+    printType,
+    settings.categoryTemplates,
+    settings.invoiceTemplate,
+    settings.selectedTemplate,
+  ]);
 
   useEffect(() => {
     if (!printType || !invoicePrintTypes.includes(printType)) {
@@ -256,9 +267,14 @@ export default function PrintRenderer({
       !resolvedTemplate.startsWith("custom:thermal:")
         ? Number(resolvedTemplate.replace("custom:", ""))
         : null;
+    // Same category-scoping as resolvedTemplate above: settings.selectedTemplate
+    // only legitimately applies when category === "Invoice" (the one thing
+    // still writing it). Checking it unconditionally here would make every
+    // OTHER category skip its own is_default backend lookup whenever ANY
+    // Invoice template had ever been picked.
     const hasLocalTemplateSelection =
       Boolean(settings.categoryTemplates?.[category]) ||
-      Boolean(settings.selectedTemplate);
+      (category === "Invoice" && Boolean(settings.selectedTemplate));
 
     if (!customTemplateId && hasLocalTemplateSelection) {
       setBackendTemplate(null);

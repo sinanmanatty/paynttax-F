@@ -75,6 +75,7 @@ export default function DotMatrixPrintPreview({
                 key={field.id}
                 field={field}
                 items={printData.items || []}
+                currency={printData.currencySymbol}
               />
             );
           }
@@ -90,7 +91,7 @@ export default function DotMatrixPrintPreview({
                 textAlign: field.align || "left",
               }}
             >
-              {resolveFieldValue(field, printData)}
+              {resolveFieldValue(field, printData, printData.currencySymbol)}
             </span>
           );
         })}
@@ -102,9 +103,11 @@ export default function DotMatrixPrintPreview({
 function ItemField({
   field,
   items,
+  currency,
 }: {
   field: DotField;
   items: InvoiceItem[];
+  currency?: string;
 }) {
   return (
     <div
@@ -118,7 +121,7 @@ function ItemField({
     >
       {items.map((item, index) => (
         <div key={`${item.name}-${index}`} className="min-h-[18px] truncate">
-          {resolveItemField(field.id, item, index)}
+          {resolveItemField(field.id, item, index, currency)}
         </div>
       ))}
     </div>
@@ -132,8 +135,23 @@ function isItemField(fieldId: string) {
 function resolveFieldValue(
   field: DotField,
   printData: Partial<InvoiceTemplateProps>,
+  currency?: string,
 ) {
   switch (field.id) {
+    // Optional letterhead fields — not in defaultFields, so hidden/disabled
+    // unless a tenant explicitly adds one via the Designer's "Add
+    // Letterhead Field" dropdown. Dot matrix documents traditionally print
+    // onto pre-printed letterhead stationery (company details already on
+    // the paper), so these stay opt-in rather than auto-added like the A4/
+    // thermal templates' letterhead.
+    case "company-name":
+      return printData.companyName || "-";
+    case "company-address":
+      return printData.companyAddress || "-";
+    case "company-phone":
+      return printData.companyPhone || "-";
+    case "company-trn":
+      return printData.trn ? `TRN: ${printData.trn}` : "-";
     case "customer":
       return printData.customerName || "-";
     case "invoice":
@@ -147,17 +165,22 @@ function resolveFieldValue(
     case "narration":
       return printData.terms || "-";
     case "sub-total":
-      return formatMoney(printData.subtotal);
+      return formatMoney(printData.subtotal, currency);
     case "discount":
-      return formatMoney(printData.discount);
+      return formatMoney(printData.discount, currency);
     case "grand-total":
-      return formatMoney(printData.total);
+      return formatMoney(printData.total, currency);
     default:
       return field.label;
   }
 }
 
-function resolveItemField(fieldId: string, item: InvoiceItem, index: number) {
+function resolveItemField(
+  fieldId: string,
+  item: InvoiceItem,
+  index: number,
+  currency?: string,
+) {
   switch (fieldId) {
     case "sl":
       return String(index + 1);
@@ -166,9 +189,9 @@ function resolveItemField(fieldId: string, item: InvoiceItem, index: number) {
     case "qty":
       return String(item.qty ?? 0);
     case "rate":
-      return formatMoney(item.price);
+      return formatMoney(item.price, currency);
     case "amount":
-      return formatMoney(item.total);
+      return formatMoney(item.total, currency);
     default:
       return "-";
   }

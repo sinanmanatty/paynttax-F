@@ -19,20 +19,29 @@ type PickedProduct = {
   id: number;
   name?: string;
   product_name?: string;
+  local_name?: string;
   code?: string;
   product_code?: string;
   barcode?: string;
   barcode_type?: string;
   selling_price_exc_tax?: number;
   selling_price_inc_tax?: number;
+  min_selling_rate?: number;
+  max_selling_rate?: number;
 };
 
 const samplePreviewLabel: BarcodeLabelData = {
   name: "PREMIUM COTTON T-SHIRT",
+  itemLocalName: "قميص قطني فاخر",
   code: "TSHIRT001",
+  itemCode: "TSHIRT001",
   barcode: "8901234567890",
   price: 12.5,
+  taxExclusiveRate: 11.9,
+  minSellingRate: 10,
+  maxSellingRate: 15,
   companyName: "ABC Traders Pvt. Ltd.",
+  companyLocalName: "شركة ايه بي سي للتجارة",
 };
 
 const PRINT_FOR_OPTIONS = [
@@ -40,13 +49,23 @@ const PRINT_FOR_OPTIONS = [
   { key: "label_printer", label: "Barcode / label printer" },
 ] as const;
 
+// NOTE: companyName/companyLocalName aren't populated here — ProductSearchInput
+// only returns product fields, no company profile lookup. This page's "print
+// all" path has always sent labels through without company info (same gap
+// pre-dates this change); Product Master's own print/Purchase's print label
+// flows are the ones that carry company profile data through.
 function productToLabel(product: PickedProduct): BarcodeLabelData {
   return {
     name: product.name ?? product.product_name ?? "",
+    itemLocalName: product.local_name ?? null,
     code: product.code ?? product.product_code ?? "",
+    itemCode: product.code ?? product.product_code ?? "",
     barcode: product.barcode || product.code || product.product_code || "",
     barcodeType: product.barcode_type,
     price: product.selling_price_inc_tax ?? product.selling_price_exc_tax ?? null,
+    taxExclusiveRate: product.selling_price_exc_tax ?? null,
+    minSellingRate: product.min_selling_rate ?? null,
+    maxSellingRate: product.max_selling_rate ?? null,
   };
 }
 

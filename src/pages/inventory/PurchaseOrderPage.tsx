@@ -37,6 +37,7 @@ import {
   resolvePrintBankDetails,
   usePrintableBanks,
 } from "../../utils/printBankDetails";
+import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 
 function InfoCell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -304,18 +305,30 @@ export default function PurchaseOrderPage() {
   };
 
   // Build the invoice-shaped snapshot for the shared print pipeline.
-  const buildPrintSnapshot = () => {
+  const buildPrintSnapshot = async () => {
     const items = (getItemsRef.current ? getItemsRef.current() : []).filter(
       (item) => item.product_id && item.product_id !== 0,
     );
     const paymentMode = getPrintablePaymentMode(formState, "CREDIT");
-    return {
+    const base = await createBasePrintSnapshot({
       documentTitle: "Purchase Order",
       invoiceNo: formState.order_no || "PO",
       invoiceDate: formState.order_date,
+      dueDate: formState.delivery_date || formState.order_date,
+    });
+    return {
+      ...base,
+      // Party slot here is the supplier, not a customer — template prop is
+      // still "customerName"/"customerAddress" because the invoice-shaped
+      // print pipeline is shared across both sales and purchase documents
+      // (see invoiceTemplateTypes.ts, one party-name slot regardless of
+      // direction). Do not swap in customer-side fields here.
       customerName: formState.supplier_name || "",
       customerPhone: formState.phone || "",
-      customerAddress: formState.registration_no || "",
+      // No real supplier-address field exists in this form's payload —
+      // was previously the supplier's registration number mislabeled as
+      // address, same bug as the sales-side pages' trn_no swap.
+      customerAddress: "",
       paymentMode,
       bankDetails: resolvePrintBankDetails(banks, paymentMode),
       salesman: formState.employee_name || "",
@@ -334,22 +347,17 @@ export default function PurchaseOrderPage() {
       total: grandTotal,
       amountInWords: "",
       terms: formState.narration || "",
-      companyName: "",
-      companyAddress: "",
-      companyPhone: "",
-      trn: "",
-      dueDate: formState.delivery_date || formState.order_date,
     };
   };
 
-  const openPurchaseOrderPrint = () => {
-    openPrintForm("purchase_order", buildPrintSnapshot());
+  const openPurchaseOrderPrint = async () => {
+    openPrintForm("purchase_order", await buildPrintSnapshot());
   };
 
   const handleSaveAndPrint = async () => {
     if (!validatePurchaseOrder()) return;
     // Snapshot BEFORE save — handleConfirmedSave resets the form on success.
-    const snapshot = buildPrintSnapshot();
+    const snapshot = await buildPrintSnapshot();
     const savedOrderNo = await handleConfirmedSave();
     // Print the server-confirmed order number, not the client preview.
     openPrintForm("purchase_order", {

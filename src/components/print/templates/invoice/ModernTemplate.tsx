@@ -2,8 +2,9 @@ import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney, formatTaxCellLines } from "./invoiceTemplateTypes";
 
 export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
+  const currency = props.currencySymbol;
   return (
-    <div className="min-h-[760px] w-full bg-white text-[12px] text-slate-900">
+    <div className="invoice-print-root min-h-[760px] print:min-h-0 w-full bg-white text-[12px] text-slate-900">
       <div className="bg-blue-700 p-8 text-white">
         <div className="flex justify-between">
           <div>
@@ -62,7 +63,7 @@ export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
                 </td>
                 <td className="px-3 py-3 text-right">{item.qty}</td>
                 <td className="px-3 py-3 text-right">
-                  {formatMoney(item.price)}
+                  {formatMoney(item.price, currency)}
                 </td>
                 <td className="px-3 py-3 text-right">
                   {formatTaxCellLines(item).map((line) => (
@@ -70,7 +71,7 @@ export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
                   ))}
                 </td>
                 <td className="px-3 py-3 text-right font-semibold">
-                  {formatMoney(item.total)}
+                  {formatMoney(item.total, currency)}
                 </td>
               </tr>
             ))}
@@ -79,20 +80,22 @@ export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
 
         <div className="mt-6 flex justify-end">
           <div className="w-80 rounded-xl bg-slate-50 p-5">
-            <Line label="Subtotal" value={props.subtotal} />
-            <Line label="Discount" value={props.discount} />
-            <Line label="Tax" value={props.taxAmount} />
+            <Line label="Subtotal" value={props.subtotal} currency={currency} />
+            <Line label="Discount" value={props.discount} currency={currency} />
+            <Line label="Tax" value={props.taxAmount} currency={currency} />
             <div className="mt-3 flex justify-between border-t pt-3 text-xl font-bold">
               <span>Total</span>
-              <span>{formatMoney(props.total)}</span>
+              <span>{formatMoney(props.total, currency)}</span>
             </div>
           </div>
         </div>
 
-        <div className="mt-8 rounded-xl bg-blue-50 p-4">
-          <h3 className="font-bold">Terms</h3>
-          <p>{props.terms}</p>
-        </div>
+        {props.terms && (
+          <div className="mt-8 rounded-xl bg-blue-50 p-4">
+            <h3 className="font-bold">Terms</h3>
+            <p>{props.terms}</p>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -141,11 +144,19 @@ function InfoCard({
   );
 }
 
-function Line({ label, value }: { label: string; value: number }) {
+function Line({
+  label,
+  value,
+  currency,
+}: {
+  label: string;
+  value: number;
+  currency?: string;
+}) {
   return (
     <div className="flex justify-between py-1">
       <span>{label}</span>
-      <span>{formatMoney(value)}</span>
+      <span>{formatMoney(value, currency)}</span>
     </div>
   );
 }

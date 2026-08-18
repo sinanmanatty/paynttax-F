@@ -2,8 +2,9 @@ import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney, formatTaxCellLines } from "./invoiceTemplateTypes";
 
 export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
+  const currency = props.currencySymbol;
   return (
-    <div className="min-h-[760px] w-full bg-white p-6 text-[11px] text-black">
+    <div className="invoice-print-root min-h-[760px] print:min-h-0 w-full bg-white p-6 text-[11px] text-black">
       <div className="border border-black p-4">
         <div className="text-center">
           <h1 className="text-xl font-bold">{props.companyName}</h1>
@@ -44,12 +45,12 @@ export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
 
         <table className="mt-3 w-full border-collapse">
           <thead>
-            <tr>
-              <th className="border border-black px-1 py-1 text-left">Item</th>
-              <th className="border border-black px-1 py-1 text-right">Qty</th>
-              <th className="border border-black px-1 py-1 text-right">Rate</th>
-              <th className="border border-black px-1 py-1 text-right">Tax</th>
-              <th className="border border-black px-1 py-1 text-right">
+            <tr className="border-b-2 border-black">
+              <th className="px-1 py-1 text-left">Item</th>
+              <th className="px-1 py-1 text-right">Qty</th>
+              <th className="px-1 py-1 text-right">Rate</th>
+              <th className="px-1 py-1 text-right">Tax</th>
+              <th className="px-1 py-1 text-right">
                 Total
               </th>
             </tr>
@@ -57,24 +58,24 @@ export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
 
           <tbody>
             {(props.items ?? []).map((item) => (
-              <tr key={item.name}>
-                <td className="border border-black px-1 py-1">
+              <tr key={item.name} className="border-b border-black">
+                <td className="px-1 py-1">
                   {item.name}
                   <div className="text-[10px]">{item.description}</div>
                 </td>
-                <td className="border border-black px-1 py-1 text-right">
+                <td className="px-1 py-1 text-right">
                   {item.qty}
                 </td>
-                <td className="border border-black px-1 py-1 text-right">
-                  {formatMoney(item.price)}
+                <td className="px-1 py-1 text-right">
+                  {formatMoney(item.price, currency)}
                 </td>
-                <td className="border border-black px-1 py-1 text-right">
+                <td className="px-1 py-1 text-right">
                   {formatTaxCellLines(item).map((line) => (
                     <div key={line}>{line}</div>
                   ))}
                 </td>
-                <td className="border border-black px-1 py-1 text-right">
-                  {formatMoney(item.total)}
+                <td className="px-1 py-1 text-right">
+                  {formatMoney(item.total, currency)}
                 </td>
               </tr>
             ))}
@@ -82,23 +83,27 @@ export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
         </table>
 
         <div className="mt-3 grid grid-cols-2 gap-3">
-          <div className="border border-black p-2">
-            <b>Amount In Words</b>
-            <p>{props.amountInWords}</p>
-          </div>
+          {props.amountInWords && (
+            <div className="border border-black p-2">
+              <b>Amount In Words</b>
+              <p>{props.amountInWords}</p>
+            </div>
+          )}
 
           <div className="border border-black p-2">
-            <Line label="Subtotal" value={props.subtotal} />
-            <Line label="Discount" value={props.discount} />
-            <Line label="Tax" value={props.taxAmount} />
+            <Line label="Subtotal" value={props.subtotal} currency={currency} />
+            <Line label="Discount" value={props.discount} currency={currency} />
+            <Line label="Tax" value={props.taxAmount} currency={currency} />
             <div className="mt-1 flex justify-between border-t border-black pt-1 font-bold">
               <span>Total</span>
-              <span>{formatMoney(props.total)}</span>
+              <span>{formatMoney(props.total, currency)}</span>
             </div>
           </div>
         </div>
 
-        <p className="mt-3 border border-black p-2">{props.terms}</p>
+        {props.terms && (
+          <p className="mt-3 border-b border-black pb-1">{props.terms}</p>
+        )}
       </div>
     </div>
   );
@@ -134,11 +139,19 @@ function BankDetailsBox({
   );
 }
 
-function Line({ label, value }: { label: string; value: number }) {
+function Line({
+  label,
+  value,
+  currency,
+}: {
+  label: string;
+  value: number;
+  currency?: string;
+}) {
   return (
     <div className="flex justify-between">
       <span>{label}</span>
-      <span>{formatMoney(value)}</span>
+      <span>{formatMoney(value, currency)}</span>
     </div>
   );
 }

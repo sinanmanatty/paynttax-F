@@ -167,7 +167,7 @@ export default function LedgerReportPage() {
   }, [location.key]);
 
   useEffect(() => {
-    getAllLedgers()
+    getAllLedgers(true)
       .then((res) => setLedgers(getResponseList<LedgerOption>(res)))
       .catch(() => setLedgers([]));
     getBanks()

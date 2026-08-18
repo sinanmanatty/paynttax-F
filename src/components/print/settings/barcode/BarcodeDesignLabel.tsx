@@ -113,10 +113,31 @@ export default function BarcodeDesignLabel({ label, settings: raw }: Props) {
       </div>
     ) : null;
 
+  const companyLocalNameNode =
+    fields.companyLocalName.visible && label.companyLocalName ? (
+      <div className="w-full truncate" style={fieldStyle(fields.companyLocalName)}>
+        {label.companyLocalName}
+      </div>
+    ) : null;
+
   const nameNode =
     fields.name.visible && label.name ? (
       <div className="line-clamp-2 w-full leading-tight" style={fieldStyle(fields.name)}>
         {label.name}
+      </div>
+    ) : null;
+
+  const itemLocalNameNode =
+    fields.itemLocalName.visible && label.itemLocalName ? (
+      <div className="line-clamp-2 w-full leading-tight" style={fieldStyle(fields.itemLocalName)}>
+        {label.itemLocalName}
+      </div>
+    ) : null;
+
+  const itemCodeNode =
+    fields.itemCode.visible && label.itemCode ? (
+      <div className="w-full truncate" style={fieldStyle(fields.itemCode)}>
+        {label.itemCode}
       </div>
     ) : null;
 
@@ -126,6 +147,39 @@ export default function BarcodeDesignLabel({ label, settings: raw }: Props) {
         ? `${fields.cursymbol.label} `
         : ""}
       {formatPrice(label.price)}
+    </div>
+  ) : null;
+
+  const hasTaxExclusiveRate =
+    fields.taxExclusiveRate.visible &&
+    label.taxExclusiveRate !== null &&
+    label.taxExclusiveRate !== undefined &&
+    label.taxExclusiveRate !== "";
+  const taxExclusiveRateNode = hasTaxExclusiveRate ? (
+    <div className="w-full" style={fieldStyle(fields.taxExclusiveRate)}>
+      {formatPrice(label.taxExclusiveRate)}
+    </div>
+  ) : null;
+
+  const hasMinSellingRate =
+    fields.minSellingRate.visible &&
+    label.minSellingRate !== null &&
+    label.minSellingRate !== undefined &&
+    label.minSellingRate !== "";
+  const minSellingRateNode = hasMinSellingRate ? (
+    <div className="w-full" style={fieldStyle(fields.minSellingRate)}>
+      {formatPrice(label.minSellingRate)}
+    </div>
+  ) : null;
+
+  const hasMaxSellingRate =
+    fields.maxSellingRate.visible &&
+    label.maxSellingRate !== null &&
+    label.maxSellingRate !== undefined &&
+    label.maxSellingRate !== "";
+  const maxSellingRateNode = hasMaxSellingRate ? (
+    <div className="w-full" style={fieldStyle(fields.maxSellingRate)}>
+      {formatPrice(label.maxSellingRate)}
     </div>
   ) : null;
 
@@ -193,16 +247,72 @@ export default function BarcodeDesignLabel({ label, settings: raw }: Props) {
       ),
     });
   }
+  if (companyLocalNameNode && isPositioned(fields.companyLocalName)) {
+    positionedOverlays.push({
+      key: "companyLocalName",
+      node: (
+        <div style={positionStyle(fields.companyLocalName, settings.labelWidth)}>
+          {companyLocalNameNode}
+        </div>
+      ),
+    });
+  }
   if (nameNode && isPositioned(fields.name)) {
     positionedOverlays.push({
       key: "name",
       node: <div style={positionStyle(fields.name, settings.labelWidth)}>{nameNode}</div>,
     });
   }
+  if (itemLocalNameNode && isPositioned(fields.itemLocalName)) {
+    positionedOverlays.push({
+      key: "itemLocalName",
+      node: (
+        <div style={positionStyle(fields.itemLocalName, settings.labelWidth)}>
+          {itemLocalNameNode}
+        </div>
+      ),
+    });
+  }
+  if (itemCodeNode && isPositioned(fields.itemCode)) {
+    positionedOverlays.push({
+      key: "itemCode",
+      node: <div style={positionStyle(fields.itemCode, settings.labelWidth)}>{itemCodeNode}</div>,
+    });
+  }
   if (priceNode && isPositioned(fields.price)) {
     positionedOverlays.push({
       key: "price",
       node: <div style={positionStyle(fields.price, settings.labelWidth)}>{priceNode}</div>,
+    });
+  }
+  if (taxExclusiveRateNode && isPositioned(fields.taxExclusiveRate)) {
+    positionedOverlays.push({
+      key: "taxExclusiveRate",
+      node: (
+        <div style={positionStyle(fields.taxExclusiveRate, settings.labelWidth)}>
+          {taxExclusiveRateNode}
+        </div>
+      ),
+    });
+  }
+  if (minSellingRateNode && isPositioned(fields.minSellingRate)) {
+    positionedOverlays.push({
+      key: "minSellingRate",
+      node: (
+        <div style={positionStyle(fields.minSellingRate, settings.labelWidth)}>
+          {minSellingRateNode}
+        </div>
+      ),
+    });
+  }
+  if (maxSellingRateNode && isPositioned(fields.maxSellingRate)) {
+    positionedOverlays.push({
+      key: "maxSellingRate",
+      node: (
+        <div style={positionStyle(fields.maxSellingRate, settings.labelWidth)}>
+          {maxSellingRateNode}
+        </div>
+      ),
     });
   }
   if (codeTextNode && isPositioned(fields.code)) {
@@ -256,8 +366,14 @@ export default function BarcodeDesignLabel({ label, settings: raw }: Props) {
     >
       <div className="flex flex-col items-center gap-0.5 text-center">
         {companyNameNode && !isPositioned(fields.companyName) ? companyNameNode : null}
+        {companyLocalNameNode && !isPositioned(fields.companyLocalName) ? companyLocalNameNode : null}
         {nameNode && !isPositioned(fields.name) ? nameNode : null}
+        {itemLocalNameNode && !isPositioned(fields.itemLocalName) ? itemLocalNameNode : null}
+        {itemCodeNode && !isPositioned(fields.itemCode) ? itemCodeNode : null}
         {priceNode && !isPositioned(fields.price) ? priceNode : null}
+        {taxExclusiveRateNode && !isPositioned(fields.taxExclusiveRate) ? taxExclusiveRateNode : null}
+        {minSellingRateNode && !isPositioned(fields.minSellingRate) ? minSellingRateNode : null}
+        {maxSellingRateNode && !isPositioned(fields.maxSellingRate) ? maxSellingRateNode : null}
 
         {svg ? (
           <svg

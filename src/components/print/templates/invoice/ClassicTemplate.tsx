@@ -2,8 +2,9 @@ import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney, formatTaxCellLines } from "./invoiceTemplateTypes";
 
 export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
+  const currency = props.currencySymbol;
   return (
-    <div className="min-h-[760px] w-full bg-white p-8 text-[12px] text-black">
+    <div className="invoice-print-root min-h-[760px] print:min-h-0 w-full bg-white p-8 text-[12px] text-black">
       <div className="flex justify-between border-b border-gray-400 pb-4">
         <div>
           <h1 className="text-2xl font-bold">{props.companyName}</h1>
@@ -43,31 +44,31 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
       <table className="mt-5 w-full border-collapse">
         <thead>
           <tr className="bg-blue-700 text-white">
-            <th className="border px-2 py-2 text-left">Item</th>
-            <th className="border px-2 py-2 text-left">Description</th>
-            <th className="border px-2 py-2 text-right">Qty</th>
-            <th className="border px-2 py-2 text-right">Price</th>
-            <th className="border px-2 py-2 text-right">Tax</th>
-            <th className="border px-2 py-2 text-right">Total</th>
+            <th className="px-2 py-2 text-left">Item</th>
+            <th className="px-2 py-2 text-left">Description</th>
+            <th className="px-2 py-2 text-right">Qty</th>
+            <th className="px-2 py-2 text-right">Price</th>
+            <th className="px-2 py-2 text-right">Tax</th>
+            <th className="px-2 py-2 text-right">Total</th>
           </tr>
         </thead>
 
         <tbody>
           {(props.items ?? []).map((item) => (
-            <tr key={item.name}>
-              <td className="border px-2 py-2">{item.name}</td>
-              <td className="border px-2 py-2">{item.description}</td>
-              <td className="border px-2 py-2 text-right">{item.qty}</td>
-              <td className="border px-2 py-2 text-right">
-                {formatMoney(item.price)}
+            <tr key={item.name} className="border-b border-gray-200">
+              <td className="px-2 py-2">{item.name}</td>
+              <td className="px-2 py-2">{item.description}</td>
+              <td className="px-2 py-2 text-right">{item.qty}</td>
+              <td className="px-2 py-2 text-right">
+                {formatMoney(item.price, currency)}
               </td>
-              <td className="border px-2 py-2 text-right">
+              <td className="px-2 py-2 text-right">
                 {formatTaxCellLines(item).map((line) => (
                   <div key={line}>{line}</div>
                 ))}
               </td>
-              <td className="border px-2 py-2 text-right">
-                {formatMoney(item.total)}
+              <td className="px-2 py-2 text-right">
+                {formatMoney(item.total, currency)}
               </td>
             </tr>
           ))}
@@ -76,23 +77,31 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
 
       <div className="mt-5 flex justify-between gap-6">
         <div className="w-1/2">
-          <h3 className="font-bold">Amount In Words</h3>
-          <p className="mt-1 border border-gray-300 p-3">
-            {props.amountInWords}
-          </p>
+          {props.amountInWords && (
+            <>
+              <h3 className="font-bold">Amount In Words</h3>
+              <p className="mt-1 border-b border-gray-300 pb-1">
+                {props.amountInWords}
+              </p>
+            </>
+          )}
 
-          <h3 className="mt-4 font-bold">Terms & Conditions</h3>
-          <p className="mt-1 border border-gray-300 p-3">{props.terms}</p>
+          {props.terms && (
+            <>
+              <h3 className="mt-4 font-bold">Terms & Conditions</h3>
+              <p className="mt-1 border-b border-gray-300 pb-1">{props.terms}</p>
+            </>
+          )}
         </div>
 
         <div className="w-72 space-y-2">
-          <Summary label="Subtotal" value={props.subtotal} />
-          <Summary label="Discount" value={props.discount} />
-          <Summary label="Tax" value={props.taxAmount} />
+          <Summary label="Subtotal" value={props.subtotal} currency={currency} />
+          <Summary label="Discount" value={props.discount} currency={currency} />
+          <Summary label="Tax" value={props.taxAmount} currency={currency} />
 
           <div className="flex justify-between bg-blue-700 px-3 py-2 text-lg font-bold text-white">
             <span>Total</span>
-            <span>{formatMoney(props.total)}</span>
+            <span>{formatMoney(props.total, currency)}</span>
           </div>
         </div>
       </div>
@@ -136,11 +145,19 @@ function BankDetailsBlock({
   );
 }
 
-function Summary({ label, value }: { label: string; value: number }) {
+function Summary({
+  label,
+  value,
+  currency,
+}: {
+  label: string;
+  value: number;
+  currency?: string;
+}) {
   return (
     <div className="flex justify-between border-b py-1">
       <span>{label}</span>
-      <span>{formatMoney(value)}</span>
+      <span>{formatMoney(value, currency)}</span>
     </div>
   );
 }

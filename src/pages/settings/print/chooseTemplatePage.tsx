@@ -38,6 +38,7 @@ const categories = [
   { key: "Purchase Order", label: "Purchase Order" },
   { key: "Delivery Note", label: "Delivery Note" },
   { key: "Proforma Invoice", label: "Proforma Invoice" },
+  { key: "Service", label: "Service" },
 ];
 
 // Map saved category keys to API print_type values.
@@ -51,6 +52,7 @@ const CATEGORY_TO_PRINT_TYPE: Record<string, string> = {
   "Purchase Order": "purchase_order",
   "Delivery Note":  "delivery_note",
   "Proforma Invoice": "proforma_invoice",
+  Service:          "service_invoice",
 };
 
 const bankDetailsPreviewData = {
@@ -206,8 +208,16 @@ export default function ChooseTemplatePage() {
 
   const handleClearCategoryTemplate = (category: string, e: SyntheticEvent) => {
     e.stopPropagation();
-    const updated = { ...settings.categoryTemplates };
-    delete updated[category];
+    // Explicit `null`, not `delete` — the backend's _deep_merge only ever
+    // adds/overwrites keys from a partial payload, it can't tell "key
+    // omitted" apart from "key not included in this particular save". Only
+    // an explicit null tombstone travels as a real deletion signal (see
+    // printSettingsRepository.py). Sending `delete updated[category]` here
+    // would silently resurrect the old selection on the next save merge.
+    const updated: typeof settings.categoryTemplates = {
+      ...settings.categoryTemplates,
+      [category]: null,
+    };
     updateSetting("categoryTemplates", updated);
     if (category === "Invoice") {
       updateSetting("invoiceTemplate", "classic");
@@ -226,23 +236,28 @@ export default function ChooseTemplatePage() {
   const handleBuiltInTemplateSelect = (templateId: InvoiceTemplate) => {
     setSelectedCustomTemplateId(null);
 
-    // Save per-category and keep invoiceTemplate in sync for the "Invoice" category
+    // Save per-category. `selectedTemplate`/`designerSettings` (and the
+    // backend's single selected_template column) are legacy global fields
+    // with no print_type of their own — writing them from every category's
+    // pick used to leak whatever was chosen for e.g. "Sale Return" into the
+    // resolvedTemplate fallback chain for "Invoice" prints. Scoped to the
+    // "Invoice" category only, which is the one thing that still legitimately
+    // reads them as a global default (settings.invoiceTemplate consumers).
     const updatedCategoryTemplates = {
       ...settings.categoryTemplates,
       [activeCategory]: templateId,
     };
     updateSetting("categoryTemplates", updatedCategoryTemplates);
-    updateSetting("selectedTemplate", templateId);
-    updateSetting("designerSettings", null);
     if (activeCategory === "Invoice") {
+      updateSetting("selectedTemplate", templateId);
+      updateSetting("designerSettings", null);
       updateSetting("invoiceTemplate", templateId);
-    }
 
-    savePrintSettings({
-      print_mode: "regular",
-      selected_template: templateId,
-    })
-      .catch(() => showErrorMessage("Failed to save template selection"));
+      savePrintSettings({
+        print_mode: "regular",
+        selected_template: templateId,
+      }).catch(() => showErrorMessage("Failed to save template selection"));
+    }
   };
 
   const handleCustomTemplateSelect = (template: PrintTemplateRecord) => {
@@ -253,25 +268,25 @@ export default function ChooseTemplatePage() {
       [activeCategory]: customTemplateKey,
     };
     updateSetting("categoryTemplates", updatedCategoryTemplates);
-    if (activeCategory === "Invoice") {
-      updateSetting("invoiceTemplate", "classic");
-    }
-    updateSetting("selectedTemplate", customTemplateKey);
-    updateSetting(
-      "designerSettings",
-      template.settings as Partial<DesignerSettings>,
-    );
 
     setDefaultPrintTemplate(template.id).catch(() => {
       // The visible selection should still respond immediately.
     });
 
-    savePrintSettings({
-      print_mode: "regular",
-      selected_template: `custom:${template.id}`,
-      designer_settings: template.settings,
-    })
-      .catch(() => showErrorMessage("Failed to save template selection"));
+    if (activeCategory === "Invoice") {
+      updateSetting("invoiceTemplate", "classic");
+      updateSetting("selectedTemplate", customTemplateKey);
+      updateSetting(
+        "designerSettings",
+        template.settings as Partial<DesignerSettings>,
+      );
+
+      savePrintSettings({
+        print_mode: "regular",
+        selected_template: `custom:${template.id}`,
+        designer_settings: template.settings,
+      }).catch(() => showErrorMessage("Failed to save template selection"));
+    }
   };
 
   const handleCustomTemplateEdit = (templateId: number) => {

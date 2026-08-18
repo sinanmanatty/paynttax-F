@@ -51,6 +51,7 @@ import {
   resolvePrintBankDetails,
   usePrintableBanks,
 } from "../../utils/printBankDetails";
+import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 
 const Field = BillingField;
 
@@ -423,7 +424,7 @@ export default function DeliveryNotePage() {
         })),
       };
 
-      const printSnapshot = shouldPrint ? buildPrintSnapshot() : null;
+      const printSnapshot = shouldPrint ? await buildPrintSnapshot() : null;
 
       if (editingNoteId) {
         await updateDeliveryNote(editingNoteId, payload);
@@ -483,16 +484,23 @@ export default function DeliveryNotePage() {
     performSave("draft", false);
   };
 
-  const buildPrintSnapshot = () => {
+  const buildPrintSnapshot = async () => {
     const items = getItemsRef.current ? getItemsRef.current() : [];
     const paymentMode = getPrintablePaymentMode(formState, "CASH");
-    return {
+    const base = await createBasePrintSnapshot({
       documentTitle: "Delivery Note",
       invoiceNo: noteNo,
       invoiceDate: noteDate,
+      dueDate: noteDate,
+    });
+    return {
+      ...base,
       customerName: formState.customer_name || "",
       customerPhone: formState.phone || "",
-      customerAddress: formState.trn_no || "",
+      // See billingPage.tsx buildPrintSnapshot — no real customer-address
+      // field exists in this document's payload, was previously the
+      // customer's own TRN mislabeled as address.
+      customerAddress: "",
       paymentMode,
       bankDetails: resolvePrintBankDetails(banks, paymentMode),
       salesman: formState.employee_name || "",
@@ -512,11 +520,6 @@ export default function DeliveryNotePage() {
       total: grandTotal,
       amountInWords: "",
       terms: "",
-      companyName: "",
-      companyAddress: "",
-      companyPhone: "",
-      trn: "",
-      dueDate: noteDate,
     };
   };
 

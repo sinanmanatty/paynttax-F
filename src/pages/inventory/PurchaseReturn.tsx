@@ -43,6 +43,7 @@ import {
 import { getAllPurchases } from "../../services/inventory/purchaseService";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 import { getPrintablePaymentMode } from "../../utils/printBankDetails";
+import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 
 // ─── Map backend ReturnableItem → ProductTable's PresetItem shape ─────────────
 
@@ -409,34 +410,38 @@ export default function PurchaseReturnPage() {
     setConfirmOpen(true);
   };
 
-  const buildPrintSnapshot = (returnNo: string) => ({
-    documentTitle: "Purchase Return",
-    invoiceNo: returnNo,
-    invoiceDate: formState.return_date || "",
-    customerName: formState.supplier_name || "",
-    customerPhone: formState.phone || "",
-    paymentMode: getPrintablePaymentMode(formState, "CREDIT"),
-    salesman: "",
-    items: getValidItems().map((i) => ({
-      name: i.product_name,
-      description: (i as any).specification || "",
-      qty: i.qty,
-      price: i.rate,
-      tax: i.tax_pct,
-      total: i.qty * i.rate,
-    })),
-    subtotal: subTotal,
-    taxAmount,
-    discount: 0,
-    total: grandTotal,
-    amountInWords: "",
-    terms: "",
-    companyName: "",
-    companyAddress: "",
-    companyPhone: "",
-    trn: "",
-    dueDate: formState.return_date || "",
-  });
+  const buildPrintSnapshot = async (returnNo: string) => {
+    const base = await createBasePrintSnapshot({
+      documentTitle: "Purchase Return",
+      invoiceNo: returnNo,
+      invoiceDate: formState.return_date || "",
+      dueDate: formState.return_date || "",
+    });
+    return {
+      ...base,
+      // Party slot is the supplier here, not a customer — see
+      // PurchaseOrderPage.tsx buildPrintSnapshot for why the template prop
+      // is still named customerName/customerAddress.
+      customerName: formState.supplier_name || "",
+      customerPhone: formState.phone || "",
+      paymentMode: getPrintablePaymentMode(formState, "CREDIT"),
+      salesman: "",
+      items: getValidItems().map((i) => ({
+        name: i.product_name,
+        description: (i as any).specification || "",
+        qty: i.qty,
+        price: i.rate,
+        tax: i.tax_pct,
+        total: i.qty * i.rate,
+      })),
+      subtotal: subTotal,
+      taxAmount,
+      discount: 0,
+      total: grandTotal,
+      amountInWords: "",
+      terms: "",
+    };
+  };
 
   // Single save path shared by Save, Save & Print and Save Draft — the only
   // difference between a draft and a posted Purchase Return is the `status`
@@ -446,7 +451,7 @@ export default function PurchaseReturnPage() {
 
     const returnNoSnapshot = formState.return_no || "PRTN";
     // capture before state is cleared
-    const printSnapshot = shouldPrint ? buildPrintSnapshot(returnNoSnapshot) : null;
+    const printSnapshot = shouldPrint ? await buildPrintSnapshot(returnNoSnapshot) : null;
 
     // fix #3: only valid items
     const validItems = getValidItems();
@@ -585,9 +590,9 @@ export default function PurchaseReturnPage() {
             onBasicOpenChange={setBasicOpen}
             onAdvancedOpenChange={setAdvancedOpen}
             showDropdownControls
-            onAction={(action) => {
+            onAction={async (action) => {
               if (action === "more_info") setMoreInfoOpen(true);
-              if (action === "print") openPrintForm("purchase_return", buildPrintSnapshot(formState.return_no || "—"));
+              if (action === "print") openPrintForm("purchase_return", await buildPrintSnapshot(formState.return_no || "—"));
               if (action === "settings") navigate("/settings");
               if (action === "drafts") setDraftsOpen(true);
             }}

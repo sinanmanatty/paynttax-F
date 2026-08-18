@@ -110,6 +110,8 @@ export default function ProfileDrawer({ open, onClose }: Props) {
         phone: formData.phone,
         tax_number: formData.taxNumber,
         company_name: formData.companyName,
+        company_local_name: formData.companyLocalName,
+        currency_symbol: formData.currencySymbol,
         city: formData.city,
         address: formData.address,
         admin_name: formData.adminName,
@@ -201,6 +203,8 @@ export default function ProfileDrawer({ open, onClose }: Props) {
           initialData={{
             adminName: profile?.admin_name || "",
             companyName: profile?.company_name || "",
+            companyLocalName: profile?.company_local_name || "",
+            currencySymbol: profile?.currency_symbol || "",
             username: profile?.username || "",
             email: profile?.email || "",
             phone: profile?.phone || "",

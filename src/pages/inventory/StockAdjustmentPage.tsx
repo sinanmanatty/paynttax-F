@@ -459,7 +459,7 @@ export default function StockAdjustmentPage() {
           />
 
           {advancedOpen && (
-            <div className="grid grid-cols-1 gap-4 border-b border-gray-200 px-5 py-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 px-5 py-4 sm:grid-cols-3">
               <BillingField label="Reference No">
                 <input
                   className={inputCls}
@@ -490,20 +490,21 @@ export default function StockAdjustmentPage() {
                 <button
                   type="button"
                   onClick={() => setItemDrawerOpen(true)}
-                  className="flex items-center gap-1 rounded-full bg-[#0146AD] px-4 py-2 text-xs font-medium text-white"
+                  className="flex items-center gap-1 rounded-lg bg-[#0146AD] px-4 py-2 text-xs font-medium text-white"
                 >
                   <Plus size={14} /> Create New Item
                 </button>
                 <button
                   type="button"
                   onClick={() => setTypeDrawerOpen(true)}
-                  className="flex items-center gap-1 rounded-full border border-[#0146AD] px-4 py-2 text-xs font-medium text-[#0146AD]"
+                  className="flex items-center gap-1 rounded-lg bg-[#0146AD] px-4 py-2 text-xs font-medium text-white"
                 >
                   <Plus size={14} /> New Adjustment Type
                 </button>
               </div>
             </div>
 
+            <div>
             <div className="border border-gray-200 rounded-t-lg overflow-x-auto">
               <table className="w-full min-w-[1080px] text-sm border-separate border-spacing-0">
                 <thead>
@@ -674,6 +675,7 @@ export default function StockAdjustmentPage() {
               <span className="text-xs text-gray-500 font-medium border border-[#0146AD] px-3 py-1 rounded">
                 Total Items : {totalItemsQty} Nos
               </span>
+            </div>
             </div>
 
             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe]">

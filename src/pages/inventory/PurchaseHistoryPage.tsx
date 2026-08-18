@@ -233,7 +233,7 @@ export default function PurchaseHistoryPage() {
                 expandable
                 pagination={true}
                 actions={{
-                  print: true,
+                  print: false,
                   edit: false,
                   delete: false,
                 }}

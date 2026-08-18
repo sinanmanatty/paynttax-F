@@ -170,6 +170,10 @@ export default function AdminPage() {
       const payload: any = {
         company_name: formData.companyName || "",
 
+        company_local_name: formData.companyLocalName || "",
+
+        currency_symbol: formData.currencySymbol || "",
+
         admin_name: formData.adminName || "",
 
         email: formData.email || "",

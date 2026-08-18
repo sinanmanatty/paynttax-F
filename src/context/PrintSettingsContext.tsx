@@ -18,6 +18,7 @@ import {
   defaultBarcodeSettings,
   normalizeBarcodeSettings,
 } from "../components/print/settings/barcode/barcodeDesignerTypes";
+import { fetchCompanyProfile } from "../utils/printCompanyProfile";
 
 export type PrintMode = "regular" | "thermal" | "dot_matrix";
 export type PaperSize = "A4" | "A5" | "Letter" | "80mm" | "58mm";
@@ -62,8 +63,12 @@ type PrintSettings = {
   invoiceTemplate: InvoiceTemplate;
   selectedTemplate: SelectedPrintTemplate;
   designerSettings: Partial<DesignerSettings> | null;
-  // Per-document-category template selection (keyed by category name from ChooseTemplatePage)
-  categoryTemplates: Record<string, SelectedPrintTemplate>;
+  // Per-document-category template selection (keyed by category name from ChooseTemplatePage).
+  // A value of `null` is an explicit tombstone — see handleClearCategoryTemplate
+  // in chooseTemplatePage.tsx and _deep_merge in printSettingsRepository.py —
+  // it means "deletion of this key", not "no selection made". Omitting the
+  // key entirely (rather than sending null) does NOT delete it server-side.
+  categoryTemplates: Record<string, SelectedPrintTemplate | null>;
   thermalTemplate: ThermalTemplate;
 
   // Barcode label designer (Settings > Print > BARCODE)
@@ -171,7 +176,24 @@ const PrintSettingsContext = createContext<
 >(undefined);
 
 export function PrintSettingsProvider({ children }: { children: ReactNode }) {
-  const hydrated = useRef(false);
+  // Old `hydrated` gate blocked EVERY save until the initial getPrintSettings()
+  // fetch resolved — including real user edits made while that fetch was
+  // still in flight (picking a category template right after page load,
+  // fast typers on the Designer tab). Those edits updated local state and
+  // showed "Selected" in the UI, but the save effect below silently
+  // no-op'd for them and never retried — the pick was gone the moment the
+  // in-flight fetch's own setSettings() call ran (or on next reload), with
+  // no error surfaced. This is the root cause behind category template
+  // picks silently reverting to a stale value (see PrintRenderer.tsx
+  // categoryTemplates lookup).
+  //
+  // Replaced with two one-shot refs so we skip saving ONLY the two
+  // load-driven setSettings() calls (initial mount from localStorage, and
+  // the fetch resolving) — every other settings change, including ones
+  // that land before the fetch resolves, now saves immediately like any
+  // other edit.
+  const isInitialMount = useRef(true);
+  const justHydrated = useRef(false);
   // Debounces the actual network PUT — every keystroke/slider-drag in the
   // Designer (font size, X/Y position, module width, margins, etc.) calls
   // updateSetting, which previously fired an immediate PUT of the entire
@@ -197,13 +219,18 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let mounted = true;
 
-    getPrintSettings()
-      .then((response) => {
+    Promise.all([getPrintSettings(), fetchCompanyProfile()])
+      .then(([response, companyProfile]) => {
         const settingsRecord = response.data.data;
         const savedSettings =
           settingsRecord?.regular_settings?.global_settings;
 
         if (!mounted || !settingsRecord) return;
+
+        // This setSettings() call is the fetch mirroring backend data
+        // into state — not a user edit. Mark it so the save effect below
+        // skips echoing it straight back to the backend.
+        justHydrated.current = true;
 
         setSettings((prev) => ({
           ...prev,
@@ -222,6 +249,7 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
               (savedSettings?.barcodeSettings as
                 | Partial<BarcodeDesignerSettings>
                 | undefined),
+            companyProfile.currencySymbol,
           ),
         }));
       })
@@ -229,7 +257,6 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
         // Local storage remains the offline/dev fallback.
       })
       .finally(() => {
-        hydrated.current = true;
         setSaveStatus("idle");
       });
 
@@ -241,8 +268,26 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     localStorage.setItem("printSettings", JSON.stringify(settings));
 
-    if (!hydrated.current) return;
+    // Skip the save that fires purely from this component mounting (settings
+    // state seeded from localStorage/defaults — nothing changed yet).
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
 
+    // Skip the save that fires from the getPrintSettings() fetch resolving
+    // — that's backend data flowing INTO state, not a user edit; saving it
+    // right back is at best a no-op network round trip, and at worst races
+    // the PUT below and clobbers it with slightly-stale data.
+    if (justHydrated.current) {
+      justHydrated.current = false;
+      return;
+    }
+
+    // Everything else — template picks, toggles, designer drags — is a
+    // real user edit and saves regardless of whether the initial fetch has
+    // resolved yet. Previously these were dropped if made before hydration
+    // finished; see the comment on the refs above.
     setSaveStatus("saving");
     window.clearTimeout(saveDebounceTimer.current);
     window.clearTimeout(saveStatusTimer.current);

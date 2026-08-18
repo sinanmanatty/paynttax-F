@@ -15,6 +15,7 @@ import { useTableFilter } from "../hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { useLanguage } from "../../i18n";
 import PrinterTypeDialog from "../print/PrinterTypeDialog";
+import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 
 export type ReportPageConfig = {
   /** Used for Breadcrumb and BillingHeaderCard type */
@@ -59,9 +60,9 @@ export type ReportPageConfig = {
   footer?: ReactNode | ((rows: any[]) => ReactNode);
 };
 
-const reportPrintTypes: Record<string, "invoice" | "purchase" | "sales_return" | "purchase_return"> = {
+const reportPrintTypes: Record<string, "invoice" | "purchase" | "sales_return" | "purchase_return" | "service_invoice"> = {
   sales_report: "invoice",
-  service_report: "invoice",
+  service_report: "service_invoice",
   purchase_report: "purchase",
   sales_return_report: "sales_return",
   purchase_return_report: "purchase_return",
@@ -72,6 +73,7 @@ const documentTitles: Record<string, string> = {
   purchase: "Purchase Invoice",
   sales_return: "Sales Return",
   purchase_return: "Purchase Return",
+  service_invoice: "Service Invoice",
 };
 
 function numberValue(value: unknown) {
@@ -88,7 +90,7 @@ function fieldValue(row: any, labels: string[]) {
   return found?.value;
 }
 
-function buildInvoicePrintData(row: any, printType: string) {
+async function buildInvoicePrintData(row: any, printType: string) {
   const details = Array.isArray(row?.details) ? row.details : [];
   const invoiceNo =
     row.invoiceNo ||
@@ -107,11 +109,15 @@ function buildInvoicePrintData(row: any, printType: string) {
     fieldValue(row, ["Invoice Date", "Purchase Date", "Return Date"]) ||
     "";
 
-  return {
+  const base = await createBasePrintSnapshot({
     documentTitle: documentTitles[printType] || "Invoice",
     invoiceNo,
     invoiceDate,
     dueDate: fieldValue(row, ["Due Date"]) || invoiceDate,
+  });
+
+  return {
+    ...base,
     customerName:
       row.customerName ||
       row.supplierName ||
@@ -119,7 +125,12 @@ function buildInvoicePrintData(row: any, printType: string) {
       fieldValue(row, ["Customer Name", "Vendor Name", "Supplier"]) ||
       "",
     customerPhone: fieldValue(row, ["Phone Number", "Phone"]) || "",
-    customerAddress: fieldValue(row, ["Address", "TRN No"]) || "",
+    // report rows have no "Address" field at all (see
+    // reportsRepository.get_sales_report's `info` array — TRN No/Phone/
+    // Email/Area, never Address), so this always fell through to TRN No.
+    // Same bug as billingPage.tsx's buildPrintSnapshot; left blank until a
+    // real address source exists.
+    customerAddress: "",
     paymentMode: row.payMode || fieldValue(row, ["Payment Mode"]) || "",
     salesman: fieldValue(row, ["Employee"]) || "",
     items: details.map((item: any) => ({
@@ -136,10 +147,6 @@ function buildInvoicePrintData(row: any, printType: string) {
     total: numberValue(row.netAmount ?? fieldValue(row, ["Net Amount", "Grand Total"])),
     amountInWords: "",
     terms: "",
-    companyName: "",
-    companyAddress: "",
-    companyPhone: "",
-    trn: "",
   };
 }
 
@@ -229,13 +236,13 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
     URL.revokeObjectURL(url);
   };
 
-  const handleSelectedPrint = (printMode: "regular" | "thermal") => {
+  const handleSelectedPrint = async (printMode: "regular" | "thermal") => {
     if (!printRow) return;
     const documentPrintType = reportPrintTypes[config.breadcrumbType];
 
     if (documentPrintType) {
       openPrintForm(documentPrintType, {
-        ...buildInvoicePrintData(printRow, documentPrintType),
+        ...(await buildInvoicePrintData(printRow, documentPrintType)),
         _printMode: printMode,
       });
       setPrintRow(null);

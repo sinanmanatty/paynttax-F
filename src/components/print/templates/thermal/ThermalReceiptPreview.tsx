@@ -44,6 +44,7 @@ export default function ThermalReceiptPreview({
   const { settings } = usePrintSettings();
   const isPreview = !printData;
   const items = printData?.items || [];
+  const currency = printData?.currencySymbol;
 
   if (customTemplate && printData) {
     return (
@@ -188,11 +189,11 @@ export default function ThermalReceiptPreview({
                     )}
                     {settings.thermalShowRate && (
                       <td className="py-1 text-right">
-                        {formatMoney(item.price)}
+                        {formatMoney(item.price, currency)}
                       </td>
                     )}
                     <td className="py-1 text-right">
-                      {formatMoney(item.total)}
+                      {formatMoney(item.total, currency)}
                     </td>
                   </tr>
                 ))}
@@ -206,32 +207,40 @@ export default function ThermalReceiptPreview({
             <div className="grid grid-cols-[1fr_1fr] gap-2">
               <span className="font-semibold">{translate("GROSS TOTAL")}:</span>
               <span className="text-right font-bold">
-                {printData ? formatMoney(printData.subtotal) : "DETAILS.GROSSAMOUNT"}
+                {printData ? formatMoney(printData.subtotal, currency) : "DETAILS.GROSSAMOUNT"}
               </span>
             </div>
 
-            {settings.thermalShowTax && (
-              <div className="grid grid-cols-[1fr_1fr] gap-2">
-                <span>{translate("VAT")} (15%):</span>
-                <span className="text-right">
-                  {printData ? formatMoney(printData.taxAmount) : "DETAILS.TAXAMOUNT"}
-                </span>
-              </div>
-            )}
+            {settings.thermalShowTax &&
+              // Was hardcoding "(15%)" in the label regardless of the actual
+              // applied rate — wrong for anything but a flat single-rate 15%
+              // sale (UAE VAT is 5%, plus zero-rated/mixed-rate lines are
+              // routine). Also was showing "AED 0.00" on every receipt when
+              // the setting was on, even for a genuinely zero-tax sale — now
+              // only renders for a real, non-preview print with actual tax.
+              (isPreview || Number(printData?.taxAmount) > 0) && (
+                <div className="grid grid-cols-[1fr_1fr] gap-2">
+                  <span>{translate("VAT")}:</span>
+                  <span className="text-right">
+                    {printData ? formatMoney(printData.taxAmount, currency) : "DETAILS.TAXAMOUNT"}
+                  </span>
+                </div>
+              )}
 
-            {settings.thermalShowDiscount && (
-              <div className="grid grid-cols-[1fr_1fr] gap-2">
-                <span>{translate("DISCOUNT")}:</span>
-                <span className="text-right">
-                  {printData ? formatMoney(printData.discount) : "DETAILS.DISCOUNT"}
-                </span>
-              </div>
-            )}
+            {settings.thermalShowDiscount &&
+              (isPreview || Number(printData?.discount) > 0) && (
+                <div className="grid grid-cols-[1fr_1fr] gap-2">
+                  <span>{translate("DISCOUNT")}:</span>
+                  <span className="text-right">
+                    {printData ? formatMoney(printData.discount, currency) : "DETAILS.DISCOUNT"}
+                  </span>
+                </div>
+              )}
 
             <div className="grid grid-cols-[1fr_1fr] gap-2 pt-2">
               <span className="font-bold">{translate("NET AMOUNT")}:</span>
               <span className="text-right font-bold">
-                {printData ? formatMoney(printData.total) : "DETAILS.NETAMOUNT"}
+                {printData ? formatMoney(printData.total, currency) : "DETAILS.NETAMOUNT"}
               </span>
             </div>
           </div>
@@ -302,6 +311,7 @@ function CustomThermalReceipt({
                 element={element}
                 items={printData.items || []}
                 scale={scale}
+                currency={printData.currencySymbol}
               />
             );
           }
@@ -336,7 +346,7 @@ function CustomThermalReceipt({
                 textAlign: element.align || "left",
               }}
             >
-              {translate(resolveThermalBinding(element, printData))}
+              {translate(resolveThermalBinding(element, printData, printData.currencySymbol))}
             </div>
           );
         })}
@@ -349,10 +359,12 @@ function CustomThermalTable({
   element,
   items,
   scale,
+  currency,
 }: {
   element: ThermalElement;
   items: NonNullable<InvoiceTemplateProps["items"]>;
   scale: number;
+  currency?: string;
 }) {
   const columns = element.columns || [];
 
@@ -395,7 +407,7 @@ function CustomThermalTable({
                   width: `${column.width * scale}px`,
                 }}
               >
-                {resolveItemBinding(column.binding, item, index)}
+                {resolveItemBinding(column.binding, item, index, currency)}
               </td>
             ))}
           </tr>
@@ -408,6 +420,7 @@ function CustomThermalTable({
 function resolveThermalBinding(
   element: ThermalElement,
   printData: Partial<InvoiceTemplateProps>,
+  currency?: string,
 ) {
   switch (element.binding) {
     case "companyDetails.companyName":
@@ -429,11 +442,11 @@ function resolveThermalBinding(
     case "details.customerPhone":
       return printData.customerPhone || "-";
     case "details.grossAmount":
-      return formatMoney(printData.subtotal);
+      return formatMoney(printData.subtotal, currency);
     case "details.taxAmount":
-      return formatMoney(printData.taxAmount);
+      return formatMoney(printData.taxAmount, currency);
     case "details.netAmount":
-      return formatMoney(printData.total);
+      return formatMoney(printData.total, currency);
     case "details.paymentMode":
       return printData.paymentMode || "-";
     default:
@@ -445,6 +458,7 @@ function resolveItemBinding(
   binding: string,
   item: InvoiceTemplateProps["items"][number],
   index: number,
+  currency?: string,
 ) {
   switch (binding) {
     case "sl":
@@ -454,9 +468,9 @@ function resolveItemBinding(
     case "qty":
       return String(item.qty ?? 0);
     case "rate":
-      return formatMoney(item.price);
+      return formatMoney(item.price, currency);
     case "netAmount":
-      return formatMoney(item.total);
+      return formatMoney(item.total, currency);
     default:
       return String(item[binding as keyof typeof item] ?? "-");
   }

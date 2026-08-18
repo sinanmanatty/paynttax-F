@@ -47,6 +47,7 @@ import {
   resolvePrintBankDetails,
   usePrintableBanks,
 } from "../../utils/printBankDetails";
+import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 
 const Field = BillingField;
 
@@ -358,7 +359,7 @@ export default function QuotationPage() {
         })),
       };
 
-      const printSnapshot = shouldPrint ? buildPrintSnapshot() : null;
+      const printSnapshot = shouldPrint ? await buildPrintSnapshot() : null;
 
       if (editingQuotationId) {
         await updateQuotation(editingQuotationId, payload);
@@ -420,16 +421,23 @@ export default function QuotationPage() {
     performSave("draft", false);
   };
 
-  const buildPrintSnapshot = () => {
+  const buildPrintSnapshot = async () => {
     const items = getItemsRef.current ? getItemsRef.current() : [];
     const paymentMode = getPrintablePaymentMode(formState, "CASH");
-    return {
+    const base = await createBasePrintSnapshot({
       documentTitle: "Quotation",
       invoiceNo: quotationNo,
       invoiceDate: quotationDate,
+      dueDate: quotationDate,
+    });
+    return {
+      ...base,
       customerName: formState.customer_name || "",
       customerPhone: formState.phone || "",
-      customerAddress: formState.trn_no || "",
+      // See billingPage.tsx buildPrintSnapshot — no real customer-address
+      // field exists in this document's payload, was previously the
+      // customer's own TRN mislabeled as address.
+      customerAddress: "",
       paymentMode,
       bankDetails: resolvePrintBankDetails(banks, paymentMode),
       salesman: formState.employee_name || "",
@@ -449,11 +457,6 @@ export default function QuotationPage() {
       total: grandTotal,
       amountInWords: "",
       terms: "",
-      companyName: "",
-      companyAddress: "",
-      companyPhone: "",
-      trn: "",
-      dueDate: quotationDate,
     };
   };
 

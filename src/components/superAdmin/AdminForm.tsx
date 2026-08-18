@@ -14,6 +14,8 @@ type Props = {
 
 type AdminFormState = {
   companyName: string;
+  companyLocalName: string;
+  currencySymbol: string;
   adminName: string;
   email: string;
   phone: string;
@@ -41,6 +43,8 @@ export default function AdminForm({
 }: Props) {
   const [form, setForm] = useState<AdminFormState>({
     companyName: "",
+    companyLocalName: "",
+    currencySymbol: "",
     adminName: "",
     email: "",
     phone: "",
@@ -68,6 +72,8 @@ export default function AdminForm({
     if (initialData) {
       const updatedForm = {
         companyName: initialData.company_name || initialData.companyName || "",
+        companyLocalName: initialData.company_local_name || initialData.companyLocalName || "",
+        currencySymbol: initialData.currency_symbol || initialData.currencySymbol || "",
         adminName: initialData.admin_name || initialData.adminName || "",
         email: initialData.email || "",
         phone: initialData.phone || "",
@@ -94,6 +100,8 @@ export default function AdminForm({
     } else {
       const emptyForm = {
         companyName: "",
+        companyLocalName: "",
+        currencySymbol: "",
         adminName: "",
         email: "",
         phone: "",
@@ -184,6 +192,28 @@ export default function AdminForm({
               name="companyName"
               value={form.companyName}
               placeholder="Company Name"
+              className="input"
+              onChange={handleChange}
+            />
+          </div>
+          <div>
+            <label>Company Local Name</label>
+            <input
+              type="text"
+              name="companyLocalName"
+              value={form.companyLocalName}
+              placeholder="Company Local Name"
+              className="input"
+              onChange={handleChange}
+            />
+          </div>
+          <div>
+            <label>Currency Symbol</label>
+            <input
+              type="text"
+              name="currencySymbol"
+              value={form.currencySymbol}
+              placeholder="AED"
               className="input"
               onChange={handleChange}
             />

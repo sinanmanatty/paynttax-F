@@ -2,6 +2,7 @@ import type { InvoiceTemplateProps } from "../invoice/invoiceTemplateTypes";
 import { formatMoney } from "../invoice/invoiceTemplateTypes";
 
 export default function ThermalTemplate(props: InvoiceTemplateProps) {
+  const currency = props.currencySymbol;
   return (
     <div className="min-h-[760px] w-[320px] bg-white p-4 text-center text-[11px] text-black">
       <h1 className="text-lg font-bold">{props.companyName}</h1>
@@ -47,7 +48,7 @@ export default function ThermalTemplate(props: InvoiceTemplateProps) {
                 <div className="text-[10px]">{item.description}</div>
               </td>
               <td className="py-1 text-right">{item.qty}</td>
-              <td className="py-1 text-right">{formatMoney(item.total)}</td>
+              <td className="py-1 text-right">{formatMoney(item.total, currency)}</td>
             </tr>
           ))}
         </tbody>
@@ -56,12 +57,12 @@ export default function ThermalTemplate(props: InvoiceTemplateProps) {
       <div className="my-3 border-t border-dashed border-black" />
 
       <div className="space-y-1 text-left">
-        <Line label="Subtotal" value={props.subtotal} />
-        <Line label="Discount" value={props.discount} />
-        <Line label="Tax" value={props.taxAmount} />
+        <Line label="Subtotal" value={props.subtotal} currency={currency} />
+        <Line label="Discount" value={props.discount} currency={currency} />
+        <Line label="Tax" value={props.taxAmount} currency={currency} />
         <div className="flex justify-between border-t border-dashed border-black pt-2 text-base font-bold">
           <span>Total</span>
-          <span>{formatMoney(props.total)}</span>
+          <span>{formatMoney(props.total, currency)}</span>
         </div>
       </div>
 
@@ -71,11 +72,19 @@ export default function ThermalTemplate(props: InvoiceTemplateProps) {
   );
 }
 
-function Line({ label, value }: { label: string; value: number }) {
+function Line({
+  label,
+  value,
+  currency,
+}: {
+  label: string;
+  value: number;
+  currency?: string;
+}) {
   return (
     <div className="flex justify-between">
       <span>{label}</span>
-      <span>{formatMoney(value)}</span>
+      <span>{formatMoney(value, currency)}</span>
     </div>
   );
 }

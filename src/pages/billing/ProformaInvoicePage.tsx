@@ -48,12 +48,13 @@ import {
   type PrintBankDetails,
   usePrintableBanks,
 } from "../../utils/printBankDetails";
+import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 
 const Field = BillingField;
 
 // ─── Print data builder ───────────────────────────────────────────────────────
 
-function buildPrintData(data: {
+async function buildPrintData(data: {
   proformaNo: string;
   proformaDate: string;
   formState: Record<string, any>;
@@ -64,13 +65,20 @@ function buildPrintData(data: {
   paymentMode: string;
   bankDetails: PrintBankDetails | null;
 }) {
-  return {
+  const base = await createBasePrintSnapshot({
     documentTitle: "Proforma Invoice",
     invoiceNo: data.proformaNo,
     invoiceDate: data.proformaDate,
+    dueDate: data.proformaDate,
+  });
+  return {
+    ...base,
     customerName: data.formState.customer_name || "",
     customerPhone: data.formState.phone || "",
-    customerAddress: data.formState.trn_no || "",
+    // See billingPage.tsx buildPrintSnapshot — no real customer-address
+    // field exists in this document's payload, was previously the
+    // customer's own TRN mislabeled as address.
+    customerAddress: "",
     paymentMode: data.paymentMode,
     bankDetails: data.bankDetails,
     salesman: "",
@@ -91,11 +99,6 @@ function buildPrintData(data: {
     total: data.grandTotal,
     amountInWords: "",
     terms: "Proforma Invoice – Not a tax invoice",
-    companyName: "",
-    companyAddress: "",
-    companyPhone: "",
-    trn: "",
-    dueDate: data.proformaDate,
   };
 }
 
@@ -349,12 +352,12 @@ export default function ProformaInvoicePage() {
   };
 
   /** Print current form data without saving */
-  const handleHeaderPrint = () => {
+  const handleHeaderPrint = async () => {
     const items = currentItems();
     const paymentMode = getPrintablePaymentMode(formState, "CASH");
     openPrintForm(
       "proforma_invoice",
-      buildPrintData({
+      await buildPrintData({
         proformaNo,
         proformaDate,
         formState,
@@ -423,7 +426,7 @@ export default function ProformaInvoicePage() {
     // Capture print data before clearing state
     const paymentMode = getPrintablePaymentMode(formState, "CASH");
     const printSnapshot = shouldPrint
-      ? buildPrintData({
+      ? await buildPrintData({
           proformaNo,
           proformaDate,
           formState,

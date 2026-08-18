@@ -126,6 +126,19 @@ const defaultFields: DotField[] = [
   },
 ];
 
+// Optional letterhead fields — deliberately NOT in defaultFields (dot
+// matrix has historically targeted pre-printed letterhead stationery, so
+// auto-adding these would print duplicate company info over paper that
+// already has it). Offered here as an opt-in add so tenants on plain
+// continuous paper can place their own letterhead. See matching cases in
+// DotMatrixPrintPreview.tsx's resolveFieldValue.
+const LETTERHEAD_FIELD_OPTIONS: Array<{ id: string; label: string }> = [
+  { id: "company-name", label: "COMPANY NAME" },
+  { id: "company-address", label: "COMPANY ADDRESS" },
+  { id: "company-phone", label: "COMPANY PHONE" },
+  { id: "company-trn", label: "COMPANY TRN" },
+];
+
 const templateOptionLabels = [
   "Enable Company Name",
   "Enable Tax",
@@ -437,6 +450,40 @@ export default function DotMatrixDesignerPage() {
     setSelectedFieldId(id);
   };
 
+  const handleAddLetterheadField = (fieldId: string) => {
+    if (!fieldId) return;
+
+    const option = LETTERHEAD_FIELD_OPTIONS.find((o) => o.id === fieldId);
+    if (!option) return;
+
+    // Already placed once — reselecting just re-selects it instead of
+    // stacking a duplicate at the same default spot.
+    const existing = designerFields.find((field) => field.id === option.id);
+    if (existing) {
+      setSelectedFieldId(existing.id);
+      return;
+    }
+
+    // Stack new letterhead fields down the top-left corner, one row per
+    // existing letterhead field already placed — clear of the default
+    // fields, which all start at y:28 or below.
+    const placedCount = designerFields.filter((field) =>
+      LETTERHEAD_FIELD_OPTIONS.some((o) => o.id === field.id),
+    ).length;
+
+    const nextField: DotField = {
+      id: option.id,
+      label: option.label,
+      x: 8,
+      y: 6 + placedCount * 4,
+      width: 200,
+      align: "left",
+    };
+
+    setDesignerFields((prev) => [...prev, nextField]);
+    setSelectedFieldId(option.id);
+  };
+
   const handleAddRepeater = () => {
     const id = `repeater-${Date.now()}`;
 
@@ -615,6 +662,22 @@ export default function DotMatrixDesignerPage() {
           label="Repeater"
           onClick={handleAddRepeater}
         />
+
+        <select
+          value=""
+          onChange={(event) => handleAddLetterheadField(event.target.value)}
+          className="h-8 shrink-0 rounded-md border border-blue-300 bg-white px-2 text-[11px] font-semibold text-[#0072bc] outline-none hover:bg-blue-50"
+          title="Add an optional company letterhead field"
+        >
+          <option value="" disabled>
+            + Letterhead
+          </option>
+          {LETTERHEAD_FIELD_OPTIONS.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.label}
+            </option>
+          ))}
+        </select>
 
         <Divider />
 

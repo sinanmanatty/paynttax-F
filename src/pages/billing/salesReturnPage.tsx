@@ -49,6 +49,7 @@ import {
   resolvePrintBankDetails,
   usePrintableBanks,
 } from "../../utils/printBankDetails";
+import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 
 const Field = BillingField;
 
@@ -423,11 +424,58 @@ export default function SalesReturnPage() {
     setConfirmOpen(true);
   };
 
+  // Was previously spreading the raw createSalesReturn/updateSalesReturn
+  // API response straight into openPrintForm — that response is
+  // snake_case create-payload shape (customer_name, not customerName) and
+  // had no company letterhead fields at all (companyName/companyAddress/
+  // companyPhone/trn/currencySymbol), so every Sales Return print rendered
+  // with a blank header and the party name blank too. Mirrors
+  // PurchaseReturn.tsx's buildPrintSnapshot: build the invoice-shaped
+  // payload from formState + createBasePrintSnapshot, captured before the
+  // form gets cleared post-save.
+  const buildPrintSnapshot = async (returnNo: string) => {
+    const base = await createBasePrintSnapshot({
+      documentTitle: "Sale Return",
+      invoiceNo: returnNo,
+      invoiceDate: returnDate,
+      dueDate: returnDate,
+    });
+
+    const items = getItemsRef.current ? getItemsRef.current() : [];
+    const validItems = items.filter((i) => i.product_id && i.product_id !== 0);
+
+    return {
+      ...base,
+      customerName: formState.customer_name || "",
+      customerPhone: formState.phone || "",
+      customerAddress: "",
+      paymentMode: getPrintablePaymentMode(formState, "CASH"),
+      salesman: "",
+      items: validItems.map((i) => ({
+        name: i.product_name,
+        description: (i as any).specification || "",
+        qty: i.qty,
+        price: i.rate,
+        tax: i.tax_pct,
+        total: i.qty * i.rate,
+      })),
+      subtotal: subTotal,
+      taxAmount,
+      discount: discountAmount,
+      total: grandTotal,
+      amountInWords: "",
+      terms: "",
+    };
+  };
+
   // Single save path shared by Save, Save & Print and Save Draft — the only
   // difference between a draft and a posted Sales Return is the `status`
   // field. Same create/update service, same validation, same payload mapping.
   const performSave = async (status: "draft" | "posted", shouldPrint: boolean) => {
     setSaving(true);
+
+    // capture before state is cleared
+    const printSnapshot = shouldPrint ? await buildPrintSnapshot(returnNo) : null;
 
     const items = getItemsRef.current ? getItemsRef.current() : [];
     const validItems = items.filter((i) => i.product_id && i.product_id !== 0);
@@ -480,18 +528,18 @@ export default function SalesReturnPage() {
         })),
       };
 
-      const res = editingReturnId
-        ? await updateSalesReturn(editingReturnId, payload)
-        : await createSalesReturn(payload);
-      const savedData = res?.data?.data ?? payload;
+      if (editingReturnId) {
+        await updateSalesReturn(editingReturnId, payload);
+      } else {
+        await createSalesReturn(payload);
+      }
 
       if (status === "draft") {
         toast.success(`Draft ${returnNo} saved`);
-      } else if (shouldPrint) {
+      } else if (shouldPrint && printSnapshot) {
         const paymentMode = getPrintablePaymentMode(formState, "CASH");
         openPrintForm("sales_return", {
-          ...savedData,
-          paymentMode,
+          ...printSnapshot,
           bankDetails: resolvePrintBankDetails(banks, paymentMode),
         });
       } else {

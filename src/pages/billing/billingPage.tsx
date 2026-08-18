@@ -57,6 +57,7 @@ import {
   resolvePrintBankDetails,
   usePrintableBanks,
 } from "../../utils/printBankDetails";
+import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 
 type KotInvoiceState =
   | {
@@ -773,7 +774,7 @@ export default function BillingPage() {
         })),
       };
 
-      const printSnapshot = shouldPrint ? buildPrintSnapshot() : null;
+      const printSnapshot = shouldPrint ? await buildPrintSnapshot() : null;
 
       const response = editingInvoiceId
         ? await updateInvoice(editingInvoiceId, payload)
@@ -870,16 +871,26 @@ export default function BillingPage() {
     performSave("draft", false);
   };
 
-  const buildPrintSnapshot = () => {
+  const buildPrintSnapshot = async () => {
     const items = getItemsRef.current ? getItemsRef.current() : [];
     const paymentMode = getPrintablePaymentMode(formState, "CASH");
-    return {
+    const base = await createBasePrintSnapshot({
       documentTitle: "Invoice",
       invoiceNo,
       invoiceDate,
+      dueDate: invoiceDate,
+    });
+    return {
+      ...base,
       customerName: formState.customer_name || "",
       customerPhone: formState.phone || "",
-      customerAddress: formState.trn_no || "",
+      // No customer-address field exists anywhere in the Invoice
+      // create/response payload (only customer_name/trn_no/phone/email —
+      // see schemas/billing/invoiceSchema.py). Was previously showing the
+      // customer's own TRN here, which is wrong data, not just a missing
+      // one. Left blank rather than faked until an actual address source
+      // is wired into the invoice form/schema.
+      customerAddress: "",
       paymentMode,
       bankDetails: resolvePrintBankDetails(banks, paymentMode),
       salesman: formState.employee_name || "",
@@ -900,11 +911,6 @@ export default function BillingPage() {
       total: grandTotal,
       amountInWords: "",
       terms: "",
-      companyName: "",
-      companyAddress: "",
-      companyPhone: "",
-      trn: "",
-      dueDate: invoiceDate,
     };
   };
 
@@ -941,7 +947,7 @@ export default function BillingPage() {
             invoiceDate={invoiceDate}
             onDateChange={setInvoiceDate}
             onCreateInvoiceFrom={() => setShowFromSource(true)}
-            onPrint={() => openPrintForm("invoice", buildPrintSnapshot())}
+            onPrint={async () => openPrintForm("invoice", await buildPrintSnapshot())}
             onDrafts={() => setDraftsOpen(true)}
           />
 

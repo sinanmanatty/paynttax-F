@@ -44,6 +44,7 @@ import type { Ledger } from "../../types/creationTable";
 import { getResponseList, getResponseObject } from "../../utils/apiResponse";
 import { useAuthStore } from "../../store/authStore";
 import { usePrintModal } from "../../context/PrintModalContext";
+import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -547,7 +548,13 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   // Print a voucher through the shared pipeline. Ledger lines render as the
   // item table; documentTitle carries the voucher kind. Passing data overrides
   // form state (used after save, when the form has already been reset).
-  const openVoucherPrint = (data?: {
+  // Was building the print payload with companyName/companyAddress/
+  // companyPhone/trn hardcoded to "" and no currencySymbol at all — every
+  // voucher (Payment/Receipt/Journal/Debit/Credit Note) printed with a
+  // blank letterhead and fell back to formatMoney's "AED" default
+  // regardless of tenant currency. Wired through createBasePrintSnapshot
+  // like every other print builder (see PurchaseReturn.tsx buildPrintSnapshot).
+  const openVoucherPrint = async (data?: {
     voucherNo?: string;
     date?: string;
     rows?: typeof rows;
@@ -560,10 +567,15 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     const dateToPrint = data?.date || moreInfo.date;
     const totalToPrint = data?.total ?? grandTotal;
 
-    openPrintForm("invoice", {
+    const base = await createBasePrintSnapshot({
       documentTitle: voucherPrintTitle,
       invoiceNo: data?.voucherNo || voucherNo,
       invoiceDate: dateToPrint,
+      dueDate: dateToPrint,
+    });
+
+    openPrintForm("invoice", {
+      ...base,
       customerName: "",
       customerPhone: "",
       customerAddress: "",
@@ -583,11 +595,6 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
       total: totalToPrint,
       amountInWords: "",
       terms: data?.narration ?? narration ?? "",
-      companyName: "",
-      companyAddress: "",
-      companyPhone: "",
-      trn: "",
-      dueDate: dateToPrint,
       bankDetails: null,
     });
   };

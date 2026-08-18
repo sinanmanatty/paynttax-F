@@ -92,7 +92,7 @@ export default function PrintPopupForm() {
       <div className="fixed inset-0 z-[9998] bg-white print:hidden" />
       <div
         id="print-area"
-        className="fixed -left-[9999px] top-0 z-[9999] bg-white p-4 text-black print:static print:left-0 print:block"
+        className="fixed -left-[9999px] top-0 z-[9999] bg-white p-4 text-black print:static print:left-0 print:block print:p-0"
       >
       <style>{`
         @page {
@@ -145,6 +145,15 @@ export default function PrintPopupForm() {
 
           tfoot {
             display: table-footer-group;
+          }
+
+          .invoice-print-root {
+            min-height: 0 !important;
+            height: auto !important;
+            margin: 0 !important;
+            padding-bottom: 0 !important;
+            page-break-inside: avoid;
+            break-inside: avoid;
           }
         }
       `}</style>

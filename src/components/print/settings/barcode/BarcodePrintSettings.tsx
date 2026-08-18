@@ -11,6 +11,7 @@ import {
 } from "../../../../services/printSettingsService";
 import BarcodeDesignLabel from "./BarcodeDesignLabel";
 import {
+  ADDABLE_SYSTEM_FIELD_KEYS,
   defaultBarcodeSettings,
   normalizeBarcodeSettings,
   type BarcodeContentFieldKey,
@@ -19,7 +20,7 @@ import {
   type BarcodeLabelData,
   type CustomBarcodeField,
 } from "./barcodeDesignerTypes";
-import { BARCODE_FIELD_ROWS } from "./barcodeFieldRows";
+import { buildFieldRows } from "./barcodeFieldRows";
 import BarcodeFieldModal, {
   newCustomFieldId,
   type ModalState,
@@ -112,10 +113,43 @@ export default function BarcodePrintSettings() {
     });
   };
 
-  const createCustom = (displayName: string) => {
+  const createCustom = (name: string, value: string, isStatic: boolean) => {
     const field: CustomBarcodeField = {
       id: newCustomFieldId(),
-      name: displayName.trim() || "Custom Field",
+      name: name.trim() || "Custom Field",
+      value,
+      visible: isStatic,
+      fontSize: 9,
+      fontFamily: "Arial",
+      color: "#000000",
+      italic: false,
+      weight: "normal",
+    };
+    patch({ customFields: [...designer.customFields, field] });
+  };
+
+  const addSystemField = (key: BarcodeContentFieldKey) => {
+    patch({
+      activeFields: [...designer.activeFields, key],
+      fields: { ...designer.fields, [key]: { ...designer.fields[key], visible: true } },
+    });
+  };
+
+  const swapField = (oldKey: BarcodeContentFieldKey, newKey: BarcodeContentFieldKey) => {
+    patch({
+      activeFields: designer.activeFields.map((k) => (k === oldKey ? newKey : k)),
+      fields: {
+        ...designer.fields,
+        [oldKey]: { ...designer.fields[oldKey], visible: false },
+        [newKey]: { ...designer.fields[newKey], visible: true },
+      },
+    });
+  };
+
+  const swapToCustom = (oldKey: BarcodeContentFieldKey) => {
+    const field: CustomBarcodeField = {
+      id: newCustomFieldId(),
+      name: "Custom Field",
       value: "",
       visible: true,
       fontSize: 9,
@@ -124,7 +158,11 @@ export default function BarcodePrintSettings() {
       italic: false,
       weight: "normal",
     };
-    patch({ customFields: [...designer.customFields, field] });
+    patch({
+      activeFields: designer.activeFields.filter((k) => k !== oldKey),
+      fields: { ...designer.fields, [oldKey]: { ...designer.fields[oldKey], visible: false } },
+      customFields: [...designer.customFields, field],
+    });
     setModal({ mode: "edit-custom", id: field.id });
   };
 
@@ -477,7 +515,7 @@ export default function BarcodePrintSettings() {
             </p>
 
             <div className="space-y-2">
-              {BARCODE_FIELD_ROWS.map(({ key, row, editsPrefix }) => {
+              {buildFieldRows(designer.activeFields).map(({ key, row, editsPrefix }) => {
                 const field = designer.fields[key];
                 const rowId = `${key}-${row}`;
                 const checked = editsPrefix ? !!field.showLabel : field.visible;
@@ -625,8 +663,14 @@ export default function BarcodePrintSettings() {
         <BarcodeFieldModal
           modal={modal}
           designer={designer}
+          addableKeys={ADDABLE_SYSTEM_FIELD_KEYS.filter(
+            (key) => !designer.activeFields.includes(key),
+          )}
           onClose={() => setModal(null)}
           onCreate={createCustom}
+          onAddSystemField={addSystemField}
+          onSwapField={swapField}
+          onSwapToCustom={swapToCustom}
           onPatchField={patchField}
           onPatchCustom={patchCustom}
         />

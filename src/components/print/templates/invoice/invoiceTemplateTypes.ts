@@ -22,6 +22,9 @@ export type InvoiceTemplateProps = {
   companyAddress: string;
   companyPhone: string;
   trn: string;
+  /** Per-tenant currency symbol/code (e.g. "AED", "SAR", "$") from the
+   *  company profile. Falls back to "AED" in formatMoney() when absent. */
+  currencySymbol?: string;
   customerName: string;
   customerAddress: string;
   customerPhone: string;
@@ -51,8 +54,11 @@ export type InvoiceTemplateProps = {
   documentTitle?: string;
 };
 
-export const formatMoney = (amount: number | null | undefined) =>
-  `AED ${(amount ?? 0).toLocaleString("en-US", {
+export const formatMoney = (
+  amount: number | null | undefined,
+  currency: string = "AED",
+) =>
+  `${currency} ${(amount ?? 0).toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;

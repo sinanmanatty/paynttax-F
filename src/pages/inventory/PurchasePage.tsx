@@ -42,6 +42,7 @@ import {
   type PurchaseSourceType,
 } from "../../services/inventory/purchaseService";
 import { getPrintablePaymentMode } from "../../utils/printBankDetails";
+import { createBasePrintSnapshot, fetchCompanyProfile } from "../../utils/printCompanyProfile";
 
 // ─── Info Cell ────────────────────────────────────────────────────────────────
 
@@ -538,7 +539,10 @@ export default function PurchasePage() {
       return;
     }
     try {
-      const res = await getProducts();
+      const [res, companyProfile] = await Promise.all([
+        getProducts(),
+        fetchCompanyProfile(),
+      ]);
       const products: any[] = res?.data?.data ?? [];
       const byId = new Map(products.map((p) => [p.id, p]));
 
@@ -574,13 +578,20 @@ export default function PurchasePage() {
 
           return {
             name: item.product_name,
+            itemLocalName: product?.local_name || null,
             code: product?.code || "",
+            itemCode: product?.code || "",
             barcode,
             barcodeType: product?.barcode_type || null,
             price: item.rate,
+            taxExclusiveRate: product?.selling_price_exc_tax ?? null,
+            minSellingRate: product?.min_selling_rate ?? null,
+            maxSellingRate: product?.max_selling_rate ?? null,
             batchNo: batch?.batch_no || null,
             packDate: batch?.pack_date || null,
             expiry: batch?.expiry_date || null,
+            companyName: companyProfile.companyName || null,
+            companyLocalName: companyProfile.companyLocalName || null,
           };
         })
         .filter(Boolean);
@@ -599,34 +610,38 @@ export default function PurchasePage() {
     }
   };
 
-  const buildPrintSnapshot = (no: string) => ({
-    documentTitle: "Purchase Invoice",
-    invoiceNo: no,
-    invoiceDate: purchaseDate,
-    customerName: formState.supplier_name || "",
-    customerPhone: formState.phone || "",
-    paymentMode: getPrintablePaymentMode(formState, "CREDIT"),
-    salesman: formState.employee_name || "",
-    items: getValidItems().map((i) => ({
-      name: i.product_name,
-      description: (i as any).specification || "",
-      qty: i.qty,
-      price: i.rate,
-      tax: i.tax_pct,
-      total: i.qty * i.rate,
-    })),
-    subtotal: subTotal,
-    taxAmount,
-    discount: 0,
-    total: grandTotal,
-    amountInWords: "",
-    terms: "",
-    companyName: "",
-    companyAddress: "",
-    companyPhone: "",
-    trn: "",
-    dueDate: purchaseDate,
-  });
+  const buildPrintSnapshot = async (no: string) => {
+    const base = await createBasePrintSnapshot({
+      documentTitle: "Purchase Invoice",
+      invoiceNo: no,
+      invoiceDate: purchaseDate,
+      dueDate: purchaseDate,
+    });
+    return {
+      ...base,
+      // Party slot is the supplier here, not a customer — see
+      // PurchaseOrderPage.tsx buildPrintSnapshot for why the template prop
+      // is still named customerName/customerAddress.
+      customerName: formState.supplier_name || "",
+      customerPhone: formState.phone || "",
+      paymentMode: getPrintablePaymentMode(formState, "CREDIT"),
+      salesman: formState.employee_name || "",
+      items: getValidItems().map((i) => ({
+        name: i.product_name,
+        description: (i as any).specification || "",
+        qty: i.qty,
+        price: i.rate,
+        tax: i.tax_pct,
+        total: i.qty * i.rate,
+      })),
+      subtotal: subTotal,
+      taxAmount,
+      discount: 0,
+      total: grandTotal,
+      amountInWords: "",
+      terms: "",
+    };
+  };
 
   // Single save path shared by Save, Save & Print and Save Draft — the only
   // difference between a draft and a posted Purchase is the `status` field.
@@ -634,7 +649,7 @@ export default function PurchasePage() {
   const performSave = async (status: "draft" | "posted", shouldPrint: boolean) => {
     setSaving(true);
 
-    const printSnapshot = shouldPrint ? buildPrintSnapshot(purchaseNo) : null;
+    const printSnapshot = shouldPrint ? await buildPrintSnapshot(purchaseNo) : null;
     const validItems = getValidItems();
 
     const splits: { id: number; mode: string; amount: number }[] =
@@ -753,7 +768,7 @@ export default function PurchasePage() {
             onDateChange={setPurchaseDate}
             onCreateFromPO={() => setShowFromSource(true)}
             onMoreInfo={() => setMoreInfoOpen(true)}
-            onPrint={() => openPrintForm("purchase", buildPrintSnapshot(purchaseNo))}
+            onPrint={async () => openPrintForm("purchase", await buildPrintSnapshot(purchaseNo))}
             onDrafts={() => setDraftsOpen(true)}
           />
 

@@ -20,6 +20,7 @@ import { useCustomers } from "../../components/Billing/useCustomers";
 import { todayLocalDate } from "../../utils/localDate";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { useUnsavedNavigationWarning } from "../../hooks/useUnsavedNavigationWarning";
+import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 
 const STORAGE_KEY = "paynttax.serviceInvoices";
 const COUNTER_KEY = "paynttax.serviceInvoiceCounter";
@@ -128,7 +129,7 @@ export default function ServiceInvoicePage() {
     );
   };
 
-  const persistServiceInvoice = (shouldPrint = false) => {
+  const persistServiceInvoice = async (shouldPrint = false) => {
     if (!formState.customer_id) {
       toast.error("Please select a Customer");
       return;
@@ -181,21 +182,40 @@ export default function ServiceInvoicePage() {
       toast.success("Service invoice saved");
 
       if (shouldPrint) {
-        openPrintForm("invoice", {
+        // Field shape here previously didn't match InvoiceTemplateProps at
+        // all (trnNo/phone/email instead of customerAddress/customerPhone/
+        // trn/companyName, raw ServiceLine[] instead of mapped
+        // {name,description,qty,price,tax,total}) — was silently rendering
+        // blank/undefined in every template. Aligned to the same shape the
+        // other 8 print builders use.
+        const base = await createBasePrintSnapshot({
           documentTitle: "Service Invoice",
           invoiceNo: serviceNo,
           invoiceDate,
-          customerName: formState.customer_name,
-          trnNo: formState.trn_no,
-          phone: formState.phone,
-          email: formState.email,
+          dueDate: invoiceDate,
+        });
+        openPrintForm("service_invoice", {
+          ...base,
+          customerName: formState.customer_name || "",
+          customerPhone: formState.phone || "",
+          // No real customer-address field exists here either — see
+          // billingPage.tsx buildPrintSnapshot.
+          customerAddress: "",
           paymentMode: invoice.payment_method,
-          items,
+          items: items.map((item) => ({
+            name: item.product_name || "",
+            description: item.specification || item.scope || "",
+            qty: item.qty || 0,
+            price: item.rate || 0,
+            tax: item.tax_pct || 0,
+            total: (item.qty || 0) * (item.rate || 0),
+          })),
           subtotal: subTotal,
           taxAmount,
           discount: discountAmount,
           total: grandTotal,
-          narration: formState.narration || "",
+          amountInWords: "",
+          terms: formState.narration || "",
         });
       }
 

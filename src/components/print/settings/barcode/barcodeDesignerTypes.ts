@@ -13,12 +13,41 @@
 export type BarcodeContentFieldKey =
   | "cursymbol"
   | "companyName"
+  | "companyLocalName"
   | "name"
+  | "itemLocalName"
+  | "itemCode"
   | "code"
   | "price"
+  | "taxExclusiveRate"
+  | "minSellingRate"
+  | "maxSellingRate"
   | "batchNo"
   | "packDate"
   | "expiry";
+
+/** System fields addable/removable via the Barcode Fields tab's Create
+ * dropdown (everything except `cursymbol`, which stays a fixed default row
+ * like the reference app — it never appears in that app's Field dropdown
+ * either). Order here is the dropdown's display order. */
+export const ADDABLE_SYSTEM_FIELD_KEYS: Exclude<
+  BarcodeContentFieldKey,
+  "cursymbol"
+>[] = [
+  "companyName",
+  "companyLocalName",
+  "name",
+  "itemLocalName",
+  "itemCode",
+  "code",
+  "taxExclusiveRate",
+  "price",
+  "minSellingRate",
+  "maxSellingRate",
+  "packDate",
+  "expiry",
+  "batchNo",
+];
 
 /** Font weight choices offered in each field's "Weight" panel — see
  * WEIGHT_OPTIONS for the CSS font-weight each one maps to. */
@@ -86,11 +115,22 @@ export type BarcodeDesignerSettings = {
   margins: { top: number; bottom: number; left: number; right: number };
   /** Logo image as a data URL, or null when none uploaded. */
   logoUrl: string | null;
-  /** Content lines rendered on each label. */
+  /** Per-field style/config for every possible system field, keyed by
+   * BarcodeContentFieldKey — always fully populated (see
+   * normalizeBarcodeSettings) regardless of whether a field is currently
+   * active. Holds appearance even for fields the user has removed, so
+   * re-adding one via the Fields tab restores its old styling. */
   fields: Record<BarcodeContentFieldKey, BarcodeContentFieldSetting>;
-  /** User-created fields (Barcode Fields tab "Create" button) — arbitrary
-   * name/value pairs printed as a static text line, independent of the 9
-   * fixed system fields above. */
+  /** Which system fields are currently shown as rows in the Barcode Fields
+   * tab / eligible to print (in display order). `cursymbol` is a fixed
+   * default row and is never listed here — see ADDABLE_SYSTEM_FIELD_KEYS.
+   * A field's `fields[key].visible` is the actual print gate; this array is
+   * what drives the Fields tab's add/remove UI and keeps it in sync with
+   * `visible` (added → visible:true, removed → visible:false). */
+  activeFields: BarcodeContentFieldKey[];
+  /** User-created fields (Barcode Fields tab "Create" button, "Custom"
+   * option) — arbitrary name/value pairs printed as a static text line,
+   * independent of the system fields above. */
   customFields: CustomBarcodeField[];
 };
 
@@ -120,6 +160,11 @@ export type CustomBarcodeField = {
 /** A single label's data — the union of fields a label can render. */
 export type BarcodeLabelData = {
   name?: string;
+  /** Item's local/native-language name — product_model.local_name. */
+  itemLocalName?: string | null;
+  /** Item code (SKU) as its own printed line — distinct from `code`/
+   * `barcode` below, which drive the human-readable text under the bars. */
+  itemCode?: string | null;
   code?: string | null;
   barcode?: string | null;
   /** Symbology for this specific label's barcode (Code39/Code128/EAN13),
@@ -127,7 +172,11 @@ export type BarcodeLabelData = {
    * absent, matching this codebase's original default. */
   barcodeType?: string | null;
   price?: number | string | null;
+  taxExclusiveRate?: number | string | null;
+  minSellingRate?: number | string | null;
+  maxSellingRate?: number | string | null;
   companyName?: string | null;
+  companyLocalName?: string | null;
   /** Batch number — present only on a BATCH label (see printBatchLabels /
    * printBarcodeLabelsForPurchase). Absent on a plain PRODUCT label. */
   batchNo?: string | null;
@@ -204,6 +253,14 @@ export const defaultBarcodeSettings: BarcodeDesignerSettings = {
       italic: false,
       weight: "normal",
     },
+    companyLocalName: {
+      visible: false,
+      fontSize: 8,
+      fontFamily: "Arial",
+      color: "#4B5563",
+      italic: false,
+      weight: "normal",
+    },
     name: {
       visible: true,
       fontSize: 9,
@@ -211,6 +268,22 @@ export const defaultBarcodeSettings: BarcodeDesignerSettings = {
       color: "#000000",
       italic: false,
       weight: "semibold",
+    },
+    itemLocalName: {
+      visible: false,
+      fontSize: 9,
+      fontFamily: "Arial",
+      color: "#000000",
+      italic: false,
+      weight: "normal",
+    },
+    itemCode: {
+      visible: false,
+      fontSize: 8,
+      fontFamily: "Courier New",
+      color: "#000000",
+      italic: false,
+      weight: "normal",
     },
     code: {
       visible: true,
@@ -224,6 +297,30 @@ export const defaultBarcodeSettings: BarcodeDesignerSettings = {
       visible: true,
       fontSize: 9,
       label: "",
+      fontFamily: "Arial",
+      color: "#000000",
+      italic: false,
+      weight: "medium",
+    },
+    taxExclusiveRate: {
+      visible: false,
+      fontSize: 9,
+      fontFamily: "Arial",
+      color: "#000000",
+      italic: false,
+      weight: "medium",
+    },
+    minSellingRate: {
+      visible: false,
+      fontSize: 9,
+      fontFamily: "Arial",
+      color: "#000000",
+      italic: false,
+      weight: "medium",
+    },
+    maxSellingRate: {
+      visible: false,
+      fontSize: 9,
       fontFamily: "Arial",
       color: "#000000",
       italic: false,
@@ -260,18 +357,49 @@ export const defaultBarcodeSettings: BarcodeDesignerSettings = {
       weight: "normal",
     },
   },
+  // Legacy fixed-row set (pre-redesign) — every settings object saved before
+  // the dropdown-driven Fields tab existed effectively had exactly these 7
+  // active (cursymbol was, and still is, a separate fixed default row not
+  // tracked in activeFields). Used as both the default for brand-new
+  // settings and the migration fallback for old saved ones in
+  // normalizeBarcodeSettings below.
+  activeFields: ["companyName", "name", "code", "price", "batchNo", "packDate", "expiry"],
   customFields: [],
 };
 
-/** Deep-merge persisted/partial settings over the defaults (runtime safety). */
+/** Deep-merge persisted/partial settings over the defaults (runtime safety).
+ * Also migrates pre-redesign settings that have no `activeFields` array yet
+ * — those always meant "the legacy 7 fixed rows", so they fall back to
+ * defaultBarcodeSettings.activeFields rather than an empty list (which would
+ * silently blank every label that was printing fine before this change). */
 export function normalizeBarcodeSettings(
   raw: Partial<BarcodeDesignerSettings> | null | undefined,
+  /** Per-tenant currency symbol from the company profile (e.g. "AED",
+   *  "SAR"). Only used to seed the `cursymbol` field's default label when
+   *  the tenant has never customized it — once a tenant has explicitly set
+   *  (or saved) a cursymbol label, that value always wins here, so this
+   *  never silently overwrites an intentional per-field choice. */
+  currencySymbol?: string,
 ): BarcodeDesignerSettings {
-  if (!raw) return defaultBarcodeSettings;
+  const cursymbolSeed = currencySymbol
+    ? { ...defaultBarcodeSettings.fields.cursymbol, label: currencySymbol }
+    : defaultBarcodeSettings.fields.cursymbol;
+
+  if (!raw) {
+    return {
+      ...defaultBarcodeSettings,
+      fields: { ...defaultBarcodeSettings.fields, cursymbol: cursymbolSeed },
+    };
+  }
 
   const keys = Object.keys(
     defaultBarcodeSettings.fields,
   ) as BarcodeContentFieldKey[];
+
+  const rawActive = Array.isArray(raw.activeFields) ? raw.activeFields : null;
+  const activeFields = (rawActive ?? defaultBarcodeSettings.activeFields).filter(
+    (key, index, arr) => key !== "cursymbol" && keys.includes(key) && arr.indexOf(key) === index,
+  );
 
   return {
     ...defaultBarcodeSettings,
@@ -279,9 +407,12 @@ export function normalizeBarcodeSettings(
     fields: Object.fromEntries(
       keys.map((key) => [
         key,
-        { ...defaultBarcodeSettings.fields[key], ...raw.fields?.[key] },
+        key === "cursymbol"
+          ? { ...cursymbolSeed, ...raw.fields?.cursymbol }
+          : { ...defaultBarcodeSettings.fields[key], ...raw.fields?.[key] },
       ]),
     ) as BarcodeDesignerSettings["fields"],
+    activeFields,
     customFields: Array.isArray(raw.customFields) ? raw.customFields : [],
     margins: { ...defaultBarcodeSettings.margins, ...raw.margins },
   };

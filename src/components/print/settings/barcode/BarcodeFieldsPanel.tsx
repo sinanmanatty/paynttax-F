@@ -3,13 +3,14 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 
 import { usePrintSettings } from "../../../../context/PrintSettingsContext";
 import {
+  ADDABLE_SYSTEM_FIELD_KEYS,
   normalizeBarcodeSettings,
   type BarcodeContentFieldKey,
   type BarcodeContentFieldSetting,
   type BarcodeDesignerSettings,
   type CustomBarcodeField,
 } from "./barcodeDesignerTypes";
-import { BARCODE_FIELD_ROWS } from "./barcodeFieldRows";
+import { buildFieldRows } from "./barcodeFieldRows";
 import BarcodeFieldModal, {
   newCustomFieldId,
   type ModalState,
@@ -60,10 +61,56 @@ export default function BarcodeFieldsPanel() {
     });
   };
 
-  const createCustom = (displayName: string) => {
+  // isStatic mirrors the existing edit-custom modal's "Static" checkbox,
+  // which is really this field's print-visibility toggle (same dual-duty
+  // "Static" naming the fixed-field rows use — see BarcodeFieldModal.tsx).
+  const createCustom = (name: string, value: string, isStatic: boolean) => {
     const field: CustomBarcodeField = {
       id: newCustomFieldId(),
-      name: displayName.trim() || "Custom Field",
+      name: name.trim() || "Custom Field",
+      value,
+      visible: isStatic,
+      fontSize: 9,
+      fontFamily: "Arial",
+      color: "#000000",
+      italic: false,
+      weight: "normal",
+    };
+    save({ ...designer, customFields: [...designer.customFields, field] });
+  };
+
+  const addableKeys = ADDABLE_SYSTEM_FIELD_KEYS.filter(
+    (key) => !designer.activeFields.includes(key),
+  );
+
+  const addSystemField = (key: BarcodeContentFieldKey) => {
+    save({
+      ...designer,
+      activeFields: [...designer.activeFields, key],
+      fields: { ...designer.fields, [key]: { ...designer.fields[key], visible: true } },
+    });
+  };
+
+  // Swaps an active row's field key in place (same position in
+  // activeFields) — old key deactivated, new key activated with its own
+  // stored styling (not the old key's, since they're different fields with
+  // different default appearance).
+  const swapField = (oldKey: BarcodeContentFieldKey, newKey: BarcodeContentFieldKey) => {
+    save({
+      ...designer,
+      activeFields: designer.activeFields.map((k) => (k === oldKey ? newKey : k)),
+      fields: {
+        ...designer.fields,
+        [oldKey]: { ...designer.fields[oldKey], visible: false },
+        [newKey]: { ...designer.fields[newKey], visible: true },
+      },
+    });
+  };
+
+  const swapToCustom = (oldKey: BarcodeContentFieldKey) => {
+    const field: CustomBarcodeField = {
+      id: newCustomFieldId(),
+      name: "Custom Field",
       value: "",
       visible: true,
       fontSize: 9,
@@ -72,8 +119,21 @@ export default function BarcodeFieldsPanel() {
       italic: false,
       weight: "normal",
     };
-    save({ ...designer, customFields: [...designer.customFields, field] });
+    save({
+      ...designer,
+      activeFields: designer.activeFields.filter((k) => k !== oldKey),
+      fields: { ...designer.fields, [oldKey]: { ...designer.fields[oldKey], visible: false } },
+      customFields: [...designer.customFields, field],
+    });
     setModal({ mode: "edit-custom", id: field.id });
+  };
+
+  const removeSystemField = (key: BarcodeContentFieldKey) => {
+    save({
+      ...designer,
+      activeFields: designer.activeFields.filter((active) => active !== key),
+      fields: { ...designer.fields, [key]: { ...designer.fields[key], visible: false } },
+    });
   };
 
   return (
@@ -102,11 +162,16 @@ export default function BarcodeFieldsPanel() {
           </tr>
         </thead>
         <tbody>
-          {BARCODE_FIELD_ROWS.map(({ key, row, editsPrefix }) => {
+          {buildFieldRows(designer.activeFields).map(({ key, row, editsPrefix }) => {
             const field = designer.fields[key];
             const staticChecked = editsPrefix ? !!field.showLabel : field.visible;
             const canHaveValue = editsPrefix || key === "cursymbol";
             const fieldValue = canHaveValue ? field.label || "–" : "–";
+            // cursymbol is the one fixed default row (matches the reference
+            // app, whose Field dropdown never offers a currency-symbol
+            // field either) — every other row was added via Create and can
+            // be removed the same way it was added.
+            const removable = key !== "cursymbol";
 
             return (
               <tr key={`${key}-${row}`} className="border-b border-gray-100">
@@ -136,10 +201,15 @@ export default function BarcodeFieldsPanel() {
                     </button>
                     <button
                       type="button"
-                      disabled
-                      title="System field — cannot be removed"
+                      disabled={!removable}
+                      onClick={removable ? () => removeSystemField(key) : undefined}
+                      title={removable ? undefined : "Fixed default field — cannot be removed"}
                       aria-label={`Delete ${row}`}
-                      className="flex h-8 w-8 cursor-not-allowed items-center justify-center rounded-full border border-gray-200 text-gray-300"
+                      className={
+                        removable
+                          ? "flex h-8 w-8 items-center justify-center rounded-full border border-gray-200 text-red-600 hover:bg-red-50"
+                          : "flex h-8 w-8 cursor-not-allowed items-center justify-center rounded-full border border-gray-200 text-gray-300"
+                      }
                     >
                       <Trash2 size={14} />
                     </button>
@@ -190,8 +260,12 @@ export default function BarcodeFieldsPanel() {
         <BarcodeFieldModal
           modal={modal}
           designer={designer}
+          addableKeys={addableKeys}
           onClose={() => setModal(null)}
           onCreate={createCustom}
+          onAddSystemField={addSystemField}
+          onSwapField={swapField}
+          onSwapToCustom={swapToCustom}
           onPatchField={patchField}
           onPatchCustom={patchCustom}
         />

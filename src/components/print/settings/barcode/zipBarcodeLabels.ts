@@ -161,8 +161,17 @@ function labelToPngBlob(
     if (fields.companyName.visible && label.companyName) {
       render(label.companyName, fields.companyName);
     }
+    if (fields.companyLocalName.visible && label.companyLocalName) {
+      render(label.companyLocalName, fields.companyLocalName);
+    }
     if (fields.name.visible && label.name) {
       render(label.name, fields.name);
+    }
+    if (fields.itemLocalName.visible && label.itemLocalName) {
+      render(label.itemLocalName, fields.itemLocalName);
+    }
+    if (fields.itemCode.visible && label.itemCode) {
+      render(label.itemCode, fields.itemCode);
     }
     if (
       fields.price.visible &&
@@ -179,6 +188,42 @@ function labelToPngBlob(
           ? `${fields.cursymbol.label} `
           : "";
       render(`${prefix}${priceText}`, fields.price);
+    }
+    if (
+      fields.taxExclusiveRate.visible &&
+      label.taxExclusiveRate !== null &&
+      label.taxExclusiveRate !== undefined &&
+      label.taxExclusiveRate !== ""
+    ) {
+      const numeric = Number(label.taxExclusiveRate);
+      render(
+        Number.isNaN(numeric) ? String(label.taxExclusiveRate) : numeric.toFixed(2),
+        fields.taxExclusiveRate,
+      );
+    }
+    if (
+      fields.minSellingRate.visible &&
+      label.minSellingRate !== null &&
+      label.minSellingRate !== undefined &&
+      label.minSellingRate !== ""
+    ) {
+      const numeric = Number(label.minSellingRate);
+      render(
+        Number.isNaN(numeric) ? String(label.minSellingRate) : numeric.toFixed(2),
+        fields.minSellingRate,
+      );
+    }
+    if (
+      fields.maxSellingRate.visible &&
+      label.maxSellingRate !== null &&
+      label.maxSellingRate !== undefined &&
+      label.maxSellingRate !== ""
+    ) {
+      const numeric = Number(label.maxSellingRate);
+      render(
+        Number.isNaN(numeric) ? String(label.maxSellingRate) : numeric.toFixed(2),
+        fields.maxSellingRate,
+      );
     }
 
     // Always scale to fill the available width — matches BarcodeDesignLabel's

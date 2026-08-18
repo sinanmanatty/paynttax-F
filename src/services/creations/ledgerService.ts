@@ -1,6 +1,11 @@
 import api from "../../api/api"; // adjust this import to match your actual axios instance path
 
-export const getAllLedgers = () => api.get("/ledger");
+// includeBankLedgers=true also returns each Bank's own auto-linked Ledger
+// (hidden by default so it doesn't clutter the manual voucher-entry ledger
+// picker / Ledger Master list). Ledger Report needs it true — pulling a
+// bank account's own statement is a standard accounting requirement.
+export const getAllLedgers = (includeBankLedgers = false) =>
+  api.get("/ledger", { params: includeBankLedgers ? { include_bank_ledgers: true } : {} });
 
 export const getPaymentModeLedgers = async () => {
   const res = await getAllLedgers();
