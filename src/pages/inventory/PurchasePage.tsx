@@ -427,6 +427,7 @@ export default function PurchasePage() {
           currency: loaded.currency || "INR",
           tax_mode: loaded.tax_mode || "exclusive",
           payment_method: loaded.payment_method || "CREDIT",
+          bank_id: loaded.bank_id ?? null,
           payments: loaded.payments || [],
           purchase_order_id: loaded.purchase_order_id || "",
           purchase_order_no: loaded.purchase_order_no || "",
@@ -659,6 +660,9 @@ export default function PurchasePage() {
           splits.length > 1 ? "MULTIPLE"
             : splits.length === 1 ? splits[0].mode
               : (formState.payment_method || "CREDIT"),
+        // Only meaningful for the single-mode BANK path — split payments
+        // (MULTIPLE) don't carry a single bank_id today.
+        bank_id: splits.length === 0 ? (formState.bank_id || undefined) : undefined,
         discount_amount: discountAmount,
         adjustment_amount: adjustmentAmount,
         narration: formState.narration || undefined,
@@ -788,6 +792,8 @@ export default function PurchasePage() {
                   onPaymentsChange={(p) => handleFormChange("payments", p)}
                   narration={formState.narration || ""}
                   onNarrationChange={(n) => handleFormChange("narration", n)}
+                  bankId={formState.bank_id ?? null}
+                  onBankIdChange={(id) => handleFormChange("bank_id", id)}
                 />
               </div>
               <div className="col-span-5">

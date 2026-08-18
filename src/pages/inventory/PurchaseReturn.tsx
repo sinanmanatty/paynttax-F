@@ -322,6 +322,7 @@ export default function PurchaseReturnPage() {
           stock_location_id: loaded.stock_location_id || "",
           tax_mode: loaded.tax_mode || "exclusive",
           payment_method: loaded.refund_method || "CREDIT",
+          bank_id: loaded.bank_id ?? null,
           narration: loaded.narration || "",
           generate_debit_note: Boolean(loaded.generate_debit_note),
         }));
@@ -483,6 +484,10 @@ export default function PurchaseReturnPage() {
         // never post a CASH/BANK refund differently from a CREDIT
         // adjustment. CREDIT keeps the original payable-adjustment behavior.
         refund_method: (formState.payment_method || "CREDIT").toUpperCase(),
+        // Specific Bank chosen when refund_method === "BANK" — same
+        // bank_id plumbing as Purchase, so a bank-refunded return posts to
+        // the right linked ledger instead of the backend guessing.
+        bank_id: formState.bank_id || undefined,
         discount_amount: discountAmount,
         adjustment_amount: adjustmentAmount,
         generate_debit_note: Boolean(formState.generate_debit_note),
@@ -654,6 +659,8 @@ export default function PurchaseReturnPage() {
                   onPaymentsChange={(p) => handleFormChange("payments", p)}
                   narration={formState.narration || ""}
                   onNarrationChange={(n) => handleFormChange("narration", n)}
+                  bankId={formState.bank_id ?? null}
+                  onBankIdChange={(id) => handleFormChange("bank_id", id)}
                 />
               </div>
               <div className="col-span-5">

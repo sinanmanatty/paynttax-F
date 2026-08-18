@@ -29,6 +29,10 @@ export interface PurchaseCreate {
   currency:           string;
   tax_mode:           string;
   payment_method:     string;
+  // Specific Bank chosen when payment_method === "BANK" — required to
+  // disambiguate which bank once an admin has 2+ (see
+  // services/accounting/rules/_shared.py::bank_ledger on the backend).
+  bank_id?:           number;
   discount_amount:    number;
   adjustment_amount:  number;
   narration?:         string;
@@ -81,6 +85,7 @@ export interface PurchaseOut {
   currency: string;
   tax_mode: string;
   payment_method: string;
+  bank_id?: number;
   sub_total: number;
   tax_amount: number;
   discount_amount: number;

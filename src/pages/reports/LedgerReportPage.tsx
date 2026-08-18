@@ -7,6 +7,7 @@ import Breadcrumb from "../../components/common/Breadcrumb";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { getAllLedgers } from "../../services/creations/ledgerService";
+import { getBanks } from "../../services/creations/bankService";
 import { getLedgerReport } from "../../services/reports/reportsService";
 import { exportTableToExcel } from "../../utils/exportToExcel";
 import { getResponseList } from "../../utils/apiResponse";
@@ -48,6 +49,13 @@ type LedgerOption = {
   code?: string;
   account_group?: string;
   status?: string;
+};
+
+type BankOption = {
+  id?: number;
+  bank_id?: number;
+  name?: string;
+  account_number?: string;
 };
 
 const formatLocalDate = (date: Date) => {
@@ -141,6 +149,15 @@ export default function LedgerReportPage() {
   const [displayItemDetails, setDisplayItemDetails] = useState(false);
   const [rows, setRows] = useState<LedgerRow[]>([]);
   const [ledgers, setLedgers] = useState<LedgerOption[]>([]);
+  const [banks, setBanks] = useState<BankOption[]>([]);
+  // Set only when the user picks a BANK suggestion (or arrives via a
+  // bank_id URL param) — never derived from ledger_name. A Bank's
+  // auto-linked Ledger (bankRepository.py::create_bank) is excluded from
+  // getAllLedgers()'s picker by ledger_code ("BANK-%"), so name/ledger_id
+  // matching here can otherwise collide with an unrelated, empty ledger
+  // that happens to share the bank's display name — this resolves the
+  // Bank the same way Bank Book Report does: bank.id -> Ledger.bank_id.
+  const [selectedBankId, setSelectedBankId] = useState<number | undefined>(initialBankId);
   const [loading, setLoading] = useState(false);
   const [ledgerFocused, setLedgerFocused] = useState(false);
   const [expandedItemRows, setExpandedItemRows] = useState<Record<string, boolean>>({});
@@ -153,6 +170,9 @@ export default function LedgerReportPage() {
     getAllLedgers()
       .then((res) => setLedgers(getResponseList<LedgerOption>(res)))
       .catch(() => setLedgers([]));
+    getBanks()
+      .then((res) => setBanks(getResponseList<BankOption>(res)))
+      .catch(() => setBanks([]));
   }, []);
 
   useEffect(() => {
@@ -197,6 +217,16 @@ export default function LedgerReportPage() {
         return [name, code, group].some((value) => value.toLowerCase().includes(ledgerSearch));
       })
     : [];
+  // Banks' own auto-linked ledgers are deliberately excluded from
+  // getAllLedgers() (ledger_code "BANK-%") so they don't clutter the
+  // manual ledger picker elsewhere. Surfacing Banks here as their own
+  // suggestions — resolved via bank_id, not name — is what lets this page
+  // reach the real posted entries instead of only whatever plain Ledger
+  // row happens to share a Bank's display name.
+  const filteredBankNames =
+    ledgerSearch && (!searchType || searchType === "name")
+      ? banks.filter((bank) => (bank.name || "").toLowerCase().includes(ledgerSearch))
+      : [];
 
   async function loadReport(
     selectedLedger = ledgerName,
@@ -219,7 +249,15 @@ export default function LedgerReportPage() {
         to_date: selectedTo || undefined,
         ledger_name: selectedLedger.trim(),
         ledger_id: selectedLedger === ledgerName ? ledgerId : undefined,
-        bank_id: selectedLedger === initialLedger ? initialBankId : undefined,
+        // Prefer the explicit Bank selection (bank.id -> Ledger.bank_id on
+        // the backend) over name/id matching — falls back to a bank_id
+        // carried in the URL only for the very first auto-triggered load.
+        bank_id:
+          selectedLedger === ledgerName
+            ? selectedBankId
+            : selectedLedger === initialLedger
+              ? initialBankId
+              : undefined,
         include_pdc: selectedIncludePdc,
       });
       setRows(Array.isArray(data) ? data : []);
@@ -238,6 +276,7 @@ export default function LedgerReportPage() {
     setToDate(current);
     setLedgerName("");
     setLedgerId(undefined);
+    setSelectedBankId(undefined);
     setSearchType("");
     setSortBy("all");
     setSortOrder("asc");
@@ -352,6 +391,7 @@ export default function LedgerReportPage() {
                       onChange={(event) => {
                         setLedgerName(event.target.value);
                         setLedgerId(undefined);
+                        setSelectedBankId(undefined);
                         setLedgerFocused(true);
                       }}
                     />
@@ -363,6 +403,7 @@ export default function LedgerReportPage() {
                           event.preventDefault();
                           setLedgerName("");
                           setLedgerId(undefined);
+                          setSelectedBankId(undefined);
                           setRows([]);
                           setLedgerFocused(true);
                         }}
@@ -374,44 +415,77 @@ export default function LedgerReportPage() {
                   </div>
                   {ledgerFocused && (
                     <div className="absolute left-0 right-0 top-[64px] z-20 max-h-[370px] overflow-auto rounded-md border border-[#B8C7DD] bg-white text-sm text-[#0d254b] shadow-lg">
-                      {filteredLedgerNames.length === 0 ? (
+                      {filteredLedgerNames.length === 0 && filteredBankNames.length === 0 ? (
                         <div className="px-4 py-4 text-center text-slate-400">
                           Select or type...
                         </div>
                       ) : (
-                        filteredLedgerNames.map((ledger, index) => {
-                          const name = ledger.ledger_name || ledger.name || "";
-                          const code = ledger.ledger_code || ledger.code || "";
-                          const group = ledger.account_group || "";
-                          return (
-                          <button
-                            key={`${name}-${code}-${index}`}
-                            type="button"
-                            className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-4 px-4 py-3 text-left hover:bg-[#d8e6ff] focus:bg-[#d8e6ff]"
-                            onMouseDown={() => {
-                              setLedgerName(name);
-                              setLedgerId(ledger.id);
-                              setLedgerFocused(false);
-                            }}
-                          >
-                            <span className="min-w-0">
-                              <span className="block truncate font-semibold text-slate-700">
-                                {name}
+                        <>
+                          {filteredBankNames.map((bank, index) => {
+                            const bId = bank.id ?? bank.bank_id;
+                            return (
+                              <button
+                                key={`bank-${bId}-${index}`}
+                                type="button"
+                                className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-4 px-4 py-3 text-left hover:bg-[#d8e6ff] focus:bg-[#d8e6ff]"
+                                onMouseDown={() => {
+                                  setLedgerName(bank.name || "");
+                                  setLedgerId(undefined);
+                                  setSelectedBankId(bId);
+                                  setLedgerFocused(false);
+                                }}
+                              >
+                                <span className="min-w-0">
+                                  <span className="block truncate font-semibold text-slate-700">
+                                    {bank.name}
+                                  </span>
+                                  {bank.account_number && (
+                                    <span className="mt-2 block truncate text-sm text-black">
+                                      A/C : {bank.account_number}
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="self-center whitespace-nowrap text-xs font-medium italic text-sky-500">
+                                  BANK
+                                </span>
+                              </button>
+                            );
+                          })}
+                          {filteredLedgerNames.map((ledger, index) => {
+                            const name = ledger.ledger_name || ledger.name || "";
+                            const code = ledger.ledger_code || ledger.code || "";
+                            const group = ledger.account_group || "";
+                            return (
+                            <button
+                              key={`${name}-${code}-${index}`}
+                              type="button"
+                              className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-4 px-4 py-3 text-left hover:bg-[#d8e6ff] focus:bg-[#d8e6ff]"
+                              onMouseDown={() => {
+                                setLedgerName(name);
+                                setLedgerId(ledger.id);
+                                setSelectedBankId(undefined);
+                                setLedgerFocused(false);
+                              }}
+                            >
+                              <span className="min-w-0">
+                                <span className="block truncate font-semibold text-slate-700">
+                                  {name}
+                                </span>
+                                {code && (
+                                  <span className="mt-2 block truncate text-sm text-black">
+                                    CODE : {code}
+                                  </span>
+                                )}
                               </span>
-                              {code && (
-                                <span className="mt-2 block truncate text-sm text-black">
-                                  CODE : {code}
+                              {group && (
+                                <span className="self-center whitespace-nowrap text-xs font-medium italic text-sky-500">
+                                  {group.toUpperCase()}
                                 </span>
                               )}
-                            </span>
-                            {group && (
-                              <span className="self-center whitespace-nowrap text-xs font-medium italic text-sky-500">
-                                {group.toUpperCase()}
-                              </span>
-                            )}
-                          </button>
-                          );
-                        })
+                            </button>
+                            );
+                          })}
+                        </>
                       )}
                     </div>
                   )}

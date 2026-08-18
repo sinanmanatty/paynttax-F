@@ -38,6 +38,9 @@ export interface PurchaseReturnCreate {
   /** CREDIT (payable adjustment) | CASH | BANK — drives which ledger the
    *  settlement leg posts to on the backend. */
   refund_method?:      string;
+  // Specific Bank chosen when refund_method === "BANK" — same reasoning as
+  // PurchaseCreate.bank_id.
+  bank_id?:            number;
   discount_amount?:    number;
   adjustment_amount?:  number;
   generate_debit_note?: boolean;

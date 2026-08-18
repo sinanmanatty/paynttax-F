@@ -33,6 +33,15 @@ interface Props {
   onPaymentsChange: (p: { id: number; mode: string; amount: number }[]) => void;
   narration: string;
   onNarrationChange: (n: string) => void;
+  // Which specific Bank (by id) this document should settle through when
+  // paymentMethod is BANK-mode. Optional — pages that don't pass this yet
+  // just keep the old name-only behavior for paymentMethod. When the
+  // caller DOES wire this up, an admin with 2+ banks no longer needs the
+  // backend to guess which one from a display-name string: the exact
+  // bank_id rides along with the document (Purchase.bank_id etc.) straight
+  // to settlement_ledger()/bank_ledger().
+  bankId?: number | null;
+  onBankIdChange?: (id: number | null) => void;
 }
 
 type BankOption = {
@@ -70,6 +79,8 @@ export default function PaymentSection({
   onPaymentsChange,
   narration,
   onNarrationChange,
+  bankId = null,
+  onBankIdChange,
 }: Props) {
   const config = paymentData[type] ?? paymentData.billing!;
   const [paymentLedgerModes, setPaymentLedgerModes] = useState<string[]>([]);
@@ -121,25 +132,28 @@ export default function PaymentSection({
 
   const getBankId = (bank: BankOption) => bank.id ?? bank.bank_id;
 
+  // Selecting a bank here does double duty: it's this document's chosen
+  // settlement bank (bankId, threaded through to the backend so
+  // settlement_ledger() posts to the right linked ledger instead of
+  // guessing from a name string) AND it updates the admin's global Primary
+  // Bank. paymentMethod is always set to the literal "BANK" — bankId is
+  // what disambiguates which bank when 2+ exist, not the mode string.
   const handleUseBank = async (bank: BankOption) => {
     await handleSavePrimaryBank(bank);
   };
 
   const handleSavePrimaryBank = async (bank: BankOption) => {
-    const bankId = getBankId(bank);
-    if (!bankId || !bank.name) return;
+    const selectedBankId = getBankId(bank);
+    if (!selectedBankId || !bank.name) return;
 
-    setSwitchingBankId(bankId);
+    setSwitchingBankId(selectedBankId);
     setBankSwitchError("");
 
     try {
-      await updateBank(bankId, { is_primary: true });
+      await updateBank(selectedBankId, { is_primary: true });
       await Promise.all([loadBanks(), loadPaymentLedgers()]);
-      if (bankNames.has(paymentMethod)) {
-        onPaymentMethodChange(bank.name);
-      } else if (!paymentMethod) {
-        onPaymentMethodChange("BANK");
-      }
+      onPaymentMethodChange("BANK");
+      onBankIdChange?.(selectedBankId);
       setBankChooserOpen(false);
     } catch {
       setBankSwitchError("Could not save primary bank. Please try again.");
@@ -147,6 +161,23 @@ export default function PaymentSection({
       setSwitchingBankId(null);
     }
   };
+
+  // Picking "BANK" straight from the dropdown (no trip through the
+  // chooser modal) still needs a bankId to post correctly once 2+ banks
+  // exist — default it to whichever bank is currently Primary so this
+  // works out of the box; "Change" remains how you pick a different one.
+  useEffect(() => {
+    if (!onBankIdChange) return;
+    if (!isBankPaymentMode(paymentMethod)) {
+      if (bankId != null) onBankIdChange(null);
+      return;
+    }
+    if (bankId == null) {
+      const primary = banks.find((bank) => bank.is_primary);
+      if (primary) onBankIdChange(getBankId(primary) ?? null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paymentMethod, banks]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(e.target.files ?? []);
