@@ -60,19 +60,19 @@ import {
 
 type KotInvoiceState =
   | {
-      source: "kot";
-      kotIds: number[];
-      kots: Record<string, any>[];
-      items: InitialItem[];
-      kotId?: number;
-      kot?: Record<string, any>;
-    }
+    source: "kot";
+    kotIds: number[];
+    kots: Record<string, any>[];
+    items: InitialItem[];
+    kotId?: number;
+    kot?: Record<string, any>;
+  }
   | {
-      source: "kot-merge";
-      kotIds: number[];
-      kots: Record<string, any>[];
-      items: InitialItem[];
-    };
+    source: "kot-merge";
+    kotIds: number[];
+    kots: Record<string, any>[];
+    items: InitialItem[];
+  };
 
 type ReportInvoiceEditState = {
   source: "sales-report-edit";
@@ -447,7 +447,7 @@ export default function BillingPage() {
   const loadNextNo = () => {
     getNextInvoiceNo()
       .then((res) => setInvoiceNo(res.data?.data?.invoice_no ?? "INV-0001"))
-      .catch(() => {});
+      .catch(() => { });
   };
 
   useEffect(() => {
@@ -555,8 +555,8 @@ export default function BillingPage() {
         state.items && state.items.length > 0
           ? state.items
           : kots.flatMap((item) =>
-              (item.items ?? []).map(mapKotItemToInitialItem),
-            );
+            (item.items ?? []).map(mapKotItemToInitialItem),
+          );
 
       setFormState((prev) => ({
         ...prev,
@@ -589,8 +589,8 @@ export default function BillingPage() {
       state.items && state.items.length > 0
         ? state.items
         : state.kots.flatMap((kot) =>
-            (kot.items ?? []).map(mapKotItemToInitialItem),
-          );
+          (kot.items ?? []).map(mapKotItemToInitialItem),
+        );
 
     setFormState((prev) => ({
       ...prev,
@@ -737,8 +737,9 @@ export default function BillingPage() {
             : splits.length === 1 ? splits[0].mode
               : (formState.payment_method || "CASH"),
 
-        payments: splits.map((p) => ({ mode: p.mode, amount: p.amount })),
+        bank_id: formState.bank_id || undefined,
 
+        payments: splits.map((p) => ({ mode: p.mode, amount: p.amount })),
         discount_amount: discountAmount,
         adjustment_amount: adjustmentAmount,
         narration: formState.narration || undefined,
@@ -749,13 +750,13 @@ export default function BillingPage() {
         kot_items:
           formState.source_type === "kot"
             ? validItems
-                .filter(
-                  (i) => Number((i as any).kot_item_id || 0) > 0,
-                )
-                .map((i) => ({
-                  id: Number((i as any).kot_item_id),
-                  billed_qty: Number(i.qty || 0),
-                }))
+              .filter(
+                (i) => Number((i as any).kot_item_id || 0) > 0,
+              )
+              .map((i) => ({
+                id: Number((i as any).kot_item_id),
+                billed_qty: Number(i.qty || 0),
+              }))
             : undefined,
         status,
         items: validItems.map((i): InvoiceItemCreate => ({
@@ -842,7 +843,7 @@ export default function BillingPage() {
       printAfterSaveRef.current = false;
       toast.error(
         err?.response?.data?.detail ||
-          (editingInvoiceId ? "Failed to update Invoice" : "Failed to create Invoice"),
+        (editingInvoiceId ? "Failed to update Invoice" : "Failed to create Invoice"),
       );
     } finally {
       setSaving(false);
@@ -973,6 +974,8 @@ export default function BillingPage() {
                   saleTotal={grandTotal}
                   paymentMethod={formState.payment_method || "CASH"}
                   onPaymentMethodChange={(m) => handleFormChange("payment_method", m)}
+                  bankId={formState.bank_id ?? null}
+                  onBankIdChange={(id) => handleFormChange("bank_id", id)}
                   payments={formState.payments || []}
                   onPaymentsChange={(p) => handleFormChange("payments", p)}
                   narration={formState.narration || ""}
@@ -1041,7 +1044,7 @@ export default function BillingPage() {
           )
         }
         onLoad={handleLoadDraft}
-        onDelete={(id) => deleteDraftInvoice(id).then(() => {})}
+        onDelete={(id) => deleteDraftInvoice(id).then(() => { })}
       />
 
       <CreateItemDrawer

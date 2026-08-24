@@ -78,7 +78,11 @@ export const paymentData: Partial<Record<PageType, PaymentSectionConfig>> = {
   },
 
   purchase: {
-    methods: defaultMethods,
+    // "BANK" is a fixed payment MODE, not a bank name — which specific
+    // Bank it resolves to (Primary, or an explicit Change) is handled by
+    // PaymentSection/MultiplePaymentModal, never by listing bank names
+    // here as if they were separate modes.
+    methods: [...defaultMethods, "BANK"],
     showPaymentMethod: true,
     showMultipleMode: true,
     showAttachment: true,

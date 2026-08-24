@@ -37,6 +37,7 @@ export interface InvoiceCreate {
   customer_id?: number;
   customer_name?: string;
   trn_no?: string;
+  bank_id?: number;
   phone?: string;
   email?: string;
   employee_id?: number;

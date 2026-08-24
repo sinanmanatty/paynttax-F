@@ -29,8 +29,8 @@ interface Props {
   saleTotal: number;
   paymentMethod: string;
   onPaymentMethodChange: (m: string) => void;
-  payments: { id: number; mode: string; amount: number }[];
-  onPaymentsChange: (p: { id: number; mode: string; amount: number }[]) => void;
+  payments: { id: number; mode: string; amount: number; bank_id?: number | null }[];
+  onPaymentsChange: (p: { id: number; mode: string; amount: number; bank_id?: number | null }[]) => void;
   narration: string;
   onNarrationChange: (n: string) => void;
   // Which specific Bank (by id) this document should settle through when
@@ -52,6 +52,10 @@ type BankOption = {
   account_name?: string;
   branch_name?: string;
   is_primary?: boolean;
+  // From bankRepository.get_all_banks(): true only when this bank's linked
+  // ledger has "List in Payment Mode" ON and sits in BANK ACCOUNTS. Banks
+  // that fail this are never offered as a payment choice.
+  payment_eligible?: boolean;
 };
 
 const bankPaymentModeKeys = new Set([
@@ -97,23 +101,34 @@ export default function PaymentSection({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
   const [showAttachments, setShowAttachments] = useState(false);
-  const paymentModes = useMemo(() => {
-    const selectedBank = banks.find((bank) => bank.name === paymentMethod);
-    return Array.from(
-      new Set([
-        ...config.methods,
-        ...paymentLedgerModes,
-        ...(selectedBank?.name ? [selectedBank.name] : []),
-      ]),
-    );
-  }, [banks, config.methods, paymentLedgerModes, paymentMethod]);
+  // Payment Mode is CASH / CREDIT / BANK — fixed, from paymentData.ts.
+  // paymentLedgerModes adds any OTHER ledger an admin flagged "List in
+  // Payment Mode" (e.g. a UPI or Card ledger) — those are legitimately
+  // distinct modes. Bank display names ("HDFC Bank", "State Bank of
+  // India") are deliberately NOT mixed in here: a Bank is an account BANK
+  // resolves to, not a mode of its own. See resolvedBank/eligibleBanks
+  // below for how BANK picks which account.
+  const paymentModes = useMemo(
+    () => Array.from(new Set([...config.methods, ...paymentLedgerModes])),
+    [config.methods, paymentLedgerModes],
+  );
   const hasBanks = banks.length > 0;
-  const bankNames = useMemo(
-    () => new Set(banks.map((bank) => bank.name).filter(Boolean)),
+  const eligibleBanks = useMemo(
+    () => banks.filter((bank) => bank.payment_eligible),
     [banks],
   );
+  // Deterministic default when no bank has been explicitly chosen for
+  // this document/split: this admin's Primary Bank among ELIGIBLE banks,
+  // or the sole eligible bank if there's exactly one. Mirrors
+  // services/accounting/rules/_shared.py::bank_ledger()'s own no-bank_id
+  // resolution so the UI default and the backend default never disagree.
+  const defaultEligibleBank = useMemo(() => {
+    const primary = eligibleBanks.find((bank) => bank.is_primary);
+    if (primary) return primary;
+    return eligibleBanks.length === 1 ? eligibleBanks[0] : undefined;
+  }, [eligibleBanks]);
   const isBankPaymentMode = (mode: string) =>
-    bankPaymentModeKeys.has(normalizePaymentMode(mode)) || bankNames.has(mode);
+    bankPaymentModeKeys.has(normalizePaymentMode(mode));
 
   const loadPaymentLedgers = () =>
     getPaymentModeLedgers()
@@ -132,14 +147,24 @@ export default function PaymentSection({
 
   const getBankId = (bank: BankOption) => bank.id ?? bank.bank_id;
 
-  // Selecting a bank here does double duty: it's this document's chosen
-  // settlement bank (bankId, threaded through to the backend so
-  // settlement_ledger() posts to the right linked ledger instead of
-  // guessing from a name string) AND it updates the admin's global Primary
-  // Bank. paymentMethod is always set to the literal "BANK" — bankId is
-  // what disambiguates which bank when 2+ exist, not the mode string.
-  const handleUseBank = async (bank: BankOption) => {
-    await handleSavePrimaryBank(bank);
+  // The bank actually in effect for THIS document right now: whatever was
+  // explicitly chosen (bankId), else the deterministic default above.
+  const resolvedBank = useMemo(
+    () => banks.find((bank) => getBankId(bank) === bankId) ?? defaultEligibleBank,
+    [banks, bankId, defaultEligibleBank],
+  );
+
+  // "Use" a bank for THIS purchase only — no backend call, does not touch
+  // the company's permanent Primary Bank. Distinct from "Make Primary"
+  // below, which is a real (permanent, backend) change. Conflating the two
+  // used to mean picking any bank for one purchase silently reassigned
+  // the company's Primary Bank everywhere else.
+  const handleUseForThisDocument = (bank: BankOption) => {
+    const selectedBankId = getBankId(bank);
+    if (!selectedBankId) return;
+    onPaymentMethodChange("BANK");
+    onBankIdChange?.(selectedBankId);
+    setBankChooserOpen(false);
   };
 
   const handleSavePrimaryBank = async (bank: BankOption) => {
@@ -163,21 +188,21 @@ export default function PaymentSection({
   };
 
   // Picking "BANK" straight from the dropdown (no trip through the
-  // chooser modal) still needs a bankId to post correctly once 2+ banks
-  // exist — default it to whichever bank is currently Primary so this
-  // works out of the box; "Change" remains how you pick a different one.
+  // chooser modal) still needs a bankId to post correctly — default it to
+  // defaultEligibleBank (this admin's Primary among ELIGIBLE banks, or the
+  // sole eligible bank) so it works out of the box; "Change" remains how
+  // you pick a different one for this document only.
   useEffect(() => {
     if (!onBankIdChange) return;
     if (!isBankPaymentMode(paymentMethod)) {
       if (bankId != null) onBankIdChange(null);
       return;
     }
-    if (bankId == null) {
-      const primary = banks.find((bank) => bank.is_primary);
-      if (primary) onBankIdChange(getBankId(primary) ?? null);
+    if (bankId == null && defaultEligibleBank) {
+      onBankIdChange(getBankId(defaultEligibleBank) ?? null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paymentMethod, banks]);
+  }, [paymentMethod, defaultEligibleBank]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(e.target.files ?? []);
@@ -225,7 +250,7 @@ export default function PaymentSection({
 
           {/* TOP ACTIONS */}
 
-          <div className="flex ">
+          <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-1">
               {/* MULTIPLE MODE */}
 
@@ -286,30 +311,33 @@ export default function PaymentSection({
                   onChange={onPaymentMethodChange}
                   modes={paymentModes}
                   className="w-full"
-                  getOptionAction={(mode, close) =>
-                    hasBanks && isBankPaymentMode(mode) ? (
-                      <button
-                        type="button"
-                        onMouseDown={(event) => {
-                          event.preventDefault();
-                          event.stopPropagation();
-                        }}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          close();
-                          setBankSwitchError("");
-                          setBankChooserOpen(true);
-                        }}
-                        className="ml-3 inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-blue-50 px-2 text-xs font-semibold text-[#0b74c4] transition hover:bg-blue-100"
-                        title="Change primary bank"
-                        aria-label="Change primary bank"
-                      >
-                        <Building2 size={12} />
-                        Change
-                      </button>
-                    ) : null
-                  }
                 />
+              </div>
+            )}
+
+            {/* SELECTED BANK — sits beside the dropdown, not underneath it;
+                compact width based on content, not stretched. */}
+
+            {!multipleMode && isBankPaymentMode(paymentMethod) && (
+              <div className="flex w-fit items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-[#1f2d5a]">
+                <span className="truncate">
+                  {resolvedBank?.name ?? "No eligible bank"}
+                </span>
+                {hasBanks && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBankSwitchError("");
+                      setBankChooserOpen(true);
+                    }}
+                    className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-blue-50 px-2 text-[11px] font-semibold text-[#0b74c4] transition hover:bg-blue-100"
+                    title="Use a different bank for this document"
+                    aria-label="Change bank"
+                  >
+                    <Building2 size={11} />
+                    Change
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -413,6 +441,8 @@ export default function PaymentSection({
         saleTotal={saleTotal}
         paymentModes={paymentModes}
         initialPayments={payments}
+        eligibleBanks={eligibleBanks}
+        defaultBankId={defaultEligibleBank ? getBankId(defaultEligibleBank) : null}
       />
 
       {bankChooserOpen && (
@@ -424,7 +454,8 @@ export default function PaymentSection({
                   Choose Bank
                 </h3>
                 <p className="mt-0.5 text-[11px] text-slate-500">
-                  Choose which bank account should be used for BANK payments.
+                  "Use" applies to this document only. "Make Primary"
+                  permanently changes the company's default bank.
                 </p>
               </div>
 
@@ -444,18 +475,24 @@ export default function PaymentSection({
                 </div>
               )}
 
+              {eligibleBanks.length === 0 && (
+                <div className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
+                  No bank is enabled for payment mode yet. Enable "List in
+                  Payment Mode" on a bank's ledger to use it here.
+                </div>
+              )}
               <div className="space-y-2">
-                {banks.map((bank) => {
+                {eligibleBanks.map((bank) => {
                   const bankId = getBankId(bank);
                   const isPrimary = Boolean(bank.is_primary);
                   const isSwitching = switchingBankId === bankId;
-                  const isSelected = isPrimary;
+                  const isSelectedForDoc = getBankId(bank) === (resolvedBank ? getBankId(resolvedBank) : undefined);
 
                   return (
                     <div
                       key={bankId ?? bank.name}
                       className={`group flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-left ${
-                        isSelected
+                        isSelectedForDoc
                           ? "border-[#0b74c4] bg-blue-50"
                           : "border-slate-200 bg-white"
                       }`}
@@ -474,31 +511,30 @@ export default function PaymentSection({
                       </span>
 
                       <span className="flex shrink-0 items-center gap-2">
-                        {isSelected ? (
+                        {isSelectedForDoc ? (
                           <span className="rounded-md bg-[#0146AD] px-2.5 py-1 text-xs font-semibold text-white">
                             Selected
                           </span>
                         ) : (
-                          <span className="flex items-center gap-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                              <button
-                                type="button"
-                                onClick={() => handleUseBank(bank)}
-                                className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-[#102c57] transition hover:bg-slate-100"
-                              >
-                                Use as Primary
-                              </button>
-
-                            {!isPrimary && (
-                              <button
-                                type="button"
-                                disabled={!bankId || isSwitching}
-                                onClick={() => handleSavePrimaryBank(bank)}
-                                className="rounded-md bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
-                              >
-                                {isSwitching ? "Saving..." : "Make Primary"}
-                              </button>
-                            )}
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleUseForThisDocument(bank)}
+                            className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-[#102c57] transition hover:bg-slate-100"
+                            title="Use this bank for this document only"
+                          >
+                            Use
+                          </button>
+                        )}
+                        {!isPrimary && (
+                          <button
+                            type="button"
+                            disabled={!bankId || isSwitching}
+                            onClick={() => handleSavePrimaryBank(bank)}
+                            className="rounded-md bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                            title="Make this bank the company's permanent Primary Bank"
+                          >
+                            {isSwitching ? "Saving..." : "Make Primary"}
+                          </button>
                         )}
                       </span>
                     </div>
