@@ -24,9 +24,6 @@ export interface DiningTable {
   number_of_chairs: number;
   floor_name?: string | null;
   section_name?: string | null;
-
-  // available | occupied | reserved | inactive
-  status?: "available" | "occupied" | "reserved" | "inactive" | string | null;
 }
 
 export interface Chair {

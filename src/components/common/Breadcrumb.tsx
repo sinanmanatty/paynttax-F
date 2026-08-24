@@ -52,6 +52,7 @@ const pageNames: Partial<Record<PageType, string>> = {
   stock_adjustment_create: "Stock Adjustment",
   stock_adjustment_type: "Stock Adjustment Type",
   item_expiry_report: "Item Expiry Report",
+  recipe_consumption_report: "Recipe Consumption Report",
   tax_report: "Tax Report",
   tax_summary_report: "Tax Summary",
   output_tax_report: "Output Tax Report",
@@ -79,6 +80,7 @@ const pageNames: Partial<Record<PageType, string>> = {
   settings: "Settings",
   Admin_Requests: "Admins Requests",
   kot: "KOT",
+  recipe: "Recipe / BOM",
 };
 
 const getModuleName = (pathname: string) => {

@@ -92,7 +92,7 @@ export default function DirectionalTaxReportPage({
     dateColumnKey: "date",
     amountKeys: ["taxableAmount", taxKey, "netAmount"],
     numberKeys: ["taxPercent"],
-    totalKeys: [taxKey],
+    totalKeys: ["taxableAmount", taxKey, "netAmount"],
     actions: { print: true },
     initialFilters,
     serverDateFilter: true,

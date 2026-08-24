@@ -521,7 +521,14 @@ export default function ProductForm({
         if (name === "item_type") {
           return {
             ...next,
-            is_non_inventory: false,
+            // Only clear Non-Inventory when LEAVING Service mode -- that's
+            // the one case where the flag was auto-forced (see the
+            // "service" branch above), not a manual user choice. Every
+            // other item_type change (e.g. product <-> raw_material <->
+            // finished_good) must leave the user's own Non-Inventory
+            // checkbox alone, since it's a legitimate independent choice
+            // for a Recipe/BOM-backed dish on any of those types.
+            is_non_inventory: prev.item_type === "service" ? false : next.is_non_inventory,
             show_in_kot: showInKotTouched ? next.show_in_kot : true,
           };
         }

@@ -6,6 +6,7 @@ import {
   BarChart3,
   ChevronLeft,
   ChevronRight,
+  FileText,
   Home,
   LayoutGrid,
   Maximize2,
@@ -23,6 +24,7 @@ import POSHeader from "../../components/POS/POSHeader";
 import ProductGrid from "../../components/POS/ProductGrid";
 import POSSidebar from "../../components/POS/POSSidebar";
 import CommonModal from "../../components/POS/CommonModal";
+import KotBillingPickerModal from "../../components/POS/KotBillingPickerModal";
 
 import {
   CustomerModal,
@@ -44,11 +46,7 @@ import { getAllCustomers } from "../../services/creations/customerService";
 import { getKotById } from "../../services/creations/kotMasterService";
 import { todayLocalDate } from "../../utils/localDate";
 import { calcTaxLine, round4 } from "../../utils/taxCalculation";
-
-// KOT statuses that can still be billed. Mirrors isInvoiceSelectable() in
-// KotListPage.tsx — kept in sync manually here (Phase 1 shared-util
-// extraction was explicitly deferred), not re-implemented differently.
-const KOT_BILLABLE_STATUSES = ["ready", "served", "partially_billed"];
+import { isKotBillable } from "../../utils/kotBilling";
 
 // Maps one fetched KOTItem (raw backend row) into a POS cart line carrying
 // the KOT-billing metadata (kot_item_id/ordered_qty/billed_qty) needed by
@@ -164,6 +162,11 @@ export default function POS() {
   const [activeKotIds, setActiveKotIds] = useState<number[]>([]);
   const [loadingKotContext, setLoadingKotContext] = useState(false);
   const consumedKotRouteState = useRef(false);
+
+  // "Bill from KOT" picker — the in-POS entry point matching the reference
+  // flow (POS -> KOT button -> picker -> cart -> Pay). See
+  // handleBillFromKotClick/loadKotsIntoCart below.
+  const [showKotBillPicker, setShowKotBillPicker] = useState(false);
 
   // Guards async setState calls (KOT-context load effect, hold-resume
   // refresh) against firing after this component has unmounted — e.g. the
@@ -339,85 +342,11 @@ export default function POS() {
     const kotIds = (state.kotIds || []).filter((id) => Number(id) > 0);
     if (kotIds.length === 0) return;
 
-    setLoadingKotContext(true);
-
-    (async () => {
-      try {
-        const results = await Promise.all(
-          kotIds.map((id) =>
-            getKotById(id).then(
-              (res) => res?.data?.data ?? null,
-              () => null,
-            ),
-          ),
-        );
-
-        if (!isMountedRef.current) return;
-
-        const validKots = results.filter(Boolean);
-        const missingCount = kotIds.length - validKots.length;
-        if (missingCount > 0) {
-          toast.error(
-            `${missingCount} selected KOT${missingCount > 1 ? "s" : ""} could not be loaded and ${missingCount > 1 ? "were" : "was"} skipped.`,
-          );
-        }
-
-        // Never trust route-state status — only just-fetched data decides
-        // billability, since time may have passed between navigation and
-        // this screen mounting (another terminal could have billed or
-        // cancelled the KOT in the meantime).
-        const billableKots = validKots.filter((kot) =>
-          KOT_BILLABLE_STATUSES.includes(String(kot.status || "").toLowerCase()),
-        );
-        const skippedCount = validKots.length - billableKots.length;
-        if (skippedCount > 0) {
-          toast.error(
-            `${skippedCount} selected KOT${skippedCount > 1 ? "s are" : " is"} no longer billable (already billed/cancelled) and ${skippedCount > 1 ? "were" : "was"} skipped.`,
-          );
-        }
-
-        if (billableKots.length === 0) {
-          toast.error("No billable KOTs to load — opening POS as a normal sale.");
-          setLoadingKotContext(false);
-          return;
-        }
-
-        const cartLines = billableKots
-          .flatMap((kot) => (kot.items ?? []).map(mapKotItemToCartLine))
-          .filter((line) => Number(line.qty || 0) > 0);
-
-        if (cartLines.length === 0) {
-          toast.error("Selected KOT(s) have nothing left to bill.");
-          setLoadingKotContext(false);
-          return;
-        }
-
-        const firstKot = billableKots[0];
-        setCart(cartLines);
-        setActiveKotIds(billableKots.map((kot) => kot.id));
-
-        if (firstKot.customer_id || firstKot.customer_name) {
-          setSelectedCustomer({
-            id: firstKot.customer_id || 0,
-            name: firstKot.customer_name || "Cash Sale",
-          });
-        }
-        if (firstKot.employee_id || firstKot.employee_name) {
-          setSelectedEmployee({
-            id: firstKot.employee_id,
-            name: firstKot.employee_name,
-          });
-        }
-
-        setShowPaymentPage(true);
-      } catch {
-        if (isMountedRef.current) {
-          toast.error("Failed to load selected KOT(s). Opening POS as a normal sale.");
-        }
-      } finally {
-        if (isMountedRef.current) setLoadingKotContext(false);
-      }
-    })();
+    // Delegates to the same loader the in-POS Bill-from-KOT picker uses
+    // (loadKotsIntoCart, defined below) — one fetch/filter/cart-build/
+    // jump-to-payment path for both entry points.
+    void loadKotsIntoCart(kotIds);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state]);
 
   useEffect(() => {
@@ -454,34 +383,52 @@ export default function POS() {
     return map;
   }, [masterCategories]);
 
+  // Raw Materials are purchase/stock-only -- assert_no_raw_material_items
+  // rejects them server-side on create_invoice, so they must never reach
+  // the POS grid/cart in the first place (matches ProductSearchInput.tsx's
+  // isRawMaterial exclusion on the sales side).
+  const isRawMaterial = (product: any) =>
+    String(product.item_type || "product").toLowerCase() === "raw_material";
+
   const productsForPos = useMemo(() => {
-    return products.map((product: any) => {
-      const normalizedProduct = normalizeProduct(product);
-      const categoryId = getCategoryId(normalizedProduct);
+    return products
+      .filter((product: any) => !isRawMaterial(product))
+      .map((product: any) => {
+        const normalizedProduct = normalizeProduct(product);
+        const categoryId = getCategoryId(normalizedProduct);
 
-      const categoryFromId =
-        categoryId !== null && categoryId !== undefined
-          ? categoryNameById.get(String(categoryId))
-          : "";
+        const categoryFromId =
+          categoryId !== null && categoryId !== undefined
+            ? categoryNameById.get(String(categoryId))
+            : "";
 
-      return {
-        ...normalizedProduct,
-        category: categoryFromId || normalizedProduct.category || "General",
-        stock: stockByProductId.get(Number(normalizedProduct.id)) ?? 0,
-      };
-    });
+        return {
+          ...normalizedProduct,
+          category: categoryFromId || normalizedProduct.category || "General",
+          stock: stockByProductId.get(Number(normalizedProduct.id)) ?? 0,
+        };
+      });
   }, [products, categoryNameById, stockByProductId]);
 
   // Services and Non-Inventory items never carry stock — same rule the rest
-  // of the app uses (see is_inventory_tracked backend-side). Only actual
+  // of the app uses (see is_inventory_tracked backend-side, and the same
+  // prefer-backend-flag/case-normalized-fallback pattern as
+  // ProductSearchInput.tsx's isProductInventoryTracked). Only actual
   // stock-tracked products need a stock check before sale.
   const isStockTracked = (product: any) =>
-    !product.is_non_inventory && String(product.item_type || "product") !== "service";
+    product.is_inventory_tracked ??
+    (!product.is_non_inventory && String(product.item_type || "product").toLowerCase() !== "service");
 
   // Blocks adding a product that can't actually be sold: no sellable price,
   // or (for stock-tracked items) nothing left in stock. Returns a reason
   // string for the toast, or null if the product is sellable.
   const getUnsellableReason = (product: any): string | null => {
+    // Defensive second gate -- productsForPos already excludes Raw
+    // Materials, but this catches anything that reaches addToCart some
+    // other way (held invoice replay, stale cart data, future call site).
+    if (isRawMaterial(product)) {
+      return `${product.name || "Item"} is a Raw Material and cannot be sold directly`;
+    }
     if (!(Number(product.price) > 0)) {
       return `${product.name || "Item"} has no selling price set`;
     }
@@ -845,12 +792,16 @@ export default function POS() {
     }, 0),
   );
 
-  const handleKotClick = () => {
+  // Creates a brand-new KOT (kitchen ticket) from whatever is in the cart
+  // right now — order-taking, not billing. Distinct from handleBillFromKotClick
+  // below, which bills an already-existing KOT. Kept on its own small
+  // "New KOT" trigger in POSSidebar so the two don't collide on one button.
+  const handleNewKotClick = () => {
     if (activeKotIds.length > 0) {
-      toast.error("This cart is already linked to an existing KOT — use Pay to bill it, not KOT.");
+      toast.error("This cart is already linked to an existing KOT — use Pay to bill it, not New KOT.");
       return;
     }
-    navigate("/billing/kot/new", {
+    navigate("/kot/new", {
       state: {
         source: "pos",
         customer: selectedCustomer,
@@ -869,6 +820,96 @@ export default function POS() {
         })),
       },
     });
+  };
+
+  // Opens the "Bill from KOT" picker — the actual KOT-billing entry point
+  // (matches the reference flow: POS -> KOT -> picker -> cart -> Pay). Warns
+  // before clobbering a walk-in cart the cashier already built by hand,
+  // since loadKotsIntoCart below replaces the cart wholesale rather than
+  // merging into it.
+  const handleBillFromKotClick = () => {
+    if (cart.length > 0 && activeKotIds.length === 0) {
+      const proceed = window.confirm(
+        "This will replace your current cart with the selected KOT's items. Continue?",
+      );
+      if (!proceed) return;
+    }
+    setShowKotBillPicker(true);
+  };
+
+  // Shared by the route-state auto-load effect (KotListPage's "Pay via
+  // POS") and the in-POS Bill-from-KOT picker: fetches each kotId fresh
+  // (never trusts stale data), drops anything no longer billable, converts
+  // the rest into cart lines, and jumps straight to the payment screen.
+  const loadKotsIntoCart = async (kotIds: number[]) => {
+    setLoadingKotContext(true);
+    try {
+      const results = await Promise.all(
+        kotIds.map((id) =>
+          getKotById(id).then(
+            (res) => res?.data?.data ?? null,
+            () => null,
+          ),
+        ),
+      );
+
+      if (!isMountedRef.current) return;
+
+      const validKots = results.filter(Boolean);
+      const missingCount = kotIds.length - validKots.length;
+      if (missingCount > 0) {
+        toast.error(
+          `${missingCount} selected KOT${missingCount > 1 ? "s" : ""} could not be loaded and ${missingCount > 1 ? "were" : "was"} skipped.`,
+        );
+      }
+
+      const billableKots = validKots.filter((kot) => isKotBillable(kot));
+      const skippedCount = validKots.length - billableKots.length;
+      if (skippedCount > 0) {
+        toast.error(
+          `${skippedCount} selected KOT${skippedCount > 1 ? "s are" : " is"} no longer billable (already fully billed, cancelled, or merged) and ${skippedCount > 1 ? "were" : "was"} skipped.`,
+        );
+      }
+
+      if (billableKots.length === 0) {
+        toast.error("No billable KOTs to load.");
+        return;
+      }
+
+      const cartLines = billableKots
+        .flatMap((kot) => (kot.items ?? []).map(mapKotItemToCartLine))
+        .filter((line) => Number(line.qty || 0) > 0);
+
+      if (cartLines.length === 0) {
+        toast.error("Selected KOT(s) have nothing left to bill.");
+        return;
+      }
+
+      const firstKot = billableKots[0];
+      setCart(cartLines);
+      setActiveKotIds(billableKots.map((kot) => kot.id));
+
+      if (firstKot.customer_id || firstKot.customer_name) {
+        setSelectedCustomer({
+          id: firstKot.customer_id || 0,
+          name: firstKot.customer_name || "Cash Sale",
+        });
+      }
+      if (firstKot.employee_id || firstKot.employee_name) {
+        setSelectedEmployee({
+          id: firstKot.employee_id,
+          name: firstKot.employee_name,
+        });
+      }
+
+      setShowPaymentPage(true);
+    } catch {
+      if (isMountedRef.current) {
+        toast.error("Failed to load selected KOT(s).");
+      }
+    } finally {
+      if (isMountedRef.current) setLoadingKotContext(false);
+    }
   };
 
   const handleHoldInvoice = (description: string) => {
@@ -926,13 +967,11 @@ export default function POS() {
 
         const billableKots = results
           .filter(Boolean)
-          .filter((kot: any) =>
-            KOT_BILLABLE_STATUSES.includes(String(kot.status || "").toLowerCase()),
-          );
+          .filter((kot: any) => isKotBillable(kot));
 
         if (billableKots.length === 0) {
           alert(
-            "The KOT(s) linked to this held order are no longer billable (already billed/cancelled). Delete this hold — it can't be resumed as a KOT sale anymore.",
+            "The KOT(s) linked to this held order are no longer billable (already fully billed, cancelled, or merged). Delete this hold — it can't be resumed as a KOT sale anymore.",
           );
           return;
         }
@@ -1111,6 +1150,11 @@ export default function POS() {
           onFullscreen={toggleFullscreen}
           isFullscreen={isFullscreen}
           onReload={() => window.location.reload()}
+          // mysalebooks.com's "Create Invoice From" rail icon does the exact
+          // same thing our Bill-KOT flow already does: picker -> cart ->
+          // POS's own Pay screen, no navigation away from POS. Reuse that
+          // handler rather than duplicating it against a second flow.
+          onCreateInvoice={handleBillFromKotClick}
           onSalesReport={() => navigate("/report/sales-report")}
           onSalesReturnReport={() => navigate("/report/sales-return-report")}
           gridLayout={gridLayout}
@@ -1157,7 +1201,7 @@ export default function POS() {
           onRecallClick={() => setShowRecall(true)}
           recallCount={heldInvoices.length}
           onPayClick={() => setShowPaymentPage(true)}
-          onKotClick={handleKotClick}
+          onNewKotClick={handleNewKotClick}
         />
       </div>
 
@@ -1246,6 +1290,15 @@ export default function POS() {
         holds={heldInvoices}
         onRecall={handleRecallHold}
         onDelete={handleDeleteHold}
+      />
+
+      <KotBillingPickerModal
+        open={showKotBillPicker}
+        onClose={() => setShowKotBillPicker(false)}
+        onConfirm={(kotIds) => {
+          setShowKotBillPicker(false);
+          void loadKotsIntoCart(kotIds);
+        }}
       />
 
       <CartItemEditModal
@@ -1454,6 +1507,7 @@ function POSActionRail({
   onFullscreen,
   isFullscreen,
   onReload,
+  onCreateInvoice,
   onSalesReport,
   onSalesReturnReport,
   gridLayout,
@@ -1468,6 +1522,7 @@ function POSActionRail({
   onFullscreen: () => void;
   isFullscreen: boolean;
   onReload: () => void;
+  onCreateInvoice: () => void;
   onSalesReport: () => void;
   onSalesReturnReport: () => void;
   gridLayout: "compact" | "normal" | "large";
@@ -1487,6 +1542,7 @@ function POSActionRail({
       onClick: onFullscreen,
     },
     { label: "Reload", icon: RotateCw, onClick: onReload },
+    { label: "Create Invoice", icon: FileText, onClick: onCreateInvoice },
     { label: "Sales Report", icon: BarChart3, onClick: onSalesReport },
     { label: "Sales Return Report", icon: ArrowLeft, onClick: onSalesReturnReport },
     { label: "Select Layout", icon: LayoutGrid, onClick: () => setLayoutOpen((open) => !open) },

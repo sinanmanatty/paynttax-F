@@ -120,7 +120,7 @@ export default function ProfitLossReportPage() {
       { particulars: "Revenue — Gross Sales", amount: fmt(data.revenue.grossSales) },
       {
         particulars: "Less: Sales Returns",
-        amount: fmt(-Math.abs(data.revenue.salesReturns)),
+        amount: fmt(Math.abs(data.revenue.salesReturns)),
       },
       { particulars: "Net Revenue", amount: fmt(data.revenue.netRevenue) },
     ];
@@ -131,7 +131,7 @@ export default function ProfitLossReportPage() {
         { particulars: "Trading Account — Purchases", amount: fmt(acct.purchases) },
         {
           particulars: "Trading Account — Less: Purchase Returns",
-          amount: fmt(-Math.abs(acct.purchaseReturns)),
+          amount: fmt(Math.abs(acct.purchaseReturns)),
         },
         { particulars: "Trading Account — Net Purchase", amount: fmt(acct.netPurchase) },
         {
@@ -235,12 +235,12 @@ export default function ProfitLossReportPage() {
       ["Direct Expense", ""],
       ["Opening Stock", fmt(account?.openingStock)],
       ["Purchase", fmt(account?.purchases)],
-      ["(-) Purchase Return", fmt(account ? -account.purchaseReturns : 0)],
+      ["(-) Purchase Return", fmt(account ? Math.abs(account.purchaseReturns) : 0)],
       ["Net Purchase", fmt(account?.netPurchase ?? data.costOfGoodsSold)],
       ["Gross Profit c/d", fmt(Math.max(grossProfit, 0))],
       ["Direct Income", ""],
       ["Sale", fmt(data.revenue.grossSales)],
-      ["(-) Sale Return", fmt(-data.revenue.salesReturns)],
+      ["(-) Sale Return", fmt(Math.abs(data.revenue.salesReturns))],
       ["Net Sale", fmt(data.revenue.netRevenue)],
       ["Closing Stock", fmt(account?.closingStock)],
       ["Gross Loss b/d", fmt(Math.max(-grossProfit, 0))],
@@ -345,7 +345,7 @@ export default function ProfitLossReportPage() {
                       <AccountRow label="DIRECT EXPENSE" underline />
                       <AccountRow label="Opening Stock" value={account?.openingStock ?? 0} />
                       <AccountRow label="PURCHASE" value={account?.purchases ?? data.costOfGoodsSold} action ledgerName="PURCHASE" onLedgerOpen={openLedgerReport} />
-                      <AccountRow label="(-) PURCHASE RETURN" value={-(account?.purchaseReturns ?? 0)} action ledgerName="PURCHASE RETURN" onLedgerOpen={openLedgerReport} />
+                      <AccountRow label="(-) PURCHASE RETURN" value={Math.abs(account?.purchaseReturns ?? 0)} action ledgerName="PURCHASE RETURN" onLedgerOpen={openLedgerReport} />
                       <AccountRow label="Net Purchase" value={account?.netPurchase ?? data.costOfGoodsSold} />
                       {grossProfit >= 0 ? (
                         <AccountRow label="Gross Profit c/d" value={grossProfit} bold />
@@ -371,7 +371,7 @@ export default function ProfitLossReportPage() {
                     <div className="px-4 pt-3">
                       <AccountRow label="DIRECT INCOME" underline />
                       <AccountRow label="SALE" value={data.revenue.grossSales} action ledgerName="SALE" onLedgerOpen={openLedgerReport} />
-                      <AccountRow label="(-) SALE RETURN" value={-data.revenue.salesReturns} action ledgerName="SALE RETURN" onLedgerOpen={openLedgerReport} />
+                      <AccountRow label="(-) SALE RETURN" value={Math.abs(data.revenue.salesReturns)} action ledgerName="SALE RETURN" onLedgerOpen={openLedgerReport} />
                       <AccountRow label="Net Sale" value={data.revenue.netRevenue} />
                       <AccountRow label="Closing Stock" value={account?.closingStock ?? 0} />
                       {grossProfit < 0 && <AccountRow label="Gross Loss c/d" value={Math.abs(grossProfit)} bold />}

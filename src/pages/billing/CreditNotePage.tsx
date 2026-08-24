@@ -1,5 +1,6 @@
 import VoucherPage, { type VoucherPageConfig } from "../../components/Accounting/VoucherPage";
 import { createCreditNote, getNextVoucherNo } from "../../services/billing/creditNoteService";
+import { getAllSalesReturns } from "../../services/billing/salesReturnService";
 
 const config: VoucherPageConfig = {
   voucherType: "credit_note",
@@ -12,8 +13,12 @@ const config: VoucherPageConfig = {
   grandTotalSource: "credit",
   moduleTabs: "billing",
   nextVoucherNoFn: () =>
-    getNextVoucherNo().then((res) => res.data?.data?.voucher_no ?? 1),
+    getNextVoucherNo().then((res) => res.data?.data?.voucher_no ?? ""),
   saveFn: (payload) => createCreditNote(payload),
+  returnLinking: {
+    sourceType: "sales_return",
+    fetchReturns: getAllSalesReturns,
+  },
 };
 
 export default function CreditNotePage() {

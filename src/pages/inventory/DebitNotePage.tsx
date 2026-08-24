@@ -1,5 +1,6 @@
 import VoucherPage, { type VoucherPageConfig } from "../../components/Accounting/VoucherPage";
 import { createDebitNote, getNextVoucherNo } from "../../services/inventory/debitNoteService";
+import { getAllPurchaseReturns } from "../../services/inventory/purchaseReturnService";
 
 const config: VoucherPageConfig = {
   voucherType: "debit_note",
@@ -12,8 +13,12 @@ const config: VoucherPageConfig = {
   grandTotalSource: "debit",
   moduleTabs: "inventory",
   nextVoucherNoFn: () =>
-    getNextVoucherNo().then((res) => res.data?.data?.voucher_no ?? 1),
+    getNextVoucherNo().then((res) => res.data?.data?.voucher_no ?? ""),
   saveFn: (payload) => createDebitNote(payload),
+  returnLinking: {
+    sourceType: "purchase_return",
+    fetchReturns: getAllPurchaseReturns,
+  },
 };
 
 export default function DebitNotePage() {

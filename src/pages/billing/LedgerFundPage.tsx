@@ -158,6 +158,8 @@ export default function LedgerFundPage() {
                   data={customerFilteredData}
                   showActions
                   pagination={true}
+                  fixedLayout
+                  actionsWidth="14%"
                   actions={{
                     receipt: true,
                     transaction: true,
@@ -249,6 +251,8 @@ export default function LedgerFundPage() {
                   data={supplierFilteredData}
                   showActions
                   pagination={true}
+                  fixedLayout
+                  actionsWidth="14%"
                   actions={{
                     payment: true,
                     transaction: true,

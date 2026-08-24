@@ -47,6 +47,7 @@ export type PageType =
   | "stock_adjustment_create"
   | "stock_adjustment_type"
   | "item_expiry_report"
+  | "recipe_consumption_report"
   | "tax_report"
   | "tax_summary_report"
   | "output_tax_report"
@@ -74,4 +75,5 @@ export type PageType =
   | "chair"
   | "order-type"
   | "kitchen"
-  | "preparation-message";
+  | "preparation-message"
+  | "recipe";

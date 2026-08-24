@@ -167,7 +167,12 @@ export default function LedgerReportPage() {
   }, [location.key]);
 
   useEffect(() => {
-    getAllLedgers(true)
+    // Kept plain (bank-linked ledgers excluded, same as every other
+    // getAllLedgers() caller) — the banks/filteredBankNames block below
+    // already surfaces each Bank as its own suggestion resolved by
+    // bank_id, which is the collision-safe way to do it (see its comment).
+    // Passing true here too would just duplicate every Bank in this list.
+    getAllLedgers()
       .then((res) => setLedgers(getResponseList<LedgerOption>(res)))
       .catch(() => setLedgers([]));
     getBanks()

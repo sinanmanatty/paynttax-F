@@ -18,6 +18,7 @@ interface Product {
   stock_unit?: string;
   item_type?: string;
   is_inventory_tracked?: boolean;
+  is_non_inventory?: boolean;
   sale_tax_percent?: number;
   selling_price_inc_tax?: number;
 }
@@ -28,12 +29,53 @@ interface Props {
   forPurchase?: boolean;
 }
 
+// ── Shared product cache (module-level — one per browser tab, not per
+// component instance) ───────────────────────────────────────────────────────
+// Every mounted ProductSearchInput used to fetch getAllProducts() and
+// throttle independently — a multi-line Purchase/Billing grid with N rows
+// meant N separate GET /product calls (and N separate stale snapshots)
+// every time a user tabbed through rows. Hoisted to module scope instead:
+// one shared product list, one in-flight fetch shared by every instance
+// (a second row focusing mid-fetch reuses the same promise instead of
+// firing its own request), one throttle window. Every mounted instance
+// subscribes so a refresh triggered by ANY row's focus freshens what every
+// other open/rendered row is showing too.
+let sharedProducts: Product[] = [];
+let sharedFetchPromise: Promise<Product[]> | null = null;
+let sharedLastFetchAt = 0;
+const SHARED_REFRESH_MIN_INTERVAL_MS = 3000;
+const subscribers = new Set<(products: Product[]) => void>();
+
+function notifySubscribers() {
+  subscribers.forEach((cb) => cb(sharedProducts));
+}
+
+function fetchSharedProducts(force = false): Promise<Product[]> {
+  if (sharedFetchPromise) return sharedFetchPromise; // dedupe concurrent triggers
+  if (!force && Date.now() - sharedLastFetchAt < SHARED_REFRESH_MIN_INTERVAL_MS) {
+    return Promise.resolve(sharedProducts);
+  }
+  sharedFetchPromise = getAllProducts()
+    .then((res) => {
+      const data: Product[] = res?.data?.data ?? res?.data ?? [];
+      sharedProducts = data;
+      sharedLastFetchAt = Date.now();
+      notifySubscribers();
+      return sharedProducts;
+    })
+    .catch(() => sharedProducts)
+    .finally(() => {
+      sharedFetchPromise = null;
+    });
+  return sharedFetchPromise;
+}
+
 export default function ProductSearchInput({
   value,
   onSelect,
   forPurchase = false,
 }: Props) {
-  const [products, setProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<Product[]>(sharedProducts);
   const [filtered, setFiltered] = useState<Product[]>([]);
   const [search, setSearch] = useState(value || "");
   const [open, setOpen] = useState(false);
@@ -45,17 +87,27 @@ export default function ProductSearchInput({
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // ── Fetch products once ───────────────────────────────────────────────────
+  // ── Fetch/refresh products (shared across every mounted instance) ────────
+  const refreshProducts = (opts?: { force?: boolean }) => {
+    // Only show the "Loading products..." state on the very first fetch —
+    // a background refresh on refocus shouldn't blank an already-populated
+    // dropdown out from under the user.
+    if (sharedProducts.length === 0) setLoading(true);
+    fetchSharedProducts(opts?.force).then((data) => {
+      setProducts(data);
+      setLoading(false);
+    });
+  };
+
   useEffect(() => {
-    setLoading(true);
-    getAllProducts()
-      .then((res) => {
-        const data: Product[] = res?.data?.data ?? res?.data ?? [];
-        setProducts(data);
-        setFiltered([]);
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
+    // Subscribe so a refresh triggered by ANY instance (any row's focus)
+    // updates this one too, not just the row that triggered it.
+    subscribers.add(setProducts);
+    refreshProducts({ force: sharedProducts.length === 0 });
+    return () => {
+      subscribers.delete(setProducts);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ── Sync from parent ──────────────────────────────────────────────────────
@@ -66,11 +118,19 @@ export default function ProductSearchInput({
   // Raw Material is purchase/stock-only — not sellable. When this input is
   // used on a sales-side document (forPurchase=false, the default), raw
   // materials are excluded from the dropdown entirely so they can never be
-  // picked in the first place. Purchase-side callers (forPurchase=true —
-  // Purchase, Purchase Order, Purchase Return, Stock Adjustment) are
-  // unaffected and keep seeing every inventory-tracked product.
+  // picked in the first place. Purchase-side callers see raw materials as
+  // usual, but get their own exclusion below (isNonPurchasableDish).
   const isRawMaterial = (p: Product) =>
     (p.item_type || "product").toLowerCase() === "raw_material";
+
+  // Recipe-backed dishes (item_type product/finished_good, is_non_inventory
+  // true — cooked-to-order, no stock of their own; see Recipe/BOM module)
+  // are internally manufactured, not bought from a supplier. Purchase-side
+  // callers exclude these the same way sales-side excludes raw materials.
+  // Actual service items stay purchasable (e.g. an outsourced service line
+  // on a Purchase Invoice) — only non-inventory NON-service items are hit.
+  const isNonPurchasableDish = (p: Product) =>
+    Boolean(p.is_non_inventory) && (p.item_type || "product").toLowerCase() !== "service";
 
   // ── Filter on search ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -81,7 +141,7 @@ export default function ProductSearchInput({
     const q = search.toLowerCase();
     setFiltered(
       products
-        .filter((p) => forPurchase || !isRawMaterial(p))
+        .filter((p) => (forPurchase ? !isNonPurchasableDish(p) : !isRawMaterial(p)))
         .filter(
           (p) => {
             const name = (p.name ?? p.product_name ?? "").toLowerCase();
@@ -110,6 +170,7 @@ export default function ProductSearchInput({
   };
 
   const handleFocus = () => {
+    refreshProducts();
     updateDropPos();
     setOpen(true);
   };
@@ -151,6 +212,12 @@ export default function ProductSearchInput({
     if (!forPurchase && isRawMaterial(p)) {
       toast.error(
         `"${p.name ?? p.product_name}" is a Raw Material and cannot be sold. Raw Materials are purchase/stock-only.`,
+      );
+      return;
+    }
+    if (forPurchase && isNonPurchasableDish(p)) {
+      toast.error(
+        `"${p.name ?? p.product_name}" is an internal recipe-backed item and cannot be purchased directly.`,
       );
       return;
     }
@@ -225,8 +292,10 @@ export default function ProductSearchInput({
                         Stock : <strong>No stock info</strong>
                       </span>
                     )
-                  ) : (
+                  ) : (p.item_type || "product").toLowerCase() === "service" ? (
                     <span className="text-xs font-medium text-gray-500">Service item</span>
+                  ) : (
+                    <span className="text-xs font-medium text-gray-500">Non-inventory item</span>
                   )}
                   <span className="text-xs font-medium text-gray-600">
                     Rate :{" "}

@@ -145,3 +145,50 @@ export const getTrialBalance = async (filters?: ReportDateFilter) => {
   const res = await api.get("/reports/trial-balance", { params: buildParams(filters) });
   return res.data.data;
 };
+
+export type RecipeConsumptionReportFilter = {
+  from_date?: string;
+  to_date?: string;
+  raw_material_id?: number;
+  stock_location_id?: number;
+};
+
+export type RecipeConsumptionFinishedGood = {
+  product_id: number;
+  product_name: string;
+  qty_consumed: number;
+};
+
+export type RecipeConsumptionRow = {
+  raw_material_id: number;
+  raw_material_name: string;
+  raw_material_code: string | null;
+  unit: string;
+  total_qty_consumed: number;
+  avg_cost_rate: number;
+  total_cost_value: number;
+  finished_goods: RecipeConsumptionFinishedGood[];
+};
+
+export type RecipeConsumptionReport = {
+  summary: {
+    total_ingredient_cost: number;
+    total_raw_materials_tracked: number;
+    top_consumed_ingredient: { id: number; name: string; qty: number; unit: string } | null;
+  };
+  rows: RecipeConsumptionRow[];
+};
+
+export const getRecipeConsumptionReport = async (
+  filters?: RecipeConsumptionReportFilter,
+): Promise<RecipeConsumptionReport> => {
+  const res = await api.get("/reports/recipe-consumption", {
+    params: {
+      from_date: filters?.from_date,
+      to_date: filters?.to_date,
+      raw_material_id: filters?.raw_material_id,
+      stock_location_id: filters?.stock_location_id,
+    },
+  });
+  return res.data.data;
+};

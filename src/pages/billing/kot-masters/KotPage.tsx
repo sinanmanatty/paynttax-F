@@ -24,6 +24,7 @@ import {
 import { getProducts } from "../../../services/creations/productService";
 import { calcTaxLine, calcTaxTotals } from "../../../utils/taxCalculation";
 import KotNotesModal from "../../../components/Billing/kotMasters/KotNotesModal";
+import { printKotTicket } from "../../../utils/kotPrint";
 
 const normalizeProduct = (product: any) => {
   const rate =
@@ -56,14 +57,28 @@ const normalizeProduct = (product: any) => {
   };
 };
 
-const getTableStatusLabel = (status?: string | null) => {
-  const normalized = String(status || "available").toLowerCase();
+// A kitchen ticket is for items the kitchen actually prepares. Raw
+// materials are purchase/stock-only (same hard exclusion as pos.tsx's
+// isRawMaterial / ProductSearchInput.tsx's isRawMaterial — never sellable,
+// so never orderable here either).
+//
+// 2026-08-24: Services are now the SAME kind of hard exclusion, not a soft
+// default anymore — the kitchen doesn't prepare services, and stock now
+// moves the moment a KOT is created (KotRepository.create_kot), so a
+// service line has nothing for either side to do. An admin can no longer
+// opt a specific service back onto the KOT screen via show_in_kot; the
+// backend enforces the same rule unconditionally too (assert_no_service_
+// items, KotRepository.create_kot) — this is defense in depth, not the
+// only guard.
+const isRawMaterial = (product: any) =>
+  String(product.item_type || "product").toLowerCase() === "raw_material";
 
-  if (normalized === "occupied") return "Occupied";
-  if (normalized === "reserved") return "Reserved";
-  if (normalized === "inactive") return "Inactive";
+const isService = (product: any) =>
+  String(product.item_type || "product").toLowerCase() === "service";
 
-  return "Available";
+const isVisibleOnKot = (product: any) => {
+  if (isRawMaterial(product) || isService(product)) return false;
+  return Boolean(product.show_in_kot ?? true);
 };
 
 const calculateKotTotals = (items: CartItem[]) => {
@@ -207,7 +222,8 @@ export default function KOTPage() {
       .then((res) => {
         const data = (res?.data?.data || [])
           .map(normalizeProduct)
-          .filter((product: any) => product.id && product.name);
+          .filter((product: any) => product.id && product.name)
+          .filter(isVisibleOnKot);
 
         setProducts(data);
 
@@ -256,7 +272,10 @@ export default function KOTPage() {
     // Strict opt-in: ONLY explicit `show_in_kot === true` reaches the kitchen.
     // Missing/null/undefined never does — the safe failure mode for a KOT grid
     // is to hide an item, never to silently send it to the kitchen.
-    const matchesKotVisibility = p.show_in_kot === true;
+    // Raw materials and Services are hard-blocked regardless of show_in_kot
+    // — see isRawMaterial/isService above.
+    const matchesKotVisibility =
+      p.show_in_kot === true && !isRawMaterial(p) && !isService(p);
 
     return matchesCategory && matchesSearch && matchesKotVisibility;
   });
@@ -353,23 +372,11 @@ export default function KOTPage() {
 
   const cartTotals = useMemo(() => calculateKotTotals(cart), [cart]);
 
-  const selectedTable = tables.find(
-    (table) => String(table.id) === String(kotDetails.table_id),
-  );
-
-  const selectedTableStatus = String(
-    selectedTable?.status || "available",
-  ).toLowerCase();
-
-  const selectedTableStatusLabel = getTableStatusLabel(selectedTableStatus);
-
   const selectedInfo = [
     kotDetails.order_type_name,
     kotDetails.floor_name,
     kotDetails.section_name,
-    kotDetails.table_name
-      ? `${kotDetails.table_name} (${selectedTableStatusLabel})`
-      : "",
+    kotDetails.table_name,
     kotDetails.chair_name,
   ].filter(Boolean);
 
@@ -383,11 +390,6 @@ export default function KOTPage() {
 
     if (validCart.length === 0) {
       toast.error("Please add at least one item with quantity greater than 0");
-      return;
-    }
-
-    if (selectedTableStatus === "inactive") {
-      toast.error("Selected table is inactive. Please choose another table.");
       return;
     }
 
@@ -441,15 +443,25 @@ export default function KOTPage() {
         })),
       };
 
-      await createKot(payload);
+      const res = await createKot(payload);
 
       toast.success("KOT saved");
+
+      // Auto-fire the thermal kitchen ticket right after save — no manual
+      // "Print" click needed here. Server response is the fully serialized
+      // KOT (kot_no/kot_date/items/etc, KOTResponse schema), so print off
+      // that rather than the local cart/payload, which lacks server-
+      // assigned fields like kot_no. printKotTicket already renders at
+      // 80mm/72mm thermal width and calls window.print() itself.
+      const savedKot = res?.data?.data;
+      if (savedKot) {
+        printKotTicket(savedKot);
+      }
 
       setCart([]);
       setKotDetails(emptyKotDetails);
 
-      // Refresh table status after save.
-      // Example: selected table should change available → occupied.
+      // Refresh table/chair master lists after save.
       loadKotMasters();
     } catch (err: any) {
       console.log(err);
@@ -489,7 +501,7 @@ export default function KOTPage() {
         <div className="flex items-center gap-3">
           <button
             type="button"
-            className="rounded-md border border-[#820911] bg-white px-5 py-2 text-sm font-semibold text-[#820911] transition hover:bg-[#fff4f5]"
+            className="rounded-md border border-[#0146AD] bg-white px-5 py-2 text-sm font-semibold text-[#0146AD] transition hover:bg-[#eaf1fc]"
             onClick={() => setDetailsOpen(true)}
           >
             More info
@@ -497,7 +509,7 @@ export default function KOTPage() {
 
           <button
             type="button"
-            className="rounded-md bg-[#820911] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#6f0710] disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-md bg-[#0146AD] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#003f98] disabled:cursor-not-allowed disabled:opacity-60"
             onClick={handleSaveKot}
             disabled={saving || cart.length === 0}
           >
@@ -520,7 +532,7 @@ export default function KOTPage() {
                 onClick={() => setActiveCategory(category)}
                 className={`h-9 w-full rounded-md px-4 text-left text-sm font-semibold transition ${
                   activeCategory === category
-                    ? "bg-[#820911] text-white"
+                    ? "bg-[#0146AD] text-white"
                     : "border border-slate-200 bg-white text-slate-900 hover:bg-slate-50"
                 }`}
               >
@@ -538,7 +550,7 @@ export default function KOTPage() {
             />
 
             <input
-              className="h-11 w-full rounded-md border border-slate-300 bg-white pl-12 pr-4 text-sm outline-none placeholder:text-slate-400 focus:border-[#820911] focus:ring-1 focus:ring-[#820911]"
+              className="h-11 w-full rounded-md border border-slate-300 bg-white pl-12 pr-4 text-sm outline-none placeholder:text-slate-400 focus:border-[#0146AD] focus:ring-1 focus:ring-[#0146AD]"
               placeholder="Search items"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -558,7 +570,7 @@ export default function KOTPage() {
                 return (
                   <div
                     key={product.id}
-                    className="rounded-lg border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#820911] hover:shadow-md"
+                    className="rounded-lg border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#0146AD] hover:shadow-md"
                   >
                     <div className="text-sm font-semibold text-slate-900">
                       {name}
@@ -576,7 +588,7 @@ export default function KOTPage() {
                         }
                         className={`flex h-8 flex-1 items-center justify-center rounded-md border text-xs font-semibold ${
                           hasNote
-                            ? "border-[#820911] bg-[#fff4f5] text-[#820911]"
+                            ? "border-[#0146AD] bg-[#eaf1fc] text-[#0146AD]"
                             : "border-slate-300 text-slate-600 hover:bg-slate-50"
                         }`}
                       >
@@ -586,7 +598,7 @@ export default function KOTPage() {
                       <button
                         type="button"
                         onClick={() => addToCart(product)}
-                        className="flex h-8 flex-1 items-center justify-center rounded-md bg-[#820911] text-xs font-semibold text-white hover:bg-[#6f0710]"
+                        className="flex h-8 flex-1 items-center justify-center rounded-md bg-[#0146AD] text-xs font-semibold text-white hover:bg-[#003f98]"
                       >
                         Add
                       </button>
@@ -599,30 +611,11 @@ export default function KOTPage() {
         </main>
 
         <aside className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-          <h2 className="mb-4 text-base font-semibold text-[#820911]">Cart</h2>
+          <h2 className="mb-4 text-base font-semibold text-[#0146AD]">Cart</h2>
 
           {selectedInfo.length > 0 && (
-            <div className="mb-4 rounded-md border border-[#f0d4d7] bg-[#fff8f8] px-3 py-2 text-xs font-semibold text-[#820911]">
+            <div className="mb-4 rounded-md border border-[#c7dafb] bg-[#f2f7fe] px-3 py-2 text-xs font-semibold text-[#0146AD]">
               {selectedInfo.join(" / ")}
-
-              {selectedTableStatus === "occupied" && (
-                <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-700">
-                  This table already has an active KOT. You can still add
-                  another KOT for extra orders.
-                </p>
-              )}
-
-              {selectedTableStatus === "reserved" && (
-                <p className="mt-2 rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700">
-                  This table is reserved. Confirm before creating a new KOT.
-                </p>
-              )}
-
-              {selectedTableStatus === "inactive" && (
-                <p className="mt-2 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-700">
-                  This table is inactive. Please select another table.
-                </p>
-              )}
             </div>
           )}
 
@@ -675,7 +668,7 @@ export default function KOTPage() {
                       <input
                         type="number"
                         min={0}
-                        className="h-9 w-20 rounded-md border border-slate-300 text-center text-sm outline-none focus:border-[#820911]"
+                        className="h-9 w-20 rounded-md border border-slate-300 text-center text-sm outline-none focus:border-[#0146AD]"
                         value={item.qty}
                         onChange={(e) =>
                           updateQty(index, Number(e.target.value))

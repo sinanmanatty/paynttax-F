@@ -91,6 +91,7 @@ export default function PasswordChangeSection({
                         input
                         ${errors.currentPassword ? "border-red-500" : ""}
                     `}
+                autoComplete="off"
                 onChange={handleChange}
               />
             </div>
@@ -128,6 +129,7 @@ export default function PasswordChangeSection({
                                 : ""
                             }
                 `}
+              autoComplete="new-password"
               onChange={handleChange}
             />
           </div>
@@ -163,6 +165,7 @@ export default function PasswordChangeSection({
                         : ""
                     }
                 `}
+              autoComplete="new-password"
               onChange={handleChange}
             />
 

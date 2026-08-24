@@ -62,13 +62,31 @@ type PaginationProps = {
   onPageChange: (page: number) => void;
 };
 
+// Extends the shared Column<T> (NormalTable.tsx) with per-column width and
+// text-alignment — added so header cells can be sized to their actual
+// content instead of splitting the row evenly under `table-fixed`, and so
+// a header's alignment always matches its own column's cell content
+// (previously every header was left-aligned by default even for columns
+// whose cell content centered itself, e.g. Status badges / Net Amount —
+// header and data visually didn't line up).
+export type KotColumn<T> = Column<T> & {
+  widthClassName?: string;
+  align?: "left" | "center" | "right";
+};
+
 type DataTableProps<T> = {
-  columns: Column<T>[];
+  columns: KotColumn<T>[];
   rows: T[];
   renderActions?: (row: T) => ReactNode;
   renderExpandedRow?: (row: T) => ReactNode;
   minHeightClassName?: string;
   emptyState?: ReactNode;
+};
+
+const ALIGN_CLASS: Record<"left" | "center" | "right", string> = {
+  left: "text-left",
+  center: "text-center",
+  right: "text-right",
 };
 
 export function KotListPageShell({
@@ -181,12 +199,24 @@ export function KotDataTable<T extends { id: number }>({
         <thead className="bg-slate-50 font-semibold text-slate-500">
           <tr className="border-b border-slate-200">
             {columns.map((column) => (
-              <th key={String(column.key)} className="px-3 py-2">
+              <th
+                key={String(column.key)}
+                className={`px-4 py-3 ${column.widthClassName ?? ""} ${
+                  ALIGN_CLASS[column.align ?? "left"]
+                }`}
+              >
                 {toTitleLabel(column.label)}
               </th>
             ))}
             {renderActions && (
-              <th className="w-[185px] px-3 py-2 text-center">Actions</th>
+              // Percentage width (2026-08-24, explicit user spec), not a
+              // fixed 80px anymore — see the column-width comment in
+              // KotListPage.tsx (kotColumns) for the full 8-column split
+              // that sums to 100%. pr-4 in addition to the shared px-4 so
+              // the icons never touch the table's right edge.
+              <th className="w-[14%] px-4 py-3 pr-4 text-right">
+                Actions
+              </th>
             )}
           </tr>
         </thead>
@@ -206,14 +236,19 @@ export function KotDataTable<T extends { id: number }>({
                 <Fragment key={row.id}>
                   <tr className="border-b border-slate-100 text-xs text-slate-700">
                     {columns.map((column) => (
-                      <td key={String(column.key)} className="px-3 py-2">
+                      <td
+                        key={String(column.key)}
+                        className={`px-4 py-3 ${column.widthClassName ?? ""} ${
+                          ALIGN_CLASS[column.align ?? "left"]
+                        }`}
+                      >
                         {column.render
                           ? column.render(row)
                           : String((row as any)[column.key as string] ?? "")}
                       </td>
                     ))}
                     {renderActions && (
-                      <td className="w-[185px] px-3 py-2">
+                      <td className="w-[14%] px-4 py-3 pr-4 text-right">
                         {renderActions(row)}
                       </td>
                     )}

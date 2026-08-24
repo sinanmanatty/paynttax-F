@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import Layout from "../../components/layout/Layout";
 
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -14,12 +15,49 @@ import { useTableFilter } from "../../components/hooks/useTableFilter";
 
 import { reportColumns } from "../../components/superAdmin/reportColumns";
 
-import { reportData } from "../../data/superAdmin/reportData";
+import { getAdminReport } from "../../services/adminService";
 import { usePrintModal } from "../../context/PrintModalContext";
 
 export default function ReportsPage() {
-  const { filteredData, applyFilter } = useTableFilter(reportData);
+  const [reportRows, setReportRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const { filteredData, applyFilter } = useTableFilter(reportRows);
   const { openPrintForm } = usePrintModal();
+
+  useEffect(() => {
+    let mounted = true;
+
+    const loadReport = async () => {
+      setLoading(true);
+      setError("");
+
+      try {
+        const response = await getAdminReport();
+        const rows = Array.isArray(response?.data) ? response.data : [];
+
+        if (mounted) setReportRows(rows);
+      } catch (err: any) {
+        if (mounted) {
+          setReportRows([]);
+          setError(
+            err?.response?.data?.detail ||
+              err?.message ||
+              "Failed to load report data",
+          );
+        }
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    };
+
+    loadReport();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Route through the shared pipeline (ReportPrintForm) instead of a bare
   // window.print() so Print Settings apply consistently.
@@ -64,20 +102,30 @@ export default function ReportsPage() {
 
               {/* TABLE */}
               <div className="p-4">
-                <NormalTable
-                  columns={reportColumns}
-                  data={filteredData}
-                  pagination={true}
+                {loading ? (
+                  <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+                    Loading report data...
+                  </div>
+                ) : error ? (
+                  <div className="rounded-lg border border-red-200 bg-red-50 p-8 text-center text-sm text-red-600">
+                    {error}
+                  </div>
+                ) : (
+                  <NormalTable
+                    columns={reportColumns}
+                    data={filteredData}
+                    pagination={true}
 
-                  actions={{
-                    print: true,
-                    edit: false,
-                    delete: false,
-                  }}
-                  onActionClick={(type, row) => {
-                    if (type === "print") handlePrint([row]);
-                  }}
-                />
+                    actions={{
+                      print: true,
+                      edit: false,
+                      delete: false,
+                    }}
+                    onActionClick={(type, row) => {
+                      if (type === "print") handlePrint([row]);
+                    }}
+                  />
+                )}
               </div>
             </MineWhiteBody>
           </div>

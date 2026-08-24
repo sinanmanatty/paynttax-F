@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
 import { Eye, Printer } from "lucide-react";
 import toast from "react-hot-toast";
 
 import Layout from "../../../components/layout/Layout";
 import DeleteConfirmPopup from "../../../components/common/DeleteConfirmPopup";
-import type { Column } from "../../../components/Billing/NormalTable";
 import {
   KotCheckbox,
   KotDataTable,
@@ -14,6 +12,7 @@ import {
   KotListPageShell,
   KotPagination,
   KotSelect,
+  type KotColumn,
 } from "../../../components/Billing/kotMasters/KotListPageParts";
 import {
   getKotById,
@@ -23,6 +22,7 @@ import {
   updateKotStatus,
 } from "../../../services/creations/kotMasterService";
 import { getResponseList } from "../../../utils/apiResponse";
+import { isKotBillable as isKotBillableShared } from "../../../utils/kotBilling";
 import { printKotTicket } from "../../../utils/kotPrint";
 import { calcTaxLine } from "../../../utils/taxCalculation";
 
@@ -61,6 +61,13 @@ interface KotRow {
   is_merged?: boolean;
   merged_source_kot_ids?: { id: number; kot_no: string }[] | null;
   merged_into_kot_id?: number | null;
+
+  // Cancellation is a flag now, not a status value — see the 2026-08 KOT
+  // status collapse (backend: models/billing/KotModel.py).
+  is_cancelled?: boolean;
+  // Computed on the backend from item qty/billed_qty
+  // (KotRepository.get_kot_billing_state) — never a status value either.
+  billing_state?: "not_billed" | "partially_billed" | "fully_billed" | null;
 }
 
 interface KotItemRow {
@@ -90,40 +97,24 @@ const LINE_STATUS_OPTIONS: { label: string; value: LineStatus }[] = [
   { label: "Cancelled", value: "cancelled" },
 ];
 
-type KotStatus =
-  | "new"
-  | "preparing"
-  | "ready"
-  | "served"
-  | "partially_billed"
-  | "cancelled"
-  | "merged"
-  | "billed";
+// pending | completed — the only two KOT.status values as of the 2026-08
+// status collapse (backend: models/billing/KotModel.py). Cancel and merge
+// are no longer status values (is_cancelled / merged_into_kot_id), so
+// they're not part of this type — see KotFilterValue below for how the
+// "Search By" filter still lets an operator find cancelled/merged tickets.
+type KotStatus = "pending" | "completed";
 
-type SearchFilter = "all" | KotStatus;
+// "Search By" filter options. "cancelled" and "merged" aren't real
+// KOT.status values anymore, but they're kept here as filter-only pseudo-
+// values (see filteredRows below) since operators still think of "show me
+// the cancelled ones" / "show me the merged ones" as a status-like search.
+type KotFilterValue = "all" | KotStatus | "cancelled" | "merged";
 
-type InvoiceSourceItem = {
-  product_id?: number | null;
-  product_name: string;
-  product_code?: string;
-  qty: number;
-  unit: string;
-  rate: number;
-  discount_pct: number;
-  tax_pct: number;
-  amount?: number;
-  total?: number;
-  specification?: string;
-  kot_item_id?: number;
-  ordered_qty?: number;
-  billed_qty?: number;
-};
+type SearchFilter = KotFilterValue;
 
 const PAGE_SIZE = 10;
 
 export default function KOTListPage() {
-  const navigate = useNavigate();
-
   const [rows, setRows] = useState<KotRow[]>([]);
 
   const [searchBy, setSearchBy] = useState<SearchFilter>("all");
@@ -142,97 +133,100 @@ export default function KOTListPage() {
   const [expandedKotId, setExpandedKotId] = useState<number | null>(null);
   const [detailsCache, setDetailsCache] = useState<Record<number, KotRow>>({});
   const [loadingDetailsId, setLoadingDetailsId] = useState<number | null>(null);
-  const [selectedKotIds, setSelectedKotIds] = useState<number[]>([]);
-
-  const [cancelKot, setCancelKot] = useState<KotRow | null>(null);
 
   const [errorPopup, setErrorPopup] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
-  const kotColumns: Column<KotRow>[] = [
+  // Explicit widthClassName + align per column (KotColumn — extends the
+  // shared Column<T> type, see KotListPageParts.tsx). Percentages, not
+  // fixed px, on purpose: fixed px on 7 columns left one column (whichever
+  // had no explicit width) silently absorbing 100% of whatever was left
+  // over under `table-fixed` — on a wide viewport that's a huge empty gap,
+  // which is exactly the "excessive whitespace" complaint this replaces.
+  // Percentages summing to 100% distribute proportionally across the full
+  // table width instead, so there's no leftover to dump anywhere. Ratios
+  // below are approximated from a ~110/160/110/110/100/100/120px target
+  // (Kot No./Date/Status/Order Type/Employee/Tables/Net Amount) scaled to
+  // sum to 100 — Date (longest fixed content, a full local timestamp) and
+  // Net Amount (needs right-aligned room for larger figures) get the two
+  // largest shares.
+  const kotColumns: KotColumn<KotRow>[] = [
     {
       key: "kot_no",
       label: "KOT No.",
-      render: (row) => {
-        const selectable = isInvoiceSelectable(row);
+      widthClassName: "w-[10%]",
+      render: (row) => (
+        <div className="flex items-center gap-2">
+          <span>{row.kot_no}</span>
 
-        return (
-          <div className="flex items-center gap-3">
-            <input
-              type="checkbox"
-              checked={selectedKotIds.includes(row.id)}
-              disabled={!selectable}
-              onChange={() => toggleKotSelection(row)}
-              className="h-4 w-4 accent-[#087bc1] disabled:cursor-not-allowed disabled:opacity-30"
-              title={
-                selectable
-                  ? "Select for invoice"
-                  : "Only ready or served KOTs can be invoiced"
-              }
-            />
-
-            <span>{row.kot_no}</span>
-
-            {row.is_merged && (
-              <span
-                title="Merged KOT — cannot edit"
-                className="inline-flex rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-semibold text-purple-700"
-              >
-                Merged
-              </span>
-            )}
-          </div>
-        );
-      },
+          {row.is_merged && (
+            <span
+              title="Merged KOT — cannot edit"
+              className="inline-flex rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-semibold text-purple-700"
+            >
+              Merged
+            </span>
+          )}
+        </div>
+      ),
     },
     {
       key: "kot_date",
       label: "Date",
+      widthClassName: "w-[16%]",
       render: (row) => formatDateTime(row.kot_date),
     },
     {
       key: "status",
       label: "Status",
-      render: (row) => <KotStatusBadge status={row.status} />,
+      widthClassName: "w-[10%]",
+      align: "center",
+      render: (row) => <KotStatusBadge row={row} />,
     },
     {
       key: "order_type_name",
       label: "Order Type",
+      widthClassName: "w-[12%]",
       render: (row) => row.order_type_name || "-",
     },
     {
       key: "employee_name",
       label: "Employee",
+      widthClassName: "w-[12%]",
       render: (row) => row.employee_name || "-",
     },
     {
       key: "table_no",
       label: "Tables",
+      widthClassName: "w-[12%]",
       render: (row) => row.table_name || row.table_no || "-",
     },
     {
       key: "grand_total",
       label: "Net Amount",
+      // Explicit user spec (2026-08-24, exact percentages given): Kot No.
+      // 10 / Date 16 / Status 10 / Order Type 12 / Employee 12 / Tables 12
+      // / Net Amount 14 / Actions 14 — sums to 100. Actions is now also a
+      // percentage column (was a fixed 80px), see KotListPageParts.tsx.
+      widthClassName: "w-[14%]",
+      align: "right",
       render: (row) => (
-        <span className="block text-center">
+        <span className="block text-right">
           {getKotGrandTotal(row).toFixed(2)}
         </span>
       ),
     },
   ];
 
+  // No date filter — every KOT for the tenant, unfiltered by date. Kept as
+  // a function (not inlined) since it's also called after merge/status
+  // actions that need a fresh list.
   const loadKots = async () => {
     try {
       const res = await getKots();
       const list = getResponseList<KotRow>(res);
 
       setRows(list);
-
-      setSelectedKotIds((prev) =>
-        prev.filter((id) =>
-          list.some((row) => row.id === id && isInvoiceSelectable(row)),
-        ),
-      );
     } catch (err) {
       console.log(err);
       setRows([]);
@@ -241,21 +235,45 @@ export default function KOTListPage() {
 
   useEffect(() => {
     loadKots();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const filteredRows = useMemo(() => {
     const visibleRows = rows
       .filter((row) => {
-        const status = normalizeStatus(row.status);
+        // "cancelled" / "merged" are filter-only pseudo-values (see
+        // KotFilterValue) — they read is_cancelled / merged_into_kot_id
+        // directly, not row.status, since neither is a status value
+        // anymore.
+        if (appliedSearchBy === "cancelled") return !!row.is_cancelled;
+        if (appliedSearchBy === "merged") return isMergedKot(row);
 
-        if (appliedSearchBy !== "all") {
-          return status === appliedSearchBy;
+        if (appliedSearchBy === "pending" || appliedSearchBy === "completed") {
+          // A cancelled or merged-away ticket keeps whatever
+          // pending/completed status it had when that happened — exclude
+          // both from a plain pending/completed search so they only show
+          // up under their own explicit "Cancelled"/"Merged" filter.
+          return (
+            normalizeStatus(row.status) === appliedSearchBy &&
+            !row.is_cancelled &&
+            !isMergedKot(row)
+          );
         }
 
-        return appliedIncludeCancelled || status !== "cancelled";
+        // "all"
+        return appliedIncludeCancelled || !row.is_cancelled;
       })
       .filter((row) => {
-        return !appliedMergedKots || isMergedKot(row);
+        // Consumed/source KOTs (absorbed into another ticket by a merge)
+        // are hidden from the list by default, same as mysalebooks.com —
+        // the target ticket already carries their combined amount, so
+        // leaving the source visible too just duplicates it in the list.
+        // "Merged KOTs" checked reveals them again for audit; explicitly
+        // searching by "Cancelled" or "Merged" always shows them
+        // regardless of the checkbox (that's explicit intent, not the
+        // default view).
+        if (appliedSearchBy === "merged" || appliedSearchBy === "cancelled") return true;
+        return appliedMergedKots || !isMergedKot(row);
       });
 
     return [...visibleRows].sort((a, b) => {
@@ -278,14 +296,13 @@ export default function KOTListPage() {
   );
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
-  const selectedRows = rows.filter((row) => selectedKotIds.includes(row.id));
-  const canCreateInvoice = selectedRows.length > 0;
 
   const handleShow = () => {
     setAppliedSearchBy(searchBy);
     setAppliedIncludeCancelled(includeCancelled);
     setAppliedMergedKots(mergedKots);
     setPage(1);
+    loadKots();
   };
 
   const handleClear = () => {
@@ -300,16 +317,7 @@ export default function KOTListPage() {
     setAppliedMergedKots(false);
 
     setPage(1);
-  };
-
-  const toggleKotSelection = (row: KotRow) => {
-    if (!isInvoiceSelectable(row)) return;
-
-    setSelectedKotIds((prev) =>
-      prev.includes(row.id)
-        ? prev.filter((id) => id !== row.id)
-        : [...prev, row.id],
-    );
+    loadKots();
   };
 
   const loadFullKot = async (row: KotRow) => {
@@ -322,38 +330,6 @@ export default function KOTListPage() {
     setDetailsCache((prev) => ({ ...prev, [row.id]: fullKot }));
 
     return fullKot as KotRow;
-  };
-
-  const requestCancel = (row: KotRow) => {
-    setCancelKot(row);
-  };
-
-  const handleConfirmCancel = async () => {
-    if (!cancelKot) return;
-
-    try {
-      const res = await updateKotStatus(cancelKot.id, "cancelled");
-      const updated = res?.data?.data;
-
-      setRows((prev) =>
-        prev.map((item) =>
-          item.id === cancelKot.id ? { ...item, ...updated } : item,
-        ),
-      );
-
-      if (updated) {
-        setDetailsCache((prev) => ({ ...prev, [cancelKot.id]: updated }));
-      }
-
-      setSelectedKotIds((prev) => prev.filter((id) => id !== cancelKot.id));
-
-      toast.success("KOT cancelled");
-      setCancelKot(null);
-    } catch (error: any) {
-      setCancelKot(null);
-      setErrorMessage(error?.response?.data?.detail || "Something went wrong");
-      setErrorPopup(true);
-    }
   };
 
   const handleExpand = async (row: KotRow) => {
@@ -400,10 +376,6 @@ export default function KOTListPage() {
         setDetailsCache((prev) => ({ ...prev, [row.id]: updated }));
       }
 
-      if (!isInvoiceSelectable(updated ?? { ...row, status })) {
-        setSelectedKotIds((prev) => prev.filter((id) => id !== row.id));
-      }
-
       toast.success("KOT status updated");
     } catch (error: any) {
       toast.error(
@@ -447,54 +419,6 @@ export default function KOTListPage() {
     }
   };
 
-  const handleCreateInvoiceFromSelected = async () => {
-    const selectedRows = rows.filter((row) => selectedKotIds.includes(row.id));
-
-    if (selectedRows.length === 0) {
-      toast.error("Select at least one ready or served KOT");
-      return;
-    }
-
-    try {
-      const fullKots = await Promise.all(selectedRows.map(loadFullKot));
-      const combinedItems = fullKots
-        .flatMap((kot) => (kot.items ?? []).map(mapKotItemToInvoiceItem))
-        .filter((item) => Number(item.qty || 0) > 0);
-
-      navigate("/billing", {
-        state: {
-          source: "kot",
-          kotIds: fullKots.map((kot) => kot.id),
-          kots: fullKots,
-          items: combinedItems,
-        },
-      });
-    } catch (error: any) {
-      toast.error(error?.response?.data?.detail || "Failed to open invoice");
-    }
-  };
-
-  // "Pay via POS" — the return leg the POS Pay button was missing. Loads
-  // POS with an Active KOT Context (ids only) instead of the /billing
-  // manual-invoice screen. pos.tsx (Phase 2) re-fetches these fresh from
-  // the backend on mount, so no full KOT object needs to travel in route
-  // state here — just ids, same identifier-only pattern as source_ids.
-  const handlePayViaPos = () => {
-    const selected = rows.filter((row) => selectedKotIds.includes(row.id));
-
-    if (selected.length === 0) {
-      toast.error("Select at least one ready or served KOT");
-      return;
-    }
-
-    navigate("/billing/pos", {
-      state: {
-        source: "kot-pay",
-        kotIds: selected.map((row) => row.id),
-      },
-    });
-  };
-
   const [mergeModalOpen, setMergeModalOpen] = useState(false);
   const [merging, setMerging] = useState(false);
   const mergeInFlight = useRef(false);
@@ -524,7 +448,6 @@ export default function KOTListPage() {
 
       toast.success("KOTs merged successfully");
       setMergeModalOpen(false);
-      setSelectedKotIds([]);
       setDetailsCache({});
 
       if (merged) {
@@ -556,12 +479,8 @@ export default function KOTListPage() {
             activeBorder
             options={[
               { label: "All", value: "all" },
-              { label: "New", value: "new" },
-              { label: "Preparing", value: "preparing" },
-              { label: "Ready", value: "ready" },
-              { label: "Served", value: "served" },
-              { label: "Partially Billed", value: "partially_billed" },
-              { label: "Billed", value: "billed" },
+              { label: "Pending", value: "pending" },
+              { label: "Completed", value: "completed" },
               { label: "Cancelled", value: "cancelled" },
               { label: "Merged", value: "merged" },
             ]}
@@ -594,33 +513,13 @@ export default function KOTListPage() {
             onShow={handleShow}
             onClear={handleClear}
             extraAction={
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={!canCreateInvoice}
-                  onClick={handleCreateInvoiceFromSelected}
-                  className="h-9 rounded-md bg-[#087bc1] px-4 text-sm font-semibold text-white hover:bg-[#066aa7] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  Create Invoice from Selected KOTs
-                </button>
-
-                <button
-                  type="button"
-                  disabled={!canCreateInvoice}
-                  onClick={handlePayViaPos}
-                  className="h-9 rounded-md bg-[#0146AD] px-4 text-sm font-semibold text-white hover:bg-[#003f98] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  Pay via POS
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setMergeModalOpen(true)}
-                  className="h-9 rounded-md bg-[#108670] px-4 text-sm font-semibold text-white hover:bg-[#0d735f]"
-                >
-                  Merge KOTs
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setMergeModalOpen(true)}
+                className="h-9 rounded-md bg-[#108670] px-4 text-sm font-semibold text-white hover:bg-[#0d735f]"
+              >
+                Merge KOTs
+              </button>
             }
           />
         </div>
@@ -631,37 +530,40 @@ export default function KOTListPage() {
           minHeightClassName="min-h-[360px]"
           emptyState={<KotEmptyIllustration heightClassName="min-h-[320px]" />}
           renderActions={(row) => (
-            <div className="flex items-center justify-center gap-2">
-              <div className="flex shrink-0 items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => handleExpand(row)}
-                  className={`flex h-8 w-8 items-center justify-center rounded-md transition ${
-                    expandedKotId === row.id
-                      ? "bg-blue-50 text-[#087bc1]"
-                      : "text-[#087bc1] hover:bg-blue-50"
-                  }`}
-                  title={
-                    expandedKotId === row.id ? "Hide details" : "Open details"
-                  }
-                >
-                  <Eye size={17} />
-                </button>
+            // Eye/Print only now (status action buttons removed
+            // 2026-08-24 — see KotStatusActions below, always returns
+            // null). Actions column is now w-[14%] (was a fixed 80px, see
+            // KotListPageParts.tsx) with plenty of room, so icons align to
+            // the right edge with a real gap instead of being centered in
+            // a cramped strip.
+            <div className="flex shrink-0 items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => handleExpand(row)}
+                className={`flex h-7 w-7 items-center justify-center rounded-md transition ${
+                  expandedKotId === row.id
+                    ? "bg-blue-50 text-[#087bc1]"
+                    : "text-[#087bc1] hover:bg-blue-50"
+                }`}
+                title={
+                  expandedKotId === row.id ? "Hide details" : "Open details"
+                }
+              >
+                <Eye size={15} />
+              </button>
 
-                <button
-                  type="button"
-                  onClick={() => handlePrint(row)}
-                  className="flex h-8 w-8 items-center justify-center rounded-md text-[#087bc1] hover:bg-blue-50"
-                  title="Print KOT"
-                >
-                  <Printer size={16} />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => handlePrint(row)}
+                className="flex h-7 w-7 items-center justify-center rounded-md text-[#087bc1] hover:bg-blue-50"
+                title="Print KOT"
+              >
+                <Printer size={14} />
+              </button>
 
               <KotStatusActions
                 row={row}
                 onStatusChange={handleStatusChange}
-                onCancel={requestCancel}
               />
             </div>
           )}
@@ -687,16 +589,6 @@ export default function KOTListPage() {
       </KotListPageShell>
 
       <DeleteConfirmPopup
-        open={!!cancelKot}
-        title="Cancel KOT"
-        message={`Are you sure you want to cancel ${
-          cancelKot?.kot_no || "this KOT"
-        }?`}
-        onClose={() => setCancelKot(null)}
-        onConfirm={handleConfirmCancel}
-      />
-
-      <DeleteConfirmPopup
         open={errorPopup}
         title="Error"
         message={errorMessage}
@@ -706,7 +598,7 @@ export default function KOTListPage() {
 
       <MergeKotsModal
         open={mergeModalOpen}
-        rows={rows.filter((row) => isInvoiceSelectable(row) && !isMergedKot(row))}
+        rows={rows.filter((row) => isKotBillable(row))}
         merging={merging}
         onCancel={() => setMergeModalOpen(false)}
         onMerge={handleConfirmMerge}
@@ -904,115 +796,100 @@ function MergeKotsModal({
   );
 }
 
-function KotStatusBadge({ status }: { status?: string | null }) {
-  const normalized = normalizeStatus(status);
+// Shows the kitchen-stage status (pending/completed). A cancelled ticket
+// collapses to a single "Cancelled" pill instead of stacking the
+// underlying pending/completed pill next to a separate "Cancelled" one —
+// per the 2026-08 status collapse, is_cancelled is an independent flag
+// from status (cancelling never rewrites status), so a KOT that was
+// already "completed" before being cancelled used to render "Completed" +
+// "Cancelled" side by side, which read as contradictory/confusing rather
+// than as one clear end state. A KOT is always exactly one of Pending,
+// Completed, or Cancelled here — no invented third label ("Void" was
+// tried and reverted same day: same one-pill behavior, plain "Cancelled"
+// wording instead). Merged Away stays a separate badge (orthogonal
+// concept, not touched by this).
+function KotStatusBadge({ row }: { row: Pick<KotRow, "status" | "is_cancelled" | "merged_into_kot_id"> }) {
+  const normalized = normalizeStatus(row.status);
 
   const styles: Record<KotStatus, string> = {
-    new: "bg-blue-50 text-blue-700",
-    preparing: "bg-amber-50 text-amber-700",
-    ready: "bg-emerald-50 text-emerald-700",
-    served: "bg-slate-100 text-slate-700",
+    pending: "bg-amber-50 text-amber-700",
+    completed: "bg-emerald-50 text-emerald-700",
+  };
+
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-1">
+      {row.is_cancelled ? (
+        <span className="inline-flex rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700">
+          Cancelled
+        </span>
+      ) : (
+        <span
+          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${
+            styles[normalized]
+          }`}
+        >
+          {normalized}
+        </span>
+      )}
+
+      {row.merged_into_kot_id != null && (
+        <span className="inline-flex rounded-full bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-700">
+          Merged Away
+        </span>
+      )}
+    </div>
+  );
+}
+
+// Billing progress is computed on the backend from item qty/billed_qty
+// (KotRepository.get_kot_billing_state) — it's a separate concept from the
+// kitchen-stage status above, shown as its own badge rather than folded
+// back into it.
+function KotBillingStateBadge({
+  billingState,
+}: {
+  billingState?: KotRow["billing_state"];
+}) {
+  const state = billingState || "not_billed";
+
+  const labels: Record<string, string> = {
+    not_billed: "Not Billed",
+    partially_billed: "Partially Billed",
+    fully_billed: "Fully Billed",
+  };
+
+  const styles: Record<string, string> = {
+    not_billed: "bg-slate-100 text-slate-600",
     partially_billed: "bg-orange-50 text-orange-700",
-    cancelled: "bg-red-50 text-red-700",
-    merged: "bg-purple-50 text-purple-700",
-    billed: "bg-indigo-50 text-indigo-700",
+    fully_billed: "bg-indigo-50 text-indigo-700",
   };
 
   return (
     <span
-      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${
-        styles[normalized]
+      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
+        styles[state] || styles.not_billed
       }`}
     >
-      {normalized}
+      {labels[state] || state}
     </span>
   );
 }
 
-function KotStatusActions({
-  row,
-  onStatusChange,
-  onCancel,
-}: {
+// Manual "Mark Completed" header-level action removed 2026-08-24 (user's
+// explicit call): status now auto-completes on the backend the moment a
+// KOT is fully billed through POS (_auto_complete_if_fully_billed in
+// KotRepository.py's mark_kots_billed) — there is no remaining
+// header-level status action to render for pending/completed/cancelled/
+// merged, so this always renders nothing. Kept as a component (rather
+// than deleted + call site cleaned up) so `onStatusChange`/
+// `handleStatusChange` — still wired for the per-item line_status flow
+// elsewhere on this page — has an obvious place to reattach a button if a
+// manual override is ever asked for again.
+function KotStatusActions(_props: {
   row: KotRow;
   onStatusChange: (row: KotRow, status: KotStatus) => void;
-  onCancel: (row: KotRow) => void;
 }) {
-  const status = normalizeStatus(row.status);
-
-  const buttonClass =
-    "flex h-8 items-center justify-center rounded-md border border-[#8ebce1] px-3 text-xs font-semibold text-[#087bc1] hover:bg-blue-50";
-
-  const cancelClass =
-    "flex h-8 items-center justify-center rounded-md border border-red-200 px-3 text-xs font-semibold text-red-600 hover:bg-red-50";
-
-  if (
-    status === "cancelled" ||
-    status === "merged" ||
-    status === "billed" ||
-    status === "served"
-  ) {
-    return null;
-  }
-
-  return (
-    <div className="flex items-center justify-end gap-2">
-      {status === "new" && (
-        <>
-          <button
-            type="button"
-            onClick={() => onStatusChange(row, "preparing")}
-            className={buttonClass}
-            title="Prepare"
-          >
-            Prepare
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onCancel(row)}
-            className={cancelClass}
-            title="Cancel"
-          >
-            Cancel
-          </button>
-        </>
-      )}
-
-      {status === "preparing" && (
-        <>
-          <button
-            type="button"
-            onClick={() => onStatusChange(row, "ready")}
-            className={buttonClass}
-            title="Mark ready"
-          >
-            Ready
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onCancel(row)}
-            className={cancelClass}
-            title="Cancel"
-          >
-            Cancel
-          </button>
-        </>
-      )}
-
-      {status === "ready" && (
-        <button
-          type="button"
-          onClick={() => onStatusChange(row, "served")}
-          className={buttonClass}
-          title="Mark served"
-        >
-          Serve
-        </button>
-      )}
-    </div>
-  );
+  return null;
 }
 
 function KotInlineDetails({
@@ -1070,7 +947,11 @@ function KotInlineDetails({
             />
             <DetailItem
               label="Status"
-              value={<KotStatusBadge status={data.status} />}
+              value={<KotStatusBadge row={data} />}
+            />
+            <DetailItem
+              label="Billing"
+              value={<KotBillingStateBadge billingState={data.billing_state} />}
             />
             <DetailItem
               label="Floor / Section / Table"
@@ -1209,34 +1090,35 @@ function DetailItem({
 }
 
 function normalizeStatus(status?: string | null): KotStatus {
-  const value = String(status || "new").toLowerCase();
-
-  if (
-    value === "preparing" ||
-    value === "ready" ||
-    value === "served" ||
-    value === "partially_billed" ||
-    value === "cancelled" ||
-    value === "merged" ||
-    value === "billed"
-  ) {
-    return value;
-  }
-
-  return "new";
+  const value = String(status || "pending").toLowerCase();
+  return value === "completed" ? "completed" : "pending";
 }
 
-function isInvoiceSelectable(row: KotRow) {
-  const status = normalizeStatus(row.status);
-  return status === "ready" || status === "served" || status === "partially_billed";
-}
+// Billable = kitchen done ("completed") AND still an open tab: not
+// cancelled, not merged away, and not already fully billed. Shared with
+// the POS billing picker (utils/kotBilling.ts) rather than re-derived here
+// — see that file for the full rationale.
+const isKotBillable = isKotBillableShared;
 
+// "Merged away" here means CONSUMED — a source KOT absorbed into another
+// ticket by a merge, which is what the default view hides / what the
+// merge-candidate list and KOT-billing picker must exclude (it's no
+// longer billable on its own; mark_kots_billed/merge_kots in
+// KotRepository.py never lets it be billed again). Keyed on
+// merged_into_kot_id being set (the sole "was this merged away" signal as
+// of the 2026-08 status collapse — status is left untouched by a merge
+// now, so status === "merged" no longer exists to check). row.is_merged is
+// a different, unrelated flag: it's set true on the surviving TARGET of a
+// merge (merge_kots sets target.is_merged = True) purely so the UI can
+// show an audit badge next to it (see the `row.is_merged &&` badge render
+// above) — the target keeps its normal status (pending/completed) and
+// stays fully billable. Treating is_merged as "hide this row" (as this
+// function used to, before it was keyed on merged_into_kot_id) hid the
+// target too, which broke KotBillingPickerModal's isMerged() sibling the
+// same way: a merged order became permanently un-billable through POS,
+// since the picker is now the only path left to bill an existing KOT.
 function isMergedKot(row: KotRow) {
-  return (
-    normalizeStatus(row.status) === "merged" ||
-    Boolean(row.merged) ||
-    Boolean(row.is_merged)
-  );
+  return row.merged_into_kot_id != null;
 }
 
 function getKotGrandTotal(row: KotRow) {
@@ -1294,29 +1176,6 @@ function getMergeCompatibilityError(rows: KotRow[]) {
   }
 
   return "";
-}
-
-function mapKotItemToInvoiceItem(item: KotItemRow): InvoiceSourceItem {
-  const qty = Number(item.qty || 0);
-  const billedQty = Number(item.billed_qty || 0);
-  const remainingQty = Math.max(qty - billedQty, 0);
-
-  return {
-    product_id: item.product_id ?? undefined,
-    product_name: item.product_name || "KOT Item",
-    product_code: item.product_code || "",
-    qty: remainingQty,
-    unit: item.unit || "Nos",
-    rate: Number(item.rate || 0),
-    discount_pct: Number(item.discount_pct || 0),
-    tax_pct: Number(item.tax_pct || 0),
-    amount: Number(item.amount || 0),
-    total: Number(item.total || 0),
-    specification: item.specification || "",
-    kot_item_id: item.id,
-    ordered_qty: qty,
-    billed_qty: billedQty,
-  };
 }
 
 function formatDateTime(value?: string | null) {

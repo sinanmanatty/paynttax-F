@@ -22,6 +22,11 @@ export interface CreditNoteCreate {
   ref_inv_no?: string;
   narration?: string;
   payment_mode?: string;
+  // 2026-08-24: optional link to the Sales Return this note is the paper
+  // trail for — both or neither, see schemas/billing/creditNoteSchema.py
+  // :: CreditNoteCreate.
+  source_type?: "sales_return";
+  source_id?: number;
   lines: CreditNoteLineCreate[];
 }
 

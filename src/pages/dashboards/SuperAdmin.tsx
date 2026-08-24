@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   BarChart3,
@@ -5,8 +6,10 @@ import {
   CalendarClock,
   ClipboardList,
   FileText,
-  Settings,
+  GitBranch,
+  Globe2,
   ShieldCheck,
+  Settings,
   TrendingUp,
   UserPlus,
   Users,
@@ -14,41 +17,8 @@ import {
 import { useNavigate } from "react-router-dom";
 
 import Layout from "../../components/layout/Layout";
-import { adminTableData } from "../../data/dashboardTableData";
+import { getAllAdmins } from "../../services/adminService";
 import { useLanguage } from "../../i18n";
-
-const planSummary = [
-  { label: "Premium", value: 18, color: "bg-[#0146AD]" },
-  { label: "Standard", value: 12, color: "bg-emerald-500" },
-  { label: "Basic", value: 7, color: "bg-amber-500" },
-  { label: "Enterprise", value: 5, color: "bg-slate-500" },
-];
-
-const renewalQueue = [
-  { company: "Quick Ledger", admin: "Niyas", plan: "Premium", expiry: "02-08-2026", priority: "High" },
-  { company: "FinEdge Solutions", admin: "Rahul", plan: "Standard", expiry: "18-08-2026", priority: "Medium" },
-  { company: "Alpha Billing", admin: "Shamil", plan: "Basic", expiry: "07-09-2026", priority: "Low" },
-];
-
-const recentAdmins = [
-  ...adminTableData,
-  {
-    id: "ADM-1006",
-    admin: "Muneer",
-    company: "Blue Star Trading",
-    country: "UAE",
-    users: 14,
-    plan: "Standard",
-    status: "ACTIVE",
-  },
-];
-
-const activity = [
-  "Ameen created Paynet Tax UAE",
-  "Rahul upgraded FinEdge Solutions",
-  "Quick Ledger subscription expired",
-  "NextGen ERP was blocked",
-];
 
 const quickActions = [
   { label: "Create Admin", path: "/companies", icon: UserPlus },
@@ -56,23 +26,130 @@ const quickActions = [
   { label: "Settings", path: "/SA_SettingsPage", icon: Settings },
 ];
 
-function totalUsers() {
-  return adminTableData.reduce((sum, item) => sum + Number(item.users || 0), 0);
-}
+type AdminRecord = {
+  id: number;
+  admin_name?: string | null;
+  company_name?: string | null;
+  email?: string | null;
+  country?: string | null;
+  allowed_users?: number | string | null;
+  allowed_branches?: number | string | null;
+  status?: string | null;
+  expiry?: string | null;
+  created_at?: string | null;
+};
+
+const unwrapList = (response: any): AdminRecord[] => {
+  if (Array.isArray(response)) return response;
+  if (Array.isArray(response?.data)) return response.data;
+  return [];
+};
+
+const toNumber = (value: number | string | null | undefined) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const daysUntil = (dateStr?: string | null) => {
+  if (!dateStr) return null;
+  const target = new Date(dateStr);
+  if (Number.isNaN(target.getTime())) return null;
+  const diffMs = target.getTime() - Date.now();
+  return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+};
+
+const formatDate = (dateStr?: string | null) => {
+  if (!dateStr) return "-";
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return "-";
+  return d.toLocaleDateString();
+};
+
+const isThisMonth = (dateStr?: string | null) => {
+  if (!dateStr) return false;
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return false;
+  const now = new Date();
+  return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+};
 
 export function SuperAdminDashboard() {
   const navigate = useNavigate();
   const { t } = useLanguage();
-  const activeAdmins = recentAdmins.filter((item) => item.status === "ACTIVE").length;
-  const issueAdmins = recentAdmins.filter(
-    (item) => item.status === "EXPIRED" || item.status === "BLOCKED",
+
+  const [admins, setAdmins] = useState<AdminRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let mounted = true;
+
+    const loadAdmins = async () => {
+      setLoading(true);
+      setError("");
+
+      try {
+        const response = await getAllAdmins();
+        if (mounted) setAdmins(unwrapList(response));
+      } catch (err: any) {
+        if (mounted) {
+          setAdmins([]);
+          setError(
+            err?.response?.data?.detail ||
+              err?.message ||
+              "Failed to load dashboard data",
+          );
+        }
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    };
+
+    loadAdmins();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const activeAdmins = admins.filter((item) => item.status === "Active").length;
+  const pendingAdmins = admins.filter((item) => item.status === "Requested").length;
+  const issueAdmins = admins.filter(
+    (item) => item.status === "Suspended" || item.status === "Rejected",
   ).length;
-  const planTotal = planSummary.reduce((sum, item) => sum + item.value, 0);
+  const totalUsers = admins.reduce(
+    (sum, item) => sum + toNumber(item.allowed_users),
+    0,
+  );
+  const totalBranches = admins.reduce(
+    (sum, item) => sum + toNumber(item.allowed_branches),
+    0,
+  );
+  const newThisMonth = admins.filter((item) => isThisMonth(item.created_at)).length;
+
+  // ADMINS GROUPED BY COUNTRY
+  const byCountry = admins.reduce<Record<string, number>>((acc, item) => {
+    const key = item.country || "Unknown";
+    acc[key] = (acc[key] || 0) + 1;
+    return acc;
+  }, {});
+  const countryBreakdown = Object.entries(byCountry).sort((a, b) => b[1] - a[1]);
+  const countryTotal = admins.length || 1;
+
+  // ADMINS EXPIRING WITHIN 30 DAYS — SOONEST FIRST
+  const renewalQueue = admins
+    .map((item) => ({ ...item, daysLeft: daysUntil(item.expiry) }))
+    .filter((item) => item.daysLeft !== null && item.daysLeft <= 30)
+    .sort((a, b) => (a.daysLeft as number) - (b.daysLeft as number))
+    .slice(0, 5);
+
+  // MOST RECENTLY CREATED ADMINS
+  const recentAdmins = [...admins].sort((a, b) => b.id - a.id).slice(0, 6);
 
   const cards = [
     {
       label: "Total Admins",
-      value: String(recentAdmins.length),
+      value: String(admins.length),
       helper: "companies created",
       icon: Building2,
       tone: "bg-blue-50 text-blue-700 ring-blue-100",
@@ -85,7 +162,14 @@ export function SuperAdminDashboard() {
       tone: "bg-emerald-50 text-emerald-700 ring-emerald-100",
     },
     {
-      label: "Expired / Blocked",
+      label: "Pending Requests",
+      value: String(pendingAdmins),
+      helper: "awaiting approval",
+      icon: ClipboardList,
+      tone: "bg-violet-50 text-violet-700 ring-violet-100",
+    },
+    {
+      label: "Suspended / Rejected",
       value: String(issueAdmins),
       helper: "needs follow-up",
       icon: AlertTriangle,
@@ -93,10 +177,35 @@ export function SuperAdminDashboard() {
     },
     {
       label: "Total Users",
-      value: String(totalUsers()),
+      value: String(totalUsers),
       helper: "across admin accounts",
       icon: Users,
       tone: "bg-amber-50 text-amber-700 ring-amber-100",
+    },
+    {
+      label: "Total Branches",
+      value: String(totalBranches),
+      helper: "allocated across admins",
+      icon: GitBranch,
+      tone: "bg-cyan-50 text-cyan-700 ring-cyan-100",
+    },
+  ];
+
+  const workQueue = [
+    {
+      label: "Renewals Due (30d)",
+      value: String(renewalQueue.length),
+      icon: CalendarClock,
+    },
+    {
+      label: "Suspended Accounts",
+      value: String(admins.filter((item) => item.status === "Suspended").length),
+      icon: AlertTriangle,
+    },
+    {
+      label: "New This Month",
+      value: String(newThisMonth),
+      icon: TrendingUp,
     },
   ];
 
@@ -109,7 +218,7 @@ export function SuperAdminDashboard() {
               {t("SuperAdmin Dashboard")}
             </h1>
             <p className="mt-1 text-sm text-slate-500">
-              {t("Admin creation, company accounts, renewals, and plan usage.")}
+              {t("Admin creation, company accounts, and renewals.")}
             </p>
           </div>
 
@@ -132,220 +241,251 @@ export function SuperAdminDashboard() {
           </div>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          {cards.map((card) => {
-            const Icon = card.icon;
+        {error && (
+          <div className="mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+            {error}
+          </div>
+        )}
 
-            return (
-              <section
-                key={card.label}
-                className="rounded-md border border-slate-200 bg-white p-4 shadow-sm"
-              >
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="text-xs font-semibold uppercase text-slate-400">
-                      {t(card.label)}
-                    </p>
-                    <p className="mt-2 text-2xl font-bold text-slate-950">
-                      {card.value}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">{t(card.helper)}</p>
-                  </div>
-                  <span className={`rounded-md p-2 ring-1 ${card.tone}`}>
-                    <Icon size={18} />
-                  </span>
-                </div>
-              </section>
-            );
-          })}
-        </div>
-
-        <div className="mt-3 grid gap-3 xl:grid-cols-[1.1fr_0.9fr]">
-          <section className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="mb-4 flex items-center justify-between">
-              <div>
-                <h2 className="text-base font-semibold text-slate-950">
-                  {t("Plan Usage")}
-                </h2>
-                <p className="text-xs text-slate-500">
-                  {t("Admin accounts by subscription plan")}
-                </p>
-              </div>
-              <TrendingUp size={18} className="text-[#0146AD]" />
-            </div>
-
-            <div className="space-y-4">
-              {planSummary.map((plan) => {
-                const width = Math.round((plan.value / planTotal) * 100);
+        {loading ? (
+          <div className="rounded-md border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+            {t("Loading dashboard data...")}
+          </div>
+        ) : (
+          <>
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {cards.map((card) => {
+                const Icon = card.icon;
 
                 return (
-                  <div key={plan.label}>
-                    <div className="mb-2 flex items-center justify-between text-sm">
-                      <span className="font-semibold text-slate-700">
-                        {t(plan.label)}
+                  <section
+                    key={card.label}
+                    className="rounded-md border border-slate-200 bg-white p-4 shadow-sm"
+                  >
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <p className="text-xs font-semibold uppercase text-slate-400">
+                          {t(card.label)}
+                        </p>
+                        <p className="mt-2 text-2xl font-bold text-slate-950">
+                          {card.value}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500">{t(card.helper)}</p>
+                      </div>
+                      <span className={`rounded-md p-2 ring-1 ${card.tone}`}>
+                        <Icon size={18} />
                       </span>
-                      <span className="text-slate-500">{plan.value}</span>
                     </div>
-                    <div className="h-2 rounded-full bg-slate-100">
-                      <div
-                        className={`h-2 rounded-full ${plan.color}`}
-                        style={{ width: `${width}%` }}
-                      />
-                    </div>
-                  </div>
+                  </section>
                 );
               })}
             </div>
-          </section>
 
-          <section className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="mb-4 flex items-center justify-between">
-              <div>
-                <h2 className="text-base font-semibold text-slate-950">
-                  {t("Renewal Queue")}
-                </h2>
-                <p className="text-xs text-slate-500">
-                  {t("Admin accounts nearing expiry")}
-                </p>
-              </div>
-              <CalendarClock size={18} className="text-amber-600" />
-            </div>
-
-            <div className="space-y-3">
-              {renewalQueue.map((item) => (
-                <div
-                  key={item.company}
-                  className="flex items-center justify-between rounded-md border border-slate-100 bg-slate-50 px-3 py-3"
-                >
+            <div className="mt-3 grid gap-3 xl:grid-cols-[1.1fr_0.9fr]">
+              <section className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
+                <div className="mb-4 flex items-center justify-between">
                   <div>
-                    <p className="font-semibold text-slate-800">{item.company}</p>
+                    <h2 className="text-base font-semibold text-slate-950">
+                      {t("Admins by Country")}
+                    </h2>
                     <p className="text-xs text-slate-500">
-                      {item.admin} · {item.plan} · {item.expiry}
+                      {t("Where managed admin accounts are based")}
                     </p>
                   </div>
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                      item.priority === "High"
-                        ? "bg-red-50 text-red-700"
-                        : item.priority === "Medium"
-                          ? "bg-amber-50 text-amber-700"
-                          : "bg-slate-100 text-slate-600"
-                    }`}
-                  >
-                    {t(item.priority)}
-                  </span>
+                  <Globe2 size={18} className="text-[#0146AD]" />
                 </div>
-              ))}
-            </div>
-          </section>
-        </div>
 
-        <div className="mt-3 grid gap-3 xl:grid-cols-[1.6fr_0.7fr]">
-          <section className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="mb-4 flex items-center justify-between">
-              <div>
-                <h2 className="text-base font-semibold text-slate-950">
-                  {t("Recent Admins / Companies")}
-                </h2>
-                <p className="text-xs text-slate-500">
-                  {t("Accounts created and managed by SuperAdmin")}
-                </p>
-              </div>
-              <BarChart3 size={18} className="text-[#0146AD]" />
-            </div>
+                <div className="space-y-4">
+                  {countryBreakdown.length === 0 ? (
+                    <p className="text-xs text-slate-400">{t("No admins yet")}</p>
+                  ) : (
+                    countryBreakdown.map(([country, count]) => {
+                      const width = Math.round((count / countryTotal) * 100);
 
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[780px] border-collapse text-sm">
-                <thead>
-                  <tr className="bg-[#0146AD] text-left text-white">
-                    {["Admin ID", "Admin", "Company", "Country", "Users", "Plan", "Status"].map(
-                      (heading) => (
-                        <th key={heading} className="px-3 py-3 font-semibold">
-                          {t(heading)}
-                        </th>
-                      ),
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentAdmins.map((row) => (
-                    <tr key={row.id} className="border-b border-slate-100">
-                      <td className="px-3 py-3 font-semibold text-[#0146AD]">
-                        {row.id}
-                      </td>
-                      <td className="px-3 py-3 text-slate-700">{row.admin}</td>
-                      <td className="px-3 py-3 font-semibold text-slate-800">
-                        {row.company}
-                      </td>
-                      <td className="px-3 py-3 text-slate-600">{row.country}</td>
-                      <td className="px-3 py-3 text-slate-600">{row.users}</td>
-                      <td className="px-3 py-3 text-slate-600">{row.plan}</td>
-                      <td className="px-3 py-3">
+                      return (
+                        <div key={country}>
+                          <div className="mb-2 flex items-center justify-between text-sm">
+                            <span className="font-semibold text-slate-700">
+                              {t(country)}
+                            </span>
+                            <span className="text-slate-500">{count}</span>
+                          </div>
+                          <div className="h-2 rounded-full bg-slate-100">
+                            <div
+                              className="h-2 rounded-full bg-[#0146AD]"
+                              style={{ width: `${width}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </section>
+
+              <section className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
+                <div className="mb-4 flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-semibold text-slate-950">
+                      {t("Renewal Queue")}
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      {t("Admin accounts nearing expiry (30d)")}
+                    </p>
+                  </div>
+                  <CalendarClock size={18} className="text-amber-600" />
+                </div>
+
+                <div className="space-y-3">
+                  {renewalQueue.length === 0 ? (
+                    <p className="text-xs text-slate-400">
+                      {t("Nothing due for renewal")}
+                    </p>
+                  ) : (
+                    renewalQueue.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between rounded-md border border-slate-100 bg-slate-50 px-3 py-3"
+                      >
+                        <div>
+                          <p className="font-semibold text-slate-800">
+                            {item.company_name || "-"}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {item.admin_name || "-"} · {item.expiry || "-"}
+                          </p>
+                        </div>
                         <span
                           className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                            row.status === "ACTIVE"
-                              ? "bg-emerald-50 text-emerald-700"
-                              : row.status === "EXPIRED"
+                            (item.daysLeft as number) <= 7
+                              ? "bg-red-50 text-red-700"
+                              : (item.daysLeft as number) <= 15
                                 ? "bg-amber-50 text-amber-700"
-                                : "bg-red-50 text-red-700"
+                                : "bg-slate-100 text-slate-600"
                           }`}
                         >
-                          {t(row.status)}
+                          {item.daysLeft}d
                         </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </section>
             </div>
-          </section>
 
-          <div className="space-y-3">
-            <section className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
-              <h2 className="text-base font-semibold text-slate-950">
-                {t("Work Queue")}
-              </h2>
-              <div className="mt-3 grid gap-3">
-                {[
-                  { label: "Plan Renewals", value: "3", icon: CalendarClock },
-                  { label: "Blocked Accounts", value: "1", icon: AlertTriangle },
-                  { label: "Reports Ready", value: "4", icon: ClipboardList },
-                ].map((item) => {
-                  const Icon = item.icon;
-
-                  return (
-                    <div
-                      key={item.label}
-                      className="flex items-center justify-between rounded-md bg-slate-50 p-3"
-                    >
-                      <span className="flex items-center gap-2 font-semibold text-slate-700">
-                        <Icon size={15} />
-                        {t(item.label)}
-                      </span>
-                      <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-slate-700">
-                        {item.value}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
-              <h2 className="text-base font-semibold text-slate-950">
-                {t("Recent Activity")}
-              </h2>
-              <div className="mt-3 space-y-3">
-                {activity.map((item) => (
-                  <div key={item} className="flex gap-2 text-sm text-slate-600">
-                    <span className="mt-1 h-2 w-2 rounded-full bg-[#0146AD]" />
-                    <span>{t(item)}</span>
+            <div className="mt-3 grid gap-3 xl:grid-cols-[1.6fr_0.7fr]">
+              <section className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
+                <div className="mb-4 flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-semibold text-slate-950">
+                      {t("Recent Admins / Companies")}
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      {t("Accounts created and managed by SuperAdmin")}
+                    </p>
                   </div>
-                ))}
-              </div>
-            </section>
-          </div>
-        </div>
+                  <BarChart3 size={18} className="text-[#0146AD]" />
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[860px] border-collapse text-sm">
+                    <thead>
+                      <tr className="bg-[#0146AD] text-left text-white">
+                        {[
+                          "Admin",
+                          "Company",
+                          "Country",
+                          "Users",
+                          "Branches",
+                          "Created",
+                          "Status",
+                        ].map((heading) => (
+                          <th key={heading} className="px-3 py-3 font-semibold">
+                            {t(heading)}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {recentAdmins.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={7}
+                            className="px-3 py-6 text-center text-slate-400"
+                          >
+                            {t("No admins yet")}
+                          </td>
+                        </tr>
+                      ) : (
+                        recentAdmins.map((row) => (
+                          <tr key={row.id} className="border-b border-slate-100">
+                            <td className="px-3 py-3 text-slate-700">
+                              {row.admin_name || "-"}
+                            </td>
+                            <td className="px-3 py-3 font-semibold text-slate-800">
+                              {row.company_name || "-"}
+                            </td>
+                            <td className="px-3 py-3 text-slate-600">
+                              {row.country || "-"}
+                            </td>
+                            <td className="px-3 py-3 text-slate-600">
+                              {toNumber(row.allowed_users)}
+                            </td>
+                            <td className="px-3 py-3 text-slate-600">
+                              {toNumber(row.allowed_branches)}
+                            </td>
+                            <td className="px-3 py-3 text-slate-600">
+                              {formatDate(row.created_at)}
+                            </td>
+                            <td className="px-3 py-3">
+                              <span
+                                className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                                  row.status === "Active"
+                                    ? "bg-emerald-50 text-emerald-700"
+                                    : row.status === "Requested"
+                                      ? "bg-amber-50 text-amber-700"
+                                      : "bg-red-50 text-red-700"
+                                }`}
+                              >
+                                {t(row.status || "-")}
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
+                <h2 className="text-base font-semibold text-slate-950">
+                  {t("Work Queue")}
+                </h2>
+                <div className="mt-3 grid gap-3">
+                  {workQueue.map((item) => {
+                    const Icon = item.icon;
+
+                    return (
+                      <div
+                        key={item.label}
+                        className="flex items-center justify-between rounded-md bg-slate-50 p-3"
+                      >
+                        <span className="flex items-center gap-2 font-semibold text-slate-700">
+                          <Icon size={15} />
+                          {t(item.label)}
+                        </span>
+                        <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-slate-700">
+                          {item.value}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </div>
+          </>
+        )}
       </div>
     </Layout>
   );

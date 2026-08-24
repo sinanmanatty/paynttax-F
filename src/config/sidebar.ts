@@ -9,6 +9,7 @@ import {
   Building2,
   Ticket,
   WalletCards,
+  UtensilsCrossed,
 } from "lucide-react";
 
 import type { SidebarItem } from "../types/sidebar";
@@ -104,63 +105,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           path: "/billing/ledger",
           permission: "LEDGER_FUND",
         },
-        {
-          name: "Credit Note",
-          path: "/billing/credit-note",
-          permission: "CREDIT_NOTE",
-        },
-        {
-          name: "KOT Master",
-          path: "#",
-          permission: "BILLING",
-          children: [
-            {
-              name: "KOT",
-              path: "/billing/kot/new",
-              permission: "BILLING",
-            },
-            {
-              name: "Order Type",
-              path: "/billing/kot-masters/order-type",
-              permission: "BILLING",
-            },
-            {
-              name: "KOT List",
-              path: "/billing/kot-masters/kot-list",
-              permission: "BILLING",
-            },
-            {
-              name: "Kitchen Master",
-              path: "/billing/kot-masters/kitchens",
-              permission: "BILLING",
-            },
-            {
-              name: "Floor Master",
-              path: "/billing/kot-masters/floors",
-              permission: "BILLING",
-            },
-            {
-              name: "Section Master",
-              path: "/billing/kot-masters/sections",
-              permission: "BILLING",
-            },
-            {
-              name: "Table Master",
-              path: "/billing/kot-masters/tables",
-              permission: "BILLING",
-            },
-            {
-              name: "Chair Master",
-              path: "/billing/kot-masters/chairs",
-              permission: "BILLING",
-            },
-            {
-              name: "Preparation Message Master",
-              path: "/billing/kot-masters/preparation-message",
-              permission: "BILLING",
-            },
-          ],
-        },
       ],
     },
 
@@ -200,11 +144,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           path: "/inventory/purchase-report",
           permission: "PURCHASE_REPORT",
         },
-        {
-          name: "Debit Note",
-          path: "/inventory/debit-note",
-          permission: "DEBIT_NOTE",
-        },
       ],
     },
 
@@ -230,9 +169,76 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "JOURNAL",
         },
         {
+          name: "Credit Note",
+          path: "/billing/credit-note",
+          permission: "CREDIT_NOTE",
+        },
+        {
+          name: "Debit Note",
+          path: "/inventory/debit-note",
+          permission: "DEBIT_NOTE",
+        },
+        {
           name: "Bank Reconciliation",
           path: "/accounting/bank-reconciliation",
           permission: "BANK_RECONCILIATION",
+        },
+      ],
+    },
+
+    // ======================================================
+    // KOT (KITCHEN) — own top-level section, was nested under Billing
+    // ======================================================
+    {
+      name: "KOT",
+      icon: UtensilsCrossed,
+      path: "#",
+      permission: "BILLING",
+      children: [
+        {
+          name: "New KOT",
+          path: "/kot/new",
+          permission: "BILLING",
+        },
+        {
+          name: "KOT List",
+          path: "/kot-masters/kot-list",
+          permission: "BILLING",
+        },
+        {
+          name: "Order Type",
+          path: "/kot-masters/order-type",
+          permission: "BILLING",
+        },
+        {
+          name: "Kitchen Master",
+          path: "/kot-masters/kitchens",
+          permission: "BILLING",
+        },
+        {
+          name: "Floor Master",
+          path: "/kot-masters/floors",
+          permission: "BILLING",
+        },
+        {
+          name: "Section Master",
+          path: "/kot-masters/sections",
+          permission: "BILLING",
+        },
+        {
+          name: "Table Master",
+          path: "/kot-masters/tables",
+          permission: "BILLING",
+        },
+        {
+          name: "Chair Master",
+          path: "/kot-masters/chairs",
+          permission: "BILLING",
+        },
+        {
+          name: "Preparation Message Master",
+          path: "/kot-masters/preparation-message",
+          permission: "BILLING",
         },
       ],
     },
@@ -292,6 +298,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "Stock Adjustment Type",
           path: "/creation/stock-adjustment-type",
           permission: "STOCK_ADJUSTMENT_TYPE",
+        },
+        {
+          name: "Recipe Master",
+          path: "/creation/recipe",
+          permission: "RECIPE",
         },
         { name: "Counter", path: "/creation/counter", permission: "COUNTRIES" },
         {
@@ -418,6 +429,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
               name: "Item Expiry Report",
               path: "/report/item-expiry-report",
               permission: "ITEM_EXPIRY_REPORT",
+            },
+            {
+              name: "Recipe Consumption Report",
+              path: "/report/recipe-consumption-report",
+              permission: "RECIPE_CONSUMPTION_REPORT",
             },
           ],
         },
@@ -574,63 +590,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           path: "/billing/ledger",
           permission: "LEDGER_FUND",
         },
-        {
-          name: "Credit Note",
-          path: "/billing/credit-note",
-          permission: "CREDIT_NOTE",
-        },
-        {
-          name: "KOT Master",
-          path: "#",
-          permission: "BILLING",
-          children: [
-            {
-              name: "KOT",
-              path: "/billing/kot/new",
-              permission: "BILLING",
-            },
-            {
-              name: "Order Type",
-              path: "/billing/kot-masters/order-type",
-              permission: "BILLING",
-            },
-            {
-              name: "KOT List",
-              path: "/billing/kot-masters/kot-list",
-              permission: "BILLING",
-            },
-            {
-              name: "Kitchen Master",
-              path: "/billing/kot-masters/kitchens",
-              permission: "BILLING",
-            },
-            {
-              name: "Floor Master",
-              path: "/billing/kot-masters/floors",
-              permission: "BILLING",
-            },
-            {
-              name: "Section Master",
-              path: "/billing/kot-masters/sections",
-              permission: "BILLING",
-            },
-            {
-              name: "Table Master",
-              path: "/billing/kot-masters/tables",
-              permission: "BILLING",
-            },
-            {
-              name: "Chair Master",
-              path: "/billing/kot-masters/chairs",
-              permission: "BILLING",
-            },
-            {
-              name: "Preparation Message Master",
-              path: "/billing/kot-masters/preparation-message",
-              permission: "BILLING",
-            },
-          ],
-        },
       ],
     },
 
@@ -667,11 +626,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           path: "/inventory/purchase-report",
           permission: "PURCHASE_REPORT",
         },
-        {
-          name: "Debit Note",
-          path: "/inventory/debit-note",
-          permission: "DEBIT_NOTE",
-        },
       ],
     },
 
@@ -697,9 +651,74 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "JOURNAL",
         },
         {
+          name: "Credit Note",
+          path: "/billing/credit-note",
+          permission: "CREDIT_NOTE",
+        },
+        {
+          name: "Debit Note",
+          path: "/inventory/debit-note",
+          permission: "DEBIT_NOTE",
+        },
+        {
           name: "Bank Reconciliation",
           path: "/accounting/bank-reconciliation",
           permission: "BANK_RECONCILIATION",
+        },
+      ],
+    },
+
+    // KOT (KITCHEN) — own top-level section, was nested under Billing
+    {
+      name: "KOT",
+      icon: UtensilsCrossed,
+      path: "#",
+      permission: "BILLING",
+      children: [
+        {
+          name: "New KOT",
+          path: "/kot/new",
+          permission: "BILLING",
+        },
+        {
+          name: "KOT List",
+          path: "/kot-masters/kot-list",
+          permission: "BILLING",
+        },
+        {
+          name: "Order Type",
+          path: "/kot-masters/order-type",
+          permission: "BILLING",
+        },
+        {
+          name: "Kitchen Master",
+          path: "/kot-masters/kitchens",
+          permission: "BILLING",
+        },
+        {
+          name: "Floor Master",
+          path: "/kot-masters/floors",
+          permission: "BILLING",
+        },
+        {
+          name: "Section Master",
+          path: "/kot-masters/sections",
+          permission: "BILLING",
+        },
+        {
+          name: "Table Master",
+          path: "/kot-masters/tables",
+          permission: "BILLING",
+        },
+        {
+          name: "Chair Master",
+          path: "/kot-masters/chairs",
+          permission: "BILLING",
+        },
+        {
+          name: "Preparation Message Master",
+          path: "/kot-masters/preparation-message",
+          permission: "BILLING",
         },
       ],
     },
@@ -754,6 +773,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "Stock Adjustment Type",
           path: "/creation/stock-adjustment-type",
           permission: "STOCK_ADJUSTMENT_TYPE",
+        },
+        {
+          name: "Recipe Master",
+          path: "/creation/recipe",
+          permission: "RECIPE",
         },
         {
           name: "Counter",
@@ -860,6 +884,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
               name: "Item Expiry Report",
               path: "/report/item-expiry-report",
               permission: "ITEM_EXPIRY_REPORT",
+            },
+            {
+              name: "Recipe Consumption Report",
+              path: "/report/recipe-consumption-report",
+              permission: "RECIPE_CONSUMPTION_REPORT",
             },
           ],
         },

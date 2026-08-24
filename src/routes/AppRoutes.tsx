@@ -1,8 +1,15 @@
 // src/routes/AppRoutes.tsx
 
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Navigate, useParams } from "react-router-dom";
 
 import ProtectedRoute from "./ProtectedRoute";
+
+// Old /billing/kot/:kotId bookmarks — Navigate's `to` can't interpolate a
+// route param directly, so read it via useParams and build the real target.
+function KotDetailRedirect() {
+  const { kotId } = useParams();
+  return <Navigate to={`/kot/${kotId}`} replace />;
+}
 
 // ======================================================
 // AUTH
@@ -85,6 +92,7 @@ import UnitPage from "../pages/creation/UnitPage";
 import BarcodeSeriesPage from "../pages/creation/BarcodeSeriesPage";
 import CreationCategoryPage from "../pages/creation/CategoryPage";
 import StockAdjustmentTypePage from "../pages/creation/StockAdjustmentTypePage";
+import RecipePage from "../pages/creation/RecipePage";
 import LedgerPage from "../pages/creation/LedgerPage";
 import TaxModelPage from "../pages/creation/TaxModelPage";
 import TaxPage from "../pages/creation/TaxPage";
@@ -110,6 +118,7 @@ import StockReportPage from "../pages/reports/StockReportPage";
 import OpeningStockReportPage from "../pages/reports/OpeningStockReportPage";
 import StockAdjustmentReportPage from "../pages/reports/StockAdjustmentReportPage";
 import ItemExpiryReportPage from "../pages/reports/ItemExpiryReportPage";
+import RecipeConsumptionReportPage from "../pages/reports/RecipeConsumptionReportPage";
 import TaxSummaryReportPage from "../pages/reports/TaxSummaryReportPage";
 import OutputTaxReportPage from "../pages/reports/OutputTaxReportPage";
 import InputTaxReportPage from "../pages/reports/InputTaxReportPage";
@@ -338,7 +347,7 @@ export default function AppRoutes() {
       />
 
       <Route
-        path="/billing/kot"
+        path="/kot"
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="BILLING">
             <KOTListPage />
@@ -347,7 +356,7 @@ export default function AppRoutes() {
       />
 
       <Route
-        path="/billing/kot-masters/kot-list"
+        path="/kot-masters/kot-list"
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="BILLING">
             <KOTListPage />
@@ -356,7 +365,7 @@ export default function AppRoutes() {
       />
 
       <Route
-        path="/billing/kot/new"
+        path="/kot/new"
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="BILLING">
             <KOTPage />
@@ -365,7 +374,7 @@ export default function AppRoutes() {
       />
 
       <Route
-        path="/billing/kot/:kotId"
+        path="/kot/:kotId"
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="BILLING">
             <KotDetailPage />
@@ -376,7 +385,7 @@ export default function AppRoutes() {
       {/* ── KOT Masters ── */}
 
       <Route
-        path="/billing/kot-masters/floors"
+        path="/kot-masters/floors"
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="BILLING">
             <FloorPage />
@@ -385,7 +394,7 @@ export default function AppRoutes() {
       />
 
       <Route
-        path="/billing/kot-masters/sections"
+        path="/kot-masters/sections"
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="BILLING">
             <SectionPage />
@@ -394,7 +403,7 @@ export default function AppRoutes() {
       />
 
       <Route
-        path="/billing/kot-masters/tables"
+        path="/kot-masters/tables"
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="BILLING">
             <TablePage />
@@ -403,7 +412,7 @@ export default function AppRoutes() {
       />
 
       <Route
-        path="/billing/kot-masters/chairs"
+        path="/kot-masters/chairs"
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="BILLING">
             <ChairPage />
@@ -412,7 +421,7 @@ export default function AppRoutes() {
       />
 
       <Route
-        path="/billing/kot-masters/kitchens"
+        path="/kot-masters/kitchens"
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="BILLING">
             <KitchenPage />
@@ -421,7 +430,7 @@ export default function AppRoutes() {
       />
 
       <Route
-        path="/billing/kot-masters/order-type"
+        path="/kot-masters/order-type"
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="BILLING">
             <OrderTypePage />
@@ -430,12 +439,50 @@ export default function AppRoutes() {
       />
 
       <Route
-        path="/billing/kot-masters/preparation-message"
+        path="/kot-masters/preparation-message"
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="BILLING">
             <PreparationMessagePage />
           </ProtectedRoute>
         }
+      />
+
+      {/* ── Old /billing/kot* URLs (pre-rename) — redirect, don't 404 on
+          stale bookmarks/links. ── */}
+      <Route path="/billing/kot" element={<Navigate to="/kot" replace />} />
+      <Route
+        path="/billing/kot-masters/kot-list"
+        element={<Navigate to="/kot-masters/kot-list" replace />}
+      />
+      <Route path="/billing/kot/new" element={<Navigate to="/kot/new" replace />} />
+      <Route path="/billing/kot/:kotId" element={<KotDetailRedirect />} />
+      <Route
+        path="/billing/kot-masters/floors"
+        element={<Navigate to="/kot-masters/floors" replace />}
+      />
+      <Route
+        path="/billing/kot-masters/sections"
+        element={<Navigate to="/kot-masters/sections" replace />}
+      />
+      <Route
+        path="/billing/kot-masters/tables"
+        element={<Navigate to="/kot-masters/tables" replace />}
+      />
+      <Route
+        path="/billing/kot-masters/chairs"
+        element={<Navigate to="/kot-masters/chairs" replace />}
+      />
+      <Route
+        path="/billing/kot-masters/kitchens"
+        element={<Navigate to="/kot-masters/kitchens" replace />}
+      />
+      <Route
+        path="/billing/kot-masters/order-type"
+        element={<Navigate to="/kot-masters/order-type" replace />}
+      />
+      <Route
+        path="/billing/kot-masters/preparation-message"
+        element={<Navigate to="/kot-masters/preparation-message" replace />}
       />
 
       {/* ====================================================== */}
@@ -650,6 +697,18 @@ export default function AppRoutes() {
             permission="STOCK_ADJUSTMENT_TYPE"
           >
             <StockAdjustmentTypePage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/recipe"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="RECIPE"
+          >
+            <RecipePage />
           </ProtectedRoute>
         }
       />
@@ -876,6 +935,18 @@ export default function AppRoutes() {
             permission="ITEM_EXPIRY_REPORT"
           >
             <ItemExpiryReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/recipe-consumption-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="RECIPE_CONSUMPTION_REPORT"
+          >
+            <RecipeConsumptionReportPage />
           </ProtectedRoute>
         }
       />

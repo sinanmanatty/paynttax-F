@@ -302,7 +302,7 @@ export default function StockAdjustmentReportPage() {
                 pagination
                 showActions
                 expandable
-                actions={{ print: true, view: true }}
+                actions={{ print: true }}
                 onActionClick={(type, row) => {
                   if (type === "print") {
                     openPrintForm("report", {

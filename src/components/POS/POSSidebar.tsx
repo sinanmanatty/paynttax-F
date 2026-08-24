@@ -21,7 +21,10 @@ interface Props {
   onRecallClick: () => void;
   recallCount?: number;
   onPayClick: () => void;
-  onKotClick?: () => void;
+  // Creates a brand-new KOT (kitchen ticket) from the current cart —
+  // order-taking. Billing an already-existing KOT now lives on the action
+  // rail's "Create Invoice" icon (mysalebooks.com layout), not here.
+  onNewKotClick?: () => void;
   kotSaving?: boolean;
 }
 
@@ -39,7 +42,7 @@ export default function POSSidebar({
   onRecallClick,
   recallCount = 0,
   onPayClick,
-  onKotClick,
+  onNewKotClick,
   kotSaving = false,
 }: Props) {
   const customerName = selectedCustomer?.name || "Cash Sale";
@@ -127,8 +130,9 @@ export default function POSSidebar({
         <div className="grid grid-cols-[1fr_1fr_.85fr_1.5fr] gap-3 px-1 pb-1">
           <button
             type="button"
-            onClick={onKotClick}
-            disabled={!onKotClick || kotSaving}
+            onClick={onNewKotClick}
+            disabled={!onNewKotClick || kotSaving}
+            title="New KOT — send current cart to the kitchen"
             className="h-11 rounded-md bg-[#820911] text-sm font-bold text-white transition hover:bg-[#67080d] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {kotSaving ? "Saving..." : "KOT"}

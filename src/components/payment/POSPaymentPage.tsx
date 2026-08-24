@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Building2, CircleDollarSign, CreditCard, Download, Plus, Save, Wallet, X } from "lucide-react";
 import type { ReactNode } from "react";
-import { ArrowLeft, CircleDollarSign, CreditCard, Download, Plus, Save } from "lucide-react";
 
 import {
   DiscountModal,
@@ -9,6 +9,9 @@ import {
   PaymentModeModal,
 } from "../POS/modals";
 import type { PaymentEntry } from "./MultiplePaymentModal";
+import { getPaymentModeLedgers } from "../../services/creations/ledgerService";
+import { getBanks, updateBank } from "../../services/creations/bankService";
+import { getResponseList } from "../../utils/apiResponse";
 import {
   createInvoice,
   getNextInvoiceNo,
@@ -18,6 +21,7 @@ import { getProductById } from "../../services/creations/productService";
 import { getKotById } from "../../services/creations/kotMasterService";
 import { todayLocalDate } from "../../utils/localDate";
 import { calcTaxLine, calcTaxTotals } from "../../utils/taxCalculation";
+import { isKotBillable } from "../../utils/kotBilling";
 
 type Props = {
   total: number;
@@ -48,14 +52,40 @@ type Props = {
   onSaved?: () => void;
 };
 
-// Mirrors KOT_BILLABLE_STATUSES in pos.tsx / isInvoiceSelectable() in
-// KotListPage.tsx — kept in sync manually (Phase 1 dedup deferred).
-const KOT_BILLABLE_STATUSES = ["ready", "served", "partially_billed"];
+// Single-mode payment is no longer just Cash/Credit — reuses the same
+// dynamic mode list (payment-ledger modes + bank names) that
+// components/Billing/PaymentSection.tsx already builds for every other
+// document type, so any string that list produces is valid here.
+type SinglePaymentMode = string;
 
-type SinglePaymentMode = "Cash" | "Credit";
+type BankOption = {
+  id?: number;
+  bank_id?: number;
+  name?: string;
+  account_number?: string;
+  account_name?: string;
+  branch_name?: string;
+  is_primary?: boolean;
+};
 
-const normalizeSinglePaymentMode = (mode: string): SinglePaymentMode =>
-  mode.trim().toLowerCase() === "credit" ? "Credit" : "Cash";
+// Mirrors components/Billing/PaymentSection.tsx's bankPaymentModeKeys —
+// which mode strings should show the bank "Change" action / route through
+// the bank chooser instead of being posted as a plain mode name.
+const bankPaymentModeKeys = new Set([
+  "bank",
+  "bank transfer",
+  "online",
+  "upi",
+  "card",
+  "google pay",
+  "neft",
+  "rtgs",
+  "imps",
+]);
+
+function normalizePaymentModeKey(value: unknown) {
+  return String(value || "").trim().toLowerCase();
+}
 
 const calculateCartTotals = (cart: any[], discountAmount: number, adjustmentAmount: number) => {
   const rows = cart.map((item) =>
@@ -114,6 +144,17 @@ export default function POSPaymentPage({
   const [showNarration, setShowNarration] = useState(false);
   const [showPaymentMode, setShowPaymentMode] = useState(false);
 
+  // Same dynamic mode source PaymentSection.tsx already uses everywhere
+  // else in the app — payment-ledger modes plus known banks — so POS
+  // exposes whatever modes the rest of the project already has, not new
+  // hardcoded ones.
+  const [paymentLedgerModes, setPaymentLedgerModes] = useState<string[]>([]);
+  const [banks, setBanks] = useState<BankOption[]>([]);
+  const [bankId, setBankId] = useState<number | null>(null);
+  const [bankChooserOpen, setBankChooserOpen] = useState(false);
+  const [switchingBankId, setSwitchingBankId] = useState<number | null>(null);
+  const [bankSwitchError, setBankSwitchError] = useState("");
+
   const adjustmentTotal = useMemo(() => {
     return charges.reduce((sum, item) => sum + Number(item.amount || 0), 0);
   }, [charges]);
@@ -132,6 +173,43 @@ export default function POSPaymentPage({
   const invoiceDate = salesInfo?.date || todayLocalDate();
   const displayDate = invoiceDate.split("-").reverse().join("-");
 
+  const paymentModes = useMemo(() => {
+    const selectedBank = banks.find((bank) => bank.name === selectedPaymentMode);
+    return Array.from(
+      new Set([
+        "Cash",
+        "Credit",
+        ...paymentLedgerModes,
+        ...(selectedBank?.name ? [selectedBank.name] : []),
+      ]),
+    );
+  }, [banks, paymentLedgerModes, selectedPaymentMode]);
+  // Credit is deliberately excluded from the single-mode tile row — Credit
+  // sales only happen via Multiple Mode's split dropdown/Add flow, which
+  // still gets the full paymentModes list (Credit included) below.
+  const singleModePaymentModes = useMemo(
+    () => paymentModes.filter((mode) => mode.trim().toLowerCase() !== "credit"),
+    [paymentModes],
+  );
+  const hasBanks = banks.length > 0;
+  const bankNames = useMemo(
+    () => new Set(banks.map((bank) => bank.name).filter(Boolean)),
+    [banks],
+  );
+  const isBankPaymentMode = (mode: string) =>
+    bankPaymentModeKeys.has(normalizePaymentModeKey(mode)) || bankNames.has(mode);
+  const getBankId = (bank: BankOption) => bank.id ?? bank.bank_id;
+
+  const loadPaymentLedgers = () =>
+    getPaymentModeLedgers()
+      .then(setPaymentLedgerModes)
+      .catch(() => setPaymentLedgerModes([]));
+
+  const loadBanks = () =>
+    getBanks()
+      .then((res) => setBanks(getResponseList<BankOption>(res)))
+      .catch(() => setBanks([]));
+
   useEffect(() => {
     getNextInvoiceNo()
       .then((response) => {
@@ -139,11 +217,35 @@ export default function POSPaymentPage({
         if (nextNo) setInvoiceNo(String(nextNo));
       })
       .catch(() => setInvoiceNo("2"));
+    loadPaymentLedgers();
+    loadBanks();
   }, []);
 
+  // Picking a bank-type mode straight from the dropdown (no trip through
+  // the chooser) still needs a bankId to post correctly once 2+ banks
+  // exist — default it to whichever bank is currently Primary. Mirrors
+  // PaymentSection.tsx's identical effect.
   useEffect(() => {
-    if (!multiMode && selectedPaymentMode === "Credit") {
-      setPayments([{ id: 1, mode: "Credit", amount: Number(grandTotal.toFixed(2)) }]);
+    if (!isBankPaymentMode(selectedPaymentMode)) {
+      if (bankId != null) setBankId(null);
+      return;
+    }
+    if (bankId == null) {
+      const primary = banks.find((bank) => bank.is_primary);
+      if (primary) setBankId(getBankId(primary) ?? null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPaymentMode, banks]);
+
+  // Pre-fill single-mode amount with the grand total on every mode switch
+  // or total recalc (discount/adjustment added etc) — cashier just edits
+  // it when the customer hands over a different note, instead of typing
+  // the full tendered amount from 0.00 on every sale. Doesn't fire on the
+  // Cash Tendered input's own onChange (not in deps), so mid-edit keeps
+  // whatever the cashier typed.
+  useEffect(() => {
+    if (!multiMode) {
+      setPayments([{ id: 1, mode: selectedPaymentMode, amount: Number(grandTotal.toFixed(2)) }]);
     }
   }, [grandTotal, multiMode, selectedPaymentMode]);
 
@@ -164,18 +266,20 @@ export default function POSPaymentPage({
       return validPayments;
     }
 
-    if (selectedPaymentMode === "Cash" && paidTotal <= 0 && roundedGrandTotal > 0) {
+    const isCash = selectedPaymentMode.trim().toLowerCase() === "cash";
+
+    if (isCash && paidTotal <= 0 && roundedGrandTotal > 0) {
       throw new Error("Enter the cash tendered amount before saving.");
     }
 
-    if (selectedPaymentMode === "Cash" && paidTotal + 0.01 < roundedGrandTotal) {
+    if (isCash && paidTotal + 0.01 < roundedGrandTotal) {
       throw new Error("Cash tendered is less than the grand total.");
     }
 
     return roundedGrandTotal > 0
       ? [{
           mode: selectedPaymentMode,
-          amount: selectedPaymentMode === "Cash"
+          amount: isCash
             ? Number(Math.min(paidTotal, roundedGrandTotal).toFixed(2))
             : roundedGrandTotal,
         }]
@@ -185,21 +289,14 @@ export default function POSPaymentPage({
   const selectSinglePaymentMode = (mode: SinglePaymentMode) => {
     setMultiMode(false);
     setSelectedPaymentMode(mode);
-    setPayments([
-      {
-        id: 1,
-        mode,
-        amount: mode === "Credit" ? Number(grandTotal.toFixed(2)) : 0,
-      },
-    ]);
+    setPayments([{ id: 1, mode, amount: Number(grandTotal.toFixed(2)) }]);
   };
 
   const handleMultiplePaymentsDone = (nextPayments: PaymentEntry[]) => {
     const validPayments = nextPayments.filter((payment) => Number(payment.amount || 0) > 0);
 
     if (validPayments.length <= 1) {
-      const mode = normalizeSinglePaymentMode(validPayments[0]?.mode || selectedPaymentMode);
-      selectSinglePaymentMode(mode);
+      selectSinglePaymentMode(validPayments[0]?.mode || selectedPaymentMode);
       return;
     }
 
@@ -215,6 +312,31 @@ export default function POSPaymentPage({
   // (walk-in), every one of these fields stays undefined — identical to
   // pre-Phase-3 behavior.
   const hasKotContext = kotIds.length > 0;
+
+  // Selecting a bank here does double duty, same as PaymentSection.tsx:
+  // it's this invoice's chosen settlement bank (bankId, so
+  // settlement_ledger() posts to the right linked ledger instead of
+  // guessing from a name string) AND it updates the admin's global Primary
+  // Bank.
+  const handleSavePrimaryBank = async (bank: BankOption) => {
+    const selectedBankId = getBankId(bank);
+    if (!selectedBankId || !bank.name) return;
+
+    setSwitchingBankId(selectedBankId);
+    setBankSwitchError("");
+
+    try {
+      await updateBank(selectedBankId, { is_primary: true });
+      await Promise.all([loadBanks(), loadPaymentLedgers()]);
+      setBankId(selectedBankId);
+      selectSinglePaymentMode("BANK");
+      setBankChooserOpen(false);
+    } catch {
+      setBankSwitchError("Could not save primary bank. Please try again.");
+    } finally {
+      setSwitchingBankId(null);
+    }
+  };
 
   const buildPayload = (): InvoiceCreate => ({
     customer_id: customer?.id && Number(customer.id) > 0 ? Number(customer.id) : undefined,
@@ -236,6 +358,7 @@ export default function POSPaymentPage({
     currency: "INR",
     tax_mode: "exclusive",
     payment_method: multiMode ? "MULTIPLE" : selectedPaymentMode,
+    bank_id: bankId ?? undefined,
     payments: buildPaymentSplits(),
     discount_amount: Number(discount.amount || 0),
     adjustment_amount: Number(adjustmentTotal || 0),
@@ -325,13 +448,11 @@ export default function POSPaymentPage({
           throw new Error("One or more linked KOTs could not be found. Go back and reload from the KOT list.");
         }
 
-        const nonBillable = freshKots.filter(
-          (kot: any) => !KOT_BILLABLE_STATUSES.includes(String(kot.status || "").toLowerCase()),
-        );
+        const nonBillable = freshKots.filter((kot: any) => !isKotBillable(kot));
         if (nonBillable.length > 0) {
           const nos = nonBillable.map((kot: any) => kot.kot_no || `#${kot.id}`).join(", ");
           throw new Error(
-            `KOT ${nos} is no longer billable (already billed or cancelled). Go back and reload from the KOT list.`,
+            `KOT ${nos} is no longer billable (already fully billed, cancelled, or merged into another KOT). Go back and reload from the KOT list.`,
           );
         }
 
@@ -469,10 +590,7 @@ export default function POSPaymentPage({
 
               <button
                 type="button"
-                onClick={() => {
-                  setMultiMode(true);
-                  setShowPaymentMode(true);
-                }}
+                onClick={() => setShowPaymentMode(true)}
                 className="inline-flex h-9 w-[160px] items-center justify-center gap-2 rounded-md bg-[#0146AD] text-[13px] font-bold text-white transition hover:bg-[#003f98]"
               >
                 <Plus size={16} strokeWidth={3} />
@@ -482,22 +600,32 @@ export default function POSPaymentPage({
 
             <div className="mt-6 flex flex-1 items-end justify-between gap-6">
               <div className="min-w-[565px]">
-                <div className="mb-2.5 flex gap-3">
-                  <PaymentModeTile
-                    label="CASH"
-                    active={!multiMode && selectedPaymentMode === "Cash"}
-                    disabled={multiMode}
-                    icon={<CircleDollarSign size={20} />}
-                    onClick={() => selectSinglePaymentMode("Cash")}
-                  />
-                  <PaymentModeTile
-                    label="CREDIT"
-                    active={!multiMode && selectedPaymentMode === "Credit"}
-                    disabled={multiMode}
-                    icon={<CreditCard size={20} />}
-                    onClick={() => selectSinglePaymentMode("Credit")}
-                  />
+                <div className="mb-2.5 flex flex-wrap gap-3">
+                  {singleModePaymentModes.map((mode) => (
+                    <PaymentModeTile
+                      key={mode}
+                      label={mode.toUpperCase()}
+                      active={!multiMode && selectedPaymentMode === mode}
+                      disabled={multiMode}
+                      icon={paymentModeIcon(mode, isBankPaymentMode)}
+                      onClick={() => selectSinglePaymentMode(mode)}
+                    />
+                  ))}
                 </div>
+
+                {!multiMode && hasBanks && isBankPaymentMode(selectedPaymentMode) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBankSwitchError("");
+                      setBankChooserOpen(true);
+                    }}
+                    className="mb-2.5 inline-flex items-center gap-1 text-xs font-semibold text-[#0b74c4] hover:text-[#075f9f]"
+                  >
+                    <Building2 size={12} />
+                    Change Bank
+                  </button>
+                )}
 
                 {multiMode ? (
                   <div className="grid grid-cols-2 gap-3.5">
@@ -523,7 +651,7 @@ export default function POSPaymentPage({
                       />
                     </label>
                   </div>
-                ) : selectedPaymentMode === "Cash" ? (
+                ) : selectedPaymentMode.trim().toLowerCase() === "cash" ? (
                   <div className="grid grid-cols-2 gap-3.5">
                     <label>
                       <span className="mb-2 block text-[13px] font-bold text-[#263955]">
@@ -547,7 +675,7 @@ export default function POSPaymentPage({
 
                     <label>
                       <span className="mb-2 block text-[13px] font-bold text-[#263955]">
-                        Balance Cash
+                        Change Due
                       </span>
                       <input
                         readOnly
@@ -556,31 +684,7 @@ export default function POSPaymentPage({
                       />
                     </label>
                   </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-3.5">
-                    <label>
-                      <span className="mb-2 block text-[13px] font-bold text-[#263955]">
-                        Credit Amount
-                      </span>
-                      <input
-                        readOnly
-                        value={grandTotal.toFixed(2)}
-                        className="h-[53px] w-full rounded-md border border-slate-300 px-3.5 text-base font-bold text-slate-900 outline-none"
-                      />
-                    </label>
-
-                    <label>
-                      <span className="mb-2 block text-[13px] font-bold text-[#263955]">
-                        Balance Cash
-                      </span>
-                      <input
-                        readOnly
-                        value="0.00"
-                        className="h-[53px] w-full rounded-md border border-slate-400 px-3.5 text-base font-bold text-slate-400 outline-none"
-                      />
-                    </label>
-                  </div>
-                )}
+                ) : null}
               </div>
 
               <div className="flex items-center gap-2.5 pb-1">
@@ -644,25 +748,104 @@ export default function POSPaymentPage({
         onClose={() => setShowPaymentMode(false)}
         onDone={handleMultiplePaymentsDone}
         saleTotal={grandTotal}
+        paymentModes={paymentModes}
         initialPayments={multiMode ? payments : []}
       />
+
+      {bankChooserOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 px-4">
+          <div className="w-full max-w-md rounded-xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b px-4 py-3">
+              <div>
+                <h3 className="text-sm font-semibold text-[#102c57]">
+                  Choose Bank
+                </h3>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  Choose which bank account should be used for BANK payments.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setBankChooserOpen(false)}
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="max-h-[280px] overflow-y-auto p-3">
+              {bankSwitchError && (
+                <div className="mb-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">
+                  {bankSwitchError}
+                </div>
+              )}
+
+              <div className="space-y-2">
+                {banks.map((bank) => {
+                  const thisBankId = getBankId(bank);
+                  const isPrimary = Boolean(bank.is_primary);
+                  const isSwitching = switchingBankId === thisBankId;
+                  const isSelected = isPrimary;
+
+                  return (
+                    <div
+                      key={thisBankId ?? bank.name}
+                      className={`group flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-left ${
+                        isSelected
+                          ? "border-[#0b74c4] bg-blue-50"
+                          : "border-slate-200 bg-white"
+                      }`}
+                    >
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-2">
+                          <span className="block text-sm font-semibold text-[#102c57]">
+                            {bank.name || "Unnamed Bank"}
+                          </span>
+                          {isPrimary && (
+                            <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                              Primary
+                            </span>
+                          )}
+                        </span>
+                      </span>
+
+                      <span className="flex shrink-0 items-center gap-2">
+                        {isSelected ? (
+                          <span className="rounded-md bg-[#0146AD] px-2.5 py-1 text-xs font-semibold text-white">
+                            Selected
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                            <button
+                              type="button"
+                              disabled={!thisBankId || isSwitching}
+                              onClick={() => handleSavePrimaryBank(bank)}
+                              className="rounded-md bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              {isSwitching ? "Saving..." : "Make Primary"}
+                            </button>
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
-async function findMissingCartProduct(cart: any[]) {
-  for (const item of cart) {
-    const productId = item.id ?? item.product_id;
-    if (!productId) continue;
-
-    try {
-      await getProductById(Number(productId));
-    } catch {
-      return item;
-    }
-  }
-
-  return null;
+function paymentModeIcon(mode: string, isBankPaymentMode: (mode: string) => boolean): ReactNode {
+  const key = mode.trim().toLowerCase();
+  if (key === "cash") return <CircleDollarSign size={20} />;
+  if (key === "credit") return <CreditCard size={20} />;
+  if (isBankPaymentMode(mode)) return <Building2 size={20} />;
+  return <Wallet size={20} />;
 }
 
 function PaymentModeTile({
@@ -683,9 +866,9 @@ function PaymentModeTile({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`flex h-[66px] w-[78px] flex-col items-center justify-center rounded-lg border text-white shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`flex h-[66px] w-[78px] flex-col items-center justify-center rounded-lg border shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${
         active
-          ? "border-slate-900 bg-[#0146AD]"
+          ? "border-slate-900 bg-[#0146AD] text-white"
           : "border-[#0146AD] bg-white text-[#0146AD] hover:bg-blue-50"
       }`}
     >
@@ -693,6 +876,21 @@ function PaymentModeTile({
       <span className="mt-1 text-[10px] font-bold">{label}</span>
     </button>
   );
+}
+
+async function findMissingCartProduct(cart: any[]) {
+  for (const item of cart) {
+    const productId = item.id ?? item.product_id;
+    if (!productId) continue;
+
+    try {
+      await getProductById(Number(productId));
+    } catch {
+      return item;
+    }
+  }
+
+  return null;
 }
 
 function InfoPanel({

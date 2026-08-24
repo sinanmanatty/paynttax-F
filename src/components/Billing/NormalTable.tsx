@@ -23,6 +23,12 @@ export type Column<T> = {
   key: keyof T | string;
   label: string;
   render?: (row: T) => React.ReactNode;
+  /** CSS width (e.g. "20%", "160px") — used with `fixedLayout` to keep columns evenly distributed. */
+  width?: string;
+  /** Custom renderer for this column's cell in the totals row (showTotal). Falls back to the raw `.toLocaleString()` behavior when omitted. */
+  renderTotal?: (total: number) => React.ReactNode;
+  /** Text alignment for both the header cell and body cells (default: left). */
+  align?: "left" | "center" | "right";
 };
 
 export type TableActions = {
@@ -62,6 +68,10 @@ type Props<T> = {
   pagination?: boolean;
   fillHeight?: boolean;
   onActionClick?: (type: string, row: any) => void;
+  /** Even column widths via table-layout: fixed, driven by each Column's `width`. */
+  fixedLayout?: boolean;
+  /** CSS width for the ACTIONS column, only used with fixedLayout. */
+  actionsWidth?: string;
 };
 
 export default function NormalTable<T extends object>({
@@ -77,6 +87,8 @@ export default function NormalTable<T extends object>({
   pagination = false,
   fillHeight = true,
   onActionClick,
+  fixedLayout = false,
+  actionsWidth,
 }: Props<T>) {
   const { t } = useLanguage();
   const [page, setPage] = useState(1);
@@ -115,6 +127,9 @@ export default function NormalTable<T extends object>({
     return rowWithId.id ?? rowWithId._id ?? `${start}-${index}`;
   };
 
+  const alignClass = (align?: "left" | "center" | "right") =>
+    align === "right" ? "text-right" : align === "center" ? "text-center" : "";
+
   const getReturnActionTitle = (row: any) => {
     if (row.purchaseReturnNo) return "Open Purchase Return";
     if (row.salesReturnNo) return "Open Sales Return";
@@ -127,18 +142,29 @@ export default function NormalTable<T extends object>({
         }`}
     >
       <div className={`${shouldFillHeight ? "min-h-0 w-full flex-1 overflow-auto" : "w-full overflow-auto"} print:overflow-visible`}>
-        <table className="min-w-full text-xs print:w-full print:border-collapse">
+        <table className={`min-w-full text-xs print:w-full print:border-collapse ${fixedLayout ? "table-fixed" : ""}`}>
           <thead className="sticky top-0 z-10 bg-[#0146AD] text-white print:static print:bg-white print:text-black">
             <tr>
               {showExpandColumn && <th className="th w-10 print:hidden" />}
 
               {columns.map((col) => (
-                <th key={String(col.key)} className="th print:border print:border-black">
+                <th
+                  key={String(col.key)}
+                  className={`th print:border print:border-black ${alignClass(col.align)}`}
+                  style={fixedLayout && col.width ? { width: col.width } : undefined}
+                >
                   {t(col.label)}
                 </th>
               ))}
 
-              {showActions && <th className="th text-center print:hidden">{t("ACTIONS")}</th>}
+              {showActions && (
+                <th
+                  className="th text-center print:hidden"
+                  style={fixedLayout && actionsWidth ? { width: actionsWidth } : undefined}
+                >
+                  {t("ACTIONS")}
+                </th>
+              )}
             </tr>
           </thead>
 
@@ -171,13 +197,15 @@ export default function NormalTable<T extends object>({
 
                   if (totalKeys.includes(key as any)) {
                     return (
-                      <td key={key} className="td">
-                        {totals[key]?.toLocaleString()}
+                      <td key={key} className={`td ${alignClass(col.align)}`}>
+                        {col.renderTotal
+                          ? col.renderTotal(totals[key] ?? 0)
+                          : totals[key]?.toLocaleString()}
                       </td>
                     );
                   }
 
-                  return <td key={key} className="td" />;
+                  return <td key={key} className={`td ${alignClass(col.align)}`} />;
                 })}
 
                 {showActions && <td className="td" />}
@@ -220,7 +248,7 @@ export default function NormalTable<T extends object>({
                       )}
 
                       {columns.map((col) => (
-                        <td key={String(col.key)} className={`${cellClass} print:border print:border-black print:text-black`}>
+                        <td key={String(col.key)} className={`${cellClass} print:border print:border-black print:text-black ${alignClass(col.align)}`}>
                           {col.render
                             ? col.render(row)
                             : col.key in row

@@ -55,6 +55,7 @@ export interface InvoiceCreate {
   currency?: string;
   tax_mode?: string;
   payment_method?: string;
+  bank_id?: number;
   payments?: { mode: string; amount: number }[];
   discount_amount?: number;
   adjustment_amount?: number;

@@ -52,36 +52,6 @@ export const itemName = (item: any) =>
       "Unnamed",
   );
 
-const normalizeTableStatus = (status?: string | null) =>
-  String(status || "available").toLowerCase();
-
-const getTableStatusLabel = (status?: string | null) => {
-  const normalized = normalizeTableStatus(status);
-
-  if (normalized === "occupied") return "Occupied";
-  if (normalized === "reserved") return "Reserved";
-  if (normalized === "inactive") return "Inactive";
-
-  return "Available";
-};
-
-const getTableStatusClassName = (status?: string | null, active = false) => {
-  const normalized = normalizeTableStatus(status);
-
-  if (active) {
-    return "border-white/40 bg-white/20 text-white";
-  }
-
-  const styles: Record<string, string> = {
-    available: "border-emerald-100 bg-emerald-50 text-emerald-700",
-    occupied: "border-amber-100 bg-amber-50 text-amber-700",
-    reserved: "border-blue-100 bg-blue-50 text-blue-700",
-    inactive: "border-red-100 bg-red-50 text-red-700",
-  };
-
-  return styles[normalized] || "border-slate-200 bg-slate-100 text-slate-700";
-};
-
 type Props = {
   open: boolean;
   value: KotDetails;
@@ -221,21 +191,14 @@ export default function KotDetailsModal({
       items: filteredTables,
       empty: "No tables found",
       selectedId: value.table_id,
-      onSelect: (item: any) => {
-        const status = normalizeTableStatus(item?.status);
-
-        if (status === "inactive") {
-          return;
-        }
-
+      onSelect: (item: any) =>
         onChange({
           ...value,
           table_id: itemId(item),
           table_name: itemName(item),
           chair_id: "",
           chair_name: "",
-        });
-      },
+        }),
     },
     {
       title: "CHAIR",
@@ -333,10 +296,6 @@ export default function KotDetailsModal({
                 const isTableStep = current.title === "TABLE";
                 const isChairStep = current.title === "CHAIR";
 
-                const status = normalizeTableStatus(item?.status);
-                const statusLabel = getTableStatusLabel(status);
-                const isInactiveTable = isTableStep && status === "inactive";
-
                 const tableMeta = [
                   item?.floor_name,
                   item?.section_name,
@@ -346,16 +305,11 @@ export default function KotDetailsModal({
                   <button
                     key={id}
                     type="button"
-                    disabled={isInactiveTable}
                     onClick={() => current.onSelect(item)}
                     className={`min-w-24 rounded-md border px-5 py-3 text-sm font-semibold transition ${
                       active
                         ? "border-[#820911] bg-[#820911] text-white"
                         : "border-slate-200 bg-white text-slate-700 hover:border-[#820911] hover:text-[#820911]"
-                    } ${
-                      isInactiveTable
-                        ? "cursor-not-allowed opacity-60 hover:border-slate-200 hover:text-slate-700"
-                        : ""
                     }`}
                   >
                     {!isTableStep && !isChairStep ? (
@@ -371,41 +325,6 @@ export default function KotDetailsModal({
                             }`}
                           >
                             {tableMeta.join(" / ")}
-                          </span>
-                        )}
-
-                        <span
-                          className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${getTableStatusClassName(
-                            status,
-                            active,
-                          )}`}
-                        >
-                          {statusLabel}
-                        </span>
-
-                        {status === "occupied" && (
-                          <span
-                            className={`text-[10px] font-semibold ${
-                              active ? "text-white/80" : "text-amber-600"
-                            }`}
-                          >
-                            Active KOT exists
-                          </span>
-                        )}
-
-                        {status === "reserved" && (
-                          <span
-                            className={`text-[10px] font-semibold ${
-                              active ? "text-white/80" : "text-blue-600"
-                            }`}
-                          >
-                            Confirm before use
-                          </span>
-                        )}
-
-                        {status === "inactive" && (
-                          <span className="text-[10px] font-semibold text-red-600">
-                            Cannot select
                           </span>
                         )}
                       </span>

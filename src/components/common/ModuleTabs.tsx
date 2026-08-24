@@ -29,11 +29,6 @@ const billingTabs = [
     permission: "PROFORMA_INVOICE",
   },
   { name: "Ledger Fund", path: "/billing/ledger", permission: "LEDGER_FUND" },
-  {
-    name: "Credit Note",
-    path: "/billing/credit-note",
-    permission: "CREDIT_NOTE",
-  },
 ];
 
 const inventoryTabs = [
@@ -59,11 +54,6 @@ const inventoryTabs = [
     name: "Purchase Report",
     path: "/inventory/purchase-report",
     permission: "PURCHASE_REPORT",
-  },
-  {
-    name: "Debit Note",
-    path: "/inventory/debit-note",
-    permission: "DEBIT_NOTE",
   },
 ];
 

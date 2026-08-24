@@ -1,4 +1,13 @@
 import type { Column } from "../Billing/NormalTable";
+import { formatMoney } from "../../utils/currency";
+
+// Negative purchase/sales returns shown in standard accounting parentheses,
+// e.g. "(80.00)", instead of a raw "-" sign.
+const money = (val: unknown) => {
+  const n = Number(val) || 0;
+  const abs = formatMoney(Math.abs(n));
+  return n < 0 ? `(${abs})` : abs;
+};
 
 export const taxSummaryReportColumns: Column<any>[] = [
   { key: "taxModelName", label: "TAX MODEL" },
@@ -9,9 +18,32 @@ export const taxSummaryReportColumns: Column<any>[] = [
     render: (row) => row.componentName || "-",
   },
   { key: "country", label: "COUNTRY" },
-  { key: "purchaseAmount", label: "PURCHASE AMOUNT" },
-  { key: "purchaseTax", label: "PURCHASE TAX" },
-  { key: "salesAmount", label: "SALES AMOUNT" },
-  { key: "salesTax", label: "SALES TAX" },
-  { key: "netTax", label: "NET TAX" },
+  {
+    key: "purchaseAmount",
+    label: "PURCHASE AMOUNT",
+    render: (row) => money(row.purchaseAmount),
+  },
+  {
+    key: "purchaseTax",
+    label: "PURCHASE TAX",
+    render: (row) => money(row.purchaseTax),
+    renderTotal: (total) => money(total),
+  },
+  {
+    key: "salesAmount",
+    label: "SALES AMOUNT",
+    render: (row) => money(row.salesAmount),
+  },
+  {
+    key: "salesTax",
+    label: "SALES TAX",
+    render: (row) => money(row.salesTax),
+    renderTotal: (total) => money(total),
+  },
+  {
+    key: "netTax",
+    label: "NET TAX",
+    render: (row) => money(row.netTax),
+    renderTotal: (total) => money(total),
+  },
 ];

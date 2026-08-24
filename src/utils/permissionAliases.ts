@@ -7,6 +7,10 @@ export function hasPermission(permissions: string[] | undefined, permission?: st
     CHEQUE_REPORT: ["REPORT"],
     CHEQUE_REGISTER_REPORT: ["REPORT", "CHEQUE_REPORT"],
     PDC_REPORT: ["REPORT", "CHEQUE_REPORT"],
+    // Anyone already holding the blanket REPORT permission sees this new
+    // report immediately -- matches backend _require_report_permission's
+    // "REPORT" in permissions bypass, no manual role edit needed.
+    RECIPE_CONSUMPTION_REPORT: ["REPORT"],
     // Barcode Designer used to live under Settings > Print (gated by
     // SETTINGS). Keep existing admins/users who already have SETTINGS
     // from losing access now that it's a standalone page with its own

@@ -44,7 +44,7 @@ export default function KotDetailPage() {
             <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => navigate("/billing/kot-masters/kot-list")}
+                onClick={() => navigate("/kot-masters/kot-list")}
                 className="flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50"
                 title="Back"
               >
@@ -76,6 +76,12 @@ export default function KotDetailPage() {
               {kot?.status && (
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold uppercase text-slate-600">
                   {kot.status}
+                </span>
+              )}
+
+              {kot?.is_cancelled && (
+                <span className="rounded-full bg-red-50 px-3 py-1 text-xs font-semibold uppercase text-red-700">
+                  Cancelled
                 </span>
               )}
             </div>
@@ -131,6 +137,11 @@ export default function KotDetailPage() {
                   />
 
                   <Info label="Status" value={kot.status || "-"} />
+
+                  <Info
+                    label="Billing"
+                    value={formatBillingState(kot.billing_state)}
+                  />
 
                   <Info label="Floor / Section / Table" value={tableText || "-"} />
 
@@ -237,6 +248,19 @@ function Info({ label, value }: { label: string; value: string }) {
       <div className="mt-1 font-semibold text-slate-800">{value || "-"}</div>
     </div>
   );
+}
+
+function formatBillingState(value?: string | null) {
+  switch (value) {
+    case "fully_billed":
+      return "Fully Billed";
+    case "partially_billed":
+      return "Partially Billed";
+    case "not_billed":
+      return "Not Billed";
+    default:
+      return "-";
+  }
 }
 
 function formatDate(value?: string) {

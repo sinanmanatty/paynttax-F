@@ -17,3 +17,22 @@ export function toLocalDateInput(date: Date = new Date()): string {
 }
 
 export const todayLocalDate = () => toLocalDateInput(new Date());
+
+// Local midnight as a real Date/instant, for callers that need to send a
+// UTC-correct range boundary to a server-side date filter (as opposed to
+// toLocalDateInput's date-only STRING, which is for display/comparison
+// against another local-date string). Same UTC-offset reasoning as above:
+// `date.toISOString()` on the returned Date is the correct UTC instant
+// for "local midnight on this day", safe to send as a from_date/to_date
+// bound to a naive-UTC-timestamp column.
+export function startOfLocalDay(date: Date = new Date()): Date {
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+export function startOfNextLocalDay(date: Date = new Date()): Date {
+  const d = startOfLocalDay(date);
+  d.setDate(d.getDate() + 1);
+  return d;
+}

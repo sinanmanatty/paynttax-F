@@ -193,6 +193,7 @@ export default function AdminForm({
               value={form.companyName}
               placeholder="Company Name"
               className="input"
+              autoComplete="off"
               onChange={handleChange}
             />
           </div>
@@ -204,6 +205,7 @@ export default function AdminForm({
               value={form.companyLocalName}
               placeholder="Company Local Name"
               className="input"
+              autoComplete="off"
               onChange={handleChange}
             />
           </div>
@@ -215,6 +217,7 @@ export default function AdminForm({
               value={form.currencySymbol}
               placeholder="AED"
               className="input"
+              autoComplete="off"
               onChange={handleChange}
             />
           </div>
@@ -226,6 +229,7 @@ export default function AdminForm({
               value={form.adminName}
               placeholder="Company Admin"
               className="input"
+              autoComplete="off"
               onChange={handleChange}
             />
           </div>
@@ -239,6 +243,7 @@ export default function AdminForm({
               value={form.email}
               placeholder="Email"
               className="input"
+              autoComplete="off"
               onChange={handleChange}
             />
           </div>
@@ -250,6 +255,7 @@ export default function AdminForm({
               value={form.phone}
               placeholder="Phone"
               className="input"
+              autoComplete="off"
               onChange={handleChange}
             />
           </div>
@@ -261,6 +267,7 @@ export default function AdminForm({
               value={form.city}
               placeholder="City"
               className="input"
+              autoComplete="off"
               onChange={handleChange}
             />
           </div>
@@ -272,6 +279,7 @@ export default function AdminForm({
               value={form.address}
               placeholder="Address"
               className="input"
+              autoComplete="off"
               onChange={handleChange}
             />
           </div>
@@ -283,6 +291,7 @@ export default function AdminForm({
               value={form.taxNumber}
               placeholder="Tax Number"
               className="input"
+              autoComplete="off"
               onChange={handleChange}
             />
           </div>
@@ -301,6 +310,7 @@ export default function AdminForm({
               value={form.username}
               placeholder="Username"
               className="input"
+              autoComplete="off"
               onChange={handleChange}
             />
           </div>
@@ -318,6 +328,7 @@ export default function AdminForm({
                   value={form.password}
                   placeholder="Password"
                   className="input"
+                  autoComplete="new-password"
                   onChange={handleChange}
                 />
               </div>
@@ -331,6 +342,7 @@ export default function AdminForm({
                   value={form.confirmPassword}
                   placeholder="Confirm Password"
                   className="input"
+                  autoComplete="new-password"
                   onChange={handleChange}
                 />
               </div>
@@ -386,6 +398,7 @@ export default function AdminForm({
                 value={form.allowedUsers}
                 placeholder="Allowed Users"
                 className="input"
+                autoComplete="off"
                 onChange={handleChange}
               />
             </div>
@@ -399,6 +412,7 @@ export default function AdminForm({
                 value={form.allowedBranches}
                 placeholder="Allowed Branches"
                 className="input"
+                autoComplete="off"
                 onChange={handleChange}
               />
             </div>
@@ -411,6 +425,7 @@ export default function AdminForm({
                 name="expiryDate"
                 value={form.expiryDate}
                 className="input"
+                autoComplete="off"
                 onChange={handleChange}
               />
             </div>

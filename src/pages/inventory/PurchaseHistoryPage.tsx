@@ -232,6 +232,8 @@ export default function PurchaseHistoryPage() {
                 data={filteredData}
                 expandable
                 pagination={true}
+                showTotal
+                totalKeys={["total", "vat", "grand"]}
                 actions={{
                   print: false,
                   edit: false,

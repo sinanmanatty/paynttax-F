@@ -133,6 +133,7 @@ export default function SuperAdminForm({
             value={form.fullName}
             placeholder="Full Name"
             className="input"
+            autoComplete="off"
             onChange={handleChange}
           />
         </div>
@@ -149,6 +150,7 @@ export default function SuperAdminForm({
             value={form.username}
             placeholder="Username"
             className="input"
+            autoComplete="off"
             onChange={handleChange}
           />
         </div>
@@ -166,6 +168,7 @@ export default function SuperAdminForm({
             value={form.email}
             placeholder="Email"
             className="input"
+            autoComplete="off"
             onChange={handleChange}
           />
         </div>
@@ -180,6 +183,7 @@ export default function SuperAdminForm({
             value={form.phone}
             placeholder="Phone"
             className="input"
+            autoComplete="off"
             onChange={handleChange}
           />
         </div>

@@ -92,8 +92,16 @@ export const checkPreparationMessageEditable = (id: number) =>
 // =====================================================================
 // KOT (order itself — matches your existing backend)
 // =====================================================================
-export const getKots = (customerId?: number) =>
-  api.get("/kot", { params: customerId ? { customer_id: customerId } : {} });
+// from_date/to_date are full ISO datetime strings (e.g. `date.toISOString()`),
+// not bare "YYYY-MM-DD" — GET /kot's from_date/to_date are UTC instants;
+// see KotListPage.tsx's computeDateRange for why a date-only string isn't
+// safe to send (KOT Report page hit this exact bug once already).
+export const getKots = (params?: {
+  customer_id?: number;
+  from_date?: string;
+  to_date?: string;
+  include_active?: boolean;
+}) => api.get("/kot", { params: params ?? {} });
 export const getKotById = (id: number) => api.get(`/kot/${id}`);
 export const getNextKotNo = () => api.get("/kot/next-no");
 export const createKot = (data: any) => api.post("/kot", data);

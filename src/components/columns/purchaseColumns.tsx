@@ -39,6 +39,7 @@ export const purchaseColumns: Column<PurchaseRow>[] = [
   {
     key: "method",
     label: "METHOD",
+    align: "center",
     render: () => (
       <div className="flex justify-center">
         <CreditCard className="w-4 h-4 text-gray-500" />
@@ -49,22 +50,31 @@ export const purchaseColumns: Column<PurchaseRow>[] = [
   {
     key: "total",
     label: "TOTAL",
+    align: "right",
+    renderTotal: (total) => `INR ${total.toFixed(2)}`,
   },
 
   {
     key: "vat",
     label: "VAT",
+    align: "right",
+    renderTotal: (total) => `INR ${total.toFixed(2)}`,
   },
 
   {
     key: "grand",
     label: "GRAND TOTAL",
+    align: "right",
     render: (row) => <span className="font-semibold">{row.grand}</span>,
+    renderTotal: (total) => (
+      <span className="font-semibold">INR {total.toFixed(2)}</span>
+    ),
   },
 
   {
     key: "status",
     label: "STATUS",
+    align: "center",
     render: (row) => (
       <span
         className={

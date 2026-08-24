@@ -14,6 +14,13 @@ export const getAllAdmins = async () => {
   return response.data;
 };
 
+// REPORT (company, admin, users, branches, revenue, expiry, status)
+export const getAdminReport = async () => {
+  const response = await api.get("/admin/report");
+
+  return response.data;
+};
+
 // GET BY ID
 export const getAdminById = async (id: number) => {
   const response = await api.get(`/admin/${id}`);

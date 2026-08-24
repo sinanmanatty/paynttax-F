@@ -13,27 +13,6 @@ function EmptyText() {
   return <span className="text-gray-300 text-xs">—</span>;
 }
 
-function TableStatusBadge({ status }: { status?: string | null }) {
-  const normalized = String(status || "available").toLowerCase();
-
-  const styles: Record<string, string> = {
-    available: "bg-emerald-50 text-emerald-700 border-emerald-100",
-    occupied: "bg-amber-50 text-amber-700 border-amber-100",
-    reserved: "bg-blue-50 text-blue-700 border-blue-100",
-    inactive: "bg-red-50 text-red-700 border-red-100",
-  };
-
-  return (
-    <span
-      className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold capitalize ${
-        styles[normalized] || "bg-slate-100 text-slate-700 border-slate-200"
-      }`}
-    >
-      {normalized}
-    </span>
-  );
-}
-
 // =====================================================================
 // FLOOR
 // =====================================================================
@@ -82,11 +61,6 @@ export const tableColumns: Column<DiningTable>[] = [
     key: "number_of_chairs",
     label: "CHAIRS",
     render: (row) => row.number_of_chairs ?? 0,
-  },
-  {
-    key: "status",
-    label: "STATUS",
-    render: (row) => <TableStatusBadge status={row.status} />,
   },
 ];
 

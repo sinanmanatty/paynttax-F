@@ -1,4 +1,5 @@
 import type { Column } from "../../Billing/NormalTable";
+import { formatMoney } from "../../../utils/currency";
 
 export const creditTransactionColumns: Column<any>[] = [
   { key: "sl", label: "SL" },
@@ -17,10 +18,30 @@ export const creditTransactionColumns: Column<any>[] = [
   { key: "remark", label: "REMARK" },
   { key: "details", label: "DETAILS" },
 
-  { key: "due", label: "DUE" },
-  { key: "payments", label: "PAYMENTS" },
-  { key: "creditNote", label: "CREDIT NOTE" },
-  { key: "balance", label: "BALANCE" },
+  {
+    key: "due",
+    label: "DUE",
+    render: (row) => `₹ ${formatMoney(row.due)}`,
+    renderTotal: (total) => `₹ ${formatMoney(total)}`,
+  },
+  {
+    key: "payments",
+    label: "PAYMENTS",
+    render: (row) => `₹ ${formatMoney(row.payments)}`,
+    renderTotal: (total) => `₹ ${formatMoney(total)}`,
+  },
+  {
+    key: "creditNote",
+    label: "CREDIT NOTE",
+    render: (row) => `₹ ${formatMoney(row.creditNote)}`,
+    renderTotal: (total) => `₹ ${formatMoney(total)}`,
+  },
+  {
+    key: "balance",
+    label: "BALANCE",
+    render: (row) => `₹ ${formatMoney(row.balance)}`,
+    renderTotal: (total) => `₹ ${formatMoney(total)}`,
+  },
   { key: "user", label: "DESK USER ID" },
 ];
 
@@ -56,7 +77,12 @@ export const cashTransactionColumns: Column<any>[] = [
     label: "PAYMENTS",
     render: (row) => (
       <span className={row.payments < 0 ? "text-red-500" : "text-blue-600"}>
-        ₹ {row.payments}
+        ₹ {formatMoney(row.payments)}
+      </span>
+    ),
+    renderTotal: (total) => (
+      <span className={total < 0 ? "text-red-500" : "text-blue-600"}>
+        ₹ {formatMoney(total)}
       </span>
     ),
   },

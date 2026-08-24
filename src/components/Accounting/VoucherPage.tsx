@@ -130,7 +130,22 @@ export type VoucherPageConfig = {
   /** If set, renders a ModuleTabs bar below the breadcrumb (e.g. "billing" | "inventory") */
   moduleTabs?: "billing" | "inventory" | "accounting";
   /** If provided, called on mount to fetch the real next voucher number from the backend */
-  nextVoucherNoFn?: () => Promise<number>;
+  nextVoucherNoFn?: () => Promise<string>;
+  /**
+   * 2026-08-24: debit_note / credit_note only — optional lookup letting the
+   * user link this note to an already-posted Sales/Purchase Return
+   * (source_type/source_id, see repository/billing/creditNoteRepository.py
+   * ::_validate_credit_note_source). Leaving the selector on "Standalone"
+   * omits both fields and the note posts its own voucher instead (see
+   * AskUserQuestion answer "Both" in project memory
+   * project_credit_debit_note_ledger_posting.md).
+   */
+  returnLinking?: {
+    sourceType: "sales_return" | "purchase_return";
+    /** Fetches the full Return list (any status) — VoucherPage filters to
+     * status === "posted" itself, since only a posted Return can be linked. */
+    fetchReturns: () => Promise<any>;
+  };
   /**
    * Optional override for saving — receives the note-shaped payload.
    * When provided, VoucherPage calls this instead of createAccountingVoucher.
@@ -143,6 +158,8 @@ export type VoucherPageConfig = {
     ref_inv_no?: string;
     narration?: string;
     payment_mode?: string;
+    source_type?: "sales_return" | "purchase_return";
+    source_id?: number;
     lines: {
       debit_credit: "Debit" | "Credit";
       ledger_id: number | null;
@@ -173,6 +190,10 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   const [ledgers, setLedgers] = useState<Ledger[]>([]);
   const [refNo, setRefNo] = useState("");
   const [narration, setNarration] = useState("");
+  // 2026-08-24: config.returnLinking (debit_note/credit_note only) —
+  // options loaded once on mount, selection reset on save (resetForm).
+  const [availableReturns, setAvailableReturns] = useState<{ id: number; label: string }[]>([]);
+  const [selectedReturnId, setSelectedReturnId] = useState<number | null>(null);
   const [paymentMode, setPaymentMode] = useState("CASH");
   const [paymentModeOptions, setPaymentModeOptions] = useState<string[]>([]);
   const [banks, setBanks] = useState<BankOption[]>([]);
@@ -380,6 +401,25 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
         .then((no) => setVoucherNo(String(no)))
         .catch(() => undefined);
     }
+    if (config.returnLinking) {
+      config.returnLinking
+        .fetchReturns()
+        .then((res) => {
+          const rows = getResponseList<any>(res);
+          const posted = rows.filter(
+            (row) => String(row.status || "").toLowerCase() === "posted",
+          );
+          setAvailableReturns(
+            posted.map((row) => ({
+              id: row.id,
+              label: `${row.return_no || `#${row.id}`} — ${
+                row.customer_name || row.supplier_name || ""
+              } (${Number(row.grand_total || 0).toFixed(2)})`,
+            })),
+          );
+        })
+        .catch(() => setAvailableReturns([]));
+    }
   }, []);
 
   const handleMoreInfoChange = (next: MoreVoucherInfo) => {
@@ -516,6 +556,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     setPdcCheque(false);
     setAttachments([]);
     setShowAttachments(false);
+    setSelectedReturnId(null);
     if (config.nextVoucherNoFn) {
       // Debit/Credit note: ask their own backend for a preview of the next
       // number (unrelated to VoucherNumberService — different table/route).
@@ -623,6 +664,11 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
           ref_inv_no: refNo || undefined,
           narration: narration || undefined,
           payment_mode: paymentMode || undefined,
+          // 2026-08-24: omit both when "Standalone" is selected (or no
+          // returnLinking config at all) — backend requires both-or-neither.
+          ...(config.returnLinking && selectedReturnId
+            ? { source_type: config.returnLinking.sourceType, source_id: selectedReturnId }
+            : {}),
           lines: payload.lines.map((line) => ({
             debit_credit: line.entry_type as "Debit" | "Credit",
             ledger_id: line.ledger_id,
@@ -926,6 +972,27 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                   className={voucherInputClass}
                 />
               </VoucherSectionField>
+
+              {config.returnLinking && (
+                <VoucherSectionField
+                  label={`Link to ${
+                    config.returnLinking.sourceType === "sales_return" ? "Sales Return" : "Purchase Return"
+                  } (optional)`}
+                >
+                  <select
+                    value={selectedReturnId ?? ""}
+                    onChange={(e) => setSelectedReturnId(e.target.value ? Number(e.target.value) : null)}
+                    className={`${voucherInputClass} max-w-[420px]`}
+                  >
+                    <option value="">Standalone (no linked return)</option>
+                    {availableReturns.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </VoucherSectionField>
+              )}
 
               <div className={`grid gap-4 ${paymentMode === "CHEQUE" ? "xl:grid-cols-[390px_minmax(360px,1fr)_380px_auto]" : "xl:grid-cols-[390px]"}`}>
                 <VoucherSectionField label="Payment Mode">

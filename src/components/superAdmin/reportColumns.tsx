@@ -10,11 +10,6 @@ export const reportColumns = [
   },
 
   {
-    key: "plan",
-    label: "Plan",
-  },
-
-  {
     key: "users",
     label: "Users",
   },

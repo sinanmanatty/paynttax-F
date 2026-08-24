@@ -79,11 +79,16 @@ const today = new Date();
 const defaultFrom = `${today.getFullYear()}-01-01`;
 const defaultTo = todayLocalDate();
 
-const fmt = (n: number | null | undefined) =>
-  (n ?? 0).toLocaleString(undefined, {
+// Negative amounts shown in standard accounting parentheses, e.g. "(8,814.50)",
+// instead of a raw "-" sign.
+const fmt = (n: number | null | undefined) => {
+  const num = n ?? 0;
+  const abs = Math.abs(num).toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+  return num < 0 ? `(${abs})` : abs;
+};
 
 function AccountHeader({ leftTitle }: { leftTitle: string }) {
   const { t } = useLanguage();
@@ -208,9 +213,12 @@ export default function BalanceSheetReportPage() {
       rows.push({ particulars: "Suspense Difference", amount: amount(data.suspense.difference) });
     }
 
+    // Same balanced number as assetSideTotal/liabilitySideTotal above —
+    // statementTotal first, not totalLiabilitiesAndEquity (that's the
+    // pre-suspense raw total; see the comment on assetSideTotal).
     rows.push({
       particulars: "Total Liabilities & Equity",
-      amount: amount(data.totalLiabilitiesAndEquity ?? data.statementTotal),
+      amount: amount(data.statementTotal ?? data.totalLiabilitiesAndEquity),
     });
 
     openPrintForm("report", {
@@ -221,7 +229,7 @@ export default function BalanceSheetReportPage() {
         { key: "amount", label: "Amount", align: "right" },
       ],
       rows,
-      totals: { amount: amount(data.totalLiabilitiesAndEquity ?? data.statementTotal) },
+      totals: { amount: amount(data.statementTotal ?? data.totalLiabilitiesAndEquity) },
     });
   };
 
@@ -259,13 +267,25 @@ export default function BalanceSheetReportPage() {
   const otherLiabilityGroups = data?.liabilities.otherGroups ?? [];
   const reservesSurplus = currentPeriodProfit;
 
+  // Both column footers must show the SAME number — that's what "balance
+  // sheet" means. data.assets.total / data.totalLiabilitiesAndEquity are
+  // each the raw side total BEFORE the suspense plug (see
+  // reportsRepository.py's get_balance_sheet — that comment is explicit:
+  // suspense is "never added into assets.total / liabilities.total
+  // themselves"). The Suspense A/C row is still rendered inline in both
+  // columns above the footer, so a footer built from the raw total omits
+  // a line item the reader can see right above it. data.statementTotal is
+  // the one number the backend already computed as balanced (the suspense
+  // plug applied to whichever side needed it) — use it for both footers
+  // instead of re-deriving two different totals that only agree when
+  // suspense happens to be zero.
   const assetSideTotal = useMemo(() => {
     if (!data) return 0;
-    return data.assets.total;
+    return data.statementTotal ?? data.assets.total;
   }, [data]);
   const liabilitySideTotal = useMemo(() => {
     if (!data) return 0;
-    return data.totalLiabilitiesAndEquity;
+    return data.statementTotal ?? data.totalLiabilitiesAndEquity;
   }, [data]);
 
   const openLedgerReport = (ledgerName: string) => {
