@@ -152,7 +152,7 @@ function PurchaseOrderForm({ formState, onFormChange, onMoreInfo, onPrint }: POF
         </div>
 
         {advancedOpen && (
-          <div className="grid grid-cols-4 gap-3 border-t border-gray-200 px-4 pb-4 pt-4">
+          <div className="grid grid-cols-3 gap-3 border-t border-gray-200 px-4 pb-4 pt-4">
             <div>
               <SupplierSearchInput
                 value={formState.supplier_id ? Number(formState.supplier_id) : null}
@@ -185,16 +185,6 @@ function PurchaseOrderForm({ formState, onFormChange, onMoreInfo, onPrint }: POF
                 value={formState.delivery_date || ""}
                 onChange={(event) => h("delivery_date", event.target.value)}
                 className={inputCls}
-              />
-            </BillingField>
-
-            <BillingField label="Purchase Rate Is">
-              <TaxModeToggle
-                value={formState.tax_mode}
-                onChange={(mode) => h("tax_mode", mode)}
-                label=""
-                exclusiveLabel="Tax Excluded"
-                inclusiveLabel="Tax Included"
               />
             </BillingField>
           </div>
@@ -447,6 +437,12 @@ export default function PurchaseOrderPage() {
               type="purchase_order"
               initialItems={prefillItems ?? undefined}
               taxMode={formState.tax_mode || "exclusive"}
+              toolbarRight={
+                <TaxModeToggle
+                  value={formState.tax_mode}
+                  onChange={(mode) => handleFormChange("tax_mode", mode)}
+                />
+              }
               onGetItems={(fn) => { getItemsRef.current = fn; }}
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}

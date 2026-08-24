@@ -242,7 +242,7 @@ function PurchaseForm({
             </BillingField>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <SupplierSearchInput
                 value={formState.supplier_id ?? null}
@@ -266,16 +266,6 @@ function PurchaseForm({
                 onChange={(e) => h("phone", e.target.value)}
                 placeholder="Phone Number"
                 className={inputCls}
-              />
-            </BillingField>
-
-            <BillingField label="Purchase Rate Is">
-              <TaxModeToggle
-                value={formState.tax_mode}
-                onChange={(mode) => h("tax_mode", mode)}
-                label=""
-                exclusiveLabel="Tax Excluded"
-                inclusiveLabel="Tax Included"
               />
             </BillingField>
           </div>
@@ -652,7 +642,7 @@ export default function PurchasePage() {
     const printSnapshot = shouldPrint ? await buildPrintSnapshot(purchaseNo) : null;
     const validItems = getValidItems();
 
-    const splits: { id: number; mode: string; amount: number }[] =
+    const splits: { id: number; mode: string; amount: number; bank_id?: number | null }[] =
       formState.payments || [];
 
     try {
@@ -678,6 +668,14 @@ export default function PurchasePage() {
         // Only meaningful for the single-mode BANK path — split payments
         // (MULTIPLE) don't carry a single bank_id today.
         bank_id: splits.length === 0 ? (formState.bank_id || undefined) : undefined,
+        // Split payment rows (BANK 50,000 + CREDIT 50,000, etc). Previously
+        // computed above only to derive payment_method, then dropped —
+        // backend received "MULTIPLE" with no split data, persisted zero
+        // PurchasePayment rows, and the posting rule fell back to crediting
+        // the supplier for the full total. Send the actual rows.
+        payments: splits.length > 0
+          ? splits.map(({ mode, amount, bank_id }) => ({ mode, amount, bank_id: bank_id ?? undefined }))
+          : undefined,
         discount_amount: discountAmount,
         adjustment_amount: adjustmentAmount,
         narration: formState.narration || undefined,
@@ -789,6 +787,12 @@ export default function PurchasePage() {
               taxMode={formState.tax_mode || "exclusive"}
               initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}
+              toolbarRight={
+                <TaxModeToggle
+                  value={formState.tax_mode}
+                  onChange={(mode) => handleFormChange("tax_mode", mode)}
+                />
+              }
               onGetItems={(fn) => { getItemsRef.current = fn; }}
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}

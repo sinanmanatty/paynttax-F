@@ -42,6 +42,7 @@ export interface PurchaseCreate {
   payments?: {
     mode: string;
     amount: number;
+    bank_id?: number | null;
   }[];
   // Immediate Posting workflow: "draft" -> document only, no stock/ledger.
   // "posted" (default) -> full posting workflow.
