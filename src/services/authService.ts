@@ -13,7 +13,6 @@ export const administratorLogin = async (
 
     {
       email: login,
-      username: login,
       password,
     },
   );
@@ -34,7 +33,6 @@ export const superAdminLogin = async (
 
     {
       email: login,
-      username: login,
       password,
     },
   );
@@ -55,7 +53,6 @@ export const adminLogin = async (
 
     {
       email: login,
-      username: login,
       password,
     },
   );
@@ -65,9 +62,16 @@ export const adminLogin = async (
 
 // =====================================
 // USER LOGIN
+// Users authenticate with Company Email + Username + Password. Company
+// Email is the parent Admin/tenant's email — username is unique only
+// within its Admin, not globally, so Company Email disambiguates e.g.
+// Admin A's "user1" from Admin B's "user1". It's a lookup hint only;
+// the backend still verifies the password before issuing a token.
 // =====================================
 export const userLogin = async (
-  login: string,
+  companyEmail: string,
+
+  username: string,
 
   password: string,
 ) => {
@@ -75,8 +79,8 @@ export const userLogin = async (
     "/auth/user-login",
 
     {
-      email: login,
-      username: login,
+      company_email: companyEmail,
+      username,
       password,
     },
   );

@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import PasswordChangeSection from "../common/PasswordChangeSection";
 import RightDrawer from "../common/RightDrawer";
-import { PERMISSIONS } from "../auth/permissions";
-import { ROLE_GROUPS } from "../auth/roleGroups";
+import {
+  BUSINESS_CATEGORIES,
+  CATEGORY_PERMISSIONS,
+  type BusinessCategory,
+} from "../auth/roleGroups";
 
 type Props = {
   mode?: "create" | "edit";
@@ -22,6 +25,7 @@ type AdminFormState = {
   city: string;
   address: string;
   taxNumber: string;
+  businessCategory: BusinessCategory | "";
   username: string;
   password: string;
   confirmPassword: string;
@@ -51,6 +55,7 @@ export default function AdminForm({
     city: "",
     address: "",
     taxNumber: "",
+    businessCategory: "SUPERMARKET",
     username: "",
     password: "",
     confirmPassword: "",
@@ -66,6 +71,8 @@ export default function AdminForm({
   // ── ROLE DRAWER (separate nested form) ──
   const [roleDrawerOpen, setRoleDrawerOpen] = useState(false);
   const [tempSelectedRoles, setTempSelectedRoles] = useState<string[]>([]);
+  const [tempCategory, setTempCategory] = useState<BusinessCategory | "">("");
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
 
   // EDIT MODE
   useEffect(() => {
@@ -80,6 +87,10 @@ export default function AdminForm({
         city: initialData.city || "",
         address: initialData.address || "",
         taxNumber: initialData.tax_number || initialData.taxNumber || "",
+        businessCategory:
+          initialData.business_category ||
+          initialData.businessCategory ||
+          "SUPERMARKET",
         username: initialData.username || "",
         password: "",
         confirmPassword: "",
@@ -108,6 +119,7 @@ export default function AdminForm({
         city: "",
         address: "",
         taxNumber: "",
+        businessCategory: "SUPERMARKET" as BusinessCategory,
         username: "",
         password: "",
         confirmPassword: "",
@@ -137,11 +149,66 @@ export default function AdminForm({
     setFormData?.(updatedForm);
   };
 
-  const roleOptions = Object.values(PERMISSIONS);
+  // ── DRAWER-SCOPED: permission groups for the staged (temp) category,
+  // plus any staged permissions that don't belong to it (kept visible
+  // under "Other" instead of being silently dropped — e.g. an existing
+  // Admin's saved custom_roles that predate/don't match this category) ──
+  const drawerCategoryGroups =
+    tempCategory && CATEGORY_PERMISSIONS[tempCategory as BusinessCategory]
+      ? CATEGORY_PERMISSIONS[tempCategory as BusinessCategory]
+      : [];
+  const categoryPermissions = drawerCategoryGroups.flatMap(
+    (group) => group.permissions,
+  );
+  const categoryPermissionSet = new Set(categoryPermissions);
+  const orphanPermissions = tempSelectedRoles.filter(
+    (r) => !categoryPermissionSet.has(r),
+  );
+  const displayDrawerGroups =
+    orphanPermissions.length > 0
+      ? [...drawerCategoryGroups, { label: "Other", permissions: orphanPermissions }]
+      : drawerCategoryGroups;
+  const allCategorySelected =
+    categoryPermissions.length > 0 &&
+    categoryPermissions.every((p) => tempSelectedRoles.includes(p));
 
-  // ── OPEN ROLE DRAWER: seed staging state from committed form.selectedRoles ──
+  // ── BUSINESS CATEGORY CHANGE (staged, inside drawer only): replaces the
+  // staged permission set with the newly selected category's full default
+  // preset. Does not touch form.selectedRoles / form.businessCategory
+  // until "Save Roles" is clicked. ──
+  const handleCategoryChangeTemp = (
+    e: React.ChangeEvent<HTMLSelectElement>,
+  ) => {
+    const newCategory = e.target.value as BusinessCategory | "";
+    const newCategoryOptions = newCategory
+      ? (CATEGORY_PERMISSIONS[newCategory] || []).flatMap(
+          (group) => group.permissions,
+        )
+      : [];
+    setTempCategory(newCategory);
+    setTempSelectedRoles(newCategoryOptions);
+    setExpandedGroups(new Set());
+  };
+
+  // ── EXPAND/COLLAPSE: toggles module visibility only, never touches
+  // which permissions are selected ──
+  const toggleGroupExpanded = (label: string) => {
+    setExpandedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(label)) {
+        next.delete(label);
+      } else {
+        next.add(label);
+      }
+      return next;
+    });
+  };
+
+  // ── OPEN ROLE DRAWER: seed staging state from committed form values ──
   const handleOpenRoleDrawer = () => {
     setTempSelectedRoles([...form.selectedRoles]);
+    setTempCategory(form.businessCategory);
+    setExpandedGroups(new Set());
     setRoleDrawerOpen(true);
   };
 
@@ -162,17 +229,24 @@ export default function AdminForm({
     });
   };
 
-  // ── SELECT ALL (inside role drawer, staged) ──
+  // ── SELECT ALL (inside role drawer, staged) — scoped to the current
+  // category's permissions only; any "Other" orphan permissions are left
+  // exactly as they are either way ──
   const handleSelectAllTemp = () => {
-    setTempSelectedRoles((prev) =>
-      prev.length === roleOptions.length ? [] : [...roleOptions],
-    );
+    setTempSelectedRoles((prev) => {
+      if (allCategorySelected) {
+        return prev.filter((p) => !categoryPermissions.includes(p));
+      }
+      return Array.from(new Set([...prev, ...categoryPermissions]));
+    });
   };
 
-  // ── SAVE ROLES: commit staged picks back into the main form ──
+  // ── SAVE ROLES: commit staged category + staged picks back into the
+  // main form. Cancel/close without Save discards both. ──
   const handleSaveRoles = () => {
     const updatedForm = {
       ...form,
+      businessCategory: tempCategory,
       selectedRoles: tempSelectedRoles,
     };
     setForm(updatedForm);
@@ -488,6 +562,23 @@ export default function AdminForm({
         onSubmit={handleSaveRoles}
       >
         <div className=" pb-5 space-y-3 text-sm">
+          {/* ── BUSINESS CATEGORY (staged — only applied on Save Roles) ── */}
+          <div>
+            <label>Business Category</label>
+            <select
+              value={tempCategory}
+              className="input"
+              onChange={handleCategoryChangeTemp}
+            >
+              <option value="">Select Business Category</option>
+              {BUSINESS_CATEGORIES.map((cat) => (
+                <option key={cat.value} value={cat.value}>
+                  {cat.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="flex items-center justify-between mb-2">
             <span className="font-semibold text-base">Add Roles</span>
             <button
@@ -495,13 +586,17 @@ export default function AdminForm({
               onClick={handleSelectAllTemp}
               className="px-3 py-1 text-xs bg-gray-200 rounded"
             >
-              {tempSelectedRoles.length === roleOptions.length
-                ? "Unselect All"
-                : "Select All"}
+              {allCategorySelected ? "Unselect All" : "Select All"}
             </button>
           </div>
 
-          {ROLE_GROUPS.map((group) => {
+          {displayDrawerGroups.length === 0 && (
+            <p className="text-xs text-gray-400">
+              Select a business category to manage permissions.
+            </p>
+          )}
+
+          {displayDrawerGroups.map((group) => {
             const groupSelectedCount = group.permissions.filter((p) =>
               tempSelectedRoles.includes(p),
             ).length;
@@ -509,43 +604,60 @@ export default function AdminForm({
               groupSelectedCount === group.permissions.length;
             const groupSomeSelected =
               groupSelectedCount > 0 && !groupAllSelected;
+            const isExpanded = expandedGroups.has(group.label);
 
             return (
               <div
                 key={group.label}
                 className="border border-gray-200 rounded-md p-3"
               >
-                <label className="flex items-center gap-2 font-semibold cursor-pointer min-w-0">
-                  <input
-                    type="checkbox"
-                    checked={groupAllSelected}
-                    ref={(el) => {
-                      if (el) el.indeterminate = groupSomeSelected;
-                    }}
-                    onChange={() => handleGroupToggleTemp(group.permissions)}
-                    className="shrink-0"
-                  />
-                  <span className="wrap-break-word">{group.label}</span>
-                </label>
-
-                <div className="grid grid-cols-2 gap-x-3 gap-y-2 mt-2 pl-6">
-                  {group.permissions.map((perm) => (
-                    <label
-                      key={perm}
-                      className="flex items-start gap-2 min-w-0 cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={tempSelectedRoles.includes(perm)}
-                        onChange={() => handleRoleToggleTemp(perm)}
-                        className="mt-0.5 shrink-0"
-                      />
-                      <span className="wrap-break-word min-w-0 flex-1 leading-snug">
-                        {perm}
-                      </span>
-                    </label>
-                  ))}
+                <div className="flex items-center justify-between gap-2">
+                  <label className="flex items-center gap-2 font-semibold cursor-pointer min-w-0 flex-1">
+                    <input
+                      type="checkbox"
+                      checked={groupAllSelected}
+                      ref={(el) => {
+                        if (el) el.indeterminate = groupSomeSelected;
+                      }}
+                      onChange={() => handleGroupToggleTemp(group.permissions)}
+                      className="shrink-0"
+                    />
+                    <span className="wrap-break-word">{group.label}</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => toggleGroupExpanded(group.label)}
+                    className="shrink-0 w-6 h-6 flex items-center justify-center rounded border border-gray-300 text-sm font-semibold hover:bg-gray-100"
+                    aria-label={
+                      isExpanded
+                        ? `Collapse ${group.label}`
+                        : `Expand ${group.label}`
+                    }
+                  >
+                    {isExpanded ? "−" : "+"}
+                  </button>
                 </div>
+
+                {isExpanded && (
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-2 mt-2 pl-6">
+                    {group.permissions.map((perm) => (
+                      <label
+                        key={perm}
+                        className="flex items-start gap-2 min-w-0 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={tempSelectedRoles.includes(perm)}
+                          onChange={() => handleRoleToggleTemp(perm)}
+                          className="mt-0.5 shrink-0"
+                        />
+                        <span className="wrap-break-word min-w-0 flex-1 leading-snug">
+                          {perm}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                )}
               </div>
             );
           })}

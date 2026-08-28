@@ -1,4 +1,29 @@
-import { ROLE_GROUPS } from "../auth/roleGroups";
+import { CATEGORY_PERMISSIONS } from "../auth/roleGroups";
+
+// ── Merge every business category's permission groups into one flat,
+// deduplicated grouping source, since a saved selectedRoles list carries
+// no record of which business category it was chosen under. ──
+const ALL_CATEGORY_GROUPS: { label: string; permissions: string[] }[] = (() => {
+  const seenPermissions = new Set<string>();
+  const order: string[] = [];
+  const byLabel = new Map<string, string[]>();
+
+  Object.values(CATEGORY_PERMISSIONS).forEach((groups) => {
+    groups.forEach((group) => {
+      group.permissions.forEach((perm) => {
+        if (seenPermissions.has(perm)) return;
+        seenPermissions.add(perm);
+        if (!byLabel.has(group.label)) {
+          byLabel.set(group.label, []);
+          order.push(group.label);
+        }
+        byLabel.get(group.label)!.push(perm);
+      });
+    });
+  });
+
+  return order.map((label) => ({ label, permissions: byLabel.get(label)! }));
+})();
 
 type Props = {
   selectedRoles: string[];
@@ -17,7 +42,7 @@ export default function RolesSummary({ selectedRoles }: Props) {
       </div>
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {ROLE_GROUPS.map((group) => {
+        {ALL_CATEGORY_GROUPS.map((group) => {
           const groupRoles = group.permissions.filter((p) =>
             roles.includes(p),
           );

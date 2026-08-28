@@ -4,7 +4,33 @@ import { useEffect, useState } from "react";
 import { getAllBranches } from "../../services/creations/branchService";
 import { getAllowedRoles } from "../../services/creations/userService";
 import RightDrawer from "../common/RightDrawer";
-import { ROLE_GROUPS } from "../auth/roleGroups";
+import { CATEGORY_PERMISSIONS } from "../auth/roleGroups";
+
+// ── Merge every business category's permission groups into one flat,
+// deduplicated grouping source for display purposes only. Whether a
+// permission is actually selectable stays governed by roleOptions
+// (the admin's allowed-role list from getAllowedRoles()), not by this. ──
+const ALL_CATEGORY_GROUPS: { label: string; permissions: string[] }[] = (() => {
+  const seenPermissions = new Set<string>();
+  const order: string[] = [];
+  const byLabel = new Map<string, string[]>();
+
+  Object.values(CATEGORY_PERMISSIONS).forEach((groups) => {
+    groups.forEach((group) => {
+      group.permissions.forEach((perm) => {
+        if (seenPermissions.has(perm)) return;
+        seenPermissions.add(perm);
+        if (!byLabel.has(group.label)) {
+          byLabel.set(group.label, []);
+          order.push(group.label);
+        }
+        byLabel.get(group.label)!.push(perm);
+      });
+    });
+  });
+
+  return order.map((label) => ({ label, permissions: byLabel.get(label)! }));
+})();
 
 interface UserFormProps {
   mode?: "create" | "edit";
@@ -117,11 +143,11 @@ export default function UserForm({
   };
 
   // ── roleOptions is a runtime subset (the admin's own allowed roles),
-  // not the full PERMISSIONS list. Filter ROLE_GROUPS down to what's
-  // actually available, and bucket anything unmatched into "Other" so
-  // nothing silently disappears if roleOptions contains something not
-  // present in ROLE_GROUPS.
-  const groupedAvailableRoles = ROLE_GROUPS.map((group) => ({
+  // not the full PERMISSIONS list. Filter the merged category groups down
+  // to what's actually available, and bucket anything unmatched into
+  // "Other" so nothing silently disappears if roleOptions contains
+  // something not present in CATEGORY_PERMISSIONS.
+  const groupedAvailableRoles = ALL_CATEGORY_GROUPS.map((group) => ({
     label: group.label,
     permissions: group.permissions.filter((p) => roleOptions.includes(p)),
   })).filter((group) => group.permissions.length > 0);
