@@ -516,7 +516,7 @@ export default function QuotationPage() {
             onFormChange={handleFormChange}
           />
 
-          <div className="p-4 space-y-4">
+          <div className="p-4 pb-20 space-y-4">
             <QuotationForm
               formState={formState}
               onFormChange={handleFormChange}
@@ -577,6 +577,7 @@ export default function QuotationPage() {
           </div>
 
           <ActionFooter
+            sticky
             grandTotal={grandTotal}
             taxAmount={taxAmount}
             onTertiary={handleReset}

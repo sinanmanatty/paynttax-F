@@ -608,7 +608,7 @@ export default function SalesOrderPage() {
             </div>
           )}
 
-          <div className="p-4 space-y-4">
+          <div className="p-4 pb-20 space-y-4">
             <SalesOrderForm
               formState={formState}
               onFormChange={handleFormChange}
@@ -669,6 +669,7 @@ export default function SalesOrderPage() {
           </div>
 
           <ActionFooter
+            sticky
             grandTotal={grandTotal}
             taxAmount={taxAmount}
             onTertiary={handleReset}

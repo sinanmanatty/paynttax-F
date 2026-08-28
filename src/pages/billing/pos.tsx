@@ -1,17 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
   ArrowLeft,
   BarChart3,
-  ChevronLeft,
-  ChevronRight,
-  FileText,
   Home,
   LayoutGrid,
   Maximize2,
   Minimize2,
-  RotateCw,
+  Wallet,
   X,
 } from "lucide-react";
 
@@ -19,12 +16,12 @@ import RightDrawer from "../../components/common/RightDrawer";
 import ItemForm from "../../components/creation/productForm";
 import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
 import EmployeeCreationDrawer from "../../components/POS/EmployeeCreationDrawer";
+import QuickPaymentModal from "../../components/POS/QuickPaymentModal";
 
 import POSHeader from "../../components/POS/POSHeader";
 import ProductGrid from "../../components/POS/ProductGrid";
 import POSSidebar from "../../components/POS/POSSidebar";
 import CommonModal from "../../components/POS/CommonModal";
-import KotBillingPickerModal from "../../components/POS/KotBillingPickerModal";
 
 import {
   CustomerModal,
@@ -37,53 +34,24 @@ import type { HoldItem } from "../../components/POS/RecallHoldModal";
 import POSPaymentPage from "../../components/payment/POSPaymentPage";
 import BatchPickerModal from "../../components/Billing/BatchPickerModal";
 
-import { getProducts } from "../../services/creations/productService";
+import {
+  getProducts,
+  createProduct,
+  updateProduct,
+  checkProductEditable,
+} from "../../services/creations/productService";
 import { resolveBatchForSale, getBatchByBarcode } from "../../services/inventory/batchService";
 import { getStockReport } from "../../services/inventory/StockService";
 import { getCategories } from "../../services/creations/categoryService";
 import { getEmployees } from "../../services/creations/employeeService";
 import { getAllCustomers } from "../../services/creations/customerService";
-import { getKotById } from "../../services/creations/kotMasterService";
+import { getAllInvoices, getInvoiceById, getNextInvoiceNo, type InvoiceOut } from "../../services/billing/invoiceService";
 import { todayLocalDate } from "../../utils/localDate";
 import { calcTaxLine, round4 } from "../../utils/taxCalculation";
-import { isKotBillable } from "../../utils/kotBilling";
-
-// Maps one fetched KOTItem (raw backend row) into a POS cart line carrying
-// the KOT-billing metadata (kot_item_id/ordered_qty/billed_qty) needed by
-// POSPaymentPage.buildPayload() to populate InvoiceCreate.kot_items later.
-// Mirrors mapKotItemToInvoiceItem() in KotListPage.tsx — same shape, kept
-// in sync manually (see note above).
-const mapKotItemToCartLine = (item: any) => {
-  const qty = Number(item.qty || 0);
-  const billedQty = Number(item.billed_qty || 0);
-  const remainingQty = Math.max(qty - billedQty, 0);
-
-  return {
-    id: item.product_id ?? undefined,
-    product_id: item.product_id ?? undefined,
-    name: item.product_name || "KOT Item",
-    product_name: item.product_name || "KOT Item",
-    product_code: item.product_code || "",
-    qty: remainingQty,
-    unit: item.unit || "Nos",
-    price: Number(item.rate || 0),
-    rate: Number(item.rate || 0),
-    discount_pct: Number(item.discount_pct || 0),
-    tax_pct: Number(item.tax_pct || 0),
-    specification: item.specification || "",
-    // KOT-billing linkage — consumed by POSPaymentPage.buildPayload().
-    kot_item_id: item.id,
-    ordered_qty: qty,
-    billed_qty: billedQty,
-    // Distinct per KOT item (not per product+batch) so multiple KOTs/items
-    // for the same product never silently merge into one cart line and
-    // lose their individual kot_item_id linkage.
-    line_key: `kot-item-${item.id}`,
-  };
-};
 
 const normalizeText = (value: any) => String(value || "").trim().toLowerCase();
 const POS_HOLDS_STORAGE_KEY = "paynttax_pos_holds";
+const POS_GRID_LAYOUT_STORAGE_KEY = "paynttax_pos_grid_layout";
 const todayISO = () => todayLocalDate();
 const extractRows = (response: any) => {
   const data = response?.data?.data ?? response?.data ?? [];
@@ -149,24 +117,19 @@ const normalizeProduct = (product: any) => {
 
 export default function POS() {
   const navigate = useNavigate();
-  const location = useLocation();
 
   const [openDrawer, setOpenDrawer] = useState(false);
-
-  // Active KOT Context — only identifiers are retained (kotIds), never the
-  // full KOT objects. Whenever POS opens with a KOT context (route state
-  // from KotListPage/KitchenPage "Pay via POS"), the actual KOT data is
-  // always re-fetched fresh from the backend below (never trusted from
-  // route state), so a stale/already-billed/cancelled KOT can't silently
-  // ride along into the cart.
-  const [activeKotIds, setActiveKotIds] = useState<number[]>([]);
-  const [loadingKotContext, setLoadingKotContext] = useState(false);
-  const consumedKotRouteState = useRef(false);
-
-  // "Bill from KOT" picker — the in-POS entry point matching the reference
-  // flow (POS -> KOT button -> picker -> cart -> Pay). See
-  // handleBillFromKotClick/loadKotsIntoCart below.
-  const [showKotBillPicker, setShowKotBillPicker] = useState(false);
+  // Product Create/Edit drawer -- shared by the header's "Add Item" button
+  // and each card's pencil icon (ProductGrid.tsx). Edit used to navigate
+  // out to /inventory/add-product; now it opens the exact same
+  // create/edit machinery AddProductPage.tsx uses, inline, so the cashier
+  // never leaves POS. productFormKey forces ProductForm to remount on
+  // each open (mirrors AddProductPage's formKey) so stale field state
+  // from a previous open never leaks into the next one.
+  const [productDrawerMode, setProductDrawerMode] = useState<"create" | "edit">("create");
+  const [editingProduct, setEditingProduct] = useState<any | null>(null);
+  const [productFormData, setProductFormData] = useState<any | null>(null);
+  const [productFormKey, setProductFormKey] = useState(0);
 
   // Guards async setState calls (KOT-context load effect, hold-resume
   // refresh) against firing after this component has unmounted — e.g. the
@@ -189,6 +152,21 @@ export default function POS() {
   const [cartUndoStack, setCartUndoStack] = useState<any[][]>([]);
   const [cartRedoStack, setCartRedoStack] = useState<any[][]>([]);
 
+  // Invoice browse mode: Previous/Next + search over saved POS invoices.
+  // posInvoices is a lightweight cache (id/invoice_no only, ascending by
+  // id) fetched once on mount for Prev/Next stepping and client-side
+  // search — mirrors InvoiceHistoryModal's tradeoff (backend /sale list
+  // has no search param). browsingInvoiceId null == the normal fresh-cart
+  // draft; set == cart currently mirrors that saved invoice, read/copy
+  // only (see POSSidebar isBrowsing — Pay/Hold disabled there, POS has no
+  // update-invoice path so re-paying would silently duplicate the sale).
+  const [posInvoices, setPosInvoices] = useState<InvoiceOut[]>([]);
+  const [nextInvoiceNo, setNextInvoiceNo] = useState<string>("");
+  const [browsingInvoiceId, setBrowsingInvoiceId] = useState<number | null>(null);
+  const [browsingInvoiceMeta, setBrowsingInvoiceMeta] = useState<{ invoice_no: string; invoice_date: string } | null>(null);
+  const [browseLoading, setBrowseLoading] = useState(false);
+  const [invoiceSearch, setInvoiceSearch] = useState("");
+
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
   const [selectedEmployee, setSelectedEmployee] = useState<any>(null);
 
@@ -203,6 +181,7 @@ export default function POS() {
 
   const [showPaymentPage, setShowPaymentPage] = useState(false);
   const [showSalesInfo, setShowSalesInfo] = useState(false);
+  const [showQuickPayment, setShowQuickPayment] = useState(false);
 
   const [salesInfo, setSalesInfo] = useState({
     date: todayISO(),
@@ -221,12 +200,92 @@ export default function POS() {
   // BatchPickerModal, which then re-adds the item with batch_id attached.
   const [batchPromptProduct, setBatchPromptProduct] = useState<any | null>(null);
 
+  // Physical barcode scanners type into whatever field has focus, so the
+  // "Scan barcode..." input needs to hold focus continuously. Owned here
+  // (not in POSHeader) so the click-refocus effect below can reach it.
+  const scanInputRef = useRef<HTMLInputElement>(null);
+
+  // Focus the scanner input once on mount so scanning works immediately
+  // without the cashier clicking into the field first.
+  useEffect(() => {
+    scanInputRef.current?.focus();
+  }, []);
+
+  // Any modal/drawer that owns its own text input or needs the cashier's
+  // undivided attention — while one of these is open, the click-refocus
+  // effect below backs off entirely.
+  const posOverlayOpen =
+    openDrawer ||
+    showCustomer ||
+    showNewCustomer ||
+    showEmployee ||
+    showNewEmployee ||
+    showHoldInvoice ||
+    showRecall ||
+    showPaymentPage ||
+    showSalesInfo ||
+    showQuickPayment ||
+    editingCartItem !== null ||
+    batchPromptProduct !== null;
+
+  // Re-focus the barcode input after a click on "dead space" (a product
+  // tile, empty cart area, category list, etc.) so the scanner stays ready
+  // without the cashier clicking back into the field by hand. Scoped on
+  // purpose: skipped while the click landed on another text field or an
+  // interactive control (so it never fights typing, Pay/Hold clicks, copy
+  // -paste, or browser navigation), and skipped entirely while any modal
+  // above is open.
+  useEffect(() => {
+    const INTERACTIVE_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A"]);
+    const EXCLUDE_SELECTOR =
+      'input, textarea, select, button, a, [contenteditable="true"], ' +
+      '[role="combobox"], [role="listbox"], [role="dialog"], .modal';
+    const isInteractiveElement = (el: Element | null) =>
+      !!el && (INTERACTIVE_TAGS.has(el.tagName) || !!el.closest(EXCLUDE_SELECTOR));
+    const handleDocumentClick = (e: MouseEvent) => {
+      if (posOverlayOpen) return;
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (isInteractiveElement(target)) return;
+      // Let the click's own handlers (add-to-cart, etc.) run first, then
+      // re-check what actually ended up focused — belt-and-suspenders on
+      // top of the target check above, in case focus landed somewhere the
+      // click target alone didn't reveal (e.g. a label-linked control).
+      window.setTimeout(() => {
+        const active = document.activeElement;
+        if (active === scanInputRef.current) return;
+        if (isInteractiveElement(active)) return;
+        scanInputRef.current?.focus();
+      }, 0);
+    };
+    document.addEventListener("click", handleDocumentClick);
+    return () => document.removeEventListener("click", handleDocumentClick);
+  }, [posOverlayOpen]);
+
   const [search, setSearch] = useState("");
   const [categorySearch, setCategorySearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
-  const [gridLayout, setGridLayout] = useState<"compact" | "normal" | "large">("normal");
+  const [gridLayout, setGridLayout] = useState<"compact" | "normal" | "large">(() => {
+    try {
+      const saved = window.localStorage.getItem(POS_GRID_LAYOUT_STORAGE_KEY);
+      if (saved === "compact" || saved === "normal" || saved === "large") return saved;
+    } catch {
+      // localStorage unavailable (privacy mode etc.) -- fall back to default
+    }
+    return "normal";
+  });
 
+  // Persist the cashier's chosen grid layout so it survives Reload/refresh
+  // instead of snapping back to "normal" every time.
   useEffect(() => {
+    try {
+      window.localStorage.setItem(POS_GRID_LAYOUT_STORAGE_KEY, gridLayout);
+    } catch {
+      // ignore -- this is a nice-to-have, not required for POS to work
+    }
+  }, [gridLayout]);
+
+  const loadPosProducts = () =>
     getProducts()
       .then((res) => {
         const raw = extractRows(res);
@@ -244,7 +303,54 @@ export default function POS() {
       .catch(() => {
         setProducts([]);
       });
+
+  useEffect(() => {
+    loadPosProducts();
   }, []);
+
+  const handleOpenCreateItem = () => {
+    setProductDrawerMode("create");
+    setEditingProduct(null);
+    setProductFormData(null);
+    setProductFormKey((key) => key + 1);
+    setOpenDrawer(true);
+  };
+
+  // Pencil icon on a POS card -- same guard + drawer AddProductPage's row
+  // "edit" action uses (checkProductEditable blocks editing a product
+  // that's, e.g., already referenced in posted stock movements).
+  const handleEditProductFromPOS = async (product: any) => {
+    try {
+      await checkProductEditable(product.id);
+      setProductDrawerMode("edit");
+      setEditingProduct(product);
+      setProductFormData(null);
+      setProductFormKey((key) => key + 1);
+      setOpenDrawer(true);
+    } catch (error: any) {
+      toast.error(error?.response?.data?.detail || "This item can't be edited right now");
+    }
+  };
+
+  const handleProductFormSubmit = async () => {
+    if (!productFormData) return;
+    try {
+      if (productDrawerMode === "create") {
+        await createProduct(productFormData);
+        toast.success("Item created");
+      } else {
+        if (!editingProduct) return;
+        await updateProduct(editingProduct.id, productFormData);
+        toast.success("Item updated");
+      }
+      await loadPosProducts();
+      setOpenDrawer(false);
+      setEditingProduct(null);
+      setProductFormData(null);
+    } catch (error: any) {
+      toast.error(error?.response?.data?.detail || "Failed to save item");
+    }
+  };
 
   useEffect(() => {
     getStockReport()
@@ -270,6 +376,45 @@ export default function POS() {
       .catch(() => {
         setMasterCategories([]);
       });
+  }, []);
+
+  // Cache of saved POS invoices for Previous/Next browsing + the sidebar
+  // search box. Read-only GET, fetched once — Prev/Next/search all work
+  // off this local list rather than round-tripping per click.
+  useEffect(() => {
+    // Backend caps limit at MAX_LIST_LIMIT=200 (get_all_invoices_handler,
+    // Query(..., le=200)) -- 500 fails validation with 422.
+    getAllInvoices({ limit: 200 })
+      .then((res) => {
+        const raw = res?.data?.data;
+        const list = Array.isArray(raw) ? raw : [];
+        // Previous/Next + search only cycle today's invoices -- an older
+        // invoice_date sits outside a cashier's current till session.
+        const today = todayLocalDate();
+        const todays = list.filter((inv: InvoiceOut) => (inv.invoice_date || "").slice(0, 10) === today);
+        setPosInvoices(todays.sort((a, b) => a.id - b.id));
+      })
+      .catch(() => setPosInvoices([]));
+  }, []);
+
+  // Live "next invoice no" for the sidebar header when not browsing a
+  // saved invoice — same read-only endpoint POSPaymentPage itself calls
+  // when the payment drawer opens.
+  useEffect(() => {
+    getNextInvoiceNo()
+      .then((res) => {
+        // Backend shape is {success, data: {invoice_no}} (see
+        // get_next_invoice_no_handler) -- res.data.data.invoice_no should
+        // always be a string/number. Guard against anything else (a
+        // shape drift, a proxy returning the raw envelope, etc.) so a
+        // stray object can never render as the literal text
+        // "[object Object]" in the sidebar.
+        const nextNo = res?.data?.data?.invoice_no ?? res?.data?.invoice_no;
+        if (typeof nextNo === "string" || typeof nextNo === "number") {
+          setNextInvoiceNo(String(nextNo));
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const loadEmployees = async () => {
@@ -328,26 +473,6 @@ export default function POS() {
     loadEmployees();
     loadCustomers();
   }, []);
-
-  // Consume an incoming Active KOT Context (route state from KotListPage's
-  // "Pay via POS" action) exactly once. Supports one or many kot ids
-  // (single KOT or merged-billing selection) — mirrors the shape
-  // KotListPage already navigates with (kotIds: number[]). Walk-in mode
-  // (no route state) is completely unaffected: this effect no-ops.
-  useEffect(() => {
-    const state = location.state as { source?: string; kotIds?: number[] } | null;
-    if (!state || state.source !== "kot-pay" || consumedKotRouteState.current) return;
-    consumedKotRouteState.current = true;
-
-    const kotIds = (state.kotIds || []).filter((id) => Number(id) > 0);
-    if (kotIds.length === 0) return;
-
-    // Delegates to the same loader the in-POS Bill-from-KOT picker uses
-    // (loadKotsIntoCart, defined below) — one fetch/filter/cart-build/
-    // jump-to-payment path for both entry points.
-    void loadKotsIntoCart(kotIds);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.state]);
 
   useEffect(() => {
     try {
@@ -518,36 +643,9 @@ export default function POS() {
     setCart(nextCart);
   };
 
-  const undoCartChange = () => {
-    setCartUndoStack((prev) => {
-      if (prev.length === 0) return prev;
-
-      const previousCart = prev[prev.length - 1];
-      setCartRedoStack((redoPrev) => [...redoPrev, cart]);
-      setCart(previousCart);
-
-      return prev.slice(0, -1);
-    });
-  };
-
-  const redoCartChange = () => {
-    setCartRedoStack((prev) => {
-      if (prev.length === 0) return prev;
-
-      const nextCart = prev[prev.length - 1];
-      setCartUndoStack((undoPrev) => [...undoPrev, cart]);
-      setCart(nextCart);
-
-      return prev.slice(0, -1);
-    });
-  };
-
   const resetCart = () => {
     if (cart.length === 0) return;
     commitCartChange([]);
-    // Clearing the cart invalidates any KOT linkage it carried — a fresh
-    // walk-in cart must not silently inherit a stale kot_items payload.
-    setActiveKotIds([]);
   };
 
   // Cart line identity: product_id alone is NOT a unique line identifier
@@ -653,13 +751,13 @@ export default function POS() {
 
   // Barcode scanner input (keyboard-wedge: types the barcode, sends Enter).
   // Hybrid resolution (Part 10/11 of the batch-barcode design):
-  //   1. Try Batch barcode first — an EXACT batch, scanned intentionally.
-  //      If found: validate quantity/expiry, add that exact batch, bypass
-  //      FEFO entirely (the whole point of scanning a specific batch).
-  //   2. Not a batch barcode (404) -> fall through to the existing Product
-  //      barcode + FEFO/mandatory-batch resolution path (addToCart), fully
-  //      unchanged from before this task.
-  //   3. Neither resolves -> "barcode not found".
+  // 1. Try Batch barcode first — an EXACT batch, scanned intentionally.
+  // If found: validate quantity/expiry, add that exact batch, bypass
+  // FEFO entirely (the whole point of scanning a specific batch).
+  // 2. Not a batch barcode (404) -> fall through to the existing Product
+  // barcode + FEFO/mandatory-batch resolution path (addToCart), fully
+  // unchanged from before this task.
+  // 3. Neither resolves -> "barcode not found".
   // Batch quantity is NOT mutated here — only validated for a clear error
   // message. The backend (expiryPolicyService.validate_and_consume_batches)
   // remains the sole place batch.quantity is actually decremented, at
@@ -792,126 +890,6 @@ export default function POS() {
     }, 0),
   );
 
-  // Creates a brand-new KOT (kitchen ticket) from whatever is in the cart
-  // right now — order-taking, not billing. Distinct from handleBillFromKotClick
-  // below, which bills an already-existing KOT. Kept on its own small
-  // "New KOT" trigger in POSSidebar so the two don't collide on one button.
-  const handleNewKotClick = () => {
-    if (activeKotIds.length > 0) {
-      toast.error("This cart is already linked to an existing KOT — use Pay to bill it, not New KOT.");
-      return;
-    }
-    navigate("/kot/new", {
-      state: {
-        source: "pos",
-        customer: selectedCustomer,
-        employee: selectedEmployee,
-        salesInfo,
-        cart: cart.map((item) => ({
-          product_id: item.id,
-          product_name: item.product_name || item.name,
-          product_code: item.product_code || "",
-          qty: Number(item.qty || 0),
-          unit: item.unit || "Nos",
-          rate: Number(item.price || 0),
-          discount_pct: Number(item.discount_pct || 0),
-          tax_pct: Number(item.tax_pct || 0),
-          specification: item.specification || "",
-        })),
-      },
-    });
-  };
-
-  // Opens the "Bill from KOT" picker — the actual KOT-billing entry point
-  // (matches the reference flow: POS -> KOT -> picker -> cart -> Pay). Warns
-  // before clobbering a walk-in cart the cashier already built by hand,
-  // since loadKotsIntoCart below replaces the cart wholesale rather than
-  // merging into it.
-  const handleBillFromKotClick = () => {
-    if (cart.length > 0 && activeKotIds.length === 0) {
-      const proceed = window.confirm(
-        "This will replace your current cart with the selected KOT's items. Continue?",
-      );
-      if (!proceed) return;
-    }
-    setShowKotBillPicker(true);
-  };
-
-  // Shared by the route-state auto-load effect (KotListPage's "Pay via
-  // POS") and the in-POS Bill-from-KOT picker: fetches each kotId fresh
-  // (never trusts stale data), drops anything no longer billable, converts
-  // the rest into cart lines, and jumps straight to the payment screen.
-  const loadKotsIntoCart = async (kotIds: number[]) => {
-    setLoadingKotContext(true);
-    try {
-      const results = await Promise.all(
-        kotIds.map((id) =>
-          getKotById(id).then(
-            (res) => res?.data?.data ?? null,
-            () => null,
-          ),
-        ),
-      );
-
-      if (!isMountedRef.current) return;
-
-      const validKots = results.filter(Boolean);
-      const missingCount = kotIds.length - validKots.length;
-      if (missingCount > 0) {
-        toast.error(
-          `${missingCount} selected KOT${missingCount > 1 ? "s" : ""} could not be loaded and ${missingCount > 1 ? "were" : "was"} skipped.`,
-        );
-      }
-
-      const billableKots = validKots.filter((kot) => isKotBillable(kot));
-      const skippedCount = validKots.length - billableKots.length;
-      if (skippedCount > 0) {
-        toast.error(
-          `${skippedCount} selected KOT${skippedCount > 1 ? "s are" : " is"} no longer billable (already fully billed, cancelled, or merged) and ${skippedCount > 1 ? "were" : "was"} skipped.`,
-        );
-      }
-
-      if (billableKots.length === 0) {
-        toast.error("No billable KOTs to load.");
-        return;
-      }
-
-      const cartLines = billableKots
-        .flatMap((kot) => (kot.items ?? []).map(mapKotItemToCartLine))
-        .filter((line) => Number(line.qty || 0) > 0);
-
-      if (cartLines.length === 0) {
-        toast.error("Selected KOT(s) have nothing left to bill.");
-        return;
-      }
-
-      const firstKot = billableKots[0];
-      setCart(cartLines);
-      setActiveKotIds(billableKots.map((kot) => kot.id));
-
-      if (firstKot.customer_id || firstKot.customer_name) {
-        setSelectedCustomer({
-          id: firstKot.customer_id || 0,
-          name: firstKot.customer_name || "Cash Sale",
-        });
-      }
-      if (firstKot.employee_id || firstKot.employee_name) {
-        setSelectedEmployee({
-          id: firstKot.employee_id,
-          name: firstKot.employee_name,
-        });
-      }
-
-      setShowPaymentPage(true);
-    } catch {
-      if (isMountedRef.current) {
-        toast.error("Failed to load selected KOT(s).");
-      }
-    } finally {
-      if (isMountedRef.current) setLoadingKotContext(false);
-    }
-  };
-
   const handleHoldInvoice = (description: string) => {
     if (cart.length === 0) {
       setShowHoldInvoice(false);
@@ -929,9 +907,6 @@ export default function POS() {
       customer: selectedCustomer,
       employee: selectedEmployee,
       salesInfo,
-      // Carry the Active KOT Context into the hold so resuming doesn't
-      // silently strand the linkage (see HoldItem.kotIds comment).
-      kotIds: activeKotIds.length > 0 ? activeKotIds : undefined,
     };
 
     if (!persistHeldInvoices([heldInvoice, ...heldInvoices])) {
@@ -942,71 +917,10 @@ export default function POS() {
     setCartUndoStack([]);
     setCartRedoStack([]);
     setCart([]);
-    setActiveKotIds([]);
     setShowHoldInvoice(false);
   };
 
   const handleRecallHold = async (hold: HoldItem) => {
-    // A held cart linked to KOT(s) must never resume from the stale
-    // snapshot stored in localStorage — another terminal could have
-    // billed/cancelled the KOT(s) while this cart sat on hold. Re-fetch
-    // fresh and rebuild the cart from that, exactly like the Phase 2
-    // route-state path, instead of trusting hold.cart's kot_item_id/qty.
-    if (hold.kotIds && hold.kotIds.length > 0) {
-      try {
-        const results = await Promise.all(
-          hold.kotIds.map((id) =>
-            getKotById(id).then(
-              (res) => res?.data?.data ?? null,
-              () => null,
-            ),
-          ),
-        );
-
-        if (!isMountedRef.current) return;
-
-        const billableKots = results
-          .filter(Boolean)
-          .filter((kot: any) => isKotBillable(kot));
-
-        if (billableKots.length === 0) {
-          alert(
-            "The KOT(s) linked to this held order are no longer billable (already fully billed, cancelled, or merged). Delete this hold — it can't be resumed as a KOT sale anymore.",
-          );
-          return;
-        }
-
-        const skippedCount = hold.kotIds.length - billableKots.length;
-        if (skippedCount > 0) {
-          toast.error(
-            `${skippedCount} of the linked KOT(s) are no longer billable and were dropped from this resumed order.`,
-          );
-        }
-
-        const cartLines = billableKots
-          .flatMap((kot: any) => (kot.items ?? []).map(mapKotItemToCartLine))
-          .filter((line) => Number(line.qty || 0) > 0);
-
-        if (cartLines.length === 0) {
-          alert("Nothing left to bill on the linked KOT(s). Delete this hold.");
-          return;
-        }
-
-        setCart(cartLines);
-        setActiveKotIds(billableKots.map((kot: any) => kot.id));
-        setSelectedCustomer(hold.customer || null);
-        setSelectedEmployee(hold.employee || null);
-        if (hold.salesInfo) setSalesInfo(hold.salesInfo);
-        setCartUndoStack([]);
-        setCartRedoStack([]);
-        persistHeldInvoices(heldInvoices.filter((item) => item.id !== hold.id));
-        setShowRecall(false);
-      } catch {
-        alert("Could not refresh the linked KOT(s). Try again.");
-      }
-      return;
-    }
-
     const productIds = new Set(productsForPos.map((product: any) => Number(product.id)));
     const missingItems = (hold.cart || []).filter(
       (item: any) => item.id && !productIds.has(Number(item.id)),
@@ -1060,6 +974,115 @@ export default function POS() {
     setShowRecall(false);
   };
 
+  // Maps a saved InvoiceOut's items into the cart-item shape POSSidebar /
+  // CartItemCard / the grandTotal calc expect (price+rate both set,
+  // line_key unique per row). batch_id is intentionally left undefined —
+  // InvoiceItemOut doesn't carry it, and Pay/Hold are disabled in browse
+  // mode anyway (see POSSidebar isBrowsing), so no stock/batch resolution
+  // is ever attempted off this data.
+  const mapInvoiceToCart = (full: InvoiceOut) =>
+    (full.items || []).map((item) => ({
+      id: item.product_id,
+      product_id: item.product_id,
+      name: item.product_name,
+      product_name: item.product_name,
+      unit: item.unit || "Nos",
+      qty: Number(item.qty || 0),
+      price: Number(item.rate || 0),
+      rate: Number(item.rate || 0),
+      discount_pct: Number(item.discount_pct || 0),
+      tax_pct: Number(item.tax_pct || 0),
+      line_key: `${item.product_id ?? "x"}::none::${item.id}`,
+    }));
+
+  const loadInvoiceIntoBrowse = async (invoiceId: number) => {
+    setBrowseLoading(true);
+    try {
+      const res = await getInvoiceById(invoiceId);
+      const full: InvoiceOut | undefined = res?.data?.data;
+      if (!full) throw new Error("not found");
+
+      setCart(mapInvoiceToCart(full));
+      setSelectedCustomer(
+        full.customer_name ? { id: full.customer_id, name: full.customer_name } : null,
+      );
+      setSelectedEmployee(null);
+      setCartUndoStack([]);
+      setCartRedoStack([]);
+      setBrowsingInvoiceId(full.id);
+      setBrowsingInvoiceMeta({ invoice_no: full.invoice_no, invoice_date: full.invoice_date });
+    } catch {
+      toast.error("Failed to load invoice");
+    } finally {
+      setBrowseLoading(false);
+    }
+  };
+
+  // Back to a normal fresh-sale draft — same blank-cart state as
+  // resetCart(), plus clearing browse tracking.
+  const exitInvoiceBrowse = () => {
+    setCart([]);
+    setSelectedCustomer(null);
+    setSelectedEmployee(null);
+    setCartUndoStack([]);
+    setCartRedoStack([]);
+    setBrowsingInvoiceId(null);
+    setBrowsingInvoiceMeta(null);
+    setInvoiceSearch("");
+  };
+
+  const handlePrevInvoice = () => {
+    if (posInvoices.length === 0) {
+      toast.error("No invoices found for today");
+      return;
+    }
+    if (browsingInvoiceId == null) {
+      // Not browsing yet -- Previous starts at the most recently saved
+      // invoice.
+      loadInvoiceIntoBrowse(posInvoices[posInvoices.length - 1].id);
+      return;
+    }
+    const idx = posInvoices.findIndex((inv) => inv.id === browsingInvoiceId);
+    if (idx <= 0) {
+      toast.error("No older invoices today");
+      return;
+    }
+    loadInvoiceIntoBrowse(posInvoices[idx - 1].id);
+  };
+
+  const handleNextInvoice = () => {
+    if (browsingInvoiceId == null) return; // already at the fresh draft
+    const idx = posInvoices.findIndex((inv) => inv.id === browsingInvoiceId);
+    if (idx === -1 || idx >= posInvoices.length - 1) {
+      // Past the newest saved invoice -- back to a fresh draft.
+      exitInvoiceBrowse();
+      return;
+    }
+    loadInvoiceIntoBrowse(posInvoices[idx + 1].id);
+  };
+
+  const handleInvoiceSearchSubmit = () => {
+    const q = invoiceSearch.trim().toLowerCase();
+    if (!q) return;
+    const match =
+      posInvoices.find((inv) => (inv.invoice_no || "").toLowerCase() === q) ||
+      posInvoices.find((inv) => (inv.invoice_no || "").toLowerCase().includes(q));
+    if (!match) {
+      toast.error(`No invoice found for "${invoiceSearch}" today`);
+      return;
+    }
+    loadInvoiceIntoBrowse(match.id);
+    setInvoiceSearch("");
+  };
+
+  // Dropdown-suggestion pick (merged invoice-no + search field in
+  // POSSidebar) -- bypasses the exact/partial-match lookup above since the
+  // id is already known from the suggestion the cashier clicked.
+  const handleSelectInvoiceFromDropdown = (invoiceId: number) => {
+    loadInvoiceIntoBrowse(invoiceId);
+    setInvoiceSearch("");
+  };
+
   const handleDeleteHold = (hold: HoldItem) => {
     persistHeldInvoices(heldInvoices.filter((item) => item.id !== hold.id));
   };
@@ -1086,50 +1109,13 @@ export default function POS() {
     }
   };
 
-  if (loadingKotContext) {
-    // Blocks the walk-in POS grid from flashing empty while the selected
-    // KOT(s) are being fetched fresh from the backend (Phase 2). Without
-    // this, the cashier briefly sees a normal empty POS screen before the
-    // cart populates, which reads as "the KOT didn't load."
-    return (
-      <div className="flex h-screen w-screen items-center justify-center bg-[#f1f4f8]">
-        <div className="flex flex-col items-center gap-3 text-[#0146AD]">
-          <RotateCw size={32} className="animate-spin" />
-          <p className="text-sm font-semibold">Loading selected KOT(s)…</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (showPaymentPage) {
-    return (
-      <POSPaymentPage
-        total={grandTotal}
-        customerName={selectedCustomer?.name || "Cash Sale"}
-        customer={selectedCustomer}
-        employee={selectedEmployee}
-        salesInfo={salesInfo}
-        cart={cart}
-        kotIds={activeKotIds}
-        onCartAdjusted={setCart}
-        onBack={() => setShowPaymentPage(false)}
-        onSaved={() => {
-          setCart([]);
-          setCartUndoStack([]);
-          setCartRedoStack([]);
-          setActiveKotIds([]);
-          setShowPaymentPage(false);
-        }}
-      />
-    );
-  }
-
   return (
     // This screen's layout (fixed pixel widths, a top-left scale transform,
     // and absolute-positioned popovers) predates i18n and assumes LTR math
     // throughout. Mirroring it for RTL breaks the positioning, so it's kept
     // pinned to LTR structurally — the visible text still translates via
     // the language dictionary regardless of this.
+    <>
     <div dir="ltr" className="h-screen overflow-hidden bg-[#f1f4f8]" style={{ textAlign: "left" }}>
       <div
         className="flex"
@@ -1142,31 +1128,23 @@ export default function POS() {
       >
         <POSActionRail
           onHome={() => navigate("/dashboard")}
-          onPrevious={undoCartChange}
-          onNext={redoCartChange}
-          canPrevious={cartUndoStack.length > 0}
-          canNext={cartRedoStack.length > 0}
           onResetCart={resetCart}
           onFullscreen={toggleFullscreen}
           isFullscreen={isFullscreen}
-          onReload={() => window.location.reload()}
-          // mysalebooks.com's "Create Invoice From" rail icon does the exact
-          // same thing our Bill-KOT flow already does: picker -> cart ->
-          // POS's own Pay screen, no navigation away from POS. Reuse that
-          // handler rather than duplicating it against a second flow.
-          onCreateInvoice={handleBillFromKotClick}
           onSalesReport={() => navigate("/report/sales-report")}
           onSalesReturnReport={() => navigate("/report/sales-return-report")}
           gridLayout={gridLayout}
           onSelectLayout={setGridLayout}
+          onQuickPayment={() => setShowQuickPayment(true)}
         />
 
         <main className="flex min-w-0 flex-1 flex-col p-2">
           <POSHeader
-            onAddItem={() => setOpenDrawer(true)}
+            onAddItem={handleOpenCreateItem}
             search={search}
             setSearch={setSearch}
             onScan={handleScan}
+            scanInputRef={scanInputRef}
           />
 
           <div className="min-h-0 flex-1 overflow-y-auto px-0 py-4">
@@ -1174,6 +1152,7 @@ export default function POS() {
               products={filteredProducts}
               addToCart={addToCart}
               layout={gridLayout}
+              onEditProduct={handleEditProductFromPOS}
             />
           </div>
         </main>
@@ -1197,11 +1176,29 @@ export default function POS() {
           onCustomerClick={() => setShowCustomer(true)}
           onEmployeeClick={() => setShowEmployee(true)}
           onMoreInfoClick={() => setShowSalesInfo(true)}
-          onHoldClick={() => setShowHoldInvoice(true)}
+          onHoldClick={() => {
+            if (browsingInvoiceId != null) return;
+            setShowHoldInvoice(true);
+          }}
           onRecallClick={() => setShowRecall(true)}
           recallCount={heldInvoices.length}
-          onPayClick={() => setShowPaymentPage(true)}
-          onNewKotClick={handleNewKotClick}
+          onPayClick={() => {
+            if (browsingInvoiceId != null) return;
+            setShowPaymentPage(true);
+          }}
+          onReload={() => window.location.reload()}
+          invoiceNo={browsingInvoiceId != null ? browsingInvoiceMeta?.invoice_no : nextInvoiceNo}
+          invoiceDate={browsingInvoiceId != null ? browsingInvoiceMeta?.invoice_date : undefined}
+          isBrowsing={browsingInvoiceId != null}
+          browseLoading={browseLoading}
+          onPrevInvoice={handlePrevInvoice}
+          onNextInvoice={handleNextInvoice}
+          onExitBrowse={exitInvoiceBrowse}
+          invoiceSearch={invoiceSearch}
+          onInvoiceSearchChange={setInvoiceSearch}
+          onInvoiceSearchSubmit={handleInvoiceSearchSubmit}
+          invoiceOptions={posInvoices}
+          onSelectInvoice={handleSelectInvoiceFromDropdown}
         />
       </div>
 
@@ -1231,9 +1228,16 @@ export default function POS() {
       <RightDrawer
         open={openDrawer}
         onClose={() => setOpenDrawer(false)}
-        title="Create Item"
+        title={productDrawerMode === "create" ? "Create Item" : "Edit Item"}
+        submitLabel={productDrawerMode === "create" ? "CREATE" : "UPDATE"}
+        onSubmit={handleProductFormSubmit}
       >
-        <ItemForm />
+        <ItemForm
+          key={`${productDrawerMode}-${editingProduct?.id ?? "new"}-${productFormKey}`}
+          mode={productDrawerMode}
+          initialData={editingProduct}
+          setFormData={setProductFormData}
+        />
       </RightDrawer>
 
       <CustomerModal
@@ -1292,13 +1296,9 @@ export default function POS() {
         onDelete={handleDeleteHold}
       />
 
-      <KotBillingPickerModal
-        open={showKotBillPicker}
-        onClose={() => setShowKotBillPicker(false)}
-        onConfirm={(kotIds) => {
-          setShowKotBillPicker(false);
-          void loadKotsIntoCart(kotIds);
-        }}
+      <QuickPaymentModal
+        open={showQuickPayment}
+        onClose={() => setShowQuickPayment(false)}
       />
 
       <CartItemEditModal
@@ -1306,7 +1306,30 @@ export default function POS() {
         onClose={() => setEditingCartItem(null)}
         onDone={updateCartItem}
       />
+
     </div>
+
+    {showPaymentPage && (
+      <POSPaymentPage
+        total={grandTotal}
+        customerName={selectedCustomer?.name || "Cash Sale"}
+        customer={selectedCustomer}
+        customers={customers}
+        onCustomerChange={setSelectedCustomer}
+        employee={selectedEmployee}
+        salesInfo={salesInfo}
+        cart={cart}
+        onCartAdjusted={setCart}
+        onBack={() => setShowPaymentPage(false)}
+        onSaved={() => {
+          setCart([]);
+          setCartUndoStack([]);
+          setCartRedoStack([]);
+          setShowPaymentPage(false);
+        }}
+      />
+    )}
+    </>
   );
 }
 
@@ -1499,52 +1522,39 @@ function CartItemEditModal({
 
 function POSActionRail({
   onHome,
-  onPrevious,
-  onNext,
-  canPrevious,
-  canNext,
   onResetCart,
   onFullscreen,
   isFullscreen,
-  onReload,
-  onCreateInvoice,
   onSalesReport,
   onSalesReturnReport,
   gridLayout,
   onSelectLayout,
+  onQuickPayment,
 }: {
   onHome: () => void;
-  onPrevious: () => void;
-  onNext: () => void;
-  canPrevious: boolean;
-  canNext: boolean;
   onResetCart: () => void;
   onFullscreen: () => void;
   isFullscreen: boolean;
-  onReload: () => void;
-  onCreateInvoice: () => void;
   onSalesReport: () => void;
   onSalesReturnReport: () => void;
   gridLayout: "compact" | "normal" | "large";
   onSelectLayout: (layout: "compact" | "normal" | "large") => void;
+  onQuickPayment: () => void;
 }) {
   const [layoutOpen, setLayoutOpen] = useState(false);
   const [hoveredAction, setHoveredAction] = useState<string | null>(null);
 
   const actions = [
     { label: "Home", icon: Home, onClick: onHome },
-    { label: "Previous", icon: ChevronLeft, onClick: onPrevious, disabled: !canPrevious },
-    { label: "Next", icon: ChevronRight, onClick: onNext, disabled: !canNext },
     { label: "Reset Cart", icon: SlashedCartIcon, onClick: onResetCart },
     {
       label: isFullscreen ? "Exit Fullscreen" : "Fullscreen",
       icon: isFullscreen ? Minimize2 : Maximize2,
       onClick: onFullscreen,
     },
-    { label: "Reload", icon: RotateCw, onClick: onReload },
-    { label: "Create Invoice", icon: FileText, onClick: onCreateInvoice },
     { label: "Sales Report", icon: BarChart3, onClick: onSalesReport },
     { label: "Sales Return Report", icon: ArrowLeft, onClick: onSalesReturnReport },
+    { label: "Quick Payment", icon: Wallet, onClick: onQuickPayment },
     { label: "Select Layout", icon: LayoutGrid, onClick: () => setLayoutOpen((open) => !open) },
   ];
 
@@ -1724,7 +1734,7 @@ function CategorySection({
           value={categorySearch}
           onChange={(event) => setCategorySearch(event.target.value)}
           placeholder="Search category..."
-          className="h-10 w-full rounded-md border border-slate-300 bg-white pl-9 pr-3 text-sm outline-none placeholder:text-slate-400 focus:border-[#0146AD]"
+          className="h-10 w-full cursor-text rounded-md border border-slate-300 bg-white pl-9 pr-3 text-sm caret-[#0146AD] outline-none placeholder:text-slate-400 focus:border-[#0146AD]"
         />
       </div>
 

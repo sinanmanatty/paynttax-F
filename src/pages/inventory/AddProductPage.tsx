@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
@@ -168,6 +169,12 @@ export default function AddProductPage() {
   const [formKey, setFormKey] = useState(0);
 
   const { filteredData, applyFilter } = useTableFilter(products);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Guards the auto-open-for-edit effect below so it only ever fires once
+  // per page visit -- without it, every products refresh (e.g. right after
+  // Save) would see the same ?editItemId= still in the URL and reopen the
+  // drawer on top of itself.
+  const autoEditHandledRef = useRef(false);
 
 
   // ── Load ──────────────────────────────────────────────────────────────────────
@@ -208,6 +215,26 @@ export default function AddProductPage() {
       setErrorPopup(true);
     }
   };
+
+  // ── Auto-open for edit when arriving with ?editItemId= (e.g. the pencil
+  // icon on a POS product tile) -- waits for the product list to load, then
+  // opens the same edit drawer a manual row-click would.
+  useEffect(() => {
+    const editItemId = searchParams.get("editItemId");
+    if (!editItemId || autoEditHandledRef.current || products.length === 0) return;
+    autoEditHandledRef.current = true;
+
+    const match = products.find((product) => String(product.id) === editItemId);
+    if (match) handleEditProduct(match);
+
+    setSearchParams(
+      (params) => {
+        params.delete("editItemId");
+        return params;
+      },
+      { replace: true },
+    );
+  }, [products, searchParams, setSearchParams]);
 
   // ── Delete ────────────────────────────────────────────────────────────────────
   const handleDeleteProduct = (product: Product) => {

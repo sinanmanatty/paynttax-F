@@ -299,11 +299,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           path: "/creation/stock-adjustment-type",
           permission: "STOCK_ADJUSTMENT_TYPE",
         },
-        {
-          name: "Recipe Master",
-          path: "/creation/recipe",
-          permission: "RECIPE",
-        },
         { name: "Counter", path: "/creation/counter", permission: "COUNTRIES" },
         {
           name: "Departments",
@@ -429,11 +424,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
               name: "Item Expiry Report",
               path: "/report/item-expiry-report",
               permission: "ITEM_EXPIRY_REPORT",
-            },
-            {
-              name: "Recipe Consumption Report",
-              path: "/report/recipe-consumption-report",
-              permission: "RECIPE_CONSUMPTION_REPORT",
             },
           ],
         },
@@ -775,11 +765,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "STOCK_ADJUSTMENT_TYPE",
         },
         {
-          name: "Recipe Master",
-          path: "/creation/recipe",
-          permission: "RECIPE",
-        },
-        {
           name: "Counter",
           path: "/creation/counter",
           permission: "COUNTRIES",
@@ -884,11 +869,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
               name: "Item Expiry Report",
               path: "/report/item-expiry-report",
               permission: "ITEM_EXPIRY_REPORT",
-            },
-            {
-              name: "Recipe Consumption Report",
-              path: "/report/recipe-consumption-report",
-              permission: "RECIPE_CONSUMPTION_REPORT",
             },
           ],
         },

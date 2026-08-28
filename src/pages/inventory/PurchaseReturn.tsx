@@ -625,7 +625,7 @@ export default function PurchaseReturnPage() {
             disableEmployeeBranch={isNormalUser}
           />
 
-          <div className="p-4 space-y-4">
+          <div className="p-4 pb-20 space-y-4">
             <PurchaseReturnForm
               formState={formState}
               onFormChange={handleFormChange}
@@ -688,6 +688,7 @@ export default function PurchaseReturnPage() {
 
           {/* fix #6: onSecondary now wired to real Save & Print */}
           <ActionFooter
+            sticky
             grandTotal={grandTotal}
             taxAmount={taxAmount}
             onTertiary={handleReset}

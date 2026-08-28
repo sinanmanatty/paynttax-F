@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { getNames } from "country-list";
-import Select from "react-select";
+import CountrySelect from "../common/CountrySelect";
 
 interface BranchFormProps {
   mode?: "create" | "edit";
@@ -90,11 +89,6 @@ export default function BranchForm({
       [e.target.name]: e.target.value,
     });
   };
-
-  const countries = getNames().map((country) => ({
-    value: country,
-    label: country,
-  }));
 
   return (
     <div className="flex flex-col h-full">
@@ -221,19 +215,14 @@ export default function BranchForm({
                 Country<span className="text-red-500">*</span>
               </label>
 
-              <Select
-                options={countries}
-                value={countries.find(
-                  (country) => country.value === form.country,
-                )}
-                onChange={(selected) =>
+              <CountrySelect
+                value={form.country}
+                onChange={(label) =>
                   setForm({
                     ...form,
-                    country: selected?.value || "",
+                    country: label,
                   })
                 }
-                placeholder="Search country..."
-                isSearchable
               />
             </div>
 

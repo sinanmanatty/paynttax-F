@@ -143,7 +143,8 @@ export const createInvoice = (data: InvoiceCreate) => api.post("/sale", data);
 export const updateInvoice = (id: number, data: InvoiceCreate) =>
   api.put(`/sale/${id}`, data);
 
-export const getAllInvoices = () => api.get("/sale");
+export const getAllInvoices = (params?: { limit?: number; offset?: number }) =>
+  api.get("/sale", { params });
 
 export const getInvoiceById = (id: number) => api.get(`/sale/${id}`);
 

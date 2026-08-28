@@ -822,7 +822,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
           </div>
 
           {/* BODY */}
-          <div className="space-y-4 p-4">
+          <div className="space-y-4 p-4 pb-20">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
@@ -1115,6 +1115,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
           </div>
 
           <ActionFooter
+            sticky
             grandTotal={grandTotal}
             currencyPosition="after"
             tertiaryLabel="Back"

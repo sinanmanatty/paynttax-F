@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
+import type { RefObject } from "react";
 
 type Props = {
   onAddItem: () => void;
@@ -8,6 +9,10 @@ type Props = {
    * the parent (POS) against the loaded product list; this component just
    * owns the input box, clears it, and keeps focus for continuous scanning. */
   onScan: (barcode: string) => void | Promise<void>;
+  /** Owned by the parent (POS) so it can restore focus here after clicks on
+   * "dead space" elsewhere on the page (physical scanners need this field
+   * focused continuously) -- see the click-refocus effect in pos.tsx. */
+  scanInputRef: RefObject<HTMLInputElement | null>;
 };
 
 export default function POSHeader({
@@ -15,9 +20,9 @@ export default function POSHeader({
   search,
   setSearch,
   onScan,
+  scanInputRef,
 }: Props) {
   const [scanValue, setScanValue] = useState("");
-  const scanInputRef = useRef<HTMLInputElement>(null);
 
   const handleScanKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== "Enter") return;
@@ -45,7 +50,7 @@ export default function POSHeader({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Item Name..."
-            className="h-11 w-full rounded-md border border-slate-300 bg-white pl-14 pr-4 text-base outline-none placeholder:text-slate-400 focus:border-[#0146AD]"
+            className="h-11 w-full cursor-text rounded-md border border-slate-300 bg-white pl-14 pr-4 text-base caret-[#0146AD] outline-none placeholder:text-slate-400 focus:border-[#0146AD]"
           />
         </div>
 

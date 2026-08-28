@@ -1,28 +1,83 @@
+import { useState } from "react";
+import { Pencil } from "lucide-react";
+
+// Same is_inventory_tracked fallback formula used in pos.tsx (isStockTracked) --
+// service/non-inventory items never show a stock badge or dim overlay.
+function isStockTracked(product: any): boolean {
+  return (
+    product.is_inventory_tracked ??
+    (!product.is_non_inventory && String(product.item_type || "product").toLowerCase() !== "service")
+  );
+}
+
+type StockStatus = "out" | "low" | null;
+
+function getStockStatus(product: any): StockStatus {
+  if (!isStockTracked(product)) return null;
+  const stock = Number(product.stock) || 0;
+  if (stock <= 0) return "out";
+  if (stock < 5) return "low";
+  // Well-stocked (>=5) shows no badge -- no green "In Stock" pill by design.
+  return null;
+}
+
+// Bad/broken image_url (dead link, corrupted data URI) falls back to the
+// letter tile instead of a broken-image icon. Own component so the error
+// flag is per-card state, not fought over with React's reconciliation of
+// the product list.
+function ProductTileImage({
+  src,
+  alt,
+  onError,
+}: {
+  src: string;
+  alt: string;
+  onError: () => void;
+}) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return (
+    <img
+      src={src}
+      alt={alt}
+      className="h-full w-full object-contain"
+      onError={() => {
+        setFailed(true);
+        onError();
+      }}
+    />
+  );
+}
+
 type Props = {
   products: any[];
   addToCart: (product: any) => void | Promise<void>;
   layout: "compact" | "normal" | "large";
+  onEditProduct: (product: any) => void;
 };
 
-export default function ProductGrid({ products, addToCart, layout }: Props) {
+export default function ProductGrid({ products, addToCart, layout, onEditProduct }: Props) {
   const layoutClass = {
     compact: {
-      grid: "grid-cols-[repeat(auto-fill,minmax(124px,124px))]",
-      card: "h-[166px]",
-      image: "h-[72px] text-xl",
-      button: "h-8 text-xs",
+      grid: "grid-cols-[repeat(auto-fill,minmax(124px,1fr))]",
+      image: "h-[100px] text-xl",
+      name: "text-[11px]",
+      price: "text-xs",
+      pad: "p-1.5",
     },
     normal: {
-      grid: "grid-cols-[repeat(auto-fill,minmax(148px,148px))]",
-      card: "h-[194px]",
-      image: "h-[92px] text-2xl",
-      button: "h-9 text-sm",
+      grid: "grid-cols-[repeat(auto-fill,minmax(148px,1fr))]",
+      image: "h-[118px] text-2xl",
+      name: "text-xs",
+      price: "text-xs",
+      pad: "p-2",
     },
     large: {
-      grid: "grid-cols-[repeat(auto-fill,minmax(176px,176px))]",
-      card: "h-[224px]",
-      image: "h-[112px] text-3xl",
-      button: "h-10 text-sm",
+      grid: "grid-cols-[repeat(auto-fill,minmax(176px,1fr))]",
+      image: "h-[142px] text-3xl",
+      name: "text-sm",
+      price: "text-sm",
+      pad: "p-2.5",
     },
   }[layout];
 
@@ -35,45 +90,116 @@ export default function ProductGrid({ products, addToCart, layout }: Props) {
   }
 
   return (
-    <div className={`grid ${layoutClass.grid} gap-2`}>
+    <div className={`grid ${layoutClass.grid} gap-2.5`}>
       {products.map((product) => {
         const name = product.name || product.product_name || "Item";
         const initial = String(name).charAt(0).toUpperCase();
 
         return (
-          <div
+          <ProductCard
             key={product.id}
-            className={`flex ${layoutClass.card} flex-col overflow-hidden rounded-md border border-slate-200 bg-white text-center shadow-[0_2px_4px_rgba(15,23,42,0.18)]`}
-          >
-            <div className={`flex ${layoutClass.image} items-center justify-center bg-[#f2f2f2] font-bold text-[#1e7592]`}>
-              {initial}
-            </div>
-
-            <div className="flex flex-1 flex-col justify-between border-t border-slate-100 p-2">
-              <div>
-                <p className="text-xs font-semibold text-slate-500">
-                  {Number(product.price || 0).toFixed(2)}
-                </p>
-
-                <p className="mt-1 truncate text-[11px] font-bold uppercase text-[#081b3f]">
-                  {name}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => addToCart(product)}
-                className={`flex ${layoutClass.button} items-center justify-center gap-2 rounded-md bg-[#0146AD] font-bold text-white transition hover:bg-[#003f98]`}
-              >
-                <span className="flex h-4 w-4 items-center justify-center rounded-full bg-white text-sm font-bold leading-none text-[#0146AD]">
-                  +
-                </span>
-                CART
-              </button>
-            </div>
-          </div>
+            product={product}
+            name={name}
+            initial={initial}
+            layoutClass={layoutClass}
+            addToCart={addToCart}
+            onEdit={product.id != null ? () => onEditProduct(product) : undefined}
+          />
         );
       })}
     </div>
+  );
+}
+
+function ProductCard({
+  product,
+  name,
+  initial,
+  layoutClass,
+  addToCart,
+  onEdit,
+}: {
+  product: any;
+  name: string;
+  initial: string;
+  layoutClass: {
+    image: string;
+    name: string;
+    price: string;
+    pad: string;
+  };
+  addToCart: (product: any) => void | Promise<void>;
+  onEdit?: () => void;
+}) {
+  const [hasImage, setHasImage] = useState(Boolean(product.image_url));
+  const stockStatus = getStockStatus(product);
+  const isOut = stockStatus === "out";
+
+  return (
+    <button
+      type="button"
+      onClick={() => addToCart(product)}
+      title={isOut ? `${name} — Out of stock` : `Add ${name} to cart`}
+      className={`group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-[0_2px_4px_rgba(15,23,42,0.1)] transition-transform transition-colors transition-shadow hover:-translate-y-0.5 hover:border-[#0146AD]/40 hover:shadow-[0_8px_16px_rgba(15,23,42,0.14)] active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0146AD] ${isOut ? "opacity-60" : ""}`}
+    >
+      {isOut && (
+        <span className="pointer-events-none absolute inset-0 z-[5] bg-slate-500/25" />
+      )}
+
+      {stockStatus === "low" && (
+        <span className="absolute left-1.5 top-1.5 z-10 rounded-full bg-amber-500 px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none text-white shadow">
+          Low Stock
+        </span>
+      )}
+      {isOut && (
+        <span className="absolute left-1.5 top-1.5 z-10 rounded-full bg-slate-600 px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none text-white shadow">
+          Out of Stock
+        </span>
+      )}
+
+      {onEdit && (
+        <span
+          role="button"
+          tabIndex={0}
+          onClick={(event) => {
+            event.stopPropagation();
+            onEdit();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.stopPropagation();
+              event.preventDefault();
+              onEdit();
+            }
+          }}
+          title="Edit item"
+          aria-label="Edit item"
+          className="absolute right-1.5 top-1.5 z-10 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-white/90 text-slate-500 opacity-0 shadow transition hover:text-[#0146AD] group-hover:opacity-100 focus-visible:opacity-100"
+        >
+          <Pencil size={13} />
+        </span>
+      )}
+
+      <div className={`relative flex ${layoutClass.image} w-full items-center justify-center bg-slate-50 p-2 font-bold text-[#1e7592]`}>
+        {hasImage ? (
+          <ProductTileImage
+            src={product.image_url}
+            alt={name}
+            onError={() => setHasImage(false)}
+          />
+        ) : (
+          initial
+        )}
+      </div>
+
+      <div className={`flex flex-col gap-1 border-t border-slate-100 ${layoutClass.pad}`}>
+        <p className={`${layoutClass.name} line-clamp-2 font-semibold uppercase leading-snug text-[#081b3f]`}>
+          {name}
+        </p>
+        <p className={`${layoutClass.price} font-extrabold text-[#0146AD]`}>
+          INR {Number(product.price || 0).toFixed(2)}
+        </p>
+      </div>
+    </button>
   );
 }

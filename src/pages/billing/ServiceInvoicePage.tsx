@@ -317,7 +317,7 @@ export default function ServiceInvoicePage() {
             </Field>
           </div>
 
-          <div className="space-y-3 p-4">
+          <div className="space-y-3 p-4 pb-20">
             <ProductTable
               type="service_invoice"
               onGetItems={(getter) => {
@@ -369,6 +369,7 @@ export default function ServiceInvoicePage() {
           </div>
 
           <ActionFooter
+            sticky
             grandTotal={grandTotal}
             taxAmount={taxAmount}
             currency={formState.currency || "INR"}

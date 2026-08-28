@@ -1,8 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
-import Select from "react-select";
-
-import countryList from "react-select-country-list";
+import CountrySelect from "../common/CountrySelect";
 import PasswordChangeSection from "../common/PasswordChangeSection";
 
 // 1. ADD prop
@@ -91,7 +89,6 @@ export default function SuperAdminForm({
     onSubmit?.(form);
   }, [form]);
 
-  const countries = useMemo(() => countryList().getData(), []);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm({
@@ -195,20 +192,15 @@ export default function SuperAdminForm({
             <span className="text-red-500 ml-1">*</span>
           </label>
 
-          <Select
-            options={countries}
-            isSearchable
+          <CountrySelect
             placeholder="Search Country..."
-
             // Only lock country in self profile
             isDisabled={isSelfProfile}
-
-            value={countries.find((country) => country.label === form.country)}
-
-            onChange={(selected: any) => {
+            value={form.country}
+            onChange={(label) => {
               setForm({
                 ...form,
-                country: selected?.label || "",
+                country: label,
               });
             }}
           />

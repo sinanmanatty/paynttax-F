@@ -484,7 +484,7 @@ export default function StockAdjustmentPage() {
             </div>
           )}
 
-          <div className="p-4 space-y-4">
+          <div className="p-4 pb-20 space-y-4">
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-2">
                 <button
@@ -695,6 +695,7 @@ export default function StockAdjustmentPage() {
           </div>
 
           <ActionFooter
+            sticky
             grandTotal={grandTotal}
             primaryLabel="Save"
             secondaryLabel="Save & Print"

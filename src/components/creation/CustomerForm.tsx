@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { PlusCircle, Trash2 } from "lucide-react";
+import CountrySelect from "../common/CountrySelect";
 
 interface CustomerFormProps {
   mode?: "create" | "edit";
@@ -437,19 +438,12 @@ export default function CustomerForm({
 
           <div>
             <label className={labelClass}>Country</label>
-            <select
+            <CountrySelect
               className={inputClass}
-              name="country"
+              isClearable
               value={formData.country}
-              onChange={handleChange}
-            >
-              <option value=""></option>
-              <option value="India">India</option>
-              <option value="UAE">UAE</option>
-              <option value="Qatar">Qatar</option>
-              <option value="Oman">Oman</option>
-              <option value="Saudi Arabia">Saudi Arabia</option>
-            </select>
+              onChange={(label) => setForm((prev) => ({ ...prev, country: label }))}
+            />
           </div>
 
           <div>
@@ -508,19 +502,12 @@ export default function CustomerForm({
 
           <div>
             <label className={labelClass}>Country</label>
-            <select
+            <CountrySelect
               className={inputClass}
-              name="country"
+              isClearable
               value={formData.country}
-              onChange={handleChange}
-            >
-              <option value=""></option>
-              <option value="India">India</option>
-              <option value="UAE">UAE</option>
-              <option value="Qatar">Qatar</option>
-              <option value="Oman">Oman</option>
-              <option value="Saudi Arabia">Saudi Arabia</option>
-            </select>
+              onChange={(label) => setForm((prev) => ({ ...prev, country: label }))}
+            />
           </div>
         </div>
       )}

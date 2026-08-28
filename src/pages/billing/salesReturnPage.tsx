@@ -656,7 +656,7 @@ export default function SalesReturnPage() {
             </div>
           )}
 
-          <div className="p-4 space-y-4">
+          <div className="p-4 pb-20 space-y-4">
 
             <ReturnForm
               formState={formState}
@@ -719,6 +719,7 @@ export default function SalesReturnPage() {
           </div>
 
           <ActionFooter
+            sticky
             totalLabel="Refund Total"
             grandTotal={grandTotal}
             taxAmount={taxAmount}

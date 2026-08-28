@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getNames } from "country-list";
-import Select from "react-select";
+import CountrySelect from "../common/CountrySelect";
 import { getAllTaxModels } from "../../services/creations/taxModelService";
 import { getAllLedgers } from "../../services/creations/ledgerService";
 import { getResponseList } from "../../utils/apiResponse";
@@ -256,11 +255,6 @@ export default function TaxForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formData, components, isSplit, mode, editIsSplit, setFormData]);
 
-  const countries = getNames().map((country) => ({
-    value: country,
-    label: country,
-  }));
-
   return (
     <div className="space-y-4 text-sm">
       <div>
@@ -396,15 +390,10 @@ export default function TaxForm({
       <div className="flex gap-2">
         <div className="w-1/2">
           <label className="label">Country</label>
-          <Select
-            options={countries}
-            value={countries.find((c) => c.value === formData.country) || null}
-            onChange={(selected) =>
-              setForm((prev) => ({ ...prev, country: selected?.value || "" }))
-            }
-            placeholder="Search country..."
+          <CountrySelect
+            value={formData.country}
+            onChange={(label) => setForm((prev) => ({ ...prev, country: label }))}
             isClearable
-            isSearchable
           />
         </div>
         <div className="w-1/2">

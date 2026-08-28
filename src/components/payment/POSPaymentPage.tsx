@@ -1,13 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Building2, CircleDollarSign, CreditCard, Download, Plus, Save, Wallet, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { Building2, Download, Plus, Save, User, X } from "lucide-react";
 
-import {
-  DiscountModal,
-  AdditionalChargeModal,
-  NarrationModal,
-  PaymentModeModal,
-} from "../POS/modals";
+import { CustomerModal, PaymentModeModal } from "../POS/modals";
 import type { PaymentEntry } from "./MultiplePaymentModal";
 import { getPaymentModeLedgers } from "../../services/creations/ledgerService";
 import { getBanks, updateBank } from "../../services/creations/bankService";
@@ -22,6 +16,9 @@ import { getKotById } from "../../services/creations/kotMasterService";
 import { todayLocalDate } from "../../utils/localDate";
 import { calcTaxLine, calcTaxTotals } from "../../utils/taxCalculation";
 import { isKotBillable } from "../../utils/kotBilling";
+import { usePrintModal } from "../../context/PrintModalContext";
+import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
+import { getPrintablePaymentMode, resolvePrintBankDetails } from "../../utils/printBankDetails";
 
 type Props = {
   total: number;
@@ -37,6 +34,15 @@ type Props = {
     storeLocation?: string;
   };
   cart?: any[];
+  // Customer list for the in-popup credit-customer picker -- pos.tsx
+  // already loads/maintains this (with a "Cash Sale" placeholder row), no
+  // reason to fetch it a second time here.
+  customers?: any[];
+  // Credit sales need a real customer on the invoice -- lets the cashier
+  // pick one straight from the Credit tile instead of having to back out
+  // to the POS sidebar's Customer button first. Wired to pos.tsx's own
+  // setSelectedCustomer, so the choice also sticks for the receipt/print.
+  onCustomerChange?: (customer: any) => void;
   // Active KOT Context — ids only (Phase 2, pos.tsx). Presence of this
   // array (non-empty) is what switches buildPayload() from plain walk-in
   // shape to the KOT-linked shape. Absent/empty -> behavior byte-identical
@@ -66,6 +72,13 @@ type BankOption = {
   account_name?: string;
   branch_name?: string;
   is_primary?: boolean;
+  // From bankRepository.get_all_banks() -- true only when this bank's
+  // linked ledger has "List in Payment Mode" ON and sits in BANK ACCOUNTS.
+  // Needed so the Multiple-Mode split (PaymentModeModal) gets the same
+  // eligibleBanks/defaultBankId PaymentSection.tsx already computes --
+  // without it, adding a BANK split here always failed with "No eligible
+  // bank to use" (eligibleBanks defaulted to [] on that modal).
+  payment_eligible?: boolean;
 };
 
 // Mirrors components/Billing/PaymentSection.tsx's bankPaymentModeKeys —
@@ -114,18 +127,19 @@ export default function POSPaymentPage({
   employee,
   salesInfo,
   cart = [],
+  customers = [],
+  onCustomerChange,
   kotIds = [],
   onCartAdjusted,
   onBack,
   onSaved,
 }: Props) {
-  const [discount, setDiscount] = useState({
-    percent: 0,
-    amount: 0,
-  });
-  const [charges, setCharges] = useState<any[]>([]);
-  const [narration, setNarration] = useState("");
+  const discount = { percent: 0, amount: 0 };
+  const charges: any[] = [];
+  const narration = "";
   const [multiMode, setMultiMode] = useState(false);
+  const { openPrintForm } = usePrintModal();
+
   const [selectedPaymentMode, setSelectedPaymentMode] = useState<SinglePaymentMode>("Cash");
   const [payments, setPayments] = useState<PaymentEntry[]>([
     {
@@ -139,9 +153,6 @@ export default function POSPaymentPage({
   const savingRef = useRef(false);
   const [saveError, setSaveError] = useState("");
 
-  const [showDiscount, setShowDiscount] = useState(false);
-  const [showCharges, setShowCharges] = useState(false);
-  const [showNarration, setShowNarration] = useState(false);
   const [showPaymentMode, setShowPaymentMode] = useState(false);
 
   // Same dynamic mode source PaymentSection.tsx already uses everywhere
@@ -154,6 +165,7 @@ export default function POSPaymentPage({
   const [bankChooserOpen, setBankChooserOpen] = useState(false);
   const [switchingBankId, setSwitchingBankId] = useState<number | null>(null);
   const [bankSwitchError, setBankSwitchError] = useState("");
+  const [showCreditCustomer, setShowCreditCustomer] = useState(false);
 
   const adjustmentTotal = useMemo(() => {
     return charges.reduce((sum, item) => sum + Number(item.amount || 0), 0);
@@ -169,9 +181,7 @@ export default function POSPaymentPage({
     ? cartTotals.grandTotal
     : total - discount.amount + adjustmentTotal;
   const paidTotal = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
-  const balance = Math.max(paidTotal - grandTotal, 0);
   const invoiceDate = salesInfo?.date || todayLocalDate();
-  const displayDate = invoiceDate.split("-").reverse().join("-");
 
   const paymentModes = useMemo(() => {
     const selectedBank = banks.find((bank) => bank.name === selectedPaymentMode);
@@ -184,14 +194,18 @@ export default function POSPaymentPage({
       ]),
     );
   }, [banks, paymentLedgerModes, selectedPaymentMode]);
-  // Credit is deliberately excluded from the single-mode tile row — Credit
-  // sales only happen via Multiple Mode's split dropdown/Add flow, which
-  // still gets the full paymentModes list (Credit included) below.
-  const singleModePaymentModes = useMemo(
-    () => paymentModes.filter((mode) => mode.trim().toLowerCase() !== "credit"),
-    [paymentModes],
-  );
   const hasBanks = banks.length > 0;
+  const eligibleBanks = useMemo(
+    () => banks.filter((bank) => bank.payment_eligible),
+    [banks],
+  );
+  // Same resolution PaymentSection.tsx uses: this admin's Primary among
+  // ELIGIBLE banks, or the sole eligible bank if there's exactly one.
+  const defaultEligibleBank = useMemo(() => {
+    const primary = eligibleBanks.find((bank) => bank.is_primary);
+    if (primary) return primary;
+    return eligibleBanks.length === 1 ? eligibleBanks[0] : undefined;
+  }, [eligibleBanks]);
   const bankNames = useMemo(
     () => new Set(banks.map((bank) => bank.name).filter(Boolean)),
     [banks],
@@ -221,6 +235,16 @@ export default function POSPaymentPage({
     loadBanks();
   }, []);
 
+  // This component is only ever mounted while the payment popup is meant
+  // to be showing (pos.tsx conditionally renders it) -- lock page scroll
+  // for that whole lifetime, same pattern as DraftsModal.
+  useEffect(() => {
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, []);
+
   // Picking a bank-type mode straight from the dropdown (no trip through
   // the chooser) still needs a bankId to post correctly once 2+ banks
   // exist — default it to whichever bank is currently Primary. Mirrors
@@ -237,12 +261,9 @@ export default function POSPaymentPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedPaymentMode, banks]);
 
-  // Pre-fill single-mode amount with the grand total on every mode switch
-  // or total recalc (discount/adjustment added etc) — cashier just edits
-  // it when the customer hands over a different note, instead of typing
-  // the full tendered amount from 0.00 on every sale. Doesn't fire on the
-  // Cash Tendered input's own onChange (not in deps), so mid-edit keeps
-  // whatever the cashier typed.
+  // Single-mode payment amount always equals the grand total (no manual
+  // tendered-amount override in this popup any more) — keep it in sync on
+  // every mode switch or total recalc (discount/adjustment added etc).
   useEffect(() => {
     if (!multiMode) {
       setPayments([{ id: 1, mode: selectedPaymentMode, amount: Number(grandTotal.toFixed(2)) }]);
@@ -392,6 +413,54 @@ export default function POSPaymentPage({
     })),
   });
 
+  // Mirrors billingPage.tsx's buildPrintSnapshot() exactly (same shared
+  // helpers: createBasePrintSnapshot for company letterhead + document
+  // identity, getPrintablePaymentMode/resolvePrintBankDetails for the
+  // payment-mode-dependent bits) so the POS receipt renders through the
+  // same PrintPopupForm/invoice-template pipeline as every other invoice
+  // in the app, instead of a raw window.print() of the payment screen
+  // (which used to print the tile/keypad UI itself, not a real receipt).
+  const buildPosPrintSnapshot = async (savedInvoice?: any) => {
+    const paymentMode = getPrintablePaymentMode(
+      { payments, payment_method: multiMode ? "MULTIPLE" : selectedPaymentMode },
+      "CASH",
+    );
+    const base = await createBasePrintSnapshot({
+      documentTitle: "Invoice",
+      invoiceNo: savedInvoice?.invoice_no || invoiceNo,
+      invoiceDate: savedInvoice?.invoice_date || invoiceDate,
+    });
+    return {
+      ...base,
+      customerName:
+        customer?.name ?? customer?.customer_name ?? customer?.ledger_name ?? customerName,
+      customerPhone: customer?.phone ?? customer?.mobile ?? customer?.phone_number ?? "",
+      customerAddress: "",
+      paymentMode,
+      bankDetails: resolvePrintBankDetails(banks, paymentMode),
+      salesman: employee?.name ?? employee?.employee_name ?? "",
+      items: cart.map((item) => ({
+        name: item.product_name || item.name || "Item",
+        description: item.specification || "",
+        qty: Number(item.qty || 0),
+        price: Number(item.price || item.rate || 0),
+        tax: Number(item.tax_pct || 0),
+        total: Number(item.qty || 0) * Number(item.price || item.rate || 0),
+        components: item.components || [],
+      })),
+      subtotal: savedInvoice?.sub_total ?? taxableSubTotal,
+      taxAmount: savedInvoice?.tax_amount ?? taxAmount,
+      discount: savedInvoice?.discount_amount ?? Number(discount.amount || 0),
+      total: savedInvoice?.grand_total ?? grandTotal,
+      amountInWords: "",
+      terms: "",
+      // POS receipts always print thermal — independent of the global
+      // Print Settings printMode (A4/regular is the app-wide default),
+      // since a POS till only has a thermal printer attached.
+      _printMode: "thermal",
+    };
+  };
+
   const handleSave = async (printAfterSave = false) => {
     // Synchronous re-entrancy guard — disabled={isSaving} on the button
     // only takes effect after React re-renders, leaving a brief window
@@ -520,8 +589,26 @@ export default function POSPaymentPage({
         }
       }
 
-      await createInvoice(buildPayload());
-      if (printAfterSave) window.print();
+      // Credit sales must land on a real ledger, not the "Cash Sale"
+      // walk-in placeholder (id 0 / no customer) -- same real-customer test
+      // buildPayload() itself uses for customer_id.
+      const usesCredit = multiMode
+        ? payments.some(
+            (payment) =>
+              Number(payment.amount || 0) > 0 &&
+              payment.mode.trim().toLowerCase() === "credit",
+          )
+        : selectedPaymentMode.trim().toLowerCase() === "credit";
+      const hasRealCustomer = Boolean(customer?.id && Number(customer.id) > 0);
+      if (usesCredit && !hasRealCustomer) {
+        throw new Error("Select a customer before billing on credit.");
+      }
+
+      const response = await createInvoice(buildPayload());
+      const savedInvoice = response?.data?.data;
+      if (printAfterSave) {
+        openPrintForm("invoice", await buildPosPrintSnapshot(savedInvoice));
+      }
       onSaved?.();
     } catch (error: any) {
       const message =
@@ -536,78 +623,52 @@ export default function POSPaymentPage({
   };
 
   return (
-    <div className="h-screen overflow-hidden bg-[#eef2f6] p-5">
-      <div className="h-[calc(100vh-40px)] w-full">
-        <section className="flex min-h-[calc(100vh-40px)] flex-col rounded-md bg-white p-4 shadow-[0_2px_14px_rgba(15,23,42,0.2)]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm px-4">
+      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-xl">
+        <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
+          <h3 className="text-base font-semibold text-gray-800">Payment</h3>
           <button
             type="button"
             onClick={onBack}
             disabled={isSaving}
-            // Prevented while saving: navigating away mid-save would unmount
-            // this component while createInvoice() is still in flight — the
+            // Prevented while saving: closing mid-save would unmount this
+            // component while createInvoice() is still in flight — the
             // request completes anyway (backend doesn't know the cashier
             // "left"), silently creating the invoice after an apparent
-            // cancel. Disabling Back keeps the cashier on-screen until the
+            // cancel. Disabling Close keeps the cashier on-screen until the
             // in-flight save actually resolves.
-            className="mb-4 flex h-7 w-9 items-center justify-center rounded-lg bg-[#0146AD] text-white transition hover:bg-[#003f98] disabled:cursor-not-allowed disabled:opacity-50"
-            aria-label="Back to POS"
+            className="flex h-7 w-7 items-center justify-center rounded-full bg-red-500 text-white transition-colors hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+            aria-label="Close"
           >
-            <ArrowLeft size={20} strokeWidth={3} />
+            ✕
           </button>
+        </div>
 
-          <InfoPanel
-            date={displayDate}
-            customerName={customerName}
-            invoiceNo={invoiceNo}
-            billSeries={salesInfo?.series || "BL-SALE"}
-            employee={employee?.name || employee?.employee_name || "Default"}
-          />
-
-          <SummaryPanel
-            total={taxableSubTotal}
-            discount={discount}
-            adjustmentTotal={adjustmentTotal}
-            taxAmount={taxAmount}
-            grandTotal={grandTotal}
-            onDiscountClick={() => setShowDiscount(true)}
-            onAdjustmentClick={() => setShowCharges(true)}
-          />
-
-          <div className="mt-4">
-            <button
-              type="button"
-              onClick={() => setShowNarration(true)}
-              className="inline-flex h-9 w-[110px] items-center justify-center gap-2 rounded-md bg-[#0146AD] text-[13px] font-bold text-white transition hover:bg-[#003f98]"
-            >
-              <Plus size={16} strokeWidth={3} />
-              Narration
-            </button>
-          </div>
-
-          <div className="mt-6 flex flex-1 flex-col">
+        <section className="flex-1 overflow-y-auto p-5">
+          <div className="flex flex-1 flex-col">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-[#263955]">Payment Mode:</h2>
 
               <button
                 type="button"
                 onClick={() => setShowPaymentMode(true)}
-                className="inline-flex h-9 w-[160px] items-center justify-center gap-2 rounded-md bg-[#0146AD] text-[13px] font-bold text-white transition hover:bg-[#003f98]"
+                className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-md px-3.5 text-[13px] font-bold text-white transition ${
+                  multiMode ? "bg-red-600 hover:bg-red-700" : "bg-red-500 hover:bg-red-600"
+                }`}
               >
                 <Plus size={16} strokeWidth={3} />
-                {multiMode ? "Edit Multiple" : "Multiple Mode ON"}
+                Multiple Payment
               </button>
             </div>
 
             <div className="mt-6 flex flex-1 items-end justify-between gap-6">
               <div className="min-w-[565px]">
                 <div className="mb-2.5 flex flex-wrap gap-3">
-                  {singleModePaymentModes.map((mode) => (
+                  {paymentModes.map((mode) => (
                     <PaymentModeTile
                       key={mode}
                       label={mode.toUpperCase()}
                       active={!multiMode && selectedPaymentMode === mode}
-                      disabled={multiMode}
-                      icon={paymentModeIcon(mode, isBankPaymentMode)}
                       onClick={() => selectSinglePaymentMode(mode)}
                     />
                   ))}
@@ -624,6 +685,19 @@ export default function POSPaymentPage({
                   >
                     <Building2 size={12} />
                     Change Bank
+                  </button>
+                )}
+
+                {!multiMode && selectedPaymentMode.trim().toLowerCase() === "credit" && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCreditCustomer(true)}
+                    className="mb-2.5 inline-flex items-center gap-1 text-xs font-semibold text-[#0b74c4] hover:text-[#075f9f]"
+                  >
+                    <User size={12} />
+                    {customer?.id && Number(customer.id) > 0
+                      ? `Customer: ${customer?.name ?? customer?.customer_name ?? customer?.ledger_name ?? customerName}`
+                      : "Select Customer"}
                   </button>
                 )}
 
@@ -651,40 +725,12 @@ export default function POSPaymentPage({
                       />
                     </label>
                   </div>
-                ) : selectedPaymentMode.trim().toLowerCase() === "cash" ? (
-                  <div className="grid grid-cols-2 gap-3.5">
-                    <label>
-                      <span className="mb-2 block text-[13px] font-bold text-[#263955]">
-                        Cash Tendered
-                      </span>
-                      <input
-                        type="number"
-                        value={paidTotal.toFixed(2)}
-                        onChange={(event) =>
-                          setPayments([
-                            {
-                              id: 1,
-                              mode: "Cash",
-                              amount: Number(event.target.value) || 0,
-                            },
-                          ])
-                        }
-                        className="h-[53px] w-full rounded-md border border-slate-300 px-3.5 text-base font-bold text-slate-900 outline-none focus:border-[#0146AD]"
-                      />
-                    </label>
-
-                    <label>
-                      <span className="mb-2 block text-[13px] font-bold text-[#263955]">
-                        Change Due
-                      </span>
-                      <input
-                        readOnly
-                        value={balance.toFixed(2)}
-                        className="h-[53px] w-full rounded-md border border-slate-400 px-3.5 text-base font-bold text-slate-400 outline-none"
-                      />
-                    </label>
+                ) : (
+                  <div className="flex items-center justify-between rounded-lg border border-[#0146AD] px-4 py-3 text-[#263955]">
+                    <span className="text-base font-bold">Grand Total:</span>
+                    <span className="text-lg font-bold">INR {grandTotal.toFixed(2)}</span>
                   </div>
-                ) : null}
+                )}
               </div>
 
               <div className="flex items-center gap-2.5 pb-1">
@@ -695,7 +741,7 @@ export default function POSPaymentPage({
                   className="inline-flex h-[45px] w-[90px] items-center justify-center gap-2 rounded-md bg-[#0146AD] text-[13px] font-bold text-white transition hover:bg-[#003f98]"
                 >
                   <Save size={18} />
-                  {isSaving ? "Saving" : "Save"}
+                  {isSaving ? "Paying" : "Pay"}
                 </button>
                 <button
                   type="button"
@@ -704,7 +750,7 @@ export default function POSPaymentPage({
                   className="inline-flex h-[45px] w-[132px] items-center justify-center gap-2 rounded-md bg-[#0146AD] text-[13px] font-bold text-white transition hover:bg-[#003f98]"
                 >
                   <Download size={19} />
-                  Save & Print
+                  Pay & Print
                 </button>
               </div>
             </div>
@@ -718,31 +764,6 @@ export default function POSPaymentPage({
         </section>
       </div>
 
-      <DiscountModal
-        open={showDiscount}
-        onClose={() => setShowDiscount(false)}
-        onDone={(pct, amt) =>
-          setDiscount({
-            percent: pct,
-            amount: amt,
-          })
-        }
-        subTotal={taxableSubTotal}
-      />
-
-      <AdditionalChargeModal
-        open={showCharges}
-        onClose={() => setShowCharges(false)}
-        onDone={setCharges}
-      />
-
-      <NarrationModal
-        open={showNarration}
-        onClose={() => setShowNarration(false)}
-        onDone={setNarration}
-        initialValue={narration}
-      />
-
       <PaymentModeModal
         open={showPaymentMode}
         onClose={() => setShowPaymentMode(false)}
@@ -750,6 +771,18 @@ export default function POSPaymentPage({
         saleTotal={grandTotal}
         paymentModes={paymentModes}
         initialPayments={multiMode ? payments : []}
+        eligibleBanks={eligibleBanks}
+        defaultBankId={defaultEligibleBank ? getBankId(defaultEligibleBank) ?? null : null}
+      />
+
+      <CustomerModal
+        open={showCreditCustomer}
+        onClose={() => setShowCreditCustomer(false)}
+        onSelect={(selected) => {
+          onCustomerChange?.(selected);
+          setShowCreditCustomer(false);
+        }}
+        customers={customers}
       />
 
       {bankChooserOpen && (
@@ -840,23 +873,13 @@ export default function POSPaymentPage({
   );
 }
 
-function paymentModeIcon(mode: string, isBankPaymentMode: (mode: string) => boolean): ReactNode {
-  const key = mode.trim().toLowerCase();
-  if (key === "cash") return <CircleDollarSign size={20} />;
-  if (key === "credit") return <CreditCard size={20} />;
-  if (isBankPaymentMode(mode)) return <Building2 size={20} />;
-  return <Wallet size={20} />;
-}
-
 function PaymentModeTile({
   label,
-  icon,
   active,
   disabled,
   onClick,
 }: {
   label: string;
-  icon: ReactNode;
   active: boolean;
   disabled?: boolean;
   onClick: () => void;
@@ -866,14 +889,13 @@ function PaymentModeTile({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`flex h-[66px] w-[78px] flex-col items-center justify-center rounded-lg border shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`flex h-11 min-w-[110px] items-center justify-center rounded-lg border px-4 text-[13px] font-bold shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${
         active
           ? "border-slate-900 bg-[#0146AD] text-white"
           : "border-[#0146AD] bg-white text-[#0146AD] hover:bg-blue-50"
       }`}
     >
-      {icon}
-      <span className="mt-1 text-[10px] font-bold">{label}</span>
+      {label}
     </button>
   );
 }
@@ -891,124 +913,4 @@ async function findMissingCartProduct(cart: any[]) {
   }
 
   return null;
-}
-
-function InfoPanel({
-  date,
-  customerName,
-  invoiceNo,
-  billSeries,
-  employee,
-}: {
-  date: string;
-  customerName: string;
-  invoiceNo: string;
-  billSeries: string;
-  employee: string;
-}) {
-  return (
-    <div className="rounded-lg border border-[#0146AD] px-4 py-2 text-[15px] text-[#263955]">
-      <div className="grid grid-cols-2 gap-16">
-        <div className="space-y-0.5">
-          <InfoRow label="Date" value={date} />
-          <InfoRow label="Customer Name" value={customerName} />
-          <InfoRow label="Currency" value="INR" />
-        </div>
-        <div className="space-y-0.5">
-          <InfoRow label="Invoice No" value={invoiceNo} />
-          <InfoRow label="Bill Series" value={billSeries} />
-          <InfoRow label="Employee" value={employee} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function InfoRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="grid grid-cols-[176px_1fr]">
-      <span>{label}</span>
-      <span>: {value}</span>
-    </div>
-  );
-}
-
-function SummaryPanel({
-  total,
-  discount,
-  adjustmentTotal,
-  taxAmount,
-  grandTotal,
-  onDiscountClick,
-  onAdjustmentClick,
-}: {
-  total: number;
-  discount: { percent: number; amount: number };
-  adjustmentTotal: number;
-  taxAmount: number;
-  grandTotal: number;
-  onDiscountClick: () => void;
-  onAdjustmentClick: () => void;
-}) {
-  return (
-    <div className="mt-6 rounded-lg border border-[#0146AD] px-4 py-3 text-sm text-[#263955]">
-      <SummaryRow label="Sub Total:" value={total} bold />
-      <SummaryActionRow
-        label={`Discount: ${discount.percent.toFixed(2)} %`}
-        value={discount.amount}
-        onClick={onDiscountClick}
-      />
-      <SummaryActionRow
-        label="Adjustments:"
-        value={adjustmentTotal}
-        onClick={onAdjustmentClick}
-      />
-      <SummaryRow label="Sub Total before TAX:" value={total - discount.amount + adjustmentTotal} />
-      <SummaryRow label="Total TAX:" value={taxAmount} />
-      <SummaryRow label="Grand Total:" value={grandTotal} bold />
-    </div>
-  );
-}
-
-function SummaryRow({
-  label,
-  value,
-  bold = false,
-}: {
-  label: string;
-  value: number;
-  bold?: boolean;
-}) {
-  return (
-    <div className={`flex items-center justify-between py-[3px] ${bold ? "font-bold" : "font-semibold"}`}>
-      <span>{label}</span>
-      <span>INR {value.toFixed(2)}</span>
-    </div>
-  );
-}
-
-function SummaryActionRow({
-  label,
-  value,
-  onClick,
-}: {
-  label: string;
-  value: number;
-  onClick: () => void;
-}) {
-  return (
-    <div className="flex items-center justify-between py-[3px] font-semibold">
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={onClick}
-          className="flex h-6 w-[68px] items-center justify-center rounded-md bg-[#0146AD] text-white"
-        >
-          <Plus size={16} strokeWidth={3} />
-        </button>
-        <span>{label}</span>
-      </div>
-      <span>INR {value.toFixed(2)}</span>
-    </div>
-  );
 }

@@ -79,7 +79,7 @@ export default function CartItemCard({ item, index, updateQty, onEdit }: Props) 
           <button
             type="button"
             onClick={() => updateQty(item.line_key, "remove")}
-            className="flex h-8 w-8 items-center justify-center rounded-md bg-slate-100 text-red-500 transition hover:bg-red-50"
+            className="flex h-8 w-8 items-center justify-center rounded-md bg-rose-100 text-rose-600 transition hover:bg-rose-200"
             aria-label="Remove item"
           >
             <Trash2 size={16} />

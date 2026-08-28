@@ -955,7 +955,7 @@ export default function BillingPage() {
             onDrafts={() => setDraftsOpen(true)}
           />
 
-          <div className="p-4 space-y-3">
+          <div className="p-4 pb-20 space-y-3">
             <ProductTable
               type="billing"
               taxMode={formState.tax_mode || "exclusive"}
@@ -1012,6 +1012,7 @@ export default function BillingPage() {
           </div>
 
           <ActionFooter
+            sticky
             grandTotal={grandTotal}
             taxAmount={taxAmount}
             onTertiary={handleReset}

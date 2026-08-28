@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import toast from "react-hot-toast";
 
 import Layout from "../../components/layout/Layout";
+import { useUIStore } from "../../store/uiStore";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import ProductTable, { type InitialItem } from "../../components/Billing/ProductTable";
@@ -278,6 +279,7 @@ function PurchaseForm({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function PurchasePage() {
+  const { collapsed: sidebarCollapsed } = useUIStore();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -287,7 +289,7 @@ export default function PurchasePage() {
 
   const [purchaseNo, setPurchaseNo] = useState("");
   const [purchaseDate, setPurchaseDate] = useState(todayLocalDate());
-  const [formState, setFormState] = useState<Record<string, any>>({});
+  const [formState, setFormState] = useState<Record<string, any>>({ invoice_date: todayLocalDate() });
   useSharedMoreInfoDefaults(setFormState);
   const [saving, setSaving] = useState(false);
   const [showFromSource, setShowFromSource] = useState(false);
@@ -701,7 +703,7 @@ export default function PurchasePage() {
         setSuccessOpen(true);
       }
 
-      setFormState({});
+      setFormState({ invoice_date: todayLocalDate() });
       setPurchaseDate(todayLocalDate());
       setSubTotal(0);
       setTaxAmount(0);
@@ -735,7 +737,7 @@ export default function PurchasePage() {
   };
 
   const handleReset = () => {
-    setFormState({});
+    setFormState({ invoice_date: todayLocalDate() });
     setSubTotal(0);
     setTaxAmount(0);
     setItemsTotal(0);
@@ -781,7 +783,7 @@ export default function PurchasePage() {
             onFormChange={handleFormChange}
           />
 
-          <div className="p-4 space-y-4">
+          <div className="p-4 pb-20 space-y-4">
             <ProductTable
               type="purchase"
               taxMode={formState.tax_mode || "exclusive"}
@@ -833,7 +835,10 @@ export default function PurchasePage() {
             </div>
           </div>
 
-          <div className="border-t border-gray-200 px-4 py-3 flex items-center justify-between bg-gray-50 rounded-b-xl">
+          <div
+            className="fixed bottom-0 z-20 flex items-center justify-between bg-white border-t border-gray-200 py-2 px-4 shadow-md transition-all duration-300"
+            style={{ left: sidebarCollapsed ? "6.5rem" : "16.5rem", right: "0.5rem" }}
+          >
             <div className="space-y-0.5">
               <p className="text-sm font-medium text-gray-700">Grand Total : INR {grandTotal.toFixed(2)}</p>
               <p className="text-xs text-gray-400">Tax Amount : INR {taxAmount.toFixed(2)}</p>

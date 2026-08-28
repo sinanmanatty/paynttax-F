@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import { ChevronDown, ChevronUp, Printer } from "lucide-react";
 
 import Layout from "../../components/layout/Layout";
+import { useUIStore } from "../../store/uiStore";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import ProductTable from "../../components/Billing/ProductTable";
@@ -196,6 +197,7 @@ function PurchaseOrderForm({ formState, onFormChange, onMoreInfo, onPrint }: POF
 }
 
 export default function PurchaseOrderPage() {
+  const { collapsed: sidebarCollapsed } = useUIStore();
   const navigate = useNavigate();
   const { state } = useLocation() as { state?: any };
   const type = "purchase_order";
@@ -432,7 +434,7 @@ export default function PurchaseOrderPage() {
             onPrint={openPurchaseOrderPrint}
           />
 
-          <div className="space-y-4 p-4">
+          <div className="space-y-4 p-4 pb-20">
             <ProductTable
               type="purchase_order"
               initialItems={prefillItems ?? undefined}
@@ -479,7 +481,10 @@ export default function PurchaseOrderPage() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between rounded-b-xl border-t border-gray-200 bg-gray-50 px-4 py-3">
+          <div
+            className="fixed bottom-0 z-20 flex items-center justify-between bg-white border-t border-gray-200 py-2 px-4 shadow-md transition-all duration-300"
+            style={{ left: sidebarCollapsed ? "6.5rem" : "16.5rem", right: "0.5rem" }}
+          >
             <span className="text-sm font-medium text-gray-700">
               Grand Total : INR {grandTotal.toFixed(2)}
             </span>

@@ -1,4 +1,5 @@
-import { ShoppingCart, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, RotateCw, Search, ShoppingCart, X } from "lucide-react";
 import CartItemCard from "./CartItemCard";
 
 interface Props {
@@ -21,11 +22,24 @@ interface Props {
   onRecallClick: () => void;
   recallCount?: number;
   onPayClick: () => void;
-  // Creates a brand-new KOT (kitchen ticket) from the current cart —
-  // order-taking. Billing an already-existing KOT now lives on the action
-  // rail's "Create Invoice" icon (mysalebooks.com layout), not here.
-  onNewKotClick?: () => void;
-  kotSaving?: boolean;
+  onReload: () => void;
+
+  // Invoice browse mode (Previous/Next + search over saved POS invoices).
+  // When browsingInvoiceNo is set, the cart shown is a read/copy view of
+  // that saved invoice — Pay/Hold are disabled so re-paying it can never
+  // silently create a duplicate invoice (POS has no update-invoice path).
+  invoiceNo?: string;
+  invoiceDate?: string;
+  isBrowsing?: boolean;
+  browseLoading?: boolean;
+  onPrevInvoice?: () => void;
+  onNextInvoice?: () => void;
+  onExitBrowse?: () => void;
+  invoiceSearch?: string;
+  onInvoiceSearchChange?: (value: string) => void;
+  onInvoiceSearchSubmit?: () => void;
+  invoiceOptions?: { id: number; invoice_no: string; customer_name?: string }[];
+  onSelectInvoice?: (invoiceId: number) => void;
 }
 
 export default function POSSidebar({
@@ -42,28 +56,152 @@ export default function POSSidebar({
   onRecallClick,
   recallCount = 0,
   onPayClick,
-  onNewKotClick,
-  kotSaving = false,
+  onReload,
+
+  invoiceNo,
+  invoiceDate: invoiceDateProp,
+  isBrowsing = false,
+  browseLoading = false,
+  onPrevInvoice,
+  onNextInvoice,
+  onExitBrowse,
+  invoiceSearch = "",
+  onInvoiceSearchChange,
+  onInvoiceSearchSubmit,
+  invoiceOptions = [],
+  onSelectInvoice,
 }: Props) {
+  // Dropdown for the merged invoice-no/search field -- open while the
+  // cashier is actively typing a filter; closed on blur (with a short
+  // delay so a click on a suggestion registers before the list vanishes)
+  // or once a pick/Enter resolves.
+  const [invoiceDropdownOpen, setInvoiceDropdownOpen] = useState(false);
+  const invoiceMatches = useMemo(() => {
+    const q = invoiceSearch.trim().toLowerCase();
+    if (!q) return [];
+    return invoiceOptions
+      .filter((inv) => (inv.invoice_no || "").toLowerCase().includes(q))
+      .slice(0, 8);
+  }, [invoiceSearch, invoiceOptions]);
   const customerName = selectedCustomer?.name || "Cash Sale";
-  const invoiceDate = new Date().toLocaleDateString("en-GB").replace(/\//g, "-");
+  const invoiceDate =
+    invoiceDateProp || new Date().toLocaleDateString("en-GB").replace(/\//g, "-");
 
   return (
     <aside className="h-full w-[560px] shrink-0 border-l border-slate-300 bg-white p-2">
       <div className="flex h-full flex-col rounded-md bg-white">
         <div className="px-1 pb-3 pt-1 text-base text-[#081b3f]">
           <div className="flex items-center justify-between">
-            <span>
-              Invoice No : <b>2</b>
+            <span className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={onPrevInvoice}
+                disabled={browseLoading}
+                title="Previous invoice"
+                className="flex h-8 w-6 shrink-0 items-center justify-center rounded border border-slate-300 text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <ChevronLeft size={14} />
+              </button>
+
+              {/* Merged invoice-no display + live search -- shows the
+                  current/browsed invoice number as a placeholder when
+                  empty, becomes a filter as soon as the cashier types.
+                  Dropdown lists matching today's invoices; Enter or a
+                  click both load and clear back to the placeholder view. */}
+              <div className="relative">
+                <Search
+                  size={12}
+                  className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+                <input
+                  value={invoiceSearch}
+                  onChange={(e) => {
+                    onInvoiceSearchChange?.(e.target.value);
+                    setInvoiceDropdownOpen(true);
+                  }}
+                  onFocus={() => setInvoiceDropdownOpen(true)}
+                  onBlur={() => setTimeout(() => setInvoiceDropdownOpen(false), 150)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      onInvoiceSearchSubmit?.();
+                      setInvoiceDropdownOpen(false);
+                    } else if (e.key === "Escape") {
+                      setInvoiceDropdownOpen(false);
+                    }
+                  }}
+                  placeholder={invoiceNo ?? "—"}
+                  title="Type to search today's invoices"
+                  className="h-8 w-[132px] rounded border border-slate-300 bg-white pl-6 pr-6 text-sm font-bold text-[#081b3f] outline-none placeholder:font-bold placeholder:text-[#081b3f] focus:border-[#0146AD]"
+                />
+                <ChevronDown
+                  size={12}
+                  className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+
+                {invoiceDropdownOpen && invoiceMatches.length > 0 && (
+                  <div className="absolute left-0 top-[calc(100%+4px)] z-20 w-56 overflow-hidden rounded-md border border-slate-200 bg-white shadow-lg">
+                    {invoiceMatches.map((inv) => (
+                      <button
+                        key={inv.id}
+                        type="button"
+                        // onMouseDown (not onClick) fires before the input's
+                        // onBlur closes the dropdown -- onClick alone would
+                        // never register.
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          onSelectInvoice?.(inv.id);
+                          setInvoiceDropdownOpen(false);
+                        }}
+                        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50"
+                      >
+                        <span className="font-semibold text-[#081b3f]">{inv.invoice_no}</span>
+                        {inv.customer_name && (
+                          <span className="truncate text-xs text-slate-500">{inv.customer_name}</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={onNextInvoice}
+                disabled={browseLoading}
+                title="Next invoice"
+                className="flex h-8 w-6 shrink-0 items-center justify-center rounded border border-slate-300 text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <ChevronRight size={14} />
+              </button>
             </span>
             <span>
               Date :<b>{invoiceDate}</b>
             </span>
           </div>
 
+          {isBrowsing && (
+            <div className="mt-2 flex items-center justify-between rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm text-amber-800">
+              <span>Viewing saved invoice — Pay/Hold disabled</span>
+              <button
+                type="button"
+                onClick={onExitBrowse}
+                className="font-semibold text-amber-900 underline underline-offset-2 hover:text-amber-950"
+              >
+                New Sale
+              </button>
+            </div>
+          )}
+
           <p className="mt-2">
             Customer Name :<b>{customerName}</b>
           </p>
+
+          {selectedEmployee?.name && (
+            <p className="mt-1">
+              Employee Name :<b>{selectedEmployee.name}</b>
+            </p>
+          )}
 
           <div className="mt-3 flex items-center gap-3">
             <button
@@ -127,21 +265,25 @@ export default function POSSidebar({
           </div>
         </div>
 
-        <div className="grid grid-cols-[1fr_1fr_.85fr_1.5fr] gap-3 px-1 pb-1">
-          <button
-            type="button"
-            onClick={onNewKotClick}
-            disabled={!onNewKotClick || kotSaving}
-            title="New KOT — send current cart to the kitchen"
-            className="h-11 rounded-md bg-[#820911] text-sm font-bold text-white transition hover:bg-[#67080d] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {kotSaving ? "Saving..." : "KOT"}
-          </button>
+        <div className="grid grid-cols-[1.5fr_1fr_.85fr_1fr] gap-3 px-1 pb-1">
+          <div className="relative">
+            <button
+              type="button"
+              onClick={onPayClick}
+              disabled={isBrowsing}
+              title={isBrowsing ? "Exit invoice view (New Sale) to pay" : undefined}
+              className="h-11 w-full rounded-md bg-emerald-600 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Pay
+            </button>
+          </div>
 
           <button
             type="button"
             onClick={onHoldClick}
-            className="h-11 rounded-md bg-[#ffa31a] text-sm font-bold text-white transition hover:bg-[#ee9410]"
+            disabled={isBrowsing}
+            title={isBrowsing ? "Exit invoice view (New Sale) to hold" : undefined}
+            className="h-11 rounded-md bg-[#ffa31a] text-sm font-bold text-white transition hover:bg-[#ee9410] disabled:cursor-not-allowed disabled:opacity-50"
           >
             Hold
           </button>
@@ -155,21 +297,23 @@ export default function POSSidebar({
             <button
               type="button"
               onClick={onRecallClick}
-              className="h-11 w-full rounded-md bg-[#4aa6df] text-sm font-bold text-white transition hover:bg-[#378fc5]"
+              className="h-11 w-full rounded-md bg-slate-500 text-sm font-bold text-white transition hover:bg-slate-600"
             >
               Recall
             </button>
           </div>
 
-          <div className="relative">
-            <button
-              type="button"
-              onClick={onPayClick}
-              className="h-11 w-full rounded-md bg-[#0146AD] text-sm font-bold text-white transition hover:bg-[#003f98]"
-            >
-              Pay
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onReload}
+            title="Reload the page — clears any UI glitch, does not touch the current cart"
+            className="h-11 rounded-md bg-slate-600 text-sm font-bold text-white transition hover:bg-slate-700"
+          >
+            <span className="inline-flex items-center justify-center gap-1.5">
+              <RotateCw size={15} />
+              Reload
+            </span>
+          </button>
         </div>
       </div>
     </aside>

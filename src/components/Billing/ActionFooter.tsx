@@ -1,3 +1,5 @@
+import { useUIStore } from "../../store/uiStore";
+
 type ActionFooterProps = {
   grandTotal: number;
   taxAmount?: number;
@@ -37,9 +39,22 @@ export default function ActionFooter({
   onTertiary,
   onSaveDraft,
 }: ActionFooterProps) {
+  // Fixed to the viewport bottom (not just the card) so it stays visible
+  // the whole time the form scrolls, like the reference screenshot — a
+  // plain "sticky" position would only pin within its own card and do
+  // nothing once that card is taller than the viewport. left offset tracks
+  // Sidebar's collapsed state (Layout.tsx: ms-24/ms-64) so the bar lines up
+  // with the main content column instead of running under the sidebar.
+  const { collapsed } = useUIStore();
   const wrapperClass = sticky
-    ? "fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 bg-white px-6 py-1.5 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]"
+    ? "fixed bottom-0 z-20 bg-white border-t border-gray-200 py-2 px-4 shadow-md transition-all duration-300"
     : "border-t border-gray-200 px-4 py-1.5 bg-gray-50 rounded-b-xl";
+  // Match Layout's content padding (p-2 = 0.5rem) on both edges so the bar
+  // lines up with the card above it instead of running flush to the
+  // window edge.
+  const wrapperStyle = sticky
+    ? { left: collapsed ? "6.5rem" : "16.5rem", right: "0.5rem" }
+    : undefined;
 
   const grandTotalText =
     currencyPosition === "after"
@@ -57,7 +72,7 @@ export default function ActionFooter({
       : "h-9 min-w-[92px] rounded-lg bg-gray-700 px-4 text-sm font-medium text-white transition-colors hover:bg-gray-800";
 
   return (
-    <div className={wrapperClass}>
+    <div className={wrapperClass} style={wrapperStyle}>
       <div className="flex items-center justify-between gap-4">
         <div className="space-y-0 leading-tight">
           <p className="text-sm font-semibold leading-5 text-[#102c57]">
