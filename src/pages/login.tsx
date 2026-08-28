@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useAuthStore } from "../store/authStore";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Mail, Lock, Eye, EyeOff } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, User as UserIcon } from "lucide-react";
 import { useLanguage } from "../i18n";
 import {
   administratorLogin,
@@ -11,22 +11,39 @@ import {
   userLogin,
 } from "../services/authService";
 
+type Mode = "admin" | "user";
+
 const Login = () => {
   const { t } = useLanguage();
   const login = useAuthStore((state) => state.login);
   const navigate = useNavigate();
 
+  // Two login modes: ADMIN covers the existing Super Admin / Administrator
+  // / Admin waterfall (unchanged), USER is the operational-user login,
+  // scoped to a parent Admin/company via Company Email + Username +
+  // Password. Company Email is the parent Admin's own email — it's typed
+  // fresh every login, never stored/remembered client-side, so it also
+  // disambiguates duplicate usernames across different companies (e.g.
+  // Admin A's "user1" vs Admin B's "user1") without any Company ID/tenant
+  // number ever being shown.
+  const [mode, setMode] = useState<Mode>("admin");
+
   const [email, setEmail] = useState("");
+  const [companyEmail, setCompanyEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const handleLogin = async () => {
+  const switchMode = (next: Mode) => {
+    setMode(next);
     setError("");
+  };
 
+  const handleAdminLogin = async () => {
     if (!email.trim()) {
-      setError(t("Email or Username required"));
+      setError(t("Email required"));
 
       return;
     }
@@ -97,12 +114,41 @@ const Login = () => {
           return;
         }
       }
-      try {
-        const data = await userLogin(
-          email,
 
-          password,
-        );
+      setError(t("Invalid credentials"));
+    } catch (error) {
+      console.log(error);
+
+      setError(t("Login failed"));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUserLogin = async () => {
+    if (!companyEmail.trim()) {
+      setError(t("Company Email required"));
+
+      return;
+    }
+
+    if (!username.trim()) {
+      setError(t("Username required"));
+
+      return;
+    }
+
+    if (!password.trim()) {
+      setError(t("Password required"));
+
+      return;
+    }
+
+    try {
+      setLoading(true);
+
+      try {
+        const data = await userLogin(companyEmail, username, password);
 
         localStorage.setItem("token", data.token);
 
@@ -133,10 +179,20 @@ const Login = () => {
     }
   };
 
+  const handleLogin = () => {
+    setError("");
+
+    if (mode === "admin") {
+      handleAdminLogin();
+    } else {
+      handleUserLogin();
+    }
+  };
+
   return (
     <div className="h-screen flex items-center justify-center bg-white">
       {/* MAIN CONTAINER */}
-      <div className="w-[900px] h-[500px] bg-white shadow-2xl rounded-xl overflow-hidden flex">
+      <div className="w-[900px] h-[620px] bg-white shadow-2xl rounded-xl overflow-hidden flex">
         {/* LEFT BLUE */}
         <div className="w-1/2 bg-linear-to-br from-blue-700 to-blue-900 text-white flex flex-col justify-center items-center p-8">
           <div className="bg-white/20 p-6 rounded-xl w-64 mb-6">
@@ -180,6 +236,32 @@ const Login = () => {
                 </p>
               </div>
 
+              {/* MODE TOGGLE */}
+              <div className="flex mb-4 bg-slate-100 rounded-lg p-1">
+                <button
+                  type="button"
+                  onClick={() => switchMode("admin")}
+                  className={`flex-1 py-2 rounded-md text-sm font-semibold transition ${
+                    mode === "admin"
+                      ? "bg-white text-blue-700 shadow"
+                      : "text-slate-500"
+                  }`}
+                >
+                  {t("ADMIN")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchMode("user")}
+                  className={`flex-1 py-2 rounded-md text-sm font-semibold transition ${
+                    mode === "user"
+                      ? "bg-white text-blue-700 shadow"
+                      : "text-slate-500"
+                  }`}
+                >
+                  {t("USER")}
+                </button>
+              </div>
+
               <form
                 className="space-y-4"
                 onSubmit={(e) => {
@@ -187,34 +269,100 @@ const Login = () => {
                   handleLogin();
                 }}
               >
-                {/* EMAIL */}
-                <div>
-                  <label className="text-xs font-semibold text-slate-700 uppercase">
-                    {t("Email / Username")}
-                  </label>
+                {mode === "admin" && (
+                  <div>
+                    <label className="text-xs font-semibold text-slate-700 uppercase">
+                      {t("Email")}
+                    </label>
 
-                  <div className="relative mt-2">
-                    <Mail
-                      className="absolute start-3 top-3 text-slate-400"
-                      size={18}
-                    />
+                    <div className="relative mt-2">
+                      <Mail
+                        className="absolute start-3 top-3 text-slate-400"
+                        size={18}
+                      />
 
-                    <input
-                      type="text"
-                      value={email}
-                      onChange={(e) => {
-                        setEmail(e.target.value);
-                        setError("");
-                      }}
-                      placeholder={t("Email or Username")}
-                      className={`w-full ps-10 pe-4 py-3 bg-slate-50 border rounded-lg focus:ring-2 outline-none ${
-                        error
-                          ? "border-red-500 focus:ring-red-500"
-                          : "border-slate-200 focus:ring-blue-500"
-                      }`}
-                    />
+                      <input
+                        type="text"
+                        value={email}
+                        onChange={(e) => {
+                          setEmail(e.target.value);
+                          setError("");
+                        }}
+                        placeholder={t("Email")}
+                        className={`w-full ps-10 pe-4 py-3 bg-slate-50 border rounded-lg focus:ring-2 outline-none ${
+                          error
+                            ? "border-red-500 focus:ring-red-500"
+                            : "border-slate-200 focus:ring-blue-500"
+                        }`}
+                      />
+                    </div>
                   </div>
-                </div>
+                )}
+
+                {mode === "user" && (
+                  <>
+                    {/* COMPANY EMAIL — the parent Admin/company's own
+                        email. Identifies which company's "user1" this
+                        login means; typed fresh every time, never
+                        stored, never a numeric id. */}
+                    <div>
+                      <label className="text-xs font-semibold text-slate-700 uppercase">
+                        {t("Company Email")}
+                      </label>
+
+                      <div className="relative mt-2">
+                        <Mail
+                          className="absolute start-3 top-3 text-slate-400"
+                          size={18}
+                        />
+
+                        <input
+                          type="text"
+                          value={companyEmail}
+                          onChange={(e) => {
+                            setCompanyEmail(e.target.value);
+                            setError("");
+                          }}
+                          placeholder={t("Company Email")}
+                          className={`w-full ps-10 pe-4 py-3 bg-slate-50 border rounded-lg focus:ring-2 outline-none ${
+                            error
+                              ? "border-red-500 focus:ring-red-500"
+                              : "border-slate-200 focus:ring-blue-500"
+                          }`}
+                        />
+                      </div>
+                    </div>
+
+                    {/* USERNAME */}
+                    <div>
+                      <label className="text-xs font-semibold text-slate-700 uppercase">
+                        {t("Username")}
+                      </label>
+
+                      <div className="relative mt-2">
+                        <UserIcon
+                          className="absolute start-3 top-3 text-slate-400"
+                          size={18}
+                        />
+
+                        <input
+                          type="text"
+                          value={username}
+                          onChange={(e) => {
+                            setUsername(e.target.value);
+                            setError("");
+                          }}
+                          placeholder={t("Username")}
+                          className={`w-full ps-10 pe-4 py-3 bg-slate-50 border rounded-lg focus:ring-2 outline-none ${
+                            error
+                              ? "border-red-500 focus:ring-red-500"
+                              : "border-slate-200 focus:ring-blue-500"
+                          }`}
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
 
                 {/* PASSWORD */}
                 <div>

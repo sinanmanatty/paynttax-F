@@ -1,129 +1,966 @@
 import { PERMISSIONS } from "./permissions";
 
-export type RoleGroup = {
+export type BusinessCategory =
+  | "GROCERY"
+  | "SUPERMARKET"
+  | "HYPERMARKET"
+  | "RESTAURANT"
+  | "CAFE"
+  | "BAKERY"
+  | "WHOLESALE"
+  | "PHARMACY";
+
+export type CategoryPermission = {
   label: string;
   permissions: string[];
 };
 
-export const ROLE_GROUPS: RoleGroup[] = [
+export const BUSINESS_CATEGORIES: {
+  value: BusinessCategory;
+  label: string;
+}[] = [
   {
-    label: "Dashboard",
-    permissions: [PERMISSIONS.DASHBOARD],
+    value: "GROCERY",
+    label: "Grocery",
   },
   {
-    label: "Billing",
-    permissions: [
-      PERMISSIONS.BILLING,
-      PERMISSIONS.SERVICE_INVOICE,
-      PERMISSIONS.POS,
-      PERMISSIONS.TRANSACTION_HISTORY,
-      PERMISSIONS.SALES_RETURN,
-      PERMISSIONS.QUOTATION,
-      PERMISSIONS.SALES_ORDER,
-      PERMISSIONS.DELIVERY_NOTE,
-      PERMISSIONS.PROFORMA_INVOICE,
-      PERMISSIONS.LEDGER_FUND,
-    ],
+    value: "SUPERMARKET",
+    label: "Supermarket",
   },
   {
-    label: "Inventory",
-    permissions: [
-      PERMISSIONS.INVENTORY,
-      PERMISSIONS.ITEM,
-      PERMISSIONS.STOCK,
-      PERMISSIONS.PURCHASE,
-      PERMISSIONS.PURCHASE_RETURN,
-      PERMISSIONS.PURCHASE_ORDER,
-      PERMISSIONS.PURCHASE_HISTORY,
-      PERMISSIONS.STOCK_ADJUSTMENT,
-    ],
+    value: "HYPERMARKET",
+    label: "Hypermarket",
   },
   {
-    label: "Accounts",
-    permissions: [
-      PERMISSIONS.ACCOUNTS,
-      PERMISSIONS.ACCOUNTS_PAYABLE,
-      PERMISSIONS.ACCOUNTS_RECEIVABLE,
-      PERMISSIONS.JOURNAL,
-      PERMISSIONS.CREDIT_NOTE,
-      PERMISSIONS.DEBIT_NOTE,
-      PERMISSIONS.BANK_RECONCILIATION,
-    ],
+    value: "RESTAURANT",
+    label: "Restaurant",
   },
   {
-    // KOT (KITCHEN) — own group, matches its own top-level sidebar section
-    // (sidebar.ts) placed below Accounting, was nested under Billing.
-    label: "KOT",
-    permissions: [PERMISSIONS.KOT, PERMISSIONS.KOT_MASTERS],
+    value: "CAFE",
+    label: "Cafe",
   },
   {
-    label: "Creation",
-    permissions: [
-      PERMISSIONS.CREATION,
-      PERMISSIONS.USERS,
-      PERMISSIONS.BRANCH,
-      PERMISSIONS.CUSTOMER,
-      PERMISSIONS.SUPPLIER,
-      PERMISSIONS.UNIT,
-      PERMISSIONS.BARCODE_SERIES,
-      PERMISSIONS.CATEGORY,
-      PERMISSIONS.LEDGER,
-      PERMISSIONS.TAX_MASTER,
-      PERMISSIONS.BANK,
-      PERMISSIONS.EMPLOYEE,
-      PERMISSIONS.VEHICLE,
-      PERMISSIONS.STOCK_LOCATION,
-      PERMISSIONS.STOCK_ADJUSTMENT_TYPE,
-      PERMISSIONS.RECIPE,
-      PERMISSIONS.COUNTRIES,
-      PERMISSIONS.DEPARTMENTS,
-      PERMISSIONS.ACCOUNT_GROUPS,
-    ],
+    value: "BAKERY",
+    label: "Bakery",
   },
   {
-    label: "Report",
-    permissions: [
-      PERMISSIONS.REPORT,
-      PERMISSIONS.PURCHASE_REPORT,
-      PERMISSIONS.PURCHASE_RETURN_REPORT,
-      PERMISSIONS.SALES_REPORT,
-      PERMISSIONS.SERVICE_REPORT,
-      PERMISSIONS.SALES_RETURN_REPORT,
-      PERMISSIONS.STOCK_REPORT,
-      PERMISSIONS.OPENING_STOCK_REPORT,
-      PERMISSIONS.STOCK_ADJUSTMENT_REPORT,
-      PERMISSIONS.ITEM_EXPIRY_REPORT,
-      PERMISSIONS.RECIPE_CONSUMPTION_REPORT,
-      PERMISSIONS.TAX_REPORT,
-      PERMISSIONS.TAX_SUMMARY_REPORT,
-      PERMISSIONS.OUTPUT_TAX_REPORT,
-      PERMISSIONS.INPUT_TAX_REPORT,
-      PERMISSIONS.LEDGER_REPORT,
-      PERMISSIONS.FINAL_REPORT,
-      PERMISSIONS.PROFIT_LOSS_REPORT,
-      PERMISSIONS.BALANCE_SHEET_REPORT,
-      PERMISSIONS.TRIAL_BALANCE_REPORT,
-      PERMISSIONS.USER_ACTIVITY_REPORT,
-      PERMISSIONS.AUDIT_REPORT,
-      PERMISSIONS.BRANCH_REPORT,
-      PERMISSIONS.DAY_BOOK_REPORT,
-      PERMISSIONS.CASH_BOOK_REPORT,
-      PERMISSIONS.BANK_BOOK_REPORT,
-      PERMISSIONS.CHEQUE_REPORT,
-      PERMISSIONS.CHEQUE_REGISTER_REPORT,
-      PERMISSIONS.PDC_REPORT,
-    ],
+    value: "WHOLESALE",
+    label: "Wholesale",
   },
   {
-    label: "Settings",
-    permissions: [
-      PERMISSIONS.SETTINGS,
-      PERMISSIONS.SYSTEM_SETTINGS,
-      PERMISSIONS.COMPANY_SETTINGS,
-      PERMISSIONS.TAX_SETTINGS,
-      PERMISSIONS.BACKUP,
-      PERMISSIONS.SECURITY,
-      PERMISSIONS.BARCODE,
-    ],
+    value: "PHARMACY",
+    label: "Pharmacy",
   },
 ];
+
+export const CATEGORY_PERMISSIONS: Record<
+  BusinessCategory,
+  CategoryPermission[]
+> = {
+  // ============================================================
+  // GROCERY
+  // POS + BASIC ERP
+  // ============================================================
+  GROCERY: [
+    {
+      label: "Dashboard",
+      permissions: [
+        PERMISSIONS.DASHBOARD,
+      ],
+    },
+
+    {
+      label: "Billing",
+      permissions: [
+        PERMISSIONS.BILLING,
+        PERMISSIONS.POS,
+        PERMISSIONS.TRANSACTION_HISTORY,
+        PERMISSIONS.SALES_RETURN,
+      ],
+    },
+
+    {
+      label: "Inventory",
+      permissions: [
+        PERMISSIONS.INVENTORY,
+        PERMISSIONS.ITEM,
+        PERMISSIONS.STOCK,
+        PERMISSIONS.PURCHASE,
+        PERMISSIONS.PURCHASE_RETURN,
+        PERMISSIONS.PURCHASE_HISTORY,
+        PERMISSIONS.STOCK_ADJUSTMENT,
+      ],
+    },
+
+    {
+      label: "Accounts",
+      permissions: [
+        PERMISSIONS.ACCOUNTS,
+        PERMISSIONS.ACCOUNTS_PAYABLE,
+        PERMISSIONS.ACCOUNTS_RECEIVABLE,
+        PERMISSIONS.CREDIT_NOTE,
+        PERMISSIONS.DEBIT_NOTE,
+        PERMISSIONS.JOURNAL,
+      ],
+    },
+
+    {
+      label: "Creation",
+      permissions: [
+        PERMISSIONS.CREATION,
+        PERMISSIONS.CUSTOMER,
+        PERMISSIONS.SUPPLIER,
+        PERMISSIONS.UNIT,
+        PERMISSIONS.CATEGORY,
+        PERMISSIONS.LEDGER,
+        PERMISSIONS.TAX_MASTER,
+        PERMISSIONS.BANK,
+        PERMISSIONS.EMPLOYEE,
+        PERMISSIONS.STOCK_LOCATION,
+      ],
+    },
+
+    {
+      label: "Report",
+      permissions: [
+        PERMISSIONS.REPORT,
+        PERMISSIONS.SALES_REPORT,
+        PERMISSIONS.PURCHASE_REPORT,
+        PERMISSIONS.PURCHASE_RETURN_REPORT,
+        PERMISSIONS.SALES_RETURN_REPORT,
+        PERMISSIONS.STOCK_REPORT,
+        PERMISSIONS.STOCK_ADJUSTMENT_REPORT,
+        PERMISSIONS.ITEM_EXPIRY_REPORT,
+        PERMISSIONS.TAX_REPORT,
+        PERMISSIONS.TAX_SUMMARY_REPORT,
+        PERMISSIONS.OUTPUT_TAX_REPORT,
+        PERMISSIONS.INPUT_TAX_REPORT,
+        PERMISSIONS.LEDGER_REPORT,
+        PERMISSIONS.PROFIT_LOSS_REPORT,
+        PERMISSIONS.DAY_BOOK_REPORT,
+        PERMISSIONS.CASH_BOOK_REPORT,
+        PERMISSIONS.BANK_BOOK_REPORT,
+      ],
+    },
+
+    {
+      label: "Settings",
+      permissions: [
+        PERMISSIONS.SETTINGS,
+        PERMISSIONS.COMPANY_SETTINGS,
+        PERMISSIONS.TAX_SETTINGS,
+        PERMISSIONS.BARCODE,
+      ],
+    },
+  ],
+
+  // ============================================================
+  // SUPERMARKET
+  // FULL ERP + POS
+  // ============================================================
+  SUPERMARKET: [
+    {
+      label: "Dashboard",
+      permissions: [
+        PERMISSIONS.DASHBOARD,
+      ],
+    },
+
+    {
+      label: "Billing",
+      permissions: [
+        PERMISSIONS.BILLING,
+        PERMISSIONS.SERVICE_INVOICE,
+        PERMISSIONS.POS,
+        PERMISSIONS.TRANSACTION_HISTORY,
+        PERMISSIONS.SALES_RETURN,
+        PERMISSIONS.QUOTATION,
+        PERMISSIONS.SALES_ORDER,
+        PERMISSIONS.DELIVERY_NOTE,
+        PERMISSIONS.PROFORMA_INVOICE,
+        PERMISSIONS.LEDGER_FUND,
+      ],
+    },
+
+    {
+      label: "Inventory",
+      permissions: [
+        PERMISSIONS.INVENTORY,
+        PERMISSIONS.ITEM,
+        PERMISSIONS.STOCK,
+        PERMISSIONS.PURCHASE,
+        PERMISSIONS.PURCHASE_RETURN,
+        PERMISSIONS.PURCHASE_ORDER,
+        PERMISSIONS.PURCHASE_HISTORY,
+        PERMISSIONS.STOCK_ADJUSTMENT,
+      ],
+    },
+
+    {
+      label: "Accounts",
+      permissions: [
+        PERMISSIONS.ACCOUNTS,
+        PERMISSIONS.ACCOUNTS_PAYABLE,
+        PERMISSIONS.ACCOUNTS_RECEIVABLE,
+        PERMISSIONS.JOURNAL,
+        PERMISSIONS.CREDIT_NOTE,
+        PERMISSIONS.DEBIT_NOTE,
+        PERMISSIONS.BANK_RECONCILIATION,
+      ],
+    },
+
+    {
+      label: "Creation",
+      permissions: [
+        PERMISSIONS.CREATION,
+        PERMISSIONS.USERS,
+        PERMISSIONS.BRANCH,
+        PERMISSIONS.CUSTOMER,
+        PERMISSIONS.SUPPLIER,
+        PERMISSIONS.UNIT,
+        PERMISSIONS.BARCODE_SERIES,
+        PERMISSIONS.CATEGORY,
+        PERMISSIONS.LEDGER,
+        PERMISSIONS.TAX_MASTER,
+        PERMISSIONS.BANK,
+        PERMISSIONS.EMPLOYEE,
+        PERMISSIONS.VEHICLE,
+        PERMISSIONS.STOCK_LOCATION,
+        PERMISSIONS.STOCK_ADJUSTMENT_TYPE,
+        PERMISSIONS.COUNTRIES,
+        PERMISSIONS.DEPARTMENTS,
+        PERMISSIONS.ACCOUNT_GROUPS,
+      ],
+    },
+
+    {
+      label: "Report",
+      permissions: [
+        PERMISSIONS.REPORT,
+        PERMISSIONS.PURCHASE_REPORT,
+        PERMISSIONS.PURCHASE_RETURN_REPORT,
+        PERMISSIONS.SALES_REPORT,
+        PERMISSIONS.SERVICE_REPORT,
+        PERMISSIONS.SALES_RETURN_REPORT,
+        PERMISSIONS.STOCK_REPORT,
+        PERMISSIONS.OPENING_STOCK_REPORT,
+        PERMISSIONS.STOCK_ADJUSTMENT_REPORT,
+        PERMISSIONS.ITEM_EXPIRY_REPORT,
+        PERMISSIONS.RECIPE_CONSUMPTION_REPORT,
+        PERMISSIONS.TAX_REPORT,
+        PERMISSIONS.TAX_SUMMARY_REPORT,
+        PERMISSIONS.OUTPUT_TAX_REPORT,
+        PERMISSIONS.INPUT_TAX_REPORT,
+        PERMISSIONS.LEDGER_REPORT,
+        PERMISSIONS.FINAL_REPORT,
+        PERMISSIONS.PROFIT_LOSS_REPORT,
+        PERMISSIONS.BALANCE_SHEET_REPORT,
+        PERMISSIONS.TRIAL_BALANCE_REPORT,
+        PERMISSIONS.USER_ACTIVITY_REPORT,
+        PERMISSIONS.AUDIT_REPORT,
+        PERMISSIONS.BRANCH_REPORT,
+        PERMISSIONS.DAY_BOOK_REPORT,
+        PERMISSIONS.CASH_BOOK_REPORT,
+        PERMISSIONS.BANK_BOOK_REPORT,
+        PERMISSIONS.CHEQUE_REPORT,
+        PERMISSIONS.CHEQUE_REGISTER_REPORT,
+        PERMISSIONS.PDC_REPORT,
+      ],
+    },
+
+    {
+      label: "Settings",
+      permissions: [
+        PERMISSIONS.SETTINGS,
+        PERMISSIONS.SYSTEM_SETTINGS,
+        PERMISSIONS.COMPANY_SETTINGS,
+        PERMISSIONS.TAX_SETTINGS,
+        PERMISSIONS.BACKUP,
+        PERMISSIONS.SECURITY,
+        PERMISSIONS.BARCODE,
+      ],
+    },
+  ],
+
+  // ============================================================
+  // HYPERMARKET
+  // FULL ERP + POS
+  // ============================================================
+  HYPERMARKET: [
+    {
+      label: "Dashboard",
+      permissions: [
+        PERMISSIONS.DASHBOARD,
+      ],
+    },
+
+    {
+      label: "Billing",
+      permissions: [
+        PERMISSIONS.BILLING,
+        PERMISSIONS.SERVICE_INVOICE,
+        PERMISSIONS.POS,
+        PERMISSIONS.TRANSACTION_HISTORY,
+        PERMISSIONS.SALES_RETURN,
+        PERMISSIONS.QUOTATION,
+        PERMISSIONS.SALES_ORDER,
+        PERMISSIONS.DELIVERY_NOTE,
+        PERMISSIONS.PROFORMA_INVOICE,
+        PERMISSIONS.LEDGER_FUND,
+      ],
+    },
+
+    {
+      label: "Inventory",
+      permissions: [
+        PERMISSIONS.INVENTORY,
+        PERMISSIONS.ITEM,
+        PERMISSIONS.STOCK,
+        PERMISSIONS.PURCHASE,
+        PERMISSIONS.PURCHASE_RETURN,
+        PERMISSIONS.PURCHASE_ORDER,
+        PERMISSIONS.PURCHASE_HISTORY,
+        PERMISSIONS.STOCK_ADJUSTMENT,
+      ],
+    },
+
+    {
+      label: "Accounts",
+      permissions: [
+        PERMISSIONS.ACCOUNTS,
+        PERMISSIONS.ACCOUNTS_PAYABLE,
+        PERMISSIONS.ACCOUNTS_RECEIVABLE,
+        PERMISSIONS.JOURNAL,
+        PERMISSIONS.CREDIT_NOTE,
+        PERMISSIONS.DEBIT_NOTE,
+        PERMISSIONS.BANK_RECONCILIATION,
+      ],
+    },
+
+    {
+      label: "Creation",
+      permissions: [
+        PERMISSIONS.CREATION,
+        PERMISSIONS.USERS,
+        PERMISSIONS.BRANCH,
+        PERMISSIONS.CUSTOMER,
+        PERMISSIONS.SUPPLIER,
+        PERMISSIONS.UNIT,
+        PERMISSIONS.BARCODE_SERIES,
+        PERMISSIONS.CATEGORY,
+        PERMISSIONS.LEDGER,
+        PERMISSIONS.TAX_MASTER,
+        PERMISSIONS.BANK,
+        PERMISSIONS.EMPLOYEE,
+        PERMISSIONS.VEHICLE,
+        PERMISSIONS.STOCK_LOCATION,
+        PERMISSIONS.STOCK_ADJUSTMENT_TYPE,
+        PERMISSIONS.COUNTRIES,
+        PERMISSIONS.DEPARTMENTS,
+        PERMISSIONS.ACCOUNT_GROUPS,
+      ],
+    },
+
+    {
+      label: "Report",
+      permissions: [
+        PERMISSIONS.REPORT,
+        PERMISSIONS.PURCHASE_REPORT,
+        PERMISSIONS.PURCHASE_RETURN_REPORT,
+        PERMISSIONS.SALES_REPORT,
+        PERMISSIONS.SERVICE_REPORT,
+        PERMISSIONS.SALES_RETURN_REPORT,
+        PERMISSIONS.STOCK_REPORT,
+        PERMISSIONS.OPENING_STOCK_REPORT,
+        PERMISSIONS.STOCK_ADJUSTMENT_REPORT,
+        PERMISSIONS.ITEM_EXPIRY_REPORT,
+        PERMISSIONS.RECIPE_CONSUMPTION_REPORT,
+        PERMISSIONS.TAX_REPORT,
+        PERMISSIONS.TAX_SUMMARY_REPORT,
+        PERMISSIONS.OUTPUT_TAX_REPORT,
+        PERMISSIONS.INPUT_TAX_REPORT,
+        PERMISSIONS.LEDGER_REPORT,
+        PERMISSIONS.FINAL_REPORT,
+        PERMISSIONS.PROFIT_LOSS_REPORT,
+        PERMISSIONS.BALANCE_SHEET_REPORT,
+        PERMISSIONS.TRIAL_BALANCE_REPORT,
+        PERMISSIONS.USER_ACTIVITY_REPORT,
+        PERMISSIONS.AUDIT_REPORT,
+        PERMISSIONS.BRANCH_REPORT,
+        PERMISSIONS.DAY_BOOK_REPORT,
+        PERMISSIONS.CASH_BOOK_REPORT,
+        PERMISSIONS.BANK_BOOK_REPORT,
+        PERMISSIONS.CHEQUE_REPORT,
+        PERMISSIONS.CHEQUE_REGISTER_REPORT,
+        PERMISSIONS.PDC_REPORT,
+      ],
+    },
+
+    {
+      label: "Settings",
+      permissions: [
+        PERMISSIONS.SETTINGS,
+        PERMISSIONS.SYSTEM_SETTINGS,
+        PERMISSIONS.COMPANY_SETTINGS,
+        PERMISSIONS.TAX_SETTINGS,
+        PERMISSIONS.BACKUP,
+        PERMISSIONS.SECURITY,
+        PERMISSIONS.BARCODE,
+      ],
+    },
+  ],
+
+  // ============================================================
+  // RESTAURANT
+  // POS + KOT + RECIPE
+  // ============================================================
+  RESTAURANT: [
+    {
+      label: "Dashboard",
+      permissions: [
+        PERMISSIONS.DASHBOARD,
+      ],
+    },
+
+    {
+      label: "Billing",
+      permissions: [
+        PERMISSIONS.POS,
+        PERMISSIONS.TRANSACTION_HISTORY,
+        PERMISSIONS.SALES_RETURN,
+      ],
+    },
+
+    {
+      label: "Inventory",
+      permissions: [
+        PERMISSIONS.INVENTORY,
+        PERMISSIONS.ITEM,
+        PERMISSIONS.STOCK,
+        PERMISSIONS.PURCHASE,
+        PERMISSIONS.PURCHASE_RETURN,
+        PERMISSIONS.PURCHASE_ORDER,
+        PERMISSIONS.PURCHASE_HISTORY,
+        PERMISSIONS.STOCK_ADJUSTMENT,
+      ],
+    },
+
+    {
+      label: "Accounts",
+      permissions: [
+        PERMISSIONS.ACCOUNTS,
+        PERMISSIONS.ACCOUNTS_PAYABLE,
+        PERMISSIONS.ACCOUNTS_RECEIVABLE,
+        PERMISSIONS.JOURNAL,
+        PERMISSIONS.CREDIT_NOTE,
+        PERMISSIONS.DEBIT_NOTE,
+        PERMISSIONS.BANK_RECONCILIATION,
+      ],
+    },
+
+    {
+      label: "KOT",
+      permissions: [
+        PERMISSIONS.KOT,
+        PERMISSIONS.KOT_MASTERS,
+      ],
+    },
+
+    {
+      label: "Creation",
+      permissions: [
+        PERMISSIONS.CREATION,
+        PERMISSIONS.USERS,
+        PERMISSIONS.BRANCH,
+        PERMISSIONS.CUSTOMER,
+        PERMISSIONS.SUPPLIER,
+        PERMISSIONS.UNIT,
+        PERMISSIONS.CATEGORY,
+        PERMISSIONS.LEDGER,
+        PERMISSIONS.TAX_MASTER,
+        PERMISSIONS.BANK,
+        PERMISSIONS.EMPLOYEE,
+        PERMISSIONS.STOCK_LOCATION,
+        PERMISSIONS.RECIPE,
+        PERMISSIONS.DEPARTMENTS,
+        PERMISSIONS.ACCOUNT_GROUPS,
+      ],
+    },
+
+    {
+      label: "Report",
+      permissions: [
+        PERMISSIONS.REPORT,
+        PERMISSIONS.SALES_REPORT,
+        PERMISSIONS.SALES_RETURN_REPORT,
+        PERMISSIONS.PURCHASE_REPORT,
+        PERMISSIONS.PURCHASE_RETURN_REPORT,
+        PERMISSIONS.STOCK_REPORT,
+        PERMISSIONS.STOCK_ADJUSTMENT_REPORT,
+        PERMISSIONS.RECIPE_CONSUMPTION_REPORT,
+        PERMISSIONS.TAX_REPORT,
+        PERMISSIONS.TAX_SUMMARY_REPORT,
+        PERMISSIONS.OUTPUT_TAX_REPORT,
+        PERMISSIONS.INPUT_TAX_REPORT,
+        PERMISSIONS.LEDGER_REPORT,
+        PERMISSIONS.PROFIT_LOSS_REPORT,
+        PERMISSIONS.BALANCE_SHEET_REPORT,
+        PERMISSIONS.TRIAL_BALANCE_REPORT,
+        PERMISSIONS.DAY_BOOK_REPORT,
+        PERMISSIONS.CASH_BOOK_REPORT,
+        PERMISSIONS.BANK_BOOK_REPORT,
+      ],
+    },
+
+    {
+      label: "Settings",
+      permissions: [
+        PERMISSIONS.SETTINGS,
+        PERMISSIONS.COMPANY_SETTINGS,
+        PERMISSIONS.TAX_SETTINGS,
+        PERMISSIONS.SECURITY,
+      ],
+    },
+  ],
+
+  // ============================================================
+  // CAFE
+  // POS + KOT + RECIPE
+  // ============================================================
+  CAFE: [
+    {
+      label: "Dashboard",
+      permissions: [
+        PERMISSIONS.DASHBOARD,
+      ],
+    },
+
+    {
+      label: "Billing",
+      permissions: [
+        PERMISSIONS.POS,
+        PERMISSIONS.TRANSACTION_HISTORY,
+        PERMISSIONS.SALES_RETURN,
+      ],
+    },
+
+    {
+      label: "Inventory",
+      permissions: [
+        PERMISSIONS.INVENTORY,
+        PERMISSIONS.ITEM,
+        PERMISSIONS.STOCK,
+        PERMISSIONS.PURCHASE,
+        PERMISSIONS.PURCHASE_RETURN,
+        PERMISSIONS.PURCHASE_HISTORY,
+        PERMISSIONS.STOCK_ADJUSTMENT,
+      ],
+    },
+
+    {
+      label: "Accounts",
+      permissions: [
+        PERMISSIONS.ACCOUNTS,
+        PERMISSIONS.ACCOUNTS_PAYABLE,
+        PERMISSIONS.ACCOUNTS_RECEIVABLE,
+        PERMISSIONS.JOURNAL,
+        PERMISSIONS.CREDIT_NOTE,
+        PERMISSIONS.DEBIT_NOTE,
+      ],
+    },
+
+    {
+      label: "KOT",
+      permissions: [
+        PERMISSIONS.KOT,
+        PERMISSIONS.KOT_MASTERS,
+      ],
+    },
+
+    {
+      label: "Creation",
+      permissions: [
+        PERMISSIONS.CREATION,
+        PERMISSIONS.USERS,
+        PERMISSIONS.BRANCH,
+        PERMISSIONS.CUSTOMER,
+        PERMISSIONS.SUPPLIER,
+        PERMISSIONS.UNIT,
+        PERMISSIONS.CATEGORY,
+        PERMISSIONS.LEDGER,
+        PERMISSIONS.TAX_MASTER,
+        PERMISSIONS.BANK,
+        PERMISSIONS.EMPLOYEE,
+        PERMISSIONS.STOCK_LOCATION,
+        PERMISSIONS.RECIPE,
+        PERMISSIONS.DEPARTMENTS,
+        PERMISSIONS.ACCOUNT_GROUPS,
+      ],
+    },
+
+    {
+      label: "Report",
+      permissions: [
+        PERMISSIONS.REPORT,
+        PERMISSIONS.SALES_REPORT,
+        PERMISSIONS.SALES_RETURN_REPORT,
+        PERMISSIONS.PURCHASE_REPORT,
+        PERMISSIONS.STOCK_REPORT,
+        PERMISSIONS.STOCK_ADJUSTMENT_REPORT,
+        PERMISSIONS.RECIPE_CONSUMPTION_REPORT,
+        PERMISSIONS.TAX_REPORT,
+        PERMISSIONS.TAX_SUMMARY_REPORT,
+        PERMISSIONS.OUTPUT_TAX_REPORT,
+        PERMISSIONS.INPUT_TAX_REPORT,
+        PERMISSIONS.LEDGER_REPORT,
+        PERMISSIONS.PROFIT_LOSS_REPORT,
+        PERMISSIONS.DAY_BOOK_REPORT,
+        PERMISSIONS.CASH_BOOK_REPORT,
+      ],
+    },
+
+    {
+      label: "Settings",
+      permissions: [
+        PERMISSIONS.SETTINGS,
+        PERMISSIONS.COMPANY_SETTINGS,
+        PERMISSIONS.TAX_SETTINGS,
+      ],
+    },
+  ],
+
+  // ============================================================
+  // BAKERY
+  // POS + KOT + RECIPE + INVENTORY
+  // ============================================================
+  BAKERY: [
+    {
+      label: "Dashboard",
+      permissions: [
+        PERMISSIONS.DASHBOARD,
+      ],
+    },
+
+    {
+      label: "Billing",
+      permissions: [
+        PERMISSIONS.POS,
+        PERMISSIONS.TRANSACTION_HISTORY,
+        PERMISSIONS.SALES_RETURN,
+      ],
+    },
+
+    {
+      label: "Inventory",
+      permissions: [
+        PERMISSIONS.INVENTORY,
+        PERMISSIONS.ITEM,
+        PERMISSIONS.STOCK,
+        PERMISSIONS.PURCHASE,
+        PERMISSIONS.PURCHASE_RETURN,
+        PERMISSIONS.PURCHASE_ORDER,
+        PERMISSIONS.PURCHASE_HISTORY,
+        PERMISSIONS.STOCK_ADJUSTMENT,
+      ],
+    },
+
+    {
+      label: "Accounts",
+      permissions: [
+        PERMISSIONS.ACCOUNTS,
+        PERMISSIONS.ACCOUNTS_PAYABLE,
+        PERMISSIONS.ACCOUNTS_RECEIVABLE,
+        PERMISSIONS.JOURNAL,
+        PERMISSIONS.CREDIT_NOTE,
+        PERMISSIONS.DEBIT_NOTE,
+      ],
+    },
+
+    {
+      label: "KOT",
+      permissions: [
+        PERMISSIONS.KOT,
+        PERMISSIONS.KOT_MASTERS,
+      ],
+    },
+
+    {
+      label: "Creation",
+      permissions: [
+        PERMISSIONS.CREATION,
+        PERMISSIONS.USERS,
+        PERMISSIONS.BRANCH,
+        PERMISSIONS.CUSTOMER,
+        PERMISSIONS.SUPPLIER,
+        PERMISSIONS.UNIT,
+        PERMISSIONS.CATEGORY,
+        PERMISSIONS.LEDGER,
+        PERMISSIONS.TAX_MASTER,
+        PERMISSIONS.BANK,
+        PERMISSIONS.EMPLOYEE,
+        PERMISSIONS.STOCK_LOCATION,
+        PERMISSIONS.RECIPE,
+        PERMISSIONS.DEPARTMENTS,
+        PERMISSIONS.ACCOUNT_GROUPS,
+      ],
+    },
+
+    {
+      label: "Report",
+      permissions: [
+        PERMISSIONS.REPORT,
+        PERMISSIONS.SALES_REPORT,
+        PERMISSIONS.SALES_RETURN_REPORT,
+        PERMISSIONS.PURCHASE_REPORT,
+        PERMISSIONS.PURCHASE_RETURN_REPORT,
+        PERMISSIONS.STOCK_REPORT,
+        PERMISSIONS.STOCK_ADJUSTMENT_REPORT,
+        PERMISSIONS.ITEM_EXPIRY_REPORT,
+        PERMISSIONS.RECIPE_CONSUMPTION_REPORT,
+        PERMISSIONS.TAX_REPORT,
+        PERMISSIONS.TAX_SUMMARY_REPORT,
+        PERMISSIONS.OUTPUT_TAX_REPORT,
+        PERMISSIONS.INPUT_TAX_REPORT,
+        PERMISSIONS.LEDGER_REPORT,
+        PERMISSIONS.PROFIT_LOSS_REPORT,
+        PERMISSIONS.DAY_BOOK_REPORT,
+        PERMISSIONS.CASH_BOOK_REPORT,
+      ],
+    },
+
+    {
+      label: "Settings",
+      permissions: [
+        PERMISSIONS.SETTINGS,
+        PERMISSIONS.COMPANY_SETTINGS,
+        PERMISSIONS.TAX_SETTINGS,
+      ],
+    },
+  ],
+
+  // ============================================================
+  // WHOLESALE
+  // ERP + SALES + PURCHASE + INVENTORY
+  // ============================================================
+  WHOLESALE: [
+    {
+      label: "Dashboard",
+      permissions: [
+        PERMISSIONS.DASHBOARD,
+      ],
+    },
+
+    {
+      label: "Billing",
+      permissions: [
+        PERMISSIONS.BILLING,
+        PERMISSIONS.SERVICE_INVOICE,
+        PERMISSIONS.TRANSACTION_HISTORY,
+        PERMISSIONS.SALES_RETURN,
+        PERMISSIONS.QUOTATION,
+        PERMISSIONS.SALES_ORDER,
+        PERMISSIONS.DELIVERY_NOTE,
+        PERMISSIONS.PROFORMA_INVOICE,
+        PERMISSIONS.LEDGER_FUND,
+      ],
+    },
+
+    {
+      label: "Inventory",
+      permissions: [
+        PERMISSIONS.INVENTORY,
+        PERMISSIONS.ITEM,
+        PERMISSIONS.STOCK,
+        PERMISSIONS.PURCHASE,
+        PERMISSIONS.PURCHASE_RETURN,
+        PERMISSIONS.PURCHASE_ORDER,
+        PERMISSIONS.PURCHASE_HISTORY,
+        PERMISSIONS.STOCK_ADJUSTMENT,
+      ],
+    },
+
+    {
+      label: "Accounts",
+      permissions: [
+        PERMISSIONS.ACCOUNTS,
+        PERMISSIONS.ACCOUNTS_PAYABLE,
+        PERMISSIONS.ACCOUNTS_RECEIVABLE,
+        PERMISSIONS.JOURNAL,
+        PERMISSIONS.CREDIT_NOTE,
+        PERMISSIONS.DEBIT_NOTE,
+        PERMISSIONS.BANK_RECONCILIATION,
+      ],
+    },
+
+    {
+      label: "Creation",
+      permissions: [
+        PERMISSIONS.CREATION,
+        PERMISSIONS.USERS,
+        PERMISSIONS.BRANCH,
+        PERMISSIONS.CUSTOMER,
+        PERMISSIONS.SUPPLIER,
+        PERMISSIONS.UNIT,
+        PERMISSIONS.BARCODE_SERIES,
+        PERMISSIONS.CATEGORY,
+        PERMISSIONS.LEDGER,
+        PERMISSIONS.TAX_MASTER,
+        PERMISSIONS.BANK,
+        PERMISSIONS.EMPLOYEE,
+        PERMISSIONS.VEHICLE,
+        PERMISSIONS.STOCK_LOCATION,
+        PERMISSIONS.STOCK_ADJUSTMENT_TYPE,
+        PERMISSIONS.COUNTRIES,
+        PERMISSIONS.DEPARTMENTS,
+        PERMISSIONS.ACCOUNT_GROUPS,
+      ],
+    },
+
+    {
+      label: "Report",
+      permissions: [
+        PERMISSIONS.REPORT,
+        PERMISSIONS.PURCHASE_REPORT,
+        PERMISSIONS.PURCHASE_RETURN_REPORT,
+        PERMISSIONS.SALES_REPORT,
+        PERMISSIONS.SERVICE_REPORT,
+        PERMISSIONS.SALES_RETURN_REPORT,
+        PERMISSIONS.STOCK_REPORT,
+        PERMISSIONS.OPENING_STOCK_REPORT,
+        PERMISSIONS.STOCK_ADJUSTMENT_REPORT,
+        PERMISSIONS.ITEM_EXPIRY_REPORT,
+        PERMISSIONS.TAX_REPORT,
+        PERMISSIONS.TAX_SUMMARY_REPORT,
+        PERMISSIONS.OUTPUT_TAX_REPORT,
+        PERMISSIONS.INPUT_TAX_REPORT,
+        PERMISSIONS.LEDGER_REPORT,
+        PERMISSIONS.FINAL_REPORT,
+        PERMISSIONS.PROFIT_LOSS_REPORT,
+        PERMISSIONS.BALANCE_SHEET_REPORT,
+        PERMISSIONS.TRIAL_BALANCE_REPORT,
+        PERMISSIONS.USER_ACTIVITY_REPORT,
+        PERMISSIONS.AUDIT_REPORT,
+        PERMISSIONS.BRANCH_REPORT,
+        PERMISSIONS.DAY_BOOK_REPORT,
+        PERMISSIONS.CASH_BOOK_REPORT,
+        PERMISSIONS.BANK_BOOK_REPORT,
+        PERMISSIONS.CHEQUE_REPORT,
+        PERMISSIONS.CHEQUE_REGISTER_REPORT,
+        PERMISSIONS.PDC_REPORT,
+      ],
+    },
+
+    {
+      label: "Settings",
+      permissions: [
+        PERMISSIONS.SETTINGS,
+        PERMISSIONS.SYSTEM_SETTINGS,
+        PERMISSIONS.COMPANY_SETTINGS,
+        PERMISSIONS.TAX_SETTINGS,
+        PERMISSIONS.BACKUP,
+        PERMISSIONS.SECURITY,
+        PERMISSIONS.BARCODE,
+      ],
+    },
+  ],
+
+  // ============================================================
+  // PHARMACY
+  // POS + INVENTORY + PURCHASE + EXPIRY
+  // ============================================================
+  PHARMACY: [
+    {
+      label: "Dashboard",
+      permissions: [
+        PERMISSIONS.DASHBOARD,
+      ],
+    },
+
+    {
+      label: "Billing",
+      permissions: [
+        PERMISSIONS.POS,
+        PERMISSIONS.TRANSACTION_HISTORY,
+        PERMISSIONS.SALES_RETURN,
+      ],
+    },
+
+    {
+      label: "Inventory",
+      permissions: [
+        PERMISSIONS.INVENTORY,
+        PERMISSIONS.ITEM,
+        PERMISSIONS.STOCK,
+        PERMISSIONS.PURCHASE,
+        PERMISSIONS.PURCHASE_RETURN,
+        PERMISSIONS.PURCHASE_ORDER,
+        PERMISSIONS.PURCHASE_HISTORY,
+        PERMISSIONS.STOCK_ADJUSTMENT,
+      ],
+    },
+
+    {
+      label: "Accounts",
+      permissions: [
+        PERMISSIONS.ACCOUNTS,
+        PERMISSIONS.ACCOUNTS_PAYABLE,
+        PERMISSIONS.ACCOUNTS_RECEIVABLE,
+        PERMISSIONS.JOURNAL,
+        PERMISSIONS.CREDIT_NOTE,
+        PERMISSIONS.DEBIT_NOTE,
+      ],
+    },
+
+    {
+      label: "Creation",
+      permissions: [
+        PERMISSIONS.CREATION,
+        PERMISSIONS.USERS,
+        PERMISSIONS.BRANCH,
+        PERMISSIONS.CUSTOMER,
+        PERMISSIONS.SUPPLIER,
+        PERMISSIONS.UNIT,
+        PERMISSIONS.CATEGORY,
+        PERMISSIONS.LEDGER,
+        PERMISSIONS.TAX_MASTER,
+        PERMISSIONS.BANK,
+        PERMISSIONS.EMPLOYEE,
+        PERMISSIONS.STOCK_LOCATION,
+      ],
+    },
+
+    {
+      label: "Report",
+      permissions: [
+        PERMISSIONS.REPORT,
+        PERMISSIONS.SALES_REPORT,
+        PERMISSIONS.SALES_RETURN_REPORT,
+        PERMISSIONS.PURCHASE_REPORT,
+        PERMISSIONS.PURCHASE_RETURN_REPORT,
+        PERMISSIONS.STOCK_REPORT,
+        PERMISSIONS.STOCK_ADJUSTMENT_REPORT,
+        PERMISSIONS.ITEM_EXPIRY_REPORT,
+        PERMISSIONS.TAX_REPORT,
+        PERMISSIONS.TAX_SUMMARY_REPORT,
+        PERMISSIONS.OUTPUT_TAX_REPORT,
+        PERMISSIONS.INPUT_TAX_REPORT,
+        PERMISSIONS.LEDGER_REPORT,
+        PERMISSIONS.PROFIT_LOSS_REPORT,
+        PERMISSIONS.DAY_BOOK_REPORT,
+        PERMISSIONS.CASH_BOOK_REPORT,
+      ],
+    },
+
+    {
+      label: "Settings",
+      permissions: [
+        PERMISSIONS.SETTINGS,
+        PERMISSIONS.COMPANY_SETTINGS,
+        PERMISSIONS.TAX_SETTINGS,
+        PERMISSIONS.SECURITY,
+        PERMISSIONS.BARCODE,
+      ],
+    },
+  ],
+};
+
