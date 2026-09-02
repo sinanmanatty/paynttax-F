@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { getAllBranches } from "../../services/creations/branchService";
+import { getKitchens } from "../../services/creations/kotMasterService";
 import { getAllowedRoles } from "../../services/creations/userService";
 import RightDrawer from "../common/RightDrawer";
 import { CATEGORY_PERMISSIONS } from "../auth/roleGroups";
@@ -13,6 +14,7 @@ import {
   type FixedUserRolePreset,
   type UserRolePreset,
 } from "../auth/userRoleGroups";
+import { useAuthStore } from "../../store/authStore";
 
 // ── Merge every business category's permission groups into one flat,
 // deduplicated grouping source for display purposes only. Whether a
@@ -103,6 +105,12 @@ export default function UserForm({
     email: "",
     branch_id: "",
     status: "Active",
+    // Waiter/Kitchen Staff structure (2026-09-01) -- "admin" = unrestricted
+    // (matches every user created before this field existed), see
+    // utils/roleGuard.py on the backend for what each value actually gates.
+    staffRole: "admin",
+    assignedKitchenId: "",
+    pin: "",
   });
 
   // ── The Admin's live, normalized permission set. Always fetched fresh
@@ -122,6 +130,13 @@ export default function UserForm({
   const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
 
   const [branches, setBranches] = useState<any[]>([]);
+  const [kitchens, setKitchens] = useState<any[]>([]);
+
+  // business_category gate (same values POSEntry.tsx checks) -- staff_role/
+  // assigned_kitchen/pin are KOT-only concepts, meaningless for a Grocery/
+  // Pharmacy/etc tenant.
+  const businessCategory = useAuthStore((state) => state.businessCategory);
+  const isKotTenant = businessCategory === "RESTAURANT" || businessCategory === "CAFE";
 
   // ── ROLE DRAWER (separate nested form, same pattern as AdminForm) ──
   const [roleDrawerOpen, setRoleDrawerOpen] = useState(false);
@@ -169,6 +184,9 @@ export default function UserForm({
           email: initialData.email || "",
           branch_id: initialData.branch_id || "",
           status: initialData.status || "Active",
+          staffRole: initialData.staff_role || "admin",
+          assignedKitchenId: initialData.assigned_kitchen_id || "",
+          pin: "",
         });
 
         const stored = normalizePermissions(
@@ -187,6 +205,9 @@ export default function UserForm({
           email: "",
           branch_id: "",
           status: "Active",
+          staffRole: "admin",
+          assignedKitchenId: "",
+          pin: "",
         });
 
         setRawStoredRoles([]);
@@ -220,6 +241,15 @@ export default function UserForm({
     };
 
     loadBranches();
+  }, []);
+
+  useEffect(() => {
+    getKitchens()
+      .then((res) => setKitchens(res.data?.data || []))
+      .catch((err) => {
+        console.log(err);
+        setKitchens([]);
+      });
   }, []);
 
   const handleChange = (
@@ -478,6 +508,83 @@ export default function UserForm({
             ))}
           </select>
         </div>
+
+        {/* STAFF ROLE / ASSIGNED KITCHEN / PIN — Waiter/Kitchen Staff
+            structure (2026-09-01). Only meaningful for Restaurant/Cafe
+            tenants (KOT workflow) -- every other business_category
+            (Grocery/Pharmacy/etc, matches POSEntry.tsx's own gate) gets
+            the plain, original User creation form with none of this.
+            staffRole/assignedKitchenId/pin stay at their "admin"/""/""
+            defaults for those tenants -- backend already treats a
+            missing staff_role as unrestricted "admin". */}
+        {isKotTenant && (
+          <>
+            <div>
+              <label className="label">Staff Role</label>
+              <select
+                name="staffRole"
+                value={form.staffRole}
+                className="input"
+                onChange={handleChange}
+              >
+                <option value="admin">Admin (unrestricted)</option>
+                <option value="cashier">Cashier (unrestricted)</option>
+                <option value="waiter">Waiter</option>
+                <option value="kitchen_staff">Kitchen Staff</option>
+              </select>
+            </div>
+
+            {/* ASSIGNED KITCHEN — required by the backend when Staff Role is
+                Kitchen Staff (userRouteHandler.py rejects create/update
+                without it); hidden otherwise since it's meaningless for any
+                other role. */}
+            {form.staffRole === "kitchen_staff" && (
+              <div>
+                <label className="label">
+                  Assigned Kitchen <span className="text-red-500">*</span>
+                </label>
+                <select
+                  name="assignedKitchenId"
+                  value={form.assignedKitchenId}
+                  className="input"
+                  onChange={handleChange}
+                >
+                  <option value="">Select Kitchen</option>
+                  {kitchens.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* PIN — POST /auth/staff-pin-login "fast terminal switching".
+                Optional; only meaningful for waiter/cashier/kitchen_staff
+                floor accounts, but left available for any role. Blank on
+                edit means "leave unchanged" (see update_user's exclude_unset
+                handling) -- it is never pre-filled with the existing PIN
+                since the backend only stores pin_hash. */}
+            <div>
+              <label className="label">
+                PIN {mode === "edit" && <span className="text-gray-400">(leave blank to keep current)</span>}
+              </label>
+              <input
+                type="text"
+                name="pin"
+                placeholder="4-6 digit PIN"
+                value={form.pin}
+                maxLength={6}
+                pattern="[0-9]*"
+                className="input"
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, "");
+                  setForm((f) => ({ ...f, pin: digits }));
+                }}
+              />
+            </div>
+          </>
+        )}
 
         {/* USER ROLES — button opens the separate role-selection drawer */}
         <div>

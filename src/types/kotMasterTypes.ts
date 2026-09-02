@@ -44,7 +44,7 @@ export interface OrderType {
   admin_id: number;
   name: string;
   local_name?: string | null;
-  order_mode: "Dine In" | "Takeaway" | "Online";
+  order_mode: "Dine In" | "Takeaway" | "Delivery" | "Online";
 }
 
 export interface Kitchen {

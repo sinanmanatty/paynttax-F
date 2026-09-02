@@ -87,3 +87,15 @@ export const userLogin = async (
 
   return response.data;
 };
+
+// =====================================
+// STAFF PIN LOGIN (Waiter / Kitchen Staff / Cashier fast terminal switching)
+// =====================================
+export const staffPinLogin = async (adminId: number, pin: string) => {
+  const response = await api.post("/auth/staff-pin-login", {
+    admin_id: adminId,
+    pin,
+  });
+
+  return response.data;
+};

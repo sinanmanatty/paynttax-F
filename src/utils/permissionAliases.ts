@@ -16,6 +16,14 @@ export function hasPermission(permissions: string[] | undefined, permission?: st
     // from losing access now that it's a standalone page with its own
     // permission — they can be scoped down later via role edit.
     BARCODE: ["SETTINGS"],
+    // KOT used to be nested under Billing and its sidebar.ts section was
+    // (buggily) still gated on permission: "BILLING" after the 2026-08-31
+    // split into its own top-level section with a real "KOT" permission
+    // constant (see roleGroups.ts / permissions.ts). Admins who saved
+    // their roles before that fix only have "BILLING" recorded, not
+    // "KOT" -- this alias keeps their KOT menu visible without forcing a
+    // re-save of every existing admin's roles.
+    KOT: ["BILLING"],
   };
   return (
     available.includes("ALL") ||

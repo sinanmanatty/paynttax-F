@@ -104,6 +104,8 @@ export const getKots = (params?: {
 }) => api.get("/kot", { params: params ?? {} });
 export const getKotById = (id: number) => api.get(`/kot/${id}`);
 export const getNextKotNo = () => api.get("/kot/next-no");
+// Server-atomic, resets daily -- see KotRepository.get_next_takeaway_token.
+export const getNextTakeawayToken = () => api.get("/kot/next-takeaway-token");
 export const createKot = (data: any) => api.post("/kot", data);
 export const cancelKot = (id: number) => api.put(`/kot/${id}/cancel`);
 export const updateKotStatus = (id: number, status: string) =>
@@ -118,6 +120,12 @@ export const updateKotItemStatus = (
   itemId: number,
   status: string,
 ) => api.put(`/kot/${kotId}/items/${itemId}/status`, { status });
+export const transferKotTable = (
+  kotId: number,
+  tableId: number,
+  chairId?: number | null,
+) => api.put(`/kot/${kotId}/table-transfer`, { table_id: tableId, chair_id: chairId ?? null });
+export const getKitchenQueue = () => api.get("/kot/kitchen-queue");
 
 // =====================================================================
 // DELETE FUNCTIONS

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useAuthStore } from "../../../store/authStore";
 import { Eye, Printer } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -115,6 +116,7 @@ type SearchFilter = KotFilterValue;
 const PAGE_SIZE = 10;
 
 export default function KOTListPage() {
+  const isWaiter = useAuthStore((state) => state.staffRole === "waiter");
   const [rows, setRows] = useState<KotRow[]>([]);
 
   const [searchBy, setSearchBy] = useState<SearchFilter>("all");
@@ -513,13 +515,18 @@ export default function KOTListPage() {
             onShow={handleShow}
             onClear={handleClear}
             extraAction={
-              <button
-                type="button"
-                onClick={() => setMergeModalOpen(true)}
-                className="h-9 rounded-md bg-[#108670] px-4 text-sm font-semibold text-white hover:bg-[#0d735f]"
-              >
-                Merge KOTs
-              </button>
+              // merge_kots_handler is now blocked server-side for waiter
+              // (utils/roleGuard.py::no_waiter_kitchen) -- hidden here too,
+              // same "block waiter" spec as POS Cancel/Settle Bill.
+              !isWaiter ? (
+                <button
+                  type="button"
+                  onClick={() => setMergeModalOpen(true)}
+                  className="h-9 rounded-md bg-[#108670] px-4 text-sm font-semibold text-white hover:bg-[#0d735f]"
+                >
+                  Merge KOTs
+                </button>
+              ) : undefined
             }
           />
         </div>

@@ -6,12 +6,14 @@ import UnitForm from "./unitiForm";
 import { getParentCategories } from "../../services/creations/categoryService";
 import { getParentUnits } from "../../services/creations/unitService";
 import { getStockLocations } from "../../services/creations/stockLocationService";
+import { getKitchens } from "../../services/creations/kotMasterService";
 import { getAllTaxes } from "../../services/creations/taxService";
 import {
   getBarcodeSeries,
   previewBarcodeSeriesCode,
 } from "../../services/creations/barcodeSeriesService";
 import { getResponseList } from "../../utils/apiResponse";
+import { useAuthStore } from "../../store/authStore";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -47,6 +49,7 @@ export interface ProductFormPayload {
   is_non_inventory: boolean;
   is_tax_on_margin: boolean;  // ✅ new
   show_in_kot: boolean;
+  kitchen_id: number | null;
   sale_tax_percent: number;
   purchase_tax_percent: number;
   default_purchase_tax_id: number | null;
@@ -88,6 +91,7 @@ const DEFAULT = {
   is_non_inventory: false,
   is_tax_on_margin: true, // ✅ new — checked by default
   show_in_kot: true, // shown in the KOT (kitchen) grid by default
+  kitchen_id: "", // which station preps this item — see kot_kitchens
   sale_tax_percent: "0",  // ✅ changed from sale_tax_id
   purchase_tax_percent: "0", // ✅ changed from purchase_tax_id
   default_purchase_tax_id: "",
@@ -243,6 +247,11 @@ export default function ProductForm({
   // ── Dropdown data ───────────────────────────────────────────────────────────
   const [categories, setCategories] = useState<any[]>([]);
   const [units, setUnits] = useState<any[]>([]);
+  const [kitchens, setKitchens] = useState<any[]>([]);
+  // staff_role==null (pre-existing accounts / non-User-tier logins) counts
+  // as admin, matching backend roleGuard._staff_role() default.
+  const staffRole = useAuthStore((state) => state.staffRole);
+  const isAdminStaff = !staffRole || staffRole === "admin";
   const [taxes, setTaxes] = useState<any[]>([]);
   const [barcodeSeries, setBarcodeSeries] = useState<any[]>([]);
   const [selectedSeriesId, setSelectedSeriesId] = useState("");
@@ -272,6 +281,15 @@ export default function ProductForm({
       setUnits(getResponseList(res));
     } catch (err) {
       console.error("Failed to load units", err);
+    }
+  };
+
+  const loadKitchens = async () => {
+    try {
+      const res = await getKitchens();
+      setKitchens(getResponseList(res));
+    } catch (err) {
+      console.error("Failed to load kitchens", err);
     }
   };
 
@@ -334,6 +352,7 @@ export default function ProductForm({
     loadUnits();
     loadTaxes();
     loadBarcodeSeries();
+    loadKitchens();
   }, []);
 
   // ── Populate on edit ────────────────────────────────────────────────────────
@@ -355,6 +374,7 @@ export default function ProductForm({
         // type-based default only if the API ever omits the field.
         show_in_kot:
           initialData.show_in_kot ?? (initialData.item_type !== "service"),
+        kitchen_id: String(initialData.kitchen_id ?? ""),
         sale_tax_percent: String(initialData.sale_tax_percent ?? 0), // ✅
         purchase_tax_percent: String(initialData.purchase_tax_percent ?? 0), // ✅
         default_purchase_tax_id: String(initialData.default_purchase_tax_id ?? ""),
@@ -435,6 +455,7 @@ export default function ProductForm({
       is_non_inventory: form.is_non_inventory,
       is_tax_on_margin: form.is_tax_on_margin, // ✅ new
       show_in_kot: form.show_in_kot,
+      kitchen_id: form.kitchen_id ? Number(form.kitchen_id) : null,
       sale_tax_percent: parseFloat(form.sale_tax_percent) || 0, // ✅
       purchase_tax_percent: parseFloat(form.purchase_tax_percent) || 0, // ✅
       default_purchase_tax_id: form.default_purchase_tax_id ? Number(form.default_purchase_tax_id) : null,
@@ -1042,6 +1063,34 @@ export default function ProductForm({
             (appears in the kitchen ordering grid)
           </span>
         </div>
+
+        {/* Kitchen Station — which kot_kitchens row preps this item.
+            Snapshot-copied onto KOTItem.kitchen_id at KOT creation, read by
+            a kitchen_staff user's /kds queue (repository/billing/
+            KotRepository.py::get_kitchen_queue). Only meaningful when Show
+            in KOT is on, but left selectable regardless -- an admin might
+            toggle Show in KOT later without re-visiting this field.
+            Restricted to staff_role==admin -- cashier/waiter have ITEM
+            permission on this form too but should not be reassigning
+            kitchen routing. */}
+        {isAdminStaff && (
+          <div>
+            <label className="label">Kitchen Station</label>
+            <select
+              name="kitchen_id"
+              value={form.kitchen_id}
+              className="input"
+              onChange={handleChange}
+            >
+              <option value="">No Station Assigned</option>
+              {kitchens.map((k) => (
+                <option key={k.id} value={k.id}>
+                  {k.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* ── SUB TABS ──────────────────────────────────────────────────────── */}
         {/* Non-Inventory Item follows the same "no stock tracking" ERP rule

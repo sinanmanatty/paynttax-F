@@ -16,18 +16,22 @@ function KotDetailRedirect() {
 // ======================================================
 
 import Login from "../pages/login";
+import StaffPinLogin from "../pages/auth/StaffPinLogin";
 
 // ======================================================
 // DASHBOARD
 // ======================================================
 
 import Dashboard from "../pages/dashboards/Dashboard";
+import KDSPage from "../pages/kds/KDSPage";
+import WaiterTableGrid from "../pages/waiter/WaiterTableGrid";
+import WaiterOrderScreen from "../pages/waiter/WaiterOrderScreen";
 
 // ======================================================
 // BILLING
 // ======================================================
 
-import POSPage from "../pages/billing/pos";
+import POSEntry from "../pages/billing/POSEntry";
 import BillingPage from "../pages/billing/billingPage";
 import ServiceInvoicePage from "../pages/billing/ServiceInvoicePage";
 import TransactionHistoryPage from "../pages/billing/TransactionHistoryPage";
@@ -179,6 +183,7 @@ export default function AppRoutes() {
       {/* ====================================================== */}
 
       <Route path="/" element={<Login />} />
+      <Route path="/pin-login" element={<StaffPinLogin />} />
 
       {/* ====================================================== */}
       {/* DASHBOARD */}
@@ -195,15 +200,52 @@ export default function AppRoutes() {
         }
       />
 
+      {/* Kitchen Display Screen -- kitchen_staff is force-redirected here
+          by ProtectedRoute from every other route (see
+          src/routes/ProtectedRoute.tsx), so this is the only screen that
+          account type ever actually lands on. */}
+      <Route
+        path="/kds"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]}>
+            <KDSPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Captain / Waiter mobile view -- waiter is hard-locked to these two
+          routes by ProtectedRoute (see src/routes/ProtectedRoute.tsx),
+          mirroring the kitchen_staff -> /kds lock above. */}
+      <Route
+        path="/waiter"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]}>
+            <WaiterTableGrid />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/waiter/order"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]}>
+            <WaiterOrderScreen />
+          </ProtectedRoute>
+        }
+      />
+
       {/* ====================================================== */}
       {/* BILLING */}
       {/* ====================================================== */}
 
+      {/* One POS route -- POSEntry picks Restaurant/Cafe screen vs the
+          original walk-in retail screen based on the logged-in Admin's
+          business_category. See project_role_categorization_pos_kot_rebuild.md. */}
       <Route
         path="/billing/pos"
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="POS">
-            <POSPage />
+            <POSEntry />
           </ProtectedRoute>
         }
       />

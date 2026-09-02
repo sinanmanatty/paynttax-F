@@ -71,6 +71,11 @@ export interface InvoiceCreate {
   // Immediate Posting workflow: "draft" -> document only, no stock/ledger.
   // "posted" (default) -> full posting workflow.
   status?: "draft" | "posted";
+  // Order-mode metadata (cover_count/token_number/delivery_address/
+  // aggregator info) -- see models/billing/KotModel.py::order_meta_json.
+  // Optional; when creating from a KOT and omitted, the backend copies
+  // it across from the source KOT automatically.
+  order_meta_json?: Record<string, unknown>;
   items: InvoiceItemCreate[];
 }
 

@@ -74,7 +74,7 @@ const config: CreationListPageConfig<User> = {
   buildPayload: () => ({}),
   customSubmit: async ({ mode, formData, selectedRow, reload, setError, closeDrawer }) => {
     try {
-      const payload = {
+      const payload: any = {
         username: formData?.username,
         full_name: formData?.fullName,
         password: formData?.password,
@@ -82,7 +82,17 @@ const config: CreationListPageConfig<User> = {
         branch_id: Number(formData?.branch_id),
         roles: formData?.roles || [],
         status: formData?.status,
+        staff_role: formData?.staffRole || "admin",
+        assigned_kitchen_id: formData?.assignedKitchenId
+          ? Number(formData.assignedKitchenId)
+          : null,
       };
+      // Blank PIN on edit means "leave unchanged" -- only send the key
+      // when the admin actually typed something (create always sends it,
+      // even as null, since UserCreate.pin is optional and None is fine).
+      if (mode === "create" || formData?.pin) {
+        payload.pin = formData?.pin || null;
+      }
       if (mode === "create") {
         await createUser(payload);
       } else {

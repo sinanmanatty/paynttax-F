@@ -100,7 +100,16 @@ const Login = () => {
 
         localStorage.setItem("user", JSON.stringify(data.data));
 
-        login(data.data.company_name, "admin", data.data.custom_roles || [], data.data.id);
+        login(
+          data.data.company_name,
+          "admin",
+          data.data.custom_roles || [],
+          data.data.id,
+          data.data.business_category || null,
+          null,
+          null,
+          data.data.id,
+        );
 
         navigate("/dashboard");
 
@@ -154,9 +163,30 @@ const Login = () => {
 
         localStorage.setItem("user", JSON.stringify(data.user));
 
-        login(data.user.username, "user", data.user.permissions || [], data.user.id);
+        login(
+          data.user.username,
+          "user",
+          data.user.permissions || [],
+          data.user.id,
+          null,
+          data.user.staff_role || null,
+          data.user.assigned_kitchen_id ?? null,
+          data.user.admin_id ?? null,
+        );
 
-        navigate("/dashboard");
+        // Waiter/Kitchen Staff structure (2026-09-01): these two roles
+        // never land on the generic dashboard -- kitchen_staff always
+        // opens straight into their station's KDS queue, waiter always
+        // opens straight into the POS table-ordering view. Every other
+        // staff_role (admin/cashier/null) keeps the normal dashboard
+        // landing.
+        if (data.user.staff_role === "kitchen_staff") {
+          navigate("/kds");
+        } else if (data.user.staff_role === "waiter") {
+          navigate("/waiter");
+        } else {
+          navigate("/dashboard");
+        }
 
         return;
       } catch (err: any) {

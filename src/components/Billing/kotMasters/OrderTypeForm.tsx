@@ -6,7 +6,12 @@ interface OrderTypeFormProps {
   setFormData?: (data: any) => void;
 }
 
-const orderModes = ["Dine In", "Takeaway", "Online"];
+// "Delivery" added 2026-09-02 for the RestaurantCafePOS 4-mode order
+// switcher (DINE_IN/TAKEAWAY/DELIVERY/ONLINE) -- see CartPanel.tsx's
+// ORDER_TYPE_SLOTS, which was already rendering a Delivery tab that
+// could never actually be enabled without an Order Type row set to this
+// exact order_mode value existing.
+const orderModes = ["Dine In", "Takeaway", "Delivery", "Online"];
 
 export default function OrderTypeForm({
   mode = "create",
