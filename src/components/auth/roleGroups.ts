@@ -8,7 +8,8 @@ export type BusinessCategory =
   | "CAFE"
   | "BAKERY"
   | "WHOLESALE"
-  | "PHARMACY";
+  | "PHARMACY"
+  | "SELECT_ALL";
 
 export type CategoryPermission = {
   label: string;
@@ -50,6 +51,10 @@ export const BUSINESS_CATEGORIES: {
   {
     value: "PHARMACY",
     label: "Pharmacy",
+  },
+  {
+    value: "SELECT_ALL",
+    label: "Full Access",
   },
 ];
 
@@ -101,6 +106,8 @@ export const CATEGORY_PERMISSIONS: Record<
         PERMISSIONS.CREDIT_NOTE,
         PERMISSIONS.DEBIT_NOTE,
         PERMISSIONS.JOURNAL,
+        PERMISSIONS.PAYMENT,
+        PERMISSIONS.RECEIPT,
       ],
     },
 
@@ -207,6 +214,8 @@ export const CATEGORY_PERMISSIONS: Record<
         PERMISSIONS.CREDIT_NOTE,
         PERMISSIONS.DEBIT_NOTE,
         PERMISSIONS.BANK_RECONCILIATION,
+        PERMISSIONS.PAYMENT,
+        PERMISSIONS.RECEIPT,
       ],
     },
 
@@ -336,6 +345,8 @@ export const CATEGORY_PERMISSIONS: Record<
         PERMISSIONS.CREDIT_NOTE,
         PERMISSIONS.DEBIT_NOTE,
         PERMISSIONS.BANK_RECONCILIATION,
+        PERMISSIONS.PAYMENT,
+        PERMISSIONS.RECEIPT,
       ],
     },
 
@@ -458,6 +469,8 @@ export const CATEGORY_PERMISSIONS: Record<
         PERMISSIONS.CREDIT_NOTE,
         PERMISSIONS.DEBIT_NOTE,
         PERMISSIONS.BANK_RECONCILIATION,
+        PERMISSIONS.PAYMENT,
+        PERMISSIONS.RECEIPT,
       ],
     },
 
@@ -570,6 +583,8 @@ export const CATEGORY_PERMISSIONS: Record<
         PERMISSIONS.JOURNAL,
         PERMISSIONS.CREDIT_NOTE,
         PERMISSIONS.DEBIT_NOTE,
+        PERMISSIONS.PAYMENT,
+        PERMISSIONS.RECEIPT,
       ],
     },
 
@@ -678,6 +693,8 @@ export const CATEGORY_PERMISSIONS: Record<
         PERMISSIONS.JOURNAL,
         PERMISSIONS.CREDIT_NOTE,
         PERMISSIONS.DEBIT_NOTE,
+        PERMISSIONS.PAYMENT,
+        PERMISSIONS.RECEIPT,
       ],
     },
 
@@ -795,6 +812,8 @@ export const CATEGORY_PERMISSIONS: Record<
         PERMISSIONS.CREDIT_NOTE,
         PERMISSIONS.DEBIT_NOTE,
         PERMISSIONS.BANK_RECONCILIATION,
+        PERMISSIONS.PAYMENT,
+        PERMISSIONS.RECEIPT,
       ],
     },
 
@@ -915,6 +934,8 @@ export const CATEGORY_PERMISSIONS: Record<
         PERMISSIONS.JOURNAL,
         PERMISSIONS.CREDIT_NOTE,
         PERMISSIONS.DEBIT_NOTE,
+        PERMISSIONS.PAYMENT,
+        PERMISSIONS.RECEIPT,
       ],
     },
 
@@ -968,6 +989,19 @@ export const CATEGORY_PERMISSIONS: Record<
         PERMISSIONS.SECURITY,
         PERMISSIONS.BARCODE,
       ],
+    },
+  ],
+
+  // ============================================================
+  // SELECT_ALL (FULL ACCESS)
+  // Dynamically derived from the master PERMISSIONS list -- never
+  // manually enumerated, so any permission added to permissions.ts
+  // is automatically included here without another mapping update.
+  // ============================================================
+  SELECT_ALL: [
+    {
+      label: "Full Access",
+      permissions: Object.values(PERMISSIONS),
     },
   ],
 };
