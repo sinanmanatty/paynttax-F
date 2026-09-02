@@ -12,6 +12,8 @@ import DeleteConfirmPopup from "../common/DeleteConfirmPopup";
 import { useTableFilter } from "../hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { getResponseList } from "../../utils/apiResponse";
+import { exportTableToExcel } from "../../utils/exportToExcel";
+import ImportWizard from "../importExport/ImportWizard";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -26,6 +28,15 @@ type FormProps = {
 export type CreationListPageConfig<T extends { id: number }> = {
   /** Used for Breadcrumb, BillingHeaderCard, and openPrintForm type */
   breadcrumbType: string;
+  /**
+   * Entity key in services/import_export/entity_registry.py (backend) —
+   * enables the Import button/wizard for this page. Omit to leave Import
+   * disabled (existing pages that don't set this are unaffected — no new
+   * button appears unless config/headerActions.ts also lists "import" for
+   * that breadcrumbType). Export needs no opt-in: it reuses printColumns/
+   * filterColumns + already-loaded rows, same as Item's Export today.
+   */
+  importEntity?: string;
   /** Singular label e.g. "Customer", "Branch" — used in titles and messages */
   entityLabel: string;
   columns: Column<T>[];
@@ -124,6 +135,7 @@ export default function CreationListPage<T extends { id: number }>({
   const [deleting, setDeleting] = useState(false);
   const [summary, setSummary] = useState<any>(undefined);
   const [formKey, setFormKey] = useState(0);
+  const [importOpen, setImportOpen] = useState(false);
 
   const { openPrintForm } = usePrintModal();
   const { filteredData, applyFilter } = useTableFilter(rows);
@@ -214,6 +226,25 @@ export default function CreationListPage<T extends { id: number }>({
       columns: printColumns,
       rows: [row],
     });
+  };
+
+  const handleExport = () => {
+    exportTableToExcel(printColumns, filteredData, config.breadcrumbType);
+  };
+
+  const handleHeaderAction = (action: string) => {
+    if (action === "export") {
+      handleExport();
+      return;
+    }
+    if (action === "import") {
+      if (!config.importEntity) {
+        setErrorMessage("Import is not available for this page yet.");
+        setErrorPopup(true);
+        return;
+      }
+      setImportOpen(true);
+    }
   };
 
   const handleSubmit = async () => {
@@ -339,6 +370,7 @@ export default function CreationListPage<T extends { id: number }>({
             type={config.breadcrumbType as any}
             onCreateClick={handleCreate}
             onPrintClick={handlePrint}
+            onAction={handleHeaderAction}
           />
 
           {config.summaryType && summary !== undefined && (
@@ -415,6 +447,19 @@ export default function CreationListPage<T extends { id: number }>({
         onClose={() => setErrorPopup(false)}
         onConfirm={() => setErrorPopup(false)}
       />
+
+      {config.importEntity && (
+        <ImportWizard
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          entity={config.importEntity}
+          entityLabel={config.entityLabel}
+          onImported={() => {
+            loadData();
+            if (config.loadSummary) doLoadSummary();
+          }}
+        />
+      )}
     </Layout>
   );
 }

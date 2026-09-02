@@ -1,54 +1,41 @@
+import * as XLSX from "xlsx";
+
 export interface ExportColumn {
   key: string;
   label: string;
 }
 
-const escapeHtml = (value: unknown) =>
-  String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-
 /**
- * Exports table data as an Excel-compatible .xls file using the column labels
- * as headers. This avoids requiring an extra runtime package in Vite.
+ * Exports table data as a genuine .xlsx workbook (SheetJS — same library
+ * already used to parse uploaded import files in importParser.ts).
  */
 export function exportTableToExcel(
   columns: ExportColumn[],
   rows: any[],
   fileName: string,
 ) {
-  const headerRow = columns
-    .map((column) => `<th>${escapeHtml(column.label)}</th>`)
-    .join("");
-  const bodyRows = rows
-    .map(
-      (row) =>
-        `<tr>${columns
-          .map((column) => `<td>${escapeHtml(row?.[column.key])}</td>`)
-          .join("")}</tr>`,
-    )
-    .join("");
-  const html = `
-    <html>
-      <head><meta charset="utf-8" /></head>
-      <body>
-        <table>
-          <thead><tr>${headerRow}</tr></thead>
-          <tbody>${bodyRows}</tbody>
-        </table>
-      </body>
-    </html>
-  `;
-  const blob = new Blob([html], {
-    type: "application/vnd.ms-excel;charset=utf-8;",
+  const aoa: any[][] = [
+    columns.map((column) => column.label),
+    ...rows.map((row) => columns.map((column) => row?.[column.key] ?? "")),
+  ];
+
+  const worksheet = XLSX.utils.aoa_to_sheet(aoa);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, "Sheet1");
+
+  const buffer: ArrayBuffer = XLSX.write(workbook, {
+    bookType: "xlsx",
+    type: "array",
+  });
+
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
   const safeName = fileName.replace(/[^a-z0-9_\-]+/gi, "_");
   const link = document.createElement("a");
 
   link.href = URL.createObjectURL(blob);
-  link.download = `${safeName}.xls`;
+  link.download = `${safeName}.xlsx`;
   link.click();
   URL.revokeObjectURL(link.href);
 }

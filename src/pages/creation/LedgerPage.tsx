@@ -17,6 +17,8 @@ import { ledgerColumns } from "../../components/creation/ledgerColumns";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { getResponseList, getResponseObject } from "../../utils/apiResponse";
+import { exportTableToExcel } from "../../utils/exportToExcel";
+import ImportWizard from "../../components/importExport/ImportWizard";
 
 import {
   getAllLedgers,
@@ -43,6 +45,7 @@ export default function LedgerPage() {
   const [errorPopup, setErrorPopup] = useState(false);
   const [selectedLedger, setSelectedLedger] = useState<any>(null);
   const [formKey, setFormKey] = useState(0);
+  const [importOpen, setImportOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [editSource, setEditSource] = useState<
     "ledger" | "customer" | "supplier"
@@ -224,6 +227,10 @@ export default function LedgerPage() {
             type="ledger"
             onCreateClick={handleCreateLedger}
             onPrintClick={handlePrintLedgers}
+            onAction={(action) => {
+              if (action === "export") exportTableToExcel(printColumns, filteredData, "ledger");
+              if (action === "import") setImportOpen(true);
+            }}
           />
 
           <SearchAndNavigateRow
@@ -312,6 +319,14 @@ export default function LedgerPage() {
         message={errorMessage}
         onClose={() => setErrorPopup(false)}
         onConfirm={() => setErrorPopup(false)}
+      />
+
+      <ImportWizard
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        entity="ledger"
+        entityLabel="Ledger"
+        onImported={loadLedgers}
       />
     </Layout>
   );

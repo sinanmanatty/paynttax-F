@@ -16,6 +16,8 @@ import { taxModelColumns } from "../../components/creation/taxModelColumns";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { getResponseList } from "../../utils/apiResponse";
+import { exportTableToExcel } from "../../utils/exportToExcel";
+import ImportWizard from "../../components/importExport/ImportWizard";
 
 import {
   getAllTaxModels,
@@ -34,6 +36,7 @@ export default function TaxModelPage() {
   const [errorPopup, setErrorPopup] = useState(false);
   const [selectedTaxModel, setSelectedTaxModel] = useState<any>(null);
   const [formKey, setFormKey] = useState(0);
+  const [importOpen, setImportOpen] = useState(false);
 
   const { openPrintForm } = usePrintModal();
   const { filteredData, applyFilter } = useTableFilter(taxModels);
@@ -148,6 +151,10 @@ export default function TaxModelPage() {
             type="tax_model"
             onCreateClick={handleCreate}
             onPrintClick={handlePrintTaxModels}
+            onAction={(action) => {
+              if (action === "export") exportTableToExcel(printColumns, filteredData, "tax_model");
+              if (action === "import") setImportOpen(true);
+            }}
           />
 
           <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
@@ -202,6 +209,14 @@ export default function TaxModelPage() {
         message={errorMessage}
         onClose={() => setErrorPopup(false)}
         onConfirm={() => setErrorPopup(false)}
+      />
+
+      <ImportWizard
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        entity="tax_model"
+        entityLabel="Tax Model"
+        onImported={loadTaxModels}
       />
     </Layout>
   );

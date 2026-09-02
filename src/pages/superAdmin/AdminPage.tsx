@@ -174,6 +174,8 @@ export default function AdminPage() {
 
         currency_symbol: formData.currencySymbol || "",
 
+        business_category: formData.businessCategory || null,
+
         admin_name: formData.adminName || "",
 
         email: formData.email || "",

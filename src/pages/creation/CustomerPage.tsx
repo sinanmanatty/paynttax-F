@@ -58,6 +58,7 @@ export default function CustomerPage() {
   const config: CreationListPageConfig<Customer> = {
     breadcrumbType: "customer",
     entityLabel: "Customer",
+    importEntity: "customer",
     columns,
     getAll: () => getAllCustomers({ direct_only: true }),
     create: createCustomer,

@@ -158,10 +158,12 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         {
           name: "Payment",
           path: "/accounting/payment",
+          permission: "PAYMENT",
         },
         {
           name: "Receipt",
           path: "/accounting/receipt",
+          permission: "RECEIPT",
         },
         {
           name: "Journal",
@@ -193,52 +195,52 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       name: "KOT",
       icon: UtensilsCrossed,
       path: "#",
-      permission: "BILLING",
+      permission: "KOT",
       children: [
         {
           name: "New KOT",
           path: "/kot/new",
-          permission: "BILLING",
+          permission: "KOT",
         },
         {
           name: "KOT List",
           path: "/kot-masters/kot-list",
-          permission: "BILLING",
+          permission: "KOT",
         },
         {
           name: "Order Type",
           path: "/kot-masters/order-type",
-          permission: "BILLING",
+          permission: "KOT_MASTERS",
         },
         {
           name: "Kitchen Master",
           path: "/kot-masters/kitchens",
-          permission: "BILLING",
+          permission: "KOT_MASTERS",
         },
         {
           name: "Floor Master",
           path: "/kot-masters/floors",
-          permission: "BILLING",
+          permission: "KOT_MASTERS",
         },
         {
           name: "Section Master",
           path: "/kot-masters/sections",
-          permission: "BILLING",
+          permission: "KOT_MASTERS",
         },
         {
           name: "Table Master",
           path: "/kot-masters/tables",
-          permission: "BILLING",
+          permission: "KOT_MASTERS",
         },
         {
           name: "Chair Master",
           path: "/kot-masters/chairs",
-          permission: "BILLING",
+          permission: "KOT_MASTERS",
         },
         {
           name: "Preparation Message Master",
           path: "/kot-masters/preparation-message",
-          permission: "BILLING",
+          permission: "KOT_MASTERS",
         },
       ],
     },
@@ -330,10 +332,12 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
             {
               name: "Purchase Report",
               path: "/report/purchase-report",
+              permission: "PURCHASE_REPORT",
             },
             {
               name: "Purchase Return Report",
               path: "/report/purchase-return-report",
+              permission: "PURCHASE_RETURN_REPORT",
             },
           ],
         },
@@ -346,6 +350,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
             {
               name: "Sales Report",
               path: "/report/sales-report",
+              permission: "SALES_REPORT",
             },
             {
               name: "Service Report",
@@ -355,6 +360,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
             {
               name: "Sales Return Report",
               path: "/report/sales-return-report",
+              permission: "SALES_RETURN_REPORT",
             },
           ],
         },
@@ -367,14 +373,17 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
             {
               name: "Profit & Loss",
               path: "/report/profit-loss-report",
+              permission: "PROFIT_LOSS_REPORT",
             },
             {
               name: "Balance Sheet",
               path: "/report/balance-sheet-report",
+              permission: "BALANCE_SHEET_REPORT",
             },
             {
               name: "Trial Balance",
               path: "/report/trial-balance-report",
+              permission: "TRIAL_BALANCE_REPORT",
             },
           ],
         },
@@ -382,6 +391,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         {
           name: "Tax Report",
           path: "#",
+          permission: "TAX_REPORT",
           children: [
             {
               name: "Input Tax Report",
@@ -630,10 +640,12 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         {
           name: "Payment",
           path: "/accounting/payment",
+          permission: "PAYMENT",
         },
         {
           name: "Receipt",
           path: "/accounting/receipt",
+          permission: "RECEIPT",
         },
         {
           name: "Journal",
@@ -663,52 +675,52 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       name: "KOT",
       icon: UtensilsCrossed,
       path: "#",
-      permission: "BILLING",
+      permission: "KOT",
       children: [
         {
           name: "New KOT",
           path: "/kot/new",
-          permission: "BILLING",
+          permission: "KOT",
         },
         {
           name: "KOT List",
           path: "/kot-masters/kot-list",
-          permission: "BILLING",
+          permission: "KOT",
         },
         {
           name: "Order Type",
           path: "/kot-masters/order-type",
-          permission: "BILLING",
+          permission: "KOT_MASTERS",
         },
         {
           name: "Kitchen Master",
           path: "/kot-masters/kitchens",
-          permission: "BILLING",
+          permission: "KOT_MASTERS",
         },
         {
           name: "Floor Master",
           path: "/kot-masters/floors",
-          permission: "BILLING",
+          permission: "KOT_MASTERS",
         },
         {
           name: "Section Master",
           path: "/kot-masters/sections",
-          permission: "BILLING",
+          permission: "KOT_MASTERS",
         },
         {
           name: "Table Master",
           path: "/kot-masters/tables",
-          permission: "BILLING",
+          permission: "KOT_MASTERS",
         },
         {
           name: "Chair Master",
           path: "/kot-masters/chairs",
-          permission: "BILLING",
+          permission: "KOT_MASTERS",
         },
         {
           name: "Preparation Message Master",
           path: "/kot-masters/preparation-message",
-          permission: "BILLING",
+          permission: "KOT_MASTERS",
         },
       ],
     },
@@ -790,6 +802,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         {
           name: "Purchase",
           path: "#",
+          permission: "PURCHASE_REPORT",
           children: [
             {
               name: "Purchase Report",
@@ -806,6 +819,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         {
           name: "Sales",
           path: "#",
+          permission: "SALES_REPORT",
           children: [
             {
               name: "Sales Report",
@@ -827,6 +841,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         {
           name: "Tax Report",
           path: "#",
+          permission: "TAX_REPORT",
           children: [
             {
               name: "Input Tax Report",
@@ -927,6 +942,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         {
           name: "Final Report",
           path: "#",
+          permission: "FINAL_REPORT",
           children: [
             {
               name: "Profit & Loss",

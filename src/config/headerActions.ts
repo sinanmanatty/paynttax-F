@@ -7,6 +7,7 @@ import {
   EXPORT_ACTION,
   EXPORT_CREATE_ACTION,
   PRINT_EXPORT_CREATE_ACTIONS,
+  CRUD_IMPORT_EXPORT_ACTIONS,
 } from "./commonActions";
 
 export const headerActions = {
@@ -131,6 +132,7 @@ purchase: [
 
   add_product: [
     { label: "Create",       action: "create",       variant: "primary" },
+    { label: "Import",       action: "import",       variant: "primary" },
     { label: "Export",       action: "export",       variant: "primary" },
   ],
 
@@ -151,21 +153,25 @@ purchase: [
   ledger_report: CRUD_ACTIONS_2,
   user:         SIMPLE_CREATE,
 
-  customer:             CRUD_ACTIONS,
-  supplier:             CRUD_ACTIONS,
-  employee:             CRUD_ACTIONS,
-  bank:                 CRUD_ACTIONS,
+  // ── Master Data with Import/Export (see components/importExport/ImportWizard.tsx
+  // and services/import_export/entity_registry.py — these 10 + add_product
+  // above are the 11 entities the wizard supports) ─────────────────────────
+  customer:             CRUD_IMPORT_EXPORT_ACTIONS,
+  supplier:             CRUD_IMPORT_EXPORT_ACTIONS,
+  category:             CRUD_IMPORT_EXPORT_ACTIONS,
+  ledger:               CRUD_IMPORT_EXPORT_ACTIONS,
+  tax_model:            CRUD_IMPORT_EXPORT_ACTIONS,
+  tax:                  CRUD_IMPORT_EXPORT_ACTIONS,
+  bank:                 CRUD_IMPORT_EXPORT_ACTIONS,
+  employee:             CRUD_IMPORT_EXPORT_ACTIONS,
+  vehicle:              CRUD_IMPORT_EXPORT_ACTIONS,
+  stockLocation:        CRUD_IMPORT_EXPORT_ACTIONS,
+
   unit:                 CRUD_ACTIONS,
   barcode_series:       CRUD_ACTIONS,
-  category:             CRUD_ACTIONS,
-  ledger:               CRUD_ACTIONS,
-  tax_model:            CRUD_ACTIONS,
-  tax:                  CRUD_ACTIONS,
   tax_component:        CRUD_ACTIONS,
   account_group:        CRUD_ACTIONS,
   branch:               CRUD_ACTIONS,
-  vehicle:              CRUD_ACTIONS,
-  stockLocation:            CRUD_ACTIONS,
   counter:              CRUD_ACTIONS,
   department:           CRUD_ACTIONS,
   stock_adjustment_type: CRUD_ACTIONS,

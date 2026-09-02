@@ -22,6 +22,7 @@ import { useTableFilter } from "../../components/hooks/useTableFilter";
 import type { Product } from "../../types/creationTable";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import { exportTableToExcel } from "../../utils/exportToExcel";
+import ImportWizard from "../../components/importExport/ImportWizard";
 
 const formatNumber = (value: unknown, decimals = 2) => {
   const number = Number(value ?? 0);
@@ -167,6 +168,7 @@ export default function AddProductPage() {
   const [deletePopup, setDeletePopup] = useState(false);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [formKey, setFormKey] = useState(0);
+  const [importOpen, setImportOpen] = useState(false);
 
   const { filteredData, applyFilter } = useTableFilter(products);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -302,6 +304,7 @@ export default function AddProductPage() {
             onCreateClick={handleCreateProduct}
             onAction={(action) => {
               if (action === "export") handleExport();
+              if (action === "import") setImportOpen(true);
             }}
           />
           <SearchAndNavigateRow
@@ -363,6 +366,14 @@ export default function AddProductPage() {
         successOpen={successOpen}
         successMessage={successMessage}
         onSuccessClose={() => setSuccessOpen(false)}
+      />
+
+      <ImportWizard
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        entity="item"
+        entityLabel="Item"
+        onImported={loadProducts}
       />
     </Layout>
   );

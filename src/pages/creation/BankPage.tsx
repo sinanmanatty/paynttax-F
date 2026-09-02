@@ -19,6 +19,7 @@ const normalizeBank = (bank: any): Bank => ({
 const config: CreationListPageConfig<Bank> = {
   breadcrumbType: "bank",
   entityLabel: "Bank",
+  importEntity: "bank",
   columns: bankColumns,
   getAll: getBanks,
   create: createBank,

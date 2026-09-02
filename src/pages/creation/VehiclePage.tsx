@@ -13,6 +13,7 @@ import type { CreationListPageConfig } from "../../components/creation/CreationL
 const config: CreationListPageConfig<Vehicle> = {
   breadcrumbType: "vehicle",
   entityLabel: "Vehicle",
+  importEntity: "vehicle",
   columns: vehicleColumns,
   getAll: getVehicles,
   create: createVehicle,

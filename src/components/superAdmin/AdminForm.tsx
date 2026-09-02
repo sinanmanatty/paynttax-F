@@ -90,7 +90,7 @@ export default function AdminForm({
         businessCategory:
           initialData.business_category ||
           initialData.businessCategory ||
-          "SUPERMARKET",
+          "",
         username: initialData.username || "",
         password: "",
         confirmPassword: "",

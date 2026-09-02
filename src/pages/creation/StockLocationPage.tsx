@@ -13,6 +13,7 @@ import type { CreationListPageConfig } from "../../components/creation/CreationL
 const config: CreationListPageConfig<StockLocation> = {
   breadcrumbType: "stockLocation",
   entityLabel: "Stock Location",
+  importEntity: "stock_location",
   columns: stockLocationColumns,
   getAll: getStockLocations,
   create: createStockLocation,

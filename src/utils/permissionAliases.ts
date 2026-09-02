@@ -1,5 +1,5 @@
 export function hasPermission(permissions: string[] | undefined, permission?: string) {
-  if (!permission) return true;
+  if (!permission) return false;
   const available = permissions ?? [];
   const aliases: Record<string, string[]> = {
     SERVICE_INVOICE: ["BILLING"],

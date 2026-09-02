@@ -79,6 +79,7 @@ export default function SupplierPage() {
   const config: CreationListPageConfig<Supplier> = {
     breadcrumbType: "supplier",
     entityLabel: "Supplier",
+    importEntity: "supplier",
     columns,
     getAll: () => getAllSuppliers({ direct_only: true }),
     create: createSupplier,

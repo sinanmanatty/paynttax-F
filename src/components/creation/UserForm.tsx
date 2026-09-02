@@ -5,11 +5,20 @@ import { getAllBranches } from "../../services/creations/branchService";
 import { getAllowedRoles } from "../../services/creations/userService";
 import RightDrawer from "../common/RightDrawer";
 import { CATEGORY_PERMISSIONS } from "../auth/roleGroups";
+import { normalizePermissions } from "../../utils/permissionAliases";
+import {
+  FIXED_USER_ROLE_PRESETS,
+  FIXED_USER_ROLE_PRESET_ORDER,
+  USER_ROLE_PRESET_LABELS,
+  type FixedUserRolePreset,
+  type UserRolePreset,
+} from "../auth/userRoleGroups";
 
 // ── Merge every business category's permission groups into one flat,
 // deduplicated grouping source for display purposes only. Whether a
-// permission is actually selectable stays governed by roleOptions
-// (the admin's allowed-role list from getAllowedRoles()), not by this. ──
+// permission is actually selectable stays governed by liveAdminPermissions
+// (the calling Admin's current, live, normalized permission set), not by
+// this. ──
 const ALL_CATEGORY_GROUPS: { label: string; permissions: string[] }[] = (() => {
   const seenPermissions = new Set<string>();
   const order: string[] = [];
@@ -31,6 +40,46 @@ const ALL_CATEGORY_GROUPS: { label: string; permissions: string[] }[] = (() => {
 
   return order.map((label) => ({ label, permissions: byLabel.get(label)! }));
 })();
+
+// ── Set-equality helper. Every preset/selection comparison in this file
+// is set-based and order-independent. ──
+function setsEqual(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  const bSet = new Set(b);
+  return a.every((item) => bSet.has(item));
+}
+
+// ── Detects which preset (if any) a permission selection exactly
+// matches against the Admin's current live permissions. FULL_ACCESS is
+// checked first, then the six fixed presets in their approved order,
+// then CUSTOM as the fallback. Never persisted -- recomputed every
+// time from the live data. ──
+function detectPreset(
+  selected: string[],
+  liveAdminPermissions: string[],
+): UserRolePreset {
+  if (setsEqual(selected, liveAdminPermissions)) {
+    return "FULL_ACCESS";
+  }
+
+  for (const preset of FIXED_USER_ROLE_PRESET_ORDER) {
+    const candidate = FIXED_USER_ROLE_PRESETS[preset].filter((perm) =>
+      liveAdminPermissions.includes(perm),
+    );
+
+    if (setsEqual(candidate, selected)) {
+      return preset;
+    }
+  }
+
+  return "CUSTOM";
+}
+
+const PRESET_TABS: UserRolePreset[] = [
+  "FULL_ACCESS",
+  ...FIXED_USER_ROLE_PRESET_ORDER,
+  "CUSTOM",
+];
 
 interface UserFormProps {
   mode?: "create" | "edit";
@@ -56,74 +105,114 @@ export default function UserForm({
     status: "Active",
   });
 
-  const [roleOptions, setRoleOptions] = useState<string[]>([]);
-  const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
+  // ── The Admin's live, normalized permission set. Always fetched fresh
+  // from GET /user/allowed-roles (a DB-live read as of this change, not
+  // a JWT echo) -- never trust authStore or any stale token-embedded
+  // value for this feature. ──
+  const [liveAdminPermissions, setLiveAdminPermissions] = useState<string[]>([]);
+
+  // ── The User's originally-saved roles (edit mode), normalized once.
+  // Constant for this form session; used only to derive the orphan list
+  // against whatever liveAdminPermissions currently is. Never sent to
+  // the backend directly. ──
+  const [rawStoredRoles, setRawStoredRoles] = useState<string[]>([]);
+
+  // ── Committed selection -- always a subset of liveAdminPermissions.
+  // This is what actually gets submitted as `roles`. ──
+  const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
+
   const [branches, setBranches] = useState<any[]>([]);
 
   // ── ROLE DRAWER (separate nested form, same pattern as AdminForm) ──
   const [roleDrawerOpen, setRoleDrawerOpen] = useState(false);
-  const [tempSelectedRoles, setTempSelectedRoles] = useState<string[]>([]);
+  const [tempSelectedPermissions, setTempSelectedPermissions] = useState<
+    string[]
+  >([]);
+  const [tempActivePreset, setTempActivePreset] =
+    useState<UserRolePreset>("CUSTOM");
 
-  useEffect(() => {
-    getAllowedRoles()
-      .then((res) => {
-        console.log("USER:", res.data.user);
-
-        setRoleOptions(res.data.user?.permissions || []);
-      })
-      .catch((err) => {
-        console.log(err);
-        setRoleOptions([]);
-      });
-  }, []);
-
-  useEffect(() => {
-    if (mode === "edit" && initialData) {
-      setForm({
-        username: initialData.username || "",
-        fullName: initialData.full_name || "",
-        password: "",
-        confirmPassword: "",
-        joiningDate: initialData.joining_date || "",
-        email: initialData.email || "",
-        branch_id: initialData.branch_id || "",
-        status: initialData.status || "Active",
-      });
-
-      setSelectedRoles(initialData.permissions || initialData.roles || []);
-    } else {
-      setForm({
-        username: "",
-        fullName: "",
-        password: "",
-        confirmPassword: "",
-        joiningDate: "",
-        email: "",
-        branch_id: "",
-        status: "Active",
-      });
-
-      setSelectedRoles([]);
+  // ── Fetches the Admin's live permissions and updates state. Returns
+  // the value directly too, so callers that need it immediately (the
+  // seed effect below, and drawer-open) don't have to wait on a second
+  // render for state to catch up. ──
+  const fetchLiveAdminPermissions = async (): Promise<string[]> => {
+    try {
+      const res = await getAllowedRoles();
+      const live = normalizePermissions(res.data?.user?.permissions || []);
+      setLiveAdminPermissions(live);
+      return live;
+    } catch (err) {
+      console.log(err);
+      setLiveAdminPermissions([]);
+      return [];
     }
+  };
+
+  // ── Seed the form for the record being opened. Fetches live Admin
+  // permissions FIRST, then derives selectedPermissions from the
+  // stored roles against that fresh set -- avoids a race where the
+  // record loads before the permissions fetch resolves. ──
+  useEffect(() => {
+    let cancelled = false;
+
+    const seed = async () => {
+      const live = await fetchLiveAdminPermissions();
+      if (cancelled) return;
+
+      if (mode === "edit" && initialData) {
+        setForm({
+          username: initialData.username || "",
+          fullName: initialData.full_name || "",
+          password: "",
+          confirmPassword: "",
+          joiningDate: initialData.joining_date || "",
+          email: initialData.email || "",
+          branch_id: initialData.branch_id || "",
+          status: initialData.status || "Active",
+        });
+
+        const stored = normalizePermissions(
+          initialData.roles || initialData.permissions || [],
+        );
+
+        setRawStoredRoles(stored);
+        setSelectedPermissions(stored.filter((p) => live.includes(p)));
+      } else {
+        setForm({
+          username: "",
+          fullName: "",
+          password: "",
+          confirmPassword: "",
+          joiningDate: "",
+          email: "",
+          branch_id: "",
+          status: "Active",
+        });
+
+        setRawStoredRoles([]);
+        setSelectedPermissions([]);
+      }
+    };
+
+    seed();
+
+    return () => {
+      cancelled = true;
+    };
   }, [mode, initialData]);
 
   useEffect(() => {
     setFormData?.({
       ...form,
-      roles: selectedRoles,
+      roles: selectedPermissions,
       status: form.status,
     });
-
-    console.log("Form Data: ", form);
-  }, [form, selectedRoles, setFormData]);
+  }, [form, selectedPermissions, setFormData]);
 
   useEffect(() => {
     const loadBranches = async () => {
       try {
         const response = await getAllBranches();
-
-        console.log(response.data);
-
         setBranches(response.data || []);
       } catch (error) {
         console.log(error);
@@ -142,61 +231,138 @@ export default function UserForm({
     });
   };
 
-  // ── roleOptions is a runtime subset (the admin's own allowed roles),
-  // not the full PERMISSIONS list. Filter the merged category groups down
-  // to what's actually available, and bucket anything unmatched into
-  // "Other" so nothing silently disappears if roleOptions contains
-  // something not present in CATEGORY_PERMISSIONS.
-  const groupedAvailableRoles = ALL_CATEGORY_GROUPS.map((group) => ({
+  // ── Permissions on record for this User that the Admin no longer
+  // has. Always derived from rawStoredRoles vs the *current*
+  // liveAdminPermissions -- shown, never hidden, never selectable.
+  // Cleared automatically the moment Save is clicked, since
+  // selectedPermissions/tempSelectedPermissions never include these. ──
+  const orphanedPermissions = rawStoredRoles.filter(
+    (p) => !liveAdminPermissions.includes(p),
+  );
+
+  // ── Drawer-scoped groups: the merged category groups, filtered to
+  // what the Admin currently has. Anything the Admin has that isn't in
+  // any business-category group falls into "Other" so nothing silently
+  // disappears. ──
+  const groupedAvailablePermissions = ALL_CATEGORY_GROUPS.map((group) => ({
     label: group.label,
-    permissions: group.permissions.filter((p) => roleOptions.includes(p)),
+    permissions: group.permissions.filter((p) =>
+      liveAdminPermissions.includes(p),
+    ),
   })).filter((group) => group.permissions.length > 0);
 
   const groupedPermSet = new Set(
-    groupedAvailableRoles.flatMap((g) => g.permissions),
+    groupedAvailablePermissions.flatMap((g) => g.permissions),
   );
-  const ungroupedRoles = roleOptions.filter((r) => !groupedPermSet.has(r));
+  const ungroupedPermissions = liveAdminPermissions.filter(
+    (p) => !groupedPermSet.has(p),
+  );
 
   const displayGroups =
-    ungroupedRoles.length > 0
-      ? [...groupedAvailableRoles, { label: "Other", permissions: ungroupedRoles }]
-      : groupedAvailableRoles;
+    ungroupedPermissions.length > 0
+      ? [
+          ...groupedAvailablePermissions,
+          { label: "Other", permissions: ungroupedPermissions },
+        ]
+      : groupedAvailablePermissions;
 
-  // ── OPEN ROLE DRAWER: seed staging state from committed selectedRoles ──
-  const handleOpenRoleDrawer = () => {
-    setTempSelectedRoles([...selectedRoles]);
+  // ── OPEN ROLE DRAWER: refetch the Admin's live permissions fresh --
+  // never reuse a value fetched earlier in this form session -- then
+  // seed staged state from the committed selection. ──
+  const handleOpenRoleDrawer = async () => {
+    const live = await fetchLiveAdminPermissions();
+    const seeded = selectedPermissions.filter((p) => live.includes(p));
+
+    setTempSelectedPermissions(seeded);
+    setTempActivePreset(detectPreset(seeded, live));
     setRoleDrawerOpen(true);
   };
 
-  // ── SINGLE ROLE TOGGLE (staged) ──
-  const handleRoleToggleTemp = (role: string) => {
-    setTempSelectedRoles((prev) =>
-      prev.includes(role) ? prev.filter((r) => r !== role) : [...prev, role],
-    );
+  // ── SELECT A PRESET (staged). FULL_ACCESS and the six fixed presets
+  // replace the staged selection with `preset ∩ liveAdminPermissions`.
+  // Clicking CUSTOM just switches the active tab without touching the
+  // current selection -- manual edits already drive the same auto-
+  // recompute (see handlePermissionToggleTemp), this just exposes it as
+  // an explicit tab too. ──
+  const handleSelectPreset = (preset: UserRolePreset) => {
+    if (preset === "CUSTOM") {
+      setTempActivePreset("CUSTOM");
+      return;
+    }
+
+    const nextSelection =
+      preset === "FULL_ACCESS"
+        ? [...liveAdminPermissions]
+        : FIXED_USER_ROLE_PRESETS[preset as FixedUserRolePreset].filter((p) =>
+            liveAdminPermissions.includes(p),
+          );
+
+    setTempSelectedPermissions(nextSelection);
+    setTempActivePreset(preset);
   };
 
-  // ── GROUP TOGGLE (staged) ──
-  const handleGroupToggleTemp = (groupPermissions: string[]) => {
-    setTempSelectedRoles((prev) => {
-      const allSelected = groupPermissions.every((p) => prev.includes(p));
-      return allSelected
-        ? prev.filter((r) => !groupPermissions.includes(r))
-        : Array.from(new Set([...prev, ...groupPermissions]));
+  // ── SINGLE PERMISSION TOGGLE (staged). Only ever toggles permissions
+  // already inside liveAdminPermissions -- orphaned/unavailable
+  // permissions never reach this handler (their checkboxes are
+  // disabled, see the "No Longer Available" block below). After every
+  // toggle the active preset is recomputed from scratch: this is what
+  // auto-switches to Custom the instant the selection no longer matches
+  // the chosen preset, with no separate mode-switch step required. ──
+  const handlePermissionToggleTemp = (permission: string) => {
+    setTempSelectedPermissions((prev) => {
+      const next = prev.includes(permission)
+        ? prev.filter((p) => p !== permission)
+        : [...prev, permission];
+
+      setTempActivePreset(detectPreset(next, liveAdminPermissions));
+      return next;
     });
   };
 
-  // ── SELECT ALL (staged, across all available roleOptions) ──
-  const handleSelectAllTemp = () => {
-    setTempSelectedRoles((prev) =>
-      prev.length === roleOptions.length ? [] : [...roleOptions],
-    );
+  // ── GROUP TOGGLE (staged) -- same auto-recompute as single toggle. ──
+  const handleGroupToggleTemp = (groupPermissions: string[]) => {
+    setTempSelectedPermissions((prev) => {
+      const allSelected = groupPermissions.every((p) => prev.includes(p));
+      const next = allSelected
+        ? prev.filter((p) => !groupPermissions.includes(p))
+        : Array.from(new Set([...prev, ...groupPermissions]));
+
+      setTempActivePreset(detectPreset(next, liveAdminPermissions));
+      return next;
+    });
   };
 
-  // ── SAVE ROLES: commit staged picks back into selectedRoles ──
+  // ── SELECT ALL (staged) -- always means every permission currently
+  // available to this Admin, never a global list, never anything
+  // outside liveAdminPermissions. Selecting everything the Admin has
+  // is, by definition, Full Access, so the active tab resolves there
+  // via the same detectPreset used everywhere else. ──
+  const handleSelectAllTemp = () => {
+    const allSelected = setsEqual(
+      tempSelectedPermissions,
+      liveAdminPermissions,
+    );
+    const next = allSelected ? [] : [...liveAdminPermissions];
+
+    setTempSelectedPermissions(next);
+    setTempActivePreset(detectPreset(next, liveAdminPermissions));
+  };
+
+  // ── SAVE ROLES: commit staged picks back into selectedPermissions.
+  // Orphaned permissions were never part of tempSelectedPermissions, so
+  // they are never re-added here -- this commit is the intentional
+  // action that drops them from what the outer form's Save/Update will
+  // submit. Cancel/Close (RightDrawer's onClose) never calls this --
+  // it only closes the drawer, discarding all staged state. ──
   const handleSaveRoles = () => {
-    setSelectedRoles(tempSelectedRoles);
+    setSelectedPermissions(tempSelectedPermissions);
     setRoleDrawerOpen(false);
   };
+
+  const activePresetLabel =
+    USER_ROLE_PRESET_LABELS[
+      detectPreset(selectedPermissions, liveAdminPermissions)
+    ];
 
   return (
     <div className="flex flex-col h-full">
@@ -324,14 +490,21 @@ export default function UserForm({
             className="w-full mt-1 px-3 py-2 rounded-md border border-gray-300 text-left flex items-center justify-between hover:bg-gray-50"
           >
             <span>
-              {selectedRoles.length > 0
-                ? `${selectedRoles.length} Role${
-                    selectedRoles.length > 1 ? "s" : ""
-                  } Selected`
+              {selectedPermissions.length > 0
+                ? `${activePresetLabel} · ${selectedPermissions.length} Permission${
+                    selectedPermissions.length > 1 ? "s" : ""
+                  }`
                 : "Select Roles"}
             </span>
             <span className="text-xs text-blue-600">Manage</span>
           </button>
+          {orphanedPermissions.length > 0 && (
+            <p className="text-xs text-amber-600 mt-1">
+              {orphanedPermissions.length} previously-granted permission
+              {orphanedPermissions.length > 1 ? "s are" : " is"} no longer
+              available on this account. Open Manage to review.
+            </p>
+          )}
         </div>
 
         {mode === "edit" && (
@@ -378,14 +551,34 @@ export default function UserForm({
         onSubmit={handleSaveRoles}
       >
         <div className="pb-5 space-y-3 text-sm">
+          {/* PRESET TABS */}
+          <div className="flex flex-wrap gap-2 mb-2">
+            {PRESET_TABS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => handleSelectPreset(preset)}
+                className={`px-3 py-1 text-xs rounded-full border ${
+                  tempActivePreset === preset
+                    ? "bg-[#0146AD] text-white border-[#0146AD]"
+                    : "bg-white text-gray-600 border-gray-300 hover:bg-gray-50"
+                }`}
+              >
+                {USER_ROLE_PRESET_LABELS[preset]}
+              </button>
+            ))}
+          </div>
+
           <div className="flex items-center justify-between mb-2">
-            <span className="font-semibold text-base">Add Roles</span>
+            <span className="font-semibold text-base">
+              Permissions ({tempSelectedPermissions.length})
+            </span>
             <button
               type="button"
               onClick={handleSelectAllTemp}
               className="px-3 py-1 text-xs bg-gray-200 rounded"
             >
-              {tempSelectedRoles.length === roleOptions.length
+              {setsEqual(tempSelectedPermissions, liveAdminPermissions)
                 ? "Unselect All"
                 : "Select All"}
             </button>
@@ -397,7 +590,7 @@ export default function UserForm({
 
           {displayGroups.map((group) => {
             const groupSelectedCount = group.permissions.filter((p) =>
-              tempSelectedRoles.includes(p),
+              tempSelectedPermissions.includes(p),
             ).length;
             const groupAllSelected =
               groupSelectedCount === group.permissions.length;
@@ -430,8 +623,8 @@ export default function UserForm({
                     >
                       <input
                         type="checkbox"
-                        checked={tempSelectedRoles.includes(perm)}
-                        onChange={() => handleRoleToggleTemp(perm)}
+                        checked={tempSelectedPermissions.includes(perm)}
+                        onChange={() => handlePermissionToggleTemp(perm)}
                         className="mt-0.5 shrink-0"
                       />
                       <span className="wrap-break-word min-w-0 flex-1 leading-snug">
@@ -443,6 +636,40 @@ export default function UserForm({
               </div>
             );
           })}
+
+          {/* ── ORPHANED PERMISSIONS — previously saved on this User, no
+              longer held by the Admin. Visible, clearly marked, locked —
+              never selectable, never re-addable. Saving drops them. ── */}
+          {orphanedPermissions.length > 0 && (
+            <div className="border border-amber-300 bg-amber-50 rounded-md p-3">
+              <p className="font-semibold text-amber-800 mb-2">
+                No Longer Available
+              </p>
+              <p className="text-xs text-amber-700 mb-2">
+                These were previously granted to this User, but the Admin
+                account no longer has them. They cannot be re-selected and
+                will be removed when roles are saved.
+              </p>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                {orphanedPermissions.map((perm) => (
+                  <label
+                    key={perm}
+                    className="flex items-start gap-2 min-w-0 opacity-60"
+                  >
+                    <input
+                      type="checkbox"
+                      checked
+                      disabled
+                      className="mt-0.5 shrink-0"
+                    />
+                    <span className="wrap-break-word min-w-0 flex-1 leading-snug line-through">
+                      {perm}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </RightDrawer>
     </div>
