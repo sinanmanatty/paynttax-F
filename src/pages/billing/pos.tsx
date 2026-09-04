@@ -59,6 +59,8 @@ import {
 } from "../../services/billing/invoiceService";
 import { todayLocalDate } from "../../utils/localDate";
 import { calcTaxLine, round4 } from "../../utils/taxCalculation";
+import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
+import type { OfferPreview } from "../../services/billing/offerResolutionService";
 
 const normalizeText = (value: any) =>
   String(value || "")
@@ -198,6 +200,40 @@ export default function POS() {
 
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
   const [selectedEmployee, setSelectedEmployee] = useState<any>(null);
+
+  // Display-only Offer Campaigns preview -- see useOfferPreviews.ts.
+  // create_invoice always re-resolves every line itself (existing
+  // authoritative pricing, unchanged); this only lets the cashier see the
+  // same price/cap before Pay.
+  const offerPreviews = useOfferPreviews(
+    cart.map((item) => ({ product_id: item.id, qty: item.qty })),
+    selectedCustomer?.id ?? null,
+  );
+
+  // Customer offer-limit notification (informational only -- backend stays
+  // the sole enforcement path). Dedup by product_id + reason so re-renders
+  // or an unrelated qty tick on a different line never re-fire the toast.
+  const offerLimitToastRef = useRef<Record<number, string>>({});
+  useEffect(() => {
+    const seen = offerLimitToastRef.current;
+    const activeIds = new Set<number>();
+    for (const [pidStr, preview] of Object.entries(offerPreviews)) {
+      const pid = Number(pidStr);
+      if (preview.reason !== "limit_exhausted" && preview.reason !== "partial_limit") continue;
+      activeIds.add(pid);
+      if (seen[pid] === preview.reason) continue;
+      seen[pid] = preview.reason;
+      const message =
+        preview.message ||
+        (preview.reason === "limit_exhausted"
+          ? "Offer limit reached for this customer."
+          : "Offer limit: remaining quantity will be charged at normal price.");
+      toast(message, { icon: preview.reason === "limit_exhausted" ? "⚠️" : "ℹ️" });
+    }
+    for (const pid of Object.keys(seen)) {
+      if (!activeIds.has(Number(pid))) delete seen[Number(pid)];
+    }
+  }, [offerPreviews]);
 
   const [showCustomer, setShowCustomer] = useState(false);
   const [showNewCustomer, setShowNewCustomer] = useState(false);
@@ -1307,6 +1343,7 @@ export default function POS() {
             total={grandTotal}
             updateQty={updateQty}
             onEditItem={setEditingCartItem}
+            offerPreviews={offerPreviews}
             selectedCustomer={selectedCustomer}
             selectedEmployee={selectedEmployee}
             onCustomerClick={() => setShowCustomer(true)}
@@ -1452,6 +1489,7 @@ export default function POS() {
 
         <CartItemEditModal
           item={editingCartItem}
+          offerPreview={editingCartItem?.id ? offerPreviews[editingCartItem.id] : undefined}
           onClose={() => setEditingCartItem(null)}
           onDone={updateCartItem}
         />
@@ -1483,10 +1521,12 @@ export default function POS() {
 
 function CartItemEditModal({
   item,
+  offerPreview,
   onClose,
   onDone,
 }: {
   item: any | null;
+  offerPreview?: OfferPreview;
   onClose: () => void;
   onDone: (item: any) => void;
 }) {
@@ -1579,6 +1619,32 @@ function CartItemEditModal({
           )}
         </div>
 
+        {offerPreview?.applies ? (
+          <div className="rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+            <p className="font-semibold">
+              Offer: {offerPreview.campaign_name || "Campaign"} — Normal {offerPreview.normal_rate.toFixed(2)} to Rate {offerPreview.offer_rate ?? "-"}
+              {offerPreview.offer_percent != null ? ` (${offerPreview.offer_percent}% off)` : ""}
+            </p>
+            {offerPreview.offer_rate != null && (
+              <p className="mt-0.5">
+                Discount: {(offerPreview.normal_rate - offerPreview.offer_rate).toFixed(2)}/unit
+              </p>
+            )}
+            {offerPreview.normal_qty > 0 ? (
+              <p className="mt-0.5">
+                Partial: {offerPreview.eligible_qty} qty at offer rate, {offerPreview.normal_qty} qty at normal rate
+                (cap reached).
+              </p>
+            ) : (
+              <p className="mt-0.5">Eligible qty: {offerPreview.eligible_qty}</p>
+            )}
+          </div>
+        ) : offerPreview && offerPreview.reason === "limit_exhausted" ? (
+          <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            Offer cap already used for this customer. Normal rate applies.
+          </div>
+        ) : null}
+
         <label className="block space-y-2">
           <span className={labelCls}>Rate (Exc Rate)</span>
           <input
@@ -1639,6 +1705,11 @@ function CartItemEditModal({
             onChange={(event) => updateDiscountPct(event.target.value)}
             className={fieldCls}
           />
+          {offerPreview?.applies && Number(form.discountPct || 0) > 0 ? (
+            <span className="block text-xs font-medium text-red-600">
+              Manual discount + campaign offer cannot combine on same line. Server will reject this.
+            </span>
+          ) : null}
         </label>
 
         <label className="block space-y-2">

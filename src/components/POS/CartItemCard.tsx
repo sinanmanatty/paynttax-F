@@ -1,13 +1,15 @@
 import { Minus, Pencil, Plus, Trash2 } from "lucide-react";
+import type { OfferPreview } from "../../services/billing/offerResolutionService";
 
 type Props = {
   item: any;
   index: number;
   updateQty: (lineKey: string, type: string) => void;
   onEdit: (item: any) => void;
+  offerPreview?: OfferPreview;
 };
 
-export default function CartItemCard({ item, index, updateQty, onEdit }: Props) {
+export default function CartItemCard({ item, index, updateQty, onEdit, offerPreview }: Props) {
   const name = item.name || item.product_name || "Item";
   const qty = Number(item.qty || 0);
   const price = Number(item.price || 0);
@@ -42,6 +44,23 @@ export default function CartItemCard({ item, index, updateQty, onEdit }: Props) 
           )}
         </div>
       </div>
+
+      {offerPreview?.applies && (
+        <div className="mt-1.5 rounded bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700">
+          <p>
+            Offer applied: {offerPreview.campaign_name || "Campaign"}
+            {offerPreview.normal_qty > 0
+              ? ` — ${offerPreview.eligible_qty} qty offer / ${offerPreview.normal_qty} qty normal (partial)`
+              : ` — ${offerPreview.eligible_qty} qty`}
+          </p>
+          {offerPreview.offer_rate != null && (
+            <p className="font-normal text-emerald-700">
+              Normal {offerPreview.normal_rate.toFixed(2)} to Offer {offerPreview.offer_rate.toFixed(2)}
+              {" "}(save {(offerPreview.normal_rate - offerPreview.offer_rate).toFixed(2)}/unit)
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="mt-3 flex items-center justify-between">
         <div className="flex items-center gap-2">

@@ -30,6 +30,15 @@ export interface SalesReturnItemCreate {
     // Per-component tax breakdown, same convention as InvoiceItemCreate.
     components?: SalesReturnItemTaxComponentCreate[];
     batch_id?: number;
+    // Offer Campaigns V1 -- the exact InvoiceItem this return line reverses
+    // offer usage for, if any (repository/billing/salesReturnRepository.py
+    // :: _reverse_offer_usage_on_return). Mirrors backend schemas/billing/
+    // salesReturnSchema.py :: SalesReturnItemCreate.source_invoice_item_id.
+    // Only meaningful for a "from invoice" return -- populated server-side
+    // by GET /sales-return/from-source and must be carried through
+    // unchanged, never computed/guessed client-side. Omitted (undefined)
+    // for a manual/unlinked return line.
+    source_invoice_item_id?: number | null;
 }
 
 export interface SalesReturnCreate {

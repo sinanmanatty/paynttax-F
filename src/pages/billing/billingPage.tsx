@@ -51,6 +51,7 @@ import {
   type InvoiceSourceType,
 } from "../../services/billing/invoiceService";
 import { loadInvoiceFromSource } from "../../services/billing/Mergeinvoicesources";
+import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 import {
   getPrintablePaymentMode,
@@ -423,6 +424,14 @@ export default function BillingPage() {
   const banks = usePrintableBanks();
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
+  // Reactive snapshot of ProductTable's current rows, captured purely by
+  // observing the onGetItems callback ProductTable already re-fires whenever
+  // its internal rows change (see ProductTable.tsx's `[rows, onGetItems,
+  // isPresetMode]` effect deps) -- ProductTable itself is not modified.
+  // Used only to drive the display-only Offer preview below; the actual
+  // submit path still calls getItemsRef.current() directly, unchanged.
+  const [billingItems, setBillingItems] = useState<PurchaseOrderItemCreate[]>([]);
+  const offerLimitToastRef = useRef<Record<number, string>>({});
   const loadedInvoiceIdRef = useRef<number | null>(null);
   const loadedRouteStateRef = useRef(false);
   const printAfterSaveRef = useRef(false);
@@ -443,6 +452,87 @@ export default function BillingPage() {
     hasUnsavedChanges,
     "Sale",
   );
+
+  // ── Offer Campaigns preview (display-only) ──────────────────────────────
+  // Same hook already used by pos.tsx / RestaurantCafePOS.tsx -- reuses the
+  // server's own resolve_offer() batch endpoint, no client-side offer calc.
+  const offerPreviewLines = billingItems.map((it) => ({
+    product_id: it.product_id,
+    qty: Number(it.qty || 0),
+  }));
+  const offerPreviews = useOfferPreviews(
+    offerPreviewLines,
+    formState.customer_id ? Number(formState.customer_id) : null,
+  );
+
+  // Lines that currently have an applying Offer -- drives the "Offers
+  // Applied" panel and the Gross/Discount aggregate fed into SummaryCard.
+  // Combines same-product-id billing rows first (mirrors useOfferPreviews'
+  // own combine-by-product behaviour) so a product split across two rows
+  // isn't double-counted against the single preview entry for it.
+  const offerLineByProduct = new Map<number, { qty: number; label: string }>();
+  for (const it of billingItems) {
+    const pid = it.product_id;
+    const qty = Number(it.qty || 0);
+    if (!pid || qty <= 0) continue;
+    const preview = offerPreviews[pid];
+    if (!preview || !preview.applies || !(preview.eligible_qty > 0)) continue;
+    const existing = offerLineByProduct.get(pid);
+    offerLineByProduct.set(pid, {
+      qty: (existing?.qty || 0) + qty,
+      label: it.product_name || String(pid),
+    });
+  }
+
+  const appliedOfferRows = Array.from(offerLineByProduct.entries()).map(([pid, info]) => {
+    const preview = offerPreviews[pid];
+    const eligibleQty = Math.min(preview.eligible_qty, info.qty);
+    const normalRate = Number(preview.normal_rate || 0);
+    const offerRate = Number(preview.offer_rate ?? preview.normal_rate ?? 0);
+    const discountAmt = Math.max(0, normalRate - offerRate) * eligibleQty;
+    const discountPct = normalRate > 0 ? ((normalRate - offerRate) / normalRate) * 100 : 0;
+    return {
+      productId: pid,
+      productName: info.label,
+      campaignName: preview.campaign_name || "Offer",
+      normalRate,
+      offerRate,
+      discountPct,
+      discountAmt,
+      eligibleQty,
+      reason: preview.reason,
+      message: preview.message,
+    };
+  });
+
+  const offerDiscountAmount = appliedOfferRows.reduce((sum, r) => sum + r.discountAmt, 0);
+
+  // Customer offer-limit notification (Part 3) -- UX only, never the
+  // enforcement path (the backend rejects/caps an over-limit sale
+  // regardless of anything shown here). Dedup by product_id + reason so a
+  // qty tick or unrelated re-render never re-fires the same toast.
+  useEffect(() => {
+    const seen = offerLimitToastRef.current;
+    const activeIds = new Set<number>();
+    for (const [pidStr, preview] of Object.entries(offerPreviews)) {
+      const pid = Number(pidStr);
+      if (preview.reason !== "limit_exhausted" && preview.reason !== "partial_limit") continue;
+      activeIds.add(pid);
+      if (seen[pid] === preview.reason) continue; // already shown for this state
+      seen[pid] = preview.reason;
+      const message =
+        preview.message ||
+        (preview.reason === "limit_exhausted"
+          ? "Offer limit reached for this customer."
+          : "Offer limit: remaining quantity will be charged at normal price.");
+      toast(message, { icon: preview.reason === "limit_exhausted" ? "⚠️" : "ℹ️" });
+    }
+    // Clear dedup state for products no longer in a limited state, so the
+    // toast can fire again if the same limit is hit again later.
+    for (const pid of Object.keys(seen)) {
+      if (!activeIds.has(Number(pid))) delete seen[Number(pid)];
+    }
+  }, [offerPreviews]);
 
   // ── Load next invoice number ────────────────────────────────────────────
   const loadNextNo = () => {
@@ -969,12 +1059,33 @@ export default function BillingPage() {
               }
               onGetItems={(fn) => {
                 getItemsRef.current = fn;
+                setBillingItems(fn());
               }}
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}
               onTaxComponentsChange={setTaxComponents}
             />
+
+            {appliedOfferRows.length > 0 && (
+              <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 space-y-2">
+                <div className="text-[13px] font-semibold text-[#1b2b52]">Offers Applied</div>
+                {appliedOfferRows.map((r) => (
+                  <div
+                    key={r.productId}
+                    className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[13px] text-[#1b2b52] border-b border-blue-100 last:border-b-0 pb-1 last:pb-0"
+                  >
+                    <span className="font-medium">{r.productName}</span>
+                    <span className="text-blue-700">{r.campaignName}</span>
+                    <span>Normal: {r.normalRate.toFixed(2)}</span>
+                    <span>Offer: {r.offerRate.toFixed(2)}</span>
+                    <span>{r.discountPct.toFixed(1)}% off</span>
+                    <span>Discount: {r.discountAmt.toFixed(2)}</span>
+                    <span>Qty: {r.eligibleQty}</span>
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe]">
               <div className="col-span-7 space-y-3">
@@ -1006,6 +1117,7 @@ export default function BillingPage() {
                   adjustmentAmount={adjustmentAmount}
                   onAdjustmentChange={setAdjustmentAmount}
                   onGrandTotalChange={setGrandTotal}
+                  offerDiscountAmount={offerDiscountAmount}
                 />
               </div>
             </div>

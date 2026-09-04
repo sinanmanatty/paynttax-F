@@ -37,6 +37,8 @@ export type PageType =
   | "tax_model"
   | "tax"
   | "tax_component"
+  | "offer_campaign"
+  | "offer_campaign_product"
   | "purchase_return_report"
   | "sales_report"
   | "service_report"

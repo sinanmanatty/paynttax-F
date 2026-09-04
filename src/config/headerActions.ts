@@ -169,6 +169,7 @@ purchase: [
   unit:                 CRUD_ACTIONS,
   barcode_series:       CRUD_ACTIONS,
   tax_component:        CRUD_ACTIONS,
+  offer_campaign:        SIMPLE_CREATE,
   account_group:        CRUD_ACTIONS,
   branch:               CRUD_ACTIONS,
   counter:              CRUD_ACTIONS,

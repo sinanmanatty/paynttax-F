@@ -1,5 +1,18 @@
 import { create } from "zustand";
 
+// One item as returned by createKot()'s response (repository/billing/
+// KotRepository.py::create_kot's `items` list) -- only the fields
+// markCartSentToKot needs to sync the cart from the server-authoritative
+// result. NOT re-derived/recomputed client-side -- passed straight
+// through from the API response.
+export type KotResponseItem = {
+  id: number;
+  product_id: number | null;
+  rate: number;
+  qty: number;
+  discount_pct?: number | null;
+};
+
 // Restaurant/Cafe unified POS order state -- see project memory
 // project_role_categorization_pos_kot_rebuild.md for the spec this
 // implements. Deliberately a fresh store (not reusing pos.tsx's local
@@ -159,7 +172,12 @@ interface PosOrderState {
   // idempotent, so switching modes back and forth adjusts the existing
   // line instead of piling up duplicates). rate <= 0 or null removes it.
   setFeeLine: (kind: "packaging" | "delivery", label: string, rate: number | null) => void;
-  markCartSentToKot: (kotId: number, kotNo: string, itemIdByProductId?: Record<number, number>) => void;
+  // `kotItems` is the raw items[] array from createKot()'s response --
+  // server-authoritative rate/qty/discount_pct per KOT item, straight
+  // from the DB row the backend just created (see KotResponseItem). Not
+  // a client-guessed id map -- this is what lets the cart reflect the
+  // real resolved price (including an Offer split) after Send-to-KOT.
+  markCartSentToKot: (kotId: number, kotNo: string, kotItems?: KotResponseItem[]) => void;
   // Pulls an already-created KOT (fetched from GET /kot -- see
   // KotRepository._serialize for the exact shape) back into this screen
   // as the live order -- cart lines rebuilt from kot.items (only the
@@ -311,27 +329,88 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
     });
   },
 
-  markCartSentToKot: (kotId, kotNo, itemIdByProductId = {}) => {
-    set((state) => ({
+  markCartSentToKot: (kotId, kotNo, kotItems = []) => {
+    set((state) => {
       // Only the lines that were actually unsent get flipped/stamped here
       // -- an already-sent line from an earlier round keeps its own
-      // kot_item_id untouched rather than being overwritten by whatever
-      // this call's map happens to contain for that product_id.
-      cart: state.cart.map((line) =>
-        line.sentToKot
-          ? line
-          : {
-              ...line,
-              sentToKot: true,
-              kot_item_id: line.product_id != null ? itemIdByProductId[line.product_id] : undefined,
-            },
-      ),
-      orderMeta: {
-        ...state.orderMeta,
-        activeKotIds: [...state.orderMeta.activeKotIds, kotId],
-        activeKotNos: [...state.orderMeta.activeKotNos, kotNo],
-      },
-    }));
+      // kot_item_id/rate untouched rather than being overwritten by
+      // whatever this call's response happens to contain for that
+      // product_id.
+      const nextCart: typeof state.cart = [];
+      for (const line of state.cart) {
+        if (line.sentToKot) {
+          nextCart.push(line);
+          continue;
+        }
+
+        if (line.product_id == null) {
+          // Open Item (no catalog product, no offer eligibility) -- no
+          // product_id to match a KOT response item against. Preserve
+          // prior behavior: sentToKot flips, kot_item_id/rate are left as
+          // submitted (the backend never overrides an Open Item's price).
+          nextCart.push({ ...line, sentToKot: true, kot_item_id: undefined });
+          continue;
+        }
+
+        const matches = kotItems.filter((item) => item.product_id === line.product_id);
+
+        if (matches.length === 0) {
+          // Shouldn't happen for a real product line, but never silently
+          // drop it -- flip sentToKot and keep the line as submitted.
+          nextCart.push({ ...line, sentToKot: true });
+          continue;
+        }
+
+        if (matches.length === 1) {
+          // Common case, no split: sync rate/discount_pct/kot_item_id
+          // from the single server-authoritative KOT item. This is the
+          // fix -- the cart used to keep whatever rate the client
+          // submitted (e.g. normal rate) even when the backend actually
+          // resolved and billed an Offer rate; now it reflects the real
+          // KOTItem row, never recomputed here.
+          const m = matches[0];
+          nextCart.push({
+            ...line,
+            sentToKot: true,
+            kot_item_id: m.id,
+            rate: m.rate,
+            discount_pct: m.discount_pct ?? line.discount_pct,
+          });
+          continue;
+        }
+
+        // Split: the backend divided this one requested line into
+        // multiple authoritative KOT items -- e.g. an Offer's per-
+        // customer cap only partially covered the requested qty, so the
+        // eligible portion was billed at the offer rate and the rest at
+        // normal rate (services/billing/offerResolutionService.py::
+        // apply_offer_pricing_to_items). One CartLine's single `rate`
+        // field can't represent two different prices for the same
+        // product, so this line becomes one cart line per real KOT item
+        // the server actually created, each carrying its own kot_item_id/
+        // rate/qty untouched from the response.
+        matches.forEach((m, i) => {
+          nextCart.push({
+            ...line,
+            line_key: i === 0 ? line.line_key : `${line.line_key}::split${i}`,
+            sentToKot: true,
+            kot_item_id: m.id,
+            rate: m.rate,
+            qty: m.qty,
+            discount_pct: m.discount_pct ?? 0,
+          });
+        });
+      }
+
+      return {
+        cart: nextCart,
+        orderMeta: {
+          ...state.orderMeta,
+          activeKotIds: [...state.orderMeta.activeKotIds, kotId],
+          activeKotNos: [...state.orderMeta.activeKotNos, kotNo],
+        },
+      };
+    });
   },
 
   resumeKot: (kot, orderType) => {

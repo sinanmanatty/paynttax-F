@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 
 import { useAuthStore } from "../../store/authStore";
@@ -37,6 +37,7 @@ import { PACKAGING_FEE_RATE, DELIVERY_FEE_RATE } from "../../config/posFees";
 import { handleButtonTapSound } from "../../utils/clickSound";
 import { CustomerModal, NarrationModal } from "../../components/POS/modals";
 import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
+import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
 
 // ─── shared response-shape helpers (mirrors pos.tsx's own copies) ─────────
 const extractRows = (response: any) => {
@@ -125,6 +126,40 @@ export default function RestaurantCafePOS() {
   const markCartSentToKot = usePosOrderStore((s) => s.markCartSentToKot);
   const resetOrder = usePosOrderStore((s) => s.resetOrder);
 
+  // Display-only Offer Campaigns preview -- see useOfferPreviews.ts. Backend
+  // (offerResolutionService.apply_offer_pricing_to_items) remains the sole
+  // authority; this only surfaces what create_kot/create_invoice will do.
+  const offerPreviews = useOfferPreviews(
+    cart
+      .filter((line) => line.product_id != null)
+      .map((line) => ({ product_id: line.product_id as number, qty: line.qty })),
+    orderMeta.customerId ?? null,
+  );
+
+  // Customer offer-limit notification (informational only -- backend stays
+  // the sole enforcement path). Dedup by product_id + reason, same pattern
+  // as pos.tsx / billingPage.tsx.
+  const offerLimitToastRef = useRef<Record<number, string>>({});
+  useEffect(() => {
+    const seen = offerLimitToastRef.current;
+    const activeIds = new Set<number>();
+    for (const [pidStr, preview] of Object.entries(offerPreviews)) {
+      const pid = Number(pidStr);
+      if (preview.reason !== "limit_exhausted" && preview.reason !== "partial_limit") continue;
+      activeIds.add(pid);
+      if (seen[pid] === preview.reason) continue;
+      seen[pid] = preview.reason;
+      const message =
+        preview.message ||
+        (preview.reason === "limit_exhausted"
+          ? "Offer limit reached for this customer."
+          : "Offer limit: remaining quantity will be charged at normal price.");
+      toast(message, { icon: preview.reason === "limit_exhausted" ? "⚠️" : "ℹ️" });
+    }
+    for (const pid of Object.keys(seen)) {
+      if (!activeIds.has(Number(pid))) delete seen[Number(pid)];
+    }
+  }, [offerPreviews]);
 
   const [products, setProducts] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
@@ -772,11 +807,10 @@ export default function RestaurantCafePOS() {
 
       const res = await createKot(payload);
       const kot = res?.data?.data ?? res?.data;
-      const itemIdByProductId: Record<number, number> = {};
-      for (const item of kot?.items ?? []) {
-        if (item.product_id != null) itemIdByProductId[item.product_id] = item.id;
-      }
-      markCartSentToKot(kot.id, kot.kot_no, itemIdByProductId);
+      // Pass the server response's items[] straight through -- see
+      // markCartSentToKot in posOrderStore.ts. Never recompute an offer
+      // rate here; the backend already resolved and persisted it.
+      markCartSentToKot(kot.id, kot.kot_no, kot?.items ?? []);
       setLastKot(kot);
       if (!silent) toast.success(`Sent to kitchen — KOT ${kot.kot_no}`);
       return kot;
@@ -1406,6 +1440,7 @@ export default function RestaurantCafePOS() {
             onToggleSplit={handleToggleSplit}
             customerName={orderMeta.customerName}
             onCustomerClick={() => setShowCustomerModal(true)}
+            offerPreviews={offerPreviews}
           />
           <ActionControls
             activeRole={activeRole}

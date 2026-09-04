@@ -29,6 +29,14 @@ interface SummaryProps {
   adjustmentAmount: number;
   onAdjustmentChange: (amt: number) => void;
   onGrandTotalChange: (total: number) => void;
+  // Optional, additive -- aggregate estimated Offer discount for the current
+  // lines (sum of normal_rate - offer_rate across offer-priced lines, times
+  // eligible qty). Undefined/0 renders byte-identical to before this prop
+  // existed: no row appears and grandTotal math is unchanged. Passed only by
+  // pages that have wired useOfferPreviews (currently Billing); ProductTable
+  // itself is untouched, so this stays purely additive display/estimate --
+  // the backend remains the sole source of truth for the actual invoice total.
+  offerDiscountAmount?: number;
 }
 
 export default function SummaryCard({
@@ -43,18 +51,36 @@ export default function SummaryCard({
   adjustmentAmount,
   onAdjustmentChange,
   onGrandTotalChange,
+  offerDiscountAmount = 0,
 }: SummaryProps) {
-  const data = summaryData[type];
+  const baseData = summaryData[type];
 
   const [showDiscount, setShowDiscount] = useState(false);
   const [showAdjustment, setShowAdjustment] = useState(false);
   const [discountPct, setDiscountPct] = useState(0);
 
-  if (!data) return null;
+  if (!baseData) return null;
+
+  // Offer Discount row: spliced in only when offerDiscountAmount > 0, right
+  // after the Sub Total row (falls back to the front if a config has no
+  // subTotal row). No page's static summaryData.ts config carries this row,
+  // so any page that never passes offerDiscountAmount renders exactly as
+  // before this feature existed.
+  const showOfferRow = offerDiscountAmount > 0;
+  const data = showOfferRow
+    ? (() => {
+        const rows = [...baseData.rows];
+        const insertAt = rows.findIndex((r) => r.type === "subTotal");
+        const offerRow = { label: "Offer Discount (Estimate)", type: "offerDiscount" as const };
+        rows.splice(insertAt >= 0 ? insertAt + 1 : 0, 0, offerRow);
+        return { ...baseData, rows };
+      })()
+    : baseData;
 
   const fmt = (n: number) => n.toFixed(2);
 
-  const grandTotal = itemsTotal - discountAmount + adjustmentAmount;
+  const grandTotal =
+    itemsTotal - discountAmount + adjustmentAmount - offerDiscountAmount;
 
   useEffect(() => {
     onGrandTotalChange(grandTotal);
@@ -68,6 +94,8 @@ export default function SummaryCard({
         return fmt(taxAmount);
       case "discount":
         return fmt(discountAmount);
+      case "offerDiscount":
+        return fmt(offerDiscountAmount);
       case "adjustment":
         return fmt(adjustmentAmount);
       case "grandTotal":

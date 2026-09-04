@@ -36,6 +36,8 @@ const pageNames: Partial<Record<PageType, string>> = {
   tax_model: "Tax Model",
   tax: "Tax",
   tax_component: "Tax Components",
+  offer_campaign: "Offer Campaigns",
+  offer_campaign_product: "Offer Campaign Products",
   account_group: "Account Group",
   branch: "Branch",
   vehicle: "Vehicle",

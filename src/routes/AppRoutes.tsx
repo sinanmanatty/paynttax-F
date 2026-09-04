@@ -100,6 +100,8 @@ import LedgerPage from "../pages/creation/LedgerPage";
 import TaxModelPage from "../pages/creation/TaxModelPage";
 import TaxPage from "../pages/creation/TaxPage";
 import TaxDetailsPage from "../pages/creation/TaxDetailsPage";
+import OfferCampaignsPage from "../pages/creation/OfferCampaignsPage";
+import OfferCampaignDetailsPage from "../pages/creation/OfferCampaignDetailsPage";
 import BankPage from "../pages/creation/BankPage";
 import EmployeePage from "../pages/creation/EmployeePage";
 import VehiclePage from "../pages/creation/VehiclePage";
@@ -779,6 +781,24 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="TAX_MASTER">
             <TaxDetailsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/offers"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="OFFER">
+            <OfferCampaignsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/offers/:campaignId"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="OFFER">
+            <OfferCampaignDetailsPage />
           </ProtectedRoute>
         }
       />

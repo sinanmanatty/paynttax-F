@@ -47,6 +47,7 @@ export const pageTitles: Record<string, string> = {
   tax_model: "Tax Model",
   tax: "Tax",
   tax_component: "Tax Components",
+  offer_campaign: "Offer Campaigns",
   account_group: "Account Group",
   branch: "Branch",
   vehicle: "Vehicle",

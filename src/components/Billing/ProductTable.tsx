@@ -237,6 +237,10 @@ const makeEmptyRow = (): Row => ({
   kot_item_id: 0,
   ordered_qty: 0,
   billed_qty: 0,
+  // Offer Campaigns V1 -- the exact InvoiceItem a Sales Return row
+  // reverses offer usage for, if any. 0 means "none", same sentinel
+  // convention as kot_item_id above (Row's value union has no null).
+  source_invoice_item_id: 0,
   reason: "",
   batch_id: 0,
   batch_no: "",
@@ -377,6 +381,14 @@ export interface InitialItem {
   /** Original ordered qty + already-billed qty (KOT partial billing display). */
   ordered_qty?: number;
   billed_qty?: number;
+  /**
+   * Offer Campaigns V1 -- the exact InvoiceItem this row's offer usage
+   * reversal belongs to (Sales Return "from invoice" only). Passed
+   * through unchanged from GET /sales-return/from-source, never
+   * computed here. See repository/billing/salesReturnRepository.py::
+   * _reverse_offer_usage_on_return.
+   */
+  source_invoice_item_id?: number | null;
 }
 
 // ─── Props ────────────────────────────────────────────────────────────────────
@@ -702,6 +714,7 @@ export default function ProductTable({
           kot_item_id: it.kot_item_id ?? 0,
           ordered_qty: it.ordered_qty ?? 0,
           billed_qty: it.billed_qty ?? 0,
+          source_invoice_item_id: it.source_invoice_item_id ?? 0,
         }, taxMode),
       ),
     );
@@ -747,6 +760,11 @@ export default function ProductTable({
           // selected Tax has Tax Components. [] when it doesn't.
           components: Array.isArray(r.components) ? r.components : [],
           reason: String(r.reason || ""),
+          // Offer Campaigns V1 -- 0 sentinel (see Row's value type) means
+          // "no source InvoiceItem"; normalized to null here so consumers
+          // (SalesReturnItemCreate.source_invoice_item_id) get a real
+          // nullable value, not a magic 0.
+          source_invoice_item_id: Number(r.source_invoice_item_id) || null,
         })),
     );
   }, [rows, onGetItems, isPresetMode]);

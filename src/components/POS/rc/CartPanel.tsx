@@ -2,6 +2,7 @@ import { Minus, Plus, Trash2, User } from "lucide-react";
 import { useAuthStore } from "../../../store/authStore";
 import type { CartLine, OrderType } from "../../../store/posOrderStore";
 import { calcTaxLine, calcTaxTotals } from "../../../utils/taxCalculation";
+import type { OfferPreview } from "../../../services/billing/offerResolutionService";
 
 type Props = {
   cart: CartLine[];
@@ -32,6 +33,10 @@ type Props = {
   // RestaurantCafePOS.tsx) -- keyed by CartLine.kot_item_id, only present
   // once a line has been sent (markCartSentToKot filled kot_item_id in).
   itemStatusById: Record<number, string>;
+  // Display-only Offer Campaigns preview, keyed by product_id -- see
+  // useOfferPreviews.ts. Backend remains sole authority at
+  // create_kot/create_invoice time.
+  offerPreviews?: Record<number, OfferPreview>;
 };
 
 // Same 3-stage vocabulary as KDSPage.tsx / WaiterOrderScreen.tsx
@@ -73,6 +78,7 @@ export default function CartPanel({
   customerName,
   onCustomerClick,
   itemStatusById,
+  offerPreviews,
 }: Props) {
   const isWaiter = useAuthStore((state) => state.staffRole === "waiter");
   const rows = cart.map((line) =>
@@ -162,6 +168,28 @@ export default function CartPanel({
                         {(line.kot_item_id != null && STATUS_LABEL[itemStatusById[line.kot_item_id]]) || "SENT"}
                       </span>
                     )}
+                    {(() => {
+                      const preview = line.product_id != null ? offerPreviews?.[line.product_id] : undefined;
+                      if (!preview?.applies) return null;
+                      const detailParts = [preview.campaign_name || "Offer"];
+                      if (preview.offer_rate != null) {
+                        detailParts.push(
+                          `Normal ${preview.normal_rate.toFixed(2)} to Offer ${preview.offer_rate.toFixed(2)}`,
+                          `Save ${(preview.normal_rate - preview.offer_rate).toFixed(2)}/unit`,
+                        );
+                      }
+                      if (preview.normal_qty > 0) {
+                        detailParts.push(`${preview.eligible_qty} qty offer / ${preview.normal_qty} qty normal`);
+                      }
+                      return (
+                        <span
+                          title={detailParts.join(" — ")}
+                          className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800"
+                        >
+                          OFFER{preview.normal_qty > 0 ? ` ${preview.eligible_qty}/${line.qty}` : ""}
+                        </span>
+                      );
+                    })()}
                   </td>
                   <td className="px-2 py-2">
                     <div className="flex items-center justify-center gap-1">

@@ -45,7 +45,7 @@ function getSmartHorizontal(
   anchorRect: DOMRect,
   popupWidth: number,
   isRTL: boolean,
-  gap = 4,
+  gap = -6,
 ): number {
   if (isRTL) {
     const leftPos = anchorRect.left - popupWidth - gap;
