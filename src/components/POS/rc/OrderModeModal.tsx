@@ -2,12 +2,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getNextTakeawayToken } from "../../../services/creations/kotMasterService";
 import { X } from "lucide-react";
 import type { TableOption } from "./NewOrderModal";
+import TableGridPicker, { type ActiveKot } from "../TableGridPicker";
 
 export type CustomerOption = {
   id: number;
   name: string;
   phone?: string;
   address?: string;
+};
+
+// Employee row (not a login User) -- see the `drivers` prop below for why
+// this is "every Employee", not filtered to a Driver/Delivery role.
+export type DriverOption = {
+  id: number;
+  name: string;
 };
 
 export type OrderMode = "DINE_IN" | "TAKEAWAY" | "DELIVERY" | "ONLINE";
@@ -25,6 +33,11 @@ export type OrderModePayload = {
   tokenNumber: string;
   deliveryAddress: string;
   isCod: boolean;
+  // Optional -- see the DriverOption/drivers prop below. Never gates
+  // canConfirm; a Delivery order can be confirmed/KOT'd with this null and
+  // assigned later.
+  driverId: number | null;
+  driverName: string | null;
   // Free text (2026-09-02) -- was a hardcoded "Swiggy"|"Zomato"|"Direct
   // Web" union. See ONLINE_ORDER_TYPE_MODE below for why: this field is
   // no longer a fixed enum, it's a combobox seeded from the admin's own
@@ -64,10 +77,37 @@ type Props = {
   // that gets confusing in practice, the honest fix is a dedicated
   // "Aggregator Platforms" master instead of piggybacking on Order Type.
   orderTypes: OrderTypeOption[];
+  // Today's running KOTs (any table, any mode) -- used only to color the
+  // Dine In table grid red/green with a live count+total, same data
+  // WaiterTableGrid.tsx's own grid uses. Empty array is fine (every table
+  // just renders Available).
+  activeKots: ActiveKot[];
+  // Every Employee (models/creations/employee_model.py has no role
+  // column -- no Driver/Delivery distinction exists yet in this schema),
+  // for the Delivery mode's optional "Assign Delivery Staff" dropdown
+  // (2026-09-04). Unused by the other 3 modes.
+  drivers: DriverOption[];
   initial: OrderModePayload;
   onConfirm: (payload: OrderModePayload) => void;
   onClose: () => void;
+  // Fired the moment a Takeaway token is actually drawn from the server
+  // counter (not on Confirm) -- lets the caller persist it into orderMeta
+  // (its store, outside this modal) right away, so reopening this modal
+  // or hopping to another tab and back (before onSwitchMode was removed,
+  // see below) sees a non-empty
+  // initial.tokenNumber and skips redrawing. Without this the draw only
+  // lived in this component's local `form` state, which meant every
+  // reopen/mode-switch saw initial.tokenNumber still empty and burned a
+  // fresh server counter tick for nothing (2026-09-04 bug). Optional so
+  // nothing breaks for a caller that doesn't care to persist it early.
+  onTokenNumberChange?: (token: string) => void;
 };
+
+// (2026-09-04: the in-modal Dine In/Takeaway/Delivery/Online switch strip
+// that used to live here, driven by an onSwitchMode prop, was removed --
+// switching order type now only happens from CartPanel's own tabs outside
+// this modal; Cancel/close this modal first. MODE_SWITCH_SLOTS and its
+// JSX block are gone too, not just unwired.)
 
 const MODE_TITLE: Record<OrderMode, string> = {
   DINE_IN: "Dine In — Table & Covers",
@@ -188,7 +228,7 @@ function AggregatorPlatformCombobox({
   );
 }
 
-export default function OrderModeModal({ open, mode, tables, customers, orderTypes, initial, onConfirm, onClose }: Props) {
+export default function OrderModeModal({ open, mode, tables, customers, orderTypes, activeKots, drivers, initial, onConfirm, onClose, onTokenNumberChange }: Props) {
   const [form, setForm] = useState<OrderModePayload>(initial);
   const [tokenLoading, setTokenLoading] = useState(false);
 
@@ -205,31 +245,71 @@ export default function OrderModeModal({ open, mode, tables, customers, orderTyp
     return Array.from(names);
   }, [orderTypes]);
 
-  const assignTakeawayToken = useCallback(async () => {
+  // Draws one tick off the server-atomic counter and shows it right away
+  // (cashier sees the number while still filling the form, not just after
+  // Confirm). GET /kot/next-takeaway-token has a side effect (it
+  // increments and commits every call, see KotRepository.get_next_takeaway_token)
+  // so this must only run when there's genuinely no token yet for the
+  // current draft -- see the useEffect below, which guards on
+  // `initial.tokenNumber`. Pushes the resolved token to onTokenNumberChange
+  // immediately (not only local `form` state) so the caller can persist it
+  // into orderMeta right away -- that's what makes `initial.tokenNumber`
+  // non-empty on the next reopen/mode-switch and stops it being redrawn
+  // (2026-09-04 fix). The next real draw only happens once the caller
+  // resets orderMeta after the order is actually saved.
+  const assignTakeawayToken = useCallback(async (): Promise<string> => {
     setTokenLoading(true);
     try {
       const res = await getNextTakeawayToken();
       const token = res?.data?.data?.token_number ?? res?.data?.token_number;
-      setForm((prev) => ({ ...prev, tokenNumber: token || fallbackLocalToken() }));
+      const resolved = token || fallbackLocalToken();
+      setForm((prev) => ({ ...prev, tokenNumber: resolved }));
+      onTokenNumberChange?.(resolved);
+      return resolved;
     } catch {
-      setForm((prev) => ({ ...prev, tokenNumber: fallbackLocalToken() }));
+      const resolved = fallbackLocalToken();
+      setForm((prev) => ({ ...prev, tokenNumber: resolved }));
+      onTokenNumberChange?.(resolved);
+      return resolved;
     } finally {
       setTokenLoading(false);
     }
-  }, []);
+  }, [onTokenNumberChange]);
+
+  // In-flight latch for the effect below (2026-09-04 fix, round 2 -- the
+  // initial.tokenNumber guard alone wasn't enough). This app's <StrictMode>
+  // (main.tsx) deliberately double-invokes effects in dev: mount -> effect
+  // -> simulated cleanup -> effect again, synchronously, on the SAME
+  // component instance, before the first call's `await` resolves. Both
+  // invocations see initial.tokenNumber still "" (the store write only
+  // lands once the first draw resolves), so both used to call
+  // assignTakeawayToken -- one open of the Takeaway tab burned 2 counter
+  // ticks in dev. A ref survives the synthetic double-invoke (same fiber,
+  // not a real unmount), so the second invocation sees a draw already
+  // in-flight and skips starting its own.
+  const takeawayDrawInFlightRef = useRef<Promise<string> | null>(null);
 
   // Fresh copy of whatever the order already has every time the modal
-  // opens (or the mode being asked about changes) -- re-clicking a tab
-  // to edit covers/address shows the current values, not a blank form.
-  // Takeaway's token is fetched async right after (not inline here) since
-  // it needs a network round trip -- form starts with whatever token this
-  // order already had (empty on a brand-new order) and gets the freshly
-  // assigned one a moment later.
+  // opens (or the mode being asked about changes) -- re-clicking a tab to
+  // edit covers/address shows the current values, not a blank form.
+  // Takeaway's token draw is guarded on `initial.tokenNumber`: the first
+  // time a draft goes to Takeaway it's empty (orderMeta has no token yet)
+  // so this fires once: after that, assignTakeawayToken's
+  // onTokenNumberChange call above has already written the drawn token
+  // back into orderMeta, so initial.tokenNumber is non-empty on every
+  // later reopen/tab-hop for the SAME draft and this is skipped -- no
+  // more counter burn just from switching tabs back and forth. The next
+  // draw only happens once the caller resets orderMeta after the order is
+  // actually saved (a genuinely new draft starts with tokenNumber empty
+  // again).
   useEffect(() => {
     if (!open) return;
     setForm(initial);
-    if (mode === "TAKEAWAY" && !initial.tokenNumber) {
-      assignTakeawayToken();
+    if (mode === "TAKEAWAY" && !initial.tokenNumber && !takeawayDrawInFlightRef.current) {
+      const draw = assignTakeawayToken().finally(() => {
+        if (takeawayDrawInFlightRef.current === draw) takeawayDrawInFlightRef.current = null;
+      });
+      takeawayDrawInFlightRef.current = draw;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mode]);
@@ -272,7 +352,7 @@ export default function OrderModeModal({ open, mode, tables, customers, orderTyp
         ? form.customerPhone.trim().length > 0 && form.deliveryAddress.trim().length > 0
         : mode === "ONLINE"
           ? form.aggregatorPlatform != null && form.platformOrderId.trim().length > 0
-          : true); // TAKEAWAY -- token is auto-assigned, name/phone are nice-to-have not mandatory
+          : true); // TAKEAWAY -- token is auto-assigned by the effect above, name/phone are nice-to-have not mandatory
 
   const handleConfirm = () => {
     if (!canConfirm) return;
@@ -281,7 +361,7 @@ export default function OrderModeModal({ open, mode, tables, customers, orderTyp
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-md rounded-lg bg-white shadow-xl">
+      <div className={`w-full rounded-lg bg-white shadow-xl ${mode === "DINE_IN" ? "max-w-2xl" : "max-w-md"}`}>
         <div className="flex items-center justify-between border-b border-[#E0E0E0] bg-[#0D47A1] px-4 py-3 text-white">
           <span className="font-bold">{MODE_TITLE[mode]}</span>
           <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
@@ -292,48 +372,56 @@ export default function OrderModeModal({ open, mode, tables, customers, orderTyp
         <div className="space-y-3 p-4">
           {mode === "DINE_IN" && (
             <>
-              <div>
-                <label className={labelCls}>Section</label>
-                <select
-                  value={section}
-                  onChange={(e) => {
-                    setSection(e.target.value);
-                    setForm((prev) => ({ ...prev, tableId: null, tableName: null }));
-                  }}
-                  className={fieldCls}
-                >
-                  <option value="">All sections</option>
+              {sections.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSection("")}
+                    className={`h-9 rounded-full px-3 text-xs font-bold transition ${
+                      section === "" ? "bg-[#0D47A1] text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    All sections
+                  </button>
                   {sections.map((s) => (
-                    <option key={s} value={s}>
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setSection(s)}
+                      className={`h-9 rounded-full px-3 text-xs font-bold transition ${
+                        section === s ? "bg-[#0D47A1] text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
                       {s}
-                    </option>
+                    </button>
                   ))}
-                </select>
-              </div>
+                </div>
+              )}
               <div>
                 <label className={labelCls}>Table</label>
-                <select
-                  value={form.tableId ?? ""}
-                  onChange={(e) => {
-                    const id = e.target.value ? Number(e.target.value) : null;
-                    const table = tables.find((t) => t.id === id) ?? null;
-                    setForm((prev) => ({ ...prev, tableId: table?.id ?? null, tableName: table?.name ?? null }));
-                  }}
-                  className={fieldCls}
-                >
-                  <option value="">Select table</option>
-                  {filteredTables.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                      {t.floor_name ? ` — ${t.floor_name}` : ""}
-                    </option>
-                  ))}
-                </select>
+                {/* Same red/green occupied-state grid WaiterTableGrid.tsx
+                    (/waiter) shows -- picking a red table just picks its
+                    tableId/tableName here, same as the old dropdown did;
+                    it doesn't pull that table's running order into this
+                    cart (that stays a separate "new items" batch, matching
+                    how the waiter screen already treats it). */}
+                <div className="max-h-[40vh] overflow-y-auto rounded-md border border-[#E0E0E0] p-2">
+                  <TableGridPicker
+                    tables={filteredTables}
+                    activeKots={activeKots}
+                    selectedTableId={form.tableId}
+                    onSelectTable={(table) =>
+                      setForm((prev) => ({ ...prev, tableId: table.id, tableName: table.name }))
+                    }
+                    emptyMessage="No tables in this section."
+                  />
+                </div>
               </div>
               <div>
                 <label className={labelCls}>Cover Count (Pax)</label>
                 <input
                   type="number"
+                  inputMode="numeric"
                   min="1"
                   value={form.coverCount ?? ""}
                   onChange={(e) => setForm((prev) => ({ ...prev, coverCount: e.target.value ? Number(e.target.value) : null }))}
@@ -366,6 +454,8 @@ export default function OrderModeModal({ open, mode, tables, customers, orderTyp
               <div>
                 <label className={labelCls}>Phone</label>
                 <input
+                  type="tel"
+                  inputMode="tel"
                   value={form.customerPhone}
                   onChange={(e) => handlePhoneChange(e.target.value)}
                   placeholder="10-digit mobile"
@@ -388,6 +478,8 @@ export default function OrderModeModal({ open, mode, tables, customers, orderTyp
               <div>
                 <label className={labelCls}>Phone</label>
                 <input
+                  type="tel"
+                  inputMode="tel"
                   value={form.customerPhone}
                   onChange={(e) => handlePhoneChange(e.target.value)}
                   placeholder="Matches an existing customer -- auto-fills address"
@@ -402,6 +494,30 @@ export default function OrderModeModal({ open, mode, tables, customers, orderTyp
                   placeholder="Full address with landmark"
                   className={`${fieldCls} h-20 resize-none py-2`}
                 />
+              </div>
+              <div>
+                <label className={labelCls}>Assign Delivery Staff</label>
+                {/* Optional -- never blocks Confirm/KOT (see canConfirm's
+                    DELIVERY branch below, which doesn't check this field).
+                    Every Employee, not filtered by role -- see DriverOption
+                    doc comment, no Driver/Delivery role exists in the
+                    schema yet. */}
+                <select
+                  value={form.driverId ?? ""}
+                  onChange={(e) => {
+                    const id = e.target.value ? Number(e.target.value) : null;
+                    const driver = drivers.find((d) => d.id === id) ?? null;
+                    setForm((prev) => ({ ...prev, driverId: driver?.id ?? null, driverName: driver?.name ?? null }));
+                  }}
+                  className={fieldCls}
+                >
+                  <option value="">Not assigned yet</option>
+                  {drivers.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
               </div>
               <label className="flex items-center gap-2 text-sm text-slate-700">
                 <input

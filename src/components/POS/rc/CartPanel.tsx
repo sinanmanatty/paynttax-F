@@ -1,4 +1,4 @@
-import { Minus, Plus, Trash2 } from "lucide-react";
+import { Minus, Plus, Trash2, User } from "lucide-react";
 import { useAuthStore } from "../../../store/authStore";
 import type { CartLine, OrderType } from "../../../store/posOrderStore";
 import { calcTaxLine, calcTaxTotals } from "../../../utils/taxCalculation";
@@ -12,6 +12,22 @@ type Props = {
   onRemoveLine: (lineKey: string) => void;
   discountAmount: number;
   onDiscountClick: () => void;
+  // Split-tender toggle now lives here (same row as Total, 2026-09-03) --
+  // state itself is owned by RestaurantCafePOS.tsx and also read by
+  // ActionControls.tsx to switch the payment section into per-method
+  // amount rows.
+  splitMode: boolean;
+  onToggleSplit: () => void;
+  // Customer picker (2026-09-03) -- previously only settable via the New
+  // Order modal at order start, with no visible/changeable trace on the
+  // cart itself afterward. orderMeta.customerId/customerName already
+  // existed (Due/Credit validation in RestaurantCafePOS depends on it);
+  // this surfaces it as a tap target (avatar + name), matching the
+  // Customer button pattern from pos.tsx/POSSidebar.tsx -- the actual
+  // picker (search existing + "+ New Customer") is CustomerModal, opened
+  // by the parent, same as that screen.
+  customerName: string | null;
+  onCustomerClick: () => void;
   // Live line_status per KOTItem id (KOT status polling, see
   // RestaurantCafePOS.tsx) -- keyed by CartLine.kot_item_id, only present
   // once a line has been sent (markCartSentToKot filled kot_item_id in).
@@ -52,6 +68,10 @@ export default function CartPanel({
   onRemoveLine,
   discountAmount,
   onDiscountClick,
+  splitMode,
+  onToggleSplit,
+  customerName,
+  onCustomerClick,
   itemStatusById,
 }: Props) {
   const isWaiter = useAuthStore((state) => state.staffRole === "waiter");
@@ -64,7 +84,7 @@ export default function CartPanel({
   const totals = calcTaxTotals(rows, discountAmount);
 
   return (
-    <aside className="flex min-h-0 w-[520px] flex-1 flex-col border-l border-[#E0E0E0] bg-white">
+    <aside className="flex min-h-0 w-[640px] flex-1 flex-col border-l border-[#E0E0E0] bg-white">
       <div className="flex gap-2 border-b border-slate-200 p-2">
         {ORDER_TYPE_SLOTS.map((slot) => {
           const match = orderTypes.find((ot) => ot.name.toLowerCase().includes(slot.key));
@@ -75,11 +95,11 @@ export default function CartPanel({
               type="button"
               disabled={!match}
               onClick={() => match && onOrderTypeChange(match)}
-              className={`h-9 flex-1 rounded-md text-xs font-bold tracking-wide transition ${
+              className={`h-11 flex-1 rounded-md text-xs font-bold tracking-wide transition active:scale-95 ${
                 isActive
                   ? `${slot.activeClass} text-white`
                   : match
-                    ? "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    ? "bg-slate-100 text-slate-600 hover:bg-slate-200 active:bg-slate-300"
                     : "cursor-not-allowed bg-slate-50 text-slate-300"
               }`}
             >
@@ -88,6 +108,32 @@ export default function CartPanel({
           );
         })}
       </div>
+
+      {/* Customer -- avatar + name, tap to open the picker (search
+          existing + "+ New Customer", CustomerModal/CustomerCreationDrawer
+          owned by RestaurantCafePOS.tsx, same components pos.tsx already
+          uses). No selection shows a plain "Add Customer" prompt -- the
+          invoice/KOT payload still defaults to "Cash Sale" server-side
+          (see CustomerSelect.tsx/pos.tsx), this is purely the on-screen
+          label so the cashier isn't shown a fake customer name they never
+          picked. */}
+      {!isWaiter && (
+        <button
+          type="button"
+          onClick={onCustomerClick}
+          className="flex items-center gap-2 border-b border-slate-200 px-3 py-2 text-left transition hover:bg-slate-50"
+        >
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-600">
+            <User size={14} />
+          </span>
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[#081b3f]">
+            {customerName || "Add Customer"}
+          </span>
+          <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+            Change
+          </span>
+        </button>
+      )}
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <table className="w-full text-sm">
@@ -122,17 +168,17 @@ export default function CartPanel({
                       <button
                         type="button"
                         onClick={() => onUpdateQty(line.line_key, -1)}
-                        className="flex h-6 w-6 items-center justify-center rounded border border-slate-300 text-slate-600 hover:bg-slate-50"
+                        className="flex h-11 w-11 items-center justify-center rounded border border-slate-300 text-slate-600 transition hover:bg-slate-50 active:bg-slate-100"
                       >
-                        <Minus size={12} />
+                        <Minus size={14} />
                       </button>
                       <span className="w-6 text-center font-semibold">{line.qty}</span>
                       <button
                         type="button"
                         onClick={() => onUpdateQty(line.line_key, 1)}
-                        className="flex h-6 w-6 items-center justify-center rounded border border-slate-300 text-slate-600 hover:bg-slate-50"
+                        className="flex h-11 w-11 items-center justify-center rounded border border-slate-300 text-slate-600 transition hover:bg-slate-50 active:bg-slate-100"
                       >
-                        <Plus size={12} />
+                        <Plus size={14} />
                       </button>
                     </div>
                   </td>
@@ -150,10 +196,10 @@ export default function CartPanel({
                       <button
                         type="button"
                         onClick={() => onRemoveLine(line.line_key)}
-                        className="flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600"
+                        className="flex h-11 w-11 items-center justify-center rounded text-slate-400 transition hover:bg-red-50 hover:text-red-600 active:bg-red-100"
                         title="Remove item"
                       >
-                        <Trash2 size={14} />
+                        <Trash2 size={16} />
                       </button>
                     )}
                   </td>
@@ -164,7 +210,7 @@ export default function CartPanel({
         </table>
       </div>
 
-      <div className="space-y-1.5 border-t border-slate-200 px-4 py-3 text-sm">
+      <div className="space-y-1 border-t border-slate-200 px-4 py-2 text-sm">
         <div className="flex justify-between text-slate-600">
           <span>Subtotal</span>
           <span>₹{totals.sub_total.toFixed(2)}</span>
@@ -181,7 +227,7 @@ export default function CartPanel({
               <button
                 type="button"
                 onClick={onDiscountClick}
-                className="rounded border border-slate-300 px-1.5 text-xs font-semibold hover:bg-slate-50"
+                className="min-h-[36px] rounded border border-slate-300 px-2.5 py-2 text-xs font-semibold transition hover:bg-slate-50 active:bg-slate-100"
               >
                 + ADD
               </button>
@@ -193,9 +239,26 @@ export default function CartPanel({
           <span>Tax</span>
           <span>₹{totals.tax_amount.toFixed(2)}</span>
         </div>
-        <div className="flex justify-between border-t border-slate-200 pt-1.5 text-base font-bold text-[#081b3f]">
-          <span>Total</span>
-          <span>₹{totals.grand_total.toFixed(2)}</span>
+        <div className="flex items-center justify-between border-t border-slate-200 pt-1.5">
+          {!isWaiter ? (
+            <button
+              type="button"
+              onClick={onToggleSplit}
+              className={`min-h-[36px] rounded-full px-3.5 text-[10px] font-bold uppercase tracking-wide transition ${
+                splitMode
+                  ? "bg-[#6D28D9] text-white"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200 active:bg-slate-300"
+              }`}
+            >
+              Split
+            </button>
+          ) : (
+            <span />
+          )}
+          <span className="flex items-baseline gap-2 text-base font-bold text-[#081b3f]">
+            <span className="text-sm font-semibold text-slate-500">Total</span>
+            <span>₹{totals.grand_total.toFixed(2)}</span>
+          </span>
         </div>
       </div>
     </aside>

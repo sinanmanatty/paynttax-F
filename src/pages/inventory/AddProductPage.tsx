@@ -17,6 +17,9 @@ import {
   updateProduct,
   deleteProduct,
   checkProductEditable,
+  createProductVariantGroup,
+  getProductVariantGroup,
+  updateProductVariantGroup,
 } from "../../services/creations/productService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import type { Product } from "../../types/creationTable";
@@ -43,7 +46,7 @@ const formatProduct = (p: any) => ({
     {
       label: "Item Type",
       value:
-        { raw_material: "RAW MATERIAL", finished_good: "FINISHED GOOD" }[
+        { raw_material: "RAW MATERIAL" }[
           p.item_type as string
         ] ??
         p.item_type?.toUpperCase() ??
@@ -207,8 +210,31 @@ export default function AddProductPage() {
   const handleEditProduct = async (product: Product) => {
     try {
       await checkProductEditable(product.id);
+
+      // Clicking Edit on ANY sibling of a portion/size group (not just the
+      // base "Chicken Biryani" row) opens the same unified grid — fetch
+      // every sibling via the variant-group-read endpoint and hand them to
+      // ProductForm as __variantSiblings so it can pre-fill the grid keyed
+      // by each row's real id (see productForm.tsx's edit-populate effect).
+      let editTarget: any = product;
+      const groupKey = (product as any).variant_group_key;
+      if (groupKey) {
+        try {
+          const res = await getProductVariantGroup(groupKey);
+          const siblings = (res.data?.data || []) as any[];
+          if (siblings.length > 0) {
+            const baseRow = siblings.find((s) => s.is_base_variant) || product;
+            editTarget = { ...baseRow, __variantSiblings: siblings };
+          }
+        } catch (err) {
+          console.error("Failed to load size group", err);
+          // Fall back to editing just the clicked row as a plain single
+          // item rather than blocking Edit entirely on a fetch hiccup.
+        }
+      }
+
       setDrawerMode("edit");
-      setSelectedProduct(product);
+      setSelectedProduct(editTarget);
       setFormData(null);
       setFormKey((key) => key + 1);
       setOpenDrawer(true);
@@ -264,7 +290,22 @@ export default function AddProductPage() {
   const handleSubmit = async () => {
     if (!formData) return;
     try {
-      if (drawerMode === "create") {
+      const { variantGroup, ...sharedFields } = formData as any;
+      if (variantGroup) {
+        // Portion/Size grid: one atomic bulk request instead of N separate
+        // create/update calls — see productForm.tsx's "Add Portions" grid
+        // and the backend's create_product_variant_group /
+        // update_product_variant_group (single-transaction, all-or-nothing).
+        const payload = { ...sharedFields, variants: variantGroup.variants };
+        if (drawerMode === "create") {
+          await createProductVariantGroup(payload);
+          setSuccessMessage("Size Group Created Successfully");
+        } else {
+          if (!variantGroup.variant_group_key) return;
+          await updateProductVariantGroup(variantGroup.variant_group_key, payload);
+          setSuccessMessage("Size Group Updated Successfully");
+        }
+      } else if (drawerMode === "create") {
         await createProduct(formData);
         setSuccessMessage("Product Created Successfully");
       } else {

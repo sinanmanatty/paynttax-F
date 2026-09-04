@@ -78,6 +78,14 @@ export type OrderMeta = {
   // Delivery
   deliveryAddress: string;
   isCod: boolean;
+  // Optional -- who's taking this delivery, assignable any time (at order
+  // creation or later) and never required to confirm/send the KOT
+  // (2026-09-04). Employee, not a login User -- no separate Driver/
+  // Delivery staff_role exists yet (models/creations/employee_model.py
+  // has no role column at all), so OrderModeModal.tsx's dropdown just
+  // lists every Employee, same fallback the request itself called out.
+  driverId: number | null;
+  driverName: string | null;
   // Online
   // Free text now (2026-09-02) -- was a fixed "Swiggy"|"Zomato"|"Direct
   // Web" union; OrderModeModal.tsx now sources suggestions from the
@@ -87,6 +95,11 @@ export type OrderMeta = {
   aggregatorPlatform: string | null;
   platformOrderId: string;
   riderPickupPin: string;
+
+  // Free-text kitchen note for the whole order (2026-09-04) -- printed on
+  // the KOT ticket via kotPrint.ts's narration field, not sent to the
+  // Invoice. Separate from per-line item notes (none exist yet on CartLine).
+  narration: string;
 };
 
 const emptyOrderMeta: OrderMeta = {
@@ -105,9 +118,12 @@ const emptyOrderMeta: OrderMeta = {
   customerPhone: "",
   deliveryAddress: "",
   isCod: false,
+  driverId: null,
+  driverName: null,
   aggregatorPlatform: null,
   platformOrderId: "",
   riderPickupPin: "",
+  narration: "",
 };
 
 interface PosOrderState {
@@ -144,6 +160,32 @@ interface PosOrderState {
   // line instead of piling up duplicates). rate <= 0 or null removes it.
   setFeeLine: (kind: "packaging" | "delivery", label: string, rate: number | null) => void;
   markCartSentToKot: (kotId: number, kotNo: string, itemIdByProductId?: Record<number, number>) => void;
+  // Pulls an already-created KOT (fetched from GET /kot -- see
+  // KotRepository._serialize for the exact shape) back into this screen
+  // as the live order -- cart lines rebuilt from kot.items (only the
+  // qty - billed_qty remainder per line, so a partially-billed ticket
+  // doesn't get double-billed), orderMeta rebuilt from the KOT's own
+  // columns + its order_meta_json (token_number/customer_phone/
+  // delivery_address/is_cod/aggregator_platform/platform_order_id/
+  // rider_pickup_pin/cover_count -- same snake_case keys
+  // RestaurantCafePOS.tsx's buildOrderMetaJson wrote when this KOT was
+  // first created). Caller resolves the OrderType object (kot only
+  // carries order_type_id/name, not the order_mode this store needs) and
+  // is responsible for guarding against clobbering an order already in
+  // progress -- this always overwrites cart+orderMeta unconditionally.
+  resumeKot: (kot: any, orderType: OrderType | null) => void;
+  // Same idea as resumeKot but for ALL of a table's currently-running
+  // KOTs at once (2026-09-04, NewOrderModal's tap-an-Occupied-table case)
+  // -- a table can have more than one open KOT (a second round of items
+  // sent before the first was billed), so hydrating from just one would
+  // silently drop the other round's items from the cart and leave its id
+  // out of activeKotIds, and the next Send to KOT would then re-fire
+  // items that are already cooking. Table/customer/waiter/token/cover
+  // meta is taken from kots[0] (same table, expected consistent across
+  // rounds); items and activeKotIds/activeKotNos are merged from every
+  // kot passed in. Same caller-guards-against-clobbering contract as
+  // resumeKot -- always overwrites cart+orderMeta unconditionally.
+  resumeTableKots: (kots: any[], orderType: OrderType | null) => void;
   resetOrder: () => void;
 }
 
@@ -290,6 +332,125 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
         activeKotNos: [...state.orderMeta.activeKotNos, kotNo],
       },
     }));
+  },
+
+  resumeKot: (kot, orderType) => {
+    const meta = (kot?.order_meta_json ?? {}) as Record<string, unknown>;
+    const items = (kot?.items ?? [])
+      .map((item: any) => {
+        const qty = Number(item.qty || 0);
+        const billedQty = Number(item.billed_qty || 0);
+        return { item, remaining: Math.max(qty - billedQty, 0) };
+      })
+      .filter(({ remaining }: { remaining: number }) => remaining > 0)
+      .map(
+        ({ item, remaining }: { item: any; remaining: number }, idx: number): CartLine => ({
+          line_key: `kot::${kot.id}::${item.id}::${idx}`,
+          product_id: item.product_id ?? undefined,
+          product_name: item.product_name || "KOT Item",
+          product_code: item.product_code ?? undefined,
+          qty: remaining,
+          unit: item.unit || "Nos",
+          rate: Number(item.rate || 0),
+          tax_pct: Number(item.tax_pct || 0),
+          discount_pct: Number(item.discount_pct || 0),
+          sentToKot: true,
+          kot_item_id: item.id,
+          kitchen_id: item.kitchen_id ?? null,
+        }),
+      );
+
+    set({
+      cart: items,
+      orderMeta: {
+        ...emptyOrderMeta,
+        tableId: kot?.table_id ?? null,
+        tableName: kot?.table_name ?? null,
+        tokenNumber: (meta.token_number as string) || "",
+        waiterId: kot?.employee_id ?? null,
+        waiterName: null,
+        customerId: kot?.customer_id ?? null,
+        customerName: kot?.customer_name ?? null,
+        orderType,
+        activeKotIds: kot?.id != null ? [kot.id] : [],
+        activeKotNos: kot?.kot_no ? [kot.kot_no] : [],
+        discountAmount: 0,
+        coverCount: (meta.cover_count as number) ?? null,
+        customerPhone: (meta.customer_phone as string) || kot?.phone || "",
+        deliveryAddress: (meta.delivery_address as string) || "",
+        isCod: Boolean(meta.is_cod),
+        driverId: (meta.driver_id as number) ?? null,
+        driverName: (meta.driver_name as string) || null,
+        aggregatorPlatform: (meta.aggregator_platform as string) ?? null,
+        platformOrderId: (meta.platform_order_id as string) || "",
+        riderPickupPin: (meta.rider_pickup_pin as string) || "",
+        narration: (meta.narration as string) || kot?.narration || "",
+      },
+    });
+  },
+
+  resumeTableKots: (kots, orderType) => {
+    if (!kots || kots.length === 0) return;
+    const primary = kots[0];
+    const meta = (primary?.order_meta_json ?? {}) as Record<string, unknown>;
+
+    // Same per-item remaining-qty mapping resumeKot uses, just run once
+    // per kot and concatenated -- line_key is already prefixed with the
+    // owning kot's id (kot::<kotId>::<itemId>::<idx>) so two rounds' keys
+    // never collide even though idx restarts at 0 each round.
+    const items: CartLine[] = kots.flatMap((kot: any) =>
+      (kot?.items ?? [])
+        .map((item: any) => {
+          const qty = Number(item.qty || 0);
+          const billedQty = Number(item.billed_qty || 0);
+          return { item, remaining: Math.max(qty - billedQty, 0) };
+        })
+        .filter(({ remaining }: { remaining: number }) => remaining > 0)
+        .map(
+          ({ item, remaining }: { item: any; remaining: number }, idx: number): CartLine => ({
+            line_key: `kot::${kot.id}::${item.id}::${idx}`,
+            product_id: item.product_id ?? undefined,
+            product_name: item.product_name || "KOT Item",
+            product_code: item.product_code ?? undefined,
+            qty: remaining,
+            unit: item.unit || "Nos",
+            rate: Number(item.rate || 0),
+            tax_pct: Number(item.tax_pct || 0),
+            discount_pct: Number(item.discount_pct || 0),
+            sentToKot: true,
+            kot_item_id: item.id,
+            kitchen_id: item.kitchen_id ?? null,
+          }),
+        ),
+    );
+
+    set({
+      cart: items,
+      orderMeta: {
+        ...emptyOrderMeta,
+        tableId: primary?.table_id ?? null,
+        tableName: primary?.table_name ?? null,
+        tokenNumber: (meta.token_number as string) || "",
+        waiterId: primary?.employee_id ?? null,
+        waiterName: null,
+        customerId: primary?.customer_id ?? null,
+        customerName: primary?.customer_name ?? null,
+        orderType,
+        activeKotIds: kots.map((k: any) => k.id).filter((id: unknown) => id != null),
+        activeKotNos: kots.map((k: any) => k.kot_no).filter(Boolean),
+        discountAmount: 0,
+        coverCount: (meta.cover_count as number) ?? null,
+        customerPhone: (meta.customer_phone as string) || primary?.phone || "",
+        deliveryAddress: (meta.delivery_address as string) || "",
+        isCod: Boolean(meta.is_cod),
+        driverId: (meta.driver_id as number) ?? null,
+        driverName: (meta.driver_name as string) || null,
+        aggregatorPlatform: (meta.aggregator_platform as string) ?? null,
+        platformOrderId: (meta.platform_order_id as string) || "",
+        riderPickupPin: (meta.rider_pickup_pin as string) || "",
+        narration: (meta.narration as string) || primary?.narration || "",
+      },
+    });
   },
 
   resetOrder: () => set({ cart: [], orderMeta: emptyOrderMeta }),

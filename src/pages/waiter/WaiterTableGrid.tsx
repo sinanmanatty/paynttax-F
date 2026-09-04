@@ -10,22 +10,11 @@ import toast from "react-hot-toast";
 import { LogOut, RefreshCw } from "lucide-react";
 import { useAuthStore } from "../../store/authStore";
 import { getTables, getKots } from "../../services/creations/kotMasterService";
-
-type TableRow = {
-  id: number;
-  name: string;
-  floor_name: string | null;
-  section_name: string | null;
-};
-
-type ActiveKot = {
-  id: number;
-  kot_no: string;
-  table_id: number | null;
-  is_cancelled: boolean;
-  billing_state: "not_billed" | "partially_billed" | "fully_billed";
-  grand_total: number;
-};
+import TableGridPicker, {
+  kotsForTable,
+  type TableGridRow as TableRow,
+  type ActiveKot,
+} from "../../components/POS/TableGridPicker";
 
 const extractRows = (response: any) => {
   const data = response?.data?.data ?? response?.data ?? [];
@@ -64,6 +53,7 @@ export default function WaiterTableGrid() {
           name: t.name,
           floor_name: t.floor_name ?? null,
           section_name: t.section_name ?? null,
+          number_of_chairs: t.number_of_chairs ?? null,
         })),
       );
       setActiveKots(extractRows(kotsRes));
@@ -79,13 +69,8 @@ export default function WaiterTableGrid() {
     load();
   }, [load]);
 
-  const kotsForTable = (tableId: number) =>
-    activeKots.filter(
-      (k) => k.table_id === tableId && !k.is_cancelled && k.billing_state !== "fully_billed",
-    );
-
   const openTable = (table: TableRow) => {
-    const running = kotsForTable(table.id);
+    const running = kotsForTable(activeKots, table.id);
     navigate("/waiter/order", {
       state: {
         tableId: table.id,
@@ -131,40 +116,14 @@ export default function WaiterTableGrid() {
         </div>
       </header>
 
-      <div className="grid grid-cols-2 gap-3 p-3 sm:grid-cols-3 md:grid-cols-4">
-        {tables.map((table) => {
-          const running = kotsForTable(table.id);
-          const occupied = running.length > 0;
-          const total = running.reduce((sum, k) => sum + (k.grand_total || 0), 0);
-
-          return (
-            <button
-              key={table.id}
-              type="button"
-              onClick={() => openTable(table)}
-              className={`flex min-h-[92px] flex-col items-center justify-center gap-1 rounded-xl p-3 text-center shadow-sm active:scale-95 transition ${
-                occupied
-                  ? "bg-[#FEE2E2] border-2 border-[#DC2626] text-[#7F1D1D]"
-                  : "bg-[#DCFCE7] border-2 border-[#16A34A] text-[#14532D]"
-              }`}
-            >
-              <span className="text-base font-extrabold">{table.name}</span>
-              {table.floor_name && <span className="text-[10px] opacity-70">{table.floor_name}</span>}
-              {occupied ? (
-                <span className="text-[11px] font-semibold">
-                  {running.length} KOT{running.length > 1 ? "s" : ""} · ₹{total.toFixed(0)}
-                </span>
-              ) : (
-                <span className="text-[11px] font-semibold">Available</span>
-              )}
-            </button>
-          );
-        })}
+      <div className="p-3">
+        <TableGridPicker
+          tables={tables}
+          activeKots={activeKots}
+          onSelectTable={openTable}
+          columnsClassName="grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6"
+        />
       </div>
-
-      {tables.length === 0 && (
-        <div className="p-10 text-center text-slate-400">No tables configured yet.</div>
-      )}
     </div>
   );
 }

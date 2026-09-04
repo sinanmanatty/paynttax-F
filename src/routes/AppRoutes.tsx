@@ -96,7 +96,6 @@ import UnitPage from "../pages/creation/UnitPage";
 import BarcodeSeriesPage from "../pages/creation/BarcodeSeriesPage";
 import CreationCategoryPage from "../pages/creation/CategoryPage";
 import StockAdjustmentTypePage from "../pages/creation/StockAdjustmentTypePage";
-import RecipePage from "../pages/creation/RecipePage";
 import LedgerPage from "../pages/creation/LedgerPage";
 import TaxModelPage from "../pages/creation/TaxModelPage";
 import TaxPage from "../pages/creation/TaxPage";
@@ -122,7 +121,6 @@ import StockReportPage from "../pages/reports/StockReportPage";
 import OpeningStockReportPage from "../pages/reports/OpeningStockReportPage";
 import StockAdjustmentReportPage from "../pages/reports/StockAdjustmentReportPage";
 import ItemExpiryReportPage from "../pages/reports/ItemExpiryReportPage";
-import RecipeConsumptionReportPage from "../pages/reports/RecipeConsumptionReportPage";
 import TaxSummaryReportPage from "../pages/reports/TaxSummaryReportPage";
 import OutputTaxReportPage from "../pages/reports/OutputTaxReportPage";
 import InputTaxReportPage from "../pages/reports/InputTaxReportPage";
@@ -750,18 +748,6 @@ export default function AppRoutes() {
       />
 
       <Route
-        path="/creation/recipe"
-        element={
-          <ProtectedRoute
-            allowedRoles={["user", "admin"]}
-            permission="RECIPE"
-          >
-            <RecipePage />
-          </ProtectedRoute>
-        }
-      />
-
-      <Route
         path="/creation/ledger"
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="LEDGER">
@@ -983,18 +969,6 @@ export default function AppRoutes() {
             permission="ITEM_EXPIRY_REPORT"
           >
             <ItemExpiryReportPage />
-          </ProtectedRoute>
-        }
-      />
-
-      <Route
-        path="/report/recipe-consumption-report"
-        element={
-          <ProtectedRoute
-            allowedRoles={["user", "admin"]}
-            permission="RECIPE_CONSUMPTION_REPORT"
-          >
-            <RecipeConsumptionReportPage />
           </ProtectedRoute>
         }
       />

@@ -1,5 +1,11 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Pencil } from "lucide-react";
+import {
+  groupProductsByVariant,
+  isVariantGroup,
+  type VariantGroup,
+} from "../../utils/productVariants";
+import VariantPickerModal from "./VariantPickerModal";
 
 // Same is_inventory_tracked fallback formula used in pos.tsx (isStockTracked) --
 // service/non-inventory items never show a stock badge or dim overlay.
@@ -57,6 +63,19 @@ type Props = {
 };
 
 export default function ProductGrid({ products, addToCart, layout, onEditProduct }: Props) {
+  // Distinct-SKU portion model (Quarter/Half/Full, 2026-09-03) -- this grid
+  // (used by the walk-in/kot-pay POS at pages/billing/pos.tsx) renders the
+  // RAW flat product list from GET /product, same as it always did. Without
+  // this grouping pass, three sibling rows sharing one variant_group_key
+  // (e.g. "Chicken Mandi", "Chicken Mandi - Half", "Chicken Mandi - Full")
+  // show up as three separate tiles -- collapsing them into one tile is
+  // purely a render-time concern here, same grouping util already used by
+  // RestaurantCafePOS's components/POS/rc/ProductCatalog.tsx and
+  // pages/billing/kot-masters/KotPage.tsx, just not previously wired into
+  // this older screen.
+  const groupedItems = useMemo(() => groupProductsByVariant(products), [products]);
+  const [pickerGroup, setPickerGroup] = useState<VariantGroup | null>(null);
+
   const layoutClass = {
     compact: {
       grid: "grid-cols-[repeat(auto-fill,minmax(124px,1fr))]",
@@ -90,24 +109,126 @@ export default function ProductGrid({ products, addToCart, layout, onEditProduct
   }
 
   return (
-    <div className={`grid ${layoutClass.grid} gap-2.5`}>
-      {products.map((product) => {
-        const name = product.name || product.product_name || "Item";
-        const initial = String(name).charAt(0).toUpperCase();
+    <>
+      <div className={`grid ${layoutClass.grid} gap-2.5`}>
+        {groupedItems.map((item) => {
+          if (isVariantGroup(item)) {
+            const base =
+              item.variants.find((v: any) => v.is_base_variant) ?? item.variants[0];
+            const initial = String(item.displayName).charAt(0).toUpperCase();
+            return (
+              <GroupProductCard
+                key={`group-${item.groupKey}`}
+                group={item}
+                initial={initial}
+                layoutClass={layoutClass}
+                onOpenPicker={() => setPickerGroup(item)}
+                onEdit={base?.id != null ? () => onEditProduct(base) : undefined}
+              />
+            );
+          }
 
-        return (
-          <ProductCard
-            key={product.id}
-            product={product}
-            name={name}
-            initial={initial}
-            layoutClass={layoutClass}
-            addToCart={addToCart}
-            onEdit={product.id != null ? () => onEditProduct(product) : undefined}
-          />
-        );
-      })}
-    </div>
+          const product = item as any;
+          const name = product.name || product.product_name || "Item";
+          const initial = String(name).charAt(0).toUpperCase();
+
+          return (
+            <ProductCard
+              key={product.id}
+              product={product}
+              name={name}
+              initial={initial}
+              layoutClass={layoutClass}
+              addToCart={addToCart}
+              onEdit={product.id != null ? () => onEditProduct(product) : undefined}
+            />
+          );
+        })}
+      </div>
+
+      <VariantPickerModal
+        open={!!pickerGroup}
+        displayName={pickerGroup?.displayName ?? ""}
+        variants={pickerGroup?.variants ?? []}
+        onSelect={(variant) => addToCart(variant)}
+        onClose={() => setPickerGroup(null)}
+      />
+    </>
+  );
+}
+
+// Collapsed tile for a portion/size group -- picking one always opens
+// VariantPickerModal instead of adding straight to the cart, since a bare
+// click here doesn't say which size was meant. Never shows a stock
+// badge/dim overlay: the group itself isn't a real stock-tracked row (each
+// sibling variant tracks its own stock independently), same reasoning as
+// RestaurantCafePOS's ProductCatalog.tsx marking its synthetic group tile
+// is_non_inventory.
+function GroupProductCard({
+  group,
+  initial,
+  layoutClass,
+  onOpenPicker,
+  onEdit,
+}: {
+  group: VariantGroup;
+  initial: string;
+  layoutClass: {
+    image: string;
+    name: string;
+    price: string;
+    pad: string;
+  };
+  onOpenPicker: () => void;
+  onEdit?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpenPicker}
+      title={`${group.displayName} — choose a size`}
+      className="group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-[0_2px_4px_rgba(15,23,42,0.1)] transition-transform transition-colors transition-shadow hover:-translate-y-0.5 hover:border-[#0146AD]/40 hover:shadow-[0_8px_16px_rgba(15,23,42,0.14)] active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0146AD]"
+    >
+      <span className="absolute left-1.5 top-1.5 z-10 rounded-full bg-[#0146AD] px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none text-white shadow">
+        {group.variants.length} Sizes
+      </span>
+
+      {onEdit && (
+        <span
+          role="button"
+          tabIndex={0}
+          onClick={(event) => {
+            event.stopPropagation();
+            onEdit();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.stopPropagation();
+              event.preventDefault();
+              onEdit();
+            }
+          }}
+          title="Edit item"
+          aria-label="Edit item"
+          className="absolute right-1.5 top-1.5 z-10 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/90 text-slate-500 opacity-70 shadow transition hover:text-[#0146AD] hover:opacity-100 active:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
+        >
+          <Pencil size={13} />
+        </span>
+      )}
+
+      <div className={`relative flex ${layoutClass.image} w-full items-center justify-center bg-slate-50 p-2 font-bold text-[#1e7592]`}>
+        {initial}
+      </div>
+
+      <div className={`flex flex-col gap-1 border-t border-slate-100 ${layoutClass.pad}`}>
+        <p className={`${layoutClass.name} line-clamp-2 font-semibold uppercase leading-snug text-[#081b3f]`}>
+          {group.displayName}
+        </p>
+        <p className={`${layoutClass.price} font-extrabold text-[#0146AD]`}>
+          Sizes Available
+        </p>
+      </div>
+    </button>
   );
 }
 
@@ -174,7 +295,7 @@ function ProductCard({
           }}
           title="Edit item"
           aria-label="Edit item"
-          className="absolute right-1.5 top-1.5 z-10 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-white/90 text-slate-500 opacity-0 shadow transition hover:text-[#0146AD] group-hover:opacity-100 focus-visible:opacity-100"
+          className="absolute right-1.5 top-1.5 z-10 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/90 text-slate-500 opacity-70 shadow transition hover:text-[#0146AD] hover:opacity-100 active:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
         >
           <Pencil size={13} />
         </span>

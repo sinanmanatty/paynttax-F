@@ -123,15 +123,6 @@ export default function ProductSearchInput({
   const isRawMaterial = (p: Product) =>
     (p.item_type || "product").toLowerCase() === "raw_material";
 
-  // Recipe-backed dishes (item_type product/finished_good, is_non_inventory
-  // true — cooked-to-order, no stock of their own; see Recipe/BOM module)
-  // are internally manufactured, not bought from a supplier. Purchase-side
-  // callers exclude these the same way sales-side excludes raw materials.
-  // Actual service items stay purchasable (e.g. an outsourced service line
-  // on a Purchase Invoice) — only non-inventory NON-service items are hit.
-  const isNonPurchasableDish = (p: Product) =>
-    Boolean(p.is_non_inventory) && (p.item_type || "product").toLowerCase() !== "service";
-
   // ── Filter on search ──────────────────────────────────────────────────────
   useEffect(() => {
     if (!search.trim()) {
@@ -141,7 +132,7 @@ export default function ProductSearchInput({
     const q = search.toLowerCase();
     setFiltered(
       products
-        .filter((p) => (forPurchase ? !isNonPurchasableDish(p) : !isRawMaterial(p)))
+        .filter((p) => (forPurchase ? true : !isRawMaterial(p)))
         .filter(
           (p) => {
             const name = (p.name ?? p.product_name ?? "").toLowerCase();
@@ -212,12 +203,6 @@ export default function ProductSearchInput({
     if (!forPurchase && isRawMaterial(p)) {
       toast.error(
         `"${p.name ?? p.product_name}" is a Raw Material and cannot be sold. Raw Materials are purchase/stock-only.`,
-      );
-      return;
-    }
-    if (forPurchase && isNonPurchasableDish(p)) {
-      toast.error(
-        `"${p.name ?? p.product_name}" is an internal recipe-backed item and cannot be purchased directly.`,
       );
       return;
     }

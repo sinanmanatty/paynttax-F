@@ -81,9 +81,9 @@ export const Header: React.FC = () => {
     setSearchOpen(false);
   };
 
-  const currentLanguageLabel = language === "ar" ? "AR" : "ENG";
+  const currentLanguageLabel = language === "ar" ? "AR" : language === "hi" ? "HI" : "ENG";
 
-  const chooseLanguage = (nextLanguage: "en" | "ar") => {
+  const chooseLanguage = (nextLanguage: "en" | "ar" | "hi") => {
     setLanguage(nextLanguage);
     setLanguageOpen(false);
   };
@@ -208,6 +208,18 @@ export const Header: React.FC = () => {
                   }`}
                 >
                   Arabic
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => chooseLanguage("hi")}
+                  className={`block w-full px-3 py-2 text-start text-sm transition hover:bg-blue-50 ${
+                    language === "hi"
+                      ? "font-semibold text-[#0146AD]"
+                      : "text-slate-700"
+                  }`}
+                >
+                  Hindi
                 </button>
               </div>
             )}

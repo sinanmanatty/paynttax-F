@@ -1,18 +1,26 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import type { ActiveRole } from "../../../store/posOrderStore";
+import TableGridPicker, { type ActiveKot } from "../TableGridPicker";
 
 export type TableOption = {
   id: number;
   name: string;
   floor_name?: string | null;
   section_name?: string | null;
+  number_of_chairs?: number | null;
 };
-type Option = { id: number; name: string };
 
 export type NewOrderPayload = {
   tableId: number | null;
   tableName: string | null;
+  // Always null from this modal now (2026-09-04) -- Waiter/Employee and
+  // Customer selection was dropped (see below), the backend attributes
+  // the order to the logged-in user's own session instead, and a
+  // customer can still be attached later in the flow (CartPanel's own
+  // "Add Customer" / CHANGE control). Kept on the payload shape since
+  // handleConfirmOrderMode/OrderModeModal.tsx still fill these in for
+  // their own flows -- only this modal stopped collecting them.
   waiterId: number | null;
   waiterName: string | null;
   customerId: number | null;
@@ -24,184 +32,110 @@ type Props = {
   open: boolean;
   activeRole: ActiveRole;
   tables: TableOption[];
-  employees: Option[];
-  customers: Option[];
+  // Today's running KOTs -- same data OrderModeModal's Dine In table grid
+  // uses, so a table already occupied shows red (running KOT count +
+  // total) here too instead of this modal not knowing which tables are
+  // free. Empty array is fine (every table just renders Available).
+  activeKots: ActiveKot[];
   onConfirm: (payload: NewOrderPayload) => void;
   onClose: () => void;
 };
 
-// Opened by TopNav's "New Order (F1)" -- picks Section/Table (Restaurant)
-// or Token # (Cafe), plus Waiter/Employee and Customer, all up front when
-// a fresh order starts, instead of always-visible header dropdowns.
-export default function NewOrderModal({
-  open,
-  activeRole,
-  tables,
-  employees,
-  customers,
-  onConfirm,
-  onClose,
-}: Props) {
-  const [section, setSection] = useState("");
-  const [tableId, setTableId] = useState<number | "">("");
-  const [waiterId, setWaiterId] = useState<number | "">("");
-  const [customerId, setCustomerId] = useState<number | "">("");
+// Opened by TopNav's "New Order (F1)" -- full-screen dashboard-style view
+// (2026-09-04, matches the DineOpen reference layout). No form to fill
+// anymore: Waiter/Employee and Customer dropdowns (and the top bar they
+// sat in) are gone -- creator comes from the logged-in session, customer
+// gets attached later. Restaurant: the whole screen is
+// TableGridPicker.tsx's section-grouped touch grid, and tapping a table
+// card instantly starts the order (no separate Confirm step). Cafe: no
+// table to tap, so it keeps one field (Token #/Buzzer #) and one button,
+// since there's nothing to hook an "instant" action off of there.
+export default function NewOrderModal({ open, activeRole, tables, activeKots, onConfirm, onClose }: Props) {
   const [tokenNumber, setTokenNumber] = useState("");
 
   // Reset fresh every time the modal opens -- this starts a new order, not
   // an edit of whatever the previous one had selected.
   useEffect(() => {
     if (!open) return;
-    setSection("");
-    setTableId("");
-    setWaiterId("");
-    setCustomerId("");
     setTokenNumber("");
   }, [open]);
-
-  const sections = useMemo(() => {
-    const names = new Set<string>();
-    tables.forEach((t) => t.section_name && names.add(t.section_name));
-    return Array.from(names);
-  }, [tables]);
-
-  const filteredTables = useMemo(
-    () => (section ? tables.filter((t) => t.section_name === section) : tables),
-    [tables, section],
-  );
 
   if (!open) return null;
 
   const isRestaurant = activeRole === "RESTAURANT";
 
-  const handleConfirm = () => {
-    const table = tables.find((t) => t.id === tableId) ?? null;
-    const waiter = employees.find((w) => w.id === waiterId) ?? null;
-    const customer = customers.find((c) => c.id === customerId) ?? null;
+  // Restaurant path -- tapping a table card IS the confirm action, no
+  // separate button. waiterId/customerId always null (see NewOrderPayload
+  // comment above).
+  const handleSelectTable = (table: TableOption) => {
     onConfirm({
-      tableId: table?.id ?? null,
-      tableName: table?.name ?? null,
-      waiterId: waiter?.id ?? null,
-      waiterName: waiter?.name ?? null,
-      customerId: customer?.id ?? null,
-      customerName: customer?.name ?? null,
+      tableId: table.id,
+      tableName: table.name,
+      waiterId: null,
+      waiterName: null,
+      customerId: null,
+      customerName: null,
+      tokenNumber: "",
+    });
+  };
+
+  // Cafe path -- no table grid to tap, so this is still its own explicit
+  // action off the one remaining field.
+  const handleStartCafeOrder = () => {
+    onConfirm({
+      tableId: null,
+      tableName: null,
+      waiterId: null,
+      waiterName: null,
+      customerId: null,
+      customerName: null,
       tokenNumber,
     });
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-md rounded-lg bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-[#E0E0E0] bg-[#0D47A1] px-4 py-3 text-white">
-          <span className="font-bold">New Order</span>
-          <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
-            <X size={18} />
-          </button>
-        </div>
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#F1F3F6]">
+      {/* Header -- still the one way to back out without picking a table,
+          now that the footer's Cancel button is gone. */}
+      <div className="flex items-center justify-between bg-[#0D47A1] px-6 py-3 text-white shadow">
+        <span className="text-lg font-bold">New Order</span>
+        <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
+          <X size={22} />
+        </button>
+      </div>
 
-        <div className="space-y-3 p-4">
-          {isRestaurant ? (
-            <>
-              <div>
-                <label className="mb-1 block text-xs font-bold uppercase text-slate-500">Section</label>
-                <select
-                  value={section}
-                  onChange={(e) => {
-                    setSection(e.target.value);
-                    setTableId("");
-                  }}
-                  className="h-10 w-full rounded-md border border-[#E0E0E0] px-3 text-sm outline-none focus:border-[#0D47A1]"
-                >
-                  <option value="">All sections</option>
-                  {sections.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-bold uppercase text-slate-500">Table</label>
-                <select
-                  value={tableId}
-                  onChange={(e) => setTableId(e.target.value ? Number(e.target.value) : "")}
-                  className="h-10 w-full rounded-md border border-[#E0E0E0] px-3 text-sm outline-none focus:border-[#0D47A1]"
-                >
-                  <option value="">Select table</option>
-                  {filteredTables.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                      {t.floor_name ? ` — ${t.floor_name}` : ""}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </>
-          ) : (
-            <div>
-              <label className="mb-1 block text-xs font-bold uppercase text-slate-500">Token # / Buzzer #</label>
-              <input
-                value={tokenNumber}
-                onChange={(e) => setTokenNumber(e.target.value)}
-                placeholder="e.g. 12"
-                className="h-10 w-full rounded-md border border-[#E0E0E0] px-3 text-sm outline-none focus:border-[#0D47A1]"
-              />
-            </div>
-          )}
-
-          <div>
-            <label className="mb-1 block text-xs font-bold uppercase text-slate-500">
-              {isRestaurant ? "Waiter" : "Employee"}
+      {/* Main -- the entire rest of the screen is the table grid (no old
+          Section/Table <select> pair, no Waiter/Customer bar -- deleted).
+          Tapping a card instantly starts the order. */}
+      <div className="flex-1 overflow-y-auto p-6">
+        {isRestaurant ? (
+          <TableGridPicker
+            tables={tables}
+            activeKots={activeKots}
+            onSelectTable={handleSelectTable}
+            columnsClassName="grid-cols-4 md:grid-cols-6 lg:grid-cols-8"
+            emptyMessage="No tables configured yet."
+          />
+        ) : (
+          <div className="mx-auto mt-10 max-w-md rounded-lg border border-[#E0E0E0] bg-white p-6 text-center">
+            <label className="mb-1 block text-left text-xs font-bold uppercase text-slate-500">
+              Token # / Buzzer #
             </label>
-            <select
-              value={waiterId}
-              onChange={(e) => setWaiterId(e.target.value ? Number(e.target.value) : "")}
-              className="h-10 w-full rounded-md border border-[#E0E0E0] px-3 text-sm outline-none focus:border-[#0D47A1]"
+            <input
+              value={tokenNumber}
+              onChange={(e) => setTokenNumber(e.target.value)}
+              placeholder="e.g. 12"
+              className="mb-4 h-10 w-full rounded-md border border-[#E0E0E0] px-3 text-sm outline-none focus:border-[#0D47A1]"
+            />
+            <button
+              type="button"
+              onClick={handleStartCafeOrder}
+              className="h-11 w-full rounded-md bg-[#1565C0] text-sm font-bold text-white transition hover:bg-[#0d4e9e]"
             >
-              <option value="">Select {isRestaurant ? "waiter" : "employee"}</option>
-              {employees.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
+              Start Order
+            </button>
           </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-bold uppercase text-slate-500">Customer</label>
-            <select
-              value={customerId}
-              onChange={(e) => setCustomerId(e.target.value ? Number(e.target.value) : "")}
-              className="h-10 w-full rounded-md border border-[#E0E0E0] px-3 text-sm outline-none focus:border-[#0D47A1]"
-            >
-              <option value="">Walk-in / Cash Sale</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="flex gap-2 border-t border-[#E0E0E0] p-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-10 flex-1 rounded-md border border-[#E0E0E0] text-sm font-semibold text-slate-600 hover:bg-slate-50"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleConfirm}
-            disabled={isRestaurant && tableId === ""}
-            className="h-10 flex-1 rounded-md bg-[#1565C0] text-sm font-bold text-white transition hover:bg-[#0d4e9e] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Start Order
-          </button>
-        </div>
+        )}
       </div>
     </div>
   );

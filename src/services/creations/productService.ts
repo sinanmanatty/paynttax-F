@@ -23,3 +23,12 @@ export const addOpeningStock = (
 
 export const deleteOpeningStock = (productId: number, entryId: number) =>
   api.delete(`/product/${productId}/opening-stock/${entryId}`);
+
+// Portion/Size variant grid (Distinct-SKU bulk create/edit, 2026-09-03) —
+// see components/creation/productForm.tsx's "Add Portions" grid.
+export const createProductVariantGroup = (payload: any) =>
+  api.post("/product/bulk-variants", payload);
+export const getProductVariantGroup = (variantGroupKey: string) =>
+  api.get(`/product/variant-group/${encodeURIComponent(variantGroupKey)}`);
+export const updateProductVariantGroup = (variantGroupKey: string, payload: any) =>
+  api.put(`/product/variant-group/${encodeURIComponent(variantGroupKey)}`, payload);

@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from "react";
 import en from "./locales/en";
 import ar from "./locales/ar";
+import hi from "./locales/hi";
 
-type Language = "en" | "ar";
+type Language = "en" | "ar" | "hi";
 type Params = Record<string, string | number>;
 
 export const RTL_LANGUAGES: Language[] = ["ar"];
@@ -10,6 +11,7 @@ export const RTL_LANGUAGES: Language[] = ["ar"];
 const resources: Record<Language, Record<string, string>> = {
   en: en.translation,
   ar: ar.translation,
+  hi: hi.translation,
 };
 
 const listeners = new Set<() => void>();
@@ -19,8 +21,11 @@ let observer: MutationObserver | null = null;
 let observerTimer: ReturnType<typeof setTimeout> | null = null;
 let isTranslatingDom = false;
 
-const normalizeLanguage = (language?: string | null): Language =>
-  language?.startsWith("ar") ? "ar" : "en";
+const normalizeLanguage = (language?: string | null): Language => {
+  if (language?.startsWith("ar")) return "ar";
+  if (language?.startsWith("hi")) return "hi";
+  return "en";
+};
 
 let currentLanguage = normalizeLanguage(
   localStorage.getItem("paynttax-language"),
@@ -44,7 +49,7 @@ const interpolate = (value: string, params?: Params) => {
   );
 };
 
-const phraseTranslations: Record<string, string> = {
+const arPhraseTranslations: Record<string, string> = {
   "Profit & Loss Account": "حساب الأرباح والخسائر",
   "Keep track of Profit and Loss Account.": "تابع حساب الأرباح والخسائر.",
   "Keep track of all Assets and Liabilities.": "تابع جميع الأصول والخصوم.",
@@ -276,7 +281,6 @@ const phraseTranslations: Record<string, string> = {
   "Credit Note": "إشعار دائن",
   "Debit Note": "إشعار مدين",
   "Account Group": "مجموعة الحساب",
-  "Ledger Name": "اسم دفتر الأستاذ",
   "Phone Number": "رقم الهاتف",
   "Email Address": "عنوان البريد الإلكتروني",
   "Local Name": "الاسم المحلي",
@@ -293,7 +297,255 @@ const phraseTranslations: Record<string, string> = {
   "Search By": "البحث حسب",
 };
 
-const wordTranslations: Record<string, string> = {
+const hiPhraseTranslations: Record<string, string> = {
+  "Profit & Loss Account": "लाभ और हानि खाता",
+  "Keep track of Profit and Loss Account.": "लाभ और हानि खाते पर नज़र रखें।",
+  "Keep track of all Assets and Liabilities.": "सभी परिसंपत्तियों और देनदारियों पर नज़र रखें।",
+  "Unable to load Profit & Loss data.": "लाभ और हानि डेटा लोड करने में असमर्थ।",
+  "Unable to load Balance Sheet data.": "बैलेंस शीट डेटा लोड करने में असमर्थ।",
+  "Open ledger report for {{ledger}}": "{{ledger}} के लिए खाता बही रिपोर्ट खोलें",
+  "Particulars": "विवरण",
+  "DIRECT EXPENSE": "प्रत्यक्ष व्यय",
+  "INDIRECT EXPENSE": "अप्रत्यक्ष व्यय",
+  "DIRECT INCOME": "प्रत्यक्ष आय",
+  "INDIRECT INCOME": "अप्रत्यक्ष आय",
+  "Opening Stock": "प्रारंभिक स्टॉक",
+  "PURCHASE": "खरीद",
+  "(-) PURCHASE RETURN": "(-) खरीद वापसी",
+  "Net Purchase": "निवल खरीद",
+  "Gross Profit c/d": "सकल लाभ आगे ले जाया गया",
+  "Gross Loss c/d": "सकल हानि आगे ले जाई गई",
+  "Operating Expenses": "परिचालन व्यय",
+  "Net Profit": "निवल लाभ",
+  "Net Loss": "निवल हानि",
+  "SALE": "बिक्री",
+  "(-) SALE RETURN": "(-) बिक्री वापसी",
+  "Net Sale": "निवल बिक्री",
+  "Closing Stock": "अंतिम स्टॉक",
+  "Gross Profit b/d": "सकल लाभ लाया गया",
+  "Gross Loss b/d": "सकल हानि लाई गई",
+  "Liabilities": "देनदारियां",
+  "Assets": "परिसंपत्तियां",
+  "CAPITAL ACCOUNT": "पूंजी खाता",
+  "RESERVES & SURPLUS": "आरक्षित निधि और अधिशेष",
+  "PAID-IN CAPITAL": "प्रदत्त पूंजी",
+  "LOANS (LIABILITIES)": "ऋण (देनदारियां)",
+  "SECURED LOANS": "प्रतिभूत ऋण",
+  "BANK OD A/C": "बैंक ओडी खाता",
+  "UNSECURED LOANS": "असुरक्षित ऋण",
+  "CURRENT LIABILITIES": "चालू देनदारियां",
+  "DUTIES & TAXES": "शुल्क और कर",
+  "PROVISIONS": "प्रावधान",
+  "SUNDRY CREDITORS": "विविध लेनदार",
+  "SUSPENSE A/C": "संदेहास्पद खाता",
+  "Opening": "प्रारंभिक",
+  "Transferred": "स्थानांतरित",
+  "Current Period": "वर्तमान अवधि",
+  "FIXED ASSET": "स्थायी परिसंपत्ति",
+  "INVESTMENT": "निवेश",
+  "CURRENT ASSET": "चालू परिसंपत्ति",
+  "CASH-IN-HAND": "हाथ में नकद",
+  "CASH": "नकद",
+  "STOCK IN HAND": "हाथ में स्टॉक",
+  "SUNDRY DEBTORS": "विविध देनदार",
+  "BANK ACCOUNTS": "बैंक खाते",
+  "DEPOSITS(ASSETS)": "जमा (परिसंपत्तियां)",
+  "LOANS & ADVANCES(ASSET)": "ऋण और अग्रिम (परिसंपत्ति)",
+  "BRANCH/DIVISONS": "शाखा/प्रभाग",
+  "ACTIONS": "क्रियाएं",
+  "TOTAL": "कुल",
+  "INFO": "जानकारी",
+  "DETAILS": "विवरण",
+  "No details found": "कोई विवरण नहीं मिला",
+  "Previous details page": "पिछला विवरण पृष्ठ",
+  "Next details page": "अगला विवरण पृष्ठ",
+  "Hide details": "विवरण छिपाएं",
+  "Show details": "विवरण दिखाएं",
+  "INVOICE NO": "चालान संख्या",
+  "INVOICE DATE": "चालान तिथि",
+  "CREATED TIME": "बनाने का समय",
+  "CUSTOMER NAME": "ग्राहक का नाम",
+  "STOCK LOCATION": "स्टॉक स्थान",
+  "AREA NAME": "क्षेत्र का नाम",
+  "PAY MODE": "भुगतान का तरीका",
+  "PAYMENT STATUS": "भुगतान स्थिति",
+  "NET VALUE": "निवल मूल्य",
+  "TAX AMOUNT": "कर राशि",
+  "NET AMOUNT": "निवल राशि",
+  "PURCHASE NO": "खरीद संख्या",
+  "PURCHASE DATE": "खरीद तिथि",
+  "SUPPLIER NAME": "आपूर्तिकर्ता का नाम",
+  "VOUCHER NO": "वाउचर संख्या",
+  "VOUCHER TYPE": "वाउचर प्रकार",
+  "LEDGER NAME": "खाता बही का नाम",
+  "DEBIT": "डेबिट",
+  "CREDIT": "क्रेडिट",
+  "BALANCE": "शेष",
+  "DATE": "तारीख",
+  "TIME": "समय",
+  "USER": "उपयोगकर्ता",
+  "ROLE": "भूमिका",
+  "ACTION": "क्रिया",
+  "MODULE": "मॉड्यूल",
+  "ENTITY NO": "इकाई संख्या",
+  "DESCRIPTION": "विवरण",
+  "IP ADDRESS": "आईपी पता",
+  "Loading branch report...": "शाखा रिपोर्ट लोड हो रही है...",
+  "Loading audit report...": "लेखा परीक्षा रिपोर्ट लोड हो रही है...",
+  "Loading KOT report...": "केओटी रिपोर्ट लोड हो रही है...",
+  "Loading sales report...": "बिक्री रिपोर्ट लोड हो रही है...",
+  "Loading ledger report...": "खाता बही रिपोर्ट लोड हो रही है...",
+  "Loading purchase report...": "खरीद रिपोर्ट लोड हो रही है...",
+  "Loading sales return report...": "बिक्री वापसी रिपोर्ट लोड हो रही है...",
+  "Loading purchase return report...": "खरीद वापसी रिपोर्ट लोड हो रही है...",
+  "Loading stock report...": "स्टॉक रिपोर्ट लोड हो रही है...",
+  "Loading tax report...": "कर रिपोर्ट लोड हो रही है...",
+  "Loading user activity report...": "उपयोगकर्ता गतिविधि रिपोर्ट लोड हो रही है...",
+  "Loading bank book...": "बैंक बुक लोड हो रही है...",
+  "Loading cash book...": "कैश बुक लोड हो रही है...",
+  "Loading day book...": "डे बुक लोड हो रही है...",
+  "Branch activity report": "शाखा गतिविधि रिपोर्ट",
+  "Selected branch report entry": "चयनित शाखा रिपोर्ट प्रविष्टि",
+  "Bank in / bank out with running balance": "चालू शेष के साथ बैंक इन / बैंक आउट",
+  "Selected bank entry": "चयनित बैंक प्रविष्टि",
+  "Audit activity report": "लेखा परीक्षा गतिविधि रिपोर्ट",
+  "Selected audit activity": "चयनित लेखा परीक्षा गतिविधि",
+  "Cash in / cash out with running balance": "चालू शेष के साथ नकद इन / नकद आउट",
+  "Selected cash entry": "चयनित नकद प्रविष्टि",
+  "All vouchers for the selected period": "चयनित अवधि के सभी वाउचर",
+  "Selected voucher": "चयनित वाउचर",
+  "Sales transaction summary": "बिक्री लेनदेन सारांश",
+  "Selected sales transaction": "चयनित बिक्री लेनदेन",
+  "Ledger debit and credit summary": "खाता बही डेबिट और क्रेडिट सारांश",
+  "Selected ledger entry": "चयनित खाता बही प्रविष्टि",
+  "Purchase transaction summary": "खरीद लेनदेन सारांश",
+  "Selected purchase transaction": "चयनित खरीद लेनदेन",
+  "Sales return transaction summary": "बिक्री वापसी लेनदेन सारांश",
+  "Selected sales return transaction": "चयनित बिक्री वापसी लेनदेन",
+  "Purchase return transaction summary": "खरीद वापसी लेनदेन सारांश",
+  "Selected purchase return transaction": "चयनित खरीद वापसी लेनदेन",
+  "Keep track of the Item Stock.": "वस्तु स्टॉक पर नज़र रखें।",
+  "Selected stock item": "चयनित स्टॉक वस्तु",
+  "Tax calculation summary": "कर गणना सारांश",
+  "Selected tax report entry": "चयनित कर रिपोर्ट प्रविष्टि",
+  "User login and activity history": "उपयोगकर्ता लॉगिन और गतिविधि इतिहास",
+  "Selected user activity": "चयनित उपयोगकर्ता गतिविधि",
+  "Failed to load stock report": "स्टॉक रिपोर्ट लोड करने में विफल",
+  "Stock report ready to send": "स्टॉक रिपोर्ट भेजने के लिए तैयार",
+  "Search...": "खोजें...",
+  "All": "सभी",
+  "Item Name": "वस्तु का नाम",
+  "Item Code": "वस्तु कोड",
+  "Bar Code": "बारकोड",
+  "Selling Price": "विक्रय मूल्य",
+  "Stock Value": "स्टॉक मूल्य",
+  "Filter By": "फ़िल्टर करें",
+  "Sort By": "क्रमबद्ध करें",
+  "Sort Order": "क्रम दिशा",
+  "Ascending": "आरोही",
+  "Descending": "अवरोही",
+  "Display Negative Stock Items": "नकारात्मक स्टॉक वस्तुएं दिखाएं",
+  "Display Zero Stock Items": "शून्य स्टॉक वस्तुएं दिखाएं",
+  "Display Available Items": "उपलब्ध वस्तुएं दिखाएं",
+  "ITEM NAME": "वस्तु का नाम",
+  "ITEM CODE": "वस्तु कोड",
+  "BAR CODE": "बारकोड",
+  "CATEGORY": "श्रेणी",
+  "SELLING PRICE": "विक्रय मूल्य",
+  "COST": "लागत",
+  "STOCK": "स्टॉक",
+  "STOCK VALUE": "स्टॉक मूल्य",
+  "STOCK INFO": "स्टॉक जानकारी",
+  "STOCK SPECIFICATIONS": "स्टॉक विनिर्देश",
+  "STOCK IMAGE": "स्टॉक छवि",
+  "Current Stock": "वर्तमान स्टॉक",
+  "Minimum Stock": "न्यूनतम स्टॉक",
+  "Maximum Stock": "अधिकतम स्टॉक",
+  "Reorder Level": "पुनःआदेश स्तर",
+  "Reorder Status": "पुनःआदेश स्थिति",
+  "Within reorder level": "पुनःआदेश स्तर के भीतर",
+  "No Specifications": "कोई विनिर्देश नहीं",
+  "No Image": "कोई छवि नहीं",
+  "BRANCH NAME": "शाखा का नाम",
+  "INVOICES": "चालान",
+  "SALES RETURNS": "बिक्री वापसी",
+  "TOTAL SALES": "कुल बिक्री",
+  "TOTAL RETURNS": "कुल वापसी",
+  "NET SALES": "निवल बिक्री",
+  "DOCUMENT NO": "दस्तावेज़ संख्या",
+  "PARTY NAME": "पार्टी का नाम",
+  "TAXABLE VALUE": "कर योग्य मूल्य",
+  "TAX %": "कर %",
+  "KOT No": "केओटी संख्या",
+  "KOT Date": "केओटी तिथि",
+  "Table Name": "टेबल का नाम",
+  "Order Type": "आदेश प्रकार",
+  "KOT Status": "केओटी स्थिति",
+  "SALES RETURN NUMBER": "बिक्री वापसी संख्या",
+  "SALES RETURN DATE": "बिक्री वापसी तिथि",
+  "PURCHASE RETURN NO": "खरीद वापसी संख्या",
+  "PURCHASE RETURN DATE": "खरीद वापसी तिथि",
+  "Ledger": "खाता बही",
+  "Debit": "डेबिट",
+  "Credit": "क्रेडिट",
+  "Balance": "शेष",
+  "Voucher No": "वाउचर संख्या",
+  "Voucher Type": "वाउचर प्रकार",
+  "Ledger Name": "खाता बही का नाम",
+  "Narration": "विवरण",
+  "Preparing": "तैयार हो रहा है",
+  "Ready": "तैयार",
+  "Served": "परोसा गया",
+  "Completed": "पूर्ण",
+  "Cancelled": "रद्द",
+  "Paid": "भुगतान किया गया",
+  "Pending": "लंबित",
+  "Active": "सक्रिय",
+  "Billed": "बिल किया गया",
+  "New": "नया",
+  "Date & Time": "तारीख और समय",
+  "Date/Time": "तारीख/समय",
+  "Sub Total": "उप योग",
+  "Net Total": "निवल योग",
+  "Grand Total": "कुल योग",
+  "Discount Amount": "छूट राशि",
+  "Opening Balance": "प्रारंभिक शेष",
+  "Closing Balance": "अंतिम शेष",
+  "Payment Type": "भुगतान प्रकार",
+  "Payment Mode": "भुगतान का तरीका",
+  "Bank Details": "बैंक विवरण",
+  "Company Details": "कंपनी विवरण",
+  "Customer Details": "ग्राहक विवरण",
+  "Supplier Details": "आपूर्तिकर्ता विवरण",
+  "Document Details": "दस्तावेज़ विवरण",
+  "Document Info": "दस्तावेज़ जानकारी",
+  "Print Settings": "प्रिंट सेटिंग्स",
+  "Dot Matrix": "डॉट मैट्रिक्स",
+  "Thermal Receipt": "थर्मल रसीद",
+  "Sales Print": "बिक्री प्रिंट",
+  "Purchase Order": "खरीद आदेश",
+  "Sales Order": "बिक्री आदेश",
+  "Delivery Note": "डिलीवरी नोट",
+  "Credit Note": "क्रेडिट नोट",
+  "Debit Note": "डेबिट नोट",
+  "Account Group": "खाता समूह",
+  "Phone Number": "फ़ोन नंबर",
+  "Email Address": "ईमेल पता",
+  "Local Name": "स्थानीय नाम",
+  "Display Order": "प्रदर्शन क्रम",
+  "Create Invoice": "चालान बनाएं",
+  "Create Product": "उत्पाद बनाएं",
+  "Create Customer": "ग्राहक बनाएं",
+  "Create Supplier": "आपूर्तिकर्ता बनाएं",
+  "Edit Product": "उत्पाद संपादित करें",
+  "Edit Customer": "ग्राहक संपादित करें",
+  "Edit Supplier": "आपूर्तिकर्ता संपादित करें",
+  "Delete Product": "उत्पाद हटाएं",
+  "No records found": "कोई रिकॉर्ड नहीं मिला",
+  "Search By": "इसके द्वारा खोजें",
+};
+
+const arWordTranslations: Record<string, string> = {
   accept: "قبول",
   account: "حساب",
   accounts: "حسابات",
@@ -517,8 +769,417 @@ const wordTranslations: Record<string, string> = {
   wise: "حسب",
 };
 
-const autoTranslateLiteral = (value: string) => {
-  const exactPhrase = phraseTranslations[value];
+const hiWordTranslations: Record<string, string> = {
+  "accept": "स्वीकार करें",
+  "account": "खाता",
+  "accounts": "खाते",
+  "action": "क्रिया",
+  "actions": "क्रियाएं",
+  "activate": "सक्रिय करें",
+  "active": "सक्रिय",
+  "add": "जोड़ें",
+  "address": "पता",
+  "adjustment": "समायोजन",
+  "adjustments": "समायोजन",
+  "admin": "व्यवस्थापक",
+  "admins": "व्यवस्थापक",
+  "advanced": "उन्नत",
+  "alias": "उपनाम",
+  "all": "सभी",
+  "allowed": "अनुमत",
+  "alternate": "वैकल्पिक",
+  "alternative": "वैकल्पिक",
+  "amount": "राशि",
+  "area": "क्षेत्र",
+  "attach": "संलग्न करें",
+  "audit": "लेखा परीक्षा",
+  "available": "उपलब्ध",
+  "balance": "शेष",
+  "bank": "बैंक",
+  "barcode": "बारकोड",
+  "bill": "बिल",
+  "billed": "बिल किया गया",
+  "billing": "बिलिंग",
+  "blocked": "अवरुद्ध",
+  "border": "सीमा",
+  "branch": "शाखा",
+  "branches": "शाखाएं",
+  "cash": "नकद",
+  "cashier": "कैशियर",
+  "category": "श्रेणी",
+  "chair": "कुर्सी",
+  "change": "परिवर्तन",
+  "cheque": "चेक",
+  "choose": "चुनें",
+  "city": "शहर",
+  "clear": "साफ़ करें",
+  "client": "ग्राहक",
+  "close": "बंद करें",
+  "code": "कोड",
+  "collected": "एकत्रित",
+  "collection": "संग्रह",
+  "color": "रंग",
+  "column": "कॉलम",
+  "company": "कंपनी",
+  "confirm": "पुष्टि करें",
+  "contact": "संपर्क",
+  "container": "कंटेनर",
+  "content": "सामग्री",
+  "contract": "अनुबंध",
+  "conversion": "रूपांतरण",
+  "copies": "प्रतियां",
+  "cost": "लागत",
+  "counter": "काउंटर",
+  "country": "देश",
+  "create": "बनाएं",
+  "created": "बनाया गया",
+  "credit": "क्रेडिट",
+  "current": "वर्तमान",
+  "custom": "कस्टम",
+  "customer": "ग्राहक",
+  "customers": "ग्राहक",
+  "daily": "दैनिक",
+  "data": "डेटा",
+  "date": "तारीख",
+  "debit": "डेबिट",
+  "default": "डिफ़ॉल्ट",
+  "delete": "हटाएं",
+  "delivery": "डिलीवरी",
+  "department": "विभाग",
+  "departments": "विभाग",
+  "description": "विवरण",
+  "details": "विवरण",
+  "discount": "छूट",
+  "display": "प्रदर्शन",
+  "document": "दस्तावेज़",
+  "draft": "मसौदा",
+  "drafts": "मसौदे",
+  "edit": "संपादित करें",
+  "element": "तत्व",
+  "email": "ईमेल",
+  "employee": "कर्मचारी",
+  "enable": "सक्षम करें",
+  "enter": "दर्ज करें",
+  "error": "त्रुटि",
+  "exchange": "विनिमय",
+  "expense": "व्यय",
+  "expired": "समाप्त",
+  "export": "निर्यात",
+  "failed": "विफल",
+  "field": "फ़ील्ड",
+  "fields": "फ़ील्ड",
+  "file": "फ़ाइल",
+  "filter": "फ़िल्टर",
+  "floor": "मंज़िल",
+  "form": "फॉर्म",
+  "free": "मुफ़्त",
+  "from": "से",
+  "generated": "उत्पन्न",
+  "global": "वैश्विक",
+  "group": "समूह",
+  "health": "स्वास्थ्य",
+  "hide": "छिपाएं",
+  "history": "इतिहास",
+  "invoice": "चालान",
+  "item": "वस्तु",
+  "items": "वस्तुएं",
+  "kitchen": "रसोई",
+  "label": "लेबल",
+  "language": "भाषा",
+  "latest": "नवीनतम",
+  "ledger": "खाता बही",
+  "left": "बाएं",
+  "limit": "सीमा",
+  "list": "सूची",
+  "local": "स्थानीय",
+  "location": "स्थान",
+  "logo": "लोगो",
+  "low": "कम",
+  "management": "प्रबंधन",
+  "margin": "मार्जिन",
+  "message": "संदेश",
+  "method": "तरीका",
+  "mobile": "मोबाइल",
+  "mode": "मोड",
+  "monthly": "मासिक",
+  "name": "नाम",
+  "narration": "विवरण",
+  "net": "निवल",
+  "new": "नया",
+  "note": "नोट",
+  "number": "संख्या",
+  "opacity": "अपारदर्शिता",
+  "optional": "वैकल्पिक",
+  "order": "आदेश",
+  "outstanding": "बकाया",
+  "packing": "पैकिंग",
+  "password": "पासवर्ड",
+  "payment": "भुगतान",
+  "payments": "भुगतान",
+  "pending": "लंबित",
+  "person": "व्यक्ति",
+  "phone": "फ़ोन",
+  "placement": "स्थान",
+  "plan": "योजना",
+  "plans": "योजनाएं",
+  "pos": "पीओएस",
+  "previous": "पिछला",
+  "price": "मूल्य",
+  "primary": "प्राथमिक",
+  "print": "प्रिंट",
+  "product": "उत्पाद",
+  "products": "उत्पाद",
+  "purchase": "खरीद",
+  "qty": "मात्रा",
+  "quantity": "मात्रा",
+  "quotation": "उद्धरण",
+  "rate": "दर",
+  "receipt": "रसीद",
+  "receiver": "प्राप्तकर्ता",
+  "records": "रिकॉर्ड",
+  "ref": "संदर्भ",
+  "refresh": "ताज़ा करें",
+  "remarks": "टिप्पणियाँ",
+  "report": "रिपोर्ट",
+  "reports": "रिपोर्टें",
+  "request": "अनुरोध",
+  "requests": "अनुरोध",
+  "return": "वापसी",
+  "revenue": "राजस्व",
+  "right": "दाएं",
+  "roles": "भूमिकाएं",
+  "sale": "बिक्री",
+  "sales": "बिक्री",
+  "save": "सहेजें",
+  "search": "खोजें",
+  "section": "अनुभाग",
+  "select": "चुनें",
+  "selected": "चयनित",
+  "send": "भेजें",
+  "serial": "क्रमांक",
+  "series": "श्रृंखला",
+  "settings": "सेटिंग्स",
+  "shadow": "छाया",
+  "signature": "हस्ताक्षर",
+  "size": "आकार",
+  "stock": "स्टॉक",
+  "style": "शैली",
+  "styling": "स्टाइलिंग",
+  "submit": "सबमिट करें",
+  "supplier": "आपूर्तिकर्ता",
+  "suppliers": "आपूर्तिकर्ता",
+  "table": "टेबल",
+  "tagline": "टैगलाइन",
+  "tax": "कर",
+  "template": "टेम्पलेट",
+  "thermal": "थर्मल",
+  "time": "समय",
+  "to": "से",
+  "total": "कुल",
+  "transaction": "लेनदेन",
+  "transactions": "लेनदेन",
+  "transfer": "स्थानांतरण",
+  "type": "प्रकार",
+  "unit": "इकाई",
+  "update": "अपडेट करें",
+  "user": "उपयोगकर्ता",
+  "users": "उपयोगकर्ता",
+  "vat": "वैट",
+  "vehicle": "वाहन",
+  "voucher": "वाउचर",
+  "stocklocation": "स्टॉक स्थान",
+  "stocklocations": "स्टॉक स्थान",
+  "width": "चौड़ाई",
+  "wise": "अनुसार",
+  "show": "दिखाएं",
+  "no": "नहीं",
+  "info": "जानकारी",
+  "in": "में",
+  "today": "आज",
+  "for": "के लिए",
+  "title": "शीर्षक",
+  "layout": "लेआउट",
+  "kot": "केओटी",
+  "master": "मास्टर",
+  "not": "नहीं",
+  "heading": "शीर्षक",
+  "text": "पाठ",
+  "dashboard": "डैशबोर्ड",
+  "book": "बुक",
+  "load": "लोड करें",
+  "found": "मिला",
+  "more": "अधिक",
+  "days": "दिन",
+  "due": "बकाया",
+  "row": "पंक्ति",
+  "a": "एक",
+  "id": "आईडी",
+  "spacing": "दूरी",
+  "could": "सका",
+  "totals": "कुल",
+  "position": "स्थिति",
+  "my": "मेरा",
+  "this": "यह",
+  "summary": "सारांश",
+  "out": "बाहर",
+  "you": "आप",
+  "grid": "ग्रिड",
+  "proforma": "प्रोफार्मा",
+  "or": "या",
+  "by": "द्वारा",
+  "terms": "शर्तें",
+  "additional": "अतिरिक्त",
+  "auto": "स्वतः",
+  "filled": "भरा हुआ",
+  "design": "डिज़ाइन",
+  "and": "और",
+  "cm": "सेमी",
+  "page": "पृष्ठ",
+  "your": "आपका",
+  "activity": "गतिविधि",
+  "sign": "हस्ताक्षर",
+  "fullscreen": "पूर्ण स्क्रीन",
+  "normal": "सामान्य",
+  "super": "सुपर",
+  "username": "उपयोगकर्ता नाम",
+  "required": "आवश्यक",
+  "conditions": "शर्तें",
+  "before": "पहले",
+  "amt": "राशि",
+  "is": "है",
+  "information": "जानकारी",
+  "again": "फिर से",
+  "font": "फ़ॉन्ट",
+  "labels": "लेबल",
+  "height": "ऊंचाई",
+  "switch": "स्विच",
+  "back": "वापस",
+  "open": "खुला",
+  "invoices": "चालान",
+  "paid": "भुगतान किया गया",
+  "week": "सप्ताह",
+  "month": "महीना",
+  "top": "शीर्ष",
+  "work": "कार्य",
+  "quotations": "उद्धरण",
+  "status": "स्थिति",
+  "recent": "हाल की",
+  "are": "हैं",
+  "profile": "प्रोफ़ाइल",
+  "administrator": "प्रशासक",
+  "cart": "कार्ट",
+  "categories": "श्रेणियां",
+  "saving": "सहेजा जा रहा है",
+  "reset": "रीसेट",
+  "exit": "बाहर निकलें",
+  "compact": "कॉम्पैक्ट",
+  "on": "चालू",
+  "fund": "फंड",
+  "day": "दिन",
+  "basic": "बुनियादी",
+  "login": "लॉगिन",
+  "card": "कार्ड",
+  "vs": "बनाम",
+  "business": "व्यवसाय",
+  "movement": "संचलन",
+  "cancel": "रद्द करें",
+  "updated": "अपडेट किया गया",
+  "currency": "मुद्रा",
+  "of": "का",
+  "words": "शब्द",
+  "period": "अवधि",
+  "countries": "देश",
+  "charges": "शुल्क",
+  "at": "पर",
+  "signatory": "हस्ताक्षरकर्ता",
+  "authorized": "अधिकृत",
+  "background": "पृष्ठभूमि",
+  "controls": "नियंत्रण",
+  "bold": "बोल्ड",
+  "options": "विकल्प",
+  "statement": "विवरण",
+  "tendered": "प्राप्त",
+  "grand": "कुल",
+  "padding": "पैडिंग",
+  "everything": "सब कुछ",
+  "factor": "कारक",
+  "try": "प्रयास करें",
+  "templates": "टेम्पलेट",
+  "last": "अंतिम",
+  "excluding": "छोड़कर",
+  "cancelled": "रद्द",
+  "documents": "दस्तावेज़",
+  "designer": "डिज़ाइनर",
+  "line": "लाइन",
+  "off": "बंद",
+  "center": "केंद्र",
+  "minimal": "न्यूनतम",
+  "align": "संरेखित करें",
+  "preset": "पूर्वनिर्धारित",
+  "alignment": "संरेखण",
+  "header": "हेडर",
+  "columns": "कॉलम",
+  "standard": "मानक",
+  "lines": "लाइनें",
+  "thank": "धन्यवाद",
+  "binding": "बाइंडिंग",
+  "go": "जाएं",
+  "collapse": "संक्षिप्त करें",
+  "menu": "मेनू",
+  "the": "",
+  "an": "",
+  "if": "यदि",
+  "it": "यह",
+  "with": "के साथ",
+  "will": "होगा",
+  "can": "सकता है",
+  "does": "करता है",
+  "do": "करें",
+  "yes": "हाँ",
+  "please": "कृपया",
+  "when": "जब",
+  "than": "से",
+  "one": "एक",
+  "two": "दो",
+  "first": "पहला",
+  "second": "दूसरा",
+  "start": "शुरू",
+  "end": "समाप्त",
+  "view": "देखें",
+  "preview": "पूर्वावलोकन",
+  "upload": "अपलोड करें",
+  "download": "डाउनलोड करें",
+  "success": "सफल",
+  "warning": "चेतावनी",
+  "confirmation": "पुष्टिकरण",
+};
+
+type AutoDict = {
+  phrases: Record<string, string>;
+  words: Record<string, string>;
+  scriptRegex: RegExp;
+};
+
+// Auto-translate fallback dictionaries, one per non-English language --
+// used for any literal DOM text/attribute that isn't an exact key in
+// that language's locale resource file (en.ts/ar.ts/hi.ts). Arabic's
+// pair predates this generalization (originally hardcoded inline);
+// Hindi's pair was generated the same way hi.ts itself was, then
+// hand-corrected for the highest-traffic strings -- see project memory
+// for the generation script if this ever needs regenerating.
+const AUTO_TRANSLATE: Partial<Record<Language, AutoDict>> = {
+  ar: { phrases: arPhraseTranslations, words: arWordTranslations, scriptRegex: /[\u0600-\u06ff]/ },
+  hi: { phrases: hiPhraseTranslations, words: hiWordTranslations, scriptRegex: /[\u0900-\u097f]/ },
+};
+
+// language param defaults to whatever AUTO_TRANSLATE has for the current
+// language; ar/hi both have entries, plain English never calls this (see
+// translate()/getTranslatedLiteral() guards below).
+const autoTranslateLiteral = (value: string, language: Language) => {
+  const dict = AUTO_TRANSLATE[language];
+  if (!dict) return value;
+
+  const exactPhrase = dict.phrases[value];
   if (exactPhrase) return exactPhrase;
 
   let translated = value;
@@ -531,16 +1192,28 @@ const autoTranslateLiteral = (value: string) => {
     return new RegExp(`${startBoundary}${escaped}${endBoundary}`, "gi");
   };
 
-  Object.entries(phraseTranslations)
+  Object.entries(dict.phrases)
     .sort(([left], [right]) => right.length - left.length)
     .forEach(([phrase, replacement]) => {
       translated = translated.replace(phrasePattern(phrase), replacement);
     });
 
+  // {{param}} interpolation placeholders must survive word-substitution
+  // untouched (a stray dictionary hit on e.g. "title" inside {{title}}
+  // would otherwise corrupt the token).
+  const placeholders: string[] = [];
+  translated = translated.replace(/\{\{[^}]*\}\}/g, (match) => {
+    placeholders.push(match);
+    return `\u0000${placeholders.length - 1}\u0000`;
+  });
+
   translated = translated.replace(/[A-Za-z]+/g, (word) => {
-    const replacement = wordTranslations[word.toLowerCase()];
+    const replacement = dict.words[word.toLowerCase()];
     return replacement ?? word;
   });
+
+  translated = translated.replace(/\s{2,}/g, " ").trim();
+  translated = translated.replace(/\u0000(\d+)\u0000/g, (_m, i) => placeholders[Number(i)]);
 
   return translated === value ? value : translated;
 };
@@ -555,19 +1228,27 @@ export const translate = (
     resources[normalized][key] ?? resources.en[key] ?? key;
 
   const translated =
-    normalized === "ar" && value === key ? autoTranslateLiteral(value) : value;
+    normalized !== "en" && value === key ? autoTranslateLiteral(value, normalized) : value;
 
   return interpolate(translated, params);
 };
 
 const normalizeText = (value: string) => value.replace(/\s+/g, " ").trim();
-const hasArabicText = (value: string) => /[\u0600-\u06ff]/.test(value);
+const hasScriptText = (value: string, language: Language) => {
+  const dict = AUTO_TRANSLATE[language];
+  return dict ? dict.scriptRegex.test(value) : false;
+};
+// Any AUTO_TRANSLATE language's script -- used to decide whether a DOM
+// text node has already been translated (into *some* non-English
+// language) and shouldn't be re-captured as "original" English text.
+const hasAnyTranslatedScript = (value: string) =>
+  (Object.keys(AUTO_TRANSLATE) as Language[]).some((lang) => hasScriptText(value, lang));
 
-const getTranslatedLiteral = (value: string) => {
+const getTranslatedLiteral = (value: string, language: Language) => {
   const trimmed = normalizeText(value);
   if (!trimmed) return value;
 
-  const dictionary = resources.ar;
+  const dictionary = resources[language];
   const direct = dictionary[trimmed];
   const lowerMatch = Object.entries(dictionary).find(
     ([key]) => normalizeText(key).toLowerCase() === trimmed.toLowerCase(),
@@ -577,7 +1258,7 @@ const getTranslatedLiteral = (value: string) => {
   const prefix = value.match(/^\s*/)?.[0] ?? "";
   const suffix = value.match(/\s*$/)?.[0] ?? "";
   if (!translated) {
-    const autoTranslated = autoTranslateLiteral(trimmed);
+    const autoTranslated = autoTranslateLiteral(trimmed, language);
     return autoTranslated === trimmed
       ? value
       : `${prefix}${autoTranslated}${suffix}`;
@@ -599,7 +1280,8 @@ export const translateDom = (root: ParentNode = document.body) => {
   if (!root || isTranslatingDom) return;
 
   isTranslatingDom = true;
-  const shouldTranslate = currentLanguage === "ar";
+  const activeLanguage = currentLanguage;
+  const shouldTranslate = activeLanguage !== "en";
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
 
   while (walker.nextNode()) {
@@ -607,13 +1289,13 @@ export const translateDom = (root: ParentNode = document.body) => {
     if (shouldSkipElement(node.parentElement)) continue;
 
     if (!originalText.has(node)) {
-      if (hasArabicText(node.nodeValue ?? "")) continue;
+      if (hasAnyTranslatedScript(node.nodeValue ?? "")) continue;
       originalText.set(node, node.nodeValue ?? "");
     }
 
     const original = originalText.get(node) ?? "";
-    if (hasArabicText(original)) continue;
-    node.nodeValue = shouldTranslate ? getTranslatedLiteral(original) : original;
+    if (hasAnyTranslatedScript(original)) continue;
+    node.nodeValue = shouldTranslate ? getTranslatedLiteral(original, activeLanguage) : original;
   }
 
   const elements =
@@ -631,16 +1313,16 @@ export const translateDom = (root: ParentNode = document.body) => {
 
       const saved = originalAttributes.get(element) ?? new Map<string, string>();
       if (!saved.has(attribute)) {
-        if (hasArabicText(value)) return;
+        if (hasAnyTranslatedScript(value)) return;
         saved.set(attribute, value);
       }
       originalAttributes.set(element, saved);
 
       const original = saved.get(attribute) ?? value;
-      if (hasArabicText(original)) return;
+      if (hasAnyTranslatedScript(original)) return;
       element.setAttribute(
         attribute,
-        shouldTranslate ? getTranslatedLiteral(original) : original,
+        shouldTranslate ? getTranslatedLiteral(original, activeLanguage) : original,
       );
     });
   });
@@ -652,7 +1334,7 @@ export const startDomTranslation = () => {
   if (observer || typeof MutationObserver === "undefined") return;
 
   observer = new MutationObserver(() => {
-    if (isTranslatingDom || currentLanguage !== "ar") return;
+    if (isTranslatingDom || currentLanguage === "en") return;
     if (observerTimer) clearTimeout(observerTimer);
     observerTimer = setTimeout(() => translateDom(), 20);
   });

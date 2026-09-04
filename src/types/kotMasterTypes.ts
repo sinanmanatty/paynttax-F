@@ -55,8 +55,6 @@ export interface Kitchen {
   category?: string | null;
   printer_name?: string | null;
   printer_address?: string | null;
-  order_type_id?: number | null;
-  order_type_name?: string | null;
 }
 
 export interface PreparationMessage {

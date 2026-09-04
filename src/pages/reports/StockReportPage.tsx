@@ -80,7 +80,6 @@ const sortOptions: { value: SortBy; label: string }[] = [
 const itemTypeLabels: Record<string, string> = {
   product: "Product",
   raw_material: "Raw Material",
-  finished_good: "Finished Good",
   service: "Service",
 };
 

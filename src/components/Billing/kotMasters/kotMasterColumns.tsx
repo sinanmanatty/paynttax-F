@@ -108,11 +108,6 @@ export const kitchenColumns: Column<Kitchen>[] = [
     label: "PRINTER",
     render: (row) => row.printer_name || <EmptyText />,
   },
-  {
-    key: "order_type_name",
-    label: "ORDER TYPE",
-    render: (row) => row.order_type_name || <EmptyText />,
-  },
 ];
 
 // =====================================================================

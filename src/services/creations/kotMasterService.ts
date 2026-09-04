@@ -126,6 +126,16 @@ export const transferKotTable = (
   chairId?: number | null,
 ) => api.put(`/kot/${kotId}/table-transfer`, { table_id: tableId, chair_id: chairId ?? null });
 export const getKitchenQueue = () => api.get("/kot/kitchen-queue");
+export const setKotHold = (kotId: number, held: boolean) =>
+  api.put(`/kot/${kotId}/hold`, { held });
+export const getRecentCompletedKitchenItems = (minutes = 30, limit = 50) =>
+  api.get("/kot/kitchen-queue/recent-completed", { params: { minutes, limit } });
+export const getKdsSettings = () => api.get("/kot/kitchen-queue/settings");
+export const updateKdsSettings = (cautionMinutes: number, criticalMinutes: number) =>
+  api.put("/kot/kitchen-queue/settings", {
+    caution_minutes: cautionMinutes,
+    critical_minutes: criticalMinutes,
+  });
 
 // =====================================================================
 // DELETE FUNCTIONS

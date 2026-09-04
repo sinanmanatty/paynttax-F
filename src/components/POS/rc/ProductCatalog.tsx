@@ -1,5 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, LayoutGrid, Grid3x3 } from "lucide-react";
+import { groupProductsByVariant, isVariantGroup, type VariantGroup } from "../../../utils/productVariants";
+import VariantPickerModal from "../VariantPickerModal";
 
 // Same is_inventory_tracked fallback formula used in pos.tsx/ProductGrid --
 // service/non-inventory items never show a stock badge or dim overlay.
@@ -43,9 +45,54 @@ type Density = "compact" | "normal";
 // Literal class strings (not interpolated) so Tailwind's scanner picks
 // them up -- two direct layout buttons, no dropdown, no list view.
 const DENSITY_OPTIONS: { key: Density; label: string; hint: string; colsClass: string; icon: typeof Grid3x3 }[] = [
-  { key: "compact", label: "Compact", hint: "6 per row", colsClass: "grid-cols-6", icon: Grid3x3 },
-  { key: "normal", label: "Normal", hint: "5 per row", colsClass: "grid-cols-5", icon: LayoutGrid },
+  { key: "compact", label: "Compact", hint: "5 per row", colsClass: "grid-cols-5", icon: Grid3x3 },
+  { key: "normal", label: "Normal", hint: "4 per row", colsClass: "grid-cols-4", icon: LayoutGrid },
 ];
+
+// Rows visible before the grid needs to scroll -- both densities only
+// differ in column count (same ProductCard, same row height), so one
+// constant covers both. See useFixedRowHeight below for how this turns
+// into a real pixel row height instead of the grid's natural content
+// height, which previously cut row 3 off mid-card against KeypadBar
+// (2026-09-04 bug report).
+const VISIBLE_ROWS = 3;
+const GRID_GAP_PX = 4; // gap-1
+
+// Sizes the grid's rows so exactly VISIBLE_ROWS fit the scroll
+// container's actual height with no partial row peeking above the fold --
+// previously the grid just used each card's natural (image+text) height,
+// which rarely divided evenly into the available space, so the 3rd row
+// was cut off mid-card by KeypadBar below instead of either fully showing
+// or fully scrolling. Rows beyond VISIBLE_ROWS reuse the same computed
+// height and still scroll normally (overflow-y-auto on the container is
+// untouched) -- this only fixes the height *each* row gets, not how many
+// rows exist.
+function useFixedRowHeight(containerRef: React.RefObject<HTMLDivElement | null>) {
+  const [rowHeight, setRowHeight] = useState<number | null>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const recompute = () => {
+      const available = el.clientHeight;
+      if (available <= 0) return;
+      const height = Math.floor((available - GRID_GAP_PX * (VISIBLE_ROWS - 1)) / VISIBLE_ROWS);
+      // Sanity floor -- on a very short viewport, forcing 3 rows into too
+      // little space would squash cards illegibly. Below that, fall back
+      // to natural (auto) row sizing -- content just scrolls sooner, same
+      // as before this fix, rather than rendering unreadable cards.
+      setRowHeight(height >= 84 ? height : null);
+    };
+
+    recompute();
+    const observer = new ResizeObserver(recompute);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [containerRef]);
+
+  return rowHeight;
+}
 
 type Props = {
   products: any[];
@@ -62,6 +109,8 @@ export default function ProductCatalog({ products, categoryId, onAddItem, showIm
   const [search, setSearch] = useState("");
   const [density, setDensity] = useState<Density>("normal");
   const activeDensity = DENSITY_OPTIONS.find((d) => d.key === density) ?? DENSITY_OPTIONS[1];
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const rowHeight = useFixedRowHeight(scrollContainerRef);
 
   const filtered = useMemo(() => {
     const q = normalize(search);
@@ -73,6 +122,12 @@ export default function ProductCatalog({ products, categoryId, onAddItem, showIm
       return normalize(p.name).includes(q) || normalize(p.product_code).includes(q);
     });
   }, [products, categoryId, search]);
+
+  // Distinct-SKU portion sizes (Quarter/Half/Full) share a
+  // variant_group_key -- collapse siblings into one tile + size picker
+  // instead of showing every SKU as its own button. See utils/productVariants.ts.
+  const catalogItems = useMemo(() => groupProductsByVariant(filtered), [filtered]);
+  const [pickerGroup, setPickerGroup] = useState<VariantGroup | null>(null);
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden p-2">
@@ -98,8 +153,8 @@ export default function ProductCatalog({ products, categoryId, onAddItem, showIm
                 onClick={() => setDensity(option.key)}
                 title={`${option.label} — ${option.hint}`}
                 aria-pressed={active}
-                className={`flex h-7 w-7 items-center justify-center rounded ${
-                  active ? "bg-[#0D47A1] text-white" : "text-slate-400 hover:bg-slate-50"
+                className={`flex h-11 w-11 items-center justify-center rounded transition ${
+                  active ? "bg-[#0D47A1] text-white" : "text-slate-400 hover:bg-slate-50 active:bg-slate-100"
                 }`}
               >
                 <Icon size={15} />
@@ -109,19 +164,51 @@ export default function ProductCatalog({ products, categoryId, onAddItem, showIm
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto">
         {filtered.length === 0 ? (
           <div className="flex min-h-[360px] items-center justify-center rounded-md border border-dashed border-[#E0E0E0] bg-white text-sm text-slate-400">
             No items found
           </div>
         ) : (
-          <div className={`grid ${activeDensity.colsClass} gap-1`}>
-            {filtered.map((product) => (
-              <ProductCard key={product.id} product={product} onAdd={onAddItem} showImage={showImages} />
-            ))}
+          <div
+            className={`grid ${activeDensity.colsClass} gap-1`}
+            style={rowHeight ? { gridAutoRows: `${rowHeight}px` } : undefined}
+          >
+            {catalogItems.map((item) =>
+              isVariantGroup(item) ? (
+                <ProductCard
+                  key={`group-${item.groupKey}`}
+                  product={{
+                    id: `group-${item.groupKey}`,
+                    name: item.displayName,
+                    price: item.fromPrice,
+                    image_url: item.variants[0]?.image_url,
+                    // Group tile isn't itself a stock-tracked row -- each
+                    // variant carries its own real stock, checked once a
+                    // specific size is actually picked. Marking the tile
+                    // non-inventory here just skips the out-of-stock/low
+                    // styling on the ambiguous collapsed button.
+                    is_non_inventory: true,
+                  }}
+                  onAdd={() => setPickerGroup(item)}
+                  showImage={showImages}
+                  priceLabel="From "
+                />
+              ) : (
+                <ProductCard key={item.id} product={item} onAdd={onAddItem} showImage={showImages} />
+              ),
+            )}
           </div>
         )}
       </div>
+
+      <VariantPickerModal
+        open={Boolean(pickerGroup)}
+        displayName={pickerGroup?.displayName ?? ""}
+        variants={pickerGroup?.variants ?? []}
+        onSelect={onAddItem}
+        onClose={() => setPickerGroup(null)}
+      />
     </div>
   );
 }
@@ -130,10 +217,12 @@ function ProductCard({
   product,
   onAdd,
   showImage,
+  priceLabel = "",
 }: {
   product: any;
   onAdd: (p: any) => void;
   showImage: boolean;
+  priceLabel?: string;
 }) {
   const [imgOk, setImgOk] = useState(Boolean(product.image_url));
   const stockStatus = getStockStatus(product);
@@ -146,10 +235,15 @@ function ProductCard({
       onClick={() => onAdd(product)}
       disabled={isOut}
       title={isOut ? `${name} — Out of stock` : `Add ${name} to cart`}
-      className={`group relative flex flex-col overflow-hidden rounded-lg border border-[#E0E0E0] bg-white text-left transition hover:-translate-y-0.5 hover:border-[#0D47A1]/40 hover:shadow-md active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D47A1] ${stockLineClass(stockStatus)} ${isOut ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
+      className={`group relative flex h-full flex-col overflow-hidden rounded-lg border border-[#E0E0E0] bg-white text-left transition hover:-translate-y-0.5 hover:border-[#0D47A1]/40 hover:shadow-md active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D47A1] ${stockLineClass(stockStatus)} ${isOut ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
     >
       {showImage && (
-        <div className="relative h-24 w-full shrink-0 overflow-hidden bg-slate-100">
+        // flex-1 (not a fixed h-24) -- stretches to fill whatever row
+        // height the grid gives this card (see useFixedRowHeight above),
+        // shrinking gracefully on a shorter viewport instead of the fixed
+        // image height forcing the card taller than its grid row and
+        // getting clipped.
+        <div className="relative min-h-0 w-full flex-1 shrink-0 overflow-hidden bg-slate-100">
           {imgOk && product.image_url ? (
             <img
               src={product.image_url}
@@ -167,13 +261,13 @@ function ProductCard({
 
       <div
         className={`flex flex-col justify-center gap-1 px-2.5 ${
-          showImage ? "py-1.5" : "min-h-[84px] py-4"
+          showImage ? "shrink-0 py-1.5" : "flex-1 py-2"
         }`}
       >
         <p className="line-clamp-1 text-sm font-bold text-slate-900">
           {name}
         </p>
-        <p className="text-sm font-extrabold text-emerald-600">₹{Number(product.price || 0).toFixed(2)}</p>
+        <p className="text-sm font-extrabold text-emerald-600">{priceLabel}₹{Number(product.price || 0).toFixed(2)}</p>
       </div>
     </button>
   );

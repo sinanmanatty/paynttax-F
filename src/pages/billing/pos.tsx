@@ -39,17 +39,31 @@ import {
   createProduct,
   updateProduct,
   checkProductEditable,
+  createProductVariantGroup,
+  getProductVariantGroup,
+  updateProductVariantGroup,
 } from "../../services/creations/productService";
-import { resolveBatchForSale, getBatchByBarcode } from "../../services/inventory/batchService";
+import {
+  resolveBatchForSale,
+  getBatchByBarcode,
+} from "../../services/inventory/batchService";
 import { getStockReport } from "../../services/inventory/StockService";
 import { getCategories } from "../../services/creations/categoryService";
 import { getEmployees } from "../../services/creations/employeeService";
 import { getAllCustomers } from "../../services/creations/customerService";
-import { getAllInvoices, getInvoiceById, getNextInvoiceNo, type InvoiceOut } from "../../services/billing/invoiceService";
+import {
+  getAllInvoices,
+  getInvoiceById,
+  getNextInvoiceNo,
+  type InvoiceOut,
+} from "../../services/billing/invoiceService";
 import { todayLocalDate } from "../../utils/localDate";
 import { calcTaxLine, round4 } from "../../utils/taxCalculation";
 
-const normalizeText = (value: any) => String(value || "").trim().toLowerCase();
+const normalizeText = (value: any) =>
+  String(value || "")
+    .trim()
+    .toLowerCase();
 const POS_HOLDS_STORAGE_KEY = "paynttax_pos_holds";
 const POS_GRID_LAYOUT_STORAGE_KEY = "paynttax_pos_grid_layout";
 const todayISO = () => todayLocalDate();
@@ -111,7 +125,13 @@ const normalizeProduct = (product: any) => {
       "",
     unit: product.unit_name ?? product.unit ?? "Nos",
     tax_pct:
-      Number(product.sale_tax_percent ?? product.tax_pct ?? product.tax_rate ?? product.vat ?? 0) || 0,
+      Number(
+        product.sale_tax_percent ??
+          product.tax_pct ??
+          product.tax_rate ??
+          product.vat ??
+          0,
+      ) || 0,
   };
 };
 
@@ -126,7 +146,9 @@ export default function POS() {
   // never leaves POS. productFormKey forces ProductForm to remount on
   // each open (mirrors AddProductPage's formKey) so stale field state
   // from a previous open never leaks into the next one.
-  const [productDrawerMode, setProductDrawerMode] = useState<"create" | "edit">("create");
+  const [productDrawerMode, setProductDrawerMode] = useState<"create" | "edit">(
+    "create",
+  );
   const [editingProduct, setEditingProduct] = useState<any | null>(null);
   const [productFormData, setProductFormData] = useState<any | null>(null);
   const [productFormKey, setProductFormKey] = useState(0);
@@ -143,7 +165,9 @@ export default function POS() {
   }, []);
 
   const [products, setProducts] = useState<any[]>([]);
-  const [stockByProductId, setStockByProductId] = useState<Map<number, number>>(new Map());
+  const [stockByProductId, setStockByProductId] = useState<Map<number, number>>(
+    new Map(),
+  );
   const [masterCategories, setMasterCategories] = useState<any[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
@@ -162,8 +186,13 @@ export default function POS() {
   // update-invoice path so re-paying would silently duplicate the sale).
   const [posInvoices, setPosInvoices] = useState<InvoiceOut[]>([]);
   const [nextInvoiceNo, setNextInvoiceNo] = useState<string>("");
-  const [browsingInvoiceId, setBrowsingInvoiceId] = useState<number | null>(null);
-  const [browsingInvoiceMeta, setBrowsingInvoiceMeta] = useState<{ invoice_no: string; invoice_date: string } | null>(null);
+  const [browsingInvoiceId, setBrowsingInvoiceId] = useState<number | null>(
+    null,
+  );
+  const [browsingInvoiceMeta, setBrowsingInvoiceMeta] = useState<{
+    invoice_no: string;
+    invoice_date: string;
+  } | null>(null);
   const [browseLoading, setBrowseLoading] = useState(false);
   const [invoiceSearch, setInvoiceSearch] = useState("");
 
@@ -198,7 +227,9 @@ export default function POS() {
   // Batch resolution for a product awaiting a manual pick (>1 valid batch
   // found) — set by addToCart, resolved by the user picking from
   // BatchPickerModal, which then re-adds the item with batch_id attached.
-  const [batchPromptProduct, setBatchPromptProduct] = useState<any | null>(null);
+  const [batchPromptProduct, setBatchPromptProduct] = useState<any | null>(
+    null,
+  );
 
   // Physical barcode scanners type into whatever field has focus, so the
   // "Scan barcode..." input needs to hold focus continuously. Owned here
@@ -236,12 +267,19 @@ export default function POS() {
   // -paste, or browser navigation), and skipped entirely while any modal
   // above is open.
   useEffect(() => {
-    const INTERACTIVE_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A"]);
+    const INTERACTIVE_TAGS = new Set([
+      "INPUT",
+      "TEXTAREA",
+      "SELECT",
+      "BUTTON",
+      "A",
+    ]);
     const EXCLUDE_SELECTOR =
       'input, textarea, select, button, a, [contenteditable="true"], ' +
       '[role="combobox"], [role="listbox"], [role="dialog"], .modal';
     const isInteractiveElement = (el: Element | null) =>
-      !!el && (INTERACTIVE_TAGS.has(el.tagName) || !!el.closest(EXCLUDE_SELECTOR));
+      !!el &&
+      (INTERACTIVE_TAGS.has(el.tagName) || !!el.closest(EXCLUDE_SELECTOR));
     const handleDocumentClick = (e: MouseEvent) => {
       if (posOverlayOpen) return;
       const target = e.target as HTMLElement | null;
@@ -265,15 +303,18 @@ export default function POS() {
   const [search, setSearch] = useState("");
   const [categorySearch, setCategorySearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
-  const [gridLayout, setGridLayout] = useState<"compact" | "normal" | "large">(() => {
-    try {
-      const saved = window.localStorage.getItem(POS_GRID_LAYOUT_STORAGE_KEY);
-      if (saved === "compact" || saved === "normal" || saved === "large") return saved;
-    } catch {
-      // localStorage unavailable (privacy mode etc.) -- fall back to default
-    }
-    return "normal";
-  });
+  const [gridLayout, setGridLayout] = useState<"compact" | "normal" | "large">(
+    () => {
+      try {
+        const saved = window.localStorage.getItem(POS_GRID_LAYOUT_STORAGE_KEY);
+        if (saved === "compact" || saved === "normal" || saved === "large")
+          return saved;
+      } catch {
+        // localStorage unavailable (privacy mode etc.) -- fall back to default
+      }
+      return "normal";
+    },
+  );
 
   // Persist the cashier's chosen grid layout so it survives Reload/refresh
   // instead of snapping back to "normal" every time.
@@ -322,20 +363,47 @@ export default function POS() {
   const handleEditProductFromPOS = async (product: any) => {
     try {
       await checkProductEditable(product.id);
+      let editTarget: any = product;
+      const groupKey = (product as any).variant_group_key;
+      if (groupKey) {
+        try {
+          const res = await getProductVariantGroup(groupKey);
+          const siblings = (res.data?.data || []) as any[];
+          if (siblings.length > 0) {
+            const baseRow = siblings.find((s) => s.is_base_variant) || product;
+            editTarget = { ...baseRow, __variantSiblings: siblings };
+          }
+        } catch (err) {
+          console.error("Failed to load size group", err);
+        }
+      }
       setProductDrawerMode("edit");
-      setEditingProduct(product);
+      setEditingProduct(editTarget);
       setProductFormData(null);
       setProductFormKey((key) => key + 1);
       setOpenDrawer(true);
     } catch (error: any) {
-      toast.error(error?.response?.data?.detail || "This item can't be edited right now");
+      toast.error(
+        error?.response?.data?.detail || "This item can't be edited right now",
+      );
     }
   };
 
   const handleProductFormSubmit = async () => {
     if (!productFormData) return;
     try {
-      if (productDrawerMode === "create") {
+      const { variantGroup, ...sharedFields } = productFormData as any;
+      if (variantGroup) {
+        const payload = { ...sharedFields, variants: variantGroup.variants };
+        if (productDrawerMode === "create") {
+          await createProductVariantGroup(payload);
+          toast.success("Size group created");
+        } else {
+          if (!variantGroup.variant_group_key) return;
+          await updateProductVariantGroup(variantGroup.variant_group_key, payload);
+          toast.success("Size group updated");
+        }
+      } else if (productDrawerMode === "create") {
         await createProduct(productFormData);
         toast.success("Item created");
       } else {
@@ -391,7 +459,9 @@ export default function POS() {
         // Previous/Next + search only cycle today's invoices -- an older
         // invoice_date sits outside a cashier's current till session.
         const today = todayLocalDate();
-        const todays = list.filter((inv: InvoiceOut) => (inv.invoice_date || "").slice(0, 10) === today);
+        const todays = list.filter(
+          (inv: InvoiceOut) => (inv.invoice_date || "").slice(0, 10) === today,
+        );
         setPosInvoices(todays.sort((a, b) => a.id - b.id));
       })
       .catch(() => setPosInvoices([]));
@@ -455,14 +525,33 @@ export default function POS() {
                 customer.customer_name ??
                 customer.ledger_name ??
                 `Customer #${customer.id}`,
-              code: customer.code ?? customer.customer_code ?? customer.ledger_code ?? "",
+              code:
+                customer.code ??
+                customer.customer_code ??
+                customer.ledger_code ??
+                "",
             }))
             .filter((customer) => customer.id && customer.name)
         : [];
 
+      // The synthetic id:0 "Cash Sale" below is this screen's own
+      // no-customer placeholder (customer_id stays null/undefined when
+      // it's selected -- see CustomerSelect.tsx's comment on the same
+      // convention). Some tenants also have a REAL customer/ledger row
+      // literally named "Cash Sale" in their master data, which
+      // getAllCustomers() returns like any other row -- prepending the
+      // placeholder unconditionally on top of that produced two
+      // identical "Cash Sale" entries in the picker. Drop any real row
+      // that matches the placeholder's name (case-insensitive) so only
+      // one shows, keeping the synthetic id:0 one so picking it still
+      // behaves as "no customer" everywhere else in this file.
+      const dedupedCustomerRows = customerRows.filter(
+        (customer) => customer.name?.trim().toLowerCase() !== "cash sale",
+      );
+
       setCustomers([
         { id: 0, name: "Cash Sale", code: "CashSale" },
-        ...customerRows,
+        ...dedupedCustomerRows,
       ]);
     } catch {
       setCustomers([{ id: 0, name: "Cash Sale", code: "CashSale" }]);
@@ -485,7 +574,10 @@ export default function POS() {
 
   const persistHeldInvoices = (nextHolds: HoldItem[]) => {
     try {
-      window.localStorage.setItem(POS_HOLDS_STORAGE_KEY, JSON.stringify(nextHolds));
+      window.localStorage.setItem(
+        POS_HOLDS_STORAGE_KEY,
+        JSON.stringify(nextHolds),
+      );
       setHeldInvoices(nextHolds);
       return true;
     } catch {
@@ -542,7 +634,8 @@ export default function POS() {
   // stock-tracked products need a stock check before sale.
   const isStockTracked = (product: any) =>
     product.is_inventory_tracked ??
-    (!product.is_non_inventory && String(product.item_type || "product").toLowerCase() !== "service");
+    (!product.is_non_inventory &&
+      String(product.item_type || "product").toLowerCase() !== "service");
 
   // Blocks adding a product that can't actually be sold: no sellable price,
   // or (for stock-tracked items) nothing left in stock. Returns a reason
@@ -745,7 +838,9 @@ export default function POS() {
       // silently selling a possibly batch-required item with no batch_id;
       // let the cashier retry rather than add an item that would just get
       // rejected at save time anyway.
-      toast.error(`Could not check batch availability for ${product.name || "item"}. Try again.`);
+      toast.error(
+        `Could not check batch availability for ${product.name || "item"}. Try again.`,
+      );
     }
   };
 
@@ -770,16 +865,23 @@ export default function POS() {
       const res = await getBatchByBarcode(value);
       const batch = res?.data?.data;
       if (batch) {
-        const product = productsForPos.find((p: any) => Number(p.id) === Number(batch.product_id));
+        const product = productsForPos.find(
+          (p: any) => Number(p.id) === Number(batch.product_id),
+        );
         if (!product) {
-          toast.error(`Batch ${batch.batch_no} found, but its product is no longer available.`);
+          toast.error(
+            `Batch ${batch.batch_no} found, but its product is no longer available.`,
+          );
           return;
         }
 
         const lineKey = makeLineKey(product.id, batch.batch_id);
-        const alreadyInCart = cart.find((item) => item.line_key === lineKey)?.qty || 0;
+        const alreadyInCart =
+          cart.find((item) => item.line_key === lineKey)?.qty || 0;
         if (batch.quantity <= 0 || alreadyInCart + 1 > batch.quantity) {
-          toast.error(`Batch ${batch.batch_no} does not have enough stock (${batch.quantity} available).`);
+          toast.error(
+            `Batch ${batch.batch_no} does not have enough stock (${batch.quantity} available).`,
+          );
           return;
         }
 
@@ -788,10 +890,18 @@ export default function POS() {
           // reused unchanged) is the single source of truth for whether an
           // expired batch is allow/warn/block at actual invoice save; this
           // is just an immediate heads-up for the cashier at scan time.
-          toast.error(`Batch ${batch.batch_no} expired on ${batch.expiry_date}.`, { duration: 6000 });
+          toast.error(
+            `Batch ${batch.batch_no} expired on ${batch.expiry_date}.`,
+            { duration: 6000 },
+          );
         }
 
-        commitAddToCart(product, batch.batch_id, batch.batch_no, batch.expiry_date);
+        commitAddToCart(
+          product,
+          batch.batch_id,
+          batch.batch_no,
+          batch.expiry_date,
+        );
         return;
       }
     } catch (err: any) {
@@ -852,25 +962,30 @@ export default function POS() {
 
   const updateCartItem = (updatedItem: any) => {
     commitCartChange(
-      cart.map((item) => {
-        if (item.line_key !== updatedItem.line_key) return item;
-        const merged = {
-          ...item,
-          ...updatedItem,
-          price: Number(updatedItem.price || 0),
-          qty: Number(updatedItem.qty || 0),
-          discount_pct: Number(updatedItem.discount_pct || 0),
-          unit: updatedItem.unit || item.unit || "Nos",
-          specification: updatedItem.specification || "",
-        };
-        // Defensive regen, not currently reachable: CartItemEditModal has
-        // no batch/product selector today, so product_id/batch_id never
-        // actually change here. If a future edit flow adds one, this keeps
-        // line_key correct instead of silently going stale (see the RULE
-        // comment on makeLineKey above).
-        merged.line_key = makeLineKey(merged.id ?? merged.product_id, merged.batch_id);
-        return merged;
-      }).filter((item) => Number(item.qty || 0) > 0),
+      cart
+        .map((item) => {
+          if (item.line_key !== updatedItem.line_key) return item;
+          const merged = {
+            ...item,
+            ...updatedItem,
+            price: Number(updatedItem.price || 0),
+            qty: Number(updatedItem.qty || 0),
+            discount_pct: Number(updatedItem.discount_pct || 0),
+            unit: updatedItem.unit || item.unit || "Nos",
+            specification: updatedItem.specification || "",
+          };
+          // Defensive regen, not currently reachable: CartItemEditModal has
+          // no batch/product selector today, so product_id/batch_id never
+          // actually change here. If a future edit flow adds one, this keeps
+          // line_key correct instead of silently going stale (see the RULE
+          // comment on makeLineKey above).
+          merged.line_key = makeLineKey(
+            merged.id ?? merged.product_id,
+            merged.batch_id,
+          );
+          return merged;
+        })
+        .filter((item) => Number(item.qty || 0) > 0),
     );
     setEditingCartItem(null);
   };
@@ -910,7 +1025,9 @@ export default function POS() {
     };
 
     if (!persistHeldInvoices([heldInvoice, ...heldInvoices])) {
-      alert("Could not hold this invoice. Please try again or complete the sale.");
+      alert(
+        "Could not hold this invoice. Please try again or complete the sale.",
+      );
       setShowHoldInvoice(false);
       return;
     }
@@ -921,13 +1038,17 @@ export default function POS() {
   };
 
   const handleRecallHold = async (hold: HoldItem) => {
-    const productIds = new Set(productsForPos.map((product: any) => Number(product.id)));
+    const productIds = new Set(
+      productsForPos.map((product: any) => Number(product.id)),
+    );
     const missingItems = (hold.cart || []).filter(
       (item: any) => item.id && !productIds.has(Number(item.id)),
     );
 
     if (missingItems.length > 0) {
-      alert("This held invoice contains an item that no longer exists. Please delete the hold and create it again.");
+      alert(
+        "This held invoice contains an item that no longer exists. Please delete the hold and create it again.",
+      );
       return;
     }
 
@@ -939,7 +1060,9 @@ export default function POS() {
     // payment flow. Block the recall itself instead, with a clear message,
     // and do NOT auto-pick a batch — that's the cashier's decision via the
     // normal add-to-cart batch resolution, not something to fabricate here.
-    const productById = new Map(productsForPos.map((p: any) => [Number(p.id), p]));
+    const productById = new Map(
+      productsForPos.map((p: any) => [Number(p.id), p]),
+    );
     const staleBatchItems = (hold.cart || []).filter((item: any) => {
       const product = productById.get(Number(item.id ?? item.product_id));
       return product?.requires_batch && !item.batch_id;
@@ -962,7 +1085,9 @@ export default function POS() {
     setCart(
       (hold.cart || []).map((item: any) => ({
         ...item,
-        line_key: item.line_key ?? makeLineKey(item.id ?? item.product_id, item.batch_id),
+        line_key:
+          item.line_key ??
+          makeLineKey(item.id ?? item.product_id, item.batch_id),
       })),
     );
     setSelectedCustomer(hold.customer || null);
@@ -1004,13 +1129,18 @@ export default function POS() {
 
       setCart(mapInvoiceToCart(full));
       setSelectedCustomer(
-        full.customer_name ? { id: full.customer_id, name: full.customer_name } : null,
+        full.customer_name
+          ? { id: full.customer_id, name: full.customer_name }
+          : null,
       );
       setSelectedEmployee(null);
       setCartUndoStack([]);
       setCartRedoStack([]);
       setBrowsingInvoiceId(full.id);
-      setBrowsingInvoiceMeta({ invoice_no: full.invoice_no, invoice_date: full.invoice_date });
+      setBrowsingInvoiceMeta({
+        invoice_no: full.invoice_no,
+        invoice_date: full.invoice_date,
+      });
     } catch {
       toast.error("Failed to load invoice");
     } finally {
@@ -1066,7 +1196,9 @@ export default function POS() {
     if (!q) return;
     const match =
       posInvoices.find((inv) => (inv.invoice_no || "").toLowerCase() === q) ||
-      posInvoices.find((inv) => (inv.invoice_no || "").toLowerCase().includes(q));
+      posInvoices.find((inv) =>
+        (inv.invoice_no || "").toLowerCase().includes(q),
+      );
     if (!match) {
       toast.error(`No invoice found for "${invoiceSearch}" today`);
       return;
@@ -1116,219 +1248,235 @@ export default function POS() {
     // pinned to LTR structurally — the visible text still translates via
     // the language dictionary regardless of this.
     <>
-    <div dir="ltr" className="h-screen overflow-hidden bg-[#f1f4f8]" style={{ textAlign: "left" }}>
       <div
-        className="flex"
-        style={{
-          height: "125vh",
-          transform: "scale(0.8)",
-          transformOrigin: "top left",
-          width: "125vw",
-        }}
+        dir="ltr"
+        className="h-dvh overflow-hidden bg-[#f1f4f8]"
+        style={{ textAlign: "left" }}
       >
-        <POSActionRail
-          onHome={() => navigate("/dashboard")}
-          onResetCart={resetCart}
-          onFullscreen={toggleFullscreen}
-          isFullscreen={isFullscreen}
-          onSalesReport={() => navigate("/report/sales-report")}
-          onSalesReturnReport={() => navigate("/report/sales-return-report")}
-          gridLayout={gridLayout}
-          onSelectLayout={setGridLayout}
-          onQuickPayment={() => setShowQuickPayment(true)}
-        />
-
-        <main className="flex min-w-0 flex-1 flex-col p-2">
-          <POSHeader
-            onAddItem={handleOpenCreateItem}
-            search={search}
-            setSearch={setSearch}
-            onScan={handleScan}
-            scanInputRef={scanInputRef}
+        <div
+          className="flex"
+          style={{
+            height: "125vh",
+            transform: "scale(0.8)",
+            transformOrigin: "top left",
+            width: "125vw",
+          }}
+        >
+          <POSActionRail
+            onHome={() => navigate("/dashboard")}
+            onResetCart={resetCart}
+            onFullscreen={toggleFullscreen}
+            isFullscreen={isFullscreen}
+            onSalesReport={() => navigate("/report/sales-report")}
+            onSalesReturnReport={() => navigate("/report/sales-return-report")}
+            gridLayout={gridLayout}
+            onSelectLayout={setGridLayout}
+            onQuickPayment={() => setShowQuickPayment(true)}
           />
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-0 py-4">
-            <ProductGrid
-              products={filteredProducts}
-              addToCart={addToCart}
-              layout={gridLayout}
-              onEditProduct={handleEditProductFromPOS}
+          <main className="flex min-w-0 flex-1 flex-col p-2">
+            <POSHeader
+              onAddItem={handleOpenCreateItem}
+              search={search}
+              setSearch={setSearch}
+              onScan={handleScan}
+              scanInputRef={scanInputRef}
             />
-          </div>
-        </main>
 
-        <CategorySection
-          categorySearch={categorySearch}
-          setCategorySearch={setCategorySearch}
-          categoryOptions={categoryOptions}
-          selectedCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
-          totalCount={searchedProducts.length}
+            <div className="min-h-0 flex-1 overflow-y-auto px-0 py-4">
+              <ProductGrid
+                products={filteredProducts}
+                addToCart={addToCart}
+                layout={gridLayout}
+                onEditProduct={handleEditProductFromPOS}
+              />
+            </div>
+          </main>
+
+          <CategorySection
+            categorySearch={categorySearch}
+            setCategorySearch={setCategorySearch}
+            categoryOptions={categoryOptions}
+            selectedCategory={selectedCategory}
+            onSelectCategory={setSelectedCategory}
+            totalCount={searchedProducts.length}
+          />
+
+          <POSSidebar
+            cart={cart}
+            total={grandTotal}
+            updateQty={updateQty}
+            onEditItem={setEditingCartItem}
+            selectedCustomer={selectedCustomer}
+            selectedEmployee={selectedEmployee}
+            onCustomerClick={() => setShowCustomer(true)}
+            onEmployeeClick={() => setShowEmployee(true)}
+            onMoreInfoClick={() => setShowSalesInfo(true)}
+            onHoldClick={() => {
+              if (browsingInvoiceId != null) return;
+              setShowHoldInvoice(true);
+            }}
+            onRecallClick={() => setShowRecall(true)}
+            recallCount={heldInvoices.length}
+            onPayClick={() => {
+              if (browsingInvoiceId != null) return;
+              setShowPaymentPage(true);
+            }}
+            onReload={() => window.location.reload()}
+            invoiceNo={
+              browsingInvoiceId != null
+                ? browsingInvoiceMeta?.invoice_no
+                : nextInvoiceNo
+            }
+            invoiceDate={
+              browsingInvoiceId != null
+                ? browsingInvoiceMeta?.invoice_date
+                : undefined
+            }
+            isBrowsing={browsingInvoiceId != null}
+            browseLoading={browseLoading}
+            onPrevInvoice={handlePrevInvoice}
+            onNextInvoice={handleNextInvoice}
+            onExitBrowse={exitInvoiceBrowse}
+            invoiceSearch={invoiceSearch}
+            onInvoiceSearchChange={setInvoiceSearch}
+            onInvoiceSearchSubmit={handleInvoiceSearchSubmit}
+            invoiceOptions={posInvoices}
+            onSelectInvoice={handleSelectInvoiceFromDropdown}
+          />
+        </div>
+
+        <BatchPickerModal
+          open={!!batchPromptProduct}
+          onClose={() => setBatchPromptProduct(null)}
+          productId={batchPromptProduct?.id}
+          productName={batchPromptProduct?.name}
+          onSelect={(batch) => {
+            if (batchPromptProduct) {
+              commitAddToCart(
+                batchPromptProduct,
+                batch.id,
+                batch.batch_no,
+                batch.expiry_date,
+              );
+            }
+            setBatchPromptProduct(null);
+          }}
         />
 
-        <POSSidebar
-          cart={cart}
-          total={grandTotal}
-          updateQty={updateQty}
-          onEditItem={setEditingCartItem}
-          selectedCustomer={selectedCustomer}
+        <MoreSalesInfoModal
+          open={showSalesInfo}
+          value={salesInfo}
+          onChange={setSalesInfo}
+          onClose={() => setShowSalesInfo(false)}
+          employees={employees}
           selectedEmployee={selectedEmployee}
-          onCustomerClick={() => setShowCustomer(true)}
-          onEmployeeClick={() => setShowEmployee(true)}
-          onMoreInfoClick={() => setShowSalesInfo(true)}
-          onHoldClick={() => {
-            if (browsingInvoiceId != null) return;
-            setShowHoldInvoice(true);
+          onEmployeeSelect={handleSelectEmployee}
+        />
+
+        <RightDrawer
+          open={openDrawer}
+          onClose={() => setOpenDrawer(false)}
+          title={productDrawerMode === "create" ? "Create Item" : "Edit Item"}
+          submitLabel={productDrawerMode === "create" ? "CREATE" : "UPDATE"}
+          onSubmit={handleProductFormSubmit}
+        >
+          <ItemForm
+            key={`${productDrawerMode}-${editingProduct?.id ?? "new"}-${productFormKey}`}
+            mode={productDrawerMode}
+            initialData={editingProduct}
+            setFormData={setProductFormData}
+          />
+        </RightDrawer>
+
+        <CustomerModal
+          open={showCustomer}
+          onClose={() => setShowCustomer(false)}
+          onSelect={setSelectedCustomer}
+          customers={customers}
+          onNewCustomer={() => {
+            setShowCustomer(false);
+            setShowNewCustomer(true);
           }}
-          onRecallClick={() => setShowRecall(true)}
-          recallCount={heldInvoices.length}
-          onPayClick={() => {
-            if (browsingInvoiceId != null) return;
-            setShowPaymentPage(true);
+        />
+
+        <CustomerCreationDrawer
+          open={showNewCustomer}
+          onClose={() => setShowNewCustomer(false)}
+          onCreated={(customer) => {
+            setSelectedCustomer(customer);
+            setShowNewCustomer(false);
+            loadCustomers();
           }}
-          onReload={() => window.location.reload()}
-          invoiceNo={browsingInvoiceId != null ? browsingInvoiceMeta?.invoice_no : nextInvoiceNo}
-          invoiceDate={browsingInvoiceId != null ? browsingInvoiceMeta?.invoice_date : undefined}
-          isBrowsing={browsingInvoiceId != null}
-          browseLoading={browseLoading}
-          onPrevInvoice={handlePrevInvoice}
-          onNextInvoice={handleNextInvoice}
-          onExitBrowse={exitInvoiceBrowse}
-          invoiceSearch={invoiceSearch}
-          onInvoiceSearchChange={setInvoiceSearch}
-          onInvoiceSearchSubmit={handleInvoiceSearchSubmit}
-          invoiceOptions={posInvoices}
-          onSelectInvoice={handleSelectInvoiceFromDropdown}
+        />
+
+        <EmployeeModal
+          open={showEmployee}
+          onClose={() => setShowEmployee(false)}
+          onSelect={handleSelectEmployee}
+          employees={employees}
+          onNewEmployee={() => {
+            setShowEmployee(false);
+            setShowNewEmployee(true);
+          }}
+        />
+
+        <EmployeeCreationDrawer
+          open={showNewEmployee}
+          onClose={() => setShowNewEmployee(false)}
+          onCreated={(employee) => {
+            handleSelectEmployee(employee);
+            setShowNewEmployee(false);
+            loadEmployees();
+          }}
+        />
+
+        <HoldInvoiceModal
+          open={showHoldInvoice}
+          onClose={() => setShowHoldInvoice(false)}
+          onDone={handleHoldInvoice}
+        />
+
+        <RecallHoldModal
+          open={showRecall}
+          onClose={() => setShowRecall(false)}
+          holds={heldInvoices}
+          onRecall={handleRecallHold}
+          onDelete={handleDeleteHold}
+        />
+
+        <QuickPaymentModal
+          open={showQuickPayment}
+          onClose={() => setShowQuickPayment(false)}
+        />
+
+        <CartItemEditModal
+          item={editingCartItem}
+          onClose={() => setEditingCartItem(null)}
+          onDone={updateCartItem}
         />
       </div>
 
-      <BatchPickerModal
-        open={!!batchPromptProduct}
-        onClose={() => setBatchPromptProduct(null)}
-        productId={batchPromptProduct?.id}
-        productName={batchPromptProduct?.name}
-        onSelect={(batch) => {
-          if (batchPromptProduct) {
-            commitAddToCart(batchPromptProduct, batch.id, batch.batch_no, batch.expiry_date);
-          }
-          setBatchPromptProduct(null);
-        }}
-      />
-
-      <MoreSalesInfoModal
-        open={showSalesInfo}
-        value={salesInfo}
-        onChange={setSalesInfo}
-        onClose={() => setShowSalesInfo(false)}
-        employees={employees}
-        selectedEmployee={selectedEmployee}
-        onEmployeeSelect={handleSelectEmployee}
-      />
-
-      <RightDrawer
-        open={openDrawer}
-        onClose={() => setOpenDrawer(false)}
-        title={productDrawerMode === "create" ? "Create Item" : "Edit Item"}
-        submitLabel={productDrawerMode === "create" ? "CREATE" : "UPDATE"}
-        onSubmit={handleProductFormSubmit}
-      >
-        <ItemForm
-          key={`${productDrawerMode}-${editingProduct?.id ?? "new"}-${productFormKey}`}
-          mode={productDrawerMode}
-          initialData={editingProduct}
-          setFormData={setProductFormData}
+      {showPaymentPage && (
+        <POSPaymentPage
+          total={grandTotal}
+          customerName={selectedCustomer?.name || "Cash Sale"}
+          customer={selectedCustomer}
+          customers={customers}
+          onCustomerChange={setSelectedCustomer}
+          employee={selectedEmployee}
+          salesInfo={salesInfo}
+          cart={cart}
+          onCartAdjusted={setCart}
+          onBack={() => setShowPaymentPage(false)}
+          onSaved={() => {
+            setCart([]);
+            setCartUndoStack([]);
+            setCartRedoStack([]);
+            setShowPaymentPage(false);
+          }}
         />
-      </RightDrawer>
-
-      <CustomerModal
-        open={showCustomer}
-        onClose={() => setShowCustomer(false)}
-        onSelect={setSelectedCustomer}
-        customers={customers}
-        onNewCustomer={() => {
-          setShowCustomer(false);
-          setShowNewCustomer(true);
-        }}
-      />
-
-      <CustomerCreationDrawer
-        open={showNewCustomer}
-        onClose={() => setShowNewCustomer(false)}
-        onCreated={(customer) => {
-          setSelectedCustomer(customer);
-          setShowNewCustomer(false);
-          loadCustomers();
-        }}
-      />
-
-      <EmployeeModal
-        open={showEmployee}
-        onClose={() => setShowEmployee(false)}
-        onSelect={handleSelectEmployee}
-        employees={employees}
-        onNewEmployee={() => {
-          setShowEmployee(false);
-          setShowNewEmployee(true);
-        }}
-      />
-
-      <EmployeeCreationDrawer
-        open={showNewEmployee}
-        onClose={() => setShowNewEmployee(false)}
-        onCreated={(employee) => {
-          handleSelectEmployee(employee);
-          setShowNewEmployee(false);
-          loadEmployees();
-        }}
-      />
-
-      <HoldInvoiceModal
-        open={showHoldInvoice}
-        onClose={() => setShowHoldInvoice(false)}
-        onDone={handleHoldInvoice}
-      />
-
-      <RecallHoldModal
-        open={showRecall}
-        onClose={() => setShowRecall(false)}
-        holds={heldInvoices}
-        onRecall={handleRecallHold}
-        onDelete={handleDeleteHold}
-      />
-
-      <QuickPaymentModal
-        open={showQuickPayment}
-        onClose={() => setShowQuickPayment(false)}
-      />
-
-      <CartItemEditModal
-        item={editingCartItem}
-        onClose={() => setEditingCartItem(null)}
-        onDone={updateCartItem}
-      />
-
-    </div>
-
-    {showPaymentPage && (
-      <POSPaymentPage
-        total={grandTotal}
-        customerName={selectedCustomer?.name || "Cash Sale"}
-        customer={selectedCustomer}
-        customers={customers}
-        onCustomerChange={setSelectedCustomer}
-        employee={selectedEmployee}
-        salesInfo={salesInfo}
-        cart={cart}
-        onCartAdjusted={setCart}
-        onBack={() => setShowPaymentPage(false)}
-        onSaved={() => {
-          setCart([]);
-          setCartUndoStack([]);
-          setCartRedoStack([]);
-          setShowPaymentPage(false);
-        }}
-      />
-    )}
+      )}
     </>
   );
 }
@@ -1407,17 +1555,27 @@ function CartItemEditModal({
   const labelCls = "text-xs font-semibold text-[#081b3f]";
 
   return (
-    <CommonModal open={Boolean(item)} onClose={onClose} title="Edit" width="max-w-md">
+    <CommonModal
+      open={Boolean(item)}
+      onClose={onClose}
+      title="Edit"
+      width="max-w-md"
+    >
       <div className="space-y-3">
         <div className="rounded-md bg-slate-50 px-3 py-2 text-sm">
           <p className="font-semibold text-[#081b3f]">{itemName}</p>
           {item?.batch_no ? (
             <p className="mt-0.5 text-xs text-slate-500">
-              Batch: <span className="font-medium text-[#0146AD]">{item.batch_no}</span>
+              Batch:{" "}
+              <span className="font-medium text-[#0146AD]">
+                {item.batch_no}
+              </span>
               {item?.expiry_date ? ` · Expiry: ${item.expiry_date}` : ""}
             </p>
           ) : (
-            <p className="mt-0.5 text-xs text-slate-400">No batch (not batch-tracked)</p>
+            <p className="mt-0.5 text-xs text-slate-400">
+              No batch (not batch-tracked)
+            </p>
           )}
         </div>
 
@@ -1428,7 +1586,9 @@ function CartItemEditModal({
             min="0"
             step="0.01"
             value={form.price}
-            onChange={(event) => setForm((prev) => ({ ...prev, price: event.target.value }))}
+            onChange={(event) =>
+              setForm((prev) => ({ ...prev, price: event.target.value }))
+            }
             className={fieldCls}
           />
         </label>
@@ -1441,7 +1601,9 @@ function CartItemEditModal({
               min="0"
               step="0.01"
               value={form.qty}
-              onChange={(event) => setForm((prev) => ({ ...prev, qty: event.target.value }))}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, qty: event.target.value }))
+              }
               className={fieldCls}
             />
           </label>
@@ -1450,7 +1612,9 @@ function CartItemEditModal({
             <span className={labelCls}>Unit</span>
             <select
               value={form.unit}
-              onChange={(event) => setForm((prev) => ({ ...prev, unit: event.target.value }))}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, unit: event.target.value }))
+              }
               className={fieldCls}
             >
               {[form.unit, "Nos", "Pcs", "Kg", "Ltr", "Cm", "Sq.Cm"]
@@ -1493,7 +1657,12 @@ function CartItemEditModal({
           <span className={labelCls}>Specification</span>
           <textarea
             value={form.specification}
-            onChange={(event) => setForm((prev) => ({ ...prev, specification: event.target.value }))}
+            onChange={(event) =>
+              setForm((prev) => ({
+                ...prev,
+                specification: event.target.value,
+              }))
+            }
             placeholder="Specification"
             className={`${fieldCls} min-h-14 resize-none py-2`}
           />
@@ -1553,9 +1722,17 @@ function POSActionRail({
       onClick: onFullscreen,
     },
     { label: "Sales Report", icon: BarChart3, onClick: onSalesReport },
-    { label: "Sales Return Report", icon: ArrowLeft, onClick: onSalesReturnReport },
+    {
+      label: "Sales Return Report",
+      icon: ArrowLeft,
+      onClick: onSalesReturnReport,
+    },
     { label: "Quick Payment", icon: Wallet, onClick: onQuickPayment },
-    { label: "Select Layout", icon: LayoutGrid, onClick: () => setLayoutOpen((open) => !open) },
+    {
+      label: "Select Layout",
+      icon: LayoutGrid,
+      onClick: () => setLayoutOpen((open) => !open),
+    },
   ];
 
   return (
@@ -1567,9 +1744,17 @@ function POSActionRail({
               type="button"
               onClick={disabled ? undefined : onClick}
               onMouseEnter={() => setHoveredAction(label)}
-              onMouseLeave={() => setHoveredAction((current) => (current === label ? null : current))}
+              onMouseLeave={() =>
+                setHoveredAction((current) =>
+                  current === label ? null : current,
+                )
+              }
               onFocus={() => setHoveredAction(label)}
-              onBlur={() => setHoveredAction((current) => (current === label ? null : current))}
+              onBlur={() =>
+                setHoveredAction((current) =>
+                  current === label ? null : current,
+                )
+              }
               disabled={disabled}
               aria-label={label}
               className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0146AD] text-white shadow-sm transition hover:bg-[#003f98] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-[#0146AD]"
@@ -1594,41 +1779,45 @@ function POSActionRail({
             </div>
 
             <div className="space-y-1 p-2">
-            {[
-              { key: "compact", label: "Compact Grid", hint: "More items" },
-              { key: "normal", label: "Normal Grid", hint: "Default" },
-              { key: "large", label: "Large Grid", hint: "Bigger cards" },
-            ].map((option) => (
-              <button
-                key={option.key}
-                type="button"
-                onClick={() => {
-                  onSelectLayout(option.key as "compact" | "normal" | "large");
-                  setLayoutOpen(false);
-                }}
-                className={`flex w-full items-center gap-3 rounded-md px-2.5 py-2.5 text-left transition hover:bg-slate-50 ${
-                  gridLayout === option.key
-                    ? "bg-blue-50 text-[#0146AD]"
-                    : "text-[#081b3f]"
-                }`}
-              >
-                <LayoutPreviewIcon
-                  variant={option.key as "compact" | "normal" | "large"}
-                  active={gridLayout === option.key}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-bold">{option.label}</span>
-                  <span className="block text-[11px] font-medium text-slate-400">
-                    {option.hint}
+              {[
+                { key: "compact", label: "Compact Grid", hint: "More items" },
+                { key: "normal", label: "Normal Grid", hint: "Default" },
+                { key: "large", label: "Large Grid", hint: "Bigger cards" },
+              ].map((option) => (
+                <button
+                  key={option.key}
+                  type="button"
+                  onClick={() => {
+                    onSelectLayout(
+                      option.key as "compact" | "normal" | "large",
+                    );
+                    setLayoutOpen(false);
+                  }}
+                  className={`flex w-full items-center gap-3 rounded-md px-2.5 py-2.5 text-left transition hover:bg-slate-50 ${
+                    gridLayout === option.key
+                      ? "bg-blue-50 text-[#0146AD]"
+                      : "text-[#081b3f]"
+                  }`}
+                >
+                  <LayoutPreviewIcon
+                    variant={option.key as "compact" | "normal" | "large"}
+                    active={gridLayout === option.key}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-bold">
+                      {option.label}
+                    </span>
+                    <span className="block text-[11px] font-medium text-slate-400">
+                      {option.hint}
+                    </span>
                   </span>
-                </span>
-                {gridLayout === option.key && (
-                  <span className="rounded-full bg-[#0146AD] px-2 py-0.5 text-[10px] font-bold text-white">
-                    ON
-                  </span>
-                )}
-              </button>
-            ))}
+                  {gridLayout === option.key && (
+                    <span className="rounded-full bg-[#0146AD] px-2 py-0.5 text-[10px] font-bold text-white">
+                      ON
+                    </span>
+                  )}
+                </button>
+              ))}
             </div>
           </div>
         )}
@@ -1726,8 +1915,19 @@ function CategorySection({
 
       <div className="relative mb-3">
         <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="m21 21-4.35-4.35M10.8 18a7.2 7.2 0 1 1 0-14.4 7.2 7.2 0 0 1 0 14.4Z" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+          <svg
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="m21 21-4.35-4.35M10.8 18a7.2 7.2 0 1 1 0-14.4 7.2 7.2 0 0 1 0 14.4Z"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
           </svg>
         </span>
         <input
@@ -1815,7 +2015,9 @@ function MoreSalesInfoModal({
 }) {
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
-    return () => { document.body.style.overflow = ""; };
+    return () => {
+      document.body.style.overflow = "";
+    };
   }, [open]);
 
   if (!open) return null;
@@ -1826,7 +2028,9 @@ function MoreSalesInfoModal({
 
   const employeeOptions = [
     "Default",
-    ...employees.map((employee) => employee.name || employee.employee_name).filter(Boolean),
+    ...employees
+      .map((employee) => employee.name || employee.employee_name)
+      .filter(Boolean),
   ];
 
   const updateEmployee = (nextValue: string) => {
@@ -1877,7 +2081,11 @@ function MoreSalesInfoModal({
 
           <InfoSelect
             label="Employee"
-            value={selectedEmployee?.name || selectedEmployee?.employee_name || value.employee}
+            value={
+              selectedEmployee?.name ||
+              selectedEmployee?.employee_name ||
+              value.employee
+            }
             options={employeeOptions}
             onChange={updateEmployee}
           />

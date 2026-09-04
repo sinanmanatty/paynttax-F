@@ -136,6 +136,23 @@
   textarea {
     -webkit-tap-highlight-color: transparent;
   }
+
+  /* Touch-hardware hardening (tablets/touch monitors/POS terminals) --
+     buttons, cards, and other tap targets should never trigger the
+     browser's own double-tap-zoom, text-selection highlight, or long-
+     press callout menu; a fast cashier tapping repeatedly should only
+     ever hit app UI, never a native gesture. Explicitly EXCLUDES input/
+     textarea (and anything marked editable) -- those still need normal
+     text selection/copy-paste for phone numbers, discount amounts,
+     narration notes, etc. */
+  button,
+  [role="button"],
+  a {
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
 }
 
 @layer components {

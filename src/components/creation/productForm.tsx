@@ -34,6 +34,26 @@ export interface OpeningStockRow {
   unit_label?: string;
 }
 
+// Portion/Size grid row (Distinct-SKU bulk create/edit, 2026-09-03) — one
+// entry per sibling SKU (Quarter/Half/Full). `id` is present only when
+// editing an already-saved sibling; absent for a brand-new size being
+// added to the group. Matching by id (not label) on save lets a manager
+// rename a size's label without the backend losing track of which DB row
+// it corresponds to.
+export interface ProductVariantRow {
+  id?: number;
+  label: string;
+  sort_order: number;
+  is_base_variant: boolean;
+  purchase_cost: number;
+  selling_price_exc_tax: number;
+  selling_price_inc_tax: number;
+  min_selling_rate: number;
+  max_selling_rate: number;
+  code: string | null;
+  barcode: string | null;
+}
+
 export interface ProductFormPayload {
   item_type: string;
   category_id: number | null;
@@ -67,9 +87,23 @@ export interface ProductFormPayload {
   stock_unit_id: number | null;
   expiry_date: string | null;
   requires_batch: boolean;
+  variant_group_key: string | null;
+  variant_label: string | null;
+  variant_sort_order: number | null;
+  is_base_variant: boolean;
   image_url: string | null;
   specifications: string;
   opening_stocks: Omit<OpeningStockRow, "location_label" | "unit_label">[];
+  // Non-null only when "This item comes in multiple sizes" is checked --
+  // the parent (AddProductPage) branches to the bulk-variant endpoints
+  // (createProductVariantGroup / updateProductVariantGroup) instead of the
+  // single create/update endpoints whenever this is set. `variant_group_key`
+  // is null on a brand-new group (server generates it) and set when editing
+  // an existing one.
+  variantGroup: {
+    variant_group_key: string | null;
+    variants: ProductVariantRow[];
+  } | null;
 }
 
 interface ProductFormProps {
@@ -109,12 +143,76 @@ const DEFAULT = {
   stock_unit_id: "",
   expiry_date: "",
   requires_batch: false,
+  variant_group_key: "",
+  variant_label: "",
+  variant_sort_order: "",
+  is_base_variant: false,
   image_url: "",
   specifications: "",
 };
 
 const toNumber = (value: unknown) => parseFloat(String(value ?? "")) || 0;
 const moneyString = (value: number) => String(parseFloat((value || 0).toFixed(2)));
+
+// ─── Portion/Size grid (Distinct-SKU model, 2026-09-03) ────────────────────
+// Local, string-backed mirror of ProductVariantRow (same string-input
+// convention as `form`/DEFAULT above) plus a client-only `_removed` flag.
+// A row with an `id` that gets "removed" isn't spliced out of the array --
+// it's marked and greyed out with an Undo, since the backend might reject
+// the removal (size already used in an invoice/KOT/etc — see
+// update_product_variant_group's guard) and silently vanishing a row the
+// manager can't get back would be worse than an extra click to undo.
+interface VariantRowState {
+  id?: number;
+  label: string;
+  sort_order: number;
+  is_base_variant: boolean;
+  purchase_cost: string;
+  selling_price_exc_tax: string;
+  selling_price_inc_tax: string;
+  min_selling_rate: string;
+  max_selling_rate: string;
+  code: string;
+  barcode: string;
+  _removed?: boolean;
+}
+
+const makeDefaultVariantRows = (): VariantRowState[] => [
+  { label: "Quarter", sort_order: 0, is_base_variant: false, purchase_cost: "0", selling_price_exc_tax: "0", selling_price_inc_tax: "0", min_selling_rate: "0", max_selling_rate: "0", code: "", barcode: "" },
+  { label: "Half", sort_order: 1, is_base_variant: true, purchase_cost: "0", selling_price_exc_tax: "0", selling_price_inc_tax: "0", min_selling_rate: "0", max_selling_rate: "0", code: "", barcode: "" },
+  { label: "Full", sort_order: 2, is_base_variant: false, purchase_cost: "0", selling_price_exc_tax: "0", selling_price_inc_tax: "0", min_selling_rate: "0", max_selling_rate: "0", code: "", barcode: "" },
+];
+
+// Simplified single-pass version of calculatePricing's Selling Exc <-> Inc
+// derivation, applied per grid row against the SHARED sale_tax_percent /
+// is_tax_on_margin (Margin %/Amount aren't tracked per-row in the grid --
+// only Purchase Cost + the two Selling Price fields, which is enough for
+// the "cheapest fit" distinct-SKU model this feature already committed to).
+const deriveVariantPrice = (
+  row: VariantRowState,
+  changed: "exc" | "inc",
+  taxPct: number,
+  taxOnMargin: boolean,
+): VariantRowState => {
+  const cost = Math.max(toNumber(row.purchase_cost), 0);
+  const taxFactor = 1 + taxPct / 100;
+  if (changed === "inc") {
+    const inc = toNumber(row.selling_price_inc_tax);
+    let exc: number;
+    if (taxOnMargin) {
+      const marginAmount = taxFactor !== 0 ? (inc - cost) / taxFactor : inc - cost;
+      exc = cost + Math.max(marginAmount, 0);
+    } else {
+      exc = taxFactor !== 0 ? inc / taxFactor : inc;
+    }
+    return { ...row, selling_price_exc_tax: moneyString(exc) };
+  }
+  const exc = toNumber(row.selling_price_exc_tax);
+  const marginAmount = Math.max(exc - cost, 0);
+  const taxableBase = taxOnMargin ? marginAmount : exc;
+  const inc = exc + (taxableBase * taxPct) / 100;
+  return { ...row, selling_price_inc_tax: moneyString(inc) };
+};
 
 // ─── Two-way pricing calculation ───────────────────────────────────────────
 // Purchase Cost, Margin %, Margin Amount, Selling Price (Exc), Selling Price
@@ -239,6 +337,10 @@ export default function ProductForm({
   // (business rule: manual overrides are preserved).
   const [showInKotTouched, setShowInKotTouched] = useState(false);
   const [openingStocks, setOpeningStocks] = useState<OpeningStockRow[]>([]);
+  // Portion/Size grid (Distinct-SKU model) -- see ProductVariantRow above.
+  const [portionEnabled, setPortionEnabled] = useState(false);
+  const [variantGroupKeyForEdit, setVariantGroupKeyForEdit] = useState<string | null>(null);
+  const [variantRows, setVariantRows] = useState<VariantRowState[]>(() => makeDefaultVariantRows());
   const [openCategory, setOpenCategory] = useState(false);
   const [openUnit, setOpenUnit] = useState(false);
   const [categoryFormKey, setCategoryFormKey] = useState(0);
@@ -394,6 +496,10 @@ export default function ProductForm({
           ? String(initialData.expiry_date).slice(0, 10)
           : "",
         requires_batch: initialData.requires_batch ?? false,
+        variant_group_key: initialData.variant_group_key ?? "",
+        variant_label: initialData.variant_label ?? "",
+        variant_sort_order: String(initialData.variant_sort_order ?? ""),
+        is_base_variant: initialData.is_base_variant ?? false,
         image_url: initialData.image_url ?? "",
         specifications: initialData.specifications ?? "",
       });
@@ -420,6 +526,42 @@ export default function ProductForm({
         setBarcodeMode("MANUAL");
       }
       setOpeningStocks(initialData.opening_stocks ?? []);
+
+      // Portion/Size grid prefill -- AddProductPage's handleEditProduct
+      // already fetched every sibling SKU via getProductVariantGroup()
+      // and attached them here as __variantSiblings when the clicked row
+      // belongs to a group. No siblings -> a normal single-size product,
+      // grid stays off (manual single-item edit, unchanged behavior).
+      const siblings = (initialData as any).__variantSiblings as any[] | undefined;
+      if (siblings && siblings.length > 0) {
+        setPortionEnabled(true);
+        setVariantGroupKeyForEdit(initialData.variant_group_key ?? null);
+        setVariantRows(
+          [...siblings]
+            .sort(
+              (a, b) =>
+                (a.variant_sort_order ?? 0) - (b.variant_sort_order ?? 0) ||
+                a.id - b.id,
+            )
+            .map((s) => ({
+              id: s.id,
+              label: s.variant_label ?? "",
+              sort_order: s.variant_sort_order ?? 0,
+              is_base_variant: !!s.is_base_variant,
+              purchase_cost: String(s.purchase_cost ?? 0),
+              selling_price_exc_tax: String(s.selling_price_exc_tax ?? 0),
+              selling_price_inc_tax: String(s.selling_price_inc_tax ?? 0),
+              min_selling_rate: String(s.min_selling_rate ?? 0),
+              max_selling_rate: String(s.max_selling_rate ?? 0),
+              code: s.code ?? "",
+              barcode: s.barcode ?? "",
+            })),
+        );
+      } else {
+        setPortionEnabled(false);
+        setVariantGroupKeyForEdit(null);
+        setVariantRows(makeDefaultVariantRows());
+      }
     }
   }, [mode, initialData]);
 
@@ -473,13 +615,46 @@ export default function ProductForm({
       stock_unit_id: form.stock_unit_id ? Number(form.stock_unit_id) : null,
       expiry_date: form.expiry_date || null,
       requires_batch: form.requires_batch,
+      variant_group_key: form.variant_group_key || null,
+      variant_label: form.variant_label || null,
+      variant_sort_order: form.variant_sort_order ? Number(form.variant_sort_order) : null,
+      is_base_variant: form.is_base_variant,
       image_url: form.image_url || null,
       specifications: form.specifications,
       opening_stocks: openingStocks.map(
         ({ location_label, unit_label, ...rest }) => rest,
       ),
+      variantGroup: portionEnabled
+        ? {
+            variant_group_key: variantGroupKeyForEdit,
+            variants: variantRows
+              .filter((row) => !row._removed)
+              .map((row) => ({
+                ...(row.id !== undefined ? { id: row.id } : {}),
+                label: row.label,
+                sort_order: row.sort_order,
+                is_base_variant: row.is_base_variant,
+                purchase_cost: toNumber(row.purchase_cost),
+                selling_price_exc_tax: toNumber(row.selling_price_exc_tax),
+                selling_price_inc_tax: toNumber(row.selling_price_inc_tax),
+                min_selling_rate: toNumber(row.min_selling_rate),
+                max_selling_rate: toNumber(row.max_selling_rate),
+                code: row.code || null,
+                barcode: row.barcode || null,
+              })),
+          }
+        : null,
     });
-  }, [form, openingStocks, setFormData, barcodeMode, selectedSeriesId]);
+  }, [
+    form,
+    openingStocks,
+    setFormData,
+    barcodeMode,
+    selectedSeriesId,
+    portionEnabled,
+    variantGroupKeyForEdit,
+    variantRows,
+  ]);
 
   // ── Handlers ────────────────────────────────────────────────────────────────
   const handleChange = (
@@ -545,10 +720,9 @@ export default function ProductForm({
             // Only clear Non-Inventory when LEAVING Service mode -- that's
             // the one case where the flag was auto-forced (see the
             // "service" branch above), not a manual user choice. Every
-            // other item_type change (e.g. product <-> raw_material <->
-            // finished_good) must leave the user's own Non-Inventory
-            // checkbox alone, since it's a legitimate independent choice
-            // for a Recipe/BOM-backed dish on any of those types.
+            // other item_type change (e.g. product <-> raw_material) must
+            // leave the user's own Non-Inventory checkbox alone, since
+            // it's a legitimate independent choice for that item.
             is_non_inventory: prev.item_type === "service" ? false : next.is_non_inventory,
             show_in_kot: showInKotTouched ? next.show_in_kot : true,
           };
@@ -575,6 +749,108 @@ export default function ProductForm({
         { ...prev, [name]: value },
         name === "selling_price_inc_tax" ? "inc" : "exc",
       ),
+    );
+  };
+
+  // ── Portion/Size grid handlers ───────────────────────────────────────────
+  const handleTogglePortionGrid = (checked: boolean) => {
+    setPortionEnabled(checked);
+    if (checked) {
+      if (variantRows.filter((r) => !r._removed).length < 2) {
+        setVariantRows(makeDefaultVariantRows());
+      }
+      // Opening Stock / Stock Levels don't apply to a bulk-created group
+      // (bulk-create has no opening_stocks support, same simplicity
+      // tradeoff as the rest of the distinct-SKU model) — bounce off those
+      // tabs the same way toggling Non-Inventory already does above.
+      setSubTab((tab) => (tab === "OPENING" || tab === "STOCK" ? "PRICING" : tab));
+    }
+  };
+
+  const addVariantRow = () => {
+    setVariantRows((prev) => [
+      ...prev,
+      {
+        label: "",
+        sort_order: prev.length,
+        is_base_variant: false,
+        purchase_cost: "0",
+        selling_price_exc_tax: "0",
+        selling_price_inc_tax: "0",
+        min_selling_rate: "0",
+        max_selling_rate: "0",
+        code: "",
+        barcode: "",
+      },
+    ]);
+  };
+
+  // A saved sibling (has an id) is only MARKED for removal -- the row stays
+  // visible (greyed out, with Undo) until Save actually succeeds, since the
+  // backend may reject removing a size that's already used in an
+  // invoice/KOT/etc (see update_product_variant_group's guard) and a row
+  // that just vanished from the grid with no way back would be a bad time
+  // to also be told "that didn't work." A brand-new, never-saved row (no
+  // id) has nothing to protect and is just spliced out.
+  const removeVariantRow = (index: number) => {
+    setVariantRows((prev) => {
+      const row = prev[index];
+      if (!row) return prev;
+      if (row.id !== undefined) {
+        return prev.map((r, i) => (i === index ? { ...r, _removed: true } : r));
+      }
+      return prev.filter((_, i) => i !== index);
+    });
+  };
+
+  const undoRemoveVariantRow = (index: number) => {
+    setVariantRows((prev) =>
+      prev.map((r, i) => (i === index ? { ...r, _removed: false } : r)),
+    );
+  };
+
+  const handleVariantFieldChange = (
+    index: number,
+    field: "label" | "sort_order" | "code" | "barcode",
+    value: string,
+  ) => {
+    setVariantRows((prev) =>
+      prev.map((row, i) =>
+        i === index
+          ? { ...row, [field]: field === "sort_order" ? Number(value) || 0 : value }
+          : row,
+      ),
+    );
+  };
+
+  const setBaseVariant = (index: number) => {
+    setVariantRows((prev) =>
+      prev.map((row, i) => ({ ...row, is_base_variant: i === index })),
+    );
+  };
+
+  const handleVariantPriceChange = (
+    index: number,
+    field: "purchase_cost" | "selling_price_exc_tax" | "selling_price_inc_tax" | "min_selling_rate" | "max_selling_rate",
+    value: string,
+  ) => {
+    const taxPct = toNumber(form.sale_tax_percent);
+    const taxOnMargin = form.is_tax_on_margin;
+    setVariantRows((prev) =>
+      prev.map((row, i) => {
+        if (i !== index) return row;
+        const updated = { ...row, [field]: value };
+        if (field === "selling_price_exc_tax") {
+          return deriveVariantPrice(updated, "exc", taxPct, taxOnMargin);
+        }
+        if (field === "selling_price_inc_tax") {
+          return deriveVariantPrice(updated, "inc", taxPct, taxOnMargin);
+        }
+        if (field === "purchase_cost") {
+          return deriveVariantPrice(updated, "exc", taxPct, taxOnMargin);
+        }
+        return updated;
+      }),
     );
   };
 
@@ -687,7 +963,6 @@ export default function ProductForm({
   const itemTypeLabels: Record<string, string> = {
     service: "Service",
     raw_material: "Raw Material",
-    finished_good: "Finished Good",
     product: "Product",
   };
   const itemLabel = itemTypeLabels[form.item_type] ?? "Product";
@@ -726,7 +1001,6 @@ export default function ProductForm({
             >
               <option value="product">Product</option>
               <option value="raw_material">Raw Material</option>
-              <option value="finished_good">Finished Good</option>
               <option value="service">Service</option>
             </select>
           </div>
@@ -911,7 +1185,6 @@ export default function ProductForm({
             >
               <option value="product">Product</option>
               <option value="raw_material">Raw Material</option>
-              <option value="finished_good">Finished Good</option>
               <option value="service">Service</option>
             </select>
           </div>
@@ -945,6 +1218,169 @@ export default function ProductForm({
             </button>
           </div>
         </div>
+
+        {/* Portion/Size grid (Distinct-SKU model, 2026-09-03) — replaces
+            manually typing variant_group_key/label/sort_order/is_base_variant
+            on each of N separate product forms. Checking this box turns
+            create into one POST /product/bulk-variants call (atomic — see
+            create_product_variant_group) and turns edit into one
+            PUT /product/variant-group/{key} call (upsert-by-id, guarded
+            remove — see update_product_variant_group). Only meaningful for
+            a sellable dish, not a raw material. Converting an ALREADY-SAVED
+            single-size product into a group isn't supported here (no
+            "adopt into a new group" endpoint exists) — the checkbox only
+            appears when creating fresh or already editing a real group. */}
+        {form.item_type !== "raw_material" &&
+          (mode === "create" || !!variantGroupKeyForEdit) && (
+          <div className="rounded-md border border-slate-300 p-3 space-y-3">
+            <label className="flex items-center gap-2 text-sm font-semibold text-[#0d254b]">
+              <input
+                type="checkbox"
+                checked={portionEnabled}
+                onChange={(e) => handleTogglePortionGrid(e.target.checked)}
+                disabled={!!variantGroupKeyForEdit}
+              />
+              This item comes in multiple sizes (e.g. Quarter / Half / Full)
+            </label>
+
+            {variantGroupKeyForEdit && (
+              <p className="text-xs text-slate-500">
+                Editing an existing size group — rename, re-price, add, or remove sizes below.
+              </p>
+            )}
+            {!portionEnabled && !variantGroupKeyForEdit && (
+              <p className="text-xs text-slate-500">
+                Leave unchecked for a normal single-size item.
+              </p>
+            )}
+
+            {portionEnabled && (
+              <div className="space-y-3">
+                {/* Cards, not a cramped table — the RightDrawer is only
+                    ~470px wide, so a 6-column table squeezed every input
+                    down to illegible width. One full-width card per size
+                    keeps every entered value (label, prices) readable at a
+                    normal font size instead of clipped inside a 60px cell. */}
+                {variantRows.map((row, index) => {
+                  const isDefault = row.is_base_variant;
+                  return (
+                    <div
+                      key={row.id ?? `new-${index}`}
+                      className={`rounded-lg border-2 p-4 space-y-3 ${
+                        row._removed
+                          ? "border-slate-200 bg-slate-50 opacity-50"
+                          : isDefault
+                            ? "border-[#0146AD] bg-blue-50/60"
+                            : "border-slate-300 bg-white"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="radio"
+                          name="variant_base_row"
+                          checked={isDefault}
+                          disabled={row._removed}
+                          onChange={() => setBaseVariant(index)}
+                          className="h-4 w-4 shrink-0 accent-[#0146AD]"
+                          title="Default size (shown on POS/KOT tile)"
+                        />
+                        <input
+                          className="input flex-1 text-base font-semibold"
+                          placeholder="Size label — e.g. Half"
+                          value={row.label}
+                          disabled={row._removed}
+                          onChange={(e) => handleVariantFieldChange(index, "label", e.target.value)}
+                        />
+                        {row._removed ? (
+                          <button
+                            type="button"
+                            onClick={() => undoRemoveVariantRow(index)}
+                            className="shrink-0 rounded-md border border-[#0146AD] px-3 py-1.5 text-xs font-semibold text-[#0146AD]"
+                          >
+                            Undo
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => removeVariantRow(index)}
+                            className="shrink-0 rounded-md p-2 text-red-500 hover:bg-red-50"
+                            title="Remove size"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+
+                      {isDefault && !row._removed && (
+                        <span className="inline-block rounded-full bg-[#0146AD] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
+                          Default size
+                        </span>
+                      )}
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-500 mb-1">Sort Order</label>
+                          <input
+                            type="number"
+                            className="input"
+                            value={row.sort_order}
+                            disabled={row._removed}
+                            onChange={(e) => handleVariantFieldChange(index, "sort_order", e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-500 mb-1">Purchase Cost</label>
+                          <input
+                            type="number"
+                            className="input"
+                            value={row.purchase_cost}
+                            disabled={row._removed}
+                            onChange={(e) => handleVariantPriceChange(index, "purchase_cost", e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-500 mb-1">Selling (Exc Tax)</label>
+                          <input
+                            type="number"
+                            className="input text-base font-semibold"
+                            value={row.selling_price_exc_tax}
+                            disabled={row._removed}
+                            onChange={(e) => handleVariantPriceChange(index, "selling_price_exc_tax", e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-500 mb-1">Selling (Inc Tax)</label>
+                          <input
+                            type="number"
+                            className="input text-base font-semibold"
+                            value={row.selling_price_inc_tax}
+                            disabled={row._removed}
+                            onChange={(e) => handleVariantPriceChange(index, "selling_price_inc_tax", e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={addVariantRow}
+                  className="w-full rounded-md border-2 border-dashed border-[#0146AD] py-2.5 text-sm font-semibold text-[#0146AD] hover:bg-blue-50"
+                >
+                  + Add Size
+                </button>
+
+                {variantRows.filter((r) => !r._removed).length < 2 && (
+                  <p className="text-xs text-red-500">At least 2 sizes are required.</p>
+                )}
+                {variantRows.filter((r) => !r._removed && r.is_base_variant).length !== 1 && (
+                  <p className="text-xs text-red-500">Pick exactly one size as the default (shown on the POS/KOT tile).</p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Product Name */}
         <div>
@@ -1098,7 +1534,7 @@ export default function ProductForm({
             tabs are hidden rather than shown-but-inert. */}
         <div className="flex gap-2 mt-4">
           {(
-            form.is_non_inventory
+            form.is_non_inventory || portionEnabled
               ? (["PRICING", "IMAGE"] as SubTab[])
               : (["PRICING", "OPENING", "STOCK", "IMAGE"] as SubTab[])
           ).map((t) => (
@@ -1186,6 +1622,13 @@ export default function ProductForm({
               </select>
             </div>
 
+            {portionEnabled ? (
+              <div className="col-span-2 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500">
+                Purchase Cost, Margin, and Selling Price are set per size in the
+                grid above — not shared across the group.
+              </div>
+            ) : (
+            <>
             <div>
               <label className="label">Purchase Cost</label>
               <input
@@ -1277,11 +1720,13 @@ export default function ProductForm({
                 onChange={handleChange}
               />
             </div>
+            </>
+            )}
           </div>
         )}
 
         {/* ── OPENING STOCK ─────────────────────────────────────────────────── */}
-        {subTab === "OPENING" && !form.is_non_inventory && (
+        {subTab === "OPENING" && !form.is_non_inventory && !portionEnabled && (
           <OpeningStockTab
             entries={openingStocks}
             setEntries={setOpeningStocks}
@@ -1290,7 +1735,7 @@ export default function ProductForm({
         )}
 
         {/* ── STOCK LEVEL ───────────────────────────────────────────────────── */}
-        {subTab === "STOCK" && !form.is_non_inventory && (
+        {subTab === "STOCK" && !form.is_non_inventory && !portionEnabled && (
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
               <label className="label">Minimum Stock Qty</label>

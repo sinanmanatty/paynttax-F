@@ -70,7 +70,6 @@ export const productColumns: Column<Product>[] = [
       const labels: Record<string, string> = {
         product: "Product",
         raw_material: "Raw Material",
-        finished_good: "Finished Good",
         service: "Service",
       };
       const label = labels[row.item_type] ?? row.item_type;

@@ -62,6 +62,7 @@ export default function DiscountModal({ open, subtotal, discountAmount, onConfir
           <span className={labelCls}>Discount Percentage</span>
           <input
             type="number"
+            inputMode="decimal"
             min="0"
             step="0.01"
             value={pct}
@@ -74,6 +75,7 @@ export default function DiscountModal({ open, subtotal, discountAmount, onConfir
           <span className={labelCls}>Discount Amount (₹)</span>
           <input
             type="number"
+            inputMode="decimal"
             min="0"
             step="0.01"
             value={amount}

@@ -25,6 +25,8 @@ import { getProducts } from "../../../services/creations/productService";
 import { calcTaxLine, calcTaxTotals } from "../../../utils/taxCalculation";
 import KotNotesModal from "../../../components/Billing/kotMasters/KotNotesModal";
 import { printKotTicket } from "../../../utils/kotPrint";
+import { groupProductsByVariant, isVariantGroup, type VariantGroup } from "../../../utils/productVariants";
+import VariantPickerModal from "../../../components/POS/VariantPickerModal";
 
 const normalizeProduct = (product: any) => {
   const rate =
@@ -279,6 +281,15 @@ export default function KOTPage() {
 
     return matchesCategory && matchesSearch && matchesKotVisibility;
   });
+
+  // Distinct-SKU portion sizes (Quarter/Half/Full) share a
+  // variant_group_key -- collapse siblings into one tile + size picker.
+  // See utils/productVariants.ts.
+  const kotItems = useMemo(
+    () => groupProductsByVariant(filteredProducts),
+    [filteredProducts],
+  );
+  const [pickerGroup, setPickerGroup] = useState<VariantGroup | null>(null);
 
   const addToCart = (p: any) => {
     const note = pendingNotes[String(p.id)] || "";
@@ -561,7 +572,35 @@ export default function KOTPage() {
             <EmptyItemsState />
           ) : (
             <div className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-3">
-              {filteredProducts.map((product) => {
+              {kotItems.map((item) => {
+                if (isVariantGroup(item)) {
+                  return (
+                    <div
+                      key={`group-${item.groupKey}`}
+                      className="rounded-lg border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#0146AD] hover:shadow-md"
+                    >
+                      <div className="text-sm font-semibold text-slate-900">
+                        {item.displayName}
+                      </div>
+
+                      <div className="mt-2 text-xs text-slate-500">
+                        From Rs. {item.fromPrice.toFixed(2)}
+                      </div>
+
+                      <div className="mt-3">
+                        <button
+                          type="button"
+                          onClick={() => setPickerGroup(item)}
+                          className="flex h-8 w-full items-center justify-center rounded-md bg-[#0146AD] text-xs font-semibold text-white hover:bg-[#003f98]"
+                        >
+                          Choose Size
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+
+                const product = item;
                 const name =
                   product.name || product.product_name || "Unnamed Item";
                 const rate = Number(product.rate || 0);
@@ -608,6 +647,14 @@ export default function KOTPage() {
               })}
             </div>
           )}
+
+          <VariantPickerModal
+            open={Boolean(pickerGroup)}
+            displayName={pickerGroup?.displayName ?? ""}
+            variants={pickerGroup?.variants ?? []}
+            onSelect={addToCart}
+            onClose={() => setPickerGroup(null)}
+          />
         </main>
 
         <aside className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
