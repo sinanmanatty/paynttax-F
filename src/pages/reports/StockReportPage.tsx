@@ -602,19 +602,19 @@ export default function StockReportPage() {
                 options={itemTypes}
                 onChange={setItemTypeFilter}
               />
-              <SmallSelect
+              <SmallSelect<FilterBy>
                 label="Filter By"
                 value={filterBy}
                 options={filterOptions}
                 onChange={setFilterBy}
               />
-              <SmallSelect
+              <SmallSelect<SortBy>
                 label="Sort By"
                 value={sortBy}
                 options={sortOptions}
                 onChange={setSortBy}
               />
-              <SmallSelect
+              <SmallSelect<SortOrder>
                 label="Sort Order"
                 value={sortOrder}
                 options={[

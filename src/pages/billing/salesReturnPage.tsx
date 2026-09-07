@@ -525,6 +525,11 @@ export default function SalesReturnPage() {
           tax_pct: i.tax_pct,
           components: i.components ?? [],
           batch_id: (i as any).batch_id ? Number((i as any).batch_id) : undefined,
+          // Offer Campaigns V1 -- carried through from the "from invoice"
+          // prefill (see Mergesalesreturnsources .ts) so the backend can
+          // reverse this exact InvoiceItem's offer usage. undefined for a
+          // manual/unlinked return row, same as batch_id above.
+          source_invoice_item_id: (i as any).source_invoice_item_id ?? undefined,
         })),
       };
 

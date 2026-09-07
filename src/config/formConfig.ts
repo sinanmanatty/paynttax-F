@@ -1,6 +1,13 @@
 // config/formConfig.ts
 
-export const formConfig = {
+import type { PageType } from "../types/pageTypes";
+
+// Not every PageType has a filter-form entry (most report/creation/admin
+// pages don't use FilterForm at all) -- keyed as Partial. Entry shape
+// varies per page (flat `fields`, sectioned `sections`, or `custom`
+// layout marker), matching the `any`-typed field access already used by
+// the FilterForm consumer.
+export const formConfig: Partial<Record<PageType, any>> = {
   billing: {
     grid: 4,
     fields: [

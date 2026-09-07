@@ -1,6 +1,13 @@
 // components/creation/userColumns.tsx
 
-export const userColumns = [
+import type { Column } from "../Billing/NormalTable";
+
+// Matches the permissive row shape UserPage.tsx uses for this table
+// (real rows come from the API, not the creationTable.ts User type,
+// which uses different field names and is unrelated to this table).
+type UserRow = { id: number; [key: string]: any };
+
+export const userColumns: Column<UserRow>[] = [
   {
     key: "username",
     label: "Username",

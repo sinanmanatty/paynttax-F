@@ -45,7 +45,7 @@ function getSmartHorizontal(
   anchorRect: DOMRect,
   popupWidth: number,
   isRTL: boolean,
-  gap = 4,
+  gap = -6,
 ): number {
   if (isRTL) {
     const leftPos = anchorRect.left - popupWidth - gap;
@@ -411,7 +411,7 @@ const Sidebar = () => {
     }, 80);
   }, [cancelClose]);
 
-  const filterMenuByPermission = (items: any[], permissions: string[]) => {
+  function filterMenuByPermission(items: any[], permissions: string[]): any[] {
     return items
       .map((item) => {
         const children = item.children
@@ -426,7 +426,7 @@ const Sidebar = () => {
 
         return hasItemPermission || hasVisibleChildren;
       });
-  };
+  }
 
   const rawMenu = (sidebarConfig[role as keyof typeof sidebarConfig] ||
     []) as MenuItem[];

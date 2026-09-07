@@ -1,4 +1,4 @@
-import type { Category } from "../types/creationTable";
+import type { Category } from "../../types/creationTable";
 
 export const categoryData: Category[] = [
   {

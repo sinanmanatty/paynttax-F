@@ -16,6 +16,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import Layout from "../layout/Layout";
 import Breadcrumb from "../common/Breadcrumb";
+import type { PageType } from "../../types/pageTypes";
 import ModuleTabs from "../common/ModuleTabs";
 import RightDrawer from "../common/RightDrawer";
 import ActionFooter from "../Billing/ActionFooter";
@@ -113,8 +114,8 @@ function normalizePaymentMode(value: unknown) {
 export type VoucherPageConfig = {
   /** "payment" | "receipt" | "journal" | "debit_note" | "credit_note" */
   voucherType: "payment" | "receipt" | "journal" | "debit_note" | "credit_note";
-  /** Breadcrumb type string */
-  breadcrumbType: string;
+  /** Breadcrumb type -- must be a valid PageType for the Breadcrumb component */
+  breadcrumbType: PageType;
   /** Page header title */
   title: string;
   /** Page header subtitle */
@@ -128,7 +129,7 @@ export type VoucherPageConfig = {
   /** grandTotal is debitTotal (Payment) or creditTotal (Receipt) */
   grandTotalSource: "debit" | "credit";
   /** If set, renders a ModuleTabs bar below the breadcrumb (e.g. "billing" | "inventory") */
-  moduleTabs?: "billing" | "inventory" | "accounting";
+  moduleTabs?: "billing" | "inventory" | "creation";
   /** If provided, called on mount to fetch the real next voucher number from the backend */
   nextVoucherNoFn?: () => Promise<string>;
   /**

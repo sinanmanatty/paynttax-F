@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 
 export type Customer = {
   id: number;
@@ -66,8 +65,8 @@ export type Employee = {
 };
 
 export type Bank = {
-  is_primary: any;
-  is_default: any;
+  is_primary?: boolean;
+  is_default?: boolean;
   id: number;
   name: string;
   account: string;
@@ -167,6 +166,45 @@ export type Tax = {
   components?: TaxComponent[];
 };
 
+export type OfferCampaign = {
+  id: number;
+  admin_id?: number;
+  name: string;
+  description?: string;
+  scope: "ALL_PRODUCTS" | "SELECTED_PRODUCTS";
+  start_at: string;
+  end_at: string;
+  status: "Active" | "Inactive";
+  default_discount_type: "PERCENTAGE" | "RATE";
+  default_discount_value: number;
+  default_max_qty_per_customer?: number | null;
+  created_by?: string;
+  created_by_role?: string;
+  created_at?: string;
+  updated_at?: string;
+};
+
+// Resolved (live-computed) product row for a campaign's product table --
+// shape matches backend's ResolvedCampaignProduct schema exactly
+// (schemas/creations/offerSchema.py / repository/creations/offerRepository.py
+// :: get_campaign_products). Not a raw OfferCampaignItem: normal_rate/
+// offer_rate/offer_percent are always freshly computed from the product's
+// current selling price, never cached.
+export type OfferCampaignProduct = {
+  product_id: number;
+  product_name: string;
+  normal_rate: number;
+  offer_rate: number;
+  offer_percent: number;
+  max_qty_per_customer?: number | null;
+  // Present only when this product has its own OfferCampaignItem override
+  // row (is_override true). Null/undefined = this row is just showing the
+  // campaign's default_discount_type/default_discount_value (ALL_PRODUCTS
+  // scope only) -- there is nothing to edit/delete via the item endpoints.
+  campaign_item_id?: number | null;
+  is_override: boolean;
+};
+
 export type TaxComponent = {
   id: number;
   tax_id: number;
@@ -195,8 +233,8 @@ export type TaxComponent = {
 };
 
 export type AccountGroup = {
-  is_system: any;
-  account_type: ReactNode;
+  is_system?: any;
+  account_type: string;
   id: number;
   name: string;
   parent: string;

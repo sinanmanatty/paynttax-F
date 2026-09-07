@@ -1,4 +1,4 @@
-import type { Bank } from "../types/creationTable";
+import type { Bank } from "../../types/creationTable";
 
 export const bankData: Bank[] = [
   {

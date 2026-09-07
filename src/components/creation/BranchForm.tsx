@@ -29,7 +29,7 @@ export default function BranchForm({
     contact_person: "",
     phone: "",
     email: "",
-    logo: null,
+    logo: null as string | null,
     status: "Active",
   });
 

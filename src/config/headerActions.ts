@@ -148,7 +148,6 @@ purchase: [
   item_expiry_report: CRUD_ACTIONS_2,
   tax_summary_report: CRUD_ACTIONS_2,
   tax_report:   CRUD_ACTIONS_2,
-  tax_summary_report: CRUD_ACTIONS_2,
   ledger_report: CRUD_ACTIONS_2,
   user:         SIMPLE_CREATE,
 
@@ -169,6 +168,7 @@ purchase: [
   unit:                 CRUD_ACTIONS,
   barcode_series:       CRUD_ACTIONS,
   tax_component:        CRUD_ACTIONS,
+  offer_campaign:        SIMPLE_CREATE,
   account_group:        CRUD_ACTIONS,
   branch:               CRUD_ACTIONS,
   counter:              CRUD_ACTIONS,

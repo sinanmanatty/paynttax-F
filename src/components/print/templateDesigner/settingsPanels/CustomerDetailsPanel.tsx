@@ -304,7 +304,7 @@ function CustomerDropdown({
   onClick: () => void;
   children: ReactNode;
 }) {
-  const { t, isRTL } = useLanguage();
+  const { t } = useLanguage();
 
   return (
     <section className="rounded-lg bg-white">
@@ -657,7 +657,7 @@ function TextInput({
   value: string;
   onChange: (value: string) => void;
 }) {
-  const { t } = useLanguage();
+  const { t, isRTL } = useLanguage();
 
   return (
     <label className="relative block">

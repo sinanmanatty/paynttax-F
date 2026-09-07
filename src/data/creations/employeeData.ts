@@ -1,4 +1,4 @@
-import type { Employee } from "../types/creationTable";
+import type { Employee } from "../../types/creationTable";
 export const employeeData: Employee[] = [
   {
     id: 1,

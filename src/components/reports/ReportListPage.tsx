@@ -51,6 +51,8 @@ export type ReportPageConfig = {
   onFilterChange?: (filters: any) => void;
   initialFilters?: { fromDate?: string; toDate?: string };
   serverDateFilter?: boolean;
+  /** Optional extra filter UI rendered alongside the built-in date filter. */
+  filtersSlot?: ReactNode;
   pagination?: boolean;
   loading?: boolean;
   loadingMessage?: string;

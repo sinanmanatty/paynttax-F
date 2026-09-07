@@ -151,7 +151,7 @@ function Summary({
   currency,
 }: {
   label: string;
-  value: number;
+  value: number | undefined;
   currency?: string;
 }) {
   return (

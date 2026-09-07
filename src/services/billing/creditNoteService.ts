@@ -11,8 +11,8 @@ export interface CreditNoteLineCreate {
   ledger_id?: number | null;
   ledger_name: string;
   narration?: string;
-  debit_amount?: number;
-  credit_amount?: number;
+  debit_amount: number;
+  credit_amount: number;
 }
 
 export interface CreditNoteCreate {

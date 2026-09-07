@@ -10,6 +10,7 @@ export interface SummaryRow {
     | "taxAmt"
     | "adjustment"
     | "discount"
+    | "offerDiscount"
     | "grandTotal";
   className?: string;
 }

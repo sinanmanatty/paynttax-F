@@ -14,7 +14,11 @@ const config: VoucherPageConfig = {
   moduleTabs: "billing",
   nextVoucherNoFn: () =>
     getNextVoucherNo().then((res) => res.data?.data?.voucher_no ?? ""),
-  saveFn: (payload) => createCreditNote(payload),
+  saveFn: (payload) =>
+    createCreditNote({
+      ...payload,
+      source_type: payload.source_type === "sales_return" ? "sales_return" : undefined,
+    }),
   returnLinking: {
     sourceType: "sales_return",
     fetchReturns: getAllSalesReturns,

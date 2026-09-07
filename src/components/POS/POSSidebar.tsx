@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, RotateCw, Search, ShoppingCart, X } from "lucide-react";
 import CartItemCard from "./CartItemCard";
+import type { OfferPreview } from "../../services/billing/offerResolutionService";
 
 interface Props {
   cart: any[];
   total: number;
   updateQty: (lineKey: string, type: string) => void;
   onEditItem: (item: any) => void;
+  offerPreviews?: Record<number, OfferPreview>;
 
   selectedCustomer?: any;
   selectedEmployee?: any;
@@ -47,6 +49,7 @@ export default function POSSidebar({
   total,
   updateQty,
   onEditItem,
+  offerPreviews,
   selectedCustomer,
   selectedEmployee,
   onCustomerClick,
@@ -251,6 +254,7 @@ export default function POSSidebar({
                 index={index}
                 updateQty={updateQty}
                 onEdit={onEditItem}
+                offerPreview={offerPreviews?.[item.id]}
               />
             ))
           )}

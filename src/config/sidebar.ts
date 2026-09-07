@@ -294,6 +294,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "TAX_MASTER",
         },
         { name: "Tax", path: "/creation/tax", permission: "TAX_MASTER" },
+        { name: "Offers", path: "/creation/offers", permission: "OFFER" },
         { name: "Bank", path: "/creation/bank", permission: "BANK" },
         {
           name: "Employee",
@@ -779,6 +780,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "TAX_MASTER",
         },
         { name: "Tax", path: "/creation/tax", permission: "TAX_MASTER" },
+        { name: "Offers", path: "/creation/offers", permission: "OFFER" },
         { name: "Bank", path: "/creation/bank", permission: "BANK" },
         {
           name: "Employee",

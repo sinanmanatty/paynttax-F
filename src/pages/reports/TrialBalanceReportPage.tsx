@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { JSX } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, ChevronRight, Download, Eye, Filter, Printer, Send } from "lucide-react";
 import Layout from "../../components/layout/Layout";

@@ -78,7 +78,6 @@ export default function BarcodeFieldModal({
       : null;
 
   const creatingCustom = isCreate && selectedField === CUSTOM_OPTION;
-  const creatingSystemField = isCreate && !creatingCustom;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">

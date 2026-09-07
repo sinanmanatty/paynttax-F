@@ -1,4 +1,4 @@
-import type { Department } from "../types/creationTable";
+import type { Department } from "../../types/creationTable";
 
 export const departmentData: Department[] = [
   {

@@ -1,4 +1,4 @@
-import type { Vehicle } from "../types/creationTable";
+import type { Vehicle } from "../../types/creationTable";
 
 export const vehicleData: Vehicle[] = [
   {
