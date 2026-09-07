@@ -9,6 +9,7 @@ import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { LogOut, RefreshCw } from "lucide-react";
 import { useAuthStore } from "../../store/authStore";
+import { useUiClickSound } from "../../hooks/useUiClickSound";
 import { getTables, getKots } from "../../services/creations/kotMasterService";
 import TableGridPicker, {
   kotsForTable,
@@ -32,6 +33,7 @@ function todayWindow() {
 }
 
 export default function WaiterTableGrid() {
+  const { playClick } = useUiClickSound();
   const navigate = useNavigate();
   const lockTerminal = useAuthStore((state) => state.lockTerminal);
   const userName = useAuthStore((state) => state.user);
@@ -90,7 +92,7 @@ export default function WaiterTableGrid() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F1F3F6] pb-6">
+    <div className="min-h-screen bg-[#F1F3F6] pb-6" onClickCapture={playClick}>
       <header className="sticky top-0 z-10 flex items-center justify-between bg-[#0D47A1] px-4 py-3 text-white shadow">
         <div>
           <p className="text-xs uppercase tracking-wide text-white/70">Tables</p>

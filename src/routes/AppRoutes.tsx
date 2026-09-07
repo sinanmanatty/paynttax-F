@@ -70,6 +70,8 @@ import LedgerFundVoucher from "../components/pages/Ledger/LedgerVoucherPage";
 import PaymentPage from "../pages/accounting/PaymentPage";
 import ReceiptPage from "../pages/accounting/ReceiptPage";
 import JournalPage from "../pages/accounting/JournalPage";
+import PettyCashPage from "../pages/accounting/PettyCashPage";
+import ComboBuilderPage from "../pages/creation/ComboBuilderPage";
 import BankReconciliationPage from "../pages/accounting/BankReconciliationPage";
 
 // ======================================================
@@ -665,9 +667,27 @@ export default function AppRoutes() {
         }
       />
 
+      <Route
+        path="/accounting/petty-cash"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="PETTY_CASH">
+            <PettyCashPage />
+          </ProtectedRoute>
+        }
+      />
+
       {/* ====================================================== */}
       {/* CREATION */}
       {/* ====================================================== */}
+
+      <Route
+        path="/creation/combo-builder"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="BUNDLE">
+            <ComboBuilderPage />
+          </ProtectedRoute>
+        }
+      />
 
       <Route
         path="/creation/customer"

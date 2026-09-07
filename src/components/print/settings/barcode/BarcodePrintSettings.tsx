@@ -13,6 +13,7 @@ import BarcodeDesignLabel from "./BarcodeDesignLabel";
 import {
   ADDABLE_SYSTEM_FIELD_KEYS,
   defaultBarcodeSettings,
+  DPI_OPTIONS,
   normalizeBarcodeSettings,
   type BarcodeContentFieldKey,
   type BarcodeContentFieldSetting,
@@ -365,6 +366,33 @@ export default function BarcodePrintSettings() {
                 </div>
               </div>
 
+              <div>
+                <p className="mb-2 text-[12px] font-medium text-slate-600">
+                  Printer resolution
+                </p>
+                <div className="flex gap-3">
+                  {DPI_OPTIONS.map((option) => (
+                    <label
+                      key={option.key}
+                      className="flex items-center gap-1.5 text-[12px] text-slate-600"
+                    >
+                      <input
+                        type="radio"
+                        name="barcodeDpi"
+                        checked={designer.dpi === option.key}
+                        onChange={() => patch({ dpi: option.key })}
+                        className="h-4 w-4 accent-[#2f73d8]"
+                      />
+                      {option.label}
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-1 text-[11px] text-gray-400">
+                  Matches your label printer's hardware DPI so on-screen sizing
+                  lines up with what actually prints.
+                </p>
+              </div>
+
               <label className="flex items-center gap-2 text-[12px] text-slate-600">
                 <input
                   type="checkbox"
@@ -508,6 +536,9 @@ export default function BarcodePrintSettings() {
               </button>
             }
           >
+            <p className="mb-1 text-[11px] text-gray-500">
+              Select which active fields to render on this specific label layout.
+            </p>
             <p className="mb-3 text-[11px] text-gray-500">
               Select which details appear on the label. Use Align and
               Inclination (in each row) to position text and barcode

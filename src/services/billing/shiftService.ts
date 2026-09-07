@@ -10,13 +10,20 @@ export type ShiftStatus = "open" | "closed";
 
 export type CashMovement = {
   id: number;
-  shift_id: number;
+  // Nullable: a back-office expense (Petty Cash Book) has no shift.
+  shift_id: number | null;
   type: "payout" | "payin";
   amount: number;
   reason: string | null;
+  expense_account_id: number | null;
+  expense_ledger_name: string | null;
   created_by: number;
   created_at: string;
 };
+
+// A Petty Cash Book row -- always a payout, from either source (POS
+// drawer or back-office/safe). See GET /expenses.
+export type Expense = CashMovement & { source: "pos" | "backoffice" };
 
 export type Shift = {
   id: number;
@@ -55,7 +62,29 @@ export const closeShift = (id: number, data: { closing_counted: number; notes?: 
 
 export const addCashMovement = (
   id: number,
-  data: { type: "payout" | "payin"; amount: number; reason?: string },
+  data: {
+    type: "payout" | "payin";
+    amount: number;
+    reason?: string;
+    // Required by the backend when type === "payout".
+    expense_account_id?: number;
+  },
 ) => api.post(`/shifts/${id}/cash-movements`, data);
 
 export const getCashMovements = (id: number) => api.get(`/shifts/${id}/cash-movements`);
+
+// ── Petty Cash Book (Phase 3) — back-office expenses, no shift ─────────
+
+export const createExpense = (data: {
+  amount: number;
+  reason?: string;
+  expense_account_id: number;
+  date?: string;
+}) => api.post("/expenses", data);
+
+export const getExpenses = (params?: {
+  date_from?: string;
+  date_to?: string;
+  limit?: number;
+  offset?: number;
+}) => api.get("/expenses", { params: params ?? {} });

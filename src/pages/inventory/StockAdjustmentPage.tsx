@@ -6,7 +6,11 @@ import { FileText, Plus, Trash2 } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
-import ProductSearchInput from "../../components/common/ProductSearchInput";
+import ProductSearchInput, {
+  findProductByBarcode,
+  findProductById,
+} from "../../components/common/ProductSearchInput";
+import { useBarcodeScanner } from "../../hooks/useBarcodeScanner";
 import CommonModal from "../../components/POS/CommonModal";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import BillingBasicInfoFields from "../../components/Billing/BillingBasicInfoFields";
@@ -180,6 +184,55 @@ export default function StockAdjustmentPage() {
   const addRow = () => setRows((prev) => [...prev, emptyRow()]);
   const removeRow = (key: string) =>
     setRows((prev) => (prev.length > 1 ? prev.filter((row) => row.key !== key) : prev));
+
+  // ── Barcode scanner hook (warehouse scanning, Phase 2) ────────────────────
+  // Batch barcode first (exact batch, mirrors POS's scan resolution order --
+  // see docs/BATCH_BARCODE_SCANNING.md), falling back to product barcode.
+  // Lands on the first empty row if one exists, otherwise appends a new row
+  // -- so scanning repeatedly just fills the grid downward, same rhythm as
+  // manually picking a product into each row one at a time.
+  const ensureTargetRowKey = (): string => {
+    const existingEmpty = rows.find((r) => !r.product_id);
+    if (existingEmpty) return existingEmpty.key;
+    const newRow = emptyRow();
+    setRows((prev) => [...prev, newRow]);
+    return newRow.key;
+  };
+
+  const handleBarcodeScanned = async (code: string) => {
+    try {
+      const res = await getBatchByBarcode(code);
+      const batch = res?.data?.data;
+      if (batch) {
+        const targetKey = ensureTargetRowKey();
+        const product = findProductById(batch.product_id);
+        if (product) handleProductSelect(targetKey, product);
+        applyBatchToRow(targetKey, {
+          id: batch.batch_id,
+          batch_no: batch.batch_no,
+          barcode: batch.barcode,
+          expiry_date: batch.expiry_date,
+          quantity: batch.quantity,
+        });
+        toast.success(`Scanned batch ${batch.batch_no}`);
+        return;
+      }
+    } catch {
+      // 404 (or any lookup failure) -- fall through to product-barcode match,
+      // same as pos.tsx's handleScan.
+    }
+
+    const product = findProductByBarcode(code);
+    if (!product) {
+      toast.error(`Barcode not found: ${code}`);
+      return;
+    }
+    const targetKey = ensureTargetRowKey();
+    handleProductSelect(targetKey, product);
+    toast.success(`Scanned ${product.name ?? product.product_name ?? "product"}`);
+  };
+
+  useBarcodeScanner({ onScan: handleBarcodeScanned });
 
   // ── Batch flow (mirrors ProductTable's Purchase-side batch flow) ─────────
   // Keyed by row.key (not index) so it stays correct if rows are

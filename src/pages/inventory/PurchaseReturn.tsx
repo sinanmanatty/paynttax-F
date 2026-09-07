@@ -636,6 +636,7 @@ export default function PurchaseReturnPage() {
 
             <ProductTable
               type="purchase_return"
+              enableBarcodeScanner
               taxMode={formState.tax_mode || "exclusive"}
               presetItems={presetItems}
               loadingPreset={loadingItems}

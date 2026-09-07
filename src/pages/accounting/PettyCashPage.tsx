@@ -1,0 +1,290 @@
+import { useEffect, useState } from "react";
+import { Plus } from "lucide-react";
+import toast from "react-hot-toast";
+import Layout from "../../components/layout/Layout";
+import Breadcrumb from "../../components/common/Breadcrumb";
+import MineWhiteBody from "../../components/common/mineWhiteBody";
+import CommonModal from "../../components/POS/CommonModal";
+import { getAllLedgers } from "../../services/creations/ledgerService";
+import { getAccountGroups } from "../../services/creations/accountGroupService";
+import { createExpense, getExpenses, type Expense } from "../../services/billing/shiftService";
+
+// Same "which Chart-of-Accounts groups count as Expense" rule the backend
+// enforces (ShiftRepository._resolve_expense_ledger) and ShiftModal.tsx's
+// Payout dropdown mirrors -- kept identical in both places so a cashier's
+// POS Pay Out and a back-office manager's Petty Cash Book entry offer the
+// exact same category list.
+type ExpenseLedgerOption = { id: number; name: string };
+
+const formatLocalDate = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const today = () => formatLocalDate(new Date());
+
+const firstDayOfMonth = () => {
+  const now = new Date();
+  return formatLocalDate(new Date(now.getFullYear(), now.getMonth(), 1));
+};
+
+const money = (value: unknown) => `₹${Number(value || 0).toFixed(2)}`;
+
+const labelClass = "mb-1 block text-xs font-medium text-slate-600";
+const inputClass =
+  "h-10 w-full rounded-md border border-[#B8C7DD] bg-white px-3 text-sm text-[#0d254b] outline-none focus:border-[#0146AD] focus:ring-1 focus:ring-[#0146AD]";
+const thClass =
+  "border-r border-[#2f66bd] px-3 py-2 text-left text-xs font-medium uppercase text-white last:border-r-0";
+const tdClass = "border-r border-gray-300 px-3 py-2 text-[#0d254b] last:border-r-0";
+
+export default function PettyCashPage() {
+  const [fromDate, setFromDate] = useState(firstDayOfMonth());
+  const [toDate, setToDate] = useState(today());
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [ledgers, setLedgers] = useState<ExpenseLedgerOption[]>([]);
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const [expenseAccountId, setExpenseAccountId] = useState("");
+  const [date, setDate] = useState(today());
+
+  const loadExpenses = async () => {
+    setLoading(true);
+    try {
+      // toDate is a date-only input -- widen it to end-of-day so an
+      // expense logged any time ON that day is included, not just ones at
+      // exactly midnight.
+      const res = await getExpenses({
+        date_from: `${fromDate}T00:00:00`,
+        date_to: `${toDate}T23:59:59`,
+        limit: 200,
+      });
+      const data = res?.data?.data ?? res?.data ?? [];
+      setExpenses(Array.isArray(data) ? data : []);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.response?.data?.detail || "Failed to load expenses");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadExpenses();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromDate, toDate]);
+
+  const openModal = async () => {
+    setModalOpen(true);
+    setAmount("");
+    setReason("");
+    setExpenseAccountId("");
+    setDate(today());
+    try {
+      const [ledgerRes, groupRes] = await Promise.all([getAllLedgers(), getAccountGroups()]);
+      const rawLedgers = ledgerRes?.data?.data ?? ledgerRes?.data ?? [];
+      const groups = groupRes?.data?.data ?? groupRes?.data ?? [];
+      const expenseGroupNames = new Set(
+        groups
+          .filter((g: any) => (g.account_type || "").trim().toUpperCase() === "EXPENSE")
+          .map((g: any) => (g.name || "").trim().toUpperCase()),
+      );
+      const options = rawLedgers
+        .filter((l: any) => expenseGroupNames.has((l.account_group || "").trim().toUpperCase()))
+        .map((l: any) => ({ id: l.id, name: l.ledger_name }));
+      setLedgers(options);
+    } catch {
+      // Non-fatal -- the Log Expense button below just stays disabled
+      // (no categories to pick) if this fails.
+    }
+  };
+
+  const handleLogExpense = async () => {
+    const parsedAmount = parseFloat(amount);
+    if (isNaN(parsedAmount) || parsedAmount <= 0) {
+      toast.error("Enter a valid amount");
+      return;
+    }
+    if (!expenseAccountId) {
+      toast.error("Pick an Expense Category");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await createExpense({
+        amount: parsedAmount,
+        reason: reason || undefined,
+        expense_account_id: Number(expenseAccountId),
+        date: date ? `${date}T00:00:00` : undefined,
+      });
+      toast.success("Expense logged");
+      setModalOpen(false);
+      await loadExpenses();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.response?.data?.detail || "Failed to log expense");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const total = expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+
+  return (
+    <Layout>
+      <div className="flex min-h-[calc(100vh-96px)] flex-col space-y-3">
+        <Breadcrumb type="petty_cash" />
+        <MineWhiteBody>
+          <div className="flex min-h-[calc(100vh-112px)] flex-col">
+            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+              <div>
+                <h1 className="text-lg font-semibold text-[#102c57]">Petty Cash Book</h1>
+                <p className="text-xs text-slate-500">
+                  Every petty-cash payout -- from an open POS drawer or logged directly against the safe
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={openModal}
+                className="flex h-9 items-center gap-1.5 rounded-md bg-[#0146AD] px-3 text-sm font-bold text-white transition-colors hover:bg-[#003f98]"
+              >
+                <Plus size={16} /> Log New Expense
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-end gap-3 border-b border-slate-200 px-5 py-4">
+              <div className="w-40">
+                <label className={labelClass}>From</label>
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div className="w-40">
+                <label className={labelClass}>To</label>
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div className="ml-auto rounded-md bg-slate-50 px-4 py-2 text-right text-xs">
+                <div className="text-slate-500">Total (this range)</div>
+                <div className="text-sm font-bold text-[#081b3f]">{money(total)}</div>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-auto px-5 py-4">
+              <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr className="bg-[#0146AD]">
+                    <th className={thClass}>Date</th>
+                    <th className={thClass}>Source</th>
+                    <th className={thClass}>Expense Category</th>
+                    <th className={thClass}>Reason</th>
+                    <th className={thClass}>Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td className={tdClass} colSpan={5}>
+                        Loading…
+                      </td>
+                    </tr>
+                  ) : expenses.length === 0 ? (
+                    <tr>
+                      <td className={tdClass} colSpan={5}>
+                        No expenses in this date range.
+                      </td>
+                    </tr>
+                  ) : (
+                    expenses.map((e) => (
+                      <tr key={e.id} className="border-b border-gray-200">
+                        <td className={tdClass}>{new Date(e.created_at).toLocaleString()}</td>
+                        <td className={tdClass}>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                              e.source === "pos" ? "bg-[#EFF6FF] text-[#0146AD]" : "bg-[#FEF3C7] text-[#92400E]"
+                            }`}
+                          >
+                            {e.source === "pos" ? "POS Drawer" : "Back Office"}
+                          </span>
+                        </td>
+                        <td className={tdClass}>{e.expense_ledger_name || "—"}</td>
+                        <td className={tdClass}>{e.reason || "—"}</td>
+                        <td className={tdClass}>{money(e.amount)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </MineWhiteBody>
+      </div>
+
+      <CommonModal open={modalOpen} onClose={() => setModalOpen(false)} title="Log New Expense" width="max-w-md">
+        <div className="space-y-3">
+          <div>
+            <label className={labelClass}>Amount</label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              placeholder="0.00"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              className={inputClass}
+              autoFocus
+            />
+          </div>
+          <div>
+            <label className={labelClass}>Expense Category</label>
+            <select
+              value={expenseAccountId}
+              onChange={(e) => setExpenseAccountId(e.target.value)}
+              className={inputClass}
+            >
+              <option value="">Select…</option>
+              {ledgers.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={labelClass}>Date</label>
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
+          </div>
+          <div>
+            <label className={labelClass}>Reason (optional)</label>
+            <input
+              type="text"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              className={inputClass}
+              placeholder="e.g. Water delivery, courier charges"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={handleLogExpense}
+            disabled={submitting}
+            className="h-11 w-full rounded-md bg-[#0146AD] text-sm font-bold text-white transition hover:bg-[#003f98] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {submitting ? "Logging…" : "Log Expense"}
+          </button>
+        </div>
+      </CommonModal>
+    </Layout>
+  );
+}

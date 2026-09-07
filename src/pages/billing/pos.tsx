@@ -47,6 +47,7 @@ import {
   resolveBatchForSale,
   getBatchByBarcode,
 } from "../../services/inventory/batchService";
+import { getBundleByBarcode } from "../../services/inventory/bundleService";
 import { getStockReport } from "../../services/inventory/StockService";
 import { getCategories } from "../../services/creations/categoryService";
 import { getEmployees } from "../../services/creations/employeeService";
@@ -844,15 +845,142 @@ export default function POS() {
     }
   };
 
+  // Adds every component of a scanned Bundle/Combo to the cart as ONE
+  // user action. Each component gets the same FEFO/batch resolution a
+  // normal single-item scan would (resolveBatchForSale), but nothing is
+  // committed to `cart` until every component has resolved — folding all
+  // of them into a single commitCartChange call at the end. This matters:
+  // calling commitAddToCart/addToCart in a loop would have each awaited
+  // iteration close over the SAME pre-scan `cart` value (React state
+  // doesn't re-render between awaits in one handler), so the second
+  // component would silently clobber the first's line instead of both
+  // landing — and it also keeps the combo as one undo-stack entry rather
+  // than N.
+  //
+  // Price allocation: a Bundle's own `price` is usually a discount off
+  // the sum of its components' normal prices — that's the entire point of
+  // a combo. Each expanded cart line still carries its own product's own
+  // tax_pct (a combo's components keep their own tax category), but the
+  // pre-tax `price`/`rate` of every line is scaled so the lines' total
+  // matches bundle.price exactly, proportional to each component's normal
+  // price weight. If every matched component prices at 0 (or bundle.price
+  // is unset/0), scaling is skipped and normal prices are used as-is —
+  // there's nothing sane to proportion.
+  const addBundleToCart = async (bundle: {
+    price: number;
+    items: { product_id: number; qty: number }[];
+  }) => {
+    type Resolved = {
+      product: any;
+      batchId?: number;
+      batchNo?: string;
+      expiryDate?: string | null;
+      qty: number;
+    };
+    const resolved: Resolved[] = [];
+
+    for (const bi of bundle.items) {
+      const product = productsForPos.find(
+        (p: any) => Number(p.id) === Number(bi.product_id),
+      );
+      if (!product) {
+        toast.error(`Combo item #${bi.product_id} is no longer available.`);
+        continue;
+      }
+
+      const blockReason = getUnsellableReason(product);
+      if (blockReason) {
+        toast.error(`${product.name || "Item"}: ${blockReason}`);
+        continue;
+      }
+
+      if (!isStockTracked(product)) {
+        resolved.push({ product, qty: bi.qty });
+        continue;
+      }
+
+      try {
+        const res = await resolveBatchForSale(Number(product.id));
+        const resolution = res?.data?.data;
+
+        if (!resolution || resolution.action === "none") {
+          resolved.push({ product, qty: bi.qty });
+        } else if (resolution.action === "auto") {
+          const batch = resolution.batches[0];
+          resolved.push({
+            product,
+            batchId: batch.id,
+            batchNo: batch.batch_no,
+            expiryDate: batch.expiry_date,
+            qty: bi.qty,
+          });
+        } else if (resolution.action === "block") {
+          toast.error(
+            `${product.name || "Item"} requires a batch, but no in-stock/non-expired batch is available.`,
+          );
+        } else {
+          // action === "prompt" — multiple valid batches. The picker UI is
+          // built for resolving one product at a time; guessing FEFO for a
+          // combo component instead of asking would be wrong, so surface
+          // it and let the cashier add that one item manually instead.
+          toast.error(
+            `${product.name || "Item"} needs a batch pick — add it manually, this combo skipped it.`,
+          );
+        }
+      } catch {
+        toast.error(
+          `Could not check batch availability for ${product.name || "item"}.`,
+        );
+      }
+    }
+
+    if (resolved.length === 0) return;
+
+    const standaloneTotal = resolved.reduce(
+      (sum, r) => sum + (Number(r.product.price) || 0) * r.qty,
+      0,
+    );
+    const scale =
+      bundle.price > 0 && standaloneTotal > 0
+        ? bundle.price / standaloneTotal
+        : 1;
+
+    const nextCart = [...cart];
+    for (const r of resolved) {
+      const lineKey = makeLineKey(r.product.id, r.batchId);
+      const price = (Number(r.product.price) || 0) * scale;
+      const idx = nextCart.findIndex((item) => item.line_key === lineKey);
+      if (idx !== -1) {
+        nextCart[idx] = { ...nextCart[idx], qty: nextCart[idx].qty + r.qty };
+      } else {
+        nextCart.push({
+          ...r.product,
+          price,
+          rate: price,
+          qty: r.qty,
+          batch_id: r.batchId,
+          batch_no: r.batchNo,
+          expiry_date: r.expiryDate ?? null,
+          line_key: lineKey,
+        });
+      }
+    }
+    commitCartChange(nextCart);
+  };
+
   // Barcode scanner input (keyboard-wedge: types the barcode, sends Enter).
-  // Hybrid resolution (Part 10/11 of the batch-barcode design):
-  // 1. Try Batch barcode first — an EXACT batch, scanned intentionally.
-  // If found: validate quantity/expiry, add that exact batch, bypass
-  // FEFO entirely (the whole point of scanning a specific batch).
-  // 2. Not a batch barcode (404) -> fall through to the existing Product
-  // barcode + FEFO/mandatory-batch resolution path (addToCart), fully
-  // unchanged from before this task.
-  // 3. Neither resolves -> "barcode not found".
+  // Hybrid resolution:
+  // 0. Try Bundle/Combo barcode first — a dedicated, distinct-from-any-
+  // product-or-batch code (see docs comment in bundleModel.py). If found,
+  // expand it into every component via addBundleToCart above and stop.
+  // 1. Not a bundle barcode (404) -> try Batch barcode — an EXACT batch,
+  // scanned intentionally. If found: validate quantity/expiry, add that
+  // exact batch, bypass FEFO entirely (the whole point of scanning a
+  // specific batch).
+  // 2. Not a batch barcode either (404) -> fall through to the existing
+  // Product barcode + FEFO/mandatory-batch resolution path (addToCart),
+  // fully unchanged from before this task.
+  // 3. None of the three resolves -> "barcode not found".
   // Batch quantity is NOT mutated here — only validated for a clear error
   // message. The backend (expiryPolicyService.validate_and_consume_batches)
   // remains the sole place batch.quantity is actually decremented, at
@@ -860,6 +988,30 @@ export default function POS() {
   const handleScan = async (rawValue: string) => {
     const value = rawValue.trim();
     if (!value) return;
+
+    try {
+      const res = await getBundleByBarcode(value);
+      const bundle = res?.data?.data;
+      if (bundle) {
+        if (!bundle.items || bundle.items.length === 0) {
+          toast.error(`Combo "${bundle.name}" has no items configured.`);
+          return;
+        }
+        await addBundleToCart(bundle);
+        toast.success(`${bundle.name} added (${bundle.items.length} item${bundle.items.length > 1 ? "s" : ""}).`);
+        return;
+      }
+    } catch (err: any) {
+      const status = err?.response?.status;
+      if (status !== 404) {
+        toast.error(
+          `Combo lookup failed (${status ? `HTTP ${status}` : "network error"}) — checked batch/product barcode instead.`,
+        );
+      }
+      // status === 404 -> not a bundle barcode, fall through silently to
+      // the batch-barcode path below (the expected/common case for a
+      // normal product or batch scan).
+    }
 
     try {
       const res = await getBatchByBarcode(value);

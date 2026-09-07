@@ -12,7 +12,11 @@ import StarterKit from "@tiptap/starter-kit";
 import TiptapUnderline from "@tiptap/extension-underline";
 import TextAlign from "@tiptap/extension-text-align";
 import type { PageType } from "../../types/pageTypes";
-import ProductSearchInput from "../common/ProductSearchInput";
+import ProductSearchInput, {
+  findProductByBarcode,
+  findProductById,
+} from "../common/ProductSearchInput";
+import { useBarcodeScanner } from "../../hooks/useBarcodeScanner";
 import UnitSelect from "../common/UnitSelect";
 import { useUnits } from "../common/useUnits";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
@@ -24,6 +28,7 @@ import BatchPickerModal from "./BatchPickerModal";
 import BatchSelectionModal from "./BatchSelectionModal";
 import NewBatchModal from "./NewBatchModal";
 import type { Batch } from "../../services/inventory/batchService";
+import { getBatchByBarcode } from "../../services/inventory/batchService";
 
 // Batches originate on the purchase side — only these document types get
 // the "Create New Batch" option; everywhere else (sales side) can only
@@ -426,6 +431,20 @@ interface Props {
   onCreateItemClick?: () => void;
   createItemLabel?: string;
   taxMode?: "exclusive" | "inclusive";
+  /**
+   * Opt-in USB barcode-scanner wiring (Phase 2, warehouse screens).
+   * Off by default -- every existing consumer of this shared table
+   * (billingPage, DeliveryNote, Quotation, SalesOrder, ServiceInvoice,
+   * salesReturnPage, ...) keeps behaving exactly as before unless it
+   * explicitly passes this. In free-entry mode a scan resolves to a
+   * product (batch barcode first, then product barcode -- same order
+   * as pos.tsx's handleScan) and lands in the first empty row / a new
+   * row. In preset mode (presetItems set, e.g. PurchaseReturn.tsx) a
+   * scan instead matches the resolved product against the ALREADY-
+   * loaded preset rows by product_id and selects that row -- there is
+   * no "add a new product" concept in preset mode.
+   */
+  enableBarcodeScanner?: boolean;
 }
 
 // ─── Specification Modal ──────────────────────────────────────────────────────
@@ -569,6 +588,7 @@ export default function ProductTable({
   onCreateItemClick,
   createItemLabel = "Create New Item",
   taxMode = "exclusive",
+  enableBarcodeScanner = false,
 }: Props) {
   const isPresetMode = presetItems !== undefined;
   const cols = isPresetMode ? presetCols : (columnConfig[type] ?? standardCols);
@@ -917,6 +937,67 @@ export default function ProductTable({
         }, taxMode);
       }),
     );
+
+  // ── Barcode scanner hook (warehouse scanning, Phase 2) ────────────────────
+  // Batch barcode first (exact batch, mirrors POS's scan resolution order --
+  // docs/BATCH_BARCODE_SCANNING.md), falling back to product barcode.
+  const handleBarcodeScanned = async (code: string) => {
+    let matchedProductId: number | null = null;
+    let matchedProduct: ReturnType<typeof findProductById> | undefined;
+
+    try {
+      const res = await getBatchByBarcode(code);
+      const batch = res?.data?.data;
+      if (batch) {
+        matchedProductId = batch.product_id;
+        matchedProduct = findProductById(batch.product_id);
+      }
+    } catch {
+      // 404 (or any lookup failure) -- fall through to product-barcode match,
+      // same as pos.tsx's handleScan.
+    }
+
+    if (matchedProductId == null) {
+      const product = findProductByBarcode(code);
+      if (!product) {
+        toast.error(`Barcode not found: ${code}`);
+        return;
+      }
+      matchedProductId = product.id;
+      matchedProduct = product;
+    }
+
+    if (isPresetMode) {
+      // No "add a new product" concept here -- match against the already-
+      // loaded preset rows (e.g. this Purchase's own returnable lines) and
+      // select the one that matches, same effect as ticking its checkbox.
+      const rowIdx = rows.findIndex((r) => Number(r.product_id) === matchedProductId);
+      if (rowIdx === -1) {
+        toast.error(`Scanned item isn't in this list: ${code}`);
+        return;
+      }
+      if (!rows[rowIdx].selected) {
+        toggleSelected(rowIdx);
+      } else {
+        toast.success(`${rows[rowIdx].product_name} already selected`);
+      }
+      return;
+    }
+
+    if (!matchedProduct) {
+      toast.error(`Barcode not found: ${code}`);
+      return;
+    }
+
+    let targetIdx = rows.findIndex((r) => !r.product_id || r.product_id === 0);
+    if (targetIdx === -1) {
+      targetIdx = rows.length;
+      setRows((prev) => [...prev, makeEmptyRow()]);
+    }
+    handleProductSelect(targetIdx, matchedProduct);
+  };
+
+  useBarcodeScanner({ onScan: handleBarcodeScanned, enabled: enableBarcodeScanner });
 
   const addRow = () => {
     const last = rows[rows.length - 1];

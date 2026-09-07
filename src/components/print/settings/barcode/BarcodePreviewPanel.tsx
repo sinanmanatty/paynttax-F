@@ -36,6 +36,7 @@ const samplePreviewLabel: BarcodeLabelData = {
   code: "TSHIRT001",
   itemCode: "TSHIRT001",
   barcode: "8901234567890",
+  barcodeType: "code128",
   price: 12.5,
   taxExclusiveRate: 11.9,
   minSellingRate: 10,

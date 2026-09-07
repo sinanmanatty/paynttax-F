@@ -1,3 +1,19 @@
+// DEPRECATED (Phase 3, 2026-09-07): the rendering half of this file --
+// BarcodeElement, encodeCode39, encodeCode128, encodeEAN13, encodeBarcode,
+// code39ToSvgPath/elementsToSvgPath -- has no remaining call sites.
+// Rendering now goes through jsbarcode via utils/barcodeRender.ts
+// (renderBarcodeIntoSvg for a live/detached <svg>, renderBarcodeToMarkup
+// for serialized markup) -- see BarcodePrintForm.tsx, BarcodeDesignLabel.tsx,
+// zipBarcodeLabels.ts. Left in place rather than deleted only as a
+// reference/rollback point; do not add new call sites against the
+// functions below.
+//
+// getEan13DisplayValue() and isValidEAN13() below are NOT deprecated --
+// they are check-digit math (what a corrected EAN-13 value or a
+// well-formed EAN-13 looks like), independent of which library draws the
+// bars, and getEan13DisplayValue is still actively used by all three
+// render call sites above for the human-readable text under the bars.
+
 // Self-contained Code 39 (Code 3 of 9) encoder — no external dependency.
 // Code 39: each character is 9 elements (5 bars, 4 spaces), 3 of them wide.
 // The pattern table below is the canonical run-length encoding: each element is

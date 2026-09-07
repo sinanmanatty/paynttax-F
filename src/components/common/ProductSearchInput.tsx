@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
 import { getAllProducts } from "../../services/inventory/productService";
 
-interface Product {
+export interface Product {
   id: number;
   name?: string;
   product_name?: string;
@@ -48,6 +48,24 @@ const subscribers = new Set<(products: Product[]) => void>();
 
 function notifySubscribers() {
   subscribers.forEach((cb) => cb(sharedProducts));
+}
+
+// ── Scan-to-lookup helpers (barcode scanner hook, warehouse screens) ──────
+// Reuse the exact same shared cache the search dropdown reads from -- a
+// scan never triggers its own network call, and always resolves against
+// whatever the most recent dropdown fetch/refresh already loaded.
+export function getCachedProducts(): Product[] {
+  return sharedProducts;
+}
+
+export function findProductByBarcode(code: string): Product | undefined {
+  const q = code.trim().toLowerCase();
+  if (!q) return undefined;
+  return sharedProducts.find((p) => (p.barcode || "").toLowerCase() === q);
+}
+
+export function findProductById(id: number): Product | undefined {
+  return sharedProducts.find((p) => Number(p.id) === Number(id));
 }
 
 function fetchSharedProducts(force = false): Promise<Product[]> {

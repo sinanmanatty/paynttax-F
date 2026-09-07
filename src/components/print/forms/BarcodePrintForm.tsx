@@ -1,8 +1,5 @@
-import {
-  encodeBarcode,
-  code39ToSvgPath,
-  getEan13DisplayValue,
-} from "../../../utils/barcode";
+import { getEan13DisplayValue } from "../../../utils/barcode";
+import { useBarcodeSvg } from "../../../hooks/useBarcodeSvg";
 import BarcodeDesignLabel from "../settings/barcode/BarcodeDesignLabel";
 import type {
   BarcodeDesignerSettings,
@@ -43,8 +40,7 @@ function BarcodeCard({ label }: { label: BarcodeLabel }) {
   // scanner reads off the bars right next to it.
   const isEan13 = (label.barcodeType || "").toLowerCase() === "ean13";
   const displayValue = isEan13 ? getEan13DisplayValue(value) ?? value : value;
-  const elements = encodeBarcode(value, label.barcodeType);
-  const svg = elements ? code39ToSvgPath(elements, 1.6, 40) : null;
+  const { ref: svgRef, dims } = useBarcodeSvg(value, label.barcodeType, 1.6, 40);
   const text = (label.name || value).trim();
 
   return (
@@ -52,16 +48,14 @@ function BarcodeCard({ label }: { label: BarcodeLabel }) {
       <div className="line-clamp-2 h-7 w-full text-center text-[9px] font-semibold leading-tight">
         {text}
       </div>
-      {svg ? (
-        <svg
-          width={svg.totalWidth}
-          height={48}
-          viewBox={`0 0 ${svg.totalWidth} 48`}
-          className="max-w-full"
-        >
-          <path d={svg.d} fill="black" />
-        </svg>
-      ) : (
+      <svg
+        ref={svgRef}
+        width={dims?.width ?? 0}
+        height={dims?.height ?? 48}
+        viewBox={dims ? `0 0 ${dims.width} ${dims.height}` : undefined}
+        className="max-w-full"
+      />
+      {!dims && (
         <div className="flex h-10 items-center text-[9px] text-gray-400">
           No barcode
         </div>

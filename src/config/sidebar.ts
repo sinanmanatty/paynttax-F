@@ -171,6 +171,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "JOURNAL",
         },
         {
+          name: "Petty Cash",
+          path: "/accounting/petty-cash",
+          permission: "PETTY_CASH",
+        },
+        {
           name: "Credit Note",
           path: "/billing/credit-note",
           permission: "CREDIT_NOTE",
@@ -276,6 +281,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "Category",
           path: "/creation/category",
           permission: "CATEGORY",
+        },
+        {
+          name: "Combo Builder",
+          path: "/creation/combo-builder",
+          permission: "BUNDLE",
         },
         { name: "Ledger", path: "/creation/ledger", permission: "LEDGER" },
         {
@@ -653,6 +663,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "JOURNAL",
         },
         {
+          name: "Petty Cash",
+          path: "/accounting/petty-cash",
+          permission: "PETTY_CASH",
+        },
+        {
           name: "Credit Note",
           path: "/billing/credit-note",
           permission: "CREDIT_NOTE",
@@ -751,6 +766,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "Category",
           path: "/creation/category",
           permission: "CATEGORY",
+        },
+        {
+          name: "Combo Builder",
+          path: "/creation/combo-builder",
+          permission: "BUNDLE",
         },
         { name: "Ledger", path: "/creation/ledger", permission: "LEDGER" },
         {

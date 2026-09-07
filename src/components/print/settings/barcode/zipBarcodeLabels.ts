@@ -1,12 +1,9 @@
 import JSZip from "jszip";
 
+import { getEan13DisplayValue } from "../../../../utils/barcode";
+import { renderBarcodeToMarkup } from "../../../../utils/barcodeRender";
 import {
-  encodeBarcode,
-  code39ToSvgPath,
-  getEan13DisplayValue,
-} from "../../../../utils/barcode";
-import {
-  MM_TO_PX,
+  mmToPx,
   normalizeBarcodeSettings,
   weightToCss,
   type BarcodeContentFieldSetting,
@@ -90,9 +87,12 @@ function labelToPngBlob(
     // bars actually encode, not the raw stored value.
     const isEan13 = (label.barcodeType || "").toLowerCase() === "ean13";
     const displayValue = isEan13 ? getEan13DisplayValue(value) ?? value : value;
-    const elements = encodeBarcode(value, label.barcodeType);
+    const rendered = renderBarcodeToMarkup(value, label.barcodeType, {
+      moduleWidth: settings.moduleWidth,
+      barHeight: settings.barHeight,
+    });
 
-    if (!elements) {
+    if (!rendered) {
       // No encodable barcode value — skip this label entirely rather than
       // silently shipping a blank-barcode sticker with no visual cue
       // (the on-screen preview shows an explicit "No barcode" placeholder;
@@ -101,10 +101,8 @@ function labelToPngBlob(
       return;
     }
 
-    const barcodeSvg = code39ToSvgPath(elements, settings.moduleWidth, settings.barHeight);
-
-    const widthPx = Math.round(settings.labelWidth * MM_TO_PX);
-    const heightPx = Math.round(settings.labelHeight * MM_TO_PX);
+    const widthPx = Math.round(mmToPx(settings.labelWidth, settings.dpi));
+    const heightPx = Math.round(mmToPx(settings.labelHeight, settings.dpi));
     const fields = settings.fields;
     const maxTextWidth = Math.max(widthPx - 8, 0);
 
@@ -128,8 +126,8 @@ function labelToPngBlob(
     };
 
     const addPositioned = (text: string, field: StyledPositioned) => {
-      const px = (field.x ?? 0) * MM_TO_PX;
-      const py = (field.y ?? 0) * MM_TO_PX + field.fontSize;
+      const px = mmToPx(field.x ?? 0, settings.dpi);
+      const py = mmToPx(field.y ?? 0, settings.dpi) + field.fontSize;
       const family = field.fontFamily || "Arial";
       const weightCss = weightToCss(field.weight);
       // Positioned fields can start anywhere, so the true remaining width
@@ -232,8 +230,8 @@ function labelToPngBlob(
     // this only shrank (capped at scale 1), so a narrow barcode on a wide
     // label rendered visibly smaller here than in the on-screen/print preview
     // for the identical settings.
-    const scale = (widthPx - 8) / Math.max(barcodeSvg.totalWidth, 1);
-    const barcodeMarkup = `<g transform="translate(4, ${y}) scale(${scale}, 1)"><path d="${barcodeSvg.d}" fill="black" /></g>`;
+    const scale = (widthPx - 8) / Math.max(rendered.width, 1);
+    const barcodeMarkup = `<g transform="translate(4, ${y}) scale(${scale}, 1)">${rendered.markup}</g>`;
     y += settings.barHeight + 4;
 
     if (settings.showText && value) {

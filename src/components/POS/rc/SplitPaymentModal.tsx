@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import CommonModal from "../CommonModal";
 import type { PaymentMode, SplitAmounts } from "./ActionControls";
 import { getFastCashOptions } from "../../../utils/fastCash";
@@ -9,6 +10,16 @@ const MODE_TABS: { key: PaymentMode; label: string }[] = [
 ];
 
 const money = (n: number) => `₹${(Math.round(n * 100) / 100).toFixed(2)}`;
+
+// One entered split row -- Add appends, trash removes. Same interaction
+// pattern as the "normal POS" split-payment modal (MultiplePaymentModal.tsx
+// / PaymentModeModal), ported onto the KOT POS screen: pick a mode, type
+// an amount (blank = whatever's left), Add, repeat, remove any row, Apply
+// once balanced. Kept to CASH/BANK/CREDIT only (matches what this screen's
+// backend payload already accepts -- InvoicePaymentSplit.mode) and kept
+// the Fast Cash presets under the Cash tab (poskot-only convenience, not
+// in normal POS's version) since cashiers already rely on them here.
+type SplitRow = { id: number; mode: PaymentMode; amount: number };
 
 type Props = {
   open: boolean;
@@ -31,25 +42,81 @@ export default function SplitPaymentModal({
   onClose,
   onConfirm,
 }: Props) {
-  const entered = MODE_TABS.reduce((sum, tab) => sum + (parseFloat(splitAmounts[tab.key]) || 0), 0);
+  const [rows, setRows] = useState<SplitRow[]>([]);
+  const [activeMode, setActiveMode] = useState<PaymentMode>("CASH");
+  const [amountInput, setAmountInput] = useState("");
+  const [error, setError] = useState("");
+
+  // Re-seed the row list from whatever's already in splitAmounts (e.g. the
+  // "Tap to edit" reopen) every time the modal opens -- same
+  // useEffect([open]) pattern MultiplePaymentModal.tsx uses.
+  useEffect(() => {
+    if (open) {
+      setRows(
+        MODE_TABS.map((tab) => ({
+          id: Date.now() + Math.random(),
+          mode: tab.key,
+          amount: parseFloat(splitAmounts[tab.key]) || 0,
+        })).filter((row) => row.amount > 0),
+      );
+      setActiveMode("CASH");
+      setAmountInput("");
+      setError("");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  // Keep the parent's per-mode SplitAmounts in sync with the row list --
+  // ActionControls.tsx's split summary chip and RestaurantCafePOS.tsx's
+  // Settle Bill payload both read that record, so nothing downstream of
+  // this modal needs to know rows exist.
+  useEffect(() => {
+    MODE_TABS.forEach((tab) => {
+      const sum = rows
+        .filter((row) => row.mode === tab.key)
+        .reduce((s, row) => s + row.amount, 0);
+      const current = parseFloat(splitAmounts[tab.key]) || 0;
+      if (Math.abs(sum - current) > 0.001) {
+        onAmountChange(tab.key, sum ? sum.toFixed(2) : "");
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows]);
+
+  const entered = rows.reduce((sum, row) => sum + row.amount, 0);
   const remaining = Math.round((total - entered) * 100) / 100;
   const balanced = remaining === 0 && entered > 0;
 
-  // One tap per method fills in whatever's left -- e.g. ₹500 total, ₹200
-  // typed into Cash, tapping this on Card fills ₹300 instead of the
-  // cashier doing the subtraction by hand.
-  const fillRemaining = (mode: PaymentMode) => {
-    const current = parseFloat(splitAmounts[mode]) || 0;
-    const fill = Math.max(current + remaining, 0);
-    onAmountChange(mode, fill ? fill.toFixed(2) : "");
+  const cashFastOptions = getFastCashOptions(total);
+
+  const handleAdd = () => {
+    setError("");
+    const fallback = remaining > 0 ? remaining : total;
+    const raw = amountInput.trim() ? parseFloat(amountInput) : fallback;
+    const amount = Math.round((raw || 0) * 100) / 100;
+
+    if (amount <= 0) {
+      setError("Enter a valid amount");
+      return;
+    }
+    if (amount > remaining + 0.01) {
+      setError("Amount cannot be more than balance");
+      return;
+    }
+
+    setRows((prev) => [...prev, { id: Date.now(), mode: activeMode, amount }]);
+    setAmountInput("");
   };
 
-  // Fast Cash presets against the whole bill (not just what's left to
-  // balance) -- same [Exact][note][note] pattern as the single-mode CASH
-  // tab in ActionControls.tsx. A preset that overshoots what's left just
-  // shows up in the Remaining indicator like any other over-typed amount;
-  // split payments have no separate "change" concept to model here.
-  const cashFastOptions = getFastCashOptions(total);
+  const handleFastCash = (amount: number) => {
+    setError("");
+    setRows((prev) => [...prev, { id: Date.now(), mode: "CASH", amount }]);
+  };
+
+  const handleRemove = (id: number) => {
+    setRows((prev) => prev.filter((row) => row.id !== id));
+    setError("");
+  };
 
   return (
     <CommonModal open={open} onClose={onClose} title="Split Payment" width="max-w-sm">
@@ -59,50 +126,90 @@ export default function SplitPaymentModal({
           method.
         </p>
 
-        <div className="space-y-2">
+        <div className="flex gap-2">
           {MODE_TABS.map((tab) => (
-            <div key={tab.key}>
-              <div className="flex items-center gap-2">
-                <span className="h-11 w-16 shrink-0 rounded-md border border-slate-300 bg-slate-100 text-center text-xs font-bold uppercase leading-[44px] text-slate-600">
-                  {tab.label}
-                </span>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  inputMode="decimal"
-                  placeholder="0.00"
-                  value={splitAmounts[tab.key]}
-                  onChange={(e) => onAmountChange(tab.key, e.target.value)}
-                  className="h-11 w-full rounded-md border border-[#E0E0E0] px-3 text-sm outline-none focus:border-[#0D47A1]"
-                />
-                <button
-                  type="button"
-                  onClick={() => fillRemaining(tab.key)}
-                  disabled={remaining === 0}
-                  className="h-11 shrink-0 rounded-md border border-slate-300 px-2.5 text-[11px] font-bold text-slate-600 transition hover:bg-slate-50 active:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  Fill
-                </button>
-              </div>
-              {tab.key === "CASH" && cashFastOptions.length > 0 && (
-                <div className="mt-1.5 flex gap-1.5 ps-[72px]">
-                  {cashFastOptions.map((opt) => (
-                    <button
-                      key={opt.label}
-                      type="button"
-                      onClick={() => onAmountChange("CASH", opt.amount.toFixed(2))}
-                      className={`h-8 flex-1 rounded-md border text-[10px] font-bold transition active:scale-95 ${
-                        parseFloat(splitAmounts.CASH) === opt.amount
-                          ? "border-[#2E7D32] bg-[#2E7D32] text-white"
-                          : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              )}
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => {
+                setActiveMode(tab.key);
+                setError("");
+              }}
+              className={`h-11 flex-1 rounded-md border text-xs font-bold uppercase transition ${
+                activeMode === tab.key
+                  ? "border-[#6D28D9] bg-violet-50 text-[#6D28D9]"
+                  : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex gap-2">
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            inputMode="decimal"
+            placeholder={`0.00 (blank = ${money(Math.max(remaining, 0))})`}
+            value={amountInput}
+            onChange={(e) => {
+              setAmountInput(e.target.value);
+              setError("");
+            }}
+            className="h-11 w-full rounded-md border border-[#E0E0E0] px-3 text-sm outline-none focus:border-[#0D47A1]"
+          />
+          <button
+            type="button"
+            onClick={handleAdd}
+            className="h-11 shrink-0 rounded-md bg-[#0b74c4] px-4 text-sm font-bold text-white transition hover:bg-[#075f9f]"
+          >
+            Add
+          </button>
+        </div>
+
+        {activeMode === "CASH" && cashFastOptions.length > 0 && (
+          <div className="flex gap-1.5">
+            {cashFastOptions.map((opt) => (
+              <button
+                key={opt.label}
+                type="button"
+                onClick={() => handleFastCash(opt.amount)}
+                className="h-8 flex-1 rounded-md border border-slate-300 bg-white text-[10px] font-bold text-slate-600 transition hover:bg-slate-50 active:scale-95"
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {error && (
+          <div className="rounded-md border border-red-100 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600">
+            {error}
+          </div>
+        )}
+
+        <div className="min-h-[44px] max-h-[160px] space-y-1.5 overflow-y-auto">
+          {rows.length === 0 && (
+            <p className="px-1 py-2 text-center text-xs text-slate-400">No splits added yet</p>
+          )}
+          {rows.map((row) => (
+            <div
+              key={row.id}
+              className="flex h-10 items-center justify-between rounded-md bg-gray-100 px-3 text-xs font-bold text-[#1f2d5a]"
+            >
+              <span>
+                {MODE_TABS.find((t) => t.key === row.mode)?.label ?? row.mode} — {money(row.amount)}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleRemove(row.id)}
+                className="text-red-600 hover:text-red-700"
+                aria-label="Remove split"
+              >
+                ✕
+              </button>
             </div>
           ))}
         </div>

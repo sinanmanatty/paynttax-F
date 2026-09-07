@@ -139,9 +139,14 @@ export default function BarcodeFieldsPanel() {
   return (
     <div className="rounded-xl border border-gray-200 bg-white">
       <div className="flex items-center justify-between px-5 py-4">
-        <p className="text-[13px] text-gray-500">
-          Configure fields for barcode labels
-        </p>
+        <div>
+          <p className="text-[13px] text-gray-500">
+            Configure fields for barcode labels
+          </p>
+          <p className="mt-0.5 text-[11px] text-gray-400">
+            Define default field names and static prefixes globally across all templates.
+          </p>
+        </div>
         <button
           type="button"
           onClick={() => setModal({ mode: "create" })}

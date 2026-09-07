@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import CommonModal from "../CommonModal";
 import {
@@ -7,6 +7,15 @@ import {
   addCashMovement,
   type ShiftDetail,
 } from "../../../services/billing/shiftService";
+import { getAllLedgers } from "../../../services/creations/ledgerService";
+import { getAccountGroups } from "../../../services/creations/accountGroupService";
+
+// A payout must be charged to an Expense-type ledger (Chart of Accounts) --
+// same "which groups count as Expense" rule the backend enforces in
+// ShiftRepository._resolve_expense_ledger, mirrored here purely so the
+// dropdown only ever offers valid choices (the backend still re-validates,
+// this is not the source of truth).
+type ExpenseLedgerOption = { id: number; name: string };
 
 const money = (n: number) => `₹${(Math.round((n || 0) * 100) / 100).toFixed(2)}`;
 
@@ -35,6 +44,38 @@ export default function ShiftModal({ open, onClose, currentShift, onShiftChanged
   const [moveType, setMoveType] = useState<"payout" | "payin">("payout");
   const [moveAmount, setMoveAmount] = useState("");
   const [moveReason, setMoveReason] = useState("");
+  const [moveExpenseAccountId, setMoveExpenseAccountId] = useState("");
+  const [expenseLedgers, setExpenseLedgers] = useState<ExpenseLedgerOption[]>([]);
+
+  // Expense ledgers only needed once, when the drawer's Payout/Pay-in form
+  // is actually visible (not on the Open Shift / Close Shift views).
+  useEffect(() => {
+    if (!open || !currentShift || currentShift.status !== "open") return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [ledgerRes, groupRes] = await Promise.all([getAllLedgers(), getAccountGroups()]);
+        const ledgers = ledgerRes?.data?.data ?? ledgerRes?.data ?? [];
+        const groups = groupRes?.data?.data ?? groupRes?.data ?? [];
+        const expenseGroupNames = new Set(
+          groups
+            .filter((g: any) => (g.account_type || "").trim().toUpperCase() === "EXPENSE")
+            .map((g: any) => (g.name || "").trim().toUpperCase()),
+        );
+        const options = ledgers
+          .filter((l: any) => expenseGroupNames.has((l.account_group || "").trim().toUpperCase()))
+          .map((l: any) => ({ id: l.id, name: l.ledger_name }));
+        if (!cancelled) setExpenseLedgers(options);
+      } catch {
+        // Non-fatal -- the Add button below just stays disabled (no
+        // options to pick) if this fails; the rest of the modal still works.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, currentShift?.status]);
 
   // Close-shift form
   const [closingCounted, setClosingCounted] = useState("");
@@ -47,6 +88,7 @@ export default function ShiftModal({ open, onClose, currentShift, onShiftChanged
     setMoveType("payout");
     setMoveAmount("");
     setMoveReason("");
+    setMoveExpenseAccountId("");
     setClosingCounted("");
     setCloseNotes("");
   };
@@ -85,12 +127,22 @@ export default function ShiftModal({ open, onClose, currentShift, onShiftChanged
       toast.error("Enter a valid amount");
       return;
     }
+    if (moveType === "payout" && !moveExpenseAccountId) {
+      toast.error("Pick an Expense Category for this payout");
+      return;
+    }
     setSubmitting(true);
     try {
-      await addCashMovement(currentShift.id, { type: moveType, amount, reason: moveReason || undefined });
+      await addCashMovement(currentShift.id, {
+        type: moveType,
+        amount,
+        reason: moveReason || undefined,
+        expense_account_id: moveType === "payout" ? Number(moveExpenseAccountId) : undefined,
+      });
       toast.success(moveType === "payout" ? "Payout recorded" : "Pay-in recorded");
       setMoveAmount("");
       setMoveReason("");
+      setMoveExpenseAccountId("");
       await onShiftChanged();
     } catch (err: any) {
       toast.error(err?.response?.data?.message || err?.response?.data?.detail || "Failed to record movement");
@@ -308,12 +360,27 @@ export default function ShiftModal({ open, onClose, currentShift, onShiftChanged
               <button
                 type="button"
                 onClick={handleAddMovement}
-                disabled={submitting || !moveAmount}
+                disabled={submitting || !moveAmount || (moveType === "payout" && !moveExpenseAccountId)}
                 className="h-11 shrink-0 rounded-md bg-[#0D47A1] px-3 text-xs font-bold text-white transition hover:bg-[#0a3a82] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Add
               </button>
             </div>
+
+            {moveType === "payout" && (
+              <select
+                value={moveExpenseAccountId}
+                onChange={(e) => setMoveExpenseAccountId(e.target.value)}
+                className="h-11 w-full rounded-md border border-[#E0E0E0] px-3 text-sm outline-none focus:border-[#0D47A1]"
+              >
+                <option value="">Expense Category…</option>
+                {expenseLedgers.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           {currentShift.cash_movements.length > 0 && (

@@ -1,11 +1,7 @@
-import { useMemo } from "react";
+import { getEan13DisplayValue } from "../../../../utils/barcode";
+import { useBarcodeSvg } from "../../../../hooks/useBarcodeSvg";
 import {
-  encodeBarcode,
-  code39ToSvgPath,
-  getEan13DisplayValue,
-} from "../../../../utils/barcode";
-import {
-  MM_TO_PX,
+  mmToPx,
   normalizeBarcodeSettings,
   weightToCss,
   type BarcodeContentFieldSetting,
@@ -86,19 +82,20 @@ export default function BarcodeDesignLabel({ label, settings: raw }: Props) {
   // disagrees with what a scanner reads off the bars right next to it.
   const isEan13 = (label.barcodeType || "").toLowerCase() === "ean13";
   const displayValue = isEan13 ? getEan13DisplayValue(value) ?? value : value;
-  // Re-encoding is cheap per call, but a Barcode Preview list can render
-  // 50-100 of these at once, and any Designer-tab edit (a new settings
-  // object reference on every keystroke) re-renders all of them — memoize
-  // so only labels whose actual value/type/visual params changed re-encode.
-  const svg = useMemo(() => {
-    const elements = encodeBarcode(value, label.barcodeType);
-    return elements
-      ? code39ToSvgPath(elements, settings.moduleWidth, settings.barHeight)
-      : null;
-  }, [value, label.barcodeType, settings.moduleWidth, settings.barHeight]);
+  // useBarcodeSvg only re-renders (jsbarcode call) when value/type/size
+  // actually change, same guard the old useMemo gave -- a Barcode Preview
+  // list rendering 50-100 of these, or a Designer-tab edit re-rendering
+  // all of them, doesn't re-run jsbarcode on labels whose barcode itself
+  // didn't change.
+  const { ref: svgRef, dims } = useBarcodeSvg(
+    value,
+    label.barcodeType,
+    settings.moduleWidth,
+    settings.barHeight,
+  );
 
-  const widthPx = Math.round(settings.labelWidth * MM_TO_PX);
-  const minHeightPx = Math.round(settings.labelHeight * MM_TO_PX);
+  const widthPx = Math.round(mmToPx(settings.labelWidth, settings.dpi));
+  const minHeightPx = Math.round(mmToPx(settings.labelHeight, settings.dpi));
 
   const hasPrice =
     fields.price.visible &&
@@ -227,9 +224,9 @@ export default function BarcodeDesignLabel({ label, settings: raw }: Props) {
 
   const positionStyle = (field: Positioned, widthMm: number) => ({
     position: "absolute" as const,
-    left: (field.x ?? 0) * MM_TO_PX,
-    top: (field.y ?? 0) * MM_TO_PX,
-    width: widthMm * MM_TO_PX,
+    left: mmToPx(field.x ?? 0, settings.dpi),
+    top: mmToPx(field.y ?? 0, settings.dpi),
+    width: mmToPx(widthMm, settings.dpi),
     transform: field.rotation ? `rotate(${field.rotation}deg)` : undefined,
     transformOrigin: "left top",
     textAlign: alignToTextAlign(field.align),
@@ -375,16 +372,14 @@ export default function BarcodeDesignLabel({ label, settings: raw }: Props) {
         {minSellingRateNode && !isPositioned(fields.minSellingRate) ? minSellingRateNode : null}
         {maxSellingRateNode && !isPositioned(fields.maxSellingRate) ? maxSellingRateNode : null}
 
-        {svg ? (
-          <svg
-            viewBox={`0 0 ${svg.totalWidth} ${settings.barHeight}`}
-            className="max-w-full"
-            style={{ width: "100%", height: "auto", display: "block" }}
-            preserveAspectRatio="xMidYMid meet"
-          >
-            <path d={svg.d} fill="black" />
-          </svg>
-        ) : (
+        <svg
+          ref={svgRef}
+          viewBox={dims ? `0 0 ${dims.width} ${dims.height}` : undefined}
+          className="max-w-full"
+          style={{ width: dims ? "100%" : 0, height: dims ? "auto" : 0, display: "block" }}
+          preserveAspectRatio="xMidYMid meet"
+        />
+        {!dims && (
           <div className="flex h-6 items-center text-[9px] text-gray-400">
             No barcode
           </div>

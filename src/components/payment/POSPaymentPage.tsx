@@ -741,7 +741,7 @@ export default function POSPaymentPage({
                   className="inline-flex h-[45px] w-[90px] items-center justify-center gap-2 rounded-md bg-[#0146AD] text-[13px] font-bold text-white transition hover:bg-[#003f98]"
                 >
                   <Save size={18} />
-                  {isSaving ? "Paying" : "Pay"}
+                  {isSaving ? "Saving" : "Save"}
                 </button>
                 <button
                   type="button"
@@ -750,7 +750,7 @@ export default function POSPaymentPage({
                   className="inline-flex h-[45px] w-[132px] items-center justify-center gap-2 rounded-md bg-[#0146AD] text-[13px] font-bold text-white transition hover:bg-[#003f98]"
                 >
                   <Download size={19} />
-                  Pay & Print
+                  Save & Print
                 </button>
               </div>
             </div>

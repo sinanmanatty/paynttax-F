@@ -912,7 +912,11 @@ export default function ProductForm({
       ) : null}
 
       {barcodeMode === "ERP" ? (
-        <div className="flex gap-2">
+        <div className="flex flex-col gap-1">
+          <span className="text-xs text-gray-500">
+            Barcode preview — pick a series, then click Preview to generate
+          </span>
+          <div className="flex gap-2">
           <input
             className="input flex-1 font-mono"
             placeholder="Generated on save"
@@ -939,6 +943,7 @@ export default function ProductForm({
           >
             Preview
           </button>
+          </div>
         </div>
       ) : null}
 

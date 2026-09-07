@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 
 import CountrySelect from "../common/CountrySelect";
+import TimezoneSelect from "../common/TimezoneSelect";
+import { defaultTimezoneForCountryLabel } from "../../utils/timezoneFromCountry";
 import PasswordChangeSection from "../common/PasswordChangeSection";
 
 // 1. ADD prop
@@ -30,6 +32,8 @@ export default function SuperAdminForm({
 
     country: "",
 
+    timezone: "",
+
     phone: "",
 
     password: "",
@@ -52,6 +56,8 @@ export default function SuperAdminForm({
 
         country: initialData.country || "",
 
+        timezone: initialData.timezone || "",
+
         phone: initialData.phone || "",
 
         password: "",
@@ -72,6 +78,8 @@ export default function SuperAdminForm({
         email: "",
 
         country: "",
+
+        timezone: "",
 
         phone: "",
 
@@ -198,9 +206,30 @@ export default function SuperAdminForm({
             isDisabled={isSelfProfile}
             value={form.country}
             onChange={(label) => {
+              const autoTz = defaultTimezoneForCountryLabel(label);
               setForm({
                 ...form,
                 country: label,
+                // Auto-fill only -- never stomp a value the admin already
+                // picked/edited.
+                timezone: autoTz && !form.timezone ? autoTz : form.timezone,
+              });
+            }}
+          />
+        </div>
+
+        {/* TIMEZONE */}
+        <div>
+          <label className="mb-1 block">Timezone</label>
+
+          <TimezoneSelect
+            placeholder="Search timezone..."
+            isDisabled={isSelfProfile}
+            value={form.timezone}
+            onChange={(tz) => {
+              setForm({
+                ...form,
+                timezone: tz,
               });
             }}
           />

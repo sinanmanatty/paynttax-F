@@ -786,6 +786,7 @@ export default function PurchasePage() {
           <div className="p-4 pb-20 space-y-4">
             <ProductTable
               type="purchase"
+              enableBarcodeScanner
               taxMode={formState.tax_mode || "exclusive"}
               initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}

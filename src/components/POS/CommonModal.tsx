@@ -42,7 +42,7 @@ export default function CommonModal({
           <h2 className="text-sm font-semibold text-gray-800">{title}</h2>
           <button
             onClick={onClose}
-            className="w-6 h-6 flex items-center justify-center rounded-full bg-red-500 text-white text-xs font-bold hover:bg-red-600 transition"
+            className="flex h-6 w-6 items-center justify-center rounded-full bg-transparent text-gray-400 transition hover:text-gray-600"
           >
             ✕
           </button>

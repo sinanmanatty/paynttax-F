@@ -21,6 +21,7 @@ import { getCategories } from "../../services/creations/categoryService";
 import { getOrderTypes, createKot, getKotById } from "../../services/creations/kotMasterService";
 import { groupProductsByVariant, isVariantGroup, type VariantGroup } from "../../utils/productVariants";
 import VariantPickerModal from "../../components/POS/VariantPickerModal";
+import { useUiClickSound } from "../../hooks/useUiClickSound";
 
 type LocationState = {
   tableId: number;
@@ -102,6 +103,7 @@ const normalizeProduct = (p: any) => {
 };
 
 export default function WaiterOrderScreen() {
+  const { playClick } = useUiClickSound();
   const navigate = useNavigate();
   const location = useLocation();
   const state = location.state as LocationState | null;
@@ -315,7 +317,7 @@ export default function WaiterOrderScreen() {
     // lg+ splits into [menu][docked cart panel] side by side; below that
     // the cart lives in a bottom sheet that overlays the menu instead of
     // taking a column, since a phone/portrait-tablet has no width to spare.
-    <div className="flex h-dvh flex-col overflow-hidden bg-[#F1F3F6] lg:flex-row">
+    <div className="flex h-dvh flex-col overflow-hidden bg-[#F1F3F6] lg:flex-row" onClickCapture={playClick}>
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <header className="sticky top-0 z-20 flex items-center gap-3 bg-[#0D47A1] px-3 py-3 text-white shadow">
           <button type="button" onClick={() => navigate("/waiter")} className="rounded-full p-1 hover:bg-white/15">

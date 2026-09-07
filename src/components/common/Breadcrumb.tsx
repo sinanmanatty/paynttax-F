@@ -25,6 +25,8 @@ const pageNames: Partial<Record<PageType, string>> = {
   receipt: "Receipt",
   journal: "Journal",
   bank_reconciliation: "Bank Reconciliation",
+  petty_cash: "Petty Cash",
+  combo_builder: "Combo Builder",
   customer: "Customer",
   supplier: "Supplier",
   employee: "Employee",

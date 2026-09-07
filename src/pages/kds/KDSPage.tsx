@@ -16,6 +16,7 @@
 // is a per-terminal preference kept in localStorage only, same convention
 // as the print-settings pages in this codebase.
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
+import { useUiClickSound } from "../../hooks/useUiClickSound";
 import {
   getKitchenQueue,
   updateKotItemStatus,
@@ -122,66 +123,6 @@ function formatElapsed(ms: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-// ─── Synthesized audio alerts (Web Audio API -- no asset files) ────────────
-function useKdsAudio() {
-  const ctxRef = useRef<AudioContext | null>(null);
-
-  const getCtx = useCallback((): AudioContext | null => {
-    if (typeof window === "undefined") return null;
-    const AC = window.AudioContext || (window as any).webkitAudioContext;
-    if (!AC) return null;
-    if (!ctxRef.current) ctxRef.current = new AC();
-    if (ctxRef.current.state === "suspended") ctxRef.current.resume().catch(() => {});
-    return ctxRef.current;
-  }, []);
-
-  // Browsers refuse to start/resume an AudioContext before any user
-  // gesture on the page ("The AudioContext was not allowed to start").
-  // A KDS screen's first alert can easily fire before anyone has
-  // clicked anything, so unlock explicitly on the first click/keydown
-  // instead of relying on tone() happening to run after one.
-  useEffect(() => {
-    function unlock() {
-      getCtx();
-      document.removeEventListener("pointerdown", unlock);
-      document.removeEventListener("keydown", unlock);
-    }
-    document.addEventListener("pointerdown", unlock);
-    document.addEventListener("keydown", unlock);
-    return () => {
-      document.removeEventListener("pointerdown", unlock);
-      document.removeEventListener("keydown", unlock);
-    };
-  }, [getCtx]);
-
-  const tone = useCallback(
-    (freq: number, startOffset: number, duration: number, gain = 0.15) => {
-      const ctx = getCtx();
-      if (!ctx) return;
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = freq;
-      const startAt = ctx.currentTime + startOffset;
-      g.gain.setValueAtTime(0, startAt);
-      g.gain.linearRampToValueAtTime(gain, startAt + 0.01);
-      g.gain.linearRampToValueAtTime(0, startAt + duration);
-      osc.connect(g);
-      g.connect(ctx.destination);
-      osc.start(startAt);
-      osc.stop(startAt + duration + 0.02);
-    },
-    [getCtx],
-  );
-
-  const playNewOrder = useCallback(() => {
-    tone(660, 0, 0.12);
-    tone(880, 0.14, 0.16);
-  }, [tone]);
-
-  return { playNewOrder };
-}
-
 export default function KDSPage() {
   const [kots, setKots] = useState<KOT[]>([]);
   const [loading, setLoading] = useState(true);
@@ -201,7 +142,7 @@ export default function KDSPage() {
   const [showHoldList, setShowHoldList] = useState(false);
   const holdBoxRef = useRef<HTMLDivElement | null>(null);
 
-  const { playNewOrder } = useKdsAudio();
+  const { playNewOrder, playClick } = useUiClickSound();
   const knownIdsRef = useRef<Set<number> | null>(null);
 
   const load = useCallback(async () => {
@@ -348,7 +289,7 @@ export default function KDSPage() {
   }
 
   return (
-    <div className="min-h-screen bg-neutral-900 text-white">
+    <div className="min-h-screen bg-neutral-900 text-white" onClickCapture={playClick}>
       <nav className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800 bg-neutral-950 px-4 py-3">
         <div className="flex items-center gap-4">
           <h1 className="text-xl font-bold tracking-wide">Kitchen Display</h1>

@@ -102,6 +102,12 @@ export type BarcodeDesignerSettings = {
   labelWidth: number;
   /** Label height in mm. */
   labelHeight: number;
+  /** Target printer resolution in DPI — drives the mm-to-px conversion for
+   * on-screen preview sizing and the ZIP/PNG export (see mmToPx below).
+   * 203 DPI covers standard thermal label printers; 300 DPI is for
+   * high-resolution thermal printers. Settings saved before this field
+   * existed fall back to 203 via normalizeBarcodeSettings. */
+  dpi: 203 | 300;
   /** Labels per row on the printed sheet. */
   columns: 1 | 2 | 3 | 4;
   /** Display unit for the size fields in the UI (storage stays mm). */
@@ -184,8 +190,26 @@ export type BarcodeLabelData = {
   expiry?: string | null;
 };
 
-/** Physical print scale: 1mm ≈ 3.78 CSS px at 96dpi. */
+/** Physical print scale: 1mm ≈ 3.78 CSS px at 96dpi. Retained as a
+ * legacy/reference constant — actual rendering uses mmToPx(mm, dpi)
+ * below, which honors the label's configured Printer Resolution
+ * (203/300 DPI) instead of assuming a 96dpi desktop screen. */
 export const MM_TO_PX = 3.779528;
+
+/** Converts millimeters to CSS px at the given printer DPI (dpi/25.4 px
+ * per mm — the same math MM_TO_PX used for 96dpi, generalized to any
+ * DPI). Used by BarcodeDesignLabel.tsx (on-screen preview/print) and
+ * zipBarcodeLabels.ts (ZIP/PNG export) so both stay in sync with the
+ * selected Printer Resolution. */
+export function mmToPx(mm: number, dpi: number = 203): number {
+  return mm * (dpi / 25.4);
+}
+
+/** Options offered by the Layout panel's "Printer Resolution" control. */
+export const DPI_OPTIONS: { key: 203 | 300; label: string }[] = [
+  { key: 203, label: "203 DPI (Standard Thermal)" },
+  { key: 300, label: "300 DPI (High Res)" },
+];
 
 /** Font choices offered in each field's Appearance panel. */
 export const FONT_FAMILY_OPTIONS = [
@@ -220,6 +244,7 @@ export const defaultBarcodeSettings: BarcodeDesignerSettings = {
   showText: true,
   labelWidth: 38,
   labelHeight: 22,
+  dpi: 203,
   columns: 3,
   unit: "mm",
   autoAlign: false,
