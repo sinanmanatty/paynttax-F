@@ -7,7 +7,7 @@ import { getCountry } from "countries-and-timezones";
 // this is the exact approach CountrySelect.tsx already proves correct.
 export function defaultTimezoneForCountryLabel(countryLabel: string): string | null {
   const options = countryList().getData(); // [{ value: "AE", label: "United Arab Emirates" }, ...]
-  const match = options.find((o) => o.label === countryLabel);
+  const match = options.find((o: { value: string; label: string }) => o.label === countryLabel);
   if (!match) return null;
 
   const country = getCountry(match.value); // countries-and-timezones keyed by ISO alpha-2
