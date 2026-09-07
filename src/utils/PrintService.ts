@@ -189,7 +189,9 @@ async function ensureConnected(): Promise<void> {
       throw err;
     });
   }
-  return connectPromise;
+  const pending = connectPromise;
+  if (!pending) return;
+  return pending;
 }
 
 let cachedPrinterName: string | null = null;

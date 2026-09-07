@@ -188,8 +188,6 @@ export default function AdminPage() {
 
         tax_number: formData.taxNumber || "",
 
-        business_category: formData.businessCategory || null,
-
         username: formData.username || "",
 
         password: formData.password || "",

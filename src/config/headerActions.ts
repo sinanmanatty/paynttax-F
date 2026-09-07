@@ -148,7 +148,6 @@ purchase: [
   item_expiry_report: CRUD_ACTIONS_2,
   tax_summary_report: CRUD_ACTIONS_2,
   tax_report:   CRUD_ACTIONS_2,
-  tax_summary_report: CRUD_ACTIONS_2,
   ledger_report: CRUD_ACTIONS_2,
   user:         SIMPLE_CREATE,
 

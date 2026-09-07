@@ -621,7 +621,7 @@ function MinimalistCanvas({
   primaryColor,
   radius,
   settings,
-  theme,
+  theme: _theme,
   visibleColumns,
   preview,
   bankDetails,
@@ -877,7 +877,7 @@ function ProfessionalCanvas({
   primaryColor,
   radius,
   settings,
-  theme,
+  theme: _theme,
   visibleColumns,
   preview,
   bankDetails,
@@ -1412,8 +1412,8 @@ function SquadraItemsTable({
 }
 
 function DotMatrixCanvas({
-  primaryColor,
-  radius,
+  primaryColor: _primaryColor,
+  radius: _radius,
   settings,
   visibleColumns,
   preview,

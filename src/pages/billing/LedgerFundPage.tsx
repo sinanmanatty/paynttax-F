@@ -37,9 +37,9 @@ export default function LedgerFundPage() {
   const navigate = useNavigate();
   const { openPrintForm } = usePrintModal();
 
-  const [formType, setFormType] = useState<"customer" | "supplier">("customer");
+  const [formType] = useState<"customer" | "supplier">("customer");
 
-  const [selectedRow, setSelectedRow] = useState<any>(null);
+  const [selectedRow] = useState<any>(null);
   const [customerLedgers, setCustomerLedgers] = useState<CustomerLedger[]>([]);
   const [supplierLedgers, setSupplierLedgers] = useState<SupplierLedger[]>([]);
   const [loadingLedgers, setLoadingLedgers] = useState(true);

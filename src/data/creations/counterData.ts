@@ -1,4 +1,4 @@
-import type { Counter } from "../types/creationTable";
+import type { Counter } from "../../types/creationTable";
 
 export const counterData: Counter[] = [
   {

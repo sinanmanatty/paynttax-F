@@ -19,7 +19,7 @@ export default function SuperAdminForm({
   onStatusChange,
   isSelfProfile = false, // ← ADD THIS
 }: Props) {
-  const [passwordError, setPasswordError] = useState("");
+  const [, setPasswordError] = useState("");
 
   const [form, setForm] = useState({
     fullName: "",

@@ -216,6 +216,7 @@ export default function NormalTable<T extends object>({
               paginatedData.map((row, i) => {
                 const isSummaryRow = Boolean((row as any).isSummary);
                 const cellClass = isSummaryRow ? "px-3 py-3 text-xs align-middle" : "td";
+                const editLockRow = row as T & { canEdit?: boolean; isEditLocked?: boolean };
 
                 return (
                   <React.Fragment key={getRowKey(row, i)}>
@@ -357,8 +358,8 @@ export default function NormalTable<T extends object>({
                               )}
 
                               {actions.edit &&
-                                row?.canEdit !== false &&
-                                !row?.isEditLocked && (
+                                editLockRow?.canEdit !== false &&
+                                !editLockRow?.isEditLocked && (
                                 <Pencil
                                   onClick={() => onActionClick?.("edit", row)}
                                   className="icon cursor-pointer hover:text-blue-600"

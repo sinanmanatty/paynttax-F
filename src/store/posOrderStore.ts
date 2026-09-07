@@ -515,7 +515,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
         customerId: primary?.customer_id ?? null,
         customerName: primary?.customer_name ?? null,
         orderType,
-        activeKotIds: kots.map((k: any) => k.id).filter((id: unknown) => id != null),
+        activeKotIds: kots.map((k: any) => k.id).filter((id) => id != null),
         activeKotNos: kots.map((k: any) => k.kot_no).filter(Boolean),
         discountAmount: 0,
         coverCount: (meta.cover_count as number) ?? null,

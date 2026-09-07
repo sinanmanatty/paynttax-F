@@ -1,4 +1,4 @@
-import type { StockLocation } from "../types/creationTable";
+import type { StockLocation } from "../../types/creationTable";
 
 export const stockLocationData: StockLocation[] = [
   {

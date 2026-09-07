@@ -222,8 +222,9 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
     Promise.all([getPrintSettings(), fetchCompanyProfile()])
       .then(([response, companyProfile]) => {
         const settingsRecord = response.data.data;
-        const savedSettings =
-          settingsRecord?.regular_settings?.global_settings;
+        const savedSettings = settingsRecord?.regular_settings?.global_settings as
+          | Record<string, unknown>
+          | undefined;
 
         if (!mounted || !settingsRecord) return;
 
@@ -237,11 +238,11 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
           ...(savedSettings || {}),
           selectedTemplate:
             (settingsRecord.selected_template as SelectedPrintTemplate) ??
-            savedSettings?.selectedTemplate ??
+            (savedSettings?.selectedTemplate as SelectedPrintTemplate | undefined) ??
             prev.selectedTemplate,
           designerSettings:
             (settingsRecord.designer_settings as Partial<DesignerSettings> | null) ??
-            savedSettings?.designerSettings ??
+            (savedSettings?.designerSettings as Partial<DesignerSettings> | undefined) ??
             prev.designerSettings,
           barcodeSettings: normalizeBarcodeSettings(
             ((settingsRecord.barcode_settings as Record<string, unknown> | null)

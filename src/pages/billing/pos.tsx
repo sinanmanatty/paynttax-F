@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
@@ -175,8 +175,8 @@ export default function POS() {
   const [employees, setEmployees] = useState<any[]>([]);
   const [cart, setCart] = useState<any[]>([]);
   const [heldInvoices, setHeldInvoices] = useState<HoldItem[]>([]);
-  const [cartUndoStack, setCartUndoStack] = useState<any[][]>([]);
-  const [cartRedoStack, setCartRedoStack] = useState<any[][]>([]);
+  const [, setCartUndoStack] = useState<any[][]>([]);
+  const [, setCartRedoStack] = useState<any[][]>([]);
 
   // Invoice browse mode: Previous/Next + search over saved POS invoices.
   // posInvoices is a lightweight cache (id/invoice_no only, ascending by
@@ -1784,7 +1784,12 @@ function POSActionRail({
   const [layoutOpen, setLayoutOpen] = useState(false);
   const [hoveredAction, setHoveredAction] = useState<string | null>(null);
 
-  const actions = [
+  const actions: {
+    label: string;
+    icon: ComponentType<{ size?: number; strokeWidth?: number }>;
+    onClick: () => void;
+    disabled?: boolean;
+  }[] = [
     { label: "Home", icon: Home, onClick: onHome },
     { label: "Reset Cart", icon: SlashedCartIcon, onClick: onResetCart },
     {

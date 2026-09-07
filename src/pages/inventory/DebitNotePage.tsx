@@ -14,7 +14,11 @@ const config: VoucherPageConfig = {
   moduleTabs: "inventory",
   nextVoucherNoFn: () =>
     getNextVoucherNo().then((res) => res.data?.data?.voucher_no ?? ""),
-  saveFn: (payload) => createDebitNote(payload),
+  saveFn: (payload) =>
+    createDebitNote({
+      ...payload,
+      source_type: payload.source_type === "purchase_return" ? "purchase_return" : undefined,
+    }),
   returnLinking: {
     sourceType: "purchase_return",
     fetchReturns: getAllPurchaseReturns,

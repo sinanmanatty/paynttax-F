@@ -387,7 +387,7 @@ export default function DotMatrixDesignerPage() {
         const selectedTemplate =
           `custom:dot_matrix:${templateResponse.data.data.id}` as SelectedPrintTemplate;
 
-        localStorage.setItem("dotMatrixTemplate", selectedTemplate);
+        localStorage.setItem("dotMatrixTemplate", selectedTemplate as string);
         updatePrintSetting("printMode", "dot_matrix");
         updatePrintSetting("selectedTemplate", selectedTemplate);
 

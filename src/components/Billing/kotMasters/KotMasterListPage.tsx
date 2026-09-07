@@ -75,7 +75,7 @@ export default function KotMasterListPage<T extends { id: number }>({
   const [formKey, setFormKey] = useState(0);
 
   const [deleteRow, setDeleteRow] = useState<T | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const [, setDeleting] = useState(false);
 
   const [errorPopup, setErrorPopup] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");

@@ -126,7 +126,7 @@ export default function CreditSummaryCards({
           </div>
           <div>
             <p className="text-xs text-gray-400">IN STOCK</p>
-            <p className="text-lg font-semibold">{counts.inStock}</p>
+            <p className="text-lg font-semibold">{counts?.inStock ?? 0}</p>
           </div>
         </div>
 
@@ -141,7 +141,7 @@ export default function CreditSummaryCards({
           <div>
             <p className="text-xs text-gray-400">LOW STOCK</p>
             <p className="text-lg font-semibold text-orange-500">
-              {counts.lowStock}
+              {counts?.lowStock ?? 0}
             </p>
           </div>
         </div>
@@ -157,7 +157,7 @@ export default function CreditSummaryCards({
           <div>
             <p className="text-xs text-gray-400">OUT OF STOCK</p>
             <p className="text-lg font-semibold text-red-500">
-              {counts.outStock}
+              {counts?.outStock ?? 0}
             </p>
           </div>
         </div>

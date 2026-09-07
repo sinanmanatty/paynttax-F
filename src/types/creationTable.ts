@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 
 export type Customer = {
   id: number;
@@ -66,8 +65,8 @@ export type Employee = {
 };
 
 export type Bank = {
-  is_primary: any;
-  is_default: any;
+  is_primary?: boolean;
+  is_default?: boolean;
   id: number;
   name: string;
   account: string;
@@ -234,8 +233,8 @@ export type TaxComponent = {
 };
 
 export type AccountGroup = {
-  is_system: any;
-  account_type: ReactNode;
+  is_system?: any;
+  account_type: string;
   id: number;
   name: string;
   parent: string;

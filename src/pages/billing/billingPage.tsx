@@ -831,8 +831,6 @@ export default function BillingPage() {
         // (MULTIPLE) don't carry a single bank_id today. Mirrors Purchase.
         bank_id: splits.length === 0 ? (formState.bank_id || undefined) : undefined,
 
-        bank_id: formState.bank_id || undefined,
-
         payments: splits.map((p) => ({ mode: p.mode, amount: p.amount })),
         discount_amount: discountAmount,
         adjustment_amount: adjustmentAmount,
@@ -1100,8 +1098,6 @@ export default function BillingPage() {
                   onPaymentsChange={(p) => handleFormChange("payments", p)}
                   narration={formState.narration || ""}
                   onNarrationChange={(n) => handleFormChange("narration", n)}
-                  bankId={formState.bank_id ?? null}
-                  onBankIdChange={(id) => handleFormChange("bank_id", id)}
                 />
               </div>
               <div className="col-span-5 flex flex-col justify-end">

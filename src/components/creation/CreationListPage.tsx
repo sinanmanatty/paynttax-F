@@ -132,7 +132,7 @@ export default function CreationListPage<T extends { id: number }>({
   const [openStatusPopup, setOpenStatusPopup] = useState(false);
   const [pendingStatus, setPendingStatus] = useState("");
   const [deleteRow, setDeleteRow] = useState<T | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const [, setDeleting] = useState(false);
   const [summary, setSummary] = useState<any>(undefined);
   const [formKey, setFormKey] = useState(0);
   const [importOpen, setImportOpen] = useState(false);

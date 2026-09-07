@@ -161,7 +161,7 @@ export default function PurchaseReturnPage() {
   const [purchases, setPurchases] = useState<any[]>([]);
   const [presetItems, setPresetItems] = useState<PresetItem[] | undefined>(undefined);
   const [loadingItems, setLoadingItems] = useState(false);
-  const [selectedCount, setSelectedCount] = useState(0);
+  const [, setSelectedCount] = useState(0);
 
   const [saving, setSaving] = useState(false);
   const [subTotal, setSubTotal] = useState(0);
