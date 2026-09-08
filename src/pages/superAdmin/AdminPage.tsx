@@ -10,7 +10,7 @@ import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { companyColumns } from "../../components/superAdmin/companyColumns";
 import CompanyForm from "../../components/superAdmin/AdminForm";
-import RolesSummary from "../../components/superAdmin/RolesSummary";
+import AdminExpandedDetails from "../../components/superAdmin/AdminExpandedDetails";
 import {
   getAllAdmins,
   createAdmin,
@@ -40,8 +40,8 @@ export default function AdminPage() {
       const formattedData = (response.data || []).map((admin: any) => ({
         ...admin,
 
-        // "Roles" removed from here — rendered separately via RolesSummary
-        // inside renderExpanded, below the info grid.
+        // "Roles" removed from here — rendered separately via
+        // AdminExpandedDetails (collapsed by default) inside renderExpanded.
         info: [
           {
             label: "Company Name",
@@ -85,7 +85,14 @@ export default function AdminPage() {
 
           {
             label: "Plan",
-            value: admin.plan,
+            value: admin.business_category,
+          },
+
+          {
+            label: "Create Date",
+            value: admin.created_at
+              ? new Date(admin.created_at).toLocaleDateString()
+              : "-",
           },
 
           {
@@ -151,7 +158,7 @@ export default function AdminPage() {
       // REQUIRED FIELD VALIDATION
       if (
         !formData?.email ||
-        !formData?.username ||
+        !formData?.phone ||
         (drawerMode === "create" && !formData?.password) ||
         !formData?.selectedRoles?.length ||
         !formData?.allowedUsers ||
@@ -326,18 +333,11 @@ export default function AdminPage() {
                 }
               }}
               renderExpanded={(row: any) => (
-                <div>
-                  <div className="grid grid-cols-4 gap-4 rounded-md border border-gray-300 p-2 text-xs">
-                    {row.info?.map((item: any, index: number) => (
-                      <div key={index}>
-                        <p className="text-gray-400">{item.label}</p>
-                        <p className="font-medium">{item.value}</p>
-                      </div>
-                    ))}
-                  </div>
-
-                  <RolesSummary selectedRoles={row.custom_roles || []} />
-                </div>
+                <AdminExpandedDetails
+                  info={row.info || []}
+                  businessCategory={row.business_category}
+                  customRoles={row.custom_roles}
+                />
               )}
             />
           </div>
