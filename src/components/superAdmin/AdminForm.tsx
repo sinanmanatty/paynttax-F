@@ -284,18 +284,6 @@ export default function AdminForm({
             />
           </div>
           <div>
-            <label>Currency Symbol</label>
-            <input
-              type="text"
-              name="currencySymbol"
-              value={form.currencySymbol}
-              placeholder="AED"
-              className="input"
-              autoComplete="off"
-              onChange={handleChange}
-            />
-          </div>
-          <div>
             <label>Company Admin</label>
             <input
               type="text"
@@ -322,7 +310,9 @@ export default function AdminForm({
             />
           </div>
           <div>
-            <label>Phone</label>
+            <label>
+              Phone <span className="text-red-500">*</span>
+            </label>
             <input
               type="text"
               name="phone"
@@ -373,10 +363,9 @@ export default function AdminForm({
 
         {/* ── LOGIN DETAILS ── */}
         <div className="space-y-4">
-          <h2 className="font-semibold text-base">Login Details</h2>
           <div>
             <label>
-              Username <span className="text-red-500">*</span>
+              Username
             </label>
             <input
               type="text"
@@ -453,9 +442,10 @@ export default function AdminForm({
                 className="w-full mt-1 px-3 py-2 rounded-md border border-gray-300 text-left flex items-center justify-between hover:bg-gray-50"
               >
                 <span>
-                  {form.selectedRoles.length > 0
-                    ? `${form.selectedRoles.length} Role${form.selectedRoles.length > 1 ? "s" : ""
-                    } Selected`
+                  {form.businessCategory
+                    ? BUSINESS_CATEGORIES.find(
+                        (cat) => cat.value === form.businessCategory,
+                      )?.label || form.businessCategory
                     : "Select Roles"}
                 </span>
                 <span className="text-xs text-blue-600">Manage</span>

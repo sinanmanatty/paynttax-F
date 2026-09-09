@@ -5,6 +5,18 @@ export const superAdminColumns = [
   },
 
   {
+    key: "state",
+    label: "State",
+    render: (row: any) => <span>{row.state || "-"}</span>,
+  },
+
+  {
+    key: "district",
+    label: "District",
+    render: (row: any) => <span>{row.district || "-"}</span>,
+  },
+
+  {
     key: "full_name",
     label: "Full Name",
   },

@@ -34,6 +34,10 @@ export default function SuperAdminForm({
 
     timezone: "",
 
+    state: "",
+
+    district: "",
+
     phone: "",
 
     password: "",
@@ -58,6 +62,10 @@ export default function SuperAdminForm({
 
         timezone: initialData.timezone || "",
 
+        state: initialData.state || "",
+
+        district: initialData.district || "",
+
         phone: initialData.phone || "",
 
         password: "",
@@ -80,6 +88,10 @@ export default function SuperAdminForm({
         country: "",
 
         timezone: "",
+
+        state: "",
+
+        district: "",
 
         phone: "",
 
@@ -235,13 +247,43 @@ export default function SuperAdminForm({
           />
         </div>
 
+        {/* STATE */}
+        <div>
+          <label className="label">State</label>
+          <input
+            type="text"
+            name="state"
+            value={form.state}
+            placeholder="State"
+            className="input"
+            autoComplete="off"
+            disabled={isSelfProfile}
+            onChange={handleChange}
+          />
+        </div>
+
+        {/* DISTRICT */}
+        <div>
+          <label className="label">District</label>
+          <input
+            type="text"
+            name="district"
+            value={form.district}
+            placeholder="District"
+            className="input"
+            autoComplete="off"
+            disabled={isSelfProfile}
+            onChange={handleChange}
+          />
+        </div>
+
         {/* PASSWORD */}
         <PasswordChangeSection
           form={form}
 
           setForm={setForm}
 
-          showCurrentPassword={mode !== "create"}
+          showCurrentPassword={mode !== "create" && isSelfProfile}
 
           mode={mode}
         />

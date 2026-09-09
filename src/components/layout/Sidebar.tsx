@@ -5,8 +5,9 @@ import { sidebarConfig } from "../../config/sidebar";
 import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
 import { useUIStore } from "../../store/uiStore";
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { createPortal } from "react-dom";
+import { getAllAdmins } from "../../services/adminService";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type MenuChild = {
@@ -55,6 +56,20 @@ function getSmartHorizontal(
   const rightPos = anchorRect.right + gap;
   if (rightPos + popupWidth + 8 <= window.innerWidth) return rightPos;
   return Math.max(8, anchorRect.left - popupWidth - gap);
+}
+
+// ─── Requests notification badge ─────────────────────────────────────────────
+// Small circular count badge shown on the "Requests" sidebar icon only.
+// Count comes from the same admin-requests data source the Admin Requests
+// page itself uses (getAllAdmins, filtered to status === "Requested") —
+// no separate/fake count, no backend change.
+function RequestBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-bold leading-none text-white">
+      {count > 99 ? "99+" : count}
+    </span>
+  );
 }
 
 const L2_W = 224;
@@ -278,9 +293,10 @@ const L2Popup = ({
 type ExpandedMenuProps = {
   menu: MenuItem[];
   location: ReturnType<typeof useLocation>;
+  pendingRequestCount: number;
 };
 
-const ExpandedMenu = ({ menu, location }: ExpandedMenuProps) => {
+const ExpandedMenu = ({ menu, location, pendingRequestCount }: ExpandedMenuProps) => {
   const { t } = useLanguage();
   const [openL1, setOpenL1] = useState<string | null>(null);
   const [openL2, setOpenL2] = useState<string | null>(null);
@@ -316,8 +332,11 @@ const ExpandedMenu = ({ menu, location }: ExpandedMenuProps) => {
                 to={item.path}
                 className="flex items-center gap-3 px-3 py-2 hover:bg-gray-100"
               >
-                <div className="flex items-center border-[#0146AD] justify-center text-[#0146AD]">
+                <div className="relative flex items-center border-[#0146AD] justify-center text-[#0146AD]">
                   <item.icon size={20} />
+                  {item.name === "Requests" && (
+                    <RequestBadge count={pendingRequestCount} />
+                  )}
                 </div>
                 <span
                   className={`text-sm font-bold ${isActive ? "text-[#0146AD]" : "text-gray-500"}`}
@@ -393,6 +412,34 @@ const Sidebar = () => {
   const mouseInSidebar = useRef(false);
   const mouseInPopup = useRef(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // REQUESTS BADGE COUNT — administrator role only (only role with a
+  // "Requests" menu item). Reuses the same getAllAdmins() data source as
+  // AdminRequestsPage; refetches on navigation so it stays in step with
+  // accept/reject/suspend actions taken there.
+  const [pendingRequestCount, setPendingRequestCount] = useState(0);
+
+  useEffect(() => {
+    if (role !== "administrator") return;
+
+    let cancelled = false;
+
+    getAllAdmins()
+      .then((response: any) => {
+        if (cancelled) return;
+        const count = (response.data || []).filter(
+          (admin: any) => admin.status === "Requested",
+        ).length;
+        setPendingRequestCount(count);
+      })
+      .catch(() => {
+        // Non-critical UI badge — stay silent on failure.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [role, location.pathname]);
 
   const cancelClose = useCallback(() => {
     if (closeTimer.current) {
@@ -531,9 +578,12 @@ const Sidebar = () => {
                     className="flex flex-col items-center justify-center py-1.5 hover:bg-gray-100"
                   >
                     <div
-                      className={`flex items-center justify-center w-9 h-9 rounded-full border border-[#0146AD] ${isActive ? "bg-[#0146AD] text-white" : "text-[#0146AD]"}`}
+                      className={`relative flex items-center justify-center w-9 h-9 rounded-full border border-[#0146AD] ${isActive ? "bg-[#0146AD] text-white" : "text-[#0146AD]"}`}
                     >
                       <item.icon size={20} />
+                      {item.name === "Requests" && (
+                        <RequestBadge count={pendingRequestCount} />
+                      )}
                     </div>
                     <span className="text-[10px] font-bold mt-1 text-gray-700 text-center">
                       {t(item.name)}
@@ -555,7 +605,7 @@ const Sidebar = () => {
             );
           })
         ) : (
-          <ExpandedMenu menu={menu} location={location} />
+          <ExpandedMenu menu={menu} location={location} pendingRequestCount={pendingRequestCount} />
         )}
       </div>
 

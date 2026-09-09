@@ -76,6 +76,8 @@ export default function SuperAdminPage() {
         email: row.email,
         phone: row.phone,
         country: row.country,
+        state: row.state,
+        district: row.district,
         status: row.status,
       });
       setFormData(null);
@@ -105,6 +107,8 @@ export default function SuperAdminPage() {
           phone: formData.phone,
           password: formData.password,
           country: formData.country,
+          state: formData.state,
+          district: formData.district,
         });
       }
 
@@ -117,6 +121,8 @@ export default function SuperAdminPage() {
           email: formData.email,
           phone: formData.phone,
           country: formData.country,
+          state: formData.state,
+          district: formData.district,
           status: formData.status,
         });
 

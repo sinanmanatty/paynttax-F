@@ -10,8 +10,9 @@ import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { adminRequestColumns } from "../../components/administrator/adminRequestColumns";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import { getAllAdmins, updateAdmin } from "../../services/adminService";
+import { getAllSuperAdmins } from "../../services/superAdminService";
 import { exportTableToExcel } from "../../utils/exportToExcel";
-import RolesSummary from "../../components/superAdmin/RolesSummary";
+import AdminExpandedDetails from "../../components/superAdmin/AdminExpandedDetails";
 import { usePrintModal } from "../../context/PrintModalContext";
 
 export default function AdminRequestsPage() {
@@ -56,13 +57,28 @@ export default function AdminRequestsPage() {
   // LOAD REQUESTS
   const loadRequests = async () => {
     try {
-      const response = await getAllAdmins();
+      // Admin rows only carry super_admin_id (FK) -- the old
+      // admin.created_by_super_admin string link was dropped from the DB
+      // (migration 20260827b_drop_admin_created_by_super_admin). The
+      // Super Admin's actual name isn't in the /admin response at all, so
+      // it's resolved here from the existing /super_admin list (already
+      // used by SuperAdminPage.tsx, same administrator-permitted
+      // endpoint) -- no new backend field/API added for this.
+      const [response, superAdminsResponse] = await Promise.all([
+        getAllAdmins(),
+        getAllSuperAdmins(),
+      ]);
+
+      const superAdminNameById: Record<number, string> = {};
+      (superAdminsResponse.data || []).forEach((superAdmin: any) => {
+        superAdminNameById[superAdmin.id] = superAdmin.full_name;
+      });
 
       const formattedData = (response.data || []).map((admin: any) => ({
         ...admin,
 
         // SUPER ADMIN
-        superAdmin: admin.created_by_super_admin || "-",
+        superAdmin: superAdminNameById[admin.super_admin_id] || "-",
 
         // ADMIN
         company: admin.company_name,
@@ -72,9 +88,6 @@ export default function AdminRequestsPage() {
 
         // COUNTRY
         country: admin.country,
-
-        // FLAG
-        flag: admin.flag || "🌍",
 
         // ACTION FUNCTION
         onAction: handleAction,
@@ -90,6 +103,13 @@ export default function AdminRequestsPage() {
           { label: "City", value: admin.city },
           { label: "Address", value: admin.address },
           { label: "Tax Number", value: admin.tax_number },
+          { label: "Plan", value: admin.business_category },
+          {
+            label: "Create Date",
+            value: admin.created_at
+              ? new Date(admin.created_at).toLocaleDateString()
+              : "-",
+          },
           { label: "Allowed Users", value: admin.allowed_users },
           { label: "Allowed Branches", value: admin.allowed_branches },
           { label: "Expiry", value: admin.expiry },
@@ -225,6 +245,13 @@ export default function AdminRequestsPage() {
                 actionPending: row.id === actionPendingId,
               }))}
               pagination
+              // Disables NormalTable's own internal overflow-auto scroll
+              // area for this page only -- table now grows with its rows
+              // and the page scrolls, instead of a second scrollbar inside
+              // the table (which also clipped the Status dropdown). Other
+              // NormalTable callers are unaffected -- fillHeight still
+              // defaults to true for them.
+              fillHeight={false}
               expandable
               actions={{
                 print: true,
@@ -239,18 +266,11 @@ export default function AdminRequestsPage() {
                 }
               }}
               renderExpanded={(row: any) => (
-                <div>
-                  <div className="grid grid-cols-4 gap-4 rounded-md border border-gray-300 p-2 text-xs">
-                    {row.info?.map((item: any, index: number) => (
-                      <div key={index}>
-                        <p className="text-gray-400">{item.label}</p>
-                        <p className="font-medium">{item.value}</p>
-                      </div>
-                    ))}
-                  </div>
-
-                  <RolesSummary selectedRoles={row.custom_roles || []} />
-                </div>
+                <AdminExpandedDetails
+                  info={row.info || []}
+                  businessCategory={row.business_category}
+                  customRoles={row.custom_roles}
+                />
               )}
             />
           </div>
