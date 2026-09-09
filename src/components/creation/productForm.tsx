@@ -18,7 +18,7 @@ import { useAuthStore } from "../../store/authStore";
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type MainTab = "GENERAL" | "ADDITIONAL";
-type SubTab = "PRICING" | "OPENING" | "STOCK" | "IMAGE";
+type SubTab = "PRICING" | "OPENING" | "STOCK" | "ELECTRONICS" | "IMAGE";
 // How this product's barcode was assigned. Drives which controls show and
 // what barcode_source gets sent to the server — the server re-validates
 // this itself, this is just the UX front for it.
@@ -52,6 +52,87 @@ export interface ProductVariantRow {
   max_selling_rate: number;
   code: string | null;
 }
+
+// ─── Electronics Details (Phase 2 -- Product Create/Edit only) ────────────────
+// Mirrors backend schemas/inventory/productSchema.py's ElectronicsDetailIn
+// + models/inventory/electronics_types.py. Adding a new Electronics
+// Product Type or a new spec label for an existing one is a change ONLY
+// here (ELECTRONICS_TYPE_FIELDS) -- no migration, no backend change,
+// since key_specifications is a free-form JSON blob on the server.
+export interface ElectronicsDetailsState {
+  product_type: string;
+  brand: string;
+  model: string;
+  model_number: string;
+  country_of_origin: string;
+  color: string;
+  variant: string;
+  warranty_period: string;
+  warranty_type: string;
+  key_specifications: Record<string, string>;
+}
+
+const DEFAULT_ELECTRONICS_DETAILS: ElectronicsDetailsState = {
+  product_type: "",
+  brand: "",
+  model: "",
+  model_number: "",
+  country_of_origin: "",
+  color: "",
+  variant: "",
+  warranty_period: "",
+  warranty_type: "",
+  key_specifications: {},
+};
+
+const ELECTRONICS_PRODUCT_TYPE_LABELS: Record<string, string> = {
+  mobile_phone: "Mobile Phone",
+  laptop: "Laptop",
+  tv: "TV",
+  accessories: "Accessories",
+  other: "Other",
+};
+
+// Per-Product-Type Key Specifications -- which labeled inputs to show,
+// written into electronics_details.key_specifications as plain
+// label -> value pairs. Empty list (Accessories/Other) means only the
+// common fields (Brand/Model/Warranty/...) apply -- no IMEI, no forced
+// specs, matching "don't force fields that don't apply."
+const ELECTRONICS_TYPE_FIELDS: Record<string, { key: string; label: string }[]> = {
+  mobile_phone: [
+    { key: "ram", label: "RAM" },
+    { key: "storage", label: "Storage" },
+    { key: "network", label: "Network / SIM Type" },
+  ],
+  laptop: [
+    { key: "processor", label: "Processor" },
+    { key: "ram", label: "RAM" },
+    { key: "storage", label: "Storage" },
+    { key: "screen_size", label: "Screen Size" },
+    { key: "gpu", label: "GPU" },
+    { key: "os", label: "Operating System" },
+  ],
+  tv: [
+    { key: "screen_size", label: "Screen Size" },
+    { key: "display_type", label: "Display Type" },
+    { key: "resolution", label: "Resolution" },
+    { key: "smart_tv", label: "Smart TV" },
+  ],
+  accessories: [],
+  other: [],
+};
+
+// Suggested Tracking Mode per Product Type -- applied automatically the
+// first time a Product Type is picked, but never overrides a Tracking
+// Mode the user already changed by hand (see trackingModeTouched below,
+// same "manual override wins" convention as showInKotTouched).
+const ELECTRONICS_TRACKING_SUGGESTION: Record<string, string> = {
+  mobile_phone: "imei",
+  laptop: "serial",
+  tv: "serial",
+  accessories: "quantity",
+  other: "quantity",
+};
 
 export interface ProductFormPayload {
   item_type: string;
@@ -92,6 +173,19 @@ export interface ProductFormPayload {
   is_base_variant: boolean;
   image_url: string | null;
   specifications: string;
+  tracking_mode: string;
+  electronics_details: {
+    product_type: string | null;
+    brand: string | null;
+    model: string | null;
+    model_number: string | null;
+    country_of_origin: string | null;
+    color: string | null;
+    variant: string | null;
+    warranty_period: number | null;
+    warranty_type: string | null;
+    key_specifications: Record<string, string> | null;
+  } | null;
   opening_stocks: Omit<OpeningStockRow, "location_label" | "unit_label">[];
   // Non-null only when "This item comes in multiple sizes" is checked --
   // the parent (AddProductPage) branches to the bulk-variant endpoints
@@ -148,6 +242,7 @@ const DEFAULT = {
   is_base_variant: false,
   image_url: "",
   specifications: "",
+  tracking_mode: "quantity",
 };
 
 const toNumber = (value: unknown) => parseFloat(String(value ?? "")) || 0;
@@ -335,6 +430,14 @@ export default function ProductForm({
   // (business rule: manual overrides are preserved).
   const [showInKotTouched, setShowInKotTouched] = useState(false);
   const [openingStocks, setOpeningStocks] = useState<OpeningStockRow[]>([]);
+  // Electronics Details (Phase 2) -- separate state, mirrors the
+  // openingStocks / variantRows convention, since it's a nested object
+  // only relevant when the selected category is Electronics (see
+  // isElectronics below).
+  const [electronicsDetails, setElectronicsDetails] = useState<ElectronicsDetailsState>(
+    () => DEFAULT_ELECTRONICS_DETAILS,
+  );
+  const [trackingModeTouched, setTrackingModeTouched] = useState(false);
   // Portion/Size grid (Distinct-SKU model) -- see ProductVariantRow above.
   const [portionEnabled, setPortionEnabled] = useState(false);
   const [variantGroupKeyForEdit, setVariantGroupKeyForEdit] = useState<string | null>(null);
@@ -367,6 +470,18 @@ export default function ProductForm({
     barcode_source: string | null;
     barcode_series_id: number | null;
   } | null>(null);
+
+  // Electronics Details only apply to a physical Product (not Service /
+  // Raw Material) whose selected Category is marked category_type ===
+  // "electronics" (see CategoryForm.tsx). Recomputed every render from
+  // already-loaded `categories` -- no extra fetch.
+  const selectedCategory = categories.find(
+    (c) => String(c.id) === form.category_id,
+  );
+  const isElectronics =
+    form.item_type === "product" &&
+    !portionEnabled &&
+    selectedCategory?.category_type === "electronics";
 
   const loadCategories = async () => {
     try {
@@ -507,7 +622,29 @@ export default function ProductForm({
         is_base_variant: initialData.is_base_variant ?? false,
         image_url: initialData.image_url ?? "",
         specifications: initialData.specifications ?? "",
+        tracking_mode: initialData.tracking_mode ?? "quantity",
       });
+      const existingDetails = initialData.electronics_details;
+      setElectronicsDetails(
+        existingDetails
+          ? {
+              product_type: existingDetails.product_type ?? "",
+              brand: existingDetails.brand ?? "",
+              model: existingDetails.model ?? "",
+              model_number: existingDetails.model_number ?? "",
+              country_of_origin: existingDetails.country_of_origin ?? "",
+              color: existingDetails.color ?? "",
+              variant: existingDetails.variant ?? "",
+              warranty_period: String(existingDetails.warranty_period ?? ""),
+              warranty_type: existingDetails.warranty_type ?? "",
+              key_specifications: existingDetails.key_specifications ?? {},
+            }
+          : DEFAULT_ELECTRONICS_DETAILS,
+      );
+      // Loaded from the server -- treat as already-decided so the Product
+      // Type auto-suggestion (see handleElectronicsProductTypeChange)
+      // never silently overwrites a saved product's Tracking Mode.
+      setTrackingModeTouched(true);
       setSelectedSeriesId(
         initialData.barcode_series_id ? String(initialData.barcode_series_id) : "",
       );
@@ -625,6 +762,31 @@ export default function ProductForm({
       is_base_variant: form.is_base_variant,
       image_url: form.image_url || null,
       specifications: form.specifications,
+      tracking_mode: form.tracking_mode,
+      // Only sent when the selected category is actually Electronics --
+      // switching category away leaves the locally-entered details
+      // un-submitted (never silently sent against the wrong category;
+      // the backend gate in electronicsPolicyService.py would reject it
+      // anyway, this just avoids the round trip).
+      electronics_details: isElectronics
+        ? {
+            product_type: electronicsDetails.product_type || null,
+            brand: electronicsDetails.brand || null,
+            model: electronicsDetails.model || null,
+            model_number: electronicsDetails.model_number || null,
+            country_of_origin: electronicsDetails.country_of_origin || null,
+            color: electronicsDetails.color || null,
+            variant: electronicsDetails.variant || null,
+            warranty_period: electronicsDetails.warranty_period
+              ? Number(electronicsDetails.warranty_period)
+              : null,
+            warranty_type: electronicsDetails.warranty_type || null,
+            key_specifications:
+              Object.keys(electronicsDetails.key_specifications).length > 0
+                ? electronicsDetails.key_specifications
+                : null,
+          }
+        : null,
       opening_stocks: openingStocks.map(
         ({ location_label, unit_label, ...rest }) => rest,
       ),
@@ -657,7 +819,43 @@ export default function ProductForm({
     portionEnabled,
     variantGroupKeyForEdit,
     variantRows,
+    isElectronics,
+    electronicsDetails,
   ]);
+
+  // Bounce off the ELECTRONICS tab if the selected category stops being
+  // Electronics mid-edit (category changed, or item_type left "product")
+  // -- same "don't leave a dead tab selected" convention as the
+  // Non-Inventory / Portion-grid bounces above.
+  useEffect(() => {
+    if (!isElectronics && subTab === "ELECTRONICS") {
+      setSubTab("PRICING");
+    }
+  }, [isElectronics, subTab]);
+
+  // Electronics Accessories UX default: this category is still just
+  // category_type "electronics" (same as plain Electronics -- see
+  // isElectronics above / CategoryForm.tsx), so it gets the same
+  // Electronics tab. The only gap is Product Type starts blank same as
+  // Electronics. When the category is literally named "Electronics
+  // Accessories", pre-fill Product Type = Accessories and suggest
+  // Tracking Mode = Quantity -- exactly what picking "Accessories" by
+  // hand already does (see handleElectronicsProductTypeChange). Guarded
+  // on product_type still being blank so it never overwrites a value
+  // already loaded from a saved product, and only depends on the
+  // category id so a manual change afterward (Product Type or Tracking
+  // Mode) sticks until the category is changed again.
+  useEffect(() => {
+    if (!selectedCategory) return;
+    const categoryName = (selectedCategory.name || "").trim().toLowerCase();
+    if (categoryName === "electronics accessories" && !electronicsDetails.product_type) {
+      setElectronicsDetails((prev) => ({ ...prev, product_type: "accessories" }));
+      if (!trackingModeTouched) {
+        setForm((prev) => ({ ...prev, tracking_mode: "quantity" }));
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCategory?.id]);
 
   // ── Handlers ────────────────────────────────────────────────────────────────
   const handleChange = (
@@ -862,6 +1060,42 @@ export default function ProductForm({
         return updated;
       }),
     );
+  };
+
+  // ── Electronics Details handlers (Phase 2) ──────────────────────────────────
+  const handleElectronicsFieldChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
+  ) => {
+    const { name, value } = e.target;
+    setElectronicsDetails((prev) => ({ ...prev, [name]: value }));
+  };
+
+  // Picking a Product Type also suggests the matching Tracking Mode
+  // (Mobile Phone -> IMEI, Laptop/TV -> Serial, Accessories/Other ->
+  // Quantity) -- but only until the user manually touches the Tracking
+  // Mode select themselves, same "manual override always wins" rule as
+  // showInKotTouched elsewhere in this form.
+  const handleElectronicsProductTypeChange = (
+    e: React.ChangeEvent<HTMLSelectElement>,
+  ) => {
+    const productType = e.target.value;
+    setElectronicsDetails((prev) => ({ ...prev, product_type: productType }));
+    if (!trackingModeTouched) {
+      const suggested = ELECTRONICS_TRACKING_SUGGESTION[productType] ?? "quantity";
+      setForm((prev) => ({ ...prev, tracking_mode: suggested }));
+    }
+  };
+
+  const handleTrackingModeChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    setTrackingModeTouched(true);
+    setForm((prev) => ({ ...prev, tracking_mode: e.target.value }));
+  };
+
+  const handleElectronicsSpecChange = (specKey: string, value: string) => {
+    setElectronicsDetails((prev) => ({
+      ...prev,
+      key_specifications: { ...prev.key_specifications, [specKey]: value },
+    }));
   };
 
   // Shared by both the Service and Product/Raw Material/Finished Good
@@ -1565,7 +1799,15 @@ export default function ProductForm({
           {(
             form.is_non_inventory || portionEnabled
               ? (["PRICING", "IMAGE"] as SubTab[])
-              : (["PRICING", "OPENING", "STOCK", "IMAGE"] as SubTab[])
+              : (
+                  [
+                    "PRICING",
+                    "OPENING",
+                    "STOCK",
+                    ...(isElectronics ? (["ELECTRONICS"] as SubTab[]) : []),
+                    "IMAGE",
+                  ] as SubTab[]
+                )
           ).map((t) => (
             <button
               key={t}
@@ -1837,6 +2079,151 @@ export default function ProductForm({
               Expiry dates are tracked per batch, not on the product itself — add or view expiry
               when creating/selecting a batch in Purchase, or check the Item Expiry Report.
             </div>
+          </div>
+        )}
+
+        {/* ── ELECTRONICS ───────────────────────────────────────────────────── */}
+        {subTab === "ELECTRONICS" && isElectronics && (
+          <div className="space-y-4 text-sm">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="label">Product Type</label>
+                <select
+                  name="product_type"
+                  className="input"
+                  value={electronicsDetails.product_type}
+                  onChange={handleElectronicsProductTypeChange}
+                >
+                  <option value="">Select</option>
+                  {Object.entries(ELECTRONICS_PRODUCT_TYPE_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="label">Tracking Mode</label>
+                <select
+                  name="tracking_mode"
+                  className="input"
+                  value={form.tracking_mode}
+                  onChange={handleTrackingModeChange}
+                >
+                  <option value="quantity">Quantity Tracked</option>
+                  <option value="serial">Serial Tracked</option>
+                  <option value="imei">IMEI Tracked</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-500">
+              Serial Tracked and IMEI Tracked products get their actual Serial
+              Number / IMEI captured per physical unit at Purchase — not here on
+              the Product Master. This picks the tracking policy only.
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="label">Brand</label>
+                <input
+                  name="brand"
+                  className="input"
+                  placeholder="e.g. Samsung"
+                  value={electronicsDetails.brand}
+                  onChange={handleElectronicsFieldChange}
+                />
+              </div>
+              <div>
+                <label className="label">Model</label>
+                <input
+                  name="model"
+                  className="input"
+                  placeholder="e.g. Galaxy S25"
+                  value={electronicsDetails.model}
+                  onChange={handleElectronicsFieldChange}
+                />
+              </div>
+              <div>
+                <label className="label">Model Number</label>
+                <input
+                  name="model_number"
+                  className="input"
+                  value={electronicsDetails.model_number}
+                  onChange={handleElectronicsFieldChange}
+                />
+              </div>
+              <div>
+                <label className="label">Country of Origin</label>
+                <input
+                  name="country_of_origin"
+                  className="input"
+                  value={electronicsDetails.country_of_origin}
+                  onChange={handleElectronicsFieldChange}
+                />
+              </div>
+              <div>
+                <label className="label">Color</label>
+                <input
+                  name="color"
+                  className="input"
+                  value={electronicsDetails.color}
+                  onChange={handleElectronicsFieldChange}
+                />
+              </div>
+              <div>
+                <label className="label">Variant</label>
+                <input
+                  name="variant"
+                  className="input"
+                  placeholder="e.g. 256GB"
+                  value={electronicsDetails.variant}
+                  onChange={handleElectronicsFieldChange}
+                />
+              </div>
+              <div>
+                <label className="label">Warranty Period (months)</label>
+                <input
+                  name="warranty_period"
+                  type="number"
+                  className="input"
+                  placeholder="0"
+                  value={electronicsDetails.warranty_period}
+                  onChange={handleElectronicsFieldChange}
+                />
+              </div>
+              <div>
+                <label className="label">Warranty Type</label>
+                <input
+                  name="warranty_type"
+                  className="input"
+                  placeholder="e.g. Manufacturer, Onsite"
+                  value={electronicsDetails.warranty_type}
+                  onChange={handleElectronicsFieldChange}
+                />
+              </div>
+            </div>
+
+            {(ELECTRONICS_TYPE_FIELDS[electronicsDetails.product_type] ?? []).length > 0 && (
+              <div>
+                <div className="mb-2 rounded-md bg-[#0146AD] py-2 text-center text-xs font-semibold text-white">
+                  KEY SPECIFICATIONS —{" "}
+                  {ELECTRONICS_PRODUCT_TYPE_LABELS[electronicsDetails.product_type]}
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  {ELECTRONICS_TYPE_FIELDS[electronicsDetails.product_type].map((spec) => (
+                    <div key={spec.key}>
+                      <label className="label">{spec.label}</label>
+                      <input
+                        className="input"
+                        value={electronicsDetails.key_specifications[spec.key] ?? ""}
+                        onChange={(e) => handleElectronicsSpecChange(spec.key, e.target.value)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

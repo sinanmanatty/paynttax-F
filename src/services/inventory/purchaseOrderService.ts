@@ -17,6 +17,10 @@ export interface PurchaseOrderItemCreate {
   // Tax has Tax Components under it. Empty/omitted when it doesn't.
   components?: any[];
   reason?: string;
+  // Phase 3B -- one entry per physical unit for a serial/imei tracked
+  // Purchase line. Populated only by ProductTable when type="purchase";
+  // every other consumer of this shared type leaves it empty/absent.
+  units?: { serial_number?: string; imei1?: string; imei2?: string }[];
 }
 
 export interface PurchaseOrderCreate {

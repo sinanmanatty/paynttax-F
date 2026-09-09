@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { todayLocalDate } from "../../utils/localDate";
 import { useAuthStore } from "../../store/authStore";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -431,6 +431,23 @@ export default function BillingPage() {
   // Used only to drive the display-only Offer preview below; the actual
   // submit path still calls getItemsRef.current() directly, unchanged.
   const [billingItems, setBillingItems] = useState<PurchaseOrderItemCreate[]>([]);
+  // Stable identity across renders (empty deps -- getItemsRef is a ref and
+  // setBillingItems is a setState setter, both guaranteed stable by React,
+  // so this never needs to change). ProductTable's "expose getItems to
+  // parent" effect (ProductTable.tsx, `[rows, onGetItems, isPresetMode]`
+  // deps) re-runs whenever the onGetItems prop's identity changes. Passing
+  // a fresh inline arrow here on every render made that effect re-run every
+  // render too, and since the effect body called this callback which in
+  // turn called setBillingItems (a state update), that update triggered
+  // another BillingPage render, producing a brand new inline function again
+  // -- an unbounded render -> effect -> setState -> render loop ("Maximum
+  // update depth exceeded"). useCallback keeps this handler's reference
+  // stable so the effect only re-runs when `rows` (or isPresetMode) itself
+  // actually changes, exactly as it's meant to.
+  const handleGetItems = useCallback((fn: () => PurchaseOrderItemCreate[]) => {
+    getItemsRef.current = fn;
+    setBillingItems(fn());
+  }, []);
   const offerLimitToastRef = useRef<Record<number, string>>({});
   const loadedInvoiceIdRef = useRef<number | null>(null);
   const loadedRouteStateRef = useRef(false);
@@ -1055,10 +1072,7 @@ export default function BillingPage() {
                   onChange={(mode) => handleFormChange("tax_mode", mode)}
                 />
               }
-              onGetItems={(fn) => {
-                getItemsRef.current = fn;
-                setBillingItems(fn());
-              }}
+              onGetItems={handleGetItems}
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}

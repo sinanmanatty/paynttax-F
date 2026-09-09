@@ -13,6 +13,11 @@ export interface PurchaseItemCreate {
   tax_id?: number | null;
   tax_pct: number;
   batch_id?: number;
+  // One entry per physical unit received on this line -- required to
+  // exactly match `qty` when the product is serial/imei tracked (Phase
+  // 3B), ignored for quantity-tracked products. See
+  // schemas/inventory/purchaseSchema.py::InventoryUnitLineIn.
+  units?: { serial_number?: string; imei1?: string; imei2?: string }[];
 }
 
 export interface PurchaseCreate {

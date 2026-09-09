@@ -21,6 +21,10 @@ export default function CategoryForm({
     parent_category: "",
     image: "",
     is_online: false,
+    // "" -> General (unchanged behavior). "electronics" -> Product
+    // Create/Edit shows the Electronics Details section for products in
+    // this category. See productForm.tsx.
+    category_type: "",
   });
   const [parentCategories, setParentCategories] = useState<any[]>([]);
   const parentOptions = parentCategories.map((c: any) => ({
@@ -42,6 +46,7 @@ export default function CategoryForm({
         parent_category: initialData.parent_category ?? "",
         image: initialData.image ?? "",
         is_online: initialData.is_online ?? false,
+        category_type: initialData.category_type ?? "",
       });
     }
   }, [mode, initialData]);
@@ -50,11 +55,12 @@ export default function CategoryForm({
     setFormData?.(form);
   }, [form, setFormData]);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value, type, checked } = e.target;
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const { name, value } = e.target;
+    const isCheckbox = e.target instanceof HTMLInputElement && e.target.type === "checkbox";
     setForm((prev) => ({
       ...prev,
-      [name]: type === "checkbox" ? checked : value,
+      [name]: isCheckbox ? (e.target as HTMLInputElement).checked : value,
     }));
   };
 
@@ -109,6 +115,18 @@ export default function CategoryForm({
             value={form.image}
             onChange={handleChange}
           />
+        </div>
+        <div>
+          <label className="label">Category Type</label>
+          <select
+            name="category_type"
+            className="input"
+            value={form.category_type}
+            onChange={handleChange}
+          >
+            <option value="">General</option>
+            <option value="electronics">Electronics</option>
+          </select>
         </div>
         <div className="flex items-center gap-2 text-xs">
           <input

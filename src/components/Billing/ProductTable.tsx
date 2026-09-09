@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import type { ReactNode } from "react";
-import { Trash2, FileText, Layers, X,
+import { Trash2, FileText, Layers, Hash, X,
   Bold as BoldIcon, Italic as ItalicIcon,
   Underline as UnderlineIcon, Strikethrough as StrikeIcon,
   List as ListIcon, ListOrdered as ListOrderedIcon,
@@ -27,6 +27,7 @@ import { calcTaxLine, round4 } from "../../utils/taxCalculation";
 import BatchPickerModal from "./BatchPickerModal";
 import BatchSelectionModal from "./BatchSelectionModal";
 import NewBatchModal from "./NewBatchModal";
+import NewInventoryUnitsModal, { type InventoryUnitLine } from "./NewInventoryUnitsModal";
 import type { Batch } from "../../services/inventory/batchService";
 import { getBatchByBarcode } from "../../services/inventory/batchService";
 
@@ -249,6 +250,9 @@ const makeEmptyRow = (): Row => ({
   reason: "",
   batch_id: 0,
   batch_no: "",
+  // Phase 3B -- one entry per physical unit, only meaningful when
+  // tracking_mode is "serial"/"imei" (set on product select below).
+  units: [] as any[],
 });
 
 // ─── Calculation ──────────────────────────────────────────────────────────────
@@ -658,6 +662,14 @@ export default function ProductTable({
   const [batchStep, setBatchStep] = useState<"selection" | "existing" | "create" | null>(null);
   const allowCreateBatch = PURCHASE_SIDE_TYPES.has(type as string);
 
+  // Phase 3B -- serial/IMEI unit entry. Gated to real Purchase receiving
+  // only (the exact "purchase" literal, NOT the broader
+  // PURCHASE_SIDE_TYPES set used for batches): never Purchase Order,
+  // Purchase Return, Sales, Sales Return, or Stock Adjustment, all of
+  // which also render this shared table.
+  const allowUnitEntry = type === "purchase";
+  const [unitsRowIdx, setUnitsRowIdx] = useState<number | null>(null);
+
   const openBatchFlow = (rowIdx: number) => {
     setBatchRowIdx(rowIdx);
     setBatchStep(allowCreateBatch ? "selection" : "existing");
@@ -676,6 +688,14 @@ export default function ProductTable({
       ),
     );
     closeBatchFlow();
+  };
+
+  const openUnitsFlow = (rowIdx: number) => setUnitsRowIdx(rowIdx);
+  const closeUnitsFlow = () => setUnitsRowIdx(null);
+  const handleUnitsSaved = (units: InventoryUnitLine[]) => {
+    if (unitsRowIdx === null) return;
+    setRows((prev) => prev.map((r, i) => (i === unitsRowIdx ? { ...r, units } : r)));
+    closeUnitsFlow();
   };
 
   // ── Seed rows from presetItems whenever the list changes ─────────────────
@@ -785,6 +805,9 @@ export default function ProductTable({
           // (SalesReturnItemCreate.source_invoice_item_id) get a real
           // nullable value, not a magic 0.
           source_invoice_item_id: Number(r.source_invoice_item_id) || null,
+          // Phase 3B -- one entry per physical unit for a serial/imei
+          // tracked line; [] (ignored server-side) for everything else.
+          units: Array.isArray(r.units) ? r.units : [],
         })),
     );
   }, [rows, onGetItems, isPresetMode]);
@@ -878,6 +901,11 @@ export default function ProductTable({
           is_inventory_tracked:
             product.is_inventory_tracked ?? (String(product.item_type || "product").toLowerCase() !== "service"),
           requires_batch: product.requires_batch ?? false,
+          // Phase 3B: drives the "Enter Units" action below -- never
+          // inferred from category/name, always the product's own
+          // stored value (see electronicsUnitPolicyService.py).
+          tracking_mode: product.tracking_mode ?? "quantity",
+          units: [],
           // A newly-selected product always starts with no batch attached —
           // the user (or POS auto-resolution, for POS specifically) must
           // pick one. Backend rejects save if requires_batch is true and
@@ -1379,6 +1407,28 @@ export default function ProductTable({
                             <span className="absolute top-0 right-0 w-1.5 h-1.5 rounded-full bg-red-500" />
                           )}
                         </button>
+                        {allowUnitEntry &&
+                          (row as any).tracking_mode &&
+                          (row as any).tracking_mode !== "quantity" && (() => {
+                            const required = Number(row.qty) || 0;
+                            const entered = Array.isArray((row as any).units) ? (row as any).units.length : 0;
+                            const complete = required > 0 && entered === required;
+                            return (
+                              <button
+                                onClick={() => openUnitsFlow(rowIdx)}
+                                disabled={!row.product_id}
+                                className={`relative p-1 rounded transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${complete ? "text-[#0146AD] hover:bg-blue-50" : "text-red-500 hover:bg-red-50"}`}
+                                title={
+                                  complete
+                                    ? `${entered}/${required} units entered`
+                                    : `Enter ${(row as any).tracking_mode === "imei" ? "IMEI" : "Serial Number"} for ${required} unit(s) — ${entered}/${required} entered`
+                                }
+                              >
+                                <Hash className="w-3.5 h-3.5" />
+                                <span className={`absolute top-0 right-0 w-1.5 h-1.5 rounded-full ${complete ? "bg-[#0146AD]" : "bg-red-500"}`} />
+                              </button>
+                            );
+                          })()}
                       </div>
                     </td>
                   )}
@@ -1449,6 +1499,16 @@ export default function ProductTable({
         taxPercent={batchRowIdx !== null ? Number(rows[batchRowIdx]?.tax_pct) || 0 : 0}
         defaultPurchaseCost={batchRowIdx !== null ? Number(rows[batchRowIdx]?.rate) || 0 : 0}
         onCreated={handleBatchPicked}
+      />
+
+      <NewInventoryUnitsModal
+        open={unitsRowIdx !== null}
+        onClose={closeUnitsFlow}
+        productName={unitsRowIdx !== null ? String(rows[unitsRowIdx]?.product_name || "") : ""}
+        trackingMode={unitsRowIdx !== null ? ((rows[unitsRowIdx] as any)?.tracking_mode === "imei" ? "imei" : "serial") : "serial"}
+        requiredQty={unitsRowIdx !== null ? Number(rows[unitsRowIdx]?.qty) || 0 : 0}
+        existingUnits={unitsRowIdx !== null ? (rows[unitsRowIdx] as any)?.units : undefined}
+        onSave={handleUnitsSaved}
       />
     </div>
   );

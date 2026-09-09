@@ -221,8 +221,15 @@ export default function AdminPage() {
         await createAdmin(payload);
       } else {
         // EDIT
-        if (formData.newPassword) {
-          if (formData.newPassword !== formData.confirmNewPassword) {
+        // PasswordChangeSection (shared with create mode) always writes
+        // the entered value into form.password/form.confirmPassword --
+        // it never touches formData.newPassword/confirmNewPassword (those
+        // fields exist on AdminFormState but nothing in the UI populates
+        // them). Checking formData.newPassword here was always false, so
+        // changeAdminPassword() never fired and the Admin's password
+        // silently never changed even though the drawer reported success.
+        if (formData.password) {
+          if (formData.password !== formData.confirmPassword) {
             setErrorMessage("New passwords do not match.");
 
             setOpenErrorPopup(true);
@@ -233,8 +240,8 @@ export default function AdminPage() {
 
         await updateAdmin(selectedAdmin.id, payload);
 
-        if (formData.newPassword) {
-          await changeAdminPassword(selectedAdmin.id, formData.newPassword);
+        if (formData.password) {
+          await changeAdminPassword(selectedAdmin.id, formData.password);
         }
       }
 
