@@ -14,6 +14,7 @@ import type { CreationListPageConfig } from "../../../components/creation/Creati
 
 const config: CreationListPageConfig<DiningTable> = {
   breadcrumbType: "table",
+  moduleTabsType: "kot",
   entityLabel: "Table",
   columns: tableColumns,
   getAll: getTables,

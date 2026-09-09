@@ -14,6 +14,7 @@ import type { CreationListPageConfig } from "../../../components/creation/Creati
 
 const config: CreationListPageConfig<Section> = {
   breadcrumbType: "section",
+  moduleTabsType: "kot",
   entityLabel: "Section",
   columns: sectionColumns,
   getAll: getSections,

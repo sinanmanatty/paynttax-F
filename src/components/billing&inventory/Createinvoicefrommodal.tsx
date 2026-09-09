@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useAuthStore } from "../../store/authStore";
 import { getAllCustomers } from "../../services/creations/customerService";
 import {
   getSalesOrdersByCustomer,
@@ -56,6 +57,21 @@ export default function CreateInvoiceFromModal({
   onClose,
   onConfirm,
 }: CreateInvoiceFromModalProps) {
+  const businessCategory = useAuthStore((s) => s.businessCategory);
+  // KOT invoice source only exists for Restaurant/Cafe tenants -- everyone
+  // else has never created a KOT, so hide the option instead of surfacing
+  // an always-empty picker. See project_kot_category_leak_2026_09_09.md.
+  const sourceOptions = useMemo(
+    () =>
+      SOURCE_OPTIONS.filter(
+        (opt) =>
+          opt.type !== "kot" ||
+          businessCategory === "RESTAURANT" ||
+          businessCategory === "CAFE",
+      ),
+    [businessCategory],
+  );
+
   const [step, setStep] = useState<Step>("source_type");
   const [sourceType, setSourceType] = useState<InvoiceSourceType | null>(null);
 
@@ -190,7 +206,7 @@ export default function CreateInvoiceFromModal({
   if (!open) return null;
 
   const sourceLabel =
-    SOURCE_OPTIONS.find((s) => s.type === sourceType)?.label ?? "";
+    sourceOptions.find((s) => s.type === sourceType)?.label ?? "";
 
   return (
     <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50">
@@ -214,7 +230,7 @@ export default function CreateInvoiceFromModal({
           {/* Step 1 — choose source type */}
           {step === "source_type" && (
             <div className="space-y-3">
-              {SOURCE_OPTIONS.map((opt) => (
+              {sourceOptions.map((opt) => (
                 <button
                   key={opt.type}
                   onClick={() => handlePickSourceType(opt.type)}

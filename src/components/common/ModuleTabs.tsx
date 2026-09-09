@@ -57,15 +57,30 @@ const inventoryTabs = [
   },
 ];
 
+const kotTabs = [
+  { name: "Order Type", path: "/kot-masters/order-type", permission: "KOT_MASTERS" },
+  { name: "Kitchen Master", path: "/kot-masters/kitchens", permission: "KOT_MASTERS" },
+  { name: "Floor Master", path: "/kot-masters/floors", permission: "KOT_MASTERS" },
+  { name: "Section Master", path: "/kot-masters/sections", permission: "KOT_MASTERS" },
+  { name: "Table Master", path: "/kot-masters/tables", permission: "KOT_MASTERS" },
+  { name: "Chair Master", path: "/kot-masters/chairs", permission: "KOT_MASTERS" },
+  {
+    name: "Preparation Message",
+    path: "/kot-masters/preparation-message",
+    permission: "KOT_MASTERS",
+  },
+];
+
 export default function ModuleTabs({
   type = "billing",
 }: {
-  type?: "billing" | "inventory" | "creation";
+  type?: "billing" | "inventory" | "creation" | "kot";
 }) {
   const location = useLocation();
   const permissions = useAuthStore((state) => state.permissions);
 
-  const tabs = type === "inventory" ? inventoryTabs : billingTabs;
+  const tabs =
+    type === "inventory" ? inventoryTabs : type === "kot" ? kotTabs : billingTabs;
 
   const filteredTabs = permissions?.includes("ALL")
     ? tabs

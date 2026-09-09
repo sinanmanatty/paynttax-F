@@ -383,7 +383,7 @@ const ExpandedMenu = ({ menu, location }: ExpandedMenuProps) => {
 const Sidebar = () => {
   const { t, isRTL } = useLanguage();
   const { collapsed, toggleSidebar } = useUIStore();
-  const { role, permissions } = useAuthStore();
+  const { role, permissions, businessCategory } = useAuthStore();
   const location = useLocation();
 
   const [hoveredL1, setHoveredL1] = useState<string | null>(null);
@@ -411,17 +411,35 @@ const Sidebar = () => {
     }, 80);
   }, [cancelClose]);
 
-  function filterMenuByPermission(items: any[], permissions: string[]): any[] {
+  // requiresCategory (e.g. ["RESTAURANT", "CAFE"] on the KOT section / KOT
+  // Report entries) is a hard gate independent of permission -- checked even
+  // under the permissions.includes("ALL") bypass below, so an owner/admin
+  // role with blanket "ALL" permission on a non-restaurant tenant still
+  // doesn't see Restaurant/Cafe-only nav. See
+  // project_kot_category_leak_2026_09_09.md.
+  function filterMenu(
+    items: any[],
+    permissions: string[],
+    businessCategory: string | null | undefined,
+  ): any[] {
     return items
       .map((item) => {
         const children = item.children
-          ? filterMenuByPermission(item.children, permissions)
+          ? filterMenu(item.children, permissions, businessCategory)
           : undefined;
 
         return { ...item, children };
       })
       .filter((item) => {
-        const hasItemPermission = hasPermission(permissions, item.permission);
+        if (
+          item.requiresCategory &&
+          !item.requiresCategory.includes(businessCategory)
+        ) {
+          return false;
+        }
+
+        const hasItemPermission =
+          permissions?.includes("ALL") || hasPermission(permissions, item.permission);
         const hasVisibleChildren = !!item.children?.length;
 
         return hasItemPermission || hasVisibleChildren;
@@ -431,9 +449,7 @@ const Sidebar = () => {
   const rawMenu = (sidebarConfig[role as keyof typeof sidebarConfig] ||
     []) as MenuItem[];
 
-  const menu = permissions?.includes("ALL")
-    ? rawMenu
-    : filterMenuByPermission(rawMenu, permissions || []);
+  const menu = filterMenu(rawMenu, permissions || [], businessCategory);
 
   const handleSidebarItemEnter = useCallback(
     (itemName: string) => {

@@ -59,6 +59,58 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
     },
 
     // ======================================================
+    // KOT (KITCHEN) — own top-level section, was nested under Billing
+    // ======================================================
+    {
+      name: "KOT",
+      icon: UtensilsCrossed,
+      path: "#",
+      permission: "KOT",
+      // Restaurant/Cafe-only concept -- restrict alongside permission so a
+      // Grocery/Pharmacy/etc tenant whose role still carries a legacy KOT
+      // permission grant (pre-dates the 2026-08-31 category split) doesn't
+      // see this section. See project_kot_category_leak_2026_09_09.md.
+      requiresCategory: ["RESTAURANT", "CAFE"],
+      children: [
+        {
+          name: "Order Type",
+          path: "/kot-masters/order-type",
+          permission: "KOT_MASTERS",
+        },
+        {
+          name: "Kitchen Master",
+          path: "/kot-masters/kitchens",
+          permission: "KOT_MASTERS",
+        },
+        {
+          name: "Floor Master",
+          path: "/kot-masters/floors",
+          permission: "KOT_MASTERS",
+        },
+        {
+          name: "Section Master",
+          path: "/kot-masters/sections",
+          permission: "KOT_MASTERS",
+        },
+        {
+          name: "Table Master",
+          path: "/kot-masters/tables",
+          permission: "KOT_MASTERS",
+        },
+        {
+          name: "Chair Master",
+          path: "/kot-masters/chairs",
+          permission: "KOT_MASTERS",
+        },
+        {
+          name: "Preparation Message Master",
+          path: "/kot-masters/preparation-message",
+          permission: "KOT_MASTERS",
+        },
+      ],
+    },
+
+    // ======================================================
     // BILLING  (USER ALL ACTIVITIES)
     // ======================================================
     {
@@ -189,63 +241,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "Bank Reconciliation",
           path: "/accounting/bank-reconciliation",
           permission: "BANK_RECONCILIATION",
-        },
-      ],
-    },
-
-    // ======================================================
-    // KOT (KITCHEN) — own top-level section, was nested under Billing
-    // ======================================================
-    {
-      name: "KOT",
-      icon: UtensilsCrossed,
-      path: "#",
-      permission: "KOT",
-      children: [
-        {
-          name: "New KOT",
-          path: "/kot/new",
-          permission: "KOT",
-        },
-        {
-          name: "KOT List",
-          path: "/kot-masters/kot-list",
-          permission: "KOT",
-        },
-        {
-          name: "Order Type",
-          path: "/kot-masters/order-type",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Kitchen Master",
-          path: "/kot-masters/kitchens",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Floor Master",
-          path: "/kot-masters/floors",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Section Master",
-          path: "/kot-masters/sections",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Table Master",
-          path: "/kot-masters/tables",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Chair Master",
-          path: "/kot-masters/chairs",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Preparation Message Master",
-          path: "/kot-masters/preparation-message",
-          permission: "KOT_MASTERS",
         },
       ],
     },
@@ -506,6 +501,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "KOT Report",
           path: "/report/kot-report",
           permission: "SALES_REPORT",
+          requiresCategory: ["RESTAURANT", "CAFE"],
         },
       ],
     },
@@ -555,6 +551,52 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       icon: LayoutDashboard,
       path: "/dashboard",
       permission: "DASHBOARD",
+    },
+
+    // KOT (KITCHEN) — own top-level section, was nested under Billing
+    {
+      name: "KOT",
+      icon: UtensilsCrossed,
+      path: "#",
+      permission: "KOT",
+      requiresCategory: ["RESTAURANT", "CAFE"],
+      children: [
+        {
+          name: "Order Type",
+          path: "/kot-masters/order-type",
+          permission: "KOT_MASTERS",
+        },
+        {
+          name: "Kitchen Master",
+          path: "/kot-masters/kitchens",
+          permission: "KOT_MASTERS",
+        },
+        {
+          name: "Floor Master",
+          path: "/kot-masters/floors",
+          permission: "KOT_MASTERS",
+        },
+        {
+          name: "Section Master",
+          path: "/kot-masters/sections",
+          permission: "KOT_MASTERS",
+        },
+        {
+          name: "Table Master",
+          path: "/kot-masters/tables",
+          permission: "KOT_MASTERS",
+        },
+        {
+          name: "Chair Master",
+          path: "/kot-masters/chairs",
+          permission: "KOT_MASTERS",
+        },
+        {
+          name: "Preparation Message Master",
+          path: "/kot-masters/preparation-message",
+          permission: "KOT_MASTERS",
+        },
+      ],
     },
 
     {
@@ -682,61 +724,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "Bank Reconciliation",
           path: "/accounting/bank-reconciliation",
           permission: "BANK_RECONCILIATION",
-        },
-      ],
-    },
-
-    // KOT (KITCHEN) — own top-level section, was nested under Billing
-    {
-      name: "KOT",
-      icon: UtensilsCrossed,
-      path: "#",
-      permission: "KOT",
-      children: [
-        {
-          name: "New KOT",
-          path: "/kot/new",
-          permission: "KOT",
-        },
-        {
-          name: "KOT List",
-          path: "/kot-masters/kot-list",
-          permission: "KOT",
-        },
-        {
-          name: "Order Type",
-          path: "/kot-masters/order-type",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Kitchen Master",
-          path: "/kot-masters/kitchens",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Floor Master",
-          path: "/kot-masters/floors",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Section Master",
-          path: "/kot-masters/sections",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Table Master",
-          path: "/kot-masters/tables",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Chair Master",
-          path: "/kot-masters/chairs",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Preparation Message Master",
-          path: "/kot-masters/preparation-message",
-          permission: "KOT_MASTERS",
         },
       ],
     },
@@ -987,6 +974,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "KOT Report",
           path: "/report/kot-report",
           permission: "SALES_REPORT",
+          requiresCategory: ["RESTAURANT", "CAFE"],
         },
       ],
     },

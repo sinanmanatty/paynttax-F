@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useAuthStore } from "../store/authStore";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, User as UserIcon } from "lucide-react";
 import { useLanguage } from "../i18n";
@@ -17,6 +17,15 @@ const Login = () => {
   const { t } = useLanguage();
   const login = useAuthStore((state) => state.login);
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Bounce-back message from /pin-login (StaffPinLogin.tsx) when a
+  // terminal has no tenantAdminId yet -- i.e. no admin/cashier has ever
+  // signed in on this device/browser, so there's nothing for a staff PIN
+  // to be scoped to. Read once; not persisted, a refresh clears it.
+  const [infoMessage] = useState<string>(
+    (location.state as { message?: string } | null)?.message || "",
+  );
 
   // Two login modes: ADMIN covers the existing Super Admin / Administrator
   // / Admin waterfall (unchanged), USER is the operational-user login,
@@ -266,6 +275,12 @@ const Login = () => {
                 </p>
               </div>
 
+              {infoMessage && (
+                <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-700">
+                  {infoMessage}
+                </div>
+              )}
+
               {/* MODE TOGGLE */}
               <div className="flex mb-4 bg-slate-100 rounded-lg p-1">
                 <button
@@ -455,6 +470,14 @@ const Login = () => {
                   className="w-full bg-blue-700 text-white py-3 rounded-lg"
                 >
                   {loading ? t("Signing in...") : t("Login to Dashboard")}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigate("/pin-login")}
+                  className="w-full text-center text-sm font-semibold text-blue-700 hover:underline"
+                >
+                  {t("Staff PIN Login")}
                 </button>
               </form>
             </motion.div>

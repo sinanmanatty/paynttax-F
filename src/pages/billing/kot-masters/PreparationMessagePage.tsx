@@ -14,6 +14,7 @@ import type { CreationListPageConfig } from "../../../components/creation/Creati
 
 const config: CreationListPageConfig<PreparationMessage> = {
   breadcrumbType: "preparation-message",
+  moduleTabsType: "kot",
   entityLabel: "Preparation Message",
   columns: preparationMessageColumns,
   getAll: getPreparationMessages,

@@ -1,7 +1,5 @@
-import { useEffect, useState } from "react";
 import type { ActiveRole } from "../../../store/posOrderStore";
 import { useAuthStore } from "../../../store/authStore";
-import { getFastCashOptions } from "../../../utils/fastCash";
 
 export type PaymentMode = "CASH" | "BANK" | "CREDIT";
 type BankOption = { id: number; name: string };
@@ -51,12 +49,6 @@ type Props = {
   // Voiding an actual sent KOT is a deliberately separate action, kept
   // off this button -- that lives on the KOT List/Detail screens.
   onDiscard: () => void;
-  // Transfer Table -- only meaningful once something's actually been sent
-  // to the kitchen on a real table (Dine In, RESTAURANT role); parent
-  // computes hasActiveKot from orderMeta.activeKotIds.length > 0.
-  hasActiveKot: boolean;
-  currentTableId: number | null;
-  onTransferTable: () => void;
   // Delivery/Online orders only -- prints the rider-facing slip
   // (kotPrint.ts::printDeliverySlip). Undefined/false on Dine In/Takeaway,
   // where there's no rider handoff to slip.
@@ -101,9 +93,6 @@ export default function ActionControls({
   onSettleBillAndPrint,
   onHold,
   onDiscard,
-  hasActiveKot,
-  currentTableId,
-  onTransferTable,
   showDeliverySlip,
   onPrintDeliverySlip,
 }: Props) {
@@ -115,21 +104,6 @@ export default function ActionControls({
   // what actually blocks the request).
   const staffRole = useAuthStore((state) => state.staffRole);
   const isWaiter = staffRole === "waiter";
-
-  // Fast Cash -- ephemeral, cashier-facing only. Nothing here is sent to
-  // the backend (Settle Bill still posts the cart's actual grand_total
-  // regardless of what's tendered); this only computes change to hand
-  // back the customer.
-  const [cashTendered, setCashTendered] = useState("");
-  const fastCashOptions = getFastCashOptions(total);
-  const tenderedNum = parseFloat(cashTendered);
-  const changeDue = !isNaN(tenderedNum) ? Math.round((tenderedNum - total) * 100) / 100 : null;
-  // Clear whenever the bill total moves (new cart / settled / items
-  // changed) so a stale tendered amount never sits under a different
-  // total than the one it was typed against.
-  useEffect(() => {
-    setCashTendered("");
-  }, [total]);
 
   const splitEntered = (["CASH", "BANK", "CREDIT"] as PaymentMode[]).reduce(
     (sum, mode) => sum + (parseFloat(splitAmounts[mode]) || 0),
@@ -188,47 +162,6 @@ export default function ActionControls({
                   ))}
                 </select>
               )}
-              {paymentMode === "CASH" && fastCashOptions.length > 0 && (
-                <div className="mt-2 space-y-1.5">
-                  <div className="flex gap-1.5">
-                    {fastCashOptions.map((opt) => (
-                      <button
-                        key={opt.label}
-                        type="button"
-                        onClick={() => setCashTendered(String(opt.amount))}
-                        className={`h-9 flex-1 rounded-md border text-[11px] font-bold transition active:scale-95 ${
-                          tenderedNum === opt.amount
-                            ? "border-[#2E7D32] bg-[#2E7D32] text-white"
-                            : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      inputMode="decimal"
-                      placeholder="Tendered amount"
-                      value={cashTendered}
-                      onChange={(e) => setCashTendered(e.target.value)}
-                      className="h-9 flex-1 rounded-md border border-[#E0E0E0] px-2.5 text-sm outline-none focus:border-[#0D47A1]"
-                    />
-                    {changeDue !== null && (
-                      <span
-                        className={`shrink-0 text-xs font-bold ${
-                          changeDue >= 0 ? "text-[#2E7D32]" : "text-[#DC2626]"
-                        }`}
-                      >
-                        {changeDue >= 0 ? `Change ${money(changeDue)}` : `Short ${money(Math.abs(changeDue))}`}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )}
               {paymentMode === "CREDIT" && (
                 <p className="mt-1.5 text-[11px] text-amber-700">
                   Billed to customer's account — needs a real customer on the order.
@@ -257,20 +190,6 @@ export default function ActionControls({
             </button>
           )}
         </div>
-      )}
-
-      {/* Transfer Table -- backend PUT /kot/{id}/table-transfer is
-          waiter_or_admin, so waiter keeps this one (unlike Settle
-          Bill/Cancel below) -- moving tables is a floor-service action,
-          not money. */}
-      {activeRole === "RESTAURANT" && hasActiveKot && currentTableId != null && (
-        <button
-          type="button"
-          onClick={onTransferTable}
-          className="h-11 w-full rounded-md bg-[#6D28D9] text-sm font-bold text-white transition hover:bg-[#5b21b6] active:bg-[#4c1d8f]"
-        >
-          TRANSFER TABLE
-        </button>
       )}
 
       {showDeliverySlip && onPrintDeliverySlip && (

@@ -331,3 +331,19 @@
 [dir="rtl"] svg {
   direction: ltr;
 }
+
+
+/* 2026-09-08: hide scrollbar chrome everywhere (tracks/thumbs look
+   clunky) while keeping every scroll container actually scrollable --
+   wheel/touch/drag scroll and keyboard scroll are untouched, only the
+   visual scrollbar itself is suppressed. Covers Firefox (scrollbar-width),
+   old IE/Edge (-ms-overflow-style), and WebKit/Blink/Chromium (the
+   ::-webkit-scrollbar rule) so it's blanket cross-browser. */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+}

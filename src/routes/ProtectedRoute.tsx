@@ -6,8 +6,16 @@ export default function ProtectedRoute({
   children,
   allowedRoles,
   permission,
+  // Restricts a route to specific Admin.business_category values (e.g.
+  // ["RESTAURANT", "CAFE"]) on top of the permission check -- for KOT/
+  // kitchen screens that are permission-gated only by legacy role grants
+  // and would otherwise still be reachable (by URL, even with the nav
+  // item hidden) for a Grocery/Pharmacy/etc tenant. See
+  // project_kot_category_leak_2026_09_09.md. Omit for routes that aren't
+  // category-specific.
+  requiresCategory,
 }: any) {
-  const { role, permissions, staffRole } = useAuthStore();
+  const { role, permissions, staffRole, businessCategory } = useAuthStore();
   const location = useLocation();
 
   if (!role || !allowedRoles.includes(role)) {
@@ -17,6 +25,13 @@ export default function ProtectedRoute({
   if (
     permission &&
     !hasPermission(permissions, permission)
+  ) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  if (
+    requiresCategory &&
+    !requiresCategory.includes(businessCategory)
   ) {
     return <Navigate to="/dashboard" replace />;
   }

@@ -344,14 +344,23 @@ function UserOperationsDashboard({
             {actions.map((item: any) => {
               const title = typeof item === "string" ? item : item.title;
               const Icon = typeof item === "string" ? null : item.icon;
+              // POS is the primary action for a Restaurant/Cafe tenant --
+              // staff live in Kitchen/POS all shift, so it gets a bigger,
+              // distinctly-colored button instead of blending into the
+              // same-size Billing/Purchase/etc pill row.
+              const isPos = title === "POS";
               return (
                 <button
                   key={title}
                   type="button"
                   onClick={() => onAction?.(title)}
-                  className="inline-flex h-9 items-center gap-2 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white shadow-sm hover:bg-[#003f98]"
+                  className={
+                    isPos
+                      ? "inline-flex h-12 items-center gap-2 rounded-md bg-emerald-600 px-5 text-base font-bold text-white shadow-md hover:bg-emerald-700"
+                      : "inline-flex h-9 items-center gap-2 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white shadow-sm hover:bg-[#003f98]"
+                  }
                 >
-                  {Icon && <Icon size={15} />}
+                  {Icon && <Icon size={isPos ? 20 : 15} />}
                   {title}
                 </button>
               );
@@ -749,14 +758,19 @@ function AdminOperationsDashboard({
               {actions.slice(0, 5).map((item: any) => {
                 const title = typeof item === "string" ? item : item.title;
                 const Icon = typeof item === "string" ? null : item.icon;
+                const isPos = title === "POS";
                 return (
                   <button
                     key={title}
                     type="button"
                     onClick={() => onAction?.(title)}
-                    className="inline-flex h-9 items-center gap-2 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white shadow-sm hover:bg-[#003f98]"
+                    className={
+                      isPos
+                        ? "inline-flex h-12 items-center gap-2 rounded-md bg-emerald-600 px-5 text-base font-bold text-white shadow-md hover:bg-emerald-700"
+                        : "inline-flex h-9 items-center gap-2 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white shadow-sm hover:bg-[#003f98]"
+                    }
                   >
-                    {Icon && <Icon size={15} />}
+                    {Icon && <Icon size={isPos ? 20 : 15} />}
                     {title}
                   </button>
                 );

@@ -24,6 +24,7 @@ function getExpandedPrefix(row: any) {
   if (row.salesReturnNo) return "SALE RETURN";
   if (row.purchaseNo) return "PURCHASE";
   if (row.salesNo || row.invoiceNo) return "SALE";
+  if (row.stockValue !== undefined) return "STOCK";
   return "REPORT";
 }
 

@@ -7,7 +7,6 @@ import { usePosOrderStore, type OrderType } from "../../store/posOrderStore";
 import TopNav from "../../components/POS/rc/TopNav";
 import NewOrderModal, { type TableOption } from "../../components/POS/rc/NewOrderModal";
 import { kotsForTable } from "../../components/POS/TableGridPicker";
-import TransferTableModal from "../../components/POS/rc/TransferTableModal";
 import OpenItemModal, { type OpenItemInput } from "../../components/POS/rc/OpenItemModal";
 import CategoryNav from "../../components/POS/rc/CategoryNav";
 import KeypadBar from "../../components/POS/rc/KeypadBar";
@@ -23,7 +22,7 @@ import { getProducts } from "../../services/creations/productService";
 import { getCategories } from "../../services/creations/categoryService";
 import { getAllCustomers } from "../../services/creations/customerService";
 import { getEmployees } from "../../services/creations/employeeService";
-import { getTables, getKots, getOrderTypes, getKitchens, createKot, updateKotStatus, transferKotTable, getKotById } from "../../services/creations/kotMasterService";
+import { getTables, getKots, getOrderTypes, getKitchens, createKot, updateKotStatus, getKotById } from "../../services/creations/kotMasterService";
 import { getBanks } from "../../services/creations/bankService";
 import { getPosSettings } from "../../services/creations/posSettingsService";
 import { createInvoice, type InvoiceCreate, type InvoiceItemCreate } from "../../services/billing/invoiceService";
@@ -77,6 +76,13 @@ const normalizeProduct = (product: any) => {
     category_id: getCategoryId(product),
     unit: product.unit_name ?? product.unit ?? "Nos",
     tax_pct: Number(product.sale_tax_percent ?? product.tax_pct ?? product.tax_rate ?? 0) || 0,
+    // Backend's live stock field is stock_qty (repository/inventory/
+    // productRepository.py), null when not inventory-tracked -- normalize
+    // to .stock, the field name every isOutOfStock/getStockStatus helper
+    // in this codebase (ProductCatalog.tsx, pos.tsx, WaiterOrderScreen.tsx)
+    // actually reads. Without this every tracked product silently read as
+    // 0 stock and showed permanently "Out of stock" (2026-09-08 fix).
+    stock: product.stock_qty ?? product.stock ?? 0,
   };
 };
 
@@ -284,7 +290,6 @@ export default function RestaurantCafePOS() {
   const [sending, setSending] = useState(false);
   const [settling, setSettling] = useState(false);
   const [lastKot, setLastKot] = useState<any>(null);
-  const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [discountModalOpen, setDiscountModalOpen] = useState(false);
   const [narrationModalOpen, setNarrationModalOpen] = useState(false);
   // Which mode's OrderModeModal is open, if any -- opened from the
@@ -292,7 +297,6 @@ export default function RestaurantCafePOS() {
   // one modal reused across all 4 modes rather than 4 near-duplicate ones.
   const [modeModalOpen, setModeModalOpen] = useState(false);
   const [modeModalKind, setModeModalKind] = useState<OrderMode | null>(null);
-  const [transferring, setTransferring] = useState(false);
   const [openItemModalOpen, setOpenItemModalOpen] = useState(false);
   const [kitchens, setKitchens] = useState<{ id: number; name: string }[]>([]);
   // Live kitchen status per sent KOTItem, keyed by KOTItem.id (see
@@ -875,6 +879,20 @@ export default function RestaurantCafePOS() {
   const handleSettleBill = useCallback(async (printAfter = false) => {
     if (!canSettleBill || settling) return;
 
+    // KDS pre-check (2026-09-08) -- refuse to bill while the kitchen still
+    // shows pending/cooking on any item from this ticket. itemStatusById is
+    // the same live-polled map the ticket UI already uses (see the polling
+    // useEffect above) -- reusing it, not a new fetch.
+    const notReady = cart.filter(
+      (l) => l.kot_item_id != null && itemStatusById[l.kot_item_id] !== "completed",
+    );
+    if (notReady.length > 0) {
+      toast.error(
+        `${notReady.length} item(s) still pending/cooking in the kitchen -- cannot settle yet`,
+      );
+      return;
+    }
+
     // Cash-drawer gate: a CASH sale (full or the CASH portion of a split)
     // needs an open shift to land in -- ShiftRepository._compute_expected_cash
     // sums CASH invoices by shift_id, so a CASH sale with no shift_id has
@@ -1049,6 +1067,7 @@ export default function RestaurantCafePOS() {
     settling,
     orderMeta,
     cart,
+    itemStatusById,
     cartSubtotal,
     sendToKot,
     buildOrderMetaJsonWithNarration,
@@ -1080,37 +1099,6 @@ export default function RestaurantCafePOS() {
     }
   }, [cart, orderMeta, activeRole, resetOrder]);
 
-  // Transfer Table -- moves every real, sent KOT on this order to a new
-  // table via PUT /kot/{id}/table-transfer (transfer_kot_table_handler,
-  // waiter_or_admin). Multiple activeKotIds happens when items were sent
-  // to KOT in more than one batch on the same order -- all move together,
-  // since they're all still on the same physical table right now.
-  const handleTransferTable = useCallback(
-    async (targetTableId: number) => {
-      if (orderMeta.activeKotIds.length === 0) return;
-      setTransferring(true);
-      try {
-        const results = await Promise.allSettled(
-          orderMeta.activeKotIds.map((id) => transferKotTable(id, targetTableId)),
-        );
-        const failed = results.filter((r) => r.status === "rejected").length;
-        if (failed > 0) {
-          toast.error(`Transfer failed for ${failed} of ${results.length} KOT(s)`);
-        }
-        const succeeded = results.length - failed;
-        if (succeeded > 0) {
-          const table = tables.find((t) => t.id === targetTableId) ?? null;
-          setOrderMeta({ tableId: targetTableId, tableName: table?.name ?? null });
-          toast.success("Table transferred");
-          setTransferModalOpen(false);
-        }
-      } finally {
-        setTransferring(false);
-      }
-    },
-    [orderMeta.activeKotIds, tables, setOrderMeta],
-  );
-
   useEffect(() => {
     const activeKotIds = orderMeta.activeKotIds;
     if (activeKotIds.length === 0) {
@@ -1119,19 +1107,20 @@ export default function RestaurantCafePOS() {
     }
     let cancelled = false;
     const load = () => {
-      Promise.all(activeKotIds.map((id) => getKotById(id)))
-        .then((results) => {
-          if (cancelled) return;
-          const next: Record<number, string> = {};
-          for (const r of results) {
-            const k = (r as any)?.data?.data ?? (r as any)?.data;
-            for (const item of k?.items ?? []) {
-              next[item.id] = item.line_status;
-            }
+      Promise.allSettled(activeKotIds.map((id) => getKotById(id))).then((results) => {
+        if (cancelled) return;
+        const next: Record<number, string> = {};
+        for (const r of results) {
+          if (r.status !== "fulfilled") continue;
+          const k = (r.value as any)?.data?.data ?? (r.value as any)?.data;
+          for (const item of k?.items ?? []) {
+            next[item.id] = item.line_status;
           }
-          setItemStatusById(next);
-        })
-        .catch((err) => console.error(err));
+        }
+        setItemStatusById(next);
+        const failed = results.filter((r) => r.status === "rejected");
+        if (failed.length) console.error("Some KOTs failed to load for status polling:", failed);
+      });
     };
     load();
     const interval = setInterval(load, 15000);
@@ -1306,16 +1295,6 @@ export default function RestaurantCafePOS() {
         onClose={() => setOrderModalOpen(false)}
       />
 
-      <TransferTableModal
-        open={transferModalOpen}
-        tables={tables}
-        currentTableId={orderMeta.tableId}
-        currentTableName={orderMeta.tableName}
-        submitting={transferring}
-        onConfirm={handleTransferTable}
-        onClose={() => setTransferModalOpen(false)}
-      />
-
       <DiscountModal
         open={discountModalOpen}
         subtotal={cartSubtotal}
@@ -1463,9 +1442,6 @@ export default function RestaurantCafePOS() {
             onSettleBillAndPrint={() => handleSettleBill(true)}
             onHold={handleHold}
             onDiscard={handleDiscard}
-            hasActiveKot={orderMeta.activeKotIds.length > 0}
-            currentTableId={orderMeta.tableId}
-            onTransferTable={() => setTransferModalOpen(true)}
             showDeliverySlip={
               orderMeta.orderType?.order_mode === "Delivery" || orderMeta.orderType?.order_mode === "Online"
             }

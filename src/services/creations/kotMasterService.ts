@@ -110,21 +110,11 @@ export const createKot = (data: any) => api.post("/kot", data);
 export const cancelKot = (id: number) => api.put(`/kot/${id}/cancel`);
 export const updateKotStatus = (id: number, status: string) =>
   api.put(`/kot/${id}/status`, { status });
-export const mergeKots = (kotIds: number[], targetKotId?: number) =>
-  api.put("/kot/merge", {
-    kot_ids: kotIds,
-    target_kot_id: targetKotId ?? null,
-  });
 export const updateKotItemStatus = (
   kotId: number,
   itemId: number,
   status: string,
 ) => api.put(`/kot/${kotId}/items/${itemId}/status`, { status });
-export const transferKotTable = (
-  kotId: number,
-  tableId: number,
-  chairId?: number | null,
-) => api.put(`/kot/${kotId}/table-transfer`, { table_id: tableId, chair_id: chairId ?? null });
 export const getKitchenQueue = () => api.get("/kot/kitchen-queue");
 export const setKotHold = (kotId: number, held: boolean) =>
   api.put(`/kot/${kotId}/hold`, { held });

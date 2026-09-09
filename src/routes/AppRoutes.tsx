@@ -43,8 +43,6 @@ import ProformaInvoicePage from "../pages/billing/ProformaInvoicePage";
 import LedgerFundPage from "../pages/billing/LedgerFundPage";
 import CreditNotePage from "../pages/billing/CreditNotePage";
 
-import KOTListPage from "../pages/billing/kot-masters/KotListPage";
-import KOTPage from "../pages/billing/kot-masters/KotPage";
 import KotDetailPage from "../pages/billing/kot-masters/KotDetailPage";
 
 import FloorPage from "../pages/billing/kot-masters/FloorPage";
@@ -391,36 +389,9 @@ export default function AppRoutes() {
       />
 
       <Route
-        path="/kot"
-        element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT">
-            <KOTListPage />
-          </ProtectedRoute>
-        }
-      />
-
-      <Route
-        path="/kot-masters/kot-list"
-        element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT">
-            <KOTListPage />
-          </ProtectedRoute>
-        }
-      />
-
-      <Route
-        path="/kot/new"
-        element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT">
-            <KOTPage />
-          </ProtectedRoute>
-        }
-      />
-
-      <Route
         path="/kot/:kotId"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT">
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT" requiresCategory={["RESTAURANT", "CAFE"]}>
             <KotDetailPage />
           </ProtectedRoute>
         }
@@ -431,7 +402,7 @@ export default function AppRoutes() {
       <Route
         path="/kot-masters/floors"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS" requiresCategory={["RESTAURANT", "CAFE"]}>
             <FloorPage />
           </ProtectedRoute>
         }
@@ -440,7 +411,7 @@ export default function AppRoutes() {
       <Route
         path="/kot-masters/sections"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS" requiresCategory={["RESTAURANT", "CAFE"]}>
             <SectionPage />
           </ProtectedRoute>
         }
@@ -449,7 +420,7 @@ export default function AppRoutes() {
       <Route
         path="/kot-masters/tables"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS" requiresCategory={["RESTAURANT", "CAFE"]}>
             <TablePage />
           </ProtectedRoute>
         }
@@ -458,7 +429,7 @@ export default function AppRoutes() {
       <Route
         path="/kot-masters/chairs"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS" requiresCategory={["RESTAURANT", "CAFE"]}>
             <ChairPage />
           </ProtectedRoute>
         }
@@ -467,7 +438,7 @@ export default function AppRoutes() {
       <Route
         path="/kot-masters/kitchens"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS" requiresCategory={["RESTAURANT", "CAFE"]}>
             <KitchenPage />
           </ProtectedRoute>
         }
@@ -476,7 +447,7 @@ export default function AppRoutes() {
       <Route
         path="/kot-masters/order-type"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS" requiresCategory={["RESTAURANT", "CAFE"]}>
             <OrderTypePage />
           </ProtectedRoute>
         }
@@ -485,7 +456,7 @@ export default function AppRoutes() {
       <Route
         path="/kot-masters/preparation-message"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS">
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS" requiresCategory={["RESTAURANT", "CAFE"]}>
             <PreparationMessagePage />
           </ProtectedRoute>
         }
@@ -493,12 +464,6 @@ export default function AppRoutes() {
 
       {/* ── Old /billing/kot* URLs (pre-rename) — redirect, don't 404 on
           stale bookmarks/links. ── */}
-      <Route path="/billing/kot" element={<Navigate to="/kot" replace />} />
-      <Route
-        path="/billing/kot-masters/kot-list"
-        element={<Navigate to="/kot-masters/kot-list" replace />}
-      />
-      <Route path="/billing/kot/new" element={<Navigate to="/kot/new" replace />} />
       <Route path="/billing/kot/:kotId" element={<KotDetailRedirect />} />
       <Route
         path="/billing/kot-masters/floors"
@@ -959,6 +924,7 @@ export default function AppRoutes() {
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
             permission="SALES_REPORT"
+            requiresCategory={["RESTAURANT", "CAFE"]}
           >
             <KotReportPage />
           </ProtectedRoute>

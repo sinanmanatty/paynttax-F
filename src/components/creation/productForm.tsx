@@ -51,7 +51,6 @@ export interface ProductVariantRow {
   min_selling_rate: number;
   max_selling_rate: number;
   code: string | null;
-  barcode: string | null;
 }
 
 export interface ProductFormPayload {
@@ -173,14 +172,13 @@ interface VariantRowState {
   min_selling_rate: string;
   max_selling_rate: string;
   code: string;
-  barcode: string;
   _removed?: boolean;
 }
 
 const makeDefaultVariantRows = (): VariantRowState[] => [
-  { label: "Quarter", sort_order: 0, is_base_variant: false, purchase_cost: "0", selling_price_exc_tax: "0", selling_price_inc_tax: "0", min_selling_rate: "0", max_selling_rate: "0", code: "", barcode: "" },
-  { label: "Half", sort_order: 1, is_base_variant: true, purchase_cost: "0", selling_price_exc_tax: "0", selling_price_inc_tax: "0", min_selling_rate: "0", max_selling_rate: "0", code: "", barcode: "" },
-  { label: "Full", sort_order: 2, is_base_variant: false, purchase_cost: "0", selling_price_exc_tax: "0", selling_price_inc_tax: "0", min_selling_rate: "0", max_selling_rate: "0", code: "", barcode: "" },
+  { label: "Quarter", sort_order: 0, is_base_variant: false, purchase_cost: "0", selling_price_exc_tax: "0", selling_price_inc_tax: "0", min_selling_rate: "0", max_selling_rate: "0", code: "" },
+  { label: "Half", sort_order: 1, is_base_variant: true, purchase_cost: "0", selling_price_exc_tax: "0", selling_price_inc_tax: "0", min_selling_rate: "0", max_selling_rate: "0", code: "" },
+  { label: "Full", sort_order: 2, is_base_variant: false, purchase_cost: "0", selling_price_exc_tax: "0", selling_price_inc_tax: "0", min_selling_rate: "0", max_selling_rate: "0", code: "" },
 ];
 
 // Simplified single-pass version of calculatePricing's Selling Exc <-> Inc
@@ -353,6 +351,8 @@ export default function ProductForm({
   // staff_role==null (pre-existing accounts / non-User-tier logins) counts
   // as admin, matching backend roleGuard._staff_role() default.
   const staffRole = useAuthStore((state) => state.staffRole);
+  const businessCategory = useAuthStore((state) => state.businessCategory);
+  const isRestaurantOrCafe = businessCategory === "RESTAURANT" || businessCategory === "CAFE";
   const isAdminStaff = !staffRole || staffRole === "admin";
   const [taxes, setTaxes] = useState<any[]>([]);
   const [barcodeSeries, setBarcodeSeries] = useState<any[]>([]);
@@ -454,8 +454,13 @@ export default function ProductForm({
     loadUnits();
     loadTaxes();
     loadBarcodeSeries();
-    loadKitchens();
-  }, []);
+    // Kitchen stations are a Restaurant/Cafe-only concept -- skip the fetch
+    // entirely for other categories instead of populating a dropdown
+    // nothing will show. See project_kot_category_leak_2026_09_09.md.
+    if (isRestaurantOrCafe) {
+      loadKitchens();
+    }
+  }, [isRestaurantOrCafe]);
 
   // ── Populate on edit ────────────────────────────────────────────────────────
   useEffect(() => {
@@ -554,7 +559,6 @@ export default function ProductForm({
               min_selling_rate: String(s.min_selling_rate ?? 0),
               max_selling_rate: String(s.max_selling_rate ?? 0),
               code: s.code ?? "",
-              barcode: s.barcode ?? "",
             })),
         );
       } else {
@@ -640,7 +644,6 @@ export default function ProductForm({
                 min_selling_rate: toNumber(row.min_selling_rate),
                 max_selling_rate: toNumber(row.max_selling_rate),
                 code: row.code || null,
-                barcode: row.barcode || null,
               })),
           }
         : null,
@@ -705,9 +708,17 @@ export default function ProductForm({
         const next = { ...prev, [name]: target.value };
         if (name === "item_type" && target.value === "service") {
           setSubTab("PRICING");
+          // Services don't get a barcode -- the assignment UI is hidden
+          // below, so reset any barcode picked while this form session was
+          // still on Product/Raw Material, otherwise a stale COMPANY/
+          // MANUAL/ERP selection would silently ride along in the submit
+          // payload with no UI left to see or change it.
+          setBarcodeMode("NONE");
+          setSelectedSeriesId("");
           return calculateServicePricing({
             ...next,
             is_non_inventory: true,
+            barcode: "",
             // Services default to hidden from KOT — but ONLY when the user
             // hasn't manually changed the Show in KOT checkbox. Once touched,
             // their choice wins over the type-based default.
@@ -780,7 +791,6 @@ export default function ProductForm({
         min_selling_rate: "0",
         max_selling_rate: "0",
         code: "",
-        barcode: "",
       },
     ]);
   };
@@ -811,7 +821,7 @@ export default function ProductForm({
 
   const handleVariantFieldChange = (
     index: number,
-    field: "label" | "sort_order" | "code" | "barcode",
+    field: "label" | "sort_order" | "code",
     value: string,
   ) => {
     setVariantRows((prev) =>
@@ -1073,6 +1083,9 @@ export default function ProductForm({
           />
         </div>
 
+        {/* Services don't carry a barcode -- shared renderBarcodeAssignment()
+            UI dropped here on request; Base Unit now takes the full row
+            instead of sharing it with Barcode. */}
         <div className="flex gap-4">
           <div className="w-1/2 flex gap-2">
             <div className="flex-1">
@@ -1102,8 +1115,6 @@ export default function ProductForm({
               +
             </button>
           </div>
-
-          <div className="w-1/2">{renderBarcodeAssignment()}</div>
         </div>
 
         <div className="mt-8 rounded-md bg-[#0146AD] py-2 text-center text-xs font-semibold text-white">
@@ -1234,8 +1245,12 @@ export default function ProductForm({
             a sellable dish, not a raw material. Converting an ALREADY-SAVED
             single-size product into a group isn't supported here (no
             "adopt into a new group" endpoint exists) — the checkbox only
-            appears when creating fresh or already editing a real group. */}
-        {form.item_type !== "raw_material" &&
+            appears when creating fresh or already editing a real group.
+            Restricted to Restaurant/Cafe (2026-09-09, on request) -- portion
+            sizing (Quarter/Half/Full) is a menu-item concept; other
+            categories don't use it. */}
+        {isRestaurantOrCafe &&
+          form.item_type !== "raw_material" &&
           (mode === "create" || !!variantGroupKeyForEdit) && (
           <div className="rounded-md border border-slate-300 p-3 space-y-3">
             <label className="flex items-center gap-2 text-sm font-semibold text-[#0d254b]">
@@ -1491,46 +1506,55 @@ export default function ProductForm({
           <span>Calculate Tax on Margin</span>
         </div>
 
-        {/* Show in KOT — kitchen grid visibility */}
-        <div className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            name="show_in_kot"
-            checked={form.show_in_kot}
-            onChange={handleChange}
-          />
-          <span>Show in KOT</span>
-          <span className="text-xs text-gray-400">
-            (appears in the kitchen ordering grid)
-          </span>
-        </div>
+        {/* Show in KOT / Kitchen Station -- Restaurant/Cafe-only concepts.
+            Was rendering unconditionally for every business_category
+            (Grocery/Pharmacy/etc had no use for kitchen routing but saw
+            these fields anyway). See
+            project_kot_category_leak_2026_09_09.md. */}
+        {isRestaurantOrCafe && (
+          <>
+            {/* Show in KOT — kitchen grid visibility */}
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                name="show_in_kot"
+                checked={form.show_in_kot}
+                onChange={handleChange}
+              />
+              <span>Show in KOT</span>
+              <span className="text-xs text-gray-400">
+                (appears in the kitchen ordering grid)
+              </span>
+            </div>
 
-        {/* Kitchen Station — which kot_kitchens row preps this item.
-            Snapshot-copied onto KOTItem.kitchen_id at KOT creation, read by
-            a kitchen_staff user's /kds queue (repository/billing/
-            KotRepository.py::get_kitchen_queue). Only meaningful when Show
-            in KOT is on, but left selectable regardless -- an admin might
-            toggle Show in KOT later without re-visiting this field.
-            Restricted to staff_role==admin -- cashier/waiter have ITEM
-            permission on this form too but should not be reassigning
-            kitchen routing. */}
-        {isAdminStaff && (
-          <div>
-            <label className="label">Kitchen Station</label>
-            <select
-              name="kitchen_id"
-              value={form.kitchen_id}
-              className="input"
-              onChange={handleChange}
-            >
-              <option value="">No Station Assigned</option>
-              {kitchens.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.name}
-                </option>
-              ))}
-            </select>
-          </div>
+            {/* Kitchen Station — which kot_kitchens row preps this item.
+                Snapshot-copied onto KOTItem.kitchen_id at KOT creation, read by
+                a kitchen_staff user's /kds queue (repository/billing/
+                KotRepository.py::get_kitchen_queue). Only meaningful when Show
+                in KOT is on, but left selectable regardless -- an admin might
+                toggle Show in KOT later without re-visiting this field.
+                Restricted to staff_role==admin -- cashier/waiter have ITEM
+                permission on this form too but should not be reassigning
+                kitchen routing. */}
+            {isAdminStaff && (
+              <div>
+                <label className="label">Kitchen Station</label>
+                <select
+                  name="kitchen_id"
+                  value={form.kitchen_id}
+                  className="input"
+                  onChange={handleChange}
+                >
+                  <option value="">No Station Assigned</option>
+                  {kitchens.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </>
         )}
 
         {/* ── SUB TABS ──────────────────────────────────────────────────────── */}

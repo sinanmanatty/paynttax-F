@@ -14,6 +14,7 @@ import type { CreationListPageConfig } from "../../../components/creation/Creati
 
 const config: CreationListPageConfig<OrderType> = {
   breadcrumbType: "order-type",
+  moduleTabsType: "kot",
   entityLabel: "Order Type",
   columns: orderTypeColumns,
   getAll: getOrderTypes,

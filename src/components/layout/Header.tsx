@@ -9,6 +9,22 @@ import { getMyProfile } from "../../services/profileService";
 import type { SidebarItem } from "../../types/sidebar";
 import { hasPermission } from "../../utils/permissionAliases";
 
+// Header (and the Layout it lives in) is mounted fresh by every single
+// page component -- there is no persistent layout route / <Outlet>, so
+// switching pages fully unmounts+remounts Sidebar/Header, not just the
+// page content. That full remount is the real cause of the app-wide
+// "refreshing effect" on navigation; fixing it properly means routing
+// through a shared layout route instead of each page self-wrapping in
+// <Layout>, which is a much larger routing refactor.
+// This module-level cache targets the most visible symptom of it cheaply:
+// getMyProfile() used to re-run from a blank state on every mount, so the
+// header briefly showed literal "Loading..." text on every page switch.
+// Seeding useState from this cache means a remount paints the last-known
+// profile immediately while the fresh fetch below still runs in the
+// background to catch changes -- no more per-navigation blank flash. See
+// project_header_profile_flicker_2026_09_09.md.
+let cachedProfile: any = null;
+
 type PageSearchItem = {
   name: string;
   path: string;
@@ -46,7 +62,7 @@ export const Header: React.FC = () => {
   const [languageOpen, setLanguageOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [profile, setProfile] = useState<any>(null);
+  const [profile, setProfile] = useState<any>(cachedProfile);
   const navigate = useNavigate();
 
   const { role, permissions } = useAuthStore();
@@ -90,8 +106,14 @@ export const Header: React.FC = () => {
 
   useEffect(() => {
     getMyProfile()
-      .then((res) => setProfile(res.data))
-      .catch(() => setProfile(null));
+      .then((res) => {
+        cachedProfile = res.data;
+        setProfile(res.data);
+      })
+      .catch(() => {
+        cachedProfile = null;
+        setProfile(null);
+      });
   }, []);
 
   return (

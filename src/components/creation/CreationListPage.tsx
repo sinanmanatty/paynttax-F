@@ -14,6 +14,7 @@ import { usePrintModal } from "../../context/PrintModalContext";
 import { getResponseList } from "../../utils/apiResponse";
 import { exportTableToExcel } from "../../utils/exportToExcel";
 import ImportWizard from "../importExport/ImportWizard";
+import ModuleTabs from "../common/ModuleTabs";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -28,6 +29,16 @@ type FormProps = {
 export type CreationListPageConfig<T extends { id: number }> = {
   /** Used for Breadcrumb, BillingHeaderCard, and openPrintForm type */
   breadcrumbType: string;
+  /**
+   * Renders ModuleTabs (the Item/Stock/Purchase-style quick-switch row)
+   * right below the Breadcrumb -- opt-in only, so unrelated Creation
+   * pages (Users, Customer, Unit, etc) sharing this same component don't
+   * pick up tabs meant for a different page group. Currently only the 7
+   * KOT Master pages (Order Type/Kitchen/Floor/Section/Table/Chair/
+   * Preparation Message) set this, to 'kot' -- see
+   * project_kot_masters_module_tabs_2026_09_09.md.
+   */
+  moduleTabsType?: "kot";
   /**
    * Entity key in services/import_export/entity_registry.py (backend) —
    * enables the Import button/wizard for this page. Omit to leave Import
@@ -364,6 +375,7 @@ export default function CreationListPage<T extends { id: number }>({
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type={config.breadcrumbType as any} />
+        {config.moduleTabsType && <ModuleTabs type={config.moduleTabsType} />}
 
         <MineWhiteBody>
           <BillingHeaderCard

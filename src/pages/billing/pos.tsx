@@ -1005,18 +1005,26 @@ export default function POS() {
   };
 
   // Barcode scanner input (keyboard-wedge: types the barcode, sends Enter).
-  // Hybrid resolution:
-  // 0. Try Bundle/Combo barcode first — a dedicated, distinct-from-any-
-  // product-or-batch code (see docs comment in bundleModel.py). If found,
-  // expand it into every component via addBundleToCart above and stop.
-  // 1. Not a bundle barcode (404) -> try Batch barcode — an EXACT batch,
-  // scanned intentionally. If found: validate quantity/expiry, add that
-  // exact batch, bypass FEFO entirely (the whole point of scanning a
-  // specific batch).
-  // 2. Not a batch barcode either (404) -> fall through to the existing
-  // Product barcode + FEFO/mandatory-batch resolution path (addToCart),
-  // fully unchanged from before this task.
-  // 3. None of the three resolves -> "barcode not found".
+  // Resolution order (2026-09-09, reordered for scan latency):
+  // 0. Local product-barcode match FIRST -- productsForPos is already
+  //    loaded in memory, zero network round trip. Resolves the vast
+  //    majority of scans (plain retail item barcodes, the common case)
+  //    instantly. Safe to check first: bundle/batch/product barcodes are
+  //    distinct, non-overlapping namespaces by design (see
+  //    docs/BATCH_BARCODE_SCANNING.md), so a product match here can never
+  //    shadow a bundle or batch code.
+  // 1. No local product match -> fire Bundle lookup and Batch lookup
+  //    CONCURRENTLY (Promise.allSettled), not sequentially awaited like
+  //    before -- the old order made every single scan (including plain
+  //    product scans) pay for two sequential failed HTTP round trips
+  //    before falling through. Bundle: a dedicated, distinct-from-any-
+  //    product-or-batch code (see docs comment in bundleModel.py). If
+  //    found, expand into every component via addBundleToCart and stop.
+  //    Batch: an EXACT batch, scanned intentionally. If found: validate
+  //    quantity/expiry, add that exact batch, bypass FEFO entirely (the
+  //    whole point of scanning a specific batch).
+  // 2. Neither bundle nor batch resolves -> "barcode not found" (already
+  //    ruled out being a plain product barcode in step 0).
   // Batch quantity is NOT mutated here — only validated for a clear error
   // message. The backend (expiryPolicyService.validate_and_consume_batches)
   // remains the sole place batch.quantity is actually decremented, at
@@ -1025,9 +1033,21 @@ export default function POS() {
     const value = rawValue.trim();
     if (!value) return;
 
-    try {
-      const res = await getBundleByBarcode(value);
-      const bundle = res?.data?.data;
+    const localProduct = productsForPos.find(
+      (p: any) => p.barcode && String(p.barcode) === value,
+    );
+    if (localProduct) {
+      void addToCart(localProduct);
+      return;
+    }
+
+    const [bundleResult, batchResult] = await Promise.allSettled([
+      getBundleByBarcode(value),
+      getBatchByBarcode(value),
+    ]);
+
+    if (bundleResult.status === "fulfilled") {
+      const bundle = bundleResult.value?.data?.data;
       if (bundle) {
         if (!bundle.items || bundle.items.length === 0) {
           toast.error(`Combo "${bundle.name}" has no items configured.`);
@@ -1037,21 +1057,17 @@ export default function POS() {
         toast.success(`${bundle.name} added (${bundle.items.length} item${bundle.items.length > 1 ? "s" : ""}).`);
         return;
       }
-    } catch (err: any) {
-      const status = err?.response?.status;
+    } else {
+      const status = (bundleResult.reason as any)?.response?.status;
       if (status !== 404) {
         toast.error(
-          `Combo lookup failed (${status ? `HTTP ${status}` : "network error"}) — checked batch/product barcode instead.`,
+          `Combo lookup failed (${status ? `HTTP ${status}` : "network error"}) — checked batch barcode instead.`,
         );
       }
-      // status === 404 -> not a bundle barcode, fall through silently to
-      // the batch-barcode path below (the expected/common case for a
-      // normal product or batch scan).
     }
 
-    try {
-      const res = await getBatchByBarcode(value);
-      const batch = res?.data?.data;
+    if (batchResult.status === "fulfilled") {
+      const batch = batchResult.value?.data?.data;
       if (batch) {
         const product = productsForPos.find(
           (p: any) => Number(p.id) === Number(batch.product_id),
@@ -1092,37 +1108,17 @@ export default function POS() {
         );
         return;
       }
-    } catch (err: any) {
-      const status = err?.response?.status;
+    } else {
+      const status = (batchResult.reason as any)?.response?.status;
       if (status !== 404) {
-        // A genuine server/network failure — NOT "this barcode isn't a
-        // batch", which is the only case a silent fall-through is correct
-        // for. Surface it so the cashier knows the batch-lookup step
-        // itself failed, rather than silently proceeding as if this were
-        // just a normal product barcode. Still fall through to the
-        // product-barcode path below afterward — that lookup is purely
-        // client-side against the already-loaded product list and doesn't
-        // depend on this failed request, so one flaky batch-lookup call
-        // shouldn't block normal product scanning.
         toast.error(
-          `Batch lookup failed (${status ? `HTTP ${status}` : "network error"}) — checked product barcode instead.`,
+          `Batch lookup failed (${status ? `HTTP ${status}` : "network error"}) — barcode not matched.`,
         );
+        return;
       }
-      // status === 404 -> no batch matches this barcode, fall through
-      // silently to the product-barcode path below (the expected/common
-      // case for a normal product barcode scan).
     }
 
-    const product = productsForPos.find(
-      (p: any) => p.barcode && String(p.barcode) === value,
-    );
-
-    if (!product) {
-      toast.error(`Barcode not found: ${value}`);
-      return;
-    }
-
-    void addToCart(product);
+    toast.error(`Barcode not found: ${value}`);
   };
 
   // `lineKey` — the (product_id, batch_id) composite identity, NOT just

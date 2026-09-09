@@ -73,6 +73,11 @@ const isStockTracked = (p: any) =>
   p.is_inventory_tracked ?? (!p.is_non_inventory && String(p.item_type || "product").toLowerCase() !== "service");
 const isOutOfStock = (p: any) => isStockTracked(p) && (Number(p.stock) || 0) <= 0;
 
+// A variant group is out of stock only when EVERY sibling variant is --
+// not a raw stock sum, which would wrongly flag a group containing a
+// non-inventory size (always available) as unavailable.
+const isGroupOutOfStock = (group: VariantGroup) => group.variants.every((v: any) => isOutOfStock(v));
+
 // Mirrors RestaurantCafePOS.tsx's normalizeProduct -- keeps every raw
 // backend field (spread first) so variant_group_key/variant_label/
 // variant_sort_order/is_base_variant/image_url/stock all survive, only
@@ -99,6 +104,9 @@ const normalizeProduct = (p: any) => {
     category_id: getCategoryId(p),
     unit: p.unit_name ?? p.unit ?? "Nos",
     tax_pct: Number(p.sale_tax_percent ?? p.tax_pct ?? p.tax_rate ?? 0) || 0,
+    // See RestaurantCafePOS.tsx normalizeProduct -- same stock_qty -> stock
+    // mapping, same bug (every tracked product read as out-of-stock).
+    stock: p.stock_qty ?? p.stock ?? 0,
   };
 };
 
@@ -115,7 +123,31 @@ export default function WaiterOrderScreen() {
   const [sentKots, setSentKots] = useState<SentKot[]>([]);
 
   const [activeCategoryId, setActiveCategoryId] = useState<number | "all">("all");
-  const [cart, setCart] = useState<CartLine[]>([]);
+
+  // Draft protection (2026-09-08): unsent cart persisted per-table so a
+  // phone tab reload/background/back-button doesn't silently wipe an
+  // in-progress order. Keyed by tableId, not a single global key, so two
+  // different tables' drafts never collide.
+  const draftKey = state?.tableId ? `paynttax_waiter_draft_${state.tableId}` : null;
+  const [cart, setCart] = useState<CartLine[]>(() => {
+    if (!draftKey) return [];
+    try {
+      const raw = localStorage.getItem(draftKey);
+      return raw ? (JSON.parse(raw) as CartLine[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    if (!draftKey) return;
+    try {
+      if (cart.length > 0) localStorage.setItem(draftKey, JSON.stringify(cart));
+      else localStorage.removeItem(draftKey);
+    } catch {
+      // storage full/unavailable -- draft just won't persist, cart still works
+    }
+  }, [cart, draftKey]);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [noteTarget, setNoteTarget] = useState<{ key: string; name: string } | { product: any } | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
@@ -163,11 +195,12 @@ export default function WaiterOrderScreen() {
       setSentKots([]);
       return;
     }
-    Promise.all(state.activeKotIds.map((id) => getKotById(id)))
-      .then((results) => {
-        setSentKots(
-          results.map((r: any) => {
-            const k = r?.data?.data ?? r?.data;
+    Promise.allSettled(state.activeKotIds.map((id) => getKotById(id))).then((results) => {
+      setSentKots(
+        results
+          .filter((r): r is PromiseFulfilledResult<any> => r.status === "fulfilled")
+          .map((r) => {
+            const k = r.value?.data?.data ?? r.value?.data;
             return {
               id: k.id,
               kot_no: k.kot_no,
@@ -180,9 +213,10 @@ export default function WaiterOrderScreen() {
               })),
             };
           }),
-        );
-      })
-      .catch((err) => console.error(err));
+      );
+      const failed = results.filter((r) => r.status === "rejected");
+      if (failed.length) console.error("Some KOTs failed to load:", failed);
+    });
   }, [state?.activeKotIds]);
 
   useEffect(() => {
@@ -300,6 +334,13 @@ export default function WaiterOrderScreen() {
         })),
       });
       toast.success("Sent to kitchen");
+      if (draftKey) {
+        try {
+          localStorage.removeItem(draftKey);
+        } catch {
+          // best-effort cleanup only
+        }
+      }
       navigate("/waiter");
     } catch (err: any) {
       console.error(err);
@@ -317,7 +358,7 @@ export default function WaiterOrderScreen() {
     // lg+ splits into [menu][docked cart panel] side by side; below that
     // the cart lives in a bottom sheet that overlays the menu instead of
     // taking a column, since a phone/portrait-tablet has no width to spare.
-    <div className="flex h-dvh flex-col overflow-hidden bg-[#F1F3F6] lg:flex-row" onClickCapture={playClick}>
+    <div className="flex h-dvh flex-col overflow-hidden bg-[#F1F3F6] md:flex-row" onClickCapture={playClick}>
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <header className="sticky top-0 z-20 flex items-center gap-3 bg-[#0D47A1] px-3 py-3 text-white shadow">
           <button type="button" onClick={() => navigate("/waiter")} className="rounded-full p-1 hover:bg-white/15">
@@ -332,7 +373,7 @@ export default function WaiterOrderScreen() {
           <button
             type="button"
             onClick={() => setActiveCategoryId("all")}
-            className={`h-9 shrink-0 rounded-full px-4 text-sm font-bold ${
+            className={`h-10 shrink-0 rounded-full px-5 text-sm font-bold ${
               activeCategoryId === "all" ? "bg-[#0D47A1] text-white" : "border border-slate-200 bg-white text-slate-600"
             }`}
           >
@@ -343,7 +384,7 @@ export default function WaiterOrderScreen() {
               key={c.id}
               type="button"
               onClick={() => setActiveCategoryId(c.id)}
-              className={`h-9 shrink-0 rounded-full px-4 text-sm font-bold ${
+              className={`h-10 shrink-0 rounded-full px-5 text-sm font-bold ${
                 activeCategoryId === c.id ? "bg-[#0D47A1] text-white" : "border border-slate-200 bg-white text-slate-600"
               }`}
             >
@@ -357,14 +398,19 @@ export default function WaiterOrderScreen() {
             separate ADD button anywhere. */}
         <div
           className={`min-h-0 flex-1 overflow-y-auto p-3 pb-3 ${
-            hasSheetContent ? "pb-28 lg:pb-3" : ""
+            hasSheetContent ? "pb-28 md:pb-3" : ""
           }`}
         >
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+          {/* Mobile-first: 1-col list below sm (a full-width row per item,
+              image thumbnail small/omitted rather than a tiny square in a
+              cramped 2-up grid). Tablet (sm/md) steps up to a 2-3 col grid;
+              md's column count is a notch lower than lg/xl since the docked
+              cart panel below eats ~35% of the width from md up. */}
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {catalogItems.map((item: any) => {
               const group = isVariantGroup(item) ? (item as VariantGroup) : null;
               const qty = group ? 0 : qtyInCart(item.id);
-              const outOfStock = !group && isOutOfStock(item);
+              const outOfStock = group ? isGroupOutOfStock(group) : isOutOfStock(item);
               const name = group ? group.displayName : item.name || item.product_name || "Item";
               const priceLabel = group ? "From " : "";
               const price = group ? group.fromPrice : Number(item.price) || 0;
@@ -388,7 +434,10 @@ export default function WaiterOrderScreen() {
                   onKeyDown={(e) => {
                     if (!outOfStock && (e.key === "Enter" || e.key === " ")) handleTileTap(item);
                   }}
-                  className={`relative flex min-h-[128px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-sm transition active:scale-95 ${
+                  // 2026-09-08 mobile-first pass: below sm this is a
+                  // horizontal list row (small/omitted thumbnail + text);
+                  // sm and up it's the original vertical image-card grid.
+                  className={`relative flex flex-row items-center gap-3 overflow-hidden rounded-xl border border-slate-200 bg-white p-2.5 text-left shadow-sm transition active:scale-95 sm:min-h-[128px] sm:flex-col sm:items-stretch sm:gap-0 sm:p-0 ${
                     outOfStock ? "cursor-not-allowed opacity-50" : "cursor-pointer"
                   }`}
                 >
@@ -419,19 +468,29 @@ export default function WaiterOrderScreen() {
                       <StickyNote size={14} />
                     </button>
                   )}
-                  <div className="flex h-16 w-full shrink-0 items-center justify-center overflow-hidden bg-slate-100">
-                    {image ? (
+                  {/* No grey placeholder box when a product has no photo --
+                      a text-only row/card saves real screen space instead
+                      of every un-photographed item wasting a fixed-height
+                      empty block. */}
+                  {image && (
+                    <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-slate-100 sm:h-16 sm:w-full sm:rounded-none">
                       <img src={image} alt={name} className="h-full w-full object-cover" />
-                    ) : (
-                      <span className="text-xl font-bold text-slate-300">{String(name).charAt(0).toUpperCase()}</span>
-                    )}
-                  </div>
-                  <div className="flex flex-1 flex-col justify-center gap-0.5 px-2.5 py-2">
+                    </div>
+                  )}
+                  <div
+                    className={`flex min-w-0 flex-1 flex-col justify-center gap-0.5 ${
+                      image ? "sm:px-2.5 sm:py-2" : "pt-1 sm:px-2.5 sm:pb-2 sm:pt-7"
+                    }`}
+                  >
                     <p className="line-clamp-2 text-sm font-bold leading-tight text-slate-900">{name}</p>
                     <p className="text-sm font-extrabold text-emerald-600">
                       {priceLabel}₹{price.toFixed(2)}
                     </p>
-                    {outOfStock && <p className="text-[11px] font-semibold text-red-500">Out of stock</p>}
+                    {outOfStock && (
+                      <span className="mt-0.5 inline-block w-fit rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">
+                        Out of Stock
+                      </span>
+                    )}
                   </div>
                 </div>
               );
@@ -448,7 +507,7 @@ export default function WaiterOrderScreen() {
             cart if this table already has sent KOTs, so "Already Sent" is
             still one tap away instead of living permanently on-screen. */}
         {hasSheetContent && (
-          <div className="fixed inset-x-0 bottom-0 z-30 lg:hidden">
+          <div className="fixed inset-x-0 bottom-0 z-30 md:hidden">
             <button
               type="button"
               onClick={() => setSheetOpen((o) => !o)}
@@ -494,14 +553,17 @@ export default function WaiterOrderScreen() {
       {(sheetOpen || hasSheetContent) && (
         <>
           {sheetOpen && (
-            <div className="fixed inset-0 z-30 bg-black/30 lg:hidden" onClick={() => setSheetOpen(false)} />
+            <div className="fixed inset-0 z-30 bg-black/30 md:hidden" onClick={() => setSheetOpen(false)} />
           )}
           <div
+            // Docked from md up (tablet, not just lg desktop) -- Menu keeps
+            // flex-1 (the ~65% side), this panel claims a ~35% share
+            // (capped so it doesn't balloon on an ultra-wide desktop).
             className={`z-40 flex flex-col bg-white ${
               sheetOpen
-                ? "fixed inset-x-0 bottom-0 max-h-[75vh] rounded-t-2xl shadow-[0_-8px_24px_rgba(0,0,0,0.2)]"
+                ? "fixed inset-x-0 bottom-0 max-h-[85vh] rounded-t-2xl shadow-[0_-8px_24px_rgba(0,0,0,0.2)]"
                 : "hidden"
-            } lg:static lg:flex lg:h-full lg:w-80 lg:max-h-none lg:shrink-0 lg:rounded-none lg:border-s lg:border-slate-200 lg:shadow-none`}
+            } md:static md:flex md:h-full md:w-[35%] md:max-w-sm md:max-h-none md:shrink-0 md:rounded-none md:border-s md:border-slate-200 md:shadow-none`}
           >
             <CartSheetContent
               sentKots={sentKots}
@@ -598,7 +660,7 @@ function CartSheetContent({
     <>
       <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3">
         <p className="text-sm font-extrabold text-[#081b3f]">This Order</p>
-        <button type="button" onClick={onClose} className="rounded-full p-1 text-slate-400 hover:bg-slate-100 lg:hidden">
+        <button type="button" onClick={onClose} className="rounded-full p-1 text-slate-400 hover:bg-slate-100 md:hidden">
           <X size={18} />
         </button>
       </div>
@@ -636,35 +698,45 @@ function CartSheetContent({
           <p className="py-6 text-center text-sm text-slate-400">No new items yet -- tap the menu to add some.</p>
         ) : (
           cart.map((line) => (
-            <div key={line.key} className="flex items-center justify-between gap-1 border-b border-slate-100 py-2.5">
+            <div key={line.key} className="flex items-center gap-1.5 border-b border-slate-100 py-2.5">
+              {/* 2026-09-08: delete moved to the far left, away from the +
+                  button, so a fast tap on + can't fat-finger a delete
+                  instead (they used to sit right next to each other). */}
+              <button
+                type="button"
+                onClick={() => onRemoveLine(line.key)}
+                aria-label="Remove item"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-red-400 hover:bg-red-50 hover:text-red-600"
+              >
+                <X size={16} />
+              </button>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold">{line.product_name}</p>
                 {line.specification && <p className="truncate text-xs text-amber-600">{line.specification}</p>}
               </div>
-              <button type="button" onClick={() => onOpenNote(line.key)} className="text-slate-400 hover:text-slate-600">
+              <button
+                type="button"
+                onClick={() => onOpenNote(line.key)}
+                className="shrink-0 text-slate-400 hover:text-slate-600"
+              >
                 <StickyNote size={16} />
               </button>
+              {/* 44x44 minimum touch target (Apple/Android standard) --
+                  was 36x36. */}
               <button
                 type="button"
                 onClick={() => onChangeQty(line.product_id, -1)}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-100"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-slate-100 active:bg-slate-200"
               >
-                <Minus size={14} />
+                <Minus size={16} />
               </button>
               <span className="w-6 shrink-0 text-center text-sm font-bold">{line.qty}</span>
               <button
                 type="button"
                 onClick={() => onChangeQty(line.product_id, 1)}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[#1565C0] text-white"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-[#1565C0] text-white active:bg-[#0d4a8a]"
               >
-                <Plus size={14} />
-              </button>
-              <button
-                type="button"
-                onClick={() => onRemoveLine(line.key)}
-                className="shrink-0 text-red-400 hover:text-red-600"
-              >
-                <X size={16} />
+                <Plus size={16} />
               </button>
             </div>
           ))

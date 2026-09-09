@@ -104,7 +104,7 @@ export default function TableGridPicker({
               {sectionName}
             </h3>
           )}
-          <div className={`grid ${columnsClassName} gap-3`}>
+          <div className={`grid ${columnsClassName} gap-4`}>
             {sectionTables.map((table) => {
               const running = kotsForTable(activeKots, table.id);
               const occupied = running.length > 0;
@@ -116,33 +116,45 @@ export default function TableGridPicker({
                   key={table.id}
                   type="button"
                   onClick={() => onSelectTable(table)}
-                  // Solid traffic-light fill (not a tinted border) -- a
-                  // waiter scanning a 20-table floor needs the room's
-                  // status to read at a glance across the room, not up
-                  // close. Single button, no nested sub-buttons -- the
-                  // whole card stays one touch target.
+                  // 2026-09-08 restyle: white card + colored top-border +
+                  // status pill instead of a solid traffic-light fill --
+                  // easier on the eyes across a long shift and reads fine
+                  // in a dim dining room, while the top-border still gives
+                  // the at-a-glance color scan a waiter needs across a
+                  // 20-table floor. Single button, no nested sub-buttons --
+                  // the whole card stays one touch target.
                   // 2026-09-04: slightly denser (was min-h-112/p-3) -- more
                   // tables fit per screen on NewOrderModal.tsx's full-screen
                   // grid_cols-8 desktop layout without scrolling.
-                  className={`flex min-h-[92px] flex-col items-center justify-center gap-0.5 rounded-2xl p-2 text-center shadow-sm transition active:scale-95 ${
-                    occupied
-                      ? "bg-[#DC2626] text-white hover:bg-[#c81e1e]"
-                      : "bg-[#16A34A] text-white hover:bg-[#149042]"
-                  } ${selected ? "ring-4 ring-[#0D47A1] ring-offset-2" : ""}`}
+                  className={`relative flex min-h-[104px] flex-col items-center justify-center gap-1 rounded-2xl border-t-4 bg-white p-3 text-center shadow-sm transition active:scale-95 ${
+                    occupied ? "border-t-red-500" : "border-t-emerald-500"
+                  } ${selected ? "ring-4 ring-[#0D47A1] ring-offset-2" : "ring-1 ring-slate-100"}`}
                 >
-                  <span className="text-lg font-extrabold">{table.name}</span>
-                  {table.number_of_chairs != null && (
-                    <span className="text-[11px] font-medium opacity-70">
-                      {table.number_of_chairs} Seat{table.number_of_chairs === 1 ? "" : "s"}
+                  <span
+                    className={`absolute end-2 top-2 flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      occupied ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-700"
+                    }`}
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full ${occupied ? "bg-red-500" : "bg-emerald-500"}`} />
+                    {occupied ? "Occupied" : "Available"}
+                  </span>
+                  {/* Table number is the dominant element on the card --
+                      seats/floor are secondary context, dimmed and shrunk
+                      so the number wins the eye. */}
+                  <span className="mt-3 text-2xl font-extrabold text-slate-900">{table.name}</span>
+                  {(table.number_of_chairs != null || table.floor_name) && (
+                    <span className="text-[11px] font-medium text-slate-400">
+                      {table.number_of_chairs != null
+                        ? `${table.number_of_chairs} Seat${table.number_of_chairs === 1 ? "" : "s"}`
+                        : ""}
+                      {table.number_of_chairs != null && table.floor_name ? " · " : ""}
+                      {table.floor_name || ""}
                     </span>
                   )}
-                  {table.floor_name && <span className="text-[11px] opacity-80">{table.floor_name}</span>}
-                  {occupied ? (
-                    <span className="text-xs font-semibold opacity-95">
+                  {occupied && (
+                    <span className="text-xs font-semibold text-slate-500">
                       {running.length} KOT{running.length > 1 ? "s" : ""} · ₹{total.toFixed(0)}
                     </span>
-                  ) : (
-                    <span className="text-xs font-semibold opacity-95">Available</span>
                   )}
                 </button>
               );

@@ -14,6 +14,7 @@ import type { CreationListPageConfig } from "../../../components/creation/Creati
 
 const config: CreationListPageConfig<Floor> = {
   breadcrumbType: "floor",
+  moduleTabsType: "kot",
   entityLabel: "Floor",
   columns: floorColumns,
   getAll: getFloors,

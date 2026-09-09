@@ -4,7 +4,7 @@
 // in authStore) or via the "Lock Terminal" button in the POS top bar
 // (TopNav.tsx), which clears the active identity but keeps
 // tenantAdminId so this screen never has to ask which company again.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
 import { staffPinLogin } from "../../services/authService";
@@ -19,6 +19,23 @@ export default function StaffPinLogin() {
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // No tenantAdminId means no admin/cashier has ever signed in on this
+  // device/browser -- this screen has nothing to scope a staff PIN
+  // against, so it's a dead end (see the file-header comment above).
+  // Bounce back to / immediately with a message rather than letting the
+  // keypad sit there and only fail on submit.
+  useEffect(() => {
+    if (!tenantAdminId) {
+      navigate("/", {
+        state: {
+          message:
+            "Please sign in as an admin first to authorize this device for staff use.",
+        },
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenantAdminId]);
 
   const press = (key: string) => {
     if (loading) return;

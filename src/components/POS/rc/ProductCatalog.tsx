@@ -20,6 +20,14 @@ function getStockStatus(product: any): "out" | "low" | null {
   return null;
 }
 
+// A variant group (Half/Full/Quarter siblings, see productVariants.ts) is
+// out of stock only when EVERY sibling variant is -- not a raw stock sum,
+// which would wrongly flag a group containing a non-inventory size
+// (always available) as unavailable.
+function isGroupOutOfStock(group: VariantGroup): boolean {
+  return group.variants.every((v: any) => getStockStatus(v) === "out");
+}
+
 // KOT/kitchen ticketing is a physical-item concept -- services (AC Repair,
 // consultation fees, etc.) have nothing for the kitchen to prep and are
 // already hard-blocked from KOT server-side (see project memory: services
@@ -183,12 +191,15 @@ export default function ProductCatalog({ products, categoryId, onAddItem, showIm
                     name: item.displayName,
                     price: item.fromPrice,
                     image_url: item.variants[0]?.image_url,
-                    // Group tile isn't itself a stock-tracked row -- each
-                    // variant carries its own real stock, checked once a
-                    // specific size is actually picked. Marking the tile
-                    // non-inventory here just skips the out-of-stock/low
-                    // styling on the ambiguous collapsed button.
-                    is_non_inventory: true,
+                    // Group tile is non-inventory (no out-of-stock/low
+                    // styling on the ambiguous collapsed button) UNLESS
+                    // every sibling variant is actually out of stock, in
+                    // which case it's marked tracked+empty so the normal
+                    // ProductCard out-of-stock disable/label kicks in
+                    // (2026-09-08 fix -- was unconditionally non_inventory,
+                    // so a fully-out group still looked orderable).
+                    is_non_inventory: !isGroupOutOfStock(item),
+                    stock: 0,
                   }}
                   onAdd={() => setPickerGroup(item)}
                   showImage={showImages}
