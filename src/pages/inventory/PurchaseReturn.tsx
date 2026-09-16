@@ -86,7 +86,7 @@ function PurchaseReturnForm({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <div>
           <SupplierSearchInput
             value={formState.supplier_id ?? null}

@@ -26,19 +26,6 @@ export interface DiningTable {
   section_name?: string | null;
 }
 
-export interface Chair {
-  id: number;
-  admin_id: number;
-  name: string;
-  local_name?: string | null;
-  floor_id?: number | null;
-  section_id?: number | null;
-  table_id?: number | null;
-  floor_name?: string | null;
-  section_name?: string | null;
-  table_name?: string | null;
-}
-
 export interface OrderType {
   id: number;
   admin_id: number;
@@ -53,8 +40,6 @@ export interface Kitchen {
   name: string;
   local_name?: string | null;
   category?: string | null;
-  printer_name?: string | null;
-  printer_address?: string | null;
 }
 
 export interface PreparationMessage {

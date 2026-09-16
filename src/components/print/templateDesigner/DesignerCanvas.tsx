@@ -1,4 +1,5 @@
-import type { CSSProperties } from "react";
+import { createContext, useContext, useMemo, type CSSProperties } from "react";
+import { NEUTRAL_FALLBACK_CURRENCY } from "../../../utils/currencyFromCountry";
 import type {
   DesignerDocumentFieldKey,
   DesignerPaymentFieldSetting,
@@ -6,6 +7,10 @@ import type {
 } from "./designerTypes";
 import { normalizeDesignerSettings } from "./templateDesignerConfig";
 import { translate, useLanguage } from "../../../i18n";
+import {
+  formatTaxCellLines,
+  type InvoiceTemplateProps,
+} from "../templates/invoice/invoiceTemplateTypes";
 
 type Props = {
   settings: DesignerSettings;
@@ -18,9 +23,21 @@ type Props = {
     swift?: string;
     branch?: string;
   } | null;
+  /**
+   * Real document data for the document actually being printed. When
+   * supplied, every dynamic field (customer/company details, document
+   * number/date, items, totals, payment mode, narration, terms) is bound to
+   * this data instead of the Template Designer's sample/preview fixture.
+   * When omitted (Template Designer preview with no real document), the
+   * sample fixture is used so editing a template still shows useful values.
+   */
+  printData?: InvoiceTemplateProps | null;
 };
 
-const rows: Record<string, string>[] = [
+// Template Designer sample/preview fixture — used ONLY when no real
+// printData is supplied (design-time preview). Never used to override real
+// document data.
+const sampleRows: Record<string, string>[] = [
   {
     sl: "1",
     itemCode: "ITM-001",
@@ -51,10 +68,152 @@ const rows: Record<string, string>[] = [
   },
 ];
 
+const sampleDocumentFieldValues: Record<DesignerDocumentFieldKey, string> = {
+  invoiceNumber: "INV-2024-001",
+  invoiceDate: "2024-03-20",
+  dueDate: "2024-03-20",
+  lpoNumber: "LPO-1001",
+  employeeName: "John Smith",
+  employeeNumber: "EMP-001",
+  currency: "AED",
+  contractNo: "CNT-4502",
+};
+
+const SAMPLE_CUSTOMER_TAX_ID = "TAX123456789";
+const SAMPLE_CUSTOMER_ACCOUNT_NO = "1234567890";
+const SAMPLE_PAY_MODE = "Cash";
+const SAMPLE_NARRATION = "Test";
+const SAMPLE_TERMS =
+  "Payment is due within 30 days. Late payments are subject to a 2% monthly fee.";
+const SAMPLE_TOTALS = {
+  subtotal: "2995.00",
+  discount: "299.50",
+  totalBeforeVat: "2695.50",
+  vatAmount: "539.10",
+  additionalCharges: "0.00",
+  roundOff: "0.00",
+  netAmount: "3234.60",
+};
+
+type DesignerRuntimeBindings = {
+  rows: Record<string, string>[];
+  documentFieldValues: Record<DesignerDocumentFieldKey, string>;
+  totals: typeof SAMPLE_TOTALS;
+  terms: string;
+  customerTaxId: string;
+  customerAccountNo: string;
+  payMode: string;
+  narration: string;
+};
+
+const SAMPLE_RUNTIME: DesignerRuntimeBindings = {
+  rows: sampleRows,
+  documentFieldValues: sampleDocumentFieldValues,
+  totals: SAMPLE_TOTALS,
+  terms: SAMPLE_TERMS,
+  customerTaxId: SAMPLE_CUSTOMER_TAX_ID,
+  customerAccountNo: SAMPLE_CUSTOMER_ACCOUNT_NO,
+  payMode: SAMPLE_PAY_MODE,
+  narration: SAMPLE_NARRATION,
+};
+
+// Provides the resolved runtime bindings (real document data, or the
+// Designer's sample fixture when there is none) to every nested
+// preset/shared sub-component without threading new props through each of
+// the 6 render paths. Defaults to the sample fixture so any component that
+// somehow renders outside the provider still shows a safe preview value
+// rather than crashing or leaking undefined.
+const DesignerRuntimeContext =
+  createContext<DesignerRuntimeBindings>(SAMPLE_RUNTIME);
+
+/**
+ * Build the real-document runtime bindings for a custom Designer template.
+ *
+ * Precedence: real printData value -> reasonable runtime fallback (e.g. the
+ * platform's default currency symbol) -> the Designer's sample/preview
+ * fixture, used ONLY when no real printData was supplied at all. Sample
+ * values must never override real printData, and fields with no equivalent
+ * on InvoiceTemplateProps are left blank for real prints rather than
+ * fabricated.
+ */
+function buildRuntimeBindings(
+  printData: InvoiceTemplateProps | null | undefined,
+): DesignerRuntimeBindings {
+  if (!printData) return SAMPLE_RUNTIME;
+
+  const currency = printData.currencySymbol || NEUTRAL_FALLBACK_CURRENCY;
+
+  const rows: Record<string, string>[] = (printData.items || []).map(
+    (item, index) => {
+      const qty = item.qty || 0;
+      const price = item.price || 0;
+      const total = item.total ?? 0;
+      const taxableAmount = qty * price;
+      const vatAmount = Math.max(total - taxableAmount, 0);
+
+      return {
+        sl: String(index + 1),
+        itemCode: item.name || "",
+        barcode: "",
+        description: item.description || item.name || "",
+        qty: String(item.qty ?? ""),
+        unit: "",
+        rate: price.toFixed(2),
+        disc: "0.00",
+        taxableAmount: taxableAmount.toFixed(2),
+        vatPercent: formatTaxCellLines(item).join(", "),
+        vatAmount: vatAmount.toFixed(2),
+        totalAmount: total.toFixed(2),
+      };
+    },
+  );
+
+  const subtotal = printData.subtotal ?? 0;
+  const discount = printData.discount ?? 0;
+  const vatAmount = printData.taxAmount ?? 0;
+  const netAmount = printData.total ?? 0;
+
+  return {
+    rows,
+    documentFieldValues: {
+      invoiceNumber: printData.invoiceNo || "",
+      invoiceDate: printData.invoiceDate || "",
+      dueDate: printData.dueDate || printData.invoiceDate || "",
+      // No source field exists on InvoiceTemplateProps for these — leave
+      // blank for real prints rather than showing the Designer's sample.
+      lpoNumber: "",
+      employeeName: "",
+      employeeNumber: "",
+      currency,
+      contractNo: "",
+    },
+    totals: {
+      subtotal: subtotal.toFixed(2),
+      discount: discount.toFixed(2),
+      totalBeforeVat: (subtotal - discount).toFixed(2),
+      vatAmount: vatAmount.toFixed(2),
+      additionalCharges: "0.00",
+      roundOff: "0.00",
+      netAmount: netAmount.toFixed(2),
+    },
+    // Real terms if the document supplied any; blank (not the sample
+    // paragraph) when it did not, rather than showing fabricated terms on a
+    // real document.
+    terms: printData.terms || "",
+    // InvoiceTemplateProps has no customer tax-id / account-no fields — do
+    // not fabricate; leave blank for real prints.
+    customerTaxId: "",
+    customerAccountNo: "",
+    payMode: printData.paymentMode || "",
+    narration: (printData as { narration?: string }).narration || "",
+  };
+}
+
 export default function DesignerCanvas({
   settings: rawSettings,
   preview = false,
   bankDetails,
+  printData,
 }: Props) {
   useLanguage();
   const settings = normalizeDesignerSettings(rawSettings);
@@ -64,76 +223,94 @@ export default function DesignerCanvas({
   const visibleColumns = settings.lineItemColumns.filter(
     (column) => column.visible,
   );
+  // Real document data (when printing) takes over every dynamic field;
+  // otherwise every nested component below falls back to the Designer's
+  // sample/preview fixture via DesignerRuntimeContext's default value.
+  const runtime = useMemo(
+    () => buildRuntimeBindings(printData),
+    [printData],
+  );
 
   if (settings.preset === "modern") {
     return (
-      <ModernCanvas
-        primaryColor={primaryColor}
-        radius={radius}
-        settings={settings}
-        theme={theme}
-        visibleColumns={visibleColumns}
-        preview={preview}
-        bankDetails={bankDetails}
-      />
+      <DesignerRuntimeContext.Provider value={runtime}>
+        <ModernCanvas
+          primaryColor={primaryColor}
+          radius={radius}
+          settings={settings}
+          theme={theme}
+          visibleColumns={visibleColumns}
+          preview={preview}
+          bankDetails={bankDetails}
+        />
+      </DesignerRuntimeContext.Provider>
     );
   }
 
   if (settings.preset === "minimalist") {
     return (
-      <MinimalistCanvas
-        primaryColor={primaryColor}
-        radius={radius}
-        settings={settings}
-        theme={theme}
-        visibleColumns={visibleColumns}
-        preview={preview}
-        bankDetails={bankDetails}
-      />
+      <DesignerRuntimeContext.Provider value={runtime}>
+        <MinimalistCanvas
+          primaryColor={primaryColor}
+          radius={radius}
+          settings={settings}
+          theme={theme}
+          visibleColumns={visibleColumns}
+          preview={preview}
+          bankDetails={bankDetails}
+        />
+      </DesignerRuntimeContext.Provider>
     );
   }
 
   if (settings.preset === "professional") {
     return (
-      <ProfessionalCanvas
-        primaryColor={primaryColor}
-        radius={radius}
-        settings={settings}
-        theme={theme}
-        visibleColumns={visibleColumns}
-        preview={preview}
-        bankDetails={bankDetails}
-      />
+      <DesignerRuntimeContext.Provider value={runtime}>
+        <ProfessionalCanvas
+          primaryColor={primaryColor}
+          radius={radius}
+          settings={settings}
+          theme={theme}
+          visibleColumns={visibleColumns}
+          preview={preview}
+          bankDetails={bankDetails}
+        />
+      </DesignerRuntimeContext.Provider>
     );
   }
 
   if (settings.preset === "squadraBusiness") {
     return (
-      <SquadraBusinessCanvas
-        primaryColor={primaryColor}
-        radius={radius}
-        settings={settings}
-        visibleColumns={visibleColumns}
-        preview={preview}
-        bankDetails={bankDetails}
-      />
+      <DesignerRuntimeContext.Provider value={runtime}>
+        <SquadraBusinessCanvas
+          primaryColor={primaryColor}
+          radius={radius}
+          settings={settings}
+          visibleColumns={visibleColumns}
+          preview={preview}
+          bankDetails={bankDetails}
+        />
+      </DesignerRuntimeContext.Provider>
     );
   }
 
   if (settings.preset === "dotMatrix") {
     return (
-      <DotMatrixCanvas
-        primaryColor={primaryColor}
-        radius={radius}
-        settings={settings}
-        visibleColumns={visibleColumns}
-        preview={preview}
-        bankDetails={bankDetails}
-      />
+      <DesignerRuntimeContext.Provider value={runtime}>
+        <DotMatrixCanvas
+          primaryColor={primaryColor}
+          radius={radius}
+          settings={settings}
+          visibleColumns={visibleColumns}
+          preview={preview}
+          bankDetails={bankDetails}
+        />
+      </DesignerRuntimeContext.Provider>
     );
   }
 
   return (
+    <DesignerRuntimeContext.Provider value={runtime}>
     <div
       className="mx-auto min-h-[1280px] w-full max-w-[1040px] rounded-lg px-10 py-9"
       style={{
@@ -219,7 +396,7 @@ export default function DesignerCanvas({
           </thead>
 
           <tbody>
-            {rows.map((row, index) => (
+            {runtime.rows.map((row, index) => (
               <tr
                 key={index}
                 className={
@@ -265,14 +442,14 @@ export default function DesignerCanvas({
             {settings.showPaymode && (
               <div className="mt-12 text-[14px] leading-7 text-slate-700">
                 <p className="text-slate-500">{translate("PayMode")} :</p>
-                <p className="text-slate-950">{translate("Cash")}</p>
+                <p className="text-slate-950">{translate(runtime.payMode)}</p>
               </div>
             )}
 
             {settings.showNarration && (
               <div className="mt-7 text-[14px] leading-7 text-slate-700">
                 <p className="text-slate-500">{translate("Narration")} :</p>
-                <p className="text-slate-950">{translate("Test")}</p>
+                <p className="text-slate-950">{translate(runtime.narration)}</p>
               </div>
             )}
           </div>
@@ -304,6 +481,7 @@ export default function DesignerCanvas({
         )}
       </div>
     </div>
+    </DesignerRuntimeContext.Provider>
   );
 }
 
@@ -324,6 +502,7 @@ function ModernCanvas({
   preview: boolean;
   bankDetails?: Props["bankDetails"];
 }) {
+  const runtime = useContext(DesignerRuntimeContext);
   return (
     <div
       className="mx-auto min-h-[1280px] w-full max-w-[1040px] rounded-md bg-white px-6 py-10"
@@ -405,7 +584,7 @@ function ModernCanvas({
             )}
             <div className="mt-3 flex gap-8">
               {settings.showCustomerTaxId && (
-                <p>{translate(settings.customerTaxIdLabel)}: TAX123456789</p>
+                <p>{translate(settings.customerTaxIdLabel)}: {runtime.customerTaxId}</p>
               )}
               {settings.showCustomerEmail && (
                 <p>
@@ -428,7 +607,7 @@ function ModernCanvas({
                   <span className="text-slate-600">
                     {translate(settings.documentFieldSettings.invoiceNumber.label)}:
                   </span>
-                  <b>INV-2024-001</b>
+                  <b>{runtime.documentFieldValues.invoiceNumber}</b>
                 </p>
               )}
             {settings.documentFieldSettings.invoiceDate.enabled &&
@@ -437,7 +616,7 @@ function ModernCanvas({
                   <span className="text-slate-600">
                     {translate(settings.documentFieldSettings.invoiceDate.label)}:
                   </span>
-                  <b>2024-03-20</b>
+                  <b>{runtime.documentFieldValues.invoiceDate}</b>
                 </p>
               )}
           </div>
@@ -462,14 +641,14 @@ function ModernCanvas({
           {settings.showNarration && (
             <div className="mt-10 text-[14px] leading-6">
               <p className="text-[14px] text-slate-600">{translate("Narration")} :</p>
-              <p>{translate("Test")}</p>
+              <p>{translate(runtime.narration)}</p>
             </div>
           )}
 
           {settings.showPaymode && (
             <div className="mt-6 text-[14px] leading-6">
               <p className="text-[14px] text-slate-600">{translate("PayMode")} :</p>
-              <p>{translate("Cash")}</p>
+              <p>{translate(runtime.payMode)}</p>
             </div>
           )}
         </div>
@@ -491,9 +670,7 @@ function ModernCanvas({
                 {translate("Terms & Conditions")}
               </h3>
               <p className="mt-4 font-serif text-[15px] leading-6">
-                {translate(
-                  "Payment is due within 30 days. Late payments are subject to a 2% monthly fee.",
-                )}
+                {translate(runtime.terms)}
               </p>
             </section>
           )}
@@ -516,6 +693,7 @@ function ModernItemsTable({
   theme: PresetTheme;
   visibleColumns: DesignerSettings["lineItemColumns"];
 }) {
+  const runtime = useContext(DesignerRuntimeContext);
   return (
     <table
       className="mt-7 w-full border-collapse text-[13px]"
@@ -540,7 +718,7 @@ function ModernItemsTable({
       </thead>
 
       <tbody>
-        {rows.map((row, index) => (
+        {runtime.rows.map((row, index) => (
           <tr key={index} className={index % 2 === 1 ? "bg-slate-50" : ""}>
             {visibleColumns.map((column) => (
               <td
@@ -634,6 +812,7 @@ function MinimalistCanvas({
   preview: boolean;
   bankDetails?: Props["bankDetails"];
 }) {
+  const runtime = useContext(DesignerRuntimeContext);
   return (
     <div
       className="mx-auto min-h-[1060px] w-full max-w-[1040px] bg-white px-7 py-10"
@@ -695,7 +874,7 @@ function MinimalistCanvas({
                   <span className="text-slate-600">
                     {translate(settings.documentFieldSettings.invoiceNumber.label)}:{" "}
                   </span>
-                  <b>INV-2024-001</b>
+                  <b>{runtime.documentFieldValues.invoiceNumber}</b>
                 </p>
               )}
             {settings.documentFieldSettings.invoiceDate.enabled &&
@@ -704,7 +883,7 @@ function MinimalistCanvas({
                   <span className="text-slate-600">
                     {translate(settings.documentFieldSettings.invoiceDate.label)}:{" "}
                   </span>
-                  <b>2024-03-20</b>
+                  <b>{runtime.documentFieldValues.invoiceDate}</b>
                 </p>
               )}
           </div>
@@ -742,7 +921,7 @@ function MinimalistCanvas({
               <p className="mb-4 text-[14px] font-bold uppercase text-slate-600">
                 Tax ID
               </p>
-              <p>TAX123456789</p>
+              <p>{runtime.customerTaxId}</p>
             </div>
           )}
 
@@ -802,14 +981,14 @@ function MinimalistCanvas({
         {settings.showPaymode && (
           <div className="text-[14px] leading-6">
             <p className="text-[14px] text-slate-600">{translate("PayMode")} :</p>
-            <p className="text-slate-950">{translate("Cash")}</p>
+            <p className="text-slate-950">{translate(runtime.payMode)}</p>
           </div>
         )}
 
         {settings.showNarration && (
           <div className="mt-8 text-[14px] leading-6">
             <p className="text-[14px] text-slate-600">{translate("Narration")} :</p>
-            <p className="text-slate-950">{translate("Test")}</p>
+            <p className="text-slate-950">{translate(runtime.narration)}</p>
           </div>
         )}
       </div>
@@ -820,9 +999,7 @@ function MinimalistCanvas({
             {translate("Terms & Conditions")}
           </h3>
           <p className="mt-4 font-serif text-[15px] leading-6">
-            {translate(
-              "Payment is due within 30 days. Late payments are subject to a 2% monthly fee.",
-            )}
+            {translate(runtime.terms)}
           </p>
         </section>
       )}
@@ -835,6 +1012,7 @@ function MinimalistItemsTable({
 }: {
   visibleColumns: DesignerSettings["lineItemColumns"];
 }) {
+  const runtime = useContext(DesignerRuntimeContext);
   return (
     <table className="mt-10 w-full border-collapse text-[13px]">
       <thead>
@@ -855,7 +1033,7 @@ function MinimalistItemsTable({
       </thead>
 
       <tbody>
-        {rows.map((row) => (
+        {runtime.rows.map((row) => (
           <tr key={row.sl}>
             {visibleColumns.map((column) => (
               <td
@@ -890,6 +1068,7 @@ function ProfessionalCanvas({
   preview: boolean;
   bankDetails?: Props["bankDetails"];
 }) {
+  const runtime = useContext(DesignerRuntimeContext);
   return (
     <div
       className="mx-auto min-h-[1220px] w-full max-w-[1040px] bg-white px-12 py-12"
@@ -946,7 +1125,7 @@ function ProfessionalCanvas({
                   <span className="text-slate-600">
                     {translate(settings.documentFieldSettings.invoiceNumber.label)}:{" "}
                   </span>
-                  <b>INV-2024-001</b>
+                  <b>{runtime.documentFieldValues.invoiceNumber}</b>
                 </p>
               )}
             {settings.documentFieldSettings.invoiceDate.enabled &&
@@ -955,7 +1134,7 @@ function ProfessionalCanvas({
                   <span className="text-slate-600">
                     {translate(settings.documentFieldSettings.invoiceDate.label)}:{" "}
                   </span>
-                  <b>2024-03-20</b>
+                  <b>{runtime.documentFieldValues.invoiceDate}</b>
                 </p>
               )}
           </div>
@@ -995,7 +1174,7 @@ function ProfessionalCanvas({
               <span className="text-slate-600">
                 {translate(settings.customerTaxIdLabel)}:{" "}
               </span>
-              TAX123456789
+              {runtime.customerTaxId}
             </p>
           )}
           {settings.showCustomerPhone && (
@@ -1029,7 +1208,7 @@ function ProfessionalCanvas({
         {settings.showNarration && (
           <div className="text-[14px] leading-6">
             <p className="text-[14px] text-slate-600">{translate("Narration")} :</p>
-            <p className="text-slate-950">{translate("Test")}</p>
+            <p className="text-slate-950">{translate(runtime.narration)}</p>
           </div>
         )}
 
@@ -1054,9 +1233,7 @@ function ProfessionalCanvas({
                 {translate("Terms & Conditions")}
               </h3>
               <p className="mt-4 font-serif text-[15px] leading-6">
-                {translate(
-                  "Payment is due within 30 days. Late payments are subject to a 2% monthly fee.",
-                )}
+                {translate(runtime.terms)}
               </p>
             </div>
           </section>
@@ -1065,14 +1242,14 @@ function ProfessionalCanvas({
         {settings.showPaymode && (
           <div className="mt-12 text-[14px] leading-6">
             <p className="text-[14px] text-slate-600">{translate("PayMode")} :</p>
-            <p className="text-slate-950">{translate("Cash")}</p>
+            <p className="text-slate-950">{translate(runtime.payMode)}</p>
           </div>
         )}
 
         {settings.showNarration && (
           <div className="mt-8 text-[14px] leading-6">
             <p className="text-[14px] text-slate-600">{translate("Narration")} :</p>
-            <p className="text-slate-950">{translate("Test")}</p>
+            <p className="text-slate-950">{translate(runtime.narration)}</p>
           </div>
         )}
       </div>
@@ -1085,6 +1262,7 @@ function ProfessionalItemsTable({
 }: {
   visibleColumns: DesignerSettings["lineItemColumns"];
 }) {
+  const runtime = useContext(DesignerRuntimeContext);
   return (
     <table className="mt-3 w-full border-collapse overflow-hidden rounded-md border-l-4 border-l-[#2563eb] text-[13px]">
       <thead>
@@ -1105,7 +1283,7 @@ function ProfessionalItemsTable({
       </thead>
 
       <tbody>
-        {rows.map((row) => (
+        {runtime.rows.map((row) => (
           <tr key={row.sl}>
             {visibleColumns.map((column) => (
               <td
@@ -1163,6 +1341,7 @@ function SquadraBusinessCanvas({
   preview: boolean;
   bankDetails?: Props["bankDetails"];
 }) {
+  const runtime = useContext(DesignerRuntimeContext);
   return (
     <div
       className="mx-auto min-h-[1120px] w-full max-w-[1040px] rounded-lg bg-white px-7 py-5"
@@ -1188,7 +1367,7 @@ function SquadraBusinessCanvas({
                 <span className="text-slate-600">
                   {translate(settings.documentFieldSettings.invoiceNumber.label)}:
                 </span>
-                <b>INV-2024-001</b>
+                <b>{runtime.documentFieldValues.invoiceNumber}</b>
               </p>
             )}
           {settings.documentFieldSettings.invoiceDate.enabled &&
@@ -1197,7 +1376,7 @@ function SquadraBusinessCanvas({
                 <span className="text-slate-600">
                   {translate(settings.documentFieldSettings.invoiceDate.label)}:
                 </span>
-                <b>2024-03-20</b>
+                <b>{runtime.documentFieldValues.invoiceDate}</b>
               </p>
             )}
         </div>
@@ -1245,7 +1424,7 @@ function SquadraBusinessCanvas({
           )}
           {settings.showCustomerAccountNo && (
             <p className="mt-3">
-              {translate(settings.customerAccountNoLabel)}: 1234567890
+              {translate(settings.customerAccountNoLabel)}: {runtime.customerAccountNo}
             </p>
           )}
           {settings.showCustomerAddress && (
@@ -1254,7 +1433,7 @@ function SquadraBusinessCanvas({
             </p>
           )}
           {settings.showCustomerTaxId && (
-            <p>{translate(settings.customerTaxIdLabel)}: TAX123456789</p>
+            <p>{translate(settings.customerTaxIdLabel)}: {runtime.customerTaxId}</p>
           )}
           {settings.showCustomerPhone && (
             <p>
@@ -1279,9 +1458,7 @@ function SquadraBusinessCanvas({
                 {translate("Terms & Conditions")}
               </h3>
               <p className="mt-4 font-serif text-[13px] leading-6">
-                {translate(
-                  "Payment is due within 30 days. Late payments are subject to a 2% monthly fee.",
-                )}
+                {translate(runtime.terms)}
               </p>
             </section>
           )}
@@ -1304,14 +1481,14 @@ function SquadraBusinessCanvas({
           {settings.showPaymode && (
             <div>
               <p className="text-slate-600">{translate("PayMode")} :</p>
-              <p>{translate("Cash")}</p>
+              <p>{translate(runtime.payMode)}</p>
             </div>
           )}
 
           {settings.showNarration && (
             <div className="mt-4">
               <p className="text-slate-600">{translate("Narration")} :</p>
-              <p>{translate("Test")}</p>
+              <p>{translate(runtime.narration)}</p>
             </div>
           )}
         </div>
@@ -1335,14 +1512,21 @@ function SquadraBusinessCanvas({
 }
 
 function SquadraTotals({ settings }: { settings: DesignerSettings }) {
+  const runtime = useContext(DesignerRuntimeContext);
   const totals: { field: DesignerPaymentFieldSetting; value: string }[] = [
-    { field: settings.totalFieldSettings.subtotal, value: "2995.00" },
-    { field: settings.totalFieldSettings.discount, value: "299.50" },
-    { field: settings.totalFieldSettings.totalBeforeVat, value: "2695.50" },
-    { field: settings.totalFieldSettings.vatAmount, value: "539.10" },
-    { field: settings.totalFieldSettings.additionalCharges, value: "0.00" },
-    { field: settings.totalFieldSettings.roundOff, value: "0.00" },
-    { field: settings.totalFieldSettings.netAmount, value: "3234.60" },
+    { field: settings.totalFieldSettings.subtotal, value: runtime.totals.subtotal },
+    { field: settings.totalFieldSettings.discount, value: runtime.totals.discount },
+    {
+      field: settings.totalFieldSettings.totalBeforeVat,
+      value: runtime.totals.totalBeforeVat,
+    },
+    { field: settings.totalFieldSettings.vatAmount, value: runtime.totals.vatAmount },
+    {
+      field: settings.totalFieldSettings.additionalCharges,
+      value: runtime.totals.additionalCharges,
+    },
+    { field: settings.totalFieldSettings.roundOff, value: runtime.totals.roundOff },
+    { field: settings.totalFieldSettings.netAmount, value: runtime.totals.netAmount },
   ];
 
   return (
@@ -1373,6 +1557,7 @@ function SquadraItemsTable({
 }: {
   visibleColumns: DesignerSettings["lineItemColumns"];
 }) {
+  const runtime = useContext(DesignerRuntimeContext);
   return (
     <table className="mt-8 w-full border-collapse text-[13px]">
       <thead>
@@ -1393,7 +1578,7 @@ function SquadraItemsTable({
       </thead>
 
       <tbody>
-        {rows.map((row, index) => (
+        {runtime.rows.map((row, index) => (
           <tr key={row.sl} className={index % 2 === 1 ? "bg-slate-50" : ""}>
             {visibleColumns.map((column) => (
               <td
@@ -1426,6 +1611,7 @@ function DotMatrixCanvas({
   preview: boolean;
   bankDetails?: Props["bankDetails"];
 }) {
+  const runtime = useContext(DesignerRuntimeContext);
   return (
     <div
       className="mx-auto min-h-[1320px] w-full max-w-[1040px] bg-white px-8 py-14"
@@ -1484,7 +1670,7 @@ function DotMatrixCanvas({
           )}
           {settings.showCustomerAccountNo && (
             <p className="mt-3">
-              {translate(settings.customerAccountNoLabel)}: 1234567890
+              {translate(settings.customerAccountNoLabel)}: {runtime.customerAccountNo}
             </p>
           )}
           {settings.showCustomerAddress && (
@@ -1493,7 +1679,7 @@ function DotMatrixCanvas({
             </p>
           )}
           {settings.showCustomerTaxId && (
-            <p>{translate(settings.customerTaxIdLabel)}: TAX123456789</p>
+            <p>{translate(settings.customerTaxIdLabel)}: {runtime.customerTaxId}</p>
           )}
           {settings.showCustomerPhone && (
             <p>
@@ -1514,7 +1700,7 @@ function DotMatrixCanvas({
                 <span className="text-slate-600">
                   {translate(settings.documentFieldSettings.invoiceNumber.label)}:
                 </span>
-                <b>INV-2024-001</b>
+                <b>{runtime.documentFieldValues.invoiceNumber}</b>
               </p>
             )}
           {settings.documentFieldSettings.invoiceDate.enabled &&
@@ -1523,7 +1709,7 @@ function DotMatrixCanvas({
                 <span className="text-slate-600">
                   {translate(settings.documentFieldSettings.invoiceDate.label)}:
                 </span>
-                <b>2024-03-20</b>
+                <b>{runtime.documentFieldValues.invoiceDate}</b>
               </p>
             )}
         </div>
@@ -1549,14 +1735,14 @@ function DotMatrixCanvas({
           {settings.showPaymode && (
             <div className="mt-10 text-[14px] leading-6">
               <p className="text-slate-600">{translate("PayMode")} :</p>
-              <p>{translate("Cash")}</p>
+              <p>{translate(runtime.payMode)}</p>
             </div>
           )}
 
           {settings.showNarration && (
             <div className="mt-7 text-[14px] leading-6">
               <p className="text-slate-600">{translate("Narration")} :</p>
-              <p>{translate("Test")}</p>
+              <p>{translate(runtime.narration)}</p>
             </div>
           )}
 
@@ -1566,9 +1752,7 @@ function DotMatrixCanvas({
                 {translate("Terms & Conditions")}
               </h3>
               <p className="mt-4 font-serif text-[13px] leading-6">
-                {translate(
-                  "Payment is due within 30 days. Late payments are subject to a 2% monthly fee.",
-                )}
+                {translate(runtime.terms)}
               </p>
             </section>
           )}
@@ -1588,7 +1772,7 @@ function DotMatrixCanvas({
 
           <div className="text-right">
             <p>{translate("For")}:</p>
-            <p>Mysale Books</p>
+            <p>{settings.companyName}</p>
             <div className="ml-auto mt-5 h-px w-52 bg-slate-950" />
             <p>{translate("Authorised Signatory")}</p>
           </div>
@@ -1603,6 +1787,7 @@ function DotMatrixItemsTable({
 }: {
   visibleColumns: DesignerSettings["lineItemColumns"];
 }) {
+  const runtime = useContext(DesignerRuntimeContext);
   return (
     <table className="mx-6 mt-4 w-[calc(100%-3rem)] border-collapse text-[13px]">
       <thead>
@@ -1623,7 +1808,7 @@ function DotMatrixItemsTable({
       </thead>
 
       <tbody>
-        {rows.map((row, index) => (
+        {runtime.rows.map((row, index) => (
           <tr key={row.sl} className={index % 2 === 1 ? "bg-slate-50" : ""}>
             {visibleColumns.map((column) => (
               <td
@@ -1775,17 +1960,6 @@ function getPresetTheme(settings: DesignerSettings): PresetTheme {
   return themes[settings.preset] || themes.minimal;
 }
 
-const documentFieldValues: Record<DesignerDocumentFieldKey, string> = {
-  invoiceNumber: "INV-2024-001",
-  invoiceDate: "2024-03-20",
-  dueDate: "2024-03-20",
-  lpoNumber: "LPO-1001",
-  employeeName: "John Smith",
-  employeeNumber: "EMP-001",
-  currency: "AED",
-  contractNo: "CNT-4502",
-};
-
 function companyLabel(settings: DesignerSettings, text: string) {
   return settings.showCompanyFieldLabels ? `${text}: ` : "";
 }
@@ -1797,6 +1971,7 @@ function DocumentDetails({
   settings: DesignerSettings;
   theme: PresetTheme;
 }) {
+  const runtime = useContext(DesignerRuntimeContext);
   const fields = Object.entries(settings.documentFieldSettings) as [
     DesignerDocumentFieldKey,
     DesignerSettings["documentFieldSettings"][DesignerDocumentFieldKey],
@@ -1844,7 +2019,7 @@ function DocumentDetails({
             }}
           >
             <span style={{ color: theme.mutedTextColor }}>{translate(field.label)}:</span>
-            <b>{documentFieldValues[key]}</b>
+            <b>{runtime.documentFieldValues[key]}</b>
           </p>
         ))}
       </div>
@@ -1859,6 +2034,7 @@ function CustomerDetails({
   settings: DesignerSettings;
   theme: PresetTheme;
 }) {
+  const runtime = useContext(DesignerRuntimeContext);
   return (
     <section
       className="relative mt-16"
@@ -1907,7 +2083,7 @@ function CustomerDetails({
                 settings.showCustomerFieldLabels,
                 settings.customerAccountNoLabel,
               )}
-              1234567890
+              {runtime.customerAccountNo}
             </p>
           )}
 
@@ -1930,7 +2106,7 @@ function CustomerDetails({
                 settings.showCustomerFieldLabels,
                 settings.customerTaxIdLabel,
               )}
-              TAX123456789
+              {runtime.customerTaxId}
             </p>
           )}
 
@@ -2192,6 +2368,7 @@ function PaymentTotals({
   radius: string;
   settings: DesignerSettings;
 }) {
+  const runtime = useContext(DesignerRuntimeContext);
   const totalsStyle = settings.paymentStyles.totals;
   const table = totalsStyle.table;
   const justifyClass =
@@ -2245,37 +2422,37 @@ function PaymentTotals({
             setting={settings.totalFieldSettings.subtotal}
             style={lineBorder}
             typography={totalsStyle.typography}
-            value="2995.00"
+            value={runtime.totals.subtotal}
           />
           <PaymentLine
             setting={settings.totalFieldSettings.discount}
             style={lineBorder}
             typography={totalsStyle.typography}
-            value="299.50"
+            value={runtime.totals.discount}
           />
           <PaymentLine
             setting={settings.totalFieldSettings.totalBeforeVat}
             style={lineBorder}
             typography={totalsStyle.typography}
-            value="2695.50"
+            value={runtime.totals.totalBeforeVat}
           />
           <PaymentLine
             setting={settings.totalFieldSettings.vatAmount}
             style={lineBorder}
             typography={totalsStyle.typography}
-            value="539.10"
+            value={runtime.totals.vatAmount}
           />
           <PaymentLine
             setting={settings.totalFieldSettings.additionalCharges}
             style={lineBorder}
             typography={totalsStyle.typography}
-            value="0.00"
+            value={runtime.totals.additionalCharges}
           />
           <PaymentLine
             setting={settings.totalFieldSettings.roundOff}
             style={lineBorder}
             typography={totalsStyle.typography}
-            value="0.00"
+            value={runtime.totals.roundOff}
           />
         </div>
 
@@ -2301,7 +2478,7 @@ function PaymentTotals({
                 fontWeight: 700,
               }}
             >
-              3234.60
+              {runtime.totals.netAmount}
             </span>
           </div>
         )}
@@ -2334,6 +2511,7 @@ function PaymentLine({
 }
 
 function TermsAndConditions({ settings }: { settings: DesignerSettings }) {
+  const runtime = useContext(DesignerRuntimeContext);
   const terms = settings.paymentStyles.terms;
   const titleStyle = terms.title;
 
@@ -2369,9 +2547,7 @@ function TermsAndConditions({ settings }: { settings: DesignerSettings }) {
           lineHeight: 1.5,
         }}
       >
-        {translate(
-          "Payment is due within 30 days. Late payments are subject to a 2% monthly fee.",
-        )}
+        {translate(runtime.terms)}
       </p>
     </section>
   );

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { HelpCircle } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { useLanguage } from "../../../../i18n";
 import { formatLabel } from "../DynamicSettingsPanel";
 
@@ -48,15 +49,13 @@ export function SwitchRow({
       className="flex items-center gap-4 text-[13px] font-medium text-slate-700"
     >
       <span
-        className={`relative h-5 w-10 rounded-full border transition ${
-          checked
-            ? "border-sky-200 bg-sky-200"
-            : "border-slate-300 bg-slate-100"
+        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+          checked ? "bg-emerald-500" : "bg-gray-300"
         }`}
       >
         <span
-          className={`absolute top-[-3px] h-6 w-6 rounded-full shadow-md transition ${
-            checked ? "left-[17px] bg-[#0072bc]" : "left-[-2px] bg-white"
+          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+            checked ? "translate-x-[18px]" : "translate-x-0.5"
           }`}
         />
       </span>
@@ -166,6 +165,10 @@ export function RangeControl({
   );
 }
 
+// Compact expandable group — replaces the old always-open "big card"
+// language (title row + HelpCircle icon, everything permanently expanded)
+// with a ~44px accordion header. Defaults open so nothing appears to have
+// disappeared; every field/handler inside is unchanged, only the wrapper.
 export function CardSection({
   title,
   children,
@@ -174,15 +177,25 @@ export function CardSection({
   children: ReactNode;
 }) {
   const { t } = useLanguage();
+  const [open, setOpen] = useState(true);
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5">
-      <div className="mb-5 flex items-center justify-between">
-        <h3 className="text-sm font-bold text-slate-700">{t(title)}</h3>
-        <HelpCircle size={18} className="text-slate-600" />
-      </div>
+    <section className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+      <button
+        type="button"
+        onClick={() => setOpen((current) => !current)}
+        className={`flex h-11 w-full items-center justify-between px-3.5 text-left ${
+          open ? "border-b border-gray-100" : ""
+        }`}
+      >
+        <h3 className="text-[13px] font-semibold text-slate-700">{t(title)}</h3>
+        <ChevronDown
+          size={15}
+          className={`text-slate-400 transition ${open ? "rotate-180" : ""}`}
+        />
+      </button>
 
-      <div className="space-y-6">{children}</div>
+      {open && <div className="space-y-5 p-4">{children}</div>}
     </section>
   );
 }

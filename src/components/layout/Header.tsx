@@ -1,5 +1,5 @@
 ﻿import React, { useEffect, useMemo, useState } from "react";
-import { ChevronDown, Globe, Search } from "lucide-react";
+import { ChevronDown, Globe, Menu, Search, X } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import ProfileDrawer from "./ProfileDrawer";
 import { sidebarConfig } from "../../config/sidebar";
@@ -8,6 +8,7 @@ import { useLanguage } from "../../i18n";
 import { getMyProfile } from "../../services/profileService";
 import type { SidebarItem } from "../../types/sidebar";
 import { hasPermission } from "../../utils/permissionAliases";
+import { useUIStore } from "../../store/uiStore";
 
 // Header (and the Layout it lives in) is mounted fresh by every single
 // page component -- there is no persistent layout route / <Outlet>, so
@@ -66,6 +67,7 @@ export const Header: React.FC = () => {
   const navigate = useNavigate();
 
   const { role, permissions } = useAuthStore();
+  const { toggleMobileDrawer } = useUIStore();
 
   const pages = useMemo(() => {
     const rawMenu = sidebarConfig[role ?? "user"] ?? [];
@@ -118,10 +120,19 @@ export const Header: React.FC = () => {
 
   return (
     <>
-      <header className="h-14 border-b px-6 flex items-center gap-4 sticky top-0 z-10 bg-white border-gray-200">
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-gray-200 bg-white px-2 sm:px-4 lg:gap-4 lg:px-6">
+        <button
+          type="button"
+          onClick={toggleMobileDrawer}
+          aria-label={t("Open menu")}
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-slate-700 hover:bg-gray-100 md:hidden"
+        >
+          <Menu size={22} />
+        </button>
+
         <Link
           to="/dashboard"
-          className="shrink-0 text-xl font-semibold hover:text-[#0146AD] text-gray-800"
+          className="shrink-0 text-base font-semibold text-gray-800 hover:text-[#0146AD] sm:text-lg lg:text-xl"
           title={t("Go to dashboard")}
         >
           PAYNTTAX
@@ -189,20 +200,29 @@ export const Header: React.FC = () => {
           )}
         </div>
 
-        <div className="ms-auto flex items-center gap-3">
+        <div className="ms-auto flex min-w-0 items-center gap-1.5 sm:gap-3">
+          <button
+            type="button"
+            onClick={() => setSearchOpen((value) => !value)}
+            aria-label={t("Search pages")}
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-slate-700 hover:bg-gray-100 md:hidden"
+          >
+            {searchOpen ? <X size={19} /> : <Search size={19} />}
+          </button>
+
           <div className="relative">
             <button
               type="button"
               onClick={() => setLanguageOpen((value) => !value)}
               onBlur={() => setTimeout(() => setLanguageOpen(false), 120)}
-              className="flex h-9 min-w-[86px] items-center justify-between gap-2 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+              className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 md:h-9 md:min-h-0 md:min-w-[86px] md:justify-between md:px-3"
               title={t("Choose language")}
             >
               <span className="flex items-center gap-2">
                 <Globe size={16} />
-                {currentLanguageLabel}
+                <span className="hidden md:inline">{currentLanguageLabel}</span>
               </span>
-              <ChevronDown size={15} />
+              <ChevronDown size={15} className="hidden md:block" />
             </button>
 
             {languageOpen && (
@@ -247,7 +267,7 @@ export const Header: React.FC = () => {
             )}
           </div>
 
-          <div className="text-end leading-tight">
+          <div className="hidden text-end leading-tight xl:block">
             <p className="text-[15px] capitalize text-gray-600">
               {role || "-"}
             </p>
@@ -257,12 +277,49 @@ export const Header: React.FC = () => {
             </p>
           </div>
 
-          <div
+          <button
+            type="button"
             onClick={() => setOpen(true)}
-            className="w-8 h-8 rounded-full cursor-pointer transition bg-blue-100 hover:bg-blue-200"
+            aria-label={t("Open profile")}
+            className="h-9 w-9 shrink-0 cursor-pointer rounded-full bg-blue-100 transition hover:bg-blue-200"
           />
         </div>
       </header>
+
+      {searchOpen && (
+        <div className="relative z-20 border-b border-gray-200 bg-white p-3 md:hidden">
+          <Search size={16} className="absolute start-6 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            autoFocus
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && matches[0]) goToPage(matches[0].path);
+              if (event.key === "Escape") {
+                setSearchOpen(false);
+                setQuery("");
+              }
+            }}
+            placeholder={t("Search pages")}
+            className="h-11 w-full rounded-md border border-slate-300 bg-white ps-9 pe-3 text-sm text-slate-900 outline-none focus:border-[#0146AD]"
+          />
+          {query.trim() && (
+            <div className="absolute start-3 end-3 top-[calc(100%+2px)] max-h-72 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-xl">
+              {matches.length ? matches.map((page) => (
+                <button
+                  type="button"
+                  key={`${page.path}-${page.group}-mobile`}
+                  onClick={() => goToPage(page.path)}
+                  className="block min-h-11 w-full px-3 py-2 text-start hover:bg-blue-50"
+                >
+                  <span className="block text-sm font-semibold text-slate-800">{t(page.name)}</span>
+                  {page.group && <span className="block text-xs text-slate-500">{page.group.split(" > ").filter(Boolean).map((part) => t(part)).join(" > ")}</span>}
+                </button>
+              )) : <div className="px-3 py-3 text-sm text-slate-500">{t("No page found")}</div>}
+            </div>
+          )}
+        </div>
+      )}
 
       <ProfileDrawer open={open} onClose={() => setOpen(false)} />
     </>

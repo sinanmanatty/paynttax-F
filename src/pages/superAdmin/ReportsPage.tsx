@@ -86,11 +86,11 @@ export default function ReportsPage() {
     <>
       <div className="print:hidden">
         <Layout>
-          <div className="space-y-3">
+          <div className="flex min-h-[calc(100dvh-72px)] flex-col gap-3">
             {/* BREADCRUMB */}
             <Breadcrumb type="SA_report" />
 
-            <MineWhiteBody>
+            <MineWhiteBody fillHeight>
               {/* HEADER */}
               <BillingHeaderCard type="SA_report" onPrintClick={() => handlePrint(filteredData)} />
 
@@ -101,7 +101,7 @@ export default function ReportsPage() {
               />
 
               {/* TABLE */}
-              <div className="p-4">
+              <div className="flex min-h-0 flex-1 flex-col p-3 sm:p-4">
                 {loading ? (
                   <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
                     Loading report data...
@@ -112,9 +112,11 @@ export default function ReportsPage() {
                   </div>
                 ) : (
                   <NormalTable
+                    cardsBelowDesktop
                     columns={reportColumns}
                     data={filteredData}
                     pagination={true}
+                    fillHeight
 
                     actions={{
                       print: true,

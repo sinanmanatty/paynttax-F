@@ -71,7 +71,9 @@ const MENU_PADDING = 10;
 
 function StatusActionsCell({ row }: { row: any }) {
   const [open, setOpen] = useState(false);
-  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(
+    null,
+  );
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -118,7 +120,10 @@ function StatusActionsCell({ row }: { row: any }) {
 
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) {
+      if (
+        triggerRef.current?.contains(target) ||
+        menuRef.current?.contains(target)
+      ) {
         return;
       }
       setOpen(false);
@@ -234,12 +239,14 @@ export const adminRequestColumns = [
   {
     key: "superAdmin",
     label: "Super Admin",
+    cardRole: "subtitle" as const,
   },
 
   {
     key: "country",
 
     label: "Country",
+    cardRole: "detail" as const,
 
     render: (row: any) => {
       // Real flag from the ISO code (via getCountryFlagEmoji), never the
@@ -259,22 +266,26 @@ export const adminRequestColumns = [
   {
     key: "company",
     label: "Company",
+    cardRole: "title" as const,
   },
 
   {
     key: "email",
     label: "Email",
+    cardRole: "subtitle" as const,
   },
 
   {
     key: "duration",
     label: "Expiry",
+    cardRole: "metric" as const,
   },
 
   {
     key: "status",
 
     label: "Status",
+    cardRole: "status" as const,
 
     render: (row: any) => <StatusActionsCell row={row} />,
   },

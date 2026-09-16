@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useLanguage } from "../../i18n";
 import { sidebarConfig } from "../../config/sidebar";
@@ -294,9 +294,14 @@ type ExpandedMenuProps = {
   menu: MenuItem[];
   location: ReturnType<typeof useLocation>;
   pendingRequestCount: number;
+  // Only passed by the mobile drawer -- a Link click both navigates AND
+  // (since there's no persistent layout route) unmounts Sidebar in the
+  // same tick, so this needs to close the drawer BEFORE that happens,
+  // not rely on some effect noticing the route changed.
+  onNavigate?: () => void;
 };
 
-const ExpandedMenu = ({ menu, location, pendingRequestCount }: ExpandedMenuProps) => {
+const ExpandedMenu = ({ menu, location, pendingRequestCount, onNavigate }: ExpandedMenuProps) => {
   const { t } = useLanguage();
   const [openL1, setOpenL1] = useState<string | null>(null);
   const [openL2, setOpenL2] = useState<string | null>(null);
@@ -330,6 +335,7 @@ const ExpandedMenu = ({ menu, location, pendingRequestCount }: ExpandedMenuProps
             ) : (
               <Link
                 to={item.path}
+                onClick={onNavigate}
                 className="flex items-center gap-3 px-3 py-2 hover:bg-gray-100"
               >
                 <div className="relative flex items-center border-[#0146AD] justify-center text-[#0146AD]">
@@ -366,6 +372,7 @@ const ExpandedMenu = ({ menu, location, pendingRequestCount }: ExpandedMenuProps
                       ) : (
                         <Link
                           to={sub.path}
+                          onClick={onNavigate}
                           className="block px-3 py-2 text-sm text-gray-600 hover:text-[#0146AD] hover:bg-gray-50 rounded"
                         >
                           {t(sub.name)}
@@ -377,6 +384,7 @@ const ExpandedMenu = ({ menu, location, pendingRequestCount }: ExpandedMenuProps
                             <Link
                               key={leaf.name}
                               to={leaf.path}
+                              onClick={onNavigate}
                               className="block px-3 py-1.5 text-sm text-gray-500 hover:text-[#0146AD] hover:bg-gray-50 rounded"
                             >
                               {t(leaf.name)}
@@ -401,7 +409,7 @@ const ExpandedMenu = ({ menu, location, pendingRequestCount }: ExpandedMenuProps
 // ─── Main Sidebar ─────────────────────────────────────────────────────────────
 const Sidebar = () => {
   const { t, isRTL } = useLanguage();
-  const { collapsed, toggleSidebar } = useUIStore();
+  const { collapsed, toggleSidebar, isMobileDrawerOpen, closeMobileDrawer } = useUIStore();
   const { role, permissions, businessCategory } = useAuthStore();
   const location = useLocation();
 
@@ -418,6 +426,17 @@ const Sidebar = () => {
   // AdminRequestsPage; refetches on navigation so it stays in step with
   // accept/reject/suspend actions taken there.
   const [pendingRequestCount, setPendingRequestCount] = useState(0);
+  const [isTablet, setIsTablet] = useState(() =>
+    window.matchMedia("(min-width: 768px) and (max-width: 1279px)").matches,
+  );
+  const compact = collapsed || isTablet;
+
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 768px) and (max-width: 1279px)");
+    const updateTablet = () => setIsTablet(media.matches);
+    media.addEventListener("change", updateTablet);
+    return () => media.removeEventListener("change", updateTablet);
+  }, []);
 
   useEffect(() => {
     if (role !== "administrator") return;
@@ -500,7 +519,7 @@ const Sidebar = () => {
 
   const handleSidebarItemEnter = useCallback(
     (itemName: string) => {
-      if (!collapsed) return;
+      if (!compact) return;
       mouseInSidebar.current = true;
       cancelClose();
       const el = menuItemRefs.current[itemName];
@@ -509,7 +528,7 @@ const Sidebar = () => {
         setHoveredL1(itemName);
       }
     },
-    [collapsed, cancelClose],
+    [compact, cancelClose],
   );
 
   const handleSidebarItemLeave = useCallback(() => {
@@ -535,10 +554,33 @@ const Sidebar = () => {
     setHoveredAnchor(null);
   }, [cancelClose]);
 
+  // Body scroll lock while the mobile drawer is open -- Sidebar remounts
+  // per page (no persistent layout route), so this effect re-applies
+  // cleanly on every mount rather than needing to survive navigation.
+  useEffect(() => {
+    if (!isMobileDrawerOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMobileDrawer();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [closeMobileDrawer, isMobileDrawerOpen]);
+
   return (
+    <>
+    {/* Desktop sidebar -- unchanged behavior, just hidden below md now. The
+        hover flyouts (L2Popup/L3Flyout) below are mouse-only by design
+        (onMouseEnter/onMouseLeave) and intentionally NOT reused on mobile --
+        the mobile drawer renders ExpandedMenu directly instead, since accordion
+        click-to-expand is what actually works with touch. */}
     <div
       dir={isRTL ? "rtl" : "ltr"}
-      className={`fixed top-0 start-0 h-screen bg-white border-e border-gray-200 flex flex-col transition-all duration-200 ${collapsed ? "w-24" : "w-64"}`}
+      className={`fixed start-0 top-0 hidden h-screen border-e border-gray-200 bg-white transition-all duration-200 md:flex md:flex-col ${compact ? "w-24" : "w-64"}`}
     >
       <div className="p-3 text-center shrink-0">
         <h1 className="text-lg font-bold">TT</h1>
@@ -546,9 +588,9 @@ const Sidebar = () => {
       </div>
 
       <div
-        className={`flex-1 ${collapsed ? "overflow-hidden" : "overflow-y-auto"}`}
+        className={`flex-1 ${compact ? "overflow-hidden" : "overflow-y-auto"}`}
       >
-        {collapsed ? (
+        {compact ? (
           menu.map((item) => {
             const isActive = location.pathname === item.path;
             return (
@@ -609,17 +651,60 @@ const Sidebar = () => {
         )}
       </div>
 
-      <div className="p-2 shrink-0">
+      <div className="hidden shrink-0 p-2 xl:block">
         <div className="h-px bg-gray-300 mb-3" />
         <button
           onClick={toggleSidebar}
-          className={`w-full flex ${collapsed ? "justify-center" : "items-center gap-2"} p-2 hover:bg-gray-100`}
+          className={`flex w-full ${collapsed ? "justify-center" : "items-center gap-2"} p-2 hover:bg-gray-100`}
         >
           <ChevronLeft className={`rtl:-scale-x-100 ${collapsed ? "size-3 rotate-180" : "size-3"}`} />
           {!collapsed && <span className="text-xs">{t("Collapse Menu")}</span>}
         </button>
       </div>
     </div>
+
+    {/* Mobile off-canvas drawer -- md:hidden, always mounted (so the
+        transform transition actually animates both directions) and made
+        non-interactive + invisible-via-transform/opacity when closed
+        rather than unmounted. Renders ExpandedMenu (click/accordion, not
+        hover) since that's what touch needs -- same menu data/filtering
+        as desktop, different interaction model only. */}
+    <div
+      className={`fixed inset-0 z-50 md:hidden ${isMobileDrawerOpen ? "" : "pointer-events-none"}`}
+      aria-hidden={!isMobileDrawerOpen}
+    >
+      <div
+        className={`absolute inset-0 bg-black/50 transition-opacity duration-200 ${isMobileDrawerOpen ? "opacity-100" : "opacity-0"}`}
+        onClick={closeMobileDrawer}
+      />
+      <div
+        dir={isRTL ? "rtl" : "ltr"}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("Navigation")}
+        className={`absolute top-0 start-0 h-full w-72 max-w-[80vw] bg-white shadow-2xl flex flex-col transition-transform duration-200 ${isMobileDrawerOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full"}`}
+      >
+        <div className="flex items-center justify-between p-3 shrink-0 border-b border-gray-200">
+          <h1 className="text-lg font-bold">TT</h1>
+          <button
+            onClick={closeMobileDrawer}
+            aria-label="Close menu"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md hover:bg-gray-100"
+          >
+            <X size={20} />
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto">
+          <ExpandedMenu
+            menu={menu}
+            location={location}
+            pendingRequestCount={pendingRequestCount}
+            onNavigate={closeMobileDrawer}
+          />
+        </div>
+      </div>
+    </div>
+    </>
   );
 };
 

@@ -58,7 +58,7 @@ const config: CreationListPageConfig<User> = {
     })),
   renderExpanded: (row) => (
     <div>
-      <div className="grid grid-cols-4 gap-4 rounded-md border border-gray-300 p-2 text-xs">
+      <div className="grid grid-cols-2 gap-4 rounded-md border border-gray-300 p-2 text-xs xl:grid-cols-4">
         {row.info?.map((item: any, index: number) => (
           <div key={index}>
             <p className="text-gray-400">{item.label}</p>

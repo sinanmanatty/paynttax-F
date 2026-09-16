@@ -69,6 +69,12 @@ const config: CreationListPageConfig<Branch> = {
     trn: f?.trn || "",
     logo: f?.logo,
   }),
+  validate: (f) => {
+    if (!f?.name?.trim()) return "Branch Name is required.";
+    if (!f?.code?.trim()) return "Branch Code is required.";
+    if (!f?.type?.trim()) return "Branch Type is required.";
+    return null;
+  },
 };
 
 export default function BranchPage() {

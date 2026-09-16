@@ -84,7 +84,9 @@ export default function ThermalReceiptPreview({
             </h1>
 
             <h2 className="mt-1 text-[10px] font-bold leading-tight">
-              {settings.thermalHeaderText || "COMPANYDETAILS.COMPANYLOCALNAME"}
+              {settings.thermalHeaderText ||
+                printData?.companyName ||
+                (isPreview ? "COMPANYDETAILS.COMPANYLOCALNAME" : "")}
             </h2>
 
             <p className="mt-4 text-[7px] font-semibold text-slate-500">
@@ -138,7 +140,7 @@ export default function ThermalReceiptPreview({
             </div>
           )}
 
-          {settings.thermalShowBarcode && (
+          {settings.thermalShowPaymode && (
             <div className="grid grid-cols-[80px_1fr] gap-2">
               <span className="text-[7px]">{translate("PAYMODE")}:</span>
               <span>{printData?.paymentMode || "DETAILS.PAYMODE"}</span>

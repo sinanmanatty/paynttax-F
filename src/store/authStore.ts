@@ -34,13 +34,6 @@ interface AuthState {
   businessCategory: BusinessCategory | null;
   staffRole: StaffRole | null;
   assignedKitchenId: number | null;
-  // The tenant Admin.id this terminal is scoped to -- for an "admin"-tier
-  // login this equals userId itself; for a "user"-tier login (including
-  // staff-pin-login) it's that User's admin_id. Survives lockTerminal()
-  // (unlike everything else, which lockTerminal clears) so the PIN screen
-  // knows which tenant to authenticate against without asking again. Only
-  // logout() clears it.
-  tenantAdminId: number | null;
 
   login: (
     user: string,
@@ -50,15 +43,7 @@ interface AuthState {
     businessCategory?: BusinessCategory | null,
     staffRole?: StaffRole | null,
     assignedKitchenId?: number | null,
-    tenantAdminId?: number | null,
   ) => void;
-
-  // "Fast terminal switching" -- clears the active staff identity (user/
-  // role/permissions/staffRole/assignedKitchenId) and the stored JWT, but
-  // deliberately keeps tenantAdminId so the PIN screen can re-authenticate
-  // a different staff member on this same terminal without re-entering
-  // which company/admin it belongs to. Not the same as logout().
-  lockTerminal: () => void;
 
   logout: () => void;
 }
@@ -73,7 +58,6 @@ export const useAuthStore = create<AuthState>()(
       businessCategory: null,
       staffRole: null,
       assignedKitchenId: null,
-      tenantAdminId: null,
 
       login: (
         user,
@@ -83,9 +67,8 @@ export const useAuthStore = create<AuthState>()(
         businessCategory = null,
         staffRole = null,
         assignedKitchenId = null,
-        tenantAdminId = null,
       ) =>
-        set((state) => ({
+        set(() => ({
           user,
           userId,
           role,
@@ -93,26 +76,7 @@ export const useAuthStore = create<AuthState>()(
           businessCategory,
           staffRole,
           assignedKitchenId,
-          // Don't clobber an already-known tenantAdminId with null on a
-          // call site that doesn't pass one (e.g. administrator/superAdmin
-          // logins never pass this) -- only overwrite when a real value
-          // is given.
-          tenantAdminId: tenantAdminId ?? state.tenantAdminId,
         })),
-      lockTerminal: () => {
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
-        return set((state) => ({
-          user: null,
-          userId: null,
-          role: null,
-          permissions: [],
-          businessCategory: null,
-          staffRole: null,
-          assignedKitchenId: null,
-          tenantAdminId: state.tenantAdminId,
-        }));
-      },
       logout: () =>
         set({
           user: null,
@@ -122,7 +86,6 @@ export const useAuthStore = create<AuthState>()(
           businessCategory: null,
           staffRole: null,
           assignedKitchenId: null,
-          tenantAdminId: null,
         }),
     }),
     {

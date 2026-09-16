@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
+import { NEUTRAL_FALLBACK_CURRENCY } from "../../utils/currencyFromCountry";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
@@ -50,7 +51,11 @@ function fmtDate(iso?: string): string {
   });
 }
 
-function fmtMoney(value?: number, currency = "INR"): string {
+// Backend now always resolves a real currency for every transaction
+// (fresh doc, or legacy-row fallback via resolve_tenant_currency) -- this
+// default only matters if a response somehow omits it entirely, so it
+// stays neutral rather than assuming "INR" for a non-Indian tenant.
+function fmtMoney(value?: number, currency = NEUTRAL_FALLBACK_CURRENCY): string {
   return `${currency} ${Number(value || 0).toFixed(2)}`;
 }
 
@@ -86,7 +91,7 @@ function getInitials(name?: string) {
 }
 
 function mapTransaction(transaction: TransactionOut) {
-  const currency = transaction.currency || "INR";
+  const currency = transaction.currency || NEUTRAL_FALLBACK_CURRENCY;
   const invoiceNo = getInvoiceNo(transaction as TransactionFieldBag);
 
   return {

@@ -63,33 +63,34 @@ export default function DocumentInfoPanel({
 
   return (
     <div className="space-y-4">
-      <h2 className="text-base font-semibold text-slate-700">
-        {t(config.title)}
-      </h2>
-
       {config.groups.map((group) => {
         const open = openGroup === group.title;
 
         return (
-          <section key={group.title} className="rounded-xl bg-white">
+          <section
+            key={group.title}
+            className="overflow-hidden rounded-lg border border-gray-200 bg-white"
+          >
             <button
               type="button"
               onClick={() => setOpenGroup(open ? "" : group.title)}
-              className="flex h-14 w-full items-center justify-between rounded-xl bg-white px-4 text-left text-slate-600 shadow-sm"
+              className={`flex h-11 w-full items-center justify-between px-3 text-left text-slate-600 ${
+                open ? "border-b border-gray-100" : ""
+              }`}
             >
-              <span className="flex items-center gap-3 text-sm font-medium">
+              <span className="flex items-center gap-2.5 text-[13px] font-medium">
                 {getGroupIcon(group.title)}
                 {t(group.title)}
               </span>
 
               <ChevronDown
-                size={18}
-                className={`transition ${open ? "rotate-180" : ""}`}
+                size={16}
+                className={`text-slate-400 transition ${open ? "rotate-180" : ""}`}
               />
             </button>
 
             {open && (
-              <div className="mt-3 rounded-xl border border-slate-200 bg-white p-4">
+              <div className="p-4">
                 {group.title === "Design Presets" ? (
                   <PresetPicker
                     value={settings.preset}
@@ -616,24 +617,24 @@ function DocumentSubDropdown({
   const { t } = useLanguage();
 
   return (
-    <section>
+    <section className="border-t border-gray-100 first:border-t-0">
       <button
         type="button"
         onClick={onClick}
-        className="flex h-20 w-full items-center justify-between bg-white px-1 text-left text-slate-600"
+        className="flex h-11 w-full items-center justify-between bg-white px-1 text-left text-slate-600"
       >
-        <span className="flex items-center gap-3 text-sm font-medium">
+        <span className="flex items-center gap-2.5 text-[13px] font-medium">
           {icon}
           {t(title)}
         </span>
 
         <ChevronDown
-          size={18}
-          className={`transition ${open ? "rotate-180" : ""}`}
+          size={15}
+          className={`text-slate-400 transition ${open ? "rotate-180" : ""}`}
         />
       </button>
 
-      {open && <div className="space-y-4 px-1 pb-4">{children}</div>}
+      {open && <div className="space-y-4 px-1 pb-4 pt-1">{children}</div>}
     </section>
   );
 }

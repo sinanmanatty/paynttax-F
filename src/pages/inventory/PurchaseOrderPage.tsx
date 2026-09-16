@@ -38,7 +38,7 @@ import {
   resolvePrintBankDetails,
   usePrintableBanks,
 } from "../../utils/printBankDetails";
-import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
+import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
 
 function InfoCell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -208,6 +208,21 @@ export default function PurchaseOrderPage() {
     order_date: todayLocalDate(),
   });
   useSharedMoreInfoDefaults(setFormState);
+
+  // Tenant's own resolved currency, fetched once. Below, the fallback
+  // chain ends in `|| undefined` (never a literal like "INR") -- if this
+  // hasn't resolved yet when Save is pressed, `currency` is omitted from
+  // the payload entirely rather than sending a fake explicit value, so the
+  // backend's own resolver (utils.countryConfig.resolve_tenant_currency)
+  // is the one that decides, instead of "explicit INR" winning by
+  // accident over a real tenant/country-derived currency. Ref (not state)
+  // since it's only read at load/submit time, not rendered.
+  const tenantCurrencyRef = useRef<string>("");
+  useEffect(() => {
+    getTenantCurrency().then((currency) => {
+      tenantCurrencyRef.current = currency;
+    });
+  }, []);
   const [saving, setSaving] = useState(false);
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
 
@@ -268,8 +283,18 @@ export default function PurchaseOrderPage() {
     updateFormStateWithSharedMoreInfo(setFormState, key, value);
 
   // Shared validation used by Save and Save & Print.
+  // supplier_id === 0 is the "Cash Purchase" sentinel (see
+  // SupplierSearchInput.tsx) and must be treated as a valid selection —
+  // a falsy check (`!formState.supplier_id`) incorrectly rejects it since
+  // !0 === true. Same explicit-selected-value pattern as
+  // PurchasePage.tsx's isPartySelected().
+  const isSupplierSelected =
+    formState.supplier_id !== undefined &&
+    formState.supplier_id !== null &&
+    formState.supplier_id !== "";
+
   const validatePurchaseOrder = () => {
-    if (!formState.supplier_id) {
+    if (!isSupplierSelected) {
       toast.error("Please select a Supplier");
       return false;
     }
@@ -372,7 +397,7 @@ export default function PurchaseOrderPage() {
         delivery_date: formState.delivery_date || undefined,
         employee_id: formState.employee_id ? Number(formState.employee_id) : undefined,
         stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
-        currency: formState.currency || "INR",
+        currency: formState.currency || tenantCurrencyRef.current || undefined,
         tax_mode: formState.tax_mode || "exclusive",
         discount_amount: discountAmount,
         adjustment_amount: adjustmentAmount,

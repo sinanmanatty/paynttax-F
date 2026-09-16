@@ -98,11 +98,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "KOT_MASTERS",
         },
         {
-          name: "Chair Master",
-          path: "/kot-masters/chairs",
-          permission: "KOT_MASTERS",
-        },
-        {
           name: "Preparation Message Master",
           path: "/kot-masters/preparation-message",
           permission: "KOT_MASTERS",
@@ -584,11 +579,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
         {
           name: "Table Master",
           path: "/kot-masters/tables",
-          permission: "KOT_MASTERS",
-        },
-        {
-          name: "Chair Master",
-          path: "/kot-masters/chairs",
           permission: "KOT_MASTERS",
         },
         {

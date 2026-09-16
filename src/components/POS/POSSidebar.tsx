@@ -42,6 +42,16 @@ interface Props {
   onInvoiceSearchSubmit?: () => void;
   invoiceOptions?: { id: number; invoice_no: string; customer_name?: string }[];
   onSelectInvoice?: (invoiceId: number) => void;
+
+  /** "panel" (default) = existing fixed-width (560px) desktop side panel.
+   * "panel-narrow" = same always-visible side panel, narrower fixed max
+   * width (used at tablet-landscape 1024-1199px). "sheet" = fills its
+   * container (used inside the mobile/tablet-portrait bottom sheet) -- no
+   * fixed width, no left border. Layout/behavior is otherwise identical. */
+  variant?: "panel" | "panel-narrow" | "sheet";
+  /** Only used when variant === "sheet" -- renders a close (X) button so
+   * the sheet can be dismissed without affecting the cart. */
+  onClose?: () => void;
 }
 
 export default function POSSidebar({
@@ -73,6 +83,8 @@ export default function POSSidebar({
   onInvoiceSearchSubmit,
   invoiceOptions = [],
   onSelectInvoice,
+  variant = "panel",
+  onClose,
 }: Props) {
   // Dropdown for the merged invoice-no/search field -- open while the
   // cashier is actively typing a filter; closed on blur (with a short
@@ -91,9 +103,30 @@ export default function POSSidebar({
     invoiceDateProp || new Date().toLocaleDateString("en-GB").replace(/\//g, "-");
 
   return (
-    <aside className="h-full w-[560px] shrink-0 border-l border-slate-300 bg-white p-2">
+    <aside
+      className={
+        variant === "sheet"
+          ? "flex h-full w-full flex-col bg-white"
+          : variant === "panel-narrow"
+            ? "h-full w-full max-w-[340px] shrink-0 border-l border-slate-300 bg-white p-2"
+            : "h-full w-[560px] shrink-0 border-l border-slate-300 bg-white p-2"
+      }
+    >
       <div className="flex h-full flex-col rounded-md bg-white">
         <div className="px-1 pb-3 pt-1 text-base text-[#081b3f]">
+          {variant === "sheet" && (
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-sm font-bold text-[#081b3f]">Cart</span>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close cart"
+                className="flex h-9 w-9 items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-100"
+              >
+                <X size={20} />
+              </button>
+            </div>
+          )}
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1">
               <button
@@ -206,7 +239,7 @@ export default function POSSidebar({
             </p>
           )}
 
-          <div className="mt-3 flex items-center gap-3">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={onCustomerClick}

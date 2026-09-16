@@ -1,13 +1,26 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   ArrowLeft,
+  ChevronDown,
   Eye,
   Grid3X3,
   Image,
+  LayoutList,
+  Minus,
   Plus,
+  QrCode,
   Save,
+  SlidersHorizontal,
+  Table2,
   Trash2,
   Type,
+  X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -347,6 +360,100 @@ function loadTemplate(): ThermalTemplateState {
   }
 }
 
+// Display-only friendly names for known element ids. Editing here never
+// touches the persisted `label`/`binding` fields — this is purely how the
+// Layers panel and inspector header present them. Unknown/custom elements
+// fall back to prettifyLabel() below, or the raw label if it isn't a
+// binding-shaped string.
+const FRIENDLY_LABELS: Record<string, string> = {
+  logo: "Logo",
+  "company-name": "Company Name",
+  "company-local": "Local Company Name",
+  address: "Address",
+  phone: "Phone",
+  tax: "Tax Number",
+  "invoice-no": "Invoice Number",
+  date: "Sale Date",
+  customer: "Customer Name",
+  "items-table": "Items Table",
+  gross: "Gross Total",
+  vat: "VAT Amount",
+  net: "Net Amount",
+  "qr-zatca": "ZATCA QR Code",
+};
+
+function prettifyLabel(raw: string): string {
+  if (!raw) return raw;
+  // Only reshape strings that actually look like a raw BINDING.PATH key —
+  // anything else (plain labels like "Invoice No:") is shown as-is.
+  if (!/^[A-Z0-9_]+(\.[A-Z0-9_]+)+$/.test(raw)) return raw;
+  const last = raw.split(".").pop() || raw;
+  return last.charAt(0) + last.slice(1).toLowerCase();
+}
+
+function friendlyLabel(element: ThermalElement): string {
+  return FRIENDLY_LABELS[element.id] || prettifyLabel(element.label);
+}
+
+function friendlyBindingHint(binding: string): string {
+  if (!binding) return "";
+  return binding
+    .split(".")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" > ");
+}
+
+function elementIcon(type: ElementType, size = 15) {
+  if (type === "image") return <Image size={size} />;
+  if (type === "qr") return <QrCode size={size} />;
+  if (type === "table") return <Table2 size={size} />;
+  if (type === "line") return <Minus size={size} />;
+  return <Type size={size} />;
+}
+
+const ADD_ELEMENT_TYPES: { type: ElementType; label: string }[] = [
+  { type: "text", label: "Text" },
+  { type: "image", label: "Image / Logo" },
+  { type: "line", label: "Line" },
+  { type: "table", label: "Table" },
+  { type: "qr", label: "QR Code" },
+];
+
+function PropertyGroup({
+  title,
+  defaultOpen = true,
+  children,
+}: {
+  title: string;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  const { t } = useLanguage();
+  const [open, setOpen] = useState(defaultOpen);
+
+  return (
+    <section className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+      <button
+        type="button"
+        onClick={() => setOpen((current) => !current)}
+        className={`flex h-9 w-full items-center justify-between px-3 text-left ${
+          open ? "border-b border-gray-100" : ""
+        }`}
+      >
+        <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+          {t(title)}
+        </span>
+        <ChevronDown
+          size={14}
+          className={`text-slate-400 transition ${open ? "rotate-180" : ""}`}
+        />
+      </button>
+
+      {open && <div className="space-y-3 p-3">{children}</div>}
+    </section>
+  );
+}
+
 export default function ThermalDesignerPage() {
   const navigate = useNavigate();
   const { t, isRTL } = useLanguage();
@@ -357,18 +464,28 @@ export default function ThermalDesignerPage() {
   const isEditingTemplate =
     Number.isFinite(editingTemplateId) && editingTemplateId > 0;
   const hydrated = useRef(!isEditingTemplate);
+  const canvasPaneRef = useRef<HTMLDivElement>(null);
 
   const [template, setTemplate] = useState<ThermalTemplateState>(() =>
     isEditingTemplate ? defaultTemplate : loadTemplate(),
   );
   const [selectedId, setSelectedId] = useState("items-table");
   const [mode, setMode] = useState<"design" | "preview">("design");
+  // Preview must show only the receipt itself — no selection border, no
+  // element-type icon, no click affordance. The canvas below is shared
+  // between Design and Preview (same elements, same layout math), so
+  // every editor-only visual is gated on this flag rather than on a
+  // second render path. Template data/coordinates/labels are untouched.
+  const isDesignMode = mode === "design";
   const [zoom, setZoom] = useState(100);
   const [saveStatus, setSaveStatus] = useState<
     "idle" | "saving" | "saved" | "error"
   >("idle");
   const [loadedTemplate, setLoadedTemplate] =
     useState<PrintTemplateRecord | null>(null);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [mobileLayersOpen, setMobileLayersOpen] = useState(false);
+  const [mobilePropsOpen, setMobilePropsOpen] = useState(false);
 
   const selectedElement = useMemo(
     () => template.elements.find((element) => element.id === selectedId),
@@ -464,26 +581,44 @@ export default function ThermalDesignerPage() {
     );
   };
 
-  const addTextElement = () => {
-    const id = `text-${Date.now()}`;
+  // Generalized element creation — same mechanism/shape as the previous
+  // text-only addTextElement(), extended to every element type that
+  // already exists in this editor. No new element type was invented.
+  const addElement = (type: ElementType) => {
+    const id = `${type}-${Date.now()}`;
+    let newElement: ThermalElement;
+
+    if (type === "image") {
+      newElement = { id, type, label: "New Image", x: 0.5, y: 1, width: 2, height: 1 };
+    } else if (type === "qr") {
+      newElement = { id, type, label: "New QR", x: 0.5, y: 1, width: 2, height: 2 };
+    } else if (type === "line") {
+      newElement = { id, type, label: "line", x: 0.25, y: 1, width: 7.5 };
+    } else if (type === "table") {
+      newElement = {
+        id,
+        type,
+        label: "New Table",
+        binding: "items",
+        x: 0,
+        y: 1,
+        width: 8,
+        height: 1,
+        fontSize: 10,
+        bold: true,
+        columns: [],
+      };
+    } else {
+      newElement = { id, type: "text", label: "New Text", x: 0.5, y: 1, width: 4, fontSize: 8 };
+    }
 
     setTemplate((prev) => ({
       ...prev,
-      elements: [
-        ...prev.elements,
-        {
-          id,
-          type: "text",
-          label: "New Text",
-          x: 0.5,
-          y: 1,
-          width: 4,
-          fontSize: 8,
-        },
-      ],
+      elements: [...prev.elements, newElement],
     }));
 
     setSelectedId(id);
+    setAddMenuOpen(false);
   };
 
   const removeSelected = () => {
@@ -510,6 +645,25 @@ export default function ThermalDesignerPage() {
     setTemplate(clearedTemplate);
     setSelectedId("");
     localStorage.removeItem("thermalLayoutDesigner");
+  };
+
+  // Editor-viewport-only zoom-to-fit. Uses the receipt's already-known
+  // natural pixel width (widthCm * SCALE) against the canvas pane's
+  // current clientWidth — never touches template.widthCm/heightCm.
+  const zoomFit = () => {
+    const paneEl = canvasPaneRef.current;
+    if (!paneEl) return;
+
+    const naturalWidth = template.widthCm * SCALE;
+    if (!naturalWidth) return;
+
+    const available = paneEl.clientWidth - 64;
+    const next = Math.min(
+      150,
+      Math.max(70, Math.round((available / naturalWidth) * 100)),
+    );
+
+    setZoom(next);
   };
 
   const publishTemplate = () => {
@@ -566,74 +720,431 @@ export default function ThermalDesignerPage() {
       });
   };
 
+  const receiptDimensionLabel = `${Math.round(template.widthCm * 10)}mm × ${Math.round(
+    template.heightCm * 10,
+  )}mm`;
+
+  // ---- Shared panel bodies (rendered once for desktop, once inside the
+  // mobile drawer — same markup/handlers either way) ----
+
+  const layersPanelBody = (
+    <>
+      <div className="flex items-center justify-between border-b border-gray-100 px-3 py-3">
+        <h2 className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+          {t("Layers")}
+        </h2>
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setAddMenuOpen((open) => !open)}
+            className="flex items-center gap-1 rounded-md border border-[#0073c8] px-2 py-1 text-[11px] font-semibold text-[#0073c8] hover:bg-blue-50"
+          >
+            <Plus size={13} />
+            {t("Add")}
+          </button>
+
+          {addMenuOpen && (
+            <>
+              <button
+                type="button"
+                aria-label={t("Close menu backdrop")}
+                className="fixed inset-0 z-40 cursor-default"
+                onClick={() => setAddMenuOpen(false)}
+              />
+              <div className="absolute right-0 top-full z-50 mt-1 w-44 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg">
+                {ADD_ELEMENT_TYPES.map((item) => (
+                  <button
+                    key={item.type}
+                    type="button"
+                    onClick={() => addElement(item.type)}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] text-slate-600 hover:bg-slate-50"
+                  >
+                    {elementIcon(item.type)}
+                    {t(item.label)}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="flex-1 space-y-0.5 overflow-auto p-2">
+        {template.elements.map((element) => {
+          const active = element.id === selectedId;
+
+          return (
+            <button
+              key={element.id}
+              type="button"
+              onClick={() => setSelectedId(element.id)}
+              className={`flex w-full items-center gap-2 rounded-md px-2 py-2 text-left ${
+                active
+                  ? "bg-[#eaf4fd] text-[#0073c8] ring-1 ring-[#0073c8]/30"
+                  : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <span
+                className={`shrink-0 ${active ? "text-[#0073c8]" : "text-slate-400"}`}
+              >
+                {elementIcon(element.type)}
+              </span>
+
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[12.5px] font-semibold leading-tight">
+                  {friendlyLabel(element)}
+                </span>
+                {element.binding && (
+                  <span className="block truncate text-[10px] font-normal leading-tight text-slate-400">
+                    {element.binding}
+                  </span>
+                )}
+              </span>
+            </button>
+          );
+        })}
+
+        <button
+          type="button"
+          className="mt-3 flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-[12px] font-semibold text-slate-400 hover:bg-slate-50"
+        >
+          <Grid3X3 size={15} />
+          {t("Load Preset")}
+        </button>
+      </div>
+    </>
+  );
+
+  const tableColumnsEditor = selectedElement && selectedElement.type === "table" && (
+    <PropertyGroup title="Table Columns">
+      <div className="overflow-hidden rounded-lg border border-gray-200">
+        <div className="grid grid-cols-[1fr_1fr_52px_52px_26px] gap-1 border-b border-gray-100 bg-slate-50 px-2 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-400">
+          <span>{t("Header")}</span>
+          <span>{t("Binding")}</span>
+          <span>{t("Off. X")}</span>
+          <span>{t("Width")}</span>
+          <span />
+        </div>
+
+        <div className="divide-y divide-gray-100">
+          {(selectedElement.columns || []).map((column) => (
+            <div
+              key={column.id}
+              className="grid grid-cols-[1fr_1fr_52px_52px_26px] items-center gap-1 px-2 py-1.5"
+            >
+              <input
+                value={isRTL ? t(column.header) : column.header}
+                onChange={(event) =>
+                  updateTableColumn(column.id, "header", event.target.value)
+                }
+                className="h-8 min-w-0 rounded border border-gray-200 px-1.5 text-[11.5px] outline-none focus:border-[#0073c8]"
+              />
+
+              <input
+                value={column.binding}
+                onChange={(event) =>
+                  updateTableColumn(column.id, "binding", event.target.value)
+                }
+                className="h-8 min-w-0 rounded border border-gray-200 px-1.5 text-[11.5px] outline-none focus:border-[#0073c8]"
+              />
+
+              <input
+                type="number"
+                step="0.1"
+                value={column.offsetX}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  if (Number.isFinite(next)) {
+                    updateTableColumn(column.id, "offsetX", next);
+                  }
+                }}
+                className="h-8 w-full min-w-0 rounded border border-gray-200 px-1 text-[11.5px] outline-none focus:border-[#0073c8]"
+              />
+
+              <input
+                type="number"
+                step="0.1"
+                value={column.width}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  if (Number.isFinite(next)) {
+                    updateTableColumn(column.id, "width", next);
+                  }
+                }}
+                className="h-8 w-full min-w-0 rounded border border-gray-200 px-1 text-[11.5px] outline-none focus:border-[#0073c8]"
+              />
+
+              <button
+                type="button"
+                onClick={() => removeTableColumn(column.id)}
+                className="flex h-8 w-6 items-center justify-center text-red-400 hover:text-red-600"
+              >
+                <Trash2 size={13} />
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={addTableColumn}
+        className="flex w-full items-center justify-center gap-1.5 rounded-md border border-[#0073c8] py-2 text-[12px] font-semibold text-[#0073c8] hover:bg-blue-50"
+      >
+        <Plus size={14} />
+        {t("Add Column")}
+      </button>
+    </PropertyGroup>
+  );
+
+  const propertiesPanelBody = (
+    <>
+      <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3">
+        {selectedElement ? (
+          <>
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-semibold text-slate-800">
+                {friendlyLabel(selectedElement)}
+              </p>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                {selectedElement.type}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={removeSelected}
+              title={t("Delete element")}
+              aria-label={t("Delete element")}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-red-400 hover:bg-red-50 hover:text-red-600"
+            >
+              <Trash2 size={16} />
+            </button>
+          </>
+        ) : (
+          <p className="text-[13px] font-semibold text-slate-800">
+            {t("Template Settings")}
+          </p>
+        )}
+      </div>
+
+      <div className="space-y-3 p-3">
+        {!selectedElement && (
+          <PropertyGroup title="Template Settings">
+            <InputField
+              label="Template Name"
+              value={template.name}
+              onChange={(value) => updateTemplate("name", value)}
+            />
+
+            <div className="grid grid-cols-2 gap-2">
+              <NumberField
+                label="Receipt Width (cm)"
+                value={template.widthCm}
+                onChange={(value) => updateTemplate("widthCm", value)}
+              />
+
+              <NumberField
+                label="Receipt Height (cm)"
+                value={template.heightCm}
+                onChange={(value) => updateTemplate("heightCm", value)}
+              />
+            </div>
+          </PropertyGroup>
+        )}
+
+        {selectedElement && (
+          <>
+            <PropertyGroup title="Content">
+              <InputField
+                label="Display Label"
+                value={selectedElement.label}
+                onChange={(value) => updateElement("label", value)}
+              />
+
+              {selectedElement.type !== "table" && (
+                <InputField
+                  label="Secondary Label"
+                  value={selectedElement.secondaryLabel || ""}
+                  onChange={(value) =>
+                    updateElement("secondaryLabel", value)
+                  }
+                />
+              )}
+            </PropertyGroup>
+
+            {selectedElement.type !== "table" && (
+              <PropertyGroup title="Data / Binding" defaultOpen={false}>
+                <InputField
+                  label="Data Binding"
+                  value={selectedElement.binding || ""}
+                  placeholder="e.g. details.invoiceNo"
+                  onChange={(value) => updateElement("binding", value)}
+                />
+                {selectedElement.binding && (
+                  <p className="text-[10.5px] text-slate-400">
+                    {friendlyBindingHint(selectedElement.binding)}
+                  </p>
+                )}
+              </PropertyGroup>
+            )}
+
+            <PropertyGroup title="Position">
+              <div className="grid grid-cols-2 gap-2">
+                <NumberField
+                  label="X (cm)"
+                  value={selectedElement.x}
+                  onChange={(value) => updateElement("x", value)}
+                />
+                <NumberField
+                  label="Y (cm)"
+                  value={selectedElement.y}
+                  onChange={(value) => updateElement("y", value)}
+                />
+              </div>
+            </PropertyGroup>
+
+            <PropertyGroup title="Size">
+              <NumberField
+                label="Width (cm)"
+                value={
+                  selectedElement.width ||
+                  (selectedElement.type === "table" ? 8 : 1)
+                }
+                onChange={(value) => updateElement("width", value)}
+              />
+            </PropertyGroup>
+
+            <PropertyGroup title="Typography">
+              <NumberField
+                label="Font Size"
+                value={
+                  selectedElement.fontSize ||
+                  (selectedElement.type === "table" ? 10 : 8)
+                }
+                onChange={(value) => updateElement("fontSize", value)}
+              />
+
+              {selectedElement.type !== "table" && (
+                <div className="grid grid-cols-2 gap-2">
+                  <SelectField
+                    label="Align"
+                    value={selectedElement.align || "left"}
+                    options={["left", "center", "right"]}
+                    onChange={(value) =>
+                      updateElement(
+                        "align",
+                        value as "left" | "center" | "right",
+                      )
+                    }
+                  />
+
+                  <ToggleField
+                    label="Bold"
+                    checked={Boolean(selectedElement.bold)}
+                    onChange={() =>
+                      updateElement("bold", !selectedElement.bold)
+                    }
+                  />
+                </div>
+              )}
+            </PropertyGroup>
+
+            {tableColumnsEditor}
+          </>
+        )}
+      </div>
+    </>
+  );
+
   return (
     <div
       className="h-screen overflow-hidden bg-[#f4f7fb] text-[#061b44]"
       dir={isRTL ? "rtl" : "ltr"}
     >
-      <header className="flex h-[86px] items-center justify-between border-b border-gray-200 bg-white px-7">
-        <div className="flex items-center gap-5">
+      <header className="flex h-16 items-center justify-between gap-2 border-b border-gray-200 bg-white px-3 sm:px-5">
+        <div className="flex min-w-0 items-center gap-1.5 overflow-hidden sm:gap-2">
           <button
             type="button"
             onClick={() => navigate("/settings/print")}
-            className="rounded p-1 text-slate-500 hover:bg-slate-100"
+            aria-label={t("Print Settings")}
+            className="flex shrink-0 items-center gap-1 rounded p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-[#0073c8]"
           >
-            <ArrowLeft size={24} />
+            <ArrowLeft size={17} />
+            <span className="hidden text-[13px] font-medium sm:inline">
+              {t("Print Settings")}
+            </span>
           </button>
 
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              {t("Thermal Designer")}
+          <span className="hidden shrink-0 text-slate-300 sm:inline">/</span>
+
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+              {t("Thermal Studio")}
             </p>
-            <h1 className="text-lg font-bold">
+            <p className="truncate text-[13px] font-semibold text-slate-800">
               {isRTL ? t(template.name) : template.name}
-            </h1>
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center overflow-hidden rounded-full border border-gray-200 bg-slate-100">
-          <button
-            type="button"
-            onClick={() => setZoom((prev) => Math.max(70, prev - 10))}
-            className="px-4 py-3 text-slate-500 hover:bg-white"
-          >
-            <ZoomOut size={20} />
-          </button>
+        <div className="hidden shrink-0 items-center gap-1.5 md:flex">
+          <div className="flex items-center overflow-hidden rounded-full border border-gray-200 bg-slate-100">
+            <button
+              type="button"
+              onClick={() => setZoom((prev) => Math.max(70, prev - 10))}
+              aria-label={t("Zoom out")}
+              className="px-2.5 py-1.5 text-slate-500 hover:bg-white"
+            >
+              <ZoomOut size={15} />
+            </button>
 
-          <span className="px-5 font-bold">{zoom}%</span>
+            <span className="px-2 text-[12px] font-bold">{zoom}%</span>
 
-          <button
-            type="button"
-            onClick={() => setZoom((prev) => Math.min(150, prev + 10))}
-            className="px-4 py-3 text-slate-500 hover:bg-white"
-          >
-            <ZoomIn size={20} />
-          </button>
+            <button
+              type="button"
+              onClick={() => setZoom((prev) => Math.min(150, prev + 10))}
+              aria-label={t("Zoom in")}
+              className="px-2.5 py-1.5 text-slate-500 hover:bg-white"
+            >
+              <ZoomIn size={15} />
+            </button>
 
-          <button className="border-l px-4 py-3 text-blue-600">
-            <Grid3X3 size={20} />
-          </button>
+            <button
+              type="button"
+              onClick={zoomFit}
+              className="border-l border-gray-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-500 hover:bg-white"
+            >
+              {t("Fit")}
+            </button>
 
-          <button className="px-4 py-3 text-blue-600">
-            <Eye size={20} />
-          </button>
+            <button
+              title={t("Grid")}
+              className="border-l border-gray-200 px-2.5 py-1.5 text-blue-600"
+            >
+              <Grid3X3 size={16} />
+            </button>
+
+            <button title={t("Preview")} className="px-2.5 py-1.5 text-blue-600">
+              <Eye size={16} />
+            </button>
+          </div>
 
           <button
             type="button"
             onClick={clearCanvas}
-            className="px-4 py-3 text-red-500"
-            title={t("Clear everything")}
-            aria-label={t("Clear everything")}
+            className="rounded-md px-2 py-1.5 text-[11px] font-medium text-slate-400 hover:text-red-500"
           >
-            <Trash2 size={19} />
+            {t("Clear")}
           </button>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
           {saveStatus !== "idle" && (
             <span
-              className={`text-sm font-semibold ${
-                saveStatus === "error" ? "text-red-600" : "text-slate-500"
+              className={`hidden text-[11px] font-semibold sm:inline ${
+                saveStatus === "error" ? "text-red-600" : "text-slate-400"
               }`}
             >
               {saveStatus === "saving"
@@ -648,7 +1159,7 @@ export default function ThermalDesignerPage() {
             <button
               type="button"
               onClick={() => setMode("design")}
-              className={`h-12 px-7 font-semibold ${
+              className={`h-9 px-2.5 text-[12px] font-semibold sm:px-4 sm:text-[13px] ${
                 mode === "design"
                   ? "bg-[#0073c8] text-white"
                   : "bg-white text-[#0073c8]"
@@ -660,7 +1171,7 @@ export default function ThermalDesignerPage() {
             <button
               type="button"
               onClick={() => setMode("preview")}
-              className={`h-12 px-7 font-semibold ${
+              className={`h-9 px-2.5 text-[12px] font-semibold sm:px-4 sm:text-[13px] ${
                 mode === "preview"
                   ? "bg-[#0073c8] text-white"
                   : "bg-white text-[#0073c8]"
@@ -673,73 +1184,27 @@ export default function ThermalDesignerPage() {
           <button
             type="button"
             onClick={publishTemplate}
-            className="flex h-12 items-center gap-3 rounded-lg bg-[#0073c8] px-8 font-bold text-white hover:bg-[#005fa6]"
+            className="flex h-9 items-center gap-1.5 rounded-lg bg-[#0073c8] px-2.5 text-[12px] font-bold text-white hover:bg-[#005fa6] sm:px-5 sm:text-[13px]"
           >
-            <Save size={19} />
+            <Save size={15} />
             {t("Publish")}
           </button>
         </div>
       </header>
 
-      <div className="grid h-[calc(100vh-86px)] grid-cols-[280px_minmax(0,1fr)_360px] overflow-hidden">
-        <aside className="border-r border-gray-200 bg-white">
-          <div className="border-b border-gray-200 p-5">
-            <button
-              type="button"
-              onClick={addTextElement}
-              className="flex w-full items-center justify-center gap-3 rounded-lg border border-[#0073c8] py-3 text-sm font-semibold text-[#0073c8] hover:bg-blue-50"
-            >
-              <Plus size={18} />
-              {t("Add Element")}
-            </button>
-          </div>
-
-          <div className="h-[calc(100vh-177px)] overflow-auto p-5">
-            <h2 className="mb-5 text-sm font-bold uppercase tracking-wide text-slate-400">
-              {t("Layers")}
-            </h2>
-
-            <div className="space-y-1">
-              {template.elements.map((element) => {
-                const active = element.id === selectedId;
-
-                return (
-                  <button
-                    key={element.id}
-                    type="button"
-                    onClick={() => setSelectedId(element.id)}
-                    className={`flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-[13px] font-semibold ${
-                      active
-                        ? "bg-blue-50 text-slate-800 ring-1 ring-blue-200"
-                        : "text-slate-600 hover:bg-slate-50"
-                    }`}
-                  >
-                    {element.type === "image" || element.type === "qr" ? (
-                      <Image size={17} className="shrink-0 text-purple-500" />
-                    ) : element.type === "table" ? (
-                      <span className="shrink-0 text-lg font-black text-emerald-500">
-                        |||
-                      </span>
-                    ) : (
-                      <Type size={17} className="shrink-0 text-blue-500" />
-                    )}
-
-                    <span className="min-w-0 truncate whitespace-nowrap">
-                      {isRTL ? t(element.label) : element.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <button className="mt-8 flex items-center gap-3 text-sm font-semibold text-slate-500">
-              <Grid3X3 size={18} />
-              {t("Load Preset")}
-            </button>
-          </div>
+      <div className="grid h-[calc(100vh-64px)] grid-cols-1 overflow-hidden lg:grid-cols-[232px_minmax(0,1fr)_336px]">
+        <aside className="hidden flex-col overflow-hidden border-r border-gray-200 bg-white lg:flex">
+          {layersPanelBody}
         </aside>
 
-        <main className="overflow-auto bg-[#f4f7fb] p-10">
+        <main
+          ref={canvasPaneRef}
+          className="relative overflow-auto bg-[#e4e9f1] p-6 sm:p-10"
+        >
+          <div className="mx-auto mb-4 w-fit rounded-full border border-gray-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-500 shadow-sm">
+            {receiptDimensionLabel} {t("Receipt")}
+          </div>
+
           <div
             className="mx-auto origin-top"
             style={{
@@ -749,29 +1214,36 @@ export default function ThermalDesignerPage() {
             }}
           >
             <div
-              className="relative bg-white shadow-xl"
+              className="relative bg-white shadow-lg"
               style={{
                 width: `${template.widthCm * SCALE}px`,
                 height: `${template.heightCm * SCALE}px`,
                 backgroundImage:
                   mode === "design"
-                    ? "radial-gradient(#d8e2ef 1px, transparent 1px)"
+                    ? "radial-gradient(#e4e9f1 1px, transparent 1px)"
                     : "none",
                 backgroundSize: "10px 10px",
               }}
             >
               {template.elements.map((element) => {
-                const active = element.id === selectedId;
+                // Selection/hover chrome and the click-to-select affordance
+                // are editor-only — never show them in Preview, regardless
+                // of which element was selected before switching modes.
+                const active = isDesignMode && element.id === selectedId;
+                const handleSelect = isDesignMode
+                  ? () => setSelectedId(element.id)
+                  : undefined;
 
                 if (element.type === "line") {
                   return (
                     <button
                       key={element.id}
                       type="button"
-                      onClick={() => setSelectedId(element.id)}
+                      tabIndex={isDesignMode ? 0 : -1}
+                      onClick={handleSelect}
                       className={`absolute border-t-2 ${
                         active ? "border-blue-500" : "border-black"
-                      }`}
+                      } ${isDesignMode ? "" : "pointer-events-none"}`}
                       style={{
                         left: `${element.x * SCALE}px`,
                         top: `${element.y * SCALE}px`,
@@ -786,10 +1258,11 @@ export default function ThermalDesignerPage() {
                     <button
                       key={element.id}
                       type="button"
-                      onClick={() => setSelectedId(element.id)}
+                      tabIndex={isDesignMode ? 0 : -1}
+                      onClick={handleSelect}
                       className={`absolute flex flex-col items-center justify-center border bg-slate-50 text-slate-400 ${
                         active ? "border-blue-500" : "border-slate-200"
-                      }`}
+                      } ${isDesignMode ? "" : "pointer-events-none"}`}
                       style={{
                         left: `${element.x * SCALE}px`,
                         top: `${element.y * SCALE}px`,
@@ -831,12 +1304,13 @@ export default function ThermalDesignerPage() {
                     <button
                       key={element.id}
                       type="button"
-                      onClick={() => setSelectedId(element.id)}
-                      className={`absolute px-3 py-2 text-left font-bold text-emerald-700 ${
+                      tabIndex={isDesignMode ? 0 : -1}
+                      onClick={handleSelect}
+                      className={`absolute px-3 py-2 text-left font-bold ${
                         active
-                          ? "border-2 border-emerald-500 bg-emerald-50"
-                          : "bg-emerald-50"
-                      }`}
+                          ? "border-2 border-blue-500 bg-blue-50 text-blue-700"
+                          : "bg-slate-50 text-slate-600"
+                      } ${isDesignMode ? "" : "pointer-events-none"}`}
                       style={{
                         left: `${element.x * SCALE}px`,
                         top: `${element.y * SCALE}px`,
@@ -844,7 +1318,9 @@ export default function ThermalDesignerPage() {
                         fontSize: `${element.fontSize || 10}px`,
                       }}
                     >
-                      <span className="mr-2 text-base font-black">|||</span>
+                      {isDesignMode && (
+                        <Table2 size={14} className="mr-2 inline align-[-2px]" />
+                      )}
                       {isRTL ? t(element.label) : element.label}
                     </button>
                   );
@@ -854,10 +1330,11 @@ export default function ThermalDesignerPage() {
                   <button
                     key={element.id}
                     type="button"
-                    onClick={() => setSelectedId(element.id)}
+                    tabIndex={isDesignMode ? 0 : -1}
+                    onClick={handleSelect}
                     className={`absolute text-left ${
                       active ? "rounded bg-blue-600 px-2 py-1 text-white" : ""
-                    }`}
+                    } ${isDesignMode ? "" : "pointer-events-none"}`}
                     style={{
                       left: `${element.x * SCALE}px`,
                       top: `${element.y * SCALE}px`,
@@ -877,245 +1354,79 @@ export default function ThermalDesignerPage() {
           </div>
         </main>
 
-        <aside className="overflow-auto border-l border-gray-200 bg-white">
-          <div className="border-b border-gray-200 p-5">
-            <h2 className="text-sm font-bold">{t("Properties")}</h2>
-          </div>
-
-          <div className="space-y-6 p-5 text-sm">
-            <section>
-              <h3 className="mb-3 text-xs font-bold uppercase text-slate-500">
-                {t("Page Layout")}
-              </h3>
-
-              <InputField
-                label="Template Name"
-                value={template.name}
-                onChange={(value) => updateTemplate("name", value)}
-              />
-
-              <div className="mt-3 grid grid-cols-2 gap-3">
-                <NumberField
-                  label="Width (cm)"
-                  value={template.widthCm}
-                  onChange={(value) => updateTemplate("widthCm", value)}
-                />
-
-                <NumberField
-                  label="Height (cm)"
-                  value={template.heightCm}
-                  onChange={(value) => updateTemplate("heightCm", value)}
-                />
-              </div>
-            </section>
-
-            {selectedElement && selectedElement.type === "table" && (
-              <section>
-                <h3 className="mb-3 flex items-center justify-between text-xs font-bold uppercase text-slate-500">
-                  {t("Table Columns")}
-                  <button
-                    type="button"
-                    onClick={removeSelected}
-                    className="text-red-500"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </h3>
-
-                <InputField
-                  label="Display Label"
-                  value={selectedElement.label}
-                  onChange={(value) => updateElement("label", value)}
-                />
-
-                <div className="mt-3 grid grid-cols-2 gap-3">
-                  <NumberField
-                    label="X Position (cm)"
-                    value={selectedElement.x}
-                    onChange={(value) => updateElement("x", value)}
-                  />
-
-                  <NumberField
-                    label="Y Position (cm)"
-                    value={selectedElement.y}
-                    onChange={(value) => updateElement("y", value)}
-                  />
-
-                  <NumberField
-                    label="Width (cm)"
-                    value={selectedElement.width || 8}
-                    onChange={(value) => updateElement("width", value)}
-                  />
-
-                  <NumberField
-                    label="Font Size"
-                    value={selectedElement.fontSize || 10}
-                    onChange={(value) => updateElement("fontSize", value)}
-                  />
-                </div>
-
-                <div className="mt-6 space-y-3">
-                  {(selectedElement.columns || []).map((column) => (
-                    <div
-                      key={column.id}
-                      className="rounded-xl border border-gray-200 bg-slate-50 p-3 shadow-sm"
-                    >
-                      <div className="mb-3 flex items-center justify-between">
-                        <p className="text-sm font-semibold text-slate-600">
-                          {isRTL ? t(column.header) : column.header}
-                        </p>
-
-                        <button
-                          type="button"
-                          onClick={() => removeTableColumn(column.id)}
-                          className="text-red-500"
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-
-                      <InputField
-                        label="Header"
-                        value={column.header}
-                        onChange={(value) =>
-                          updateTableColumn(column.id, "header", value)
-                        }
-                      />
-
-                      <div className="mt-3">
-                        <InputField
-                          label="Binding"
-                          value={column.binding}
-                          onChange={(value) =>
-                            updateTableColumn(column.id, "binding", value)
-                          }
-                        />
-                      </div>
-
-                      <div className="mt-3 grid grid-cols-2 gap-3">
-                        <NumberField
-                          label="Offset X"
-                          value={column.offsetX}
-                          onChange={(value) =>
-                            updateTableColumn(column.id, "offsetX", value)
-                          }
-                        />
-
-                        <NumberField
-                          label="Width"
-                          value={column.width}
-                          onChange={(value) =>
-                            updateTableColumn(column.id, "width", value)
-                          }
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={addTableColumn}
-                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-[#0073c8] py-2.5 text-sm font-semibold text-[#0073c8] hover:bg-blue-50"
-                >
-                  <Plus size={16} />
-                  {t("Add Column")}
-                </button>
-              </section>
-            )}
-
-            {selectedElement && selectedElement.type !== "table" && (
-              <section>
-                <h3 className="mb-3 flex items-center justify-between text-xs font-bold uppercase text-slate-500">
-                  {t("Content & Placement")}
-                  <button
-                    type="button"
-                    onClick={removeSelected}
-                    className="text-red-500"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </h3>
-
-                <p className="mb-3 text-xs font-semibold text-slate-400">
-                  {selectedElement.type.toUpperCase()}: {selectedElement.id}
-                </p>
-
-                <InputField
-                  label="Data Binding"
-                  value={selectedElement.binding || ""}
-                  placeholder="e.g. details.invoiceNo"
-                  onChange={(value) => updateElement("binding", value)}
-                />
-
-                <div className="mt-4">
-                  <InputField
-                    label="Display Label"
-                    value={selectedElement.label}
-                    onChange={(value) => updateElement("label", value)}
-                  />
-                </div>
-
-                <div className="mt-4">
-                  <InputField
-                    label="Secondary Label"
-                    value={selectedElement.secondaryLabel || ""}
-                    onChange={(value) => updateElement("secondaryLabel", value)}
-                  />
-                </div>
-
-                <div className="mt-3 grid grid-cols-2 gap-3">
-                  <NumberField
-                    label="X Position (cm)"
-                    value={selectedElement.x}
-                    onChange={(value) => updateElement("x", value)}
-                  />
-
-                  <NumberField
-                    label="Y Position (cm)"
-                    value={selectedElement.y}
-                    onChange={(value) => updateElement("y", value)}
-                  />
-
-                  <NumberField
-                    label="Width (cm)"
-                    value={selectedElement.width || 1}
-                    onChange={(value) => updateElement("width", value)}
-                  />
-
-                  <NumberField
-                    label="Font Size"
-                    value={selectedElement.fontSize || 8}
-                    onChange={(value) => updateElement("fontSize", value)}
-                  />
-                </div>
-
-                <div className="mt-3 grid grid-cols-2 gap-3">
-                  <SelectField
-                    label="Align"
-                    value={selectedElement.align || "left"}
-                    options={["left", "center", "right"]}
-                    onChange={(value) =>
-                      updateElement(
-                        "align",
-                        value as "left" | "center" | "right",
-                      )
-                    }
-                  />
-
-                  <ToggleField
-                    label="Bold"
-                    checked={Boolean(selectedElement.bold)}
-                    onChange={() =>
-                      updateElement("bold", !selectedElement.bold)
-                    }
-                  />
-                </div>
-              </section>
-            )}
-          </div>
+        <aside className="hidden flex-col overflow-auto border-l border-gray-200 bg-white lg:flex">
+          {propertiesPanelBody}
         </aside>
       </div>
+
+      {/* Mobile / tablet: Layers and Properties collapse into drawers below `lg`. */}
+      <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-center gap-2 border-t border-gray-200 bg-white px-3 py-2 lg:hidden">
+        <button
+          type="button"
+          onClick={() => setMobileLayersOpen(true)}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-gray-200 py-2 text-[12px] font-semibold text-slate-600"
+        >
+          <LayoutList size={15} />
+          {t("Layers")}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobilePropsOpen(true)}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-gray-200 py-2 text-[12px] font-semibold text-slate-600"
+        >
+          <SlidersHorizontal size={15} />
+          {t("Properties")}
+        </button>
+      </div>
+
+      {mobileLayersOpen && (
+        <div className="fixed inset-0 z-30 lg:hidden">
+          <button
+            type="button"
+            aria-label={t("Close panel backdrop")}
+            className="absolute inset-0 bg-black/30"
+            onClick={() => setMobileLayersOpen(false)}
+          />
+          <div className="absolute inset-y-0 left-0 flex w-[85%] max-w-xs flex-col overflow-hidden bg-white shadow-xl">
+            <div className="flex items-center justify-end border-b border-gray-100 px-2 py-1.5">
+              <button
+                type="button"
+                onClick={() => setMobileLayersOpen(false)}
+                aria-label={t("Close")}
+                className="rounded p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            {layersPanelBody}
+          </div>
+        </div>
+      )}
+
+      {mobilePropsOpen && (
+        <div className="fixed inset-0 z-30 lg:hidden">
+          <button
+            type="button"
+            aria-label={t("Close panel backdrop")}
+            className="absolute inset-0 bg-black/30"
+            onClick={() => setMobilePropsOpen(false)}
+          />
+          <div className="absolute inset-y-0 right-0 flex w-[85%] max-w-xs flex-col overflow-auto bg-white shadow-xl">
+            <div className="flex items-center justify-end px-2 py-1.5">
+              <button
+                type="button"
+                onClick={() => setMobilePropsOpen(false)}
+                aria-label={t("Close")}
+                className="rounded p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            {propertiesPanelBody}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1135,7 +1446,7 @@ function InputField({
 
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[11px] font-medium text-slate-500">
+      <span className="mb-1 block text-[11px] font-medium text-slate-500">
         {t(label)}
       </span>
 
@@ -1143,7 +1454,7 @@ function InputField({
         value={isRTL ? t(value) : value}
         placeholder={placeholder ? t(placeholder) : undefined}
         onChange={(event) => onChange(event.target.value)}
-        className="h-10 w-full rounded-lg border border-gray-300 px-3 text-sm outline-none focus:border-[#0073c8]"
+        className="h-9 w-full rounded-lg border border-gray-300 px-3 text-[13px] outline-none focus:border-[#0073c8]"
       />
     </label>
   );
@@ -1162,7 +1473,7 @@ function NumberField({
 
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[11px] font-medium text-slate-500">
+      <span className="mb-1 block text-[11px] font-medium text-slate-500">
         {t(label)}
       </span>
 
@@ -1177,7 +1488,7 @@ function NumberField({
             onChange(nextValue);
           }
         }}
-        className="h-10 w-full rounded-lg border border-gray-300 px-3 text-sm outline-none focus:border-[#0073c8]"
+        className="h-9 w-full rounded-lg border border-gray-300 px-3 text-[13px] outline-none focus:border-[#0073c8]"
       />
     </label>
   );
@@ -1198,14 +1509,14 @@ function SelectField({
 
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[11px] font-medium text-slate-500">
+      <span className="mb-1 block text-[11px] font-medium text-slate-500">
         {t(label)}
       </span>
 
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm outline-none focus:border-[#0073c8]"
+        className="h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-[13px] outline-none focus:border-[#0073c8]"
       >
         {options.map((option) => (
           <option key={option} value={option}>
@@ -1232,14 +1543,14 @@ function ToggleField({
     <button
       type="button"
       onClick={onChange}
-      className="flex h-10 w-full items-center justify-between rounded-lg border border-gray-300 px-3"
+      className="flex h-9 w-full items-center justify-between rounded-lg border border-gray-300 px-3"
     >
       <span className="text-[11px] font-medium text-slate-500">
         {t(label)}
       </span>
       <span
         className={
-          checked ? "text-sm font-bold text-green-600" : "text-sm text-gray-400"
+          checked ? "text-[12px] font-bold text-green-600" : "text-[12px] text-gray-400"
         }
       >
         {checked ? t("ON") : t("OFF")}

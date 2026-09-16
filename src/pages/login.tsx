@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useAuthStore } from "../store/authStore";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, User as UserIcon } from "lucide-react";
 import { useLanguage } from "../i18n";
@@ -17,15 +17,6 @@ const Login = () => {
   const { t } = useLanguage();
   const login = useAuthStore((state) => state.login);
   const navigate = useNavigate();
-  const location = useLocation();
-
-  // Bounce-back message from /pin-login (StaffPinLogin.tsx) when a
-  // terminal has no tenantAdminId yet -- i.e. no admin/cashier has ever
-  // signed in on this device/browser, so there's nothing for a staff PIN
-  // to be scoped to. Read once; not persisted, a refresh clears it.
-  const [infoMessage] = useState<string>(
-    (location.state as { message?: string } | null)?.message || "",
-  );
 
   // Two login modes: ADMIN covers the existing Super Admin / Administrator
   // / Admin waterfall (unchanged), USER is the operational-user login,
@@ -73,7 +64,12 @@ const Login = () => {
 
         localStorage.setItem("user", JSON.stringify(data.administrator));
 
-        login(data.administrator.full_name, "administrator", ["ALL"], data.administrator.id);
+        login(
+          data.administrator.full_name,
+          "administrator",
+          ["ALL"],
+          data.administrator.id,
+        );
 
         navigate("/dashboard");
 
@@ -87,7 +83,12 @@ const Login = () => {
 
         localStorage.setItem("user", JSON.stringify(data.super_admin));
 
-        login(data.super_admin.full_name, "superAdmin", ["ALL"], data.super_admin.id);
+        login(
+          data.super_admin.full_name,
+          "superAdmin",
+          ["ALL"],
+          data.super_admin.id,
+        );
 
         navigate("/dashboard");
 
@@ -117,7 +118,6 @@ const Login = () => {
           data.data.business_category || null,
           null,
           null,
-          data.data.id,
         );
 
         navigate("/dashboard");
@@ -180,7 +180,6 @@ const Login = () => {
           null,
           data.user.staff_role || null,
           data.user.assigned_kitchen_id ?? null,
-          data.user.admin_id ?? null,
         );
 
         // Waiter/Kitchen Staff structure (2026-09-01): these two roles
@@ -229,11 +228,11 @@ const Login = () => {
   };
 
   return (
-    <div className="h-screen flex items-center justify-center bg-white">
+    <div className="flex min-h-dvh w-full min-w-0 items-center justify-center overflow-x-hidden bg-slate-50 px-4 py-6 md:px-0 md:py-6">
       {/* MAIN CONTAINER */}
-      <div className="w-[900px] h-[620px] bg-white shadow-2xl rounded-xl overflow-hidden flex">
+      <div className="mx-auto flex w-full max-w-md min-w-0 flex-col md:h-[min(760px,calc(100dvh-3rem))] md:min-h-[620px] md:w-[90%] md:max-w-5xl md:flex-row md:overflow-hidden md:rounded-xl md:bg-white md:shadow-2xl xl:h-[620px] xl:min-h-0 xl:max-w-[900px]">
         {/* LEFT BLUE */}
-        <div className="w-1/2 bg-linear-to-br from-blue-700 to-blue-900 text-white flex flex-col justify-center items-center p-8">
+        <div className="hidden max-md:!hidden bg-linear-to-br from-blue-700 to-blue-900 p-6 text-white md:flex md:w-[42%] md:shrink-0 md:flex-col md:items-center md:justify-center lg:p-8 xl:w-1/2">
           <div className="bg-white/20 p-6 rounded-xl w-64 mb-6">
             <div className="h-12 bg-white/30 rounded mb-4"></div>
             <div className="h-3 bg-white/30 rounded mb-2"></div>
@@ -245,41 +244,39 @@ const Login = () => {
           </h2>
 
           <p className="text-sm opacity-80 text-center">
-            {t("Access all modules through a single secure portal. Our system automatically redirects you to your dashboard.")}
+            {t(
+              "Access all modules through a single secure portal. Our system automatically redirects you to your dashboard.",
+            )}
           </p>
         </div>
 
         {/* RIGHT SIDE */}
-        <div className="flex-1 flex flex-col p-5 relative">
+        <div className="relative flex w-full min-w-0 flex-1 flex-col md:p-5">
           {/* LOGO */}
-          <div className="flex justify-end mb-3">
-            <span className="text-2xl font-black tracking-tight text-slate-900">
+          <div className="mb-5 flex justify-center md:mb-3 md:justify-end">
+            <span className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
               PAYNTTAX
             </span>
           </div>
 
           {/* LOGIN CARD */}
-          <div className="flex-1 flex items-center justify-center">
+          <div className="flex flex-1 items-center justify-center">
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4 }}
-              className="w-full max-w-md  bg-white rounded-2xl shadow-xl border border-slate-100 p-4"
+              className="w-full max-w-md rounded-2xl border border-slate-200 border-t-4 border-t-blue-700 bg-white p-4 shadow-lg sm:p-6 md:border-t md:border-t-slate-100 md:p-5 md:shadow-xl"
             >
-              <div className="mb-3">
-                <h2 className="text-2xl font-bold text-slate-900 mb-1">
+              <div className="mb-4 text-center md:mb-3 md:text-start">
+                <h2 className="mb-1 text-xl font-bold text-slate-900 sm:text-2xl">
                   {t("Sign In to PAYNTTAX")}
                 </h2>
-                <p className="text-slate-500 text-sm">
-                  {t("Secure access for all user roles and administrative functions.")}
+                <p className="text-sm leading-5 text-slate-500">
+                  {t(
+                    "Secure access for all user roles and administrative functions.",
+                  )}
                 </p>
               </div>
-
-              {infoMessage && (
-                <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-700">
-                  {infoMessage}
-                </div>
-              )}
 
               {/* MODE TOGGLE */}
               <div className="flex mb-4 bg-slate-100 rounded-lg p-1">
@@ -457,8 +454,8 @@ const Login = () => {
                 </div>
 
                 {/* REMEMBER */}
-                <div className="flex items-center">
-                  <input type="checkbox" className="me-2" />
+                <div className="flex min-w-0 items-center">
+                  <input type="checkbox" className="me-2 h-4 w-4 shrink-0" />
                   <span className="text-sm text-slate-600">
                     {t("Keep me logged in for 30 days")}
                   </span>
@@ -467,24 +464,16 @@ const Login = () => {
                 {/* BUTTON */}
                 <button
                   type="submit"
-                  className="w-full bg-blue-700 text-white py-3 rounded-lg"
+                  className="min-h-11 w-full rounded-lg bg-blue-700 py-3 font-medium text-white transition hover:bg-blue-800"
                 >
                   {loading ? t("Signing in...") : t("Login to Dashboard")}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => navigate("/pin-login")}
-                  className="w-full text-center text-sm font-semibold text-blue-700 hover:underline"
-                >
-                  {t("Staff PIN Login")}
                 </button>
               </form>
             </motion.div>
           </div>
 
           {/* FOOTER */}
-          <div className="mt-auto text-center text-xs text-slate-400">
+          <div className="mt-5 text-center text-xs text-slate-400 md:mt-auto">
             {t("Powered by PAYNTTEK")}
           </div>
         </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import RightDrawer from "../common/RightDrawer";
 import CategoryForm from "./CategoryForm";
@@ -13,6 +13,7 @@ import {
   previewBarcodeSeriesCode,
 } from "../../services/creations/barcodeSeriesService";
 import { getResponseList } from "../../utils/apiResponse";
+import { renderBarcodeIntoSvg } from "../../utils/barcodeRender";
 import { useAuthStore } from "../../store/authStore";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -367,6 +368,12 @@ export default function ProductForm({
     barcode_source: string | null;
     barcode_series_id: number | null;
   } | null>(null);
+  const [barcodeCopied, setBarcodeCopied] = useState(false);
+  // Renders the exact value that will be saved -- same jsBarcode helper the
+  // Barcode Designer/Print label uses (utils/barcodeRender.ts) -- so what's
+  // shown here matches what /settings/barcode encodes for this same item,
+  // never a separate decorative/sample barcode.
+  const barcodeSvgRef = useRef<SVGSVGElement | null>(null);
 
   const loadCategories = async () => {
     try {
@@ -448,6 +455,53 @@ export default function ProductForm({
       setSelectedSeriesId("");
     }
   };
+
+  const handleCopyBarcode = async () => {
+    if (!form.barcode) return;
+    try {
+      await navigator.clipboard.writeText(form.barcode);
+      setBarcodeCopied(true);
+      setTimeout(() => setBarcodeCopied(false), 1500);
+    } catch {
+      toast.error("Could not copy — copy the value manually");
+    }
+  };
+
+  // Redraws the barcode preview whenever the value/type/mode that decides
+  // what gets saved changes. Same encoder as the label printer, so this is
+  // never a placeholder graphic -- it either shows the exact code that will
+  // be persisted, or nothing (mode NONE / no code yet).
+  // True once for an item that already had a real PAYNTTAX-assigned barcode
+  // when this form loaded (server-hydrated, not just a same-session
+  // preview). That item's series/value is fixed -- no series picker, no
+  // auto/re-preview -- distinct from a new item or one newly opting into
+  // ERP mode, which still needs the pick-series-then-preview flow.
+  const hasAssignedErpBarcode =
+    mode === "edit" && barcodeMode === "ERP" && !!originalBarcode?.barcode_series_id;
+
+  // Auto-preview: as soon as an unassigned item's series is picked, fetch
+  // the next code with no extra button click. Only for the "not assigned
+  // yet" case -- an already-assigned item never re-previews off a series
+  // change (see hasAssignedErpBarcode above; its branch doesn't render the
+  // series select at all, so this can't fire for it).
+  useEffect(() => {
+    if (barcodeMode !== "ERP" || hasAssignedErpBarcode) return;
+    if (!selectedSeriesId) return;
+    handleGenerateBarcode();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSeriesId, barcodeMode]);
+
+  useEffect(() => {
+    if (!barcodeSvgRef.current) return;
+    if (barcodeMode === "NONE" || !form.barcode) {
+      barcodeSvgRef.current.innerHTML = "";
+      return;
+    }
+    renderBarcodeIntoSvg(barcodeSvgRef.current, form.barcode, form.barcode_type, {
+      moduleWidth: 2,
+      barHeight: 40,
+    });
+  }, [barcodeMode, form.barcode, form.barcode_type]);
 
   useEffect(() => {
     loadCategories();
@@ -869,7 +923,7 @@ export default function ProductForm({
   const renderBarcodeAssignment = () => (
     <div>
       <label className="label">Barcode</label>
-      <div className="grid grid-cols-2 gap-2 mb-2 text-xs">
+      <div className="grid grid-cols-1 gap-2 mb-2 text-xs sm:grid-cols-2">
         {(
           [
             ["NONE", "No Barcode"],
@@ -900,6 +954,9 @@ export default function ProductForm({
 
       {barcodeMode === "COMPANY" || barcodeMode === "MANUAL" ? (
         <>
+          <label className="mb-1 block text-[11px] font-medium text-gray-500">
+            {barcodeMode === "COMPANY" ? "Manufacturer Barcode" : "Internal Barcode"}
+          </label>
           <input
             name="barcode"
             className="input"
@@ -921,56 +978,113 @@ export default function ProductForm({
         </>
       ) : null}
 
-      {barcodeMode === "ERP" ? (
-        <div className="flex flex-col gap-1">
-          <span className="text-xs text-gray-500">
-            Barcode preview — pick a series, then click Preview to generate
-          </span>
+      {barcodeMode === "ERP" && hasAssignedErpBarcode ? (
+        // Already has a real, server-assigned barcode -- no series picker
+        // (nothing to pick, it's fixed) and no regenerate action (not a
+        // supported business action; changing an assigned code would break
+        // already-printed labels/scanner data for this item).
+        <label className="flex flex-col gap-1">
+          <span className="text-[11px] font-medium text-gray-500">Assigned Barcode</span>
           <div className="flex gap-2">
-          <input
-            className="input flex-1 font-mono"
-            placeholder="Generated on save"
-            value={form.barcode}
-            readOnly
-          />
-          <select
-            className="input w-24"
-            value={selectedSeriesId}
-            onChange={(e) => setSelectedSeriesId(e.target.value)}
-          >
-            <option value="">Series</option>
-            {barcodeSeries.map((series: any) => (
-              <option key={series.id} value={series.id}>
-                {series.name}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            disabled={!selectedSeriesId || generatingBarcode}
-            onClick={handleGenerateBarcode}
-            className="bg-[#0146AD] text-white px-3 rounded text-xs disabled:opacity-50"
-          >
-            Preview
-          </button>
+            <input
+              className="input flex-1 font-mono tracking-wide"
+              value={form.barcode}
+              readOnly
+            />
+            <button
+              type="button"
+              onClick={handleCopyBarcode}
+              disabled={!form.barcode}
+              title="Copy barcode value"
+              className="h-9 shrink-0 rounded border border-slate-300 px-3 text-xs font-medium text-slate-600 disabled:opacity-40"
+            >
+              {barcodeCopied ? "Copied" : "Copy"}
+            </button>
           </div>
+        </label>
+      ) : null}
+
+      {barcodeMode === "ERP" && !hasAssignedErpBarcode ? (
+        <div className="flex flex-col gap-2">
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-gray-500">Series</span>
+            <select
+              className="input"
+              value={selectedSeriesId}
+              onChange={(e) => setSelectedSeriesId(e.target.value)}
+            >
+              <option value="">Select series</option>
+              {barcodeSeries.map((series: any) => (
+                <option key={series.id} value={series.id}>
+                  {series.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!selectedSeriesId ? (
+            <p className="text-xs text-amber-600">Select a barcode series first.</p>
+          ) : null}
+
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-gray-500">Next Barcode</span>
+            <div className="flex gap-2">
+              <input
+                className="input flex-1 font-mono tracking-wide"
+                placeholder={generatingBarcode ? "Loading…" : "Select a series above"}
+                value={form.barcode}
+                readOnly
+              />
+              <button
+                type="button"
+                onClick={handleCopyBarcode}
+                disabled={!form.barcode}
+                title="Copy barcode value"
+                className="h-9 shrink-0 rounded border border-slate-300 px-3 text-xs font-medium text-slate-600 disabled:opacity-40"
+              >
+                {barcodeCopied ? "Copied" : "Copy"}
+              </button>
+            </div>
+          </label>
+          {/* Honest wording: only the previewed value is what gets sent in
+              the save payload -- there's no evidence the backend reserves
+              or atomically re-derives it at save time (separate backend
+              concurrency concern, not a UI claim to make here). */}
+          <p className="text-[11px] text-gray-500">System-generated barcode preview.</p>
         </div>
       ) : null}
 
-      {barcodeMode !== "NONE" ? (
-        <select
-          name="barcode_type"
-          className="input mt-2 w-24"
-          value={form.barcode_type}
-          onChange={handleChange}
-        >
-          <option value="Code128">Code128</option>
-          <option value="Code39">Code39</option>
-          <option value="EAN13">EAN13</option>
-          {/* UPC removed — no encoder exists (utils/barcode.ts only handles
-              Code128/Code39/EAN13); selecting it used to silently fall
-              through to Code39 with no error, producing a wrong barcode. */}
-        </select>
+      {/* Barcode Type: hidden for ERP (PAYNTTAX-generated) -- not something
+          users should pick per item; the series has no symbology field of
+          its own (see barcodeSeriesForm.tsx: name/local_name/digits/prefix/
+          starting_number/suffix/is_active only), so this stays item-owned
+          under the hood at its existing/default value ("Code128" unless an
+          edited item already had another type stored) without exposing a
+          control for it. Still shown for COMPANY/MANUAL, where the user is
+          typing an arbitrary code and picking its symbology is legitimate. */}
+      {barcodeMode === "COMPANY" || barcodeMode === "MANUAL" ? (
+        <label className="mt-2 flex w-32 flex-col gap-1">
+          <span className="text-[11px] font-medium text-gray-500">Barcode Type</span>
+          <select
+            name="barcode_type"
+            className="input"
+            value={form.barcode_type}
+            onChange={handleChange}
+          >
+            <option value="Code128">Code128</option>
+            <option value="Code39">Code39</option>
+            <option value="EAN13">EAN13</option>
+            {/* UPC removed — no encoder exists (utils/barcode.ts only handles
+                Code128/Code39/EAN13); selecting it used to silently fall
+                through to Code39 with no error, producing a wrong barcode. */}
+          </select>
+        </label>
+      ) : null}
+
+      {barcodeMode !== "NONE" && form.barcode ? (
+        <div className="mt-2 flex flex-col items-center rounded border border-slate-200 bg-slate-50 px-3 py-2">
+          <svg ref={barcodeSvgRef} className="max-w-full" />
+          <span className="mt-1 font-mono text-[11px] text-slate-600">{form.barcode}</span>
+        </div>
       ) : null}
     </div>
   );
@@ -1137,7 +1251,7 @@ export default function ProductForm({
           </select>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="label">Service Charge (Tax Inc)</label>
             <input
@@ -1337,7 +1451,7 @@ export default function ProductForm({
                         </span>
                       )}
 
-                      <div className="grid grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div>
                           <label className="block text-[11px] font-medium text-slate-500 mb-1">Sort Order</label>
                           <input
@@ -1585,7 +1699,7 @@ export default function ProductForm({
 
         {/* ── PRICING ───────────────────────────────────────────────────────── */}
         {subTab === "PRICING" && (
-          <div className="grid grid-cols-2 gap-4 mt-4 text-sm">
+          <div className="grid grid-cols-1 gap-4 mt-4 text-sm sm:grid-cols-2">
 
             <div>
               <label className="block mb-1 text-gray-600">Sale Tax (%)</label>
@@ -1765,7 +1879,7 @@ export default function ProductForm({
 
         {/* ── STOCK LEVEL ───────────────────────────────────────────────────── */}
         {subTab === "STOCK" && !form.is_non_inventory && !portionEnabled && (
-          <div className="grid grid-cols-2 gap-4 text-sm">
+          <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
             <div>
               <label className="label">Minimum Stock Qty</label>
               <input
@@ -2000,7 +2114,7 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
 
   return (
     <div className="mt-4 space-y-4">
-      <div className="grid grid-cols-2 gap-4 text-sm">
+      <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
         <div>
           <label className="label">Stock Location *</label>
           <select

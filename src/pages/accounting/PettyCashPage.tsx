@@ -181,7 +181,7 @@ export default function PettyCashPage() {
             </div>
 
             <div className="flex-1 overflow-auto px-5 py-4">
-              <table className="w-full border-collapse text-sm">
+              <table className="w-full min-w-[560px] border-collapse text-sm">
                 <thead>
                   <tr className="bg-[#0146AD]">
                     <th className={thClass}>Date</th>

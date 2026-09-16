@@ -10,6 +10,13 @@ const categoryLabelByValue: Record<string, string> = Object.fromEntries(
   BUSINESS_CATEGORIES.map((category) => [category.value, category.label]),
 );
 
+const fullWidthLabels = new Set([
+  "Company Name",
+  "Company Local Name",
+  "Email",
+  "Address",
+]);
+
 type InfoItem = {
   label: string;
   value: any;
@@ -41,25 +48,30 @@ export default function AdminExpandedDetails({
     : "-";
 
   return (
-    <div>
-      <div className="grid grid-cols-4 gap-4 rounded-md border border-gray-300 p-2 text-xs">
+    <div className="w-full min-w-0">
+      <div className="grid w-full min-w-0 grid-cols-1 gap-x-5 gap-y-3 rounded-lg bg-white p-3 text-sm min-[360px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 xl:border xl:border-gray-300">
         {info?.map((item, index) =>
           item.label === "Plan" ? (
-            <div key={index}>
-              <p className="text-gray-400">{item.label}</p>
+            <div key={index} className="min-w-0">
+              <p className="text-xs text-gray-500">{item.label}</p>
               <button
                 type="button"
                 onClick={() => setRolesOpen((open) => !open)}
-                className="font-medium flex items-center gap-1"
+                className="flex min-h-11 min-w-0 items-center gap-1 text-start font-medium xl:min-h-0"
               >
                 <span>{categoryLabel}</span>
                 <span className="text-[10px]">{rolesOpen ? "▲" : "▼"}</span>
               </button>
             </div>
           ) : (
-            <div key={index}>
-              <p className="text-gray-400">{item.label}</p>
-              <p className="font-medium">{item.value}</p>
+            <div
+              key={index}
+              className={`min-w-0 ${fullWidthLabels.has(item.label) ? "min-[360px]:col-span-2 lg:col-span-3 xl:col-span-2" : ""}`}
+            >
+              <p className="text-xs text-gray-500">{item.label}</p>
+              <p className="break-words font-medium text-slate-800">
+                {item.value}
+              </p>
             </div>
           ),
         )}

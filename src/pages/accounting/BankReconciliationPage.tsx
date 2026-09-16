@@ -290,9 +290,9 @@ export default function BankReconciliationPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-6 border-b border-slate-200 px-5 py-5">
-              <div className="grid grid-cols-12 gap-x-3 gap-y-5">
-                <div className="col-span-2">
+            <div className="flex flex-col gap-4 border-b border-slate-200 px-4 py-4 sm:px-5 sm:py-5 xl:grid xl:grid-cols-[minmax(0,1fr)_auto] xl:gap-6">
+              <div className="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-12">
+                <div className="sm:col-span-2">
                   <label className={labelClass}>From</label>
                   <input
                     type="date"
@@ -301,7 +301,7 @@ export default function BankReconciliationPage() {
                     onChange={(event) => setFromDate(event.target.value)}
                   />
                 </div>
-                <div className="col-span-2">
+                <div className="sm:col-span-2">
                   <label className={labelClass}>To</label>
                   <input
                     type="date"
@@ -310,7 +310,7 @@ export default function BankReconciliationPage() {
                     onChange={(event) => setToDate(event.target.value)}
                   />
                 </div>
-                <div className="col-span-4">
+                <div className="sm:col-span-4">
                   <label className={labelClass}>Ledger <span className="text-red-500">*</span></label>
                   <select
                     className={inputClass}
@@ -325,7 +325,7 @@ export default function BankReconciliationPage() {
                     ))}
                   </select>
                 </div>
-                <div className="col-span-2">
+                <div className="sm:col-span-2">
                   <label className={labelClass}>Search Type</label>
                   <select
                     className={inputClass}
@@ -338,7 +338,7 @@ export default function BankReconciliationPage() {
                     <option value="ledger_name">Ledger Name</option>
                   </select>
                 </div>
-                <div className="col-span-2">
+                <div className="sm:col-span-2">
                   <label className={labelClass}>Search</label>
                   <input
                     className={inputClass}
@@ -347,7 +347,7 @@ export default function BankReconciliationPage() {
                     onChange={(event) => setSearchText(event.target.value)}
                   />
                 </div>
-                <div className="col-span-2 col-start-1">
+                <div className="sm:col-span-2 sm:col-start-1">
                   <label className={labelClass}>Sort By</label>
                   <select
                     className={inputClass}
@@ -359,7 +359,7 @@ export default function BankReconciliationPage() {
                     <option value="amount">Amount</option>
                   </select>
                 </div>
-                <div className="col-span-2">
+                <div className="sm:col-span-2">
                   <label className={labelClass}>Sort Order</label>
                   <select
                     className={inputClass}
@@ -372,7 +372,7 @@ export default function BankReconciliationPage() {
                 </div>
               </div>
 
-              <div className="flex min-w-[300px] items-start gap-7">
+              <div className="flex flex-col gap-4 sm:min-w-[300px] sm:flex-row sm:items-start sm:gap-7">
                 <div className="space-y-4 text-sm text-[#0d254b]">
                   <label className="flex items-center gap-3 font-medium">
                     <input
@@ -426,7 +426,7 @@ export default function BankReconciliationPage() {
 
             <div className="m-4 min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-300 bg-white">
               <div className="h-full overflow-auto">
-                <table className="min-w-full border-collapse text-xs">
+                <table className="min-w-[760px] border-collapse text-xs">
                   <thead className="sticky top-0 z-10 bg-[#0146AD]">
                     <tr>
                       <th className={thClass}>Date</th>

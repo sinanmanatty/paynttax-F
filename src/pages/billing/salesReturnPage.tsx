@@ -49,7 +49,7 @@ import {
   resolvePrintBankDetails,
   usePrintableBanks,
 } from "../../utils/printBankDetails";
-import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
+import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
 
 const Field = BillingField;
 
@@ -85,7 +85,7 @@ function ReturnForm({
   return (
     <>
       {(basicOpen || advancedOpen) && (
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {basicOpen && (
           <>
         <Field label="Return No">
@@ -212,6 +212,20 @@ export default function SalesReturnPage() {
   const [returnDate, setReturnDate] = useState(todayLocalDate());
   const [formState, setFormState] = useState<Record<string, any>>({});
   useSharedMoreInfoDefaults(setFormState);
+
+  // Tenant's own resolved currency, fetched once. Below, the fallback
+  // chain ends in `|| undefined` (never a literal like "INR") -- if this
+  // hasn't resolved yet when Save is pressed, `currency` is omitted from
+  // the payload entirely rather than sending a fake explicit value, so the
+  // backend's own resolver (utils.countryConfig.resolve_tenant_currency)
+  // is the one that decides, instead of "explicit INR" winning by
+  // accident over a real tenant/country-derived currency.
+  const tenantCurrencyRef = useRef<string>("");
+  useEffect(() => {
+    getTenantCurrency().then((currency) => {
+      tenantCurrencyRef.current = currency;
+    });
+  }, []);
   const [saving, setSaving] = useState(false);
   const [showFromSource, setShowFromSource] = useState(false);
   const [loadingSource, setLoadingSource] = useState(false);
@@ -362,7 +376,7 @@ export default function SalesReturnPage() {
           branch_id: loaded.branch_id || "",
           branch_name: loaded.branch_name || "",
           stock_location_id: loaded.stock_location_id || "",
-          currency: loaded.currency || "INR",
+          currency: loaded.currency || tenantCurrencyRef.current || undefined,
           tax_mode: loaded.tax_mode || "exclusive",
           refund_method: loaded.refund_method || "CASH",
           reason: loaded.reason || "",
@@ -495,7 +509,7 @@ export default function SalesReturnPage() {
         branch_id: formState.branch_id ? Number(formState.branch_id) : undefined,
         branch_name: formState.branch_name || undefined,
         stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
-        currency: formState.currency || "INR",
+        currency: formState.currency || tenantCurrencyRef.current || undefined,
         tax_mode: formState.tax_mode || "exclusive",
         refund_method:
           splits.length > 1 ? "MULTIPLE"

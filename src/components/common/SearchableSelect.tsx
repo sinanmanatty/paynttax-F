@@ -13,6 +13,10 @@ interface Props {
   placeholder?: string;
   value?: number | string | null;
   onChange?: (value: number | string, option: Option) => void;
+  searchable?: boolean;
+  className?: string;
+  triggerClassName?: string;
+  menuClassName?: string;
 }
 
 export default function SearchableSelect({
@@ -20,6 +24,10 @@ export default function SearchableSelect({
   placeholder = "Select...",
   value,
   onChange,
+  searchable = true,
+  className = "",
+  triggerClassName = "",
+  menuClassName = "",
 }: Props) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -44,14 +52,16 @@ export default function SearchableSelect({
   }, []);
 
   return (
-    <div ref={ref} className="relative w-full">
+    <div ref={ref} className={`relative w-full min-w-0 ${className}`}>
       {/* TRIGGER */}
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="w-full h-9 px-3 border border-gray-300 rounded-lg bg-white flex items-center justify-between text-sm focus:outline-none focus:border-blue-500"
+        className={`flex h-9 w-full min-w-0 items-center justify-between rounded-lg border border-gray-300 bg-white px-3 text-sm focus:border-blue-500 focus:outline-none ${triggerClassName}`}
       >
-        <span className={selected ? "text-gray-800" : "text-gray-400"}>
+        <span
+          className={`min-w-0 truncate ${selected ? "text-gray-800" : "text-gray-400"}`}
+        >
           {selected ? selected.label : placeholder}
         </span>
         <ChevronDown size={14} className="text-gray-400" />
@@ -59,21 +69,25 @@ export default function SearchableSelect({
 
       {/* DROPDOWN */}
       {open && (
-        <div className="absolute z-50 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg">
+        <div
+          className={`absolute inset-x-0 z-50 mt-1 w-full min-w-0 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg ${menuClassName}`}
+        >
           {/* SEARCH */}
-          <div className="p-2 border-b border-gray-100">
-            <div className="flex items-center gap-2 px-2 py-1 bg-gray-50 rounded border border-gray-200">
-              <Search size={13} className="text-gray-400" />
-              <input
-                autoFocus
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search..."
-                className="flex-1 text-xs bg-transparent focus:outline-none"
-              />
+          {searchable && (
+            <div className="border-b border-gray-100 p-2">
+              <div className="flex items-center gap-2 px-2 py-1 bg-gray-50 rounded border border-gray-200">
+                <Search size={13} className="text-gray-400" />
+                <input
+                  autoFocus
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search..."
+                  className="min-w-0 flex-1 bg-transparent text-sm focus:outline-none"
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           {/* OPTIONS */}
           <ul className="max-h-52 overflow-y-auto py-1">
@@ -90,7 +104,7 @@ export default function SearchableSelect({
                     setOpen(false);
                     setSearch("");
                   }}
-                  className={`px-3 py-2 text-sm cursor-pointer hover:bg-blue-50 hover:text-blue-700 ${
+                  className={`flex min-h-11 cursor-pointer items-center break-words px-3 py-2 text-sm hover:bg-blue-50 hover:text-blue-700 ${
                     o.value === value
                       ? "bg-blue-50 text-blue-700 font-medium"
                       : "text-gray-700"

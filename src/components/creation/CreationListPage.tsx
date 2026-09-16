@@ -34,7 +34,7 @@ export type CreationListPageConfig<T extends { id: number }> = {
    * right below the Breadcrumb -- opt-in only, so unrelated Creation
    * pages (Users, Customer, Unit, etc) sharing this same component don't
    * pick up tabs meant for a different page group. Currently only the 7
-   * KOT Master pages (Order Type/Kitchen/Floor/Section/Table/Chair/
+   * KOT Master pages (Order Type/Kitchen/Floor/Section/Table/
    * Preparation Message) set this, to 'kot' -- see
    * project_kot_masters_module_tabs_2026_09_09.md.
    */
@@ -57,6 +57,15 @@ export type CreationListPageConfig<T extends { id: number }> = {
   FormComponent: React.ComponentType<FormProps>;
   /** Build the API payload from formData. Not used when customSubmit is provided. */
   buildPayload: (formData: any) => any;
+  /**
+   * Optional pre-submit guard for the generic (non-customSubmit) save path.
+   * Return a user-facing message to block the save entirely -- no create()/
+   * update() call is made, the drawer stays open, and formData is left
+   * untouched so nothing the user typed is lost. Return null/undefined to
+   * let the save proceed. Pages using customSubmit must do this check
+   * themselves inside customSubmit instead (see SupplierPage/CustomerPage).
+   */
+  validate?: (formData: any) => string | null | undefined;
 
   // ── Optional: edit guard ──────────────────────────────────────────────────
   checkEditable?: (id: number) => Promise<any>;
@@ -270,6 +279,15 @@ export default function CreationListPage<T extends { id: number }>({
         closeDrawer: () => setOpenDrawer(false),
       });
       return;
+    }
+
+    if (config.validate) {
+      const validationError = config.validate(formData);
+      if (validationError) {
+        setErrorMessage(validationError);
+        setErrorPopup(true);
+        return;
+      }
     }
 
     try {

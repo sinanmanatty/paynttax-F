@@ -95,6 +95,11 @@ type PrintSettings = {
   thermalReceiptWidth: "58mm" | "80mm";
   thermalShowLogo: boolean;
   thermalShowTax: boolean;
+  // Legacy field name — actually gates the "Paymode" row in
+  // ThermalReceiptPreview.tsx, not a barcode. Kept only so existing
+  // tenant data keeps round-tripping; the renderer now reads
+  // thermalShowPaymode below. See thermalShowPaymode hydration fallback
+  // in PrintSettingsProvider for the compatibility path.
   thermalShowBarcode: boolean;
   thermalShowCustomer: boolean;
   thermalShowItemDescription: boolean;
@@ -110,6 +115,9 @@ type PrintSettings = {
   thermalShowRate: boolean;
   thermalShowDiscount: boolean;
   thermalShowQrCode: boolean;
+  // Canonical replacement for the misnamed thermalShowBarcode. Gates the
+  // "Paymode" row in ThermalReceiptPreview.tsx.
+  thermalShowPaymode: boolean;
 };
 
 type PrintSettingsContextType = {
@@ -169,6 +177,7 @@ const defaultSettings: PrintSettings = {
   thermalShowRate: true,
   thermalShowDiscount: true,
   thermalShowQrCode: false,
+  thermalShowPaymode: false,
 };
 
 const PrintSettingsContext = createContext<
@@ -236,6 +245,30 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
         setSettings((prev) => ({
           ...prev,
           ...(savedSettings || {}),
+          // thermalShowBarcode -> thermalShowPaymode compatibility: older
+          // saved data only has thermalShowBarcode. If the new field was
+          // never saved for this tenant yet, fall back to the old one so
+          // existing tenants don't silently lose their setting. Once this
+          // tenant saves again, thermalShowPaymode is written directly and
+          // this fallback stops mattering for them.
+          thermalShowPaymode:
+            (savedSettings?.thermalShowPaymode as boolean | undefined) ??
+            (savedSettings?.thermalShowBarcode as boolean | undefined) ??
+            prev.thermalShowPaymode,
+          // Canonical source for print mode is the backend's top-level
+          // print_mode column, matching selectedTemplate/designerSettings
+          // below. Previously this field was only ever set via the
+          // `...savedSettings` spread above (i.e. the nested
+          // global_settings.printMode duplicate) and never consulted
+          // settingsRecord.print_mode at all — harmless while every save
+          // wrote both in lockstep, but wrong if they ever diverge (a
+          // migration, a direct DB edit, another integration writing only
+          // the top-level column). Nested value kept as a fallback for
+          // pre-existing rows saved before this fix.
+          printMode:
+            (settingsRecord.print_mode as PrintMode | undefined) ??
+            (savedSettings?.printMode as PrintMode | undefined) ??
+            prev.printMode,
           selectedTemplate:
             (settingsRecord.selected_template as SelectedPrintTemplate) ??
             (savedSettings?.selectedTemplate as SelectedPrintTemplate | undefined) ??
@@ -294,6 +327,16 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
     window.clearTimeout(saveStatusTimer.current);
 
     saveDebounceTimer.current = window.setTimeout(() => {
+      // printMode is now canonically the top-level print_mode field above —
+      // strip it out of the global_settings blob instead of dumping the
+      // whole settings object in as-is, so there's exactly one persisted
+      // copy going forward (see the hydration comment above for why the
+      // duplicate was a problem). Every other field (thermal display
+      // settings, categoryTemplates, etc.) still goes into global_settings
+      // unchanged.
+      const { printMode: _printModeCanonicalOnly, ...globalSettingsPayload } =
+        settings;
+
       savePrintSettings({
         print_mode: settings.printMode,
         selected_template: settings.selectedTemplate,
@@ -305,7 +348,10 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
           >,
         },
         regular_settings: {
-          global_settings: settings as unknown as Record<string, unknown>,
+          global_settings: globalSettingsPayload as unknown as Record<
+            string,
+            unknown
+          >,
         },
       })
         .then(() => {

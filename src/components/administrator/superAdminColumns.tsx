@@ -2,47 +2,56 @@ export const superAdminColumns = [
   {
     key: "country",
     label: "Country",
+    cardRole: "detail" as const,
   },
 
   {
     key: "state",
     label: "State",
+    cardRole: "detail" as const,
     render: (row: any) => <span>{row.state || "-"}</span>,
   },
 
   {
     key: "district",
     label: "District",
+    cardRole: "detail" as const,
     render: (row: any) => <span>{row.district || "-"}</span>,
   },
 
   {
     key: "full_name",
     label: "Full Name",
+    cardRole: "title" as const,
   },
 
   {
     key: "username",
     label: "Username",
+    cardRole: "detail" as const,
   },
 
   {
     key: "email",
     label: "Email",
+    cardRole: "subtitle" as const,
   },
   {
     key: "phone",
     label: "Phone",
+    cardRole: "detail" as const,
   },
   {
     key: "admins",
     label: "Admins",
+    cardRole: "metric" as const,
   },
 
   {
     key: "status",
 
     label: "Status",
+    cardRole: "status" as const,
 
     render: (row: any) => (
       <span

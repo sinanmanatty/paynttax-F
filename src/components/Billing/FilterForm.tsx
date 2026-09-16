@@ -41,7 +41,7 @@ export default function FilterForm({
             <span className="bg-blue-600 text-white px-2">2</span>
           </div>
         </div>
-        <div className="grid grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <select className="input">
             <option>Category</option>
           </select>

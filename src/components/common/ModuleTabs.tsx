@@ -3,19 +3,13 @@ import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
 import { Link, useLocation } from "react-router-dom";
 
+// Visible label/order only — every `path`/`permission` below is untouched,
+// so no route or access-control behavior changes. "Billing" here (path
+// "/billing") is the Sales Invoice creation page; the sidebar module it
+// lives under stays named "Billing" (Sidebar.tsx / config/sidebar.ts are
+// not touched by this rename), only this in-page tab now reads "Sales".
 const billingTabs = [
-  { name: "Billing", path: "/billing", permission: "BILLING" },
-  {
-    name: "Service Invoice",
-    path: "/billing/service",
-    permission: "SERVICE_INVOICE",
-  },
-  {
-    name: "Transaction Report",
-    path: "/billing/transaction-report",
-    permission: "TRANSACTION_HISTORY",
-  },
-  { name: "Sales Return", path: "/billing/return", permission: "SALES_RETURN" },
+  { name: "Sales", path: "/billing", permission: "BILLING" },
   { name: "Quotation", path: "/billing/quotation", permission: "QUOTATION" },
   { name: "Sales Order", path: "/billing/order", permission: "SALES_ORDER" },
   {
@@ -27,6 +21,17 @@ const billingTabs = [
     name: "Proforma Invoice",
     path: "/billing/proforma",
     permission: "PROFORMA_INVOICE",
+  },
+  {
+    name: "Service Invoice",
+    path: "/billing/service",
+    permission: "SERVICE_INVOICE",
+  },
+  { name: "Sales Return", path: "/billing/return", permission: "SALES_RETURN" },
+  {
+    name: "Transaction Report",
+    path: "/billing/transaction-report",
+    permission: "TRANSACTION_HISTORY",
   },
   { name: "Ledger Fund", path: "/billing/ledger", permission: "LEDGER_FUND" },
 ];
@@ -63,7 +68,6 @@ const kotTabs = [
   { name: "Floor Master", path: "/kot-masters/floors", permission: "KOT_MASTERS" },
   { name: "Section Master", path: "/kot-masters/sections", permission: "KOT_MASTERS" },
   { name: "Table Master", path: "/kot-masters/tables", permission: "KOT_MASTERS" },
-  { name: "Chair Master", path: "/kot-masters/chairs", permission: "KOT_MASTERS" },
   {
     name: "Preparation Message",
     path: "/kot-masters/preparation-message",
@@ -89,24 +93,26 @@ export default function ModuleTabs({
       );
 
   return (
-    <div className="flex gap-6 border-b border-gray-300 text-sm">
-      {filteredTabs.map((tab, i) => {
-        const isActive = location.pathname === tab.path;
+    <div className="overflow-x-auto border-b border-gray-300">
+      <div className="flex w-max min-w-full gap-6 whitespace-nowrap text-sm">
+        {filteredTabs.map((tab, i) => {
+          const isActive = location.pathname === tab.path;
 
-        return (
-          <Link
-            key={i}
-            to={tab.path}
-            className={`pb-2 cursor-pointer ${
-              isActive
-                ? "border-b-2 border-[#0146AD] text-[#0146AD]"
-                : "text-gray-500"
-            }`}
-          >
-            {tab.name}
-          </Link>
-        );
-      })}
+          return (
+            <Link
+              key={i}
+              to={tab.path}
+              className={`pb-2 cursor-pointer ${
+                isActive
+                  ? "border-b-2 border-[#0146AD] text-[#0146AD]"
+                  : "text-gray-500"
+              }`}
+            >
+              {tab.name}
+            </Link>
+          );
+        })}
+      </div>
     </div>
   );
 }

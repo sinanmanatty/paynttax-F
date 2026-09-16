@@ -57,6 +57,7 @@ export const headerActions = {
   proforma_invoice: [
     { label: "History",      action: "history",      variant: "primary" },
     { label: "Drafts",       action: "drafts",       variant: "primary" },
+    { label: "Print",        action: "print", icon: "printer", iconOnly: true, variant: "primary" },
     { label: "Quick Create", action: "quick_create", variant: "primary" },
     { label: "Refresh",      action: "refresh",      variant: "primary" },
   ],
@@ -169,6 +170,7 @@ purchase: [
   barcode_series:       CRUD_ACTIONS,
   tax_component:        CRUD_ACTIONS,
   offer_campaign:        SIMPLE_CREATE,
+  combo_builder:         SIMPLE_CREATE,
   account_group:        CRUD_ACTIONS,
   branch:               CRUD_ACTIONS,
   counter:              CRUD_ACTIONS,

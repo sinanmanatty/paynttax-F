@@ -14,7 +14,7 @@ export const defaultDesignerSettings: DesignerSettings = {
   fontSize: 12,
   borderRadius: 8,
 
-  companyName: "Mysale Books",
+  companyName: "PAYNTTAX Demo Company",
   companyLocalName: "",
   companyAddress: "501 Corporate Avenue",
   companyPhone: "+1 (555) 123-4567",

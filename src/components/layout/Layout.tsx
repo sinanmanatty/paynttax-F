@@ -11,19 +11,21 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
         <Sidebar />
       </div>
 
-      {/* FIXED CONTENT POSITION */}
+      {/* FIXED CONTENT POSITION -- md: only. Below md the desktop sidebar
+          is off-canvas (see Sidebar.tsx), so content takes the full
+          width; ms-24/ms-64 no longer apply unconditionally. */}
       <div
-        className={`transition-all duration-300 print:ms-0 ${
-          collapsed ? "ms-24" : "ms-64"
+        className={`min-w-0 transition-all duration-300 print:ms-0 ${
+          collapsed ? "md:ms-24" : "md:ms-24 xl:ms-64"
         }`}
       >
         <div className="print:hidden">
           <Header />
         </div>
 
-        <div className="min-h-[calc(100vh-56px)] p-2 text-sm bg-gray-100 text-slate-900 print:min-h-0 print:bg-white print:p-0">
+        <main className="min-h-[calc(100dvh-56px)] min-w-0 overflow-x-hidden bg-gray-100 p-2 text-sm text-slate-900 print:min-h-0 print:overflow-visible print:bg-white print:p-0">
           {children}
-        </div>
+        </main>
       </div>
     </div>
   );

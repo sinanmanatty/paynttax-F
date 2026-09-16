@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Search } from "lucide-react";
 import { useLanguage } from "../../i18n";
+import SearchableSelect from "../common/SearchableSelect";
 
 type Column = {
   key: string;
@@ -40,87 +41,100 @@ export default function SmartSearch({
     setToDate(initialToDate);
     onFilter(
       initialFromDate || initialToDate
-        ? { type: "", value: "", fromDate: initialFromDate, toDate: initialToDate }
+        ? {
+            type: "",
+            value: "",
+            fromDate: initialFromDate,
+            toDate: initialToDate,
+          }
         : null,
     );
   };
 
   return (
-    <div className="flex items-end px-4 pt-2 gap-2 flex-wrap flex-1">
+    <div className="flex min-w-0 flex-col gap-3 px-3 pt-3 sm:px-4 md:flex-1 md:flex-row md:flex-wrap md:items-end md:gap-3 xl:gap-2 xl:pt-2">
       {/* SEARCH BY — options come from the page's table columns */}
-      <div className="flex flex-col gap-1">
-        <p className="text-[10px] text-gray-500">{t("Search By")}</p>
-        <select
+      <div className="flex w-full flex-col gap-1 md:w-40 xl:w-auto">
+        <p className="text-xs text-gray-500">{t("Search By")}</p>
+        <SearchableSelect
           value={type}
-          onChange={(e) => {
-            setType(e.target.value);
+          options={columns.map((col) => ({
+            value: col.key,
+            label: t(col.label),
+          }))}
+          placeholder={t("Select")}
+          searchable={false}
+          onChange={(nextType) => {
+            setType(String(nextType));
             setValue("");
           }}
-          className="h-7 px-2 text-xs border border-slate-300 rounded-md bg-gray-50 outline-none"
-        >
-          <option value="">{t("Select")}</option>
-          {columns.map((col) => (
-            <option key={col.key} value={col.key}>
-              {t(col.label)}
-            </option>
-          ))}
-        </select>
+          className="max-w-full"
+          triggerClassName="h-11 rounded-md bg-gray-50 px-2 text-sm md:h-10 xl:h-7 xl:text-xs"
+          menuClassName="max-h-72"
+        />
       </div>
 
-      {/* SEARCH INPUT — only when type selected */}
-      {type && (
-        <div className="flex flex-col gap-1">
-          <p className="text-[10px] text-gray-500">
-            {t("Enter")} {t(columns.find((c) => c.key === type)?.label ?? "")}
-          </p>
-          <div className="relative h-7 flex items-center">
-            <Search size={12} className="absolute left-2 text-gray-400" />
-            <input
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              placeholder={`${t("Search")} ${t(columns.find((c) => c.key === type)?.label ?? "")}...`}
-              className=" h-7 pl-7 pr-2 text-xs border border-slate-300 rounded-md bg-gray-50 outline-none"
-            />
-          </div>
+      {/* SEARCH INPUT — always visible next to the dropdown. Typing with
+          no column picked is a harmless no-op (useTableFilter only applies
+          the text filter when both type and value are set), so this stays
+          safe even before "Search By" has a selection. */}
+      <div className="flex min-w-0 w-full flex-col gap-1 md:min-w-[220px] md:flex-1 lg:max-w-sm xl:w-auto xl:min-w-0 xl:flex-none">
+        <p className="text-xs text-gray-500">
+          {type
+            ? `${t("Enter")} ${t(columns.find((c) => c.key === type)?.label ?? "")}`
+            : t("Search")}
+        </p>
+        <div className="relative flex h-11 items-center md:h-10 xl:h-7">
+          <Search size={12} className="absolute left-2 text-gray-400" />
+          <input
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder={
+              type
+                ? `${t("Search")} ${t(columns.find((c) => c.key === type)?.label ?? "")}...`
+                : `${t("Select a field, then search")}...`
+            }
+            className="h-11 w-full rounded-md border border-slate-300 bg-gray-50 pl-7 pr-2 text-sm outline-none md:h-10 xl:h-7 xl:w-auto xl:text-xs"
+          />
         </div>
-      )}
+      </div>
 
       {showDate && (
         <>
           {/* FROM DATE */}
-          <div className="flex flex-col gap-1">
-            <p className="text-[10px] text-gray-500">{t("From")}</p>
+          <div className="flex w-full flex-col gap-1 md:w-auto">
+            <p className="text-xs text-gray-500">{t("From")}</p>
             <input
               type="date"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
-              className="h-7 px-2 text-xs border border-slate-300 rounded-md bg-gray-50 outline-none"
+              className="h-11 w-full rounded-md border border-slate-300 bg-gray-50 px-2 text-sm outline-none md:h-10 md:w-auto xl:h-7 xl:text-xs"
             />
           </div>
 
           {/* TO DATE */}
-          <div className="flex flex-col gap-1">
-            <p className="text-[10px] text-gray-500">{t("To")}</p>
+          <div className="flex w-full flex-col gap-1 md:w-auto">
+            <p className="text-xs text-gray-500">{t("To")}</p>
             <input
               type="date"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
-              className="h-7 px-2 text-xs border border-slate-300 rounded-md bg-gray-50 outline-none"
+              className="h-11 w-full rounded-md border border-slate-300 bg-gray-50 px-2 text-sm outline-none md:h-10 md:w-auto xl:h-7 xl:text-xs"
             />
           </div>
         </>
       )}
       {/* BUTTONS */}
-      <div className="flex gap-2">
+      <div className="flex w-full gap-2 md:w-auto">
         <button
           onClick={handleFilter}
-          className="bg-[#0146AD] text-white h-7 px-4 rounded text-xs"
+          className="h-11 flex-1 rounded bg-[#0146AD] px-4 text-sm text-white md:h-10 md:flex-none xl:h-7 xl:text-xs"
         >
           {t("Filter")}
         </button>
         <button
           onClick={handleClear}
-          className="border border-gray-300 text-gray-600 h-7 px-4 rounded text-xs"
+          className="h-11 flex-1 rounded border border-gray-300 px-4 text-sm text-gray-600 md:h-10 md:flex-none xl:h-7 xl:text-xs"
         >
           {t("Clear")}
         </button>

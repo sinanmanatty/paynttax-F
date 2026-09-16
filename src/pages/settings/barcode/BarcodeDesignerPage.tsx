@@ -1,15 +1,19 @@
 import { useState } from "react";
-import { LayoutList, ListChecks, QrCode } from "lucide-react";
 
 import Layout from "../../../components/layout/Layout";
 import BarcodePreviewPanel from "../../../components/print/settings/barcode/BarcodePreviewPanel";
 import BarcodeFieldsPanel from "../../../components/print/settings/barcode/BarcodeFieldsPanel";
 import BarcodePrintSettings from "../../../components/print/settings/barcode/BarcodePrintSettings";
 
+// Visual redesign only (Barcode Studio) — same three panels, same route
+// (/settings/barcode), same state/handlers/API calls inside each panel.
+// Tab labels shortened (Preview/Fields/Designer) and the pill-buttons swapped
+// for a compact segmented control; nothing about what each panel does or how
+// it talks to the backend changed here.
 const TABS = [
-  { key: "preview", label: "Barcode Preview", icon: LayoutList },
-  { key: "fields", label: "Barcode Fields", icon: ListChecks },
-  { key: "designer", label: "Barcode Designer", icon: QrCode },
+  { key: "preview", label: "Preview" },
+  { key: "fields", label: "Fields" },
+  { key: "designer", label: "Designer" },
 ] as const;
 
 type TabKey = (typeof TABS)[number]["key"];
@@ -20,17 +24,19 @@ export default function BarcodeDesignerPage() {
   return (
     <Layout>
       <div className="space-y-3">
-        <div>
-          <h1 className="text-lg font-semibold text-slate-800">
-            Barcode Label
-          </h1>
-          <p className="text-[13px] text-gray-500">
-            Manage fields, design labels, and preview the barcode list
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-lg font-semibold text-slate-800">
+              Barcode Studio
+            </h1>
+            <p className="text-[13px] text-gray-500">
+              Design, manage and print product barcode labels
+            </p>
+          </div>
         </div>
 
-        <div className="mb-1 flex justify-center gap-2">
-          {TABS.map(({ key, label, icon: Icon }) => {
+        <div className="inline-flex rounded-lg border border-gray-200 bg-white p-1">
+          {TABS.map(({ key, label }) => {
             const active = tab === key;
 
             return (
@@ -38,13 +44,12 @@ export default function BarcodeDesignerPage() {
                 key={key}
                 type="button"
                 onClick={() => setTab(key)}
-                className={`flex h-9 items-center gap-1.5 rounded-lg border px-6 text-[13px] font-semibold transition ${
+                className={`h-8 rounded-md px-4 text-[13px] font-medium transition ${
                   active
-                    ? "border-[#2f73d8] bg-[#2f73d8] text-white"
-                    : "border-gray-300 bg-white text-gray-600 hover:border-[#2f73d8]"
+                    ? "bg-[#0146AD] text-white"
+                    : "text-slate-500 hover:text-slate-700"
                 }`}
               >
-                <Icon size={15} />
                 {label}
               </button>
             );

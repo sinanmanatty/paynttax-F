@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 
 import Breadcrumb from "../../components/common/Breadcrumb";
+import { NEUTRAL_FALLBACK_CURRENCY } from "../../utils/currencyFromCountry";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import Layout from "../../components/layout/Layout";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
 import NormalTable from "../../components/Billing/NormalTable";
+import PrinterTypeDialog from "../../components/print/PrinterTypeDialog";
 
 import {
   purchaseColumns,
@@ -17,6 +19,9 @@ import {
 } from "../../services/inventory/purchaseService";
 import { getProducts } from "../../services/creations/productService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
+import { usePrintModal } from "../../context/PrintModalContext";
+import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
+import { getPrintablePaymentMode } from "../../utils/printBankDetails";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -32,7 +37,9 @@ function fmtDate(iso?: string): string {
   });
 }
 
-function fmtMoney(n: number, currency = "INR"): string {
+// Backend now always resolves a real currency for every purchase (fresh
+// doc, or legacy-row fallback) -- neutral last resort, not "INR".
+function fmtMoney(n: number, currency = NEUTRAL_FALLBACK_CURRENCY): string {
   return `${currency} ${n.toFixed(2)}`;
 }
 
@@ -77,7 +84,7 @@ function mapPurchase(
   p: PurchaseOut,
   barcodeById: Map<number, { barcode: string | null; barcode_source: string | null }>,
 ): PurchaseRow {
-  const currency = p.currency || "INR";
+  const currency = p.currency || NEUTRAL_FALLBACK_CURRENCY;
 
   return {
     id: p.id,
@@ -127,6 +134,54 @@ function mapPurchase(
       vat: fmtMoney(item.tax_amt, currency),
       net: fmtMoney(item.total, currency),
     })),
+
+    // Full source record — the Print action builds its snapshot from this
+    // (raw numbers/percentages), not from the formatted strings above.
+    _raw: p,
+  };
+}
+
+// ─── Reprint: build the same "purchase" print-snapshot shape the create
+// page's buildPrintSnapshot() produces (see PurchasePage.tsx), but sourced
+// from a persisted PurchaseOut instead of live form state. Reuses the same
+// createBasePrintSnapshot/getPrintablePaymentMode helpers and the same
+// openPrintForm("purchase", ...) call so reprints render through the exact
+// same Purchase Invoice print flow a fresh purchase uses. ──────────────────
+async function buildReprintSnapshot(purchase: PurchaseOut) {
+  const invoiceDate = purchase.purchase_date || purchase.created_at;
+  const base = await createBasePrintSnapshot({
+    documentTitle: "Purchase Invoice",
+    invoiceNo: purchase.purchase_no,
+    invoiceDate,
+    dueDate: invoiceDate,
+  });
+
+  return {
+    ...base,
+    // Party slot is the supplier here, not a customer — same convention
+    // PurchasePage.tsx's buildPrintSnapshot uses (template prop names stay
+    // customerName/customerAddress for both sales and purchase documents).
+    customerName: purchase.supplier_name || "",
+    customerPhone: purchase.phone || "",
+    paymentMode: getPrintablePaymentMode(
+      { payment_method: purchase.payment_method },
+      "CREDIT",
+    ),
+    salesman: "",
+    items: purchase.items.map((item) => ({
+      name: item.product_name,
+      description: item.product_code || "",
+      qty: item.qty,
+      price: item.rate,
+      tax: item.tax_pct,
+      total: item.amount,
+    })),
+    subtotal: purchase.sub_total,
+    taxAmount: purchase.tax_amount,
+    discount: purchase.discount_amount,
+    total: purchase.grand_total,
+    amountInWords: "",
+    terms: purchase.narration || "",
   };
 }
 
@@ -140,6 +195,8 @@ export default function PurchaseHistoryPage() {
   const [barcodeById, setBarcodeById] = useState<
     Map<number, { barcode: string | null; barcode_source: string | null }>
   >(new Map());
+  const { openPrintForm } = usePrintModal();
+  const [printRow, setPrintRow] = useState<PurchaseRow | null>(null);
 
   // Product barcode/source loaded once — item rows never carry barcode
   // themselves, only a product_id to look it up by.
@@ -185,6 +242,19 @@ export default function PurchaseHistoryPage() {
 
   // ── Table filter (column search) ──────────────────────────────────────────
   const { filteredData, applyFilter } = useTableFilter(purchases);
+
+  const handleSelectedPrint = async (printMode: "regular" | "thermal") => {
+    if (!printRow?._raw) {
+      setPrintRow(null);
+      return;
+    }
+
+    openPrintForm("purchase", {
+      ...(await buildReprintSnapshot(printRow._raw as PurchaseOut)),
+      _printMode: printMode,
+    });
+    setPrintRow(null);
+  };
 
   const filterColumns = purchaseColumns
     .filter((col) => col.key && col.label)
@@ -235,15 +305,24 @@ export default function PurchaseHistoryPage() {
                 showTotal
                 totalKeys={["total", "vat", "grand"]}
                 actions={{
-                  print: false,
+                  print: true,
                   edit: false,
                   delete: false,
+                }}
+                onActionClick={(type, row) => {
+                  if (type === "print") setPrintRow(row);
                 }}
               />
             )}
           </div>
         </div>
       </div>
+
+      <PrinterTypeDialog
+        open={Boolean(printRow)}
+        onClose={() => setPrintRow(null)}
+        onSelect={handleSelectedPrint}
+      />
     </Layout>
   );
 }

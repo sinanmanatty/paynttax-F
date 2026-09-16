@@ -128,7 +128,7 @@ export default function NewBatchModal({
             <div className="bg-gradient-to-r from-[#1e6fd9] to-[#0146AD] px-4 py-2 text-xs font-semibold text-white">
               New Batch/Product details
             </div>
-            <div className="grid grid-cols-3 gap-4 p-4">
+            <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-3">
               <div>
                 <label className={labelCls}>Batch No</label>
                 <input className={fieldCls} value={batchNo} onChange={(e) => setBatchNo(e.target.value)} />
@@ -173,7 +173,7 @@ export default function NewBatchModal({
             <div className="bg-gradient-to-r from-[#1e6fd9] to-[#0146AD] px-4 py-2 text-xs font-semibold text-white">
               Pricing Details
             </div>
-            <div className="grid grid-cols-3 gap-4 p-4">
+            <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-3">
               <div>
                 <label className={labelCls}>Purchase Rate</label>
                 <input

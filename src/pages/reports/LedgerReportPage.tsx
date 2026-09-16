@@ -364,9 +364,9 @@ export default function LedgerReportPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-6 border-b border-slate-200 px-5 py-5">
-              <div className="grid grid-cols-12 gap-x-3 gap-y-5">
-                <div className="col-span-2">
+            <div className="flex flex-col gap-4 border-b border-slate-200 px-4 py-4 sm:px-5 sm:py-5 xl:grid xl:grid-cols-[minmax(0,1fr)_auto] xl:gap-6">
+              <div className="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-12">
+                <div className="sm:col-span-2">
                   <label className={labelClass}>From</label>
                   <input
                     type="date"
@@ -375,7 +375,7 @@ export default function LedgerReportPage() {
                     onChange={(event) => setFromDate(event.target.value)}
                   />
                 </div>
-                <div className="col-span-2">
+                <div className="sm:col-span-2">
                   <label className={labelClass}>To</label>
                   <input
                     type="date"
@@ -384,7 +384,7 @@ export default function LedgerReportPage() {
                     onChange={(event) => setToDate(event.target.value)}
                   />
                 </div>
-                <div className="relative col-span-8">
+                <div className="relative sm:col-span-8">
                   <label className={labelClass}>Ledger <span className="text-red-500">*</span></label>
                   <div className="relative">
                     <input
@@ -496,7 +496,7 @@ export default function LedgerReportPage() {
                   )}
                 </div>
 
-                <div className="col-span-2">
+                <div className="sm:col-span-2">
                   <label className={labelClass}>Search Type</label>
                   <select
                     className={inputClass}
@@ -509,7 +509,7 @@ export default function LedgerReportPage() {
                     <option value="group">Account Group</option>
                   </select>
                 </div>
-                <div className="col-span-2 col-start-1">
+                <div className="sm:col-span-2 sm:col-start-1">
                   <label className={labelClass}>Sort By</label>
                   <select
                     className={inputClass}
@@ -521,7 +521,7 @@ export default function LedgerReportPage() {
                     <option value="type">Voucher Type</option>
                   </select>
                 </div>
-                <div className="col-span-2">
+                <div className="sm:col-span-2">
                   <label className={labelClass}>Sort Order</label>
                   <select
                     className={inputClass}
@@ -534,7 +534,7 @@ export default function LedgerReportPage() {
                 </div>
               </div>
 
-              <div className="flex min-w-[360px] items-start gap-7">
+              <div className="flex flex-col gap-4 sm:min-w-[360px] sm:flex-row sm:items-start sm:gap-7">
                 <div className="space-y-4 text-sm text-[#0d254b]">
                   <label className="flex items-center gap-3 font-medium">
                     <input
@@ -592,7 +592,7 @@ export default function LedgerReportPage() {
 
             <div className="m-4 min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-300 bg-white">
               <div className="h-full overflow-auto">
-                <table className="min-w-full border-collapse text-xs">
+                <table className="min-w-[720px] border-collapse text-xs">
                   <thead className="sticky top-0 z-10 bg-[#0146AD]">
                     <tr>
                       <th className={thClass}>Date</th>
@@ -714,11 +714,11 @@ function LedgerStatementRow({
       {canShowItemDetails && itemDetailsOpen && (
         <tr className="border-b border-gray-300 bg-[#f8fafc]">
           <td colSpan={7} className="px-10 py-3">
-            <div className="overflow-hidden rounded-md border border-[#d8e0ec] bg-white">
+            <div className="overflow-x-auto rounded-md border border-[#d8e0ec] bg-white">
               <div className="border-b border-[#d8e0ec] bg-[#eef3fa] px-3 py-2 text-xs font-semibold text-[#0d254b]">
                 Item Details
               </div>
-              <table className="w-full text-xs">
+              <table className="w-full min-w-[640px] text-xs">
                 <thead className="bg-[#f6f8fb] text-slate-600">
                   <tr>
                     <th className="border-r border-[#e2e8f0] px-3 py-2 text-left font-semibold last:border-r-0">Item</th>

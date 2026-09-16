@@ -1,0 +1,331 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { ClipboardList, Home, Printer, PlusCircle, Search, Settings, UtensilsCrossed, Maximize, Minimize, Wallet } from "lucide-react";
+import { useAuthStore } from "../../../store/authStore";
+import { useLanguage } from "../../../i18n";
+
+// Table-less (Takeaway/Delivery/Online) active ticket -- see
+// RestaurantCafePOS.tsx's `activeOrders` memo for how these rows are
+// derived from the day's KOTs. Deliberately minimal (display fields only)
+// -- RestaurantCafePOS.tsx keeps the full KOT record and resolves it by
+// id when a row is tapped, so this component never needs to know the
+// KOT/CartLine shape at all.
+export type ActiveOrderRow = {
+  id: number;
+  kot_no: string;
+  order_type_name: string | null;
+  customer_name: string | null;
+  token_number: string | null;
+  grand_total: number;
+  billing_state: "not_billed" | "partially_billed" | "fully_billed";
+};
+
+type Props = {
+  search: string;
+  onSearchChange: (value: string) => void;
+
+  onNewOrder: () => void;
+  onReprintKot: () => void;
+  onOpenItem: () => void;
+
+  showImages: boolean;
+  onToggleShowImages: () => void;
+
+  activeOrders: ActiveOrderRow[];
+  onResumeOrder: (id: number) => void;
+
+  // Cash-drawer status -- null while GET /shifts/current hasn't resolved
+  // yet (button stays neutral/quiet rather than flashing red-then-green).
+  // See ShiftModal.tsx / services/billing/shiftService.ts.
+  shiftStatus: "open" | "closed" | null;
+  onOpenShiftManager: () => void;
+};
+
+// Primary action -- New Order (F1) is the one shortcut a waiter/cashier
+// reaches for constantly, so it gets the only solid-fill treatment in the
+// header (everything else is ghost/ico-only) to stay the obvious first
+// target at a glance.
+const primaryButton =
+  "flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-emerald-500 px-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-400";
+
+// Icon-only ghost buttons (Open Item, Shift, Reprint, Home, Fullscreen,
+// Settings) -- everything except New Order / Active Orders drops its text
+// label and becomes a plain icon glyph, per the compact header layout.
+const iconGhostButton =
+  "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg p-2 text-white transition-colors hover:bg-white/15 active:bg-white/25";
+
+// Active Orders is the other text-labelled button besides New Order, and
+// gets its own solid accent color (distinct from New Order's green) so
+// the two "has text" buttons don't blur into each other at a glance.
+const activeOrdersButton =
+  "flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-purple-500 px-3 text-sm font-semibold text-white transition-colors hover:bg-purple-400";
+
+// Inline hotkey chip -- "F1"/"F3" set apart from the button label instead
+// of being part of the same run of text.
+function HotkeyBadge({ children }: { children: string }) {
+  return (
+    <span className="ml-1.5 rounded bg-black/20 px-1.5 py-0.5 font-mono text-[10px] text-white/80">
+      {children}
+    </span>
+  );
+}
+
+// Static-only for now (per product call) -- not wired to any real POS
+// behavior yet. Flip to controlled checkboxes once the actual settings
+// (and where each one persists/applies) are decided.
+const PLACEHOLDER_OPTIONS = [
+  "Print after Send to KOT",
+  "Auto-open cash drawer",
+  "Sound on new KOT",
+];
+
+// Table/Waiter/Customer/Delivery used to live here as always-visible
+// header pills. Moved into NewOrderModal (opened by "New Order"/F1) --
+// picking those up front, once, when a fresh order starts, instead of
+// cluttering every screen with dropdowns that are mostly irrelevant once
+// an order is already running.
+export default function TopNav({
+  search,
+  onSearchChange,
+  onNewOrder,
+  onReprintKot,
+  onOpenItem,
+  showImages,
+  onToggleShowImages,
+  activeOrders,
+  onResumeOrder,
+  shiftStatus,
+  onOpenShiftManager,
+}: Props) {
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [ordersOpen, setOrdersOpen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(() => !!document.fullscreenElement);
+  // Cashier-facing language switch lives here (POS Options), not the
+  // global Header dropdown -- same underlying i18n/index.ts store either
+  // way, just surfaced where the cashier is already looking on this
+  // screen instead of the app-wide top bar.
+  const { language, setLanguage } = useLanguage();
+  const LANGUAGE_OPTIONS: { code: "en" | "ar" | "hi"; label: string }[] = [
+    { code: "en", label: "English" },
+    { code: "ar", label: "Arabic" },
+    { code: "hi", label: "Hindi" },
+  ];
+  // Open Item is money-adjacent (manual price entry) -- same gate as the
+  // Discount button in CartPanel.tsx, waiter never sees it. Re-enforced
+  // server-side too (KotRouteHandler.py::create_kot_handler).
+  const isWaiter = useAuthStore((state) => state.staffRole === "waiter");
+
+  // Standalone full-screen POS route (/billing/pos) has no wrapping
+  // Sidebar/Header (see routes/AppRoutes.tsx) -- Home is the way out.
+  const navigate = useNavigate();
+  const goHome = () => navigate("/dashboard");
+
+  // Track fullscreen state from any source (this button, F11, Esc) so the
+  // icon/label never goes stale -- browser fires fullscreenchange on every
+  // transition regardless of how it happened.
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen();
+    } else {
+      document.documentElement.requestFullscreen().catch(() => {
+        // Some browsers/embeds refuse programmatic fullscreen outside a
+        // direct user gesture chain -- silently no-op rather than throw,
+        // same as the rest of this header's fire-and-forget actions.
+      });
+    }
+  };
+
+
+  return (
+    <header className="flex items-center gap-2.5 overflow-x-auto border-b border-slate-200 bg-[#0D47A1] px-4 py-3 text-white">
+      {/* This bar is dense (title, New Order, search, Active Orders,
+          Shift, Reprint, Fullscreen, Settings) and every item here is a
+          functional action -- below the width it all fits at once
+          (~1400px), the row scrolls horizontally instead of anything
+          getting clipped, wrapping, or causing page-level overflow. */}
+      <span className="mr-1 shrink-0 text-xl font-extrabold tracking-tight">PAYNTAX POS</span>
+
+      <button type="button" onClick={goHome} title="Home" className={iconGhostButton}>
+        <Home size={16} />
+      </button>
+
+      <button type="button" onClick={onNewOrder} className={primaryButton}>
+        <PlusCircle size={15} />
+        New Order
+        <HotkeyBadge>F1</HotkeyBadge>
+      </button>
+
+      <div className="relative w-40 shrink-0 sm:w-64">
+        <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+        <input
+          value={search}
+          onChange={(e) => onSearchChange(e.target.value)}
+          placeholder="Search KOT / Bill"
+          className="h-9 w-full rounded-lg border border-transparent bg-white pl-9 pr-3.5 text-sm font-medium text-[#081b3f] placeholder:text-slate-400 outline-none focus:border-white/60"
+        />
+      </div>
+
+      <div className="flex-1" />
+
+      <div className="relative shrink-0">
+        <button
+          type="button"
+          onClick={() => setOrdersOpen((o) => !o)}
+          title="Active Orders (Takeaway / Delivery / Online)"
+          aria-pressed={ordersOpen}
+          className={`${activeOrdersButton} relative`}
+        >
+          <ClipboardList size={15} />
+          Active Orders
+          {activeOrders.length > 0 && (
+            <span className="absolute -top-1.5 -end-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-400 px-1 text-[11px] font-extrabold text-[#081b3f]">
+              {activeOrders.length}
+            </span>
+          )}
+        </button>
+
+        {ordersOpen && (
+          <div className="absolute start-0 top-full z-30 mt-2 w-80 overflow-hidden rounded-md border border-slate-200 bg-white text-start text-[#081b3f] shadow-lg">
+            <div className="border-b border-slate-100 px-4 py-2.5">
+              <p className="text-sm font-bold">Active Orders</p>
+              <p className="text-[11px] text-slate-500">Takeaway / Delivery / Online tickets not yet billed</p>
+            </div>
+            <div className="max-h-80 space-y-1 overflow-y-auto p-2">
+              {activeOrders.length === 0 && (
+                <p className="px-2 py-4 text-center text-sm text-slate-400">No active tickets right now.</p>
+              )}
+              {activeOrders.map((order) => (
+                <button
+                  key={order.id}
+                  type="button"
+                  onClick={() => {
+                    onResumeOrder(order.id);
+                    setOrdersOpen(false);
+                  }}
+                  className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-md border border-slate-200 px-3 py-2 text-start transition hover:border-[#0146AD] hover:bg-blue-50 active:bg-blue-100"
+                >
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1.5">
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-600">
+                        {order.order_type_name || "Order"}
+                      </span>
+                      {order.billing_state === "partially_billed" && (
+                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-700">
+                          Partly billed
+                        </span>
+                      )}
+                    </span>
+                    <span className="mt-0.5 block truncate text-sm font-semibold">
+                      {order.token_number ? `Token ${order.token_number}` : order.kot_no}
+                      {order.customer_name ? ` · ${order.customer_name}` : ""}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-sm font-bold text-[#0D47A1]">₹{order.grand_total.toFixed(0)}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {!isWaiter && (
+        <button type="button" onClick={onOpenItem} title="Open Item" className={iconGhostButton}>
+          <UtensilsCrossed size={16} />
+        </button>
+      )}
+
+      <button
+        type="button"
+        onClick={onOpenShiftManager}
+        title={shiftStatus === "open" ? "Shift is open -- manage cash drawer" : "Open a shift to start taking cash payments"}
+        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg p-2 text-white transition-colors ${
+          shiftStatus === "open"
+            ? "bg-emerald-500/25 hover:bg-emerald-500/35"
+            : "bg-red-500/25 hover:bg-red-500/35"
+        }`}
+      >
+        <Wallet size={16} />
+      </button>
+
+      <button type="button" onClick={onReprintKot} title="Reprint KOT (F3)" className={iconGhostButton}>
+        <Printer size={16} />
+      </button>
+
+      <button
+        type="button"
+        onClick={toggleFullscreen}
+        title={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
+        className={iconGhostButton}
+      >
+        {isFullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
+      </button>
+
+      <div className="relative shrink-0">
+        <button
+          type="button"
+          onClick={() => setSettingsOpen((o) => !o)}
+          title="POS options"
+          aria-pressed={settingsOpen}
+          className={iconGhostButton}
+        >
+          <Settings size={16} />
+        </button>
+
+        {settingsOpen && (
+          <div className="absolute end-0 top-full z-30 mt-2 w-64 overflow-hidden rounded-md border border-slate-200 bg-white text-start text-[#081b3f] shadow-lg">
+            <div className="border-b border-slate-100 px-4 py-2.5">
+              <p className="text-sm font-bold">POS Options</p>
+            </div>
+            <div className="space-y-1 p-2">
+              <label className="flex items-center gap-2.5 rounded-md px-2 py-2 text-sm font-medium hover:bg-slate-50">
+                <input
+                  type="checkbox"
+                  checked={showImages}
+                  onChange={onToggleShowImages}
+                  className="h-4 w-4 rounded border-slate-300"
+                />
+                Show Image
+              </label>
+
+              <div className="px-2 py-2">
+                <p className="mb-1.5 text-sm font-medium">Language</p>
+                <div className="flex gap-1.5">
+                  {LANGUAGE_OPTIONS.map((option) => (
+                    <button
+                      key={option.code}
+                      type="button"
+                      onClick={() => setLanguage(option.code)}
+                      className={`flex-1 rounded-md border px-2 py-1.5 text-xs font-semibold transition ${
+                        language === option.code
+                          ? "border-[#0146AD] bg-[#0146AD] text-white"
+                          : "border-slate-300 text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {PLACEHOLDER_OPTIONS.map((label) => (
+                <label
+                  key={label}
+                  className="flex items-center gap-2.5 rounded-md px-2 py-2 text-sm font-medium hover:bg-slate-50"
+                >
+                  <input type="checkbox" disabled className="h-4 w-4 rounded border-slate-300" />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </header>
+  );
+}

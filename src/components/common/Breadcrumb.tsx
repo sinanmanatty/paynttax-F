@@ -3,7 +3,11 @@ import { useLanguage } from "../../i18n";
 import type { PageType } from "../../types/pageTypes";
 
 const pageNames: Partial<Record<PageType, string>> = {
-  billing: "Billing",
+  // Page-name label only — getModuleName() below still returns "Billing"
+  // for every /billing/* route, so the breadcrumb reads
+  // "Back / Billing > Sales" for this page: the parent module stays
+  // Billing, only the current-page segment is renamed.
+  billing: "Sales",
   service_invoice: "Service Invoice",
   transaction_history: "Transaction History",
   transaction_report: "Transaction Report",
@@ -65,7 +69,6 @@ const pageNames: Partial<Record<PageType, string>> = {
   floor: "Floor",
   section: "Section",
   table: "Table",
-  chair: "Chair",
   "order-type": "Order Type",
   kitchen: "Kitchen",
   "preparation-message": "Preparation Message",
@@ -86,21 +89,31 @@ const pageNames: Partial<Record<PageType, string>> = {
 };
 
 const getModuleName = (pathname: string) => {
-  if (pathname.includes("/inventory")) return "Inventory";
-  if (pathname.includes("/accounting")) return "Accounting";
-  if (pathname.includes("/creation")) return "Creation";
-  if (pathname.includes("/ledger")) return "Billing";
-  if (pathname.includes("/billing")) return "Billing";
-  if (pathname.includes("/report")) return "Reports";
-  if (pathname.includes("/settings")) return "Settings";
-  if (pathname.includes("/SettingsPage")) return "";
-  if (pathname.includes("/admins")) return "";
-  if (pathname.includes("/companies")) return "";
-  if (pathname.includes("/SA_report")) return "";
-  if (pathname.includes("/Super_Admin")) return "";
-  if (pathname.includes("/A_plans")) return "";
-  if (pathname.includes("/A_report")) return "";
-  return "Billing";
+  if (pathname.startsWith("/inventory")) return "Inventory";
+  if (pathname.startsWith("/accounting")) return "Accounting";
+  if (pathname.startsWith("/creation")) return "Creation";
+  if (pathname.startsWith("/billing")) return "Billing";
+  if (pathname.startsWith("/report/")) return "Reports";
+  if (pathname.startsWith("/settings")) return "Settings";
+
+  // Super Admin / Administrator dashboards are root-level pages -- no
+  // middle module segment, just "Back / <Page>". Matched against the
+  // ACTUAL routes registered in AppRoutes.tsx (the previous checks here
+  // -- "/admins", "/SA_report", "/Super_Admin", "/A_plans", "/SettingsPage"
+  // -- were leftovers from a Billing-module template and never matched
+  // the real paths, so every one of these pages fell through to the
+  // "Billing" default below).
+  if (pathname.startsWith("/companies")) return "";
+  if (pathname.startsWith("/reports")) return "";
+  if (pathname.startsWith("/A_reports")) return "";
+  if (pathname.startsWith("/superAdmin")) return "";
+  if (pathname.startsWith("/adminRequests")) return "";
+  if (pathname.startsWith("/SA_SettingsPage")) return "";
+  if (pathname.startsWith("/A_SettingsPage")) return "";
+
+  // Unknown route: no parent module instead of silently mislabeling it
+  // "Billing" -- that blind default was the actual source of the bug.
+  return "";
 };
 
 export default function Breadcrumb({

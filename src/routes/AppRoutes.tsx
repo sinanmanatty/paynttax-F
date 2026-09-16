@@ -16,7 +16,6 @@ function KotDetailRedirect() {
 // ======================================================
 
 import Login from "../pages/login";
-import StaffPinLogin from "../pages/auth/StaffPinLogin";
 
 // ======================================================
 // DASHBOARD
@@ -48,7 +47,6 @@ import KotDetailPage from "../pages/billing/kot-masters/KotDetailPage";
 import FloorPage from "../pages/billing/kot-masters/FloorPage";
 import SectionPage from "../pages/billing/kot-masters/SectionPage";
 import TablePage from "../pages/billing/kot-masters/TablePage";
-import ChairPage from "../pages/billing/kot-masters/ChairPage";
 import KitchenPage from "../pages/billing/kot-masters/KitchenPage";
 import OrderTypePage from "../pages/billing/kot-masters/OrderTypePage";
 import PreparationMessagePage from "../pages/billing/kot-masters/PreparationMessagePage";
@@ -183,7 +181,6 @@ export default function AppRoutes() {
       {/* ====================================================== */}
 
       <Route path="/" element={<Login />} />
-      <Route path="/pin-login" element={<StaffPinLogin />} />
 
       {/* ====================================================== */}
       {/* DASHBOARD */}
@@ -331,6 +328,7 @@ export default function AppRoutes() {
         }
       />
 
+
       <Route
         path="/billing/ledger"
         element={
@@ -427,15 +425,6 @@ export default function AppRoutes() {
       />
 
       <Route
-        path="/kot-masters/chairs"
-        element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS" requiresCategory={["RESTAURANT", "CAFE"]}>
-            <ChairPage />
-          </ProtectedRoute>
-        }
-      />
-
-      <Route
         path="/kot-masters/kitchens"
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS" requiresCategory={["RESTAURANT", "CAFE"]}>
@@ -476,10 +465,6 @@ export default function AppRoutes() {
       <Route
         path="/billing/kot-masters/tables"
         element={<Navigate to="/kot-masters/tables" replace />}
-      />
-      <Route
-        path="/billing/kot-masters/chairs"
-        element={<Navigate to="/kot-masters/chairs" replace />}
       />
       <Route
         path="/billing/kot-masters/kitchens"

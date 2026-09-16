@@ -3,7 +3,6 @@ import type {
   Floor,
   Section,
   DiningTable,
-  Chair,
   OrderType,
   Kitchen,
   PreparationMessage,
@@ -65,28 +64,6 @@ export const tableColumns: Column<DiningTable>[] = [
 ];
 
 // =====================================================================
-// CHAIR
-// =====================================================================
-export const chairColumns: Column<Chair>[] = [
-  { key: "name", label: "NAME" },
-  {
-    key: "floor_name",
-    label: "FLOOR",
-    render: (row) => row.floor_name || <EmptyText />,
-  },
-  {
-    key: "section_name",
-    label: "SECTION",
-    render: (row) => row.section_name || <EmptyText />,
-  },
-  {
-    key: "table_name",
-    label: "TABLE",
-    render: (row) => row.table_name || <EmptyText />,
-  },
-];
-
-// =====================================================================
 // ORDER TYPE
 // =====================================================================
 export const orderTypeColumns: Column<OrderType>[] = [
@@ -102,11 +79,6 @@ export const kitchenColumns: Column<Kitchen>[] = [
     key: "category",
     label: "CATEGORY",
     render: (row) => row.category || <EmptyText />,
-  },
-  {
-    key: "printer_name",
-    label: "PRINTER",
-    render: (row) => row.printer_name || <EmptyText />,
   },
 ];
 

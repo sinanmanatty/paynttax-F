@@ -137,7 +137,6 @@ const defaultTitles: Record<string, string> = {
   floor: "Floor List",
   section: "Section List",
   table: "Table List",
-  chair: "Chair List",
   "order-type": "Order Type List",
   kitchen: "Kitchen List",
   "preparation-message": "Preparation Message List",
@@ -393,6 +392,26 @@ export default function PrintRenderer({
       activeTemplate.startsWith("custom:") &&
       activeDesignerSettings
     ) {
+      // PrintRenderer only ever reaches this branch for a REAL print
+      // (printData is the actual document being printed — template
+      // *preview* renders DesignerCanvas separately, from
+      // chooseTemplatePage.tsx, with no printData at all). So every
+      // per-document field below must reflect the real record, even when
+      // that real value is empty/blank — falling back to
+      // activeDesignerSettings.<field> (the custom template's own saved
+      // design-time sample, e.g. "123 Business Street..." /
+      // "contact@samplecustomer.com") would silently print sample fixture
+      // data on a real document, which is exactly the bug this whole
+      // runtime-binding pipeline exists to prevent. Confirmed live: a real
+      // Sales Return report print (customerAddress/customerEmail genuinely
+      // unavailable from that source) rendered the template's sample
+      // address and sample email instead of blank fields.
+      //
+      // documentTitle/titleText are the one exception left as `||`: they
+      // represent a layout/label choice more than per-document data, and
+      // printData.documentTitle is usually intentionally omitted (falls
+      // back to the template's own configured heading, e.g. "Sales
+      // Return") rather than "unavailable real data".
       const designerSettings = normalizeDesignerSettings({
         ...(activeDesignerSettings as Partial<DesignerSettings>),
         documentTitle:
@@ -401,43 +420,26 @@ export default function PrintRenderer({
         titleText:
           printData?.documentTitle ||
           activeDesignerSettings.titleText,
-        documentNumber:
-          printData?.invoiceNo ||
-          activeDesignerSettings.documentNumber,
-        documentDate:
-          printData?.invoiceDate ||
-          activeDesignerSettings.documentDate,
-        dueDate:
-          printData?.dueDate ||
-          printData?.invoiceDate ||
-          activeDesignerSettings.dueDate,
-        customerName:
-          printData?.customerName ||
-          activeDesignerSettings.customerName,
-        customerAddress:
-          printData?.customerAddress ||
-          activeDesignerSettings.customerAddress,
-        customerPhone:
-          printData?.customerPhone ||
-          activeDesignerSettings.customerPhone,
-        customerEmail:
-          printData?.customerEmail ||
-          activeDesignerSettings.customerEmail,
-        companyName:
-          printData?.companyName ||
-          activeDesignerSettings.companyName,
-        companyAddress:
-          printData?.companyAddress ||
-          activeDesignerSettings.companyAddress,
-        companyPhone:
-          printData?.companyPhone ||
-          activeDesignerSettings.companyPhone,
-        taxNumber:
-          printData?.trn ||
-          activeDesignerSettings.taxNumber,
+        documentNumber: printData?.invoiceNo ?? "",
+        documentDate: printData?.invoiceDate ?? "",
+        dueDate: printData?.dueDate || printData?.invoiceDate || "",
+        customerName: printData?.customerName ?? "",
+        customerAddress: printData?.customerAddress ?? "",
+        customerPhone: printData?.customerPhone ?? "",
+        customerEmail: printData?.customerEmail ?? "",
+        companyName: printData?.companyName ?? "",
+        companyAddress: printData?.companyAddress ?? "",
+        companyPhone: printData?.companyPhone ?? "",
+        taxNumber: printData?.trn ?? "",
       });
 
-      return <DesignerCanvas settings={designerSettings} bankDetails={printData?.bankDetails} />;
+      return (
+        <DesignerCanvas
+          settings={designerSettings}
+          bankDetails={printData?.bankDetails}
+          printData={printData}
+        />
+      );
     }
 
     if (activeTemplate === "classic_bank_details") {

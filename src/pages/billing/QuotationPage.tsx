@@ -47,7 +47,7 @@ import {
   resolvePrintBankDetails,
   usePrintableBanks,
 } from "../../utils/printBankDetails";
-import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
+import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
 
 const Field = BillingField;
 
@@ -89,7 +89,7 @@ function QuotationForm({
   return (
     <>
       {(basicOpen || advancedOpen) && (
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {basicOpen && (
           <>
         <Field label="Quotation No">
@@ -187,6 +187,21 @@ export default function QuotationPage() {
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
   useSharedMoreInfoDefaults(setFormState);
+
+  // Tenant's own resolved currency, fetched once. Below, the fallback
+  // chain ends in `|| undefined` (never a literal like "INR") -- if this
+  // hasn't resolved yet when Save is pressed, `currency` is omitted from
+  // the payload entirely rather than sending a fake explicit value, so the
+  // backend's own resolver (utils.countryConfig.resolve_tenant_currency)
+  // is the one that decides, instead of "explicit INR" winning by
+  // accident over a real tenant/country-derived currency. Ref (not state)
+  // since it's only read at load/submit time, not rendered.
+  const tenantCurrencyRef = useRef<string>("");
+  useEffect(() => {
+    getTenantCurrency().then((currency) => {
+      tenantCurrencyRef.current = currency;
+    });
+  }, []);
   const [saving, setSaving] = useState(false);
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
   const [prefillItems, setPrefillItems] = useState<InitialItem[] | null>(null);
@@ -258,7 +273,7 @@ export default function QuotationPage() {
           branch_id: loaded.branch_id || "",
           branch_name: loaded.branch_name || "",
           stock_location_id: loaded.stock_location_id || "",
-          currency: loaded.currency || "INR",
+          currency: loaded.currency || tenantCurrencyRef.current || undefined,
           tax_mode: loaded.tax_mode || "exclusive",
           narration: loaded.narration || "",
           series: loaded.series || "QT-Series",
@@ -337,7 +352,7 @@ export default function QuotationPage() {
           : undefined,
         branch_name: formState.branch_name || undefined,
         stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
-        currency: formState.currency || "INR",
+        currency: formState.currency || tenantCurrencyRef.current || undefined,
         tax_mode: formState.tax_mode || "exclusive",
         discount_amount: discountAmount,
         adjustment_amount: adjustmentAmount,
@@ -485,7 +500,14 @@ export default function QuotationPage() {
             advancedOpen={advancedOpen}
             onBasicOpenChange={setBasicOpen}
             onAdvancedOpenChange={setAdvancedOpen}
-            onPrintClick={() => navigate("/settings/print")}
+            // Was routing to Settings instead of printing — buildPrintSnapshot()
+            // + openPrintForm() already existed (used by the mutating Save &
+            // Print path below) but the header's dedicated Print icon never
+            // called them. Same non-mutating call the Save & Print path makes,
+            // just without saving first.
+            onPrintClick={async () =>
+              openPrintForm("quotation", await buildPrintSnapshot())
+            }
             onAction={(action) => {
               if (action === "more_info") setMoreInfoOpen(true);
               if (action === "settings") navigate("/settings");

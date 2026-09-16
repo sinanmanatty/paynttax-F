@@ -110,7 +110,6 @@ export default function UserForm({
     // utils/roleGuard.py on the backend for what each value actually gates.
     staffRole: "admin",
     assignedKitchenId: "",
-    pin: "",
   });
 
   // ── The Admin's live, normalized permission set. Always fetched fresh
@@ -133,7 +132,7 @@ export default function UserForm({
   const [kitchens, setKitchens] = useState<any[]>([]);
 
   // business_category gate (same values POSEntry.tsx checks) -- staff_role/
-  // assigned_kitchen/pin are KOT-only concepts, meaningless for a Grocery/
+  // assigned_kitchen are KOT-only concepts, meaningless for a Grocery/
   // Pharmacy/etc tenant.
   const businessCategory = useAuthStore((state) => state.businessCategory);
   const isKotTenant = businessCategory === "RESTAURANT" || businessCategory === "CAFE";
@@ -186,7 +185,6 @@ export default function UserForm({
           status: initialData.status || "Active",
           staffRole: initialData.staff_role || "admin",
           assignedKitchenId: initialData.assigned_kitchen_id || "",
-          pin: "",
         });
 
         const stored = normalizePermissions(
@@ -207,7 +205,6 @@ export default function UserForm({
           status: "Active",
           staffRole: "admin",
           assignedKitchenId: "",
-          pin: "",
         });
 
         setRawStoredRoles([]);
@@ -410,6 +407,7 @@ export default function UserForm({
             value={form.username}
             className="input"
             onChange={handleChange}
+            autoComplete="off"
           />
         </div>
 
@@ -440,6 +438,7 @@ export default function UserForm({
             value={form.password}
             className="input"
             onChange={handleChange}
+            autoComplete="new-password"
           />
         </div>
 
@@ -455,6 +454,7 @@ export default function UserForm({
             placeholder="Confirm Password"
             className="input"
             onChange={handleChange}
+            autoComplete="new-password"
           />
         </div>
 
@@ -484,6 +484,7 @@ export default function UserForm({
             value={form.email}
             className="input"
             onChange={handleChange}
+            autoComplete="off"
           />
         </div>
 
@@ -509,14 +510,14 @@ export default function UserForm({
           </select>
         </div>
 
-        {/* STAFF ROLE / ASSIGNED KITCHEN / PIN — Waiter/Kitchen Staff
+        {/* STAFF ROLE / ASSIGNED KITCHEN — Waiter/Kitchen Staff
             structure (2026-09-01). Only meaningful for Restaurant/Cafe
             tenants (KOT workflow) -- every other business_category
             (Grocery/Pharmacy/etc, matches POSEntry.tsx's own gate) gets
             the plain, original User creation form with none of this.
-            staffRole/assignedKitchenId/pin stay at their "admin"/""/""
-            defaults for those tenants -- backend already treats a
-            missing staff_role as unrestricted "admin". */}
+            staffRole/assignedKitchenId stay at their "admin"/"" defaults
+            for those tenants -- backend already treats a missing
+            staff_role as unrestricted "admin". */}
         {isKotTenant && (
           <>
             <div>
@@ -558,31 +559,6 @@ export default function UserForm({
                 </select>
               </div>
             )}
-
-            {/* PIN — POST /auth/staff-pin-login "fast terminal switching".
-                Optional; only meaningful for waiter/cashier/kitchen_staff
-                floor accounts, but left available for any role. Blank on
-                edit means "leave unchanged" (see update_user's exclude_unset
-                handling) -- it is never pre-filled with the existing PIN
-                since the backend only stores pin_hash. */}
-            <div>
-              <label className="label">
-                PIN {mode === "edit" && <span className="text-gray-400">(leave blank to keep current)</span>}
-              </label>
-              <input
-                type="text"
-                name="pin"
-                placeholder="4-6 digit PIN"
-                value={form.pin}
-                maxLength={6}
-                pattern="[0-9]*"
-                className="input"
-                onChange={(e) => {
-                  const digits = e.target.value.replace(/\D/g, "");
-                  setForm((f) => ({ ...f, pin: digits }));
-                }}
-              />
-            </div>
           </>
         )}
 
@@ -722,7 +698,7 @@ export default function UserForm({
                   <span className="wrap-break-word">{group.label}</span>
                 </label>
 
-                <div className="grid grid-cols-2 gap-x-3 gap-y-2 mt-2 pl-6">
+                <div className="grid grid-cols-1 gap-x-3 gap-y-2 sm:grid-cols-2 mt-2 pl-6">
                   {group.permissions.map((perm) => (
                     <label
                       key={perm}
@@ -757,7 +733,7 @@ export default function UserForm({
                 account no longer has them. They cannot be re-selected and
                 will be removed when roles are saved.
               </p>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+              <div className="grid grid-cols-1 gap-x-3 gap-y-2 sm:grid-cols-2">
                 {orphanedPermissions.map((perm) => (
                   <label
                     key={perm}

@@ -25,7 +25,11 @@ export interface PurchaseOrderCreate {
   delivery_date?: string;
   employee_id?: number;
   stock_location_id?: number;
-  currency: string;
+  // Optional -- if the tenant currency hasn't resolved client-side yet,
+  // this is omitted and the backend resolves it (see
+  // utils.countryConfig.resolve_tenant_currency) rather than a caller ever
+  // sending a fake explicit currency.
+  currency?: string;
   tax_mode: string;
   discount_amount?: number;
   adjustment_amount?: number;

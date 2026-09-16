@@ -787,7 +787,16 @@ export default function ProductTable({
           source_invoice_item_id: Number(r.source_invoice_item_id) || null,
         })),
     );
-  }, [rows, onGetItems, isPresetMode]);
+    // onGetItems intentionally excluded -- most callers (billingPage,
+    // SalesReturnPage, ...) pass a fresh inline arrow every render, so
+    // tracking its identity here means this effect fires every render,
+    // calls setState in the parent, triggers a new render, gets a new
+    // onGetItems reference, and fires again forever ("Maximum update
+    // depth exceeded"). The callback does the same thing regardless of
+    // which render's closure it came from, so re-running only when
+    // rows/isPresetMode actually change is correct and loop-free.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, isPresetMode]);
 
   // ── Notify parent of totals (only counts selected rows in preset mode) ───
   useEffect(() => {

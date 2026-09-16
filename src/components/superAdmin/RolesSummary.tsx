@@ -33,10 +33,10 @@ export default function RolesSummary({ selectedRoles }: Props) {
   const roles = selectedRoles || [];
 
   return (
-    <div className="mt-3 rounded-md border border-gray-300 p-3">
+    <div className="mt-3 w-full min-w-0 rounded-md border border-gray-300 p-3">
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-semibold text-gray-700">Roles</span>
-        <span className="text-[11px] text-gray-400">
+        <span className="text-sm font-semibold text-gray-700">Roles</span>
+        <span className="text-xs text-gray-500">
           {roles.length} permission{roles.length !== 1 ? "s" : ""}
         </span>
       </div>
@@ -54,11 +54,11 @@ export default function RolesSummary({ selectedRoles }: Props) {
               key={group.label}
               className="rounded-md border border-gray-200 bg-gray-50 p-2"
             >
-              <div className="mb-1.5 flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-gray-600">
+              <div className="mb-2 flex min-h-8 items-center justify-between gap-2">
+                <span className="break-words text-sm font-semibold text-gray-700">
                   {group.label}
                 </span>
-                <span className="text-[10px] text-gray-400">
+                <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-xs text-gray-500">
                   {groupRoles.length}
                 </span>
               </div>
@@ -67,7 +67,7 @@ export default function RolesSummary({ selectedRoles }: Props) {
                 {groupRoles.map((perm) => (
                   <span
                     key={perm}
-                    className="rounded-full border border-gray-300 bg-white px-2 py-0.5 text-[10px] text-gray-700"
+                    className="max-w-full break-words rounded-full border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700"
                   >
                     {perm}
                   </span>

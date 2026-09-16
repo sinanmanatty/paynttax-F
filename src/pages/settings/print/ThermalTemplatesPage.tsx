@@ -188,7 +188,7 @@ export default function ThermalTemplatesPage() {
                 </h2>
               </div>
 
-              <div className="mb-12 grid gap-x-16 gap-y-10 md:grid-cols-2 xl:grid-cols-5">
+              <div className="mb-12 grid grid-cols-1 gap-x-16 gap-y-10 md:grid-cols-2 xl:grid-cols-5">
                 {customTemplates.map((template) => {
                   const selected = selectedCustomTemplateId === template.id;
 
@@ -253,7 +253,7 @@ export default function ThermalTemplatesPage() {
             </h2>
           </div>
 
-          <div className="grid gap-x-16 gap-y-10 md:grid-cols-2 xl:grid-cols-5">
+          <div className="grid grid-cols-1 gap-x-16 gap-y-10 md:grid-cols-2 xl:grid-cols-5">
             {thermalTemplates.map((template) => {
               const selected =
                 selectedCustomTemplateId === null &&

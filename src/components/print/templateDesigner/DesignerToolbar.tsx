@@ -1,22 +1,21 @@
-import {
-  ArrowLeft,
-  Home,
-  Maximize,
-  Minimize,
-  RotateCcw,
-  Save,
-} from "lucide-react";
+import { ChevronRight, Maximize, Minimize, RotateCcw, Save } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useLanguage } from "../../../i18n";
 
 type Props = {
+  categoryLabel: string;
   onReset: () => void;
   onSave: () => void;
   saveStatus?: "idle" | "saving" | "saved" | "error";
 };
 
+// Same Back / Reset / Save / Fullscreen handlers as before — the old
+// standalone "Home" icon navigated to the same /settings/print/templates
+// route the breadcrumb's "Invoice Templates" link now covers, so it isn't
+// repeated as a second control.
 export default function DesignerToolbar({
+  categoryLabel,
   onReset,
   onSave,
   saveStatus = "idle",
@@ -40,28 +39,45 @@ export default function DesignerToolbar({
   };
 
   return (
-    <div className="flex h-[70px] items-center justify-between border-b bg-white px-6">
-      <div className="flex items-center gap-3">
+    <div className="flex h-[60px] items-center justify-between gap-2 border-b border-gray-100 bg-white px-3 sm:px-5">
+      <div className="flex min-w-0 items-center gap-1.5 overflow-hidden text-[13px] sm:gap-2">
         <button
           type="button"
-          onClick={() => navigate(-1)}
-          className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 text-slate-700 transition hover:bg-slate-100 hover:text-[#0072bc]"
-          title={t("Back")}
-          aria-label={t("Back")}
+          onClick={() => navigate("/settings/print/templates")}
+          aria-label={t("Invoice Templates")}
+          className="flex shrink-0 items-center gap-1 font-medium text-slate-500 transition hover:text-[#0072bc]"
         >
-          <ArrowLeft size={18} className={isRTL ? "rotate-180" : ""} />
+          <ChevronRight
+            size={14}
+            className={isRTL ? "" : "rotate-180"}
+          />
+          <span className="hidden sm:inline">{t("Invoice Templates")}</span>
         </button>
 
-        <h1 className="text-[16px] font-semibold text-slate-600">
+        <ChevronRight
+          size={13}
+          className={`hidden shrink-0 text-slate-300 sm:block ${isRTL ? "rotate-180" : ""}`}
+        />
+
+        <span className="hidden shrink-0 truncate font-semibold text-slate-800 md:inline">
           {t("Template Designer")}
-        </h1>
+        </span>
+
+        <ChevronRight
+          size={13}
+          className={`hidden shrink-0 text-slate-300 md:block ${isRTL ? "rotate-180" : ""}`}
+        />
+
+        <span className="min-w-0 shrink truncate rounded-md bg-slate-100 px-2 py-0.5 text-[12px] font-semibold text-slate-600">
+          {t(categoryLabel)}
+        </span>
       </div>
 
-      <div className="flex items-center gap-5">
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
         {saveStatus !== "idle" && (
           <span
-            className={`text-sm font-semibold ${
-              saveStatus === "error" ? "text-red-600" : "text-slate-500"
+            className={`hidden text-[12px] font-semibold sm:inline ${
+              saveStatus === "error" ? "text-red-600" : "text-slate-400"
             }`}
           >
             {saveStatus === "saving"
@@ -74,30 +90,12 @@ export default function DesignerToolbar({
 
         <button
           type="button"
-          onClick={() => navigate("/settings/print/templates")}
-          className="text-slate-700 transition hover:text-[#0072bc]"
-          title={t("Templates")}
-          aria-label={t("Templates")}
-        >
-          <Home size={22} />
-        </button>
-
-        <button
-          type="button"
           onClick={onReset}
-          className="flex items-center gap-2 font-semibold text-[#0072bc] transition hover:text-[#005f9e]"
+          aria-label={t("Reset")}
+          className="flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 px-2.5 text-[13px] font-semibold text-slate-600 transition hover:bg-slate-50 sm:px-3"
         >
-          <RotateCcw size={18} />
-          {t("Reset")}
-        </button>
-
-        <button
-          type="button"
-          onClick={onSave}
-          className="flex items-center gap-2 rounded-lg bg-[#0072bc] px-5 py-2 font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#005f9e] hover:shadow-md active:translate-y-0"
-        >
-          <Save size={18} />
-          {t("Save")}
+          <RotateCcw size={15} />
+          <span className="hidden sm:inline">{t("Reset")}</span>
         </button>
 
         <button
@@ -105,9 +103,18 @@ export default function DesignerToolbar({
           onClick={handleFullscreen}
           title={isFullscreen ? t("Exit fullscreen") : t("Fullscreen")}
           aria-label={isFullscreen ? t("Exit fullscreen") : t("Fullscreen")}
-          className="text-slate-700 transition hover:text-[#0072bc]"
+          className="hidden h-9 w-9 items-center justify-center rounded-lg border border-gray-200 text-slate-600 transition hover:bg-slate-50 sm:flex"
         >
-          {isFullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
+          {isFullscreen ? <Minimize size={15} /> : <Maximize size={15} />}
+        </button>
+
+        <button
+          type="button"
+          onClick={onSave}
+          className="flex h-9 items-center gap-1.5 rounded-lg bg-[#0072bc] px-3 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#005f9e] sm:px-4"
+        >
+          <Save size={15} />
+          <span className="hidden sm:inline">{t("Save")}</span>
         </button>
       </div>
     </div>

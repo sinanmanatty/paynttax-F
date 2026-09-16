@@ -68,8 +68,8 @@ export default function DeleteConfirmPopup({
     <>
       {/* ── Confirm Dialog ──────────────────────────────────────────────────── */}
       {open && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl w-[350px] p-5 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 backdrop-blur-sm">
+          <div role="dialog" aria-modal="true" className="max-h-[calc(100dvh-1.5rem)] w-full max-w-[350px] space-y-4 overflow-y-auto rounded-xl bg-white p-5">
             <h2 className="text-lg font-semibold">{title}</h2>
 
             <p className="text-sm text-gray-500">{displayMessage}</p>
@@ -96,8 +96,8 @@ export default function DeleteConfirmPopup({
 
       {/* ── Success Toast ────────────────────────────────────────────────────── */}
       {successOpen && (
-        <div className="fixed top-6 right-6 z-9999 animate-slide-in">
-          <div className="flex items-center gap-3 bg-green-500 text-white px-5 py-3.5 rounded-xl shadow-xl min-w-[300px]">
+        <div className="fixed start-3 end-3 top-3 z-9999 animate-slide-in sm:start-auto sm:end-6 sm:top-6">
+          <div className="flex min-w-0 items-center gap-3 rounded-xl bg-green-500 px-5 py-3.5 text-white shadow-xl sm:min-w-[300px]">
             <CheckCircle className="w-5 h-5 shrink-0" />
             <p className="text-sm font-medium flex-1">{successMessage}</p>
             <button

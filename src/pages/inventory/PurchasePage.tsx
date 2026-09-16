@@ -43,7 +43,7 @@ import {
   type PurchaseSourceType,
 } from "../../services/inventory/purchaseService";
 import { getPrintablePaymentMode } from "../../utils/printBankDetails";
-import { createBasePrintSnapshot, fetchCompanyProfile } from "../../utils/printCompanyProfile";
+import { createBasePrintSnapshot, fetchCompanyProfile, getTenantCurrency } from "../../utils/printCompanyProfile";
 
 // ─── Info Cell ────────────────────────────────────────────────────────────────
 
@@ -205,7 +205,7 @@ function PurchaseForm({
 
       {advancedOpen && (
         <div className="space-y-4 border-t border-gray-200 px-4 pb-4 pt-4">
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <BillingField label="Invoice Number *">
               <input
                 value={formState.invoice_number || ""}
@@ -289,8 +289,30 @@ export default function PurchasePage() {
 
   const [purchaseNo, setPurchaseNo] = useState("");
   const [purchaseDate, setPurchaseDate] = useState(todayLocalDate());
-  const [formState, setFormState] = useState<Record<string, any>>({ invoice_date: todayLocalDate() });
+  // Tracks whatever invoice_date the form was last reset to (blank-form
+  // default, not a user edit) so the unsaved-changes guard below can tell
+  // "today's date, auto-filled on load" apart from "user actually picked
+  // a date" -- without this, invoice_date alone made every fresh page
+  // visit look dirty, since the guard has no other way to know it's just
+  // the default.
+  const [defaultInvoiceDate, setDefaultInvoiceDate] = useState(todayLocalDate());
+  const [formState, setFormState] = useState<Record<string, any>>({ invoice_date: defaultInvoiceDate });
   useSharedMoreInfoDefaults(setFormState);
+
+  // Tenant's own resolved currency, fetched once. Below, the fallback
+  // chain ends in `|| undefined` (never a literal like "INR") -- if this
+  // hasn't resolved yet when Save is pressed, `currency` is omitted from
+  // the payload entirely rather than sending a fake explicit value, so the
+  // backend's own resolver (utils.countryConfig.resolve_tenant_currency)
+  // is the one that decides, instead of "explicit INR" winning by
+  // accident over a real tenant/country-derived currency. Ref (not state)
+  // since it's only read at load/submit time, not rendered.
+  const tenantCurrencyRef = useRef<string>("");
+  useEffect(() => {
+    getTenantCurrency().then((currency) => {
+      tenantCurrencyRef.current = currency;
+    });
+  }, []);
   const [saving, setSaving] = useState(false);
   const [showFromSource, setShowFromSource] = useState(false);
   const [loadingSource, setLoadingSource] = useState(false);
@@ -317,6 +339,7 @@ export default function PurchasePage() {
     pageName: "Purchase",
     prefillItems,
     totals: [subTotal, taxAmount, itemsTotal, grandTotal, discountAmount, adjustmentAmount],
+    defaultValues: { invoice_date: defaultInvoiceDate },
   });
 
   const getItemsRef = useRef<(() => PurchaseItemCreate[]) | null>(null);
@@ -417,7 +440,7 @@ export default function PurchasePage() {
           invoice_date: String(loaded.invoice_date || "").split("T")[0] || "",
           employee_id: loaded.employee_id || "",
           stock_location_id: loaded.stock_location_id || "",
-          currency: loaded.currency || "INR",
+          currency: loaded.currency || tenantCurrencyRef.current || undefined,
           tax_mode: loaded.tax_mode || "exclusive",
           payment_method: loaded.payment_method || "CREDIT",
           bank_id: loaded.bank_id ?? null,
@@ -661,7 +684,7 @@ export default function PurchasePage() {
         purchase_order_no: formState.purchase_order_no || undefined,
         employee_id: formState.employee_id ? Number(formState.employee_id) : undefined,
         stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
-        currency: formState.currency || "INR",
+        currency: formState.currency || tenantCurrencyRef.current || undefined,
         tax_mode: formState.tax_mode || "exclusive",
         payment_method:
           splits.length > 1 ? "MULTIPLE"
@@ -703,7 +726,11 @@ export default function PurchasePage() {
         setSuccessOpen(true);
       }
 
-      setFormState({ invoice_date: todayLocalDate() });
+      {
+        const freshDate = todayLocalDate();
+        setFormState({ invoice_date: freshDate });
+        setDefaultInvoiceDate(freshDate);
+      }
       setPurchaseDate(todayLocalDate());
       setSubTotal(0);
       setTaxAmount(0);
@@ -737,7 +764,9 @@ export default function PurchasePage() {
   };
 
   const handleReset = () => {
-    setFormState({ invoice_date: todayLocalDate() });
+    const freshDate = todayLocalDate();
+    setFormState({ invoice_date: freshDate });
+    setDefaultInvoiceDate(freshDate);
     setSubTotal(0);
     setTaxAmount(0);
     setItemsTotal(0);

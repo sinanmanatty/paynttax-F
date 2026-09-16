@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { LayoutList, Minus, Plus, Scan, SlidersHorizontal, X } from "lucide-react";
 
 import DesignerToolbar from "./DesignerToolbar";
 import DesignerSidebar from "./DesignerSidebar";
@@ -24,6 +25,7 @@ import {
   usePrintSettings,
   type SelectedPrintTemplate,
 } from "../../../context/PrintSettingsContext";
+import { useLanguage } from "../../../i18n";
 
 const STORAGE_KEY = "regularTemplateDesigner";
 const CATEGORY_TO_PRINT_TYPE: Record<string, string> = {
@@ -37,6 +39,28 @@ const CATEGORY_TO_PRINT_TYPE: Record<string, string> = {
   "Delivery Note": "delivery_note",
   "Proforma Invoice": "proforma_invoice",
 };
+
+// Display-only labels for the toolbar's category chip — same categories
+// chooseTemplatePage.tsx uses ("Invoice" reads as "Sales" everywhere else
+// in the product), nothing to do with CATEGORY_TO_PRINT_TYPE's API mapping.
+const CATEGORY_DISPLAY_LABEL: Record<string, string> = {
+  Invoice: "Sales",
+};
+
+// Short subtitle shown under each inspector section's heading. Presentation
+// copy only — does not affect config.groups/fields or DynamicSettingsPanel
+// routing.
+const SECTION_DESCRIPTIONS: Record<DesignerSection, string> = {
+  general: "Template name and page size",
+  document: "Design preset, company, customer and document fields",
+  lineItems: "Configure columns and layout",
+  payment: "Totals, bank details and payment styling",
+  footer: "Configure footer appearance",
+};
+
+const ZOOM_MIN = 0.4;
+const ZOOM_MAX = 1.5;
+const ZOOM_STEP = 0.1;
 
 function resolvePrintType(category: string | null) {
   return (category && CATEGORY_TO_PRINT_TYPE[category]) || "sales_invoice";
@@ -55,6 +79,7 @@ function resolveCategory(category: string | null, printType: string) {
 export default function TemplateDesigner() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { t } = useLanguage();
   const { settings: printSettings, updateSetting: updatePrintSetting } =
     usePrintSettings();
   const hydrated = useRef(false);
@@ -64,6 +89,39 @@ export default function TemplateDesigner() {
 
   const [activeSection, setActiveSection] =
     useState<DesignerSection>("general");
+
+  // Editor-only zoom. Purely a CSS `zoom` on the canvas wrapper so more of
+  // the page fits on screen at once — never touches settings.paperSize,
+  // pageSettings, or anything that reaches the saved template/output CSS.
+  const [zoom, setZoom] = useState(0.75);
+  const canvasScrollRef = useRef<HTMLDivElement>(null);
+  const canvasWrapRef = useRef<HTMLDivElement>(null);
+
+  const zoomOut = () =>
+    setZoom((z) => Math.max(ZOOM_MIN, Math.round((z - ZOOM_STEP) * 100) / 100));
+  const zoomIn = () =>
+    setZoom((z) => Math.min(ZOOM_MAX, Math.round((z + ZOOM_STEP) * 100) / 100));
+  // Below `lg` the fixed 3-pane grid would overflow, so the section
+  // navigator and property inspector become slide-over drawers opened from
+  // a small bottom bar — the desktop 3-pane layout itself is unchanged.
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
+
+  const zoomFit = () => {
+    const scrollEl = canvasScrollRef.current;
+    const wrapEl = canvasWrapRef.current;
+    if (!scrollEl || !wrapEl) return;
+
+    const naturalWidth = wrapEl.scrollWidth / zoom;
+    if (!naturalWidth) return;
+
+    const available = scrollEl.clientWidth - 32;
+    const next = Math.min(
+      ZOOM_MAX,
+      Math.max(ZOOM_MIN, Math.round((available / naturalWidth) * 100) / 100),
+    );
+    setZoom(next);
+  };
 
   const [settings, setSettings] = useState<DesignerSettings>(
     defaultDesignerSettings,
@@ -242,34 +300,191 @@ export default function TemplateDesigner() {
     }
   };
 
+  const categoryLabel =
+    CATEGORY_DISPLAY_LABEL[resolveCategory(categoryParam, resolvePrintType(categoryParam))] ||
+    resolveCategory(categoryParam, resolvePrintType(categoryParam));
+
   return (
     <div className="h-screen overflow-hidden bg-[#e9eef5]">
       <DesignerToolbar
+        categoryLabel={categoryLabel}
         onReset={handleReset}
         onSave={handleSave}
         saveStatus={saveStatus}
       />
 
-      <div className="grid h-[calc(100vh-70px)] grid-cols-[82px_minmax(0,1fr)_440px] overflow-hidden">
-        <DesignerSidebar
-          activeSection={activeSection}
-          onChange={setActiveSection}
-        />
+      <div className="grid h-[calc(100vh-60px)] grid-cols-1 overflow-hidden lg:grid-cols-[212px_minmax(0,1fr)_336px]">
+        <div className="hidden lg:contents">
+          <DesignerSidebar
+            activeSection={activeSection}
+            onChange={setActiveSection}
+          />
+        </div>
 
-        <main className="designer-scroll min-w-0 overflow-y-auto overflow-x-hidden bg-[#e9eef5] px-3 py-4">
-          <DesignerCanvas settings={settings} preview />
+        <main
+          ref={canvasScrollRef}
+          className="designer-scroll relative min-w-0 overflow-y-auto overflow-x-hidden bg-[#e4e9f1] px-4 py-6 pb-20 lg:pb-6"
+        >
+          <div
+            ref={canvasWrapRef}
+            style={{ zoom }}
+            className="mx-auto w-fit"
+          >
+            <div className="rounded-sm border border-slate-200 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.08)]">
+              <DesignerCanvas settings={settings} preview />
+            </div>
+          </div>
+
+          <div className="sticky bottom-3 left-1/2 mt-4 flex w-fit -translate-x-1/2 items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-1.5 shadow-md">
+            <button
+              type="button"
+              onClick={zoomOut}
+              aria-label={t("Zoom out")}
+              className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100"
+            >
+              <Minus size={14} />
+            </button>
+            <span className="w-11 text-center text-[12px] font-semibold text-slate-600">
+              {Math.round(zoom * 100)}%
+            </span>
+            <button
+              type="button"
+              onClick={zoomIn}
+              aria-label={t("Zoom in")}
+              className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100"
+            >
+              <Plus size={14} />
+            </button>
+            <span className="mx-1 h-4 w-px bg-gray-200" />
+            <button
+              type="button"
+              onClick={zoomFit}
+              className="flex h-7 items-center gap-1 rounded-full px-2 text-[12px] font-semibold text-slate-500 transition hover:bg-slate-100"
+            >
+              <Scan size={13} />
+              {t("Fit")}
+            </button>
+          </div>
         </main>
 
-        <aside className="designer-scroll min-w-0 overflow-y-auto border-l border-slate-200 bg-[#eef3f9] px-4 py-4">
+        <aside className="designer-scroll hidden min-w-0 flex-col overflow-y-auto border-l border-slate-200 bg-white lg:flex">
           {activeConfig && (
-            <DynamicSettingsPanel
-              config={activeConfig}
-              settings={settings}
-              updateSetting={updateSetting}
-            />
+            <>
+              <div className="border-b border-gray-100 px-4 py-3.5">
+                <h2 className="text-[14px] font-bold text-slate-800">
+                  {t(activeConfig.title)}
+                </h2>
+                <p className="mt-0.5 text-[12px] text-slate-400">
+                  {t(SECTION_DESCRIPTIONS[activeSection])}
+                </p>
+              </div>
+
+              <div className="flex-1 px-4 py-4">
+                <DynamicSettingsPanel
+                  config={activeConfig}
+                  settings={settings}
+                  updateSetting={updateSetting}
+                />
+              </div>
+            </>
           )}
         </aside>
       </div>
+
+      {/* Mobile / tablet (<lg): compact bottom bar opens Sections and
+          Properties as slide-over drawers instead of showing three panes
+          at once. */}
+      <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-center gap-2 border-t border-gray-200 bg-white px-4 py-2 lg:hidden">
+        <button
+          type="button"
+          onClick={() => setMobileNavOpen(true)}
+          className="flex h-9 flex-1 max-w-[200px] items-center justify-center gap-1.5 rounded-lg border border-gray-200 text-[13px] font-semibold text-slate-600"
+        >
+          <LayoutList size={15} />
+          {t("Sections")}
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileInspectorOpen(true)}
+          className="flex h-9 flex-1 max-w-[200px] items-center justify-center gap-1.5 rounded-lg bg-[#0072bc] text-[13px] font-semibold text-white"
+        >
+          <SlidersHorizontal size={15} />
+          {t("Properties")}
+        </button>
+      </div>
+
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-30 flex lg:hidden">
+          <div
+            className="flex-1 bg-black/30"
+            onClick={() => setMobileNavOpen(false)}
+          />
+          <div className="designer-scroll flex w-[240px] flex-col overflow-y-auto bg-white shadow-xl">
+            <div className="flex h-12 items-center justify-between border-b border-gray-100 px-3">
+              <span className="text-[13px] font-bold text-slate-700">
+                {t("Sections")}
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(false)}
+                aria-label={t("Close")}
+                className="flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <DesignerSidebar
+              activeSection={activeSection}
+              onChange={(section) => {
+                setActiveSection(section);
+                setMobileNavOpen(false);
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {mobileInspectorOpen && (
+        <div className="fixed inset-0 z-30 flex justify-end lg:hidden">
+          <div
+            className="flex-1 bg-black/30"
+            onClick={() => setMobileInspectorOpen(false)}
+          />
+          <div className="designer-scroll flex w-[90%] max-w-[380px] flex-col overflow-y-auto bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3.5">
+              <div>
+                {activeConfig && (
+                  <>
+                    <h2 className="text-[14px] font-bold text-slate-800">
+                      {t(activeConfig.title)}
+                    </h2>
+                    <p className="mt-0.5 text-[12px] text-slate-400">
+                      {t(SECTION_DESCRIPTIONS[activeSection])}
+                    </p>
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileInspectorOpen(false)}
+                aria-label={t("Close")}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="flex-1 px-4 py-4">
+              {activeConfig && (
+                <DynamicSettingsPanel
+                  config={activeConfig}
+                  settings={settings}
+                  updateSetting={updateSetting}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

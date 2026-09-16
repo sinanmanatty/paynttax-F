@@ -28,7 +28,7 @@ import { getPosSettings } from "../../services/creations/posSettingsService";
 import { createInvoice, type InvoiceCreate, type InvoiceItemCreate } from "../../services/billing/invoiceService";
 import { getCurrentShift, type ShiftDetail } from "../../services/billing/shiftService";
 import { usePrintModal } from "../../context/PrintModalContext";
-import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
+import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
 import { getPrintablePaymentMode, resolvePrintBankDetails } from "../../utils/printBankDetails";
 import { printKotTicket, printDeliverySlip } from "../../utils/kotPrint";
 import { calcTaxLine, calcTaxTotals } from "../../utils/taxCalculation";
@@ -803,7 +803,10 @@ export default function RestaurantCafePOS() {
         table_id: activeRole === "RESTAURANT" ? orderMeta.tableId ?? undefined : undefined,
         table_name: activeRole === "RESTAURANT" ? orderMeta.tableName ?? undefined : undefined,
         table_no: activeRole === "CAFE" ? orderMeta.tokenNumber || undefined : undefined,
-        currency: "INR",
+        // Was hardcoded "INR" for every tenant -- now the tenant's own
+        // resolved currency (backend still derives/validates it too, see
+        // utils.countryConfig.resolve_tenant_currency, as the safety net).
+        currency: await getTenantCurrency(),
         tax_mode: "exclusive",
         order_meta_json: buildOrderMetaJsonWithNarration(),
         items: buildKotItems(unsent),

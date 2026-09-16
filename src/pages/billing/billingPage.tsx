@@ -58,7 +58,7 @@ import {
   resolvePrintBankDetails,
   usePrintableBanks,
 } from "../../utils/printBankDetails";
-import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
+import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
 
 type KotInvoiceState =
   | {
@@ -224,7 +224,7 @@ function InvoiceForm({
       <div className="bg-white">
         <div className="flex flex-wrap items-start justify-between gap-4 px-4 py-3">
           <div>
-            <h2 className="text-lg font-semibold text-[#102c57]">Billing</h2>
+            <h2 className="text-lg font-semibold text-[#102c57]">Sales Invoice</h2>
           </div>
 
           <div className="flex w-[760px] max-w-full flex-col items-end gap-2">
@@ -249,7 +249,7 @@ function InvoiceForm({
 
             {basicOpen && (
               <>
-                <div className="grid w-full grid-cols-2 gap-2">
+                <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
                   <InfoCell label="Invoice No">
                     <span>{invoiceNo || "-"}</span>
                   </InfoCell>
@@ -300,7 +300,7 @@ function InvoiceForm({
         </div>
 
         {advancedOpen && (
-          <div className="grid grid-cols-4 gap-4 border-t border-gray-200 px-4 pb-4 pt-4">
+          <div className="grid grid-cols-1 gap-4 border-t border-gray-200 px-4 pb-4 pt-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="flex flex-col gap-1">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-medium text-gray-500">
@@ -395,6 +395,21 @@ export default function BillingPage() {
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
   useSharedMoreInfoDefaults(setFormState);
+
+  // Tenant's own resolved currency, fetched once. Below, the fallback
+  // chain ends in `|| undefined` (never a literal like "INR") -- if this
+  // hasn't resolved yet when Save is pressed, `currency` is omitted from
+  // the payload entirely rather than sending a fake explicit value, so the
+  // backend's own resolver (utils.countryConfig.resolve_tenant_currency)
+  // is the one that decides, instead of "explicit INR" winning by
+  // accident over a real tenant/country-derived currency. Ref (not state)
+  // since it's only read at load/submit time, not rendered.
+  const tenantCurrencyRef = useRef<string>("");
+  useEffect(() => {
+    getTenantCurrency().then((currency) => {
+      tenantCurrencyRef.current = currency;
+    });
+  }, []);
   const [saving, setSaving] = useState(false);
   const [showFromSource, setShowFromSource] = useState(false);
   const [loadingSource, setLoadingSource] = useState(false);
@@ -573,7 +588,7 @@ export default function BillingPage() {
           stock_location_name: loaded.stock_location || loaded.store_location || "",
           stock_location_id: loaded.stock_location_id || "",
           store_location: loaded.store_location || loaded.stock_location || "",
-          currency: loaded.currency || "INR",
+          currency: loaded.currency || tenantCurrencyRef.current || undefined,
           tax_mode: loaded.tax_mode || "exclusive",
           payment_method: loaded.payment_method || "CASH",
           payments: loaded.payments || [],
@@ -659,7 +674,7 @@ export default function BillingPage() {
         employee_id: kot.employee_id || "",
         branch_id: kot.branch_id || "",
         branch_name: kot.branch_name || "",
-        currency: kot.currency || "INR",
+        currency: kot.currency || tenantCurrencyRef.current || undefined,
         tax_mode: kot.tax_mode || "exclusive",
         narration: kot.narration || "",
         source_type: "kot",
@@ -693,7 +708,7 @@ export default function BillingPage() {
       employee_id: firstKot.employee_id || "",
       branch_id: firstKot.branch_id || "",
       branch_name: firstKot.branch_name || "",
-      currency: firstKot.currency || "INR",
+      currency: firstKot.currency || tenantCurrencyRef.current || undefined,
       tax_mode: firstKot.tax_mode || "exclusive",
       source_type: "kot",
       source_id: state.kotIds[0],
@@ -821,7 +836,7 @@ export default function BillingPage() {
           : undefined,
         sales_ledger: formState.sales_ledger || "SALE",
         pricelist: formState.pricelist || "Default",
-        currency: formState.currency || "INR",
+        currency: formState.currency || tenantCurrencyRef.current || undefined,
         tax_mode: formState.tax_mode || "exclusive",
         payment_method:
           splits.length > 1 ? "MULTIPLE"
@@ -1085,8 +1100,8 @@ export default function BillingPage() {
               </div>
             )}
 
-            <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe]">
-              <div className="col-span-7 space-y-3">
+            <div className="grid grid-cols-1 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe] lg:grid-cols-12">
+              <div className="lg:col-span-7 space-y-3">
                 <PaymentSection
                   type={type}
                   saleTotal={grandTotal}
@@ -1100,7 +1115,7 @@ export default function BillingPage() {
                   onNarrationChange={(n) => handleFormChange("narration", n)}
                 />
               </div>
-              <div className="col-span-5 flex flex-col justify-end">
+              <div className="lg:col-span-5 flex flex-col justify-end">
                 <SummaryCard
                   type={type}
                   subTotal={subTotal}

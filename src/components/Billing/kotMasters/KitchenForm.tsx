@@ -15,8 +15,6 @@ export default function KitchenForm({
     name: "",
     local_name: "",
     category: "",
-    printer_name: "",
-    printer_address: "",
   });
 
   useEffect(() => {
@@ -25,8 +23,6 @@ export default function KitchenForm({
         name: initialData.name ?? "",
         local_name: initialData.local_name ?? "",
         category: initialData.category ?? "",
-        printer_name: initialData.printer_name ?? "",
-        printer_address: initialData.printer_address ?? "",
       });
     }
   }, [mode, initialData]);
@@ -76,32 +72,6 @@ export default function KitchenForm({
             className="input"
             placeholder="Optional"
             value={form.category}
-            onChange={handleChange}
-          />
-        </div>
-
-        <div>
-          <label className="label">
-            Kitchen printer name
-          </label>
-          <input
-            name="printer_name"
-            className="input"
-            placeholder="Optional"
-            value={form.printer_name}
-            onChange={handleChange}
-          />
-        </div>
-
-        <div>
-          <label className="label">
-            Kitchen printer address
-          </label>
-          <input
-            name="printer_address"
-            className="input"
-            placeholder="Optional"
-            value={form.printer_address}
             onChange={handleChange}
           />
         </div>

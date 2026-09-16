@@ -138,7 +138,20 @@ async function buildInvoicePrintData(row: any, printType: string) {
     items: details.map((item: any) => ({
       name: item.itemName || item.product || "",
       description: item.itemCode || item.code || "",
-      qty: numberValue(item.qty ?? item.quantity),
+      // Sales Return / Purchase Return report rows store `quantity` as a
+      // compound "<value> <unit>" string (e.g. "1.0 Sq.Centimetre") rather
+      // than a plain number like Purchase/Sales report rows' `qty`. Passing
+      // that straight into numberValue() left the unit's own "." (e.g. the
+      // one in "Sq.Centimetre") in the stripped string, producing "1.0."
+      // -> NaN in the printed Qty column. Take only the leading numeric
+      // token before falling back to numberValue. item.qty (Purchase/Sales
+      // report path) is unaffected — it's already a clean number.
+      qty: numberValue(
+        item.qty ??
+          (typeof item.quantity === "string"
+            ? item.quantity.split(/\s+/)[0]
+            : item.quantity),
+      ),
       price: numberValue(item.rate ?? item.rateExcl ?? item.rateIncl),
       tax: numberValue(item.tax),
       total: numberValue(item.netAmount ?? item.net ?? item.total),

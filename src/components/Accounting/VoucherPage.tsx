@@ -848,7 +848,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
             </div>
 
             {/* TABLE */}
-            <div className="overflow-visible">
+            <div className="overflow-x-auto">
               <table className="w-full min-w-275 border-collapse border border-slate-200 text-xs">
                 <thead>
                   <tr className="bg-slate-100 text-left text-xs font-semibold text-gray-500">

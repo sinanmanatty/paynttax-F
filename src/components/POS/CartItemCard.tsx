@@ -67,7 +67,7 @@ export default function CartItemCard({ item, index, updateQty, onEdit, offerPrev
           <button
             type="button"
             onClick={() => updateQty(item.line_key, "dec")}
-            className="flex h-7 w-7 items-center justify-center rounded-full bg-red-500 text-white transition hover:bg-red-600"
+            className="flex h-7 w-7 items-center justify-center rounded-full bg-red-500 text-white transition hover:bg-red-600 max-[1023px]:h-9 max-[1023px]:w-9"
             aria-label="Decrease quantity"
           >
             <Minus size={15} />
@@ -78,7 +78,7 @@ export default function CartItemCard({ item, index, updateQty, onEdit, offerPrev
           <button
             type="button"
             onClick={() => updateQty(item.line_key, "inc")}
-            className="flex h-7 w-7 items-center justify-center rounded-full bg-[#0146AD] text-white transition hover:bg-[#003f98]"
+            className="flex h-7 w-7 items-center justify-center rounded-full bg-[#0146AD] text-white transition hover:bg-[#003f98] max-[1023px]:h-9 max-[1023px]:w-9"
             aria-label="Increase quantity"
           >
             <Plus size={15} />
@@ -89,7 +89,7 @@ export default function CartItemCard({ item, index, updateQty, onEdit, offerPrev
           <button
             type="button"
             onClick={() => onEdit(item)}
-            className="flex h-8 w-8 items-center justify-center rounded-md bg-blue-50 text-[#0146AD] transition hover:bg-blue-100"
+            className="flex h-8 w-8 items-center justify-center rounded-md bg-blue-50 text-[#0146AD] transition hover:bg-blue-100 max-[1023px]:h-9 max-[1023px]:w-9"
             aria-label="Edit item"
           >
             <Pencil size={16} />
@@ -98,7 +98,7 @@ export default function CartItemCard({ item, index, updateQty, onEdit, offerPrev
           <button
             type="button"
             onClick={() => updateQty(item.line_key, "remove")}
-            className="flex h-8 w-8 items-center justify-center rounded-md bg-rose-100 text-rose-600 transition hover:bg-rose-200"
+            className="flex h-8 w-8 items-center justify-center rounded-md bg-rose-100 text-rose-600 transition hover:bg-rose-200 max-[1023px]:h-9 max-[1023px]:w-9"
             aria-label="Remove item"
           >
             <Trash2 size={16} />

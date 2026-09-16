@@ -38,18 +38,6 @@ export const checkTableEditable = (id: number) =>
   api.get(`/kot-masters/tables/${id}/edit-check`);
 
 // =====================================================================
-// CHAIR
-// =====================================================================
-export const getChairs = () => api.get("/kot-masters/chairs");
-export const getChairById = (id: number) =>
-  api.get(`/kot-masters/chairs/${id}`);
-export const createChair = (data: any) => api.post("/kot-masters/chairs", data);
-export const updateChair = (id: number, data: any) =>
-  api.put(`/kot-masters/chairs/${id}`, data);
-export const checkChairEditable = (id: number) =>
-  api.get(`/kot-masters/chairs/${id}/edit-check`);
-
-// =====================================================================
 // ORDER TYPE
 // =====================================================================
 export const getOrderTypes = () => api.get("/kot-masters/order-type");
@@ -133,7 +121,6 @@ export const updateKdsSettings = (cautionMinutes: number, criticalMinutes: numbe
 export const deleteFloor = (id: number) => api.delete(`/kot-masters/floors/${id}`);
 export const deleteSection = (id: number) => api.delete(`/kot-masters/sections/${id}`);
 export const deleteTable = (id: number) => api.delete(`/kot-masters/tables/${id}`);
-export const deleteChair = (id: number) => api.delete(`/kot-masters/chairs/${id}`);
 export const deleteOrderType = (id: number) => api.delete(`/kot-masters/order-type/${id}`);
 export const deleteKitchen = (id: number) => api.delete(`/kot-masters/kitchens/${id}`);
 export const deletePreparationMessage = (id: number) => api.delete(`/kot-masters/preparation-message/${id}`);

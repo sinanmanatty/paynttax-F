@@ -189,10 +189,10 @@ export default function SuperAdminPage() {
 
   return (
     <Layout>
-      <div className="space-y-3">
+      <div className="flex min-h-[calc(100dvh-72px)] flex-col gap-3">
         <Breadcrumb type="Super_Admin" />
 
-        <MineWhiteBody>
+        <MineWhiteBody fillHeight>
           {/* HEADER */}
           <BillingHeaderCard
             type="Super_Admin"
@@ -206,13 +206,16 @@ export default function SuperAdminPage() {
           />
 
           {/* TABLE */}
-          <div className="p-4">
+          <div className="flex min-h-0 flex-1 flex-col p-3 sm:p-4">
             <NormalTable
+              cardsBelowDesktop
               columns={superAdminColumns}
 
               data={filteredData}
 
               pagination={true}
+
+              fillHeight
 
               actions={{
                 edit: true,

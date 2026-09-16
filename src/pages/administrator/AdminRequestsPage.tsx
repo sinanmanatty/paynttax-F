@@ -214,13 +214,13 @@ export default function AdminRequestsPage() {
 
   return (
     <Layout>
-      <div className="space-y-3">
+      <div className="flex min-h-[calc(100dvh-72px)] flex-col gap-3">
         {/* BREADCRUMB */}
         <div className="print:hidden">
           <Breadcrumb type="Admin_Requests" />
         </div>
 
-        <MineWhiteBody>
+        <MineWhiteBody fillHeight>
           {/* HEADER */}
           <div className="print:hidden">
             <BillingHeaderCard type="Admin_Requests" onAction={(action) => {
@@ -237,21 +237,16 @@ export default function AdminRequestsPage() {
           </div>
 
           {/* TABLE */}
-          <div className="p-4">
+          <div className="flex min-h-0 flex-1 flex-col p-3 sm:p-4">
             <NormalTable
+              cardsBelowDesktop
               columns={adminRequestColumns}
               data={filteredData.map((row) => ({
                 ...row,
                 actionPending: row.id === actionPendingId,
               }))}
               pagination
-              // Disables NormalTable's own internal overflow-auto scroll
-              // area for this page only -- table now grows with its rows
-              // and the page scrolls, instead of a second scrollbar inside
-              // the table (which also clipped the Status dropdown). Other
-              // NormalTable callers are unaffected -- fillHeight still
-              // defaults to true for them.
-              fillHeight={false}
+              fillHeight
               expandable
               actions={{
                 print: true,

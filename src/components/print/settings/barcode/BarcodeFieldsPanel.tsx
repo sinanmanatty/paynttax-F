@@ -140,29 +140,35 @@ export default function BarcodeFieldsPanel() {
     <div className="rounded-xl border border-gray-200 bg-white">
       <div className="flex items-center justify-between px-5 py-4">
         <div>
-          <p className="text-[13px] text-gray-500">
-            Configure fields for barcode labels
-          </p>
-          <p className="mt-0.5 text-[11px] text-gray-400">
-            Define default field names and static prefixes globally across all templates.
+          <h3 className="text-[15px] font-semibold text-slate-700">
+            Label Data Fields
+          </h3>
+          <p className="mt-0.5 text-[12px] text-gray-500">
+            Control which product information is available to barcode layouts.
           </p>
         </div>
         <button
           type="button"
           onClick={() => setModal({ mode: "create" })}
-          className="flex h-9 items-center gap-1.5 rounded-lg bg-[#2f73d8] px-4 text-[13px] font-medium text-white hover:bg-[#255fb3]"
+          className="flex h-9 items-center gap-1.5 rounded-lg bg-[#0146AD] px-4 text-[13px] font-medium text-white hover:bg-[#003f98]"
         >
           <Plus size={14} />
-          Create
+          Add Field
         </button>
       </div>
 
       <table className="w-full text-left text-[13px]">
         <thead>
           <tr className="border-y border-gray-100 bg-gray-50 text-[12px] font-semibold uppercase tracking-wide text-slate-500">
-            <th className="px-5 py-3">Field Name</th>
-            <th className="px-5 py-3">Field Value</th>
-            <th className="px-5 py-3">Static</th>
+            <th className="px-5 py-3">Field</th>
+            <th className="px-5 py-3">Display Label / Prefix</th>
+            {/* This checkbox is the field's on-label visibility toggle (it
+                shows/hides the field, or — for prefix fields — the prefix
+                text). It is not a "fixed text vs dynamic product data"
+                switch, so it keeps its existing name rather than being
+                relabeled Dynamic/Fixed, which would misdescribe what it
+                does. */}
+            <th className="px-5 py-3">Show on Label</th>
             <th className="px-5 py-3 text-right">Actions</th>
           </tr>
         </thead>

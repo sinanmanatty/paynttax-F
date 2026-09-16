@@ -5,6 +5,7 @@ import CommonModal from "./CommonModal";
 import { getAllLedgers } from "../../services/creations/ledgerService";
 import { createAccountingVoucher } from "../../services/accounting/voucherService";
 import { todayLocalDate } from "../../utils/localDate";
+import { getTenantCurrency } from "../../utils/printCompanyProfile";
 
 // Same expense-side account groups used by the app's Chart of Accounts
 // (services/seedAccountGroups.py) -- anything under these is a valid
@@ -100,7 +101,10 @@ export default function QuickPaymentModal({ open, onClose }: QuickPaymentModalPr
       const res = await createAccountingVoucher({
         voucher_type: "payment",
         voucher_date: `${todayLocalDate()}T00:00:00`,
-        currency: "INR",
+        // Was hardcoded "INR" for every tenant -- now the tenant's own
+        // resolved currency (backend derives/validates it too as a
+        // safety net, see utils.countryConfig.resolve_tenant_currency).
+        currency: await getTenantCurrency(),
         ref_no: refNo || null,
         narration: narration || null,
         payment_mode: "CASH",

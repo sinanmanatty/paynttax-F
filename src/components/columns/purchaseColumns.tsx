@@ -13,14 +13,23 @@ export type PurchaseRow = {
 
   info?: { label: string; value: string }[];
   details?: any[];
+  // Full source record this row was built from — needed by the Print
+  // action to build an accurate print snapshot (percentages, raw amounts,
+  // supplier phone, etc.) instead of re-parsing the formatted display
+  // strings above. See PurchaseHistoryPage's mapPurchase.
+  _raw?: any;
 };
 
 export const purchaseColumns: Column<PurchaseRow>[] = [
   {
     key: "invoice",
     label: "INVOICE NO",
+    // Plain text, not styled as a link: there is no per-row detail route
+    // to navigate to (the row's own expand chevron already opens the
+    // Purchase Info/Details panel), and a blue "looks clickable" span that
+    // does nothing on click was a confirmed QA bug.
     render: (row) => (
-      <span className="text-blue-600 font-medium">{row.invoice}</span>
+      <span className="font-medium text-slate-700">{row.invoice}</span>
     ),
   },
 

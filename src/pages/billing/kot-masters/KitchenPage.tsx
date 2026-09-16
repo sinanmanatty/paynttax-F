@@ -27,8 +27,6 @@ const config: CreationListPageConfig<Kitchen> = {
     name: form?.name || "",
     local_name: form?.local_name || "",
     category: form?.category || "",
-    printer_name: form?.printer_name || "",
-    printer_address: form?.printer_address || "",
     order_type_id: form?.order_type_id ? Number(form.order_type_id) : null,
   }),
 };

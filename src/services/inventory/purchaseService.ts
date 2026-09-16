@@ -26,7 +26,11 @@ export interface PurchaseCreate {
   purchase_order_no?: string;
   employee_id?: number;
   stock_location_id?: number;
-  currency:           string;
+  // Optional -- if the tenant currency hasn't resolved client-side yet,
+  // this is omitted and the backend resolves it (see
+  // utils.countryConfig.resolve_tenant_currency) rather than a caller ever
+  // sending a fake explicit currency.
+  currency?:          string;
   tax_mode:           string;
   payment_method:     string;
   // Specific Bank chosen when payment_method === "BANK" — required to

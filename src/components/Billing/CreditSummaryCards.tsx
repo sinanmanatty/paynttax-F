@@ -37,7 +37,7 @@ export default function CreditSummaryCards({
   // ✅ CREDIT NOTE (7 columns)
   if (type === "credit_note") {
     return (
-      <div className="grid grid-cols-7 gap-3 text-xs">
+      <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4 xl:grid-cols-7">
         <div className="card">
           <p className="text-gray-400">Customer Name</p>
           <p className="font-semibold">John Doe</p>
@@ -79,7 +79,7 @@ export default function CreditSummaryCards({
   // ✅ DEBIT NOTE (6 columns)
   if (type === "debit_note") {
     return (
-      <div className="grid grid-cols-6 gap-3 text-xs">
+      <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3 xl:grid-cols-6">
         <div className="card">
           <p className="text-gray-400">Supplier Name</p>
           <p className="font-semibold">John Doe</p>
@@ -115,7 +115,7 @@ export default function CreditSummaryCards({
 
   if (type === "stock") {
     return (
-      <div className="grid grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 xl:grid-cols-5">
         {/* IN STOCK */}
         <div
           onClick={() => onFilterClick?.("IN STOCK")}
@@ -169,7 +169,7 @@ export default function CreditSummaryCards({
     const s = summary as CustomerSummary | undefined;
 
     return (
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {/* TOTAL */}
         <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
           <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-blue-100">
@@ -220,7 +220,7 @@ export default function CreditSummaryCards({
     const s = summary as SupplierSummary | undefined;
 
     return (
-      <div className="grid grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {/* TOTAL SUPPLIERS */}
         <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
           <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-blue-100">
@@ -267,7 +267,7 @@ export default function CreditSummaryCards({
     const s = summary as EmployeeSummary | undefined;
 
     return (
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
           <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-blue-100">
             <Users className="w-5 h-5 text-blue-600" />

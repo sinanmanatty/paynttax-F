@@ -17,6 +17,7 @@ import {
   updateAdmin,
   changeAdminPassword,
 } from "../../services/adminService";
+import { getMyProfile } from "../../services/profileService";
 
 export default function AdminPage() {
   const [admins, setAdmins] = useState<any[]>([]);
@@ -31,6 +32,17 @@ export default function AdminPage() {
   const [openErrorPopup, setOpenErrorPopup] = useState(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  // This SuperAdmin's own country -- Admin.country is inherited from it
+  // server-side on creation (see adminRouteHandler.create_admin_handler),
+  // so the Admin creation form uses it purely to preview which currency
+  // will be assigned by default.
+  const [superAdminCountry, setSuperAdminCountry] = useState<string | null>(null);
+
+  useEffect(() => {
+    getMyProfile()
+      .then((res) => setSuperAdminCountry(res.data?.country || null))
+      .catch(() => setSuperAdminCountry(null));
+  }, []);
 
   // LOAD ADMINS
   const loadAdmins = async () => {
@@ -298,11 +310,11 @@ export default function AdminPage() {
 
   return (
     <Layout>
-      <div className="space-y-3">
+      <div className="flex min-h-[calc(100dvh-72px)] flex-col gap-3">
         {/* BREADCRUMB */}
         <Breadcrumb type="SA_company" />
 
-        <MineWhiteBody>
+        <MineWhiteBody fillHeight>
           {/* HEADER */}
           <BillingHeaderCard
             type="SA_company"
@@ -316,11 +328,13 @@ export default function AdminPage() {
           />
 
           {/* TABLE */}
-          <div className="px-4 pt-2 pb-4">
+          <div className="flex min-h-0 flex-1 flex-col px-3 pb-3 pt-2 sm:px-4 sm:pb-4">
             <NormalTable
+              cardsBelowDesktop
               columns={companyColumns}
               data={filteredData}
               pagination
+              fillHeight
               expandable
               actions={{
                 edit: true,
@@ -362,6 +376,7 @@ export default function AdminPage() {
           mode={drawerMode}
           initialData={selectedAdmin}
           setFormData={setFormData}
+          inheritedCountry={superAdminCountry}
           onStatusChange={(status) => {
             setPendingStatus(status);
             setOpenSuspendPopup(true);

@@ -1,4 +1,4 @@
-// KOT master list pages (Table, Chair, Floor, Section, Kitchen, Order Type,
+// KOT master list pages (Table, Floor, Section, Kitchen, Order Type,
 // Preparation Message) have few/narrow data columns, so NormalTable's
 // Actions column (no explicit width) stretches to fill leftover space.
 // Scoped fix, KOT master pages only — NormalTable and CreationListPage

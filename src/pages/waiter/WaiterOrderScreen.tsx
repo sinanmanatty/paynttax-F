@@ -511,7 +511,7 @@ export default function WaiterOrderScreen() {
             <button
               type="button"
               onClick={() => setSheetOpen((o) => !o)}
-              className={`flex w-full items-center gap-3 border-t border-slate-200 px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.12)] ${
+              className={`flex w-full items-center gap-3 border-t border-slate-200 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 shadow-[0_-4px_16px_rgba(0,0,0,0.12)] ${
                 cart.length > 0 ? "bg-white" : "bg-amber-50"
               }`}
             >
@@ -744,7 +744,7 @@ function CartSheetContent({
       </div>
 
       {cart.length > 0 && (
-        <div className="shrink-0 border-t border-slate-200 p-3">
+        <div className="shrink-0 border-t border-slate-200 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-3">
           <div className="mb-2 flex items-center justify-between px-1">
             <span className="text-xs text-slate-500">{cartCount} item{cartCount > 1 ? "s" : ""}</span>
             <span className="text-base font-extrabold text-[#0D47A1]">₹{cartTotal.toFixed(2)}</span>

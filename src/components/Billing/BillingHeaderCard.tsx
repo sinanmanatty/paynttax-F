@@ -69,10 +69,10 @@ export default function BillingHeaderCard({
   };
 
   return (
-    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-gray-200 px-4 py-3">
-      <div>
+    <div className="flex flex-col gap-3 border-b border-gray-200 px-3 py-3 sm:px-4 md:flex-row md:flex-wrap md:items-start md:justify-between md:gap-4">
+      <div className="min-w-0">
         <div className="flex items-center gap-2">
-          <h2 className="text-lg font-semibold text-[#102c57]">
+          <h2 className="break-words text-base font-semibold text-[#102c57] sm:text-lg">
             {t(title || pageTitle)}
           </h2>
           {docNo && (
@@ -84,7 +84,7 @@ export default function BillingHeaderCard({
 
       </div>
 
-      <div className="flex w-[760px] max-w-full flex-col items-end gap-2">
+      <div className="flex w-full max-w-full flex-col items-stretch gap-2 md:w-[760px] md:items-end">
         {showDropdownControls && (
           <div className="flex gap-2">
             <button
@@ -115,7 +115,7 @@ export default function BillingHeaderCard({
         {basicInfo && basicOpen && basicInfo}
 
         {(!showDropdownControls || basicOpen) && (
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="flex flex-wrap justify-start gap-2 md:justify-end">
             {actions.map((btn, i) => {
               const icon = "icon" in btn ? btn.icon : undefined;
               const iconOnly = "iconOnly" in btn ? Boolean(btn.iconOnly) : false;

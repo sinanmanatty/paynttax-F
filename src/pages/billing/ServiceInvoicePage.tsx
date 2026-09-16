@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 
 import Layout from "../../components/layout/Layout";
@@ -15,12 +15,12 @@ import SummaryCard from "../../components/Billing/SummaryCard";
 import ActionFooter from "../../components/Billing/ActionFooter";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
-import { inputCls } from "../../components/Billing/billingStyles";
+import { inputCls, readOnlyCls } from "../../components/Billing/billingStyles";
 import { useCustomers } from "../../components/Billing/useCustomers";
 import { todayLocalDate } from "../../utils/localDate";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { useUnsavedNavigationWarning } from "../../hooks/useUnsavedNavigationWarning";
-import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
+import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
 
 const STORAGE_KEY = "paynttax.serviceInvoices";
 const COUNTER_KEY = "paynttax.serviceInvoiceCounter";
@@ -44,7 +44,10 @@ const Field = BillingField;
 
 function hasMeaningfulServiceValue(formState: Record<string, any>) {
   return Object.entries(formState).some(([key, value]) => {
-    if (key === "currency") return value && value !== "INR";
+    // Currency is no longer user-editable here (see the tenant-currency
+    // effect below) -- it always holds the tenant default, so its value
+    // alone never indicates an actual user edit.
+    if (key === "currency") return false;
     if (key === "tax_mode") return value && value !== "exclusive";
     if (key === "payment_method") return value && value !== "CREDIT";
     if (Array.isArray(value)) return value.length > 0;
@@ -62,7 +65,7 @@ export default function ServiceInvoicePage() {
   const [serviceNo, setServiceNo] = useState(nextServiceNo);
   const [invoiceDate, setInvoiceDate] = useState(todayLocalDate());
   const [formState, setFormState] = useState<Record<string, any>>({
-    currency: "INR",
+    currency: "",
     tax_mode: "exclusive",
     payment_method: "CREDIT",
     payments: [],
@@ -89,6 +92,19 @@ export default function ServiceInvoicePage() {
     "Service Invoice",
   );
 
+  // Service Invoice never had (nor does any other document type in this
+  // ERP) a real multi-currency selector -- the "Currency" field below used
+  // to be a <select> with a single hardcoded "INR" option, which forced
+  // every tenant to INR without actually offering a choice. Matches every
+  // other document page: currency is the tenant's own resolved default,
+  // not user-editable here, seeded once when the page loads (or resets).
+  useEffect(() => {
+    if (formState.currency) return;
+    getTenantCurrency().then((currency) => {
+      setFormState((prev) => (prev.currency ? prev : { ...prev, currency }));
+    });
+  }, [formState.currency]);
+
   const h = (key: string, value: any) =>
     setFormState((prev) => ({ ...prev, [key]: value }));
 
@@ -107,7 +123,7 @@ export default function ServiceInvoicePage() {
     setServiceNo(nextServiceNo());
     setInvoiceDate(todayLocalDate());
     setFormState({
-      currency: "INR",
+      currency: "",
       tax_mode: "exclusive",
       payment_method: "CREDIT",
       payments: [],
@@ -161,7 +177,11 @@ export default function ServiceInvoicePage() {
         trn_no: formState.trn_no,
         phone: formState.phone,
         email: formState.email,
-        currency: formState.currency || "INR",
+        // Not a backend call (Service Invoice is localStorage-only), but
+        // keep the same no-fake-INR rule as every other document create
+        // path -- omit rather than force INR if the tenant-currency effect
+        // above hasn't resolved yet.
+        currency: formState.currency || undefined,
         tax_mode: formState.tax_mode || "exclusive",
         payment_method: splits.length > 1 ? "MULTIPLE" : formState.payment_method || "CREDIT",
         payments: splits,
@@ -256,7 +276,7 @@ export default function ServiceInvoicePage() {
             }}
           />
 
-          <div className="grid grid-cols-4 gap-4 border-t border-gray-200 px-4 pb-4 pt-4">
+          <div className="grid grid-cols-1 gap-4 border-t border-gray-200 px-4 pb-4 pt-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="flex flex-col gap-1">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-medium text-gray-500">
@@ -307,13 +327,15 @@ export default function ServiceInvoicePage() {
             </Field>
 
             <Field label="Currency">
-              <select
+              {/* Not user-editable -- see the tenant-currency effect above.
+                  No other document page in this ERP offers a currency
+                  selector either; this used to be a <select> with a single
+                  hardcoded "INR" option, which wasn't a real choice. */}
+              <input
+                readOnly
                 value={formState.currency || "INR"}
-                onChange={(event) => h("currency", event.target.value)}
-                className={inputCls}
-              >
-                <option value="INR">Indian Rupee</option>
-              </select>
+                className={readOnlyCls}
+              />
             </Field>
           </div>
 

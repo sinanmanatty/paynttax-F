@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Building2, Download, Plus, Save, User, X } from "lucide-react";
 
 import { CustomerModal, PaymentModeModal } from "../POS/modals";
+import { getTenantCurrency } from "../../utils/printCompanyProfile";
 import type { PaymentEntry } from "./MultiplePaymentModal";
 import { getPaymentModeLedgers } from "../../services/creations/ledgerService";
 import { getBanks, updateBank } from "../../services/creations/bankService";
@@ -166,6 +167,19 @@ export default function POSPaymentPage({
   const [switchingBankId, setSwitchingBankId] = useState<number | null>(null);
   const [bankSwitchError, setBankSwitchError] = useState("");
   const [showCreditCustomer, setShowCreditCustomer] = useState(false);
+
+  // Tenant's own resolved currency, fetched once. Below, the fallback
+  // ends in `|| undefined` (never a literal like "INR") -- if this hasn't
+  // resolved yet when Save is pressed, `currency` is omitted from the
+  // payload entirely rather than sending a fake explicit value, so the
+  // backend's own resolver (utils.countryConfig.resolve_tenant_currency)
+  // is the one that decides.
+  const tenantCurrencyRef = useRef<string>("");
+  useEffect(() => {
+    getTenantCurrency().then((currency) => {
+      tenantCurrencyRef.current = currency;
+    });
+  }, []);
 
   const adjustmentTotal = useMemo(() => {
     return charges.reduce((sum, item) => sum + Number(item.amount || 0), 0);
@@ -376,7 +390,7 @@ export default function POSPaymentPage({
     pricelist: salesInfo?.pricelist || "Default",
     stock_location: salesInfo?.stockLocation,
     store_location: salesInfo?.storeLocation,
-    currency: "INR",
+    currency: tenantCurrencyRef.current || undefined,
     tax_mode: "exclusive",
     payment_method: multiMode ? "MULTIPLE" : selectedPaymentMode,
     bank_id: bankId ?? undefined,

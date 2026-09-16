@@ -4,9 +4,13 @@ import toast from "react-hot-toast";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
+import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
+import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
 import CommonModal from "../../components/POS/CommonModal";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import SearchableSelect from "../../components/common/SearchableSelect";
+import NormalTable, { type Column } from "../../components/Billing/NormalTable";
+import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { getProducts } from "../../services/creations/productService";
 import {
   getAllBundles,
@@ -43,9 +47,42 @@ const money = (value: unknown) => `₹${Number(value || 0).toFixed(2)}`;
 const labelClass = "mb-1 block text-xs font-medium text-slate-600";
 const inputClass =
   "h-10 w-full rounded-md border border-[#B8C7DD] bg-white px-3 text-sm text-[#0d254b] outline-none focus:border-[#0146AD] focus:ring-1 focus:ring-[#0146AD]";
-const thClass =
-  "border-r border-[#2f66bd] px-3 py-2 text-left text-xs font-medium uppercase text-white last:border-r-0";
-const tdClass = "border-r border-gray-300 px-3 py-2 text-[#0d254b] last:border-r-0";
+
+// Reusable column set for the shared NormalTable -- gives this page the
+// same bordered/rounded card shell, icon actions (Pencil/Trash2 via
+// TouchButton), and mobile table-to-card behavior every other list page
+// already gets, instead of a hand-rolled <table>.
+const comboColumns: Column<Bundle>[] = [
+  { key: "name", label: "Name" },
+  { key: "barcode", label: "Barcode" },
+  { key: "price", label: "Price", render: (row) => money(row.price) },
+  {
+    key: "items",
+    label: "Items",
+    render: (row) =>
+      row.items.map((i) => `${i.product_name || `#${i.product_id}`} x${i.qty}`).join(", "),
+  },
+  {
+    key: "is_active",
+    label: "Status",
+    render: (row) => (
+      <span
+        className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+          row.is_active ? "bg-[#ECFDF5] text-[#047857]" : "bg-slate-100 text-slate-500"
+        }`}
+      >
+        {row.is_active ? "Active" : "Inactive"}
+      </span>
+    ),
+  },
+];
+
+// Same filterable-column shape SearchAndNavigateRow expects everywhere
+// else (TaxPage, BranchPage, ...) -- derived once from comboColumns so
+// the Search By dropdown always matches the table.
+const filterColumns = comboColumns
+  .filter((col) => col.key && col.label)
+  .map((col) => ({ key: col.key as string, label: col.label as string }));
 
 // One editable item-row inside the Create/Edit modal — a plain
 // {product_id, qty} pair, same shape the API wants, plus a client-only
@@ -72,6 +109,8 @@ export default function ComboBuilderPage() {
 
   const [deleteTarget, setDeleteTarget] = useState<Bundle | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const { filteredData, applyFilter } = useTableFilter(bundles);
 
   const loadBundles = async () => {
     setLoading(true);
@@ -235,93 +274,32 @@ export default function ComboBuilderPage() {
 
   return (
     <Layout>
-      <div className="flex min-h-[calc(100vh-96px)] flex-col space-y-3">
+      <div className="space-y-3">
         <Breadcrumb type="combo_builder" />
-        <MineWhiteBody>
-          <div className="flex min-h-[calc(100vh-112px)] flex-col">
-            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-              <div>
-                <h1 className="text-lg font-semibold text-[#102c57]">Combo Builder</h1>
-                <p className="text-xs text-slate-500">
-                  Promotional combos — scanning one barcode adds every component to the POS cart
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={openCreateModal}
-                className="flex h-9 items-center gap-1.5 rounded-md bg-[#0146AD] px-3 text-sm font-bold text-white transition-colors hover:bg-[#003f98]"
-              >
-                <Plus size={16} /> Create Combo
-              </button>
-            </div>
 
-            <div className="flex-1 overflow-auto px-5 py-4">
-              <table className="w-full border-collapse text-sm">
-                <thead>
-                  <tr className="bg-[#0146AD]">
-                    <th className={thClass}>Name</th>
-                    <th className={thClass}>Barcode</th>
-                    <th className={thClass}>Price</th>
-                    <th className={thClass}>Items</th>
-                    <th className={thClass}>Status</th>
-                    <th className={thClass}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {loading ? (
-                    <tr>
-                      <td className={tdClass} colSpan={6}>
-                        Loading…
-                      </td>
-                    </tr>
-                  ) : bundles.length === 0 ? (
-                    <tr>
-                      <td className={tdClass} colSpan={6}>
-                        No combos yet — click Create Combo to add one.
-                      </td>
-                    </tr>
-                  ) : (
-                    bundles.map((b) => (
-                      <tr key={b.id} className="border-b border-gray-200">
-                        <td className={tdClass}>{b.name}</td>
-                        <td className={tdClass}>{b.barcode}</td>
-                        <td className={tdClass}>{money(b.price)}</td>
-                        <td className={tdClass}>
-                          {b.items.map((i) => `${i.product_name || `#${i.product_id}`} x${i.qty}`).join(", ")}
-                        </td>
-                        <td className={tdClass}>
-                          <span
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                              b.is_active ? "bg-[#ECFDF5] text-[#047857]" : "bg-slate-100 text-slate-500"
-                            }`}
-                          >
-                            {b.is_active ? "Active" : "Inactive"}
-                          </span>
-                        </td>
-                        <td className={tdClass}>
-                          <div className="flex gap-3">
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(b)}
-                              className="text-xs font-semibold text-[#0146AD] hover:underline"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget(b)}
-                              className="text-xs font-semibold text-red-600 hover:underline"
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+        <MineWhiteBody>
+          <BillingHeaderCard type="combo_builder" onCreateClick={openCreateModal} />
+
+          <p className="px-4 pt-2 text-xs text-slate-500">
+            Promotional combos — scanning one barcode adds every component to the POS cart
+          </p>
+
+          <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
+
+          <div className="p-4">
+            {loading && bundles.length === 0 ? (
+              <p className="pb-2 text-xs text-slate-400">Loading…</p>
+            ) : null}
+            <NormalTable<Bundle>
+              columns={comboColumns}
+              data={filteredData}
+              pagination
+              actions={{ edit: true, delete: true }}
+              onActionClick={(type, row) => {
+                if (type === "edit") openEditModal(row);
+                if (type === "delete") setDeleteTarget(row);
+              }}
+            />
           </div>
         </MineWhiteBody>
       </div>

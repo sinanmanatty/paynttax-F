@@ -15,7 +15,10 @@ import { useNavigate } from "react-router-dom";
 
 import Layout from "../../components/layout/Layout";
 import { getAllAdmins } from "../../services/adminService";
-import { getAllSuperAdmins, getSuperAdminReport } from "../../services/superAdminService";
+import {
+  getAllSuperAdmins,
+  getSuperAdminReport,
+} from "../../services/superAdminService";
 import { useLanguage } from "../../i18n";
 
 type AdminRecord = {
@@ -67,15 +70,30 @@ const daysUntil = (dateStr?: string | null) => {
 };
 
 const quickActions = [
-  { label: "Add Super Admin", icon: UserPlus, path: "/superAdmin", badgeKey: null },
+  {
+    label: "Add Super Admin",
+    icon: UserPlus,
+    path: "/superAdmin",
+    badgeKey: null,
+  },
   {
     label: "Review Requests",
     icon: ClipboardList,
     path: "/adminRequests",
     badgeKey: "pending" as const,
   },
-  { label: "Export Report", icon: BarChart3, path: "/A_reports", badgeKey: null },
-  { label: "Settings", icon: Settings, path: "/A_SettingsPage", badgeKey: null },
+  {
+    label: "Export Report",
+    icon: BarChart3,
+    path: "/A_reports",
+    badgeKey: null,
+  },
+  {
+    label: "Settings",
+    icon: Settings,
+    path: "/A_SettingsPage",
+    badgeKey: null,
+  },
 ];
 
 export function AdministratorDashboard() {
@@ -96,11 +114,12 @@ export function AdministratorDashboard() {
       setError("");
 
       try {
-        const [adminsResponse, superAdminsResponse, reportResponse] = await Promise.all([
-          getAllAdmins(),
-          getAllSuperAdmins(),
-          getSuperAdminReport(),
-        ]);
+        const [adminsResponse, superAdminsResponse, reportResponse] =
+          await Promise.all([
+            getAllAdmins(),
+            getAllSuperAdmins(),
+            getSuperAdminReport(),
+          ]);
 
         if (mounted) {
           setAdmins(unwrapList(adminsResponse));
@@ -130,7 +149,9 @@ export function AdministratorDashboard() {
     };
   }, []);
 
-  const activeCompanies = admins.filter((row) => row.status === "Active").length;
+  const activeCompanies = admins.filter(
+    (row) => row.status === "Active",
+  ).length;
   const issueCompanies = admins.filter(
     (row) => row.status === "Suspended" || row.status === "Rejected",
   ).length;
@@ -227,7 +248,9 @@ export function AdministratorDashboard() {
                         <p className="mt-2 text-2xl font-bold text-slate-950">
                           {card.value}
                         </p>
-                        <p className="mt-1 text-xs text-slate-500">{t(card.helper)}</p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {t(card.helper)}
+                        </p>
                       </div>
                       <span className={`rounded-md p-2 ring-1 ${card.tone}`}>
                         <Icon size={18} />
@@ -354,8 +377,8 @@ export function AdministratorDashboard() {
                   </p>
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[780px] border-collapse text-sm">
+                <div className="hidden w-full min-w-0 xl:block">
+                  <table className="w-full border-collapse text-sm">
                     <thead>
                       <tr className="bg-[#0146AD] text-left text-white">
                         {[
@@ -385,7 +408,10 @@ export function AdministratorDashboard() {
                         </tr>
                       ) : (
                         recentCompanies.map((row) => (
-                          <tr key={row.id} className="border-b border-slate-100">
+                          <tr
+                            key={row.id}
+                            className="border-b border-slate-100"
+                          >
                             <td className="px-3 py-3 font-semibold text-slate-800">
                               {row.company_name || "-"}
                             </td>
@@ -423,6 +449,97 @@ export function AdministratorDashboard() {
                     </tbody>
                   </table>
                 </div>
+
+                {/* Mobile card list -- md:hidden, mirrors the table above
+                    row for row. Real <table>/<tr>/<td> kept (not divs) for
+                    tabular semantics, same pattern as DashboardTable.tsx.
+                    Status becomes a top-right badge on the card instead of a
+                    table column, matching
+                    DashboardTable.tsx's mobile status treatment. */}
+                <table className="block w-full min-w-0 xl:hidden">
+                  <thead className="hidden">
+                    <tr>
+                      {[
+                        "Company",
+                        "Admin",
+                        "Country",
+                        "Users",
+                        "Branches",
+                        "Expiry",
+                        "Status",
+                      ].map((heading) => (
+                        <th key={heading}>{t(heading)}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="grid grid-cols-1 gap-3 min-[960px]:grid-cols-2">
+                    {recentCompanies.length === 0 ? (
+                      <tr>
+                        <td className="py-6 text-center text-xs text-slate-400">
+                          {t("No companies yet")}
+                        </td>
+                      </tr>
+                    ) : (
+                      recentCompanies.map((row) => (
+                        <tr
+                          key={row.id}
+                          className="relative grid min-w-0 grid-cols-1 gap-x-5 rounded-xl border border-slate-200 bg-white p-4 pr-24 shadow-sm transition-shadow hover:shadow-md min-[360px]:grid-cols-2"
+                        >
+                          <td
+                            className={`absolute right-3 top-3 rounded-full px-2 py-0.5 text-xs font-semibold ${
+                              row.status === "Active"
+                                ? "bg-emerald-50 text-emerald-700"
+                                : row.status === "Requested"
+                                  ? "bg-amber-50 text-amber-700"
+                                  : "bg-red-50 text-red-700"
+                            }`}
+                          >
+                            {t(row.status || "-")}
+                          </td>
+
+                          <td className="col-span-full border-b border-slate-100 pb-3 text-base font-semibold text-slate-900">
+                            {row.company_name || "-"}
+                          </td>
+
+                          <td
+                            data-label={t("Admin")}
+                            className="min-w-0 py-2 text-sm text-slate-700 before:block before:text-xs before:font-medium before:text-slate-400 before:content-[attr(data-label)]"
+                          >
+                            {row.admin_name || "-"}
+                          </td>
+
+                          <td
+                            data-label={t("Country")}
+                            className="min-w-0 py-2 text-sm text-slate-700 before:block before:text-xs before:font-medium before:text-slate-400 before:content-[attr(data-label)]"
+                          >
+                            {row.country || "-"}
+                          </td>
+
+                          <td
+                            data-label={t("Users")}
+                            className="min-w-0 rounded-lg bg-blue-50/60 p-2 text-center text-sm font-semibold text-slate-800 before:block before:text-[11px] before:font-semibold before:uppercase before:text-slate-500 before:content-[attr(data-label)]"
+                          >
+                            {toNumber(row.allowed_users)}
+                          </td>
+
+                          <td
+                            data-label={t("Branches")}
+                            className="min-w-0 rounded-lg bg-blue-50/60 p-2 text-center text-sm font-semibold text-slate-800 before:block before:text-[11px] before:font-semibold before:uppercase before:text-slate-500 before:content-[attr(data-label)]"
+                          >
+                            {toNumber(row.allowed_branches)}
+                          </td>
+
+                          <td
+                            data-label={t("Expiry")}
+                            className="col-span-full min-w-0 border-t border-slate-100 pt-3 text-sm text-slate-700 before:me-2 before:text-xs before:font-medium before:text-slate-400 before:content-[attr(data-label)]"
+                          >
+                            {row.expiry || "-"}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
               </section>
 
               <div className="space-y-3">
@@ -461,7 +578,9 @@ export function AdministratorDashboard() {
                     {quickActions.map((action) => {
                       const Icon = action.icon;
                       const badgeCount =
-                        action.badgeKey === "pending" ? allPendingRequests.length : 0;
+                        action.badgeKey === "pending"
+                          ? allPendingRequests.length
+                          : 0;
 
                       return (
                         <button

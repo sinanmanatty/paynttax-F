@@ -1,72 +1,143 @@
-import { useState } from "react";
-import { Search } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Search, Printer, Receipt, Grid3x3 } from "lucide-react";
 
-import { usePrintSettings } from "../../../../context/PrintSettingsContext";
+import {
+  usePrintSettings,
+  type PrintMode,
+} from "../../../../context/PrintSettingsContext";
 
+import PrintModeCard from "../cards/PrintModeCard";
 import RegularPrintSettings from "../regular/RegularPrintSettings";
 import ThermalPrintSettings from "../thermal/ThermalPrintSettings";
 import DotMatrixPrintSettings from "../dotMatrix/DotMatrixPrintSettings";
+
+const MODES = [
+  {
+    value: "regular" as const,
+    icon: Printer,
+    title: "Regular Print",
+    description: "Invoice / A4 output",
+    sectionLabel: "REGULAR PRINT",
+    sectionDescription: "Invoice template and default output for regular printers",
+  },
+  {
+    value: "thermal" as const,
+    icon: Receipt,
+    title: "Thermal Print",
+    description: "Receipt printers",
+    sectionLabel: "THERMAL PRINT",
+    sectionDescription: "Receipt and thermal-printer configuration",
+  },
+  {
+    value: "dot_matrix" as const,
+    icon: Grid3x3,
+    title: "Dot Matrix",
+    description: "Form / impact print",
+    sectionLabel: "DOT MATRIX",
+    sectionDescription: "Impact-printer template, designer-driven content",
+  },
+];
 
 export default function PrintSettingsPanel() {
   const { settings, updateSetting } = usePrintSettings();
   const [search, setSearch] = useState("");
 
-  const tabs = [
-    { label: "REGULAR PRINT", value: "regular" },
-    { label: "THERMAL PRINT", value: "thermal" },
-    { label: "DOT MATRIX", value: "dot_matrix" },
-  ] as const;
+  // Which mode's settings are being VIEWED — local, transient UI state.
+  // Deliberately decoupled from settings.printMode (the persisted
+  // default print mode used for real printing elsewhere in the app):
+  // merely looking at a mode's panel must never change or save the
+  // default. Only handleSetDefault below does that.
+  const [activeTab, setActiveTab] = useState<PrintMode>(settings.printMode);
+  const userPickedTab = useRef(false);
+
+  // Follow the persisted default until the user explicitly views a
+  // different tab. This keeps the panel showing the real default if it
+  // loads from the backend slightly after the localStorage-seeded
+  // initial value (hydration), without overriding a tab the user
+  // deliberately switched to.
+  useEffect(() => {
+    if (!userPickedTab.current) {
+      setActiveTab(settings.printMode);
+    }
+  }, [settings.printMode]);
+
+  const activeMode = MODES.find((mode) => mode.value === activeTab) ?? MODES[1];
+
+  const handleSelectTab = (mode: PrintMode) => {
+    userPickedTab.current = true;
+    setActiveTab(mode);
+  };
+
+  const handleSetDefault = (mode: PrintMode) => {
+    userPickedTab.current = true;
+    setActiveTab(mode);
+    updateSetting("printMode", mode);
+  };
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-center">
-        <div className="relative w-full max-w-md">
-          <Search
-            size={18}
-            className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500"
-          />
+    <div className="mx-auto w-full max-w-[1250px] space-y-6">
+      {/* 1. Page header — left-aligned title/subtitle, search on the right
+          on desktop, wrapping below on narrow screens. */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-[20px] font-bold text-slate-800">
+            Print Settings
+          </h1>
+          <p className="mt-0.5 text-[13px] text-slate-500">
+            Configure invoice templates, receipt output and printer defaults
+          </p>
+        </div>
 
+        <div className="relative w-full sm:w-[280px]">
+          <Search
+            size={16}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+          />
           <input
             type="text"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search by option name..."
-            className="h-10 w-full rounded-lg border border-gray-300 bg-white pl-11 pr-4 text-[13px] outline-none focus:border-[#0146AD]"
+            placeholder="Search print settings..."
+            className="h-9 w-full rounded-lg border border-gray-300 bg-white pl-9 pr-3 text-[13px] outline-none focus:border-[#0073c8] focus:ring-1 focus:ring-[#0073c8]"
           />
         </div>
       </div>
 
-      <div className="mb-5 flex justify-center gap-2">
-        {tabs.map((tab) => {
-          const active = settings.printMode === tab.value;
-
-          return (
-            <button
-              key={tab.value}
-              type="button"
-              onClick={() => updateSetting("printMode", tab.value)}
-              className={`h-9 rounded-lg border px-6 text-[13px] font-semibold transition ${
-                active
-                  ? "border-[#2f73d8] bg-[#2f73d8] text-white"
-                  : "border-gray-300 bg-white text-gray-600 hover:border-[#2f73d8]"
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
+      {/* 2. Printer-type selector cards — replaces the centered tab
+          buttons. Clicking the card body only switches which section is
+          shown (view-only); only "Set as default" persists
+          settings.printMode. See PrintModeCard for the split. */}
+      <div className="flex flex-col gap-3 sm:flex-row">
+        {MODES.map((mode) => (
+          <PrintModeCard
+            key={mode.value}
+            icon={mode.icon}
+            title={mode.title}
+            description={mode.description}
+            selected={activeTab === mode.value}
+            isDefault={settings.printMode === mode.value}
+            onSelect={() => handleSelectTab(mode.value)}
+            onSetDefault={() => handleSetDefault(mode.value)}
+          />
+        ))}
       </div>
 
-      {settings.printMode === "regular" && (
-        <RegularPrintSettings search={search} />
-      )}
+      {/* 3. Active-type section heading + 4/5. grouped configuration
+          cards for the selected mode. */}
+      <div>
+        <h2 className="text-[12px] font-bold uppercase tracking-wide text-slate-500">
+          {activeMode.sectionLabel}
+        </h2>
+        <p className="mb-3 mt-0.5 text-[12px] text-slate-400">
+          {activeMode.sectionDescription}
+        </p>
 
-      {settings.printMode === "thermal" && (
-        <ThermalPrintSettings search={search} />
-      )}
-      {settings.printMode === "dot_matrix" && (
-        <DotMatrixPrintSettings search={search} />
-      )}
+        {activeTab === "regular" && <RegularPrintSettings search={search} />}
+        {activeTab === "thermal" && <ThermalPrintSettings search={search} />}
+        {activeTab === "dot_matrix" && (
+          <DotMatrixPrintSettings search={search} />
+        )}
+      </div>
     </div>
   );
 }

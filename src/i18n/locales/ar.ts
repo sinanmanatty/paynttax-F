@@ -120,7 +120,6 @@ const ar = {
     "Floor Master": "إعدادات الطابق",
     "Section Master": "إعدادات القسم",
     "Table Master": "إعدادات الطاولات",
-    "Chair Master": "إعدادات الكراسي",
     "Preparation Message Master": "رسائل التحضير",
 
     // Inventory
@@ -516,9 +515,6 @@ const ar = {
     "Category Local Name": "اسم الفئة المحلي",
     "Category Name": "اسم الفئة",
     "Cell Padding": "تباعد الخلايا",
-    "Chair List": "قائمة الكراسي",
-    "Chair Local Name": "اسم الكرسي المحلي",
-    "Chair Name": "اسم الكرسي",
     Change: "تغيير",
     "Change Delivery Note Heading to Consignment Note": "تغيير عنوان إشعار التسليم إلى إشعار شحنة",
     "Change Delivery Note Heading to Job Completion": "تغيير عنوان إشعار التسليم إلى إنجاز عمل",

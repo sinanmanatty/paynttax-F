@@ -48,7 +48,7 @@ import {
   type PrintBankDetails,
   usePrintableBanks,
 } from "../../utils/printBankDetails";
-import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
+import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
 
 const Field = BillingField;
 
@@ -131,7 +131,7 @@ function ProformaForm({
 
   return (
     <>
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between">
             <label className="text-xs font-medium text-gray-500">
@@ -201,6 +201,21 @@ export default function ProformaInvoicePage() {
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
   useSharedMoreInfoDefaults(setFormState);
+
+  // Tenant's own resolved currency, fetched once. Below, the fallback
+  // chain ends in `|| undefined` (never a literal like "INR") -- if this
+  // hasn't resolved yet when Save is pressed, `currency` is omitted from
+  // the payload entirely rather than sending a fake explicit value, so the
+  // backend's own resolver (utils.countryConfig.resolve_tenant_currency)
+  // is the one that decides, instead of "explicit INR" winning by
+  // accident over a real tenant/country-derived currency. Ref (not state)
+  // since it's only read at load/submit time, not rendered.
+  const tenantCurrencyRef = useRef<string>("");
+  useEffect(() => {
+    getTenantCurrency().then((currency) => {
+      tenantCurrencyRef.current = currency;
+    });
+  }, []);
   const [saving, setSaving] = useState(false);
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
@@ -274,7 +289,7 @@ export default function ProformaInvoicePage() {
           branch_id: loaded.branch_id || "",
           branch_name: loaded.branch_name || "",
           stock_location_id: loaded.stock_location_id || "",
-          currency: loaded.currency || "INR",
+          currency: loaded.currency || tenantCurrencyRef.current || undefined,
           tax_mode: loaded.tax_mode || "exclusive",
           narration: loaded.narration || "",
           series: loaded.series || "",
@@ -386,7 +401,7 @@ export default function ProformaInvoicePage() {
       branch_id: formState.branch_id ? Number(formState.branch_id) : undefined,
       branch_name: formState.branch_name || undefined,
       stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
-      currency: formState.currency || "INR",
+      currency: formState.currency || tenantCurrencyRef.current || undefined,
       tax_mode: formState.tax_mode || "exclusive",
       payment_method:
         splits.length > 1 ? "MULTIPLE"

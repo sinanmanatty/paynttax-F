@@ -7,6 +7,7 @@ import DocumentInfoPanel from "./settingsPanels/DocumentInfoPanel";
 import LineItemsPanel from "./settingsPanels/LineItemsPanel";
 import PaymentDetailsPanel from "./settingsPanels/PaymentDetailsPanel";
 import { useLanguage } from "../../../i18n";
+import CompactSettingToggle from "../settings/cards/CompactSettingToggle";
 
 type Props = {
   config: DesignerSectionConfig;
@@ -37,9 +38,7 @@ export default function DynamicSettingsPanel(props: Props) {
 
   return (
     <div>
-      <h2 className="text-base font-semibold text-slate-700">{t(config.title)}</h2>
-
-      <div className="mt-5 space-y-5">
+      <div className="space-y-5">
         {config.groups.map((group) => (
           <section key={group.title}>
             <h3 className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-500">
@@ -80,25 +79,16 @@ export function DynamicField({
     const checked = Boolean(value);
 
     return (
-      <button
-        type="button"
-        onClick={() => onChange(!checked as never)}
-        className="flex w-full items-center justify-between rounded-xl border border-gray-200 bg-white px-4 py-3 transition hover:border-[#0072bc]"
-      >
-        <span className="text-[13px] font-semibold text-slate-700">
+      <div className="flex w-full items-center justify-between rounded-lg border border-gray-200 bg-white px-3 py-2.5">
+        <span className="text-[13px] font-medium text-slate-700">
           {t(field.label)}
         </span>
 
-        <span
-          className={`rounded-full px-3 py-1 text-xs font-bold ${
-            checked
-              ? "bg-green-100 text-green-700"
-              : "bg-gray-100 text-gray-500"
-          }`}
-        >
-          {checked ? t("ON") : t("OFF")}
-        </span>
-      </button>
+        <CompactSettingToggle
+          checked={checked}
+          onChange={() => onChange(!checked as never)}
+        />
+      </div>
     );
   }
 

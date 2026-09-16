@@ -228,7 +228,7 @@ export default function ProfileDrawer({ open, onClose }: Props) {
         className="fixed inset-0 bg-black/20 backdrop-blur-[1px] z-40"
       />
 
-      <div className="fixed top-0 right-0 h-full w-[350px] bg-white shadow-2xl z-50 overflow-y-auto text-[13px]">
+      <div className="fixed top-0 right-0 z-50 h-[100dvh] w-full max-w-[350px] overflow-y-auto bg-white text-[13px] shadow-2xl">
         {/* HEADER */}
         <div className="p-5 border-b border-gray-200">
           <div className="flex items-start justify-between">

@@ -287,8 +287,8 @@ export default function ImportWizard({ open, onClose, entity, entityLabel, onImp
               <p className="text-sm text-gray-600 mb-3">
                 {parsedSheet.rows.length} row{parsedSheet.rows.length === 1 ? "" : "s"} found in "{sheetName}". Match each column to the right {entityLabel} field.
               </p>
-              <div className="border border-gray-200 rounded-md overflow-hidden">
-                <table className="w-full text-sm">
+              <div className="border border-gray-200 rounded-md overflow-x-auto">
+                <table className="w-full min-w-[480px] text-sm">
                   <thead className="bg-gray-50 text-gray-500">
                     <tr>
                       <th className="text-left px-3 py-2 font-medium">Source Column</th>
@@ -419,8 +419,8 @@ function PreviewTable({
         <SummaryPill icon={<FileWarning size={14} />} label="Errors" value={summary.invalid} tone="red" />
       </div>
 
-      <div className="border border-gray-200 rounded-md overflow-hidden max-h-[360px] overflow-y-auto">
-        <table className="w-full text-sm">
+      <div className="border border-gray-200 rounded-md max-h-[360px] overflow-auto">
+        <table className="w-full min-w-[480px] text-sm">
           <thead className="bg-gray-50 text-gray-500 sticky top-0">
             <tr>
               <th className="text-left px-3 py-2 font-medium">Row</th>
@@ -485,7 +485,7 @@ function ResultSummary({ result, onDownloadReport }: { result: ImportResponse; o
   const { summary } = result;
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-4 gap-3 text-center">
+      <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
         <ResultStat label="Created" value={summary.created} tone="green" />
         <ResultStat label="Skipped" value={summary.skipped} tone="gray" />
         <ResultStat label="Failed" value={summary.failed} tone="red" />

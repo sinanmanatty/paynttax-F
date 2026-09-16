@@ -1,16 +1,21 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
+  ChevronDown,
   Copy,
   Download,
   FileText,
   Grid3X3,
   Image,
+  LayoutList,
+  MoreHorizontal,
   Plus,
   Save,
   Settings,
+  SlidersHorizontal,
   Trash2,
   Upload,
+  X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -229,6 +234,55 @@ function normalizeDesignerState(
   };
 }
 
+// Display-only: "CUSTOMER NAME" -> "Customer Name". Never touches the
+// persisted `label` value itself — used only for the Layers-panel rows and
+// the inspector header title.
+function titleCase(label: string): string {
+  return label
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+function PropertyGroup({
+  title,
+  defaultOpen = true,
+  icon,
+  children,
+}: {
+  title: string;
+  defaultOpen?: boolean;
+  icon?: ReactNode;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+
+  return (
+    <section className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+      <button
+        type="button"
+        onClick={() => setOpen((current) => !current)}
+        className={`flex h-9 w-full items-center justify-between px-3 text-left ${
+          open ? "border-b border-gray-100" : ""
+        }`}
+      >
+        <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+          {icon}
+          {title}
+        </span>
+        <ChevronDown
+          size={14}
+          className={`text-slate-400 transition ${open ? "rotate-180" : ""}`}
+        />
+      </button>
+
+      {open && <div className="space-y-3 p-3">{children}</div>}
+    </section>
+  );
+}
+
 export default function DotMatrixDesignerPage() {
   const navigate = useNavigate();
   const { settings: printSettings, updateSetting: updatePrintSetting } =
@@ -269,12 +323,18 @@ export default function DotMatrixDesignerPage() {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [loadedTemplate, setLoadedTemplate] =
     useState<PrintTemplateRecord | null>(null);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [mobileElementsOpen, setMobileElementsOpen] = useState(false);
+  const [mobilePropsOpen, setMobilePropsOpen] = useState(false);
 
   useEffect(() => {
     document.body.style.overflow = previewOpen ? "hidden" : "";
-    return () => { document.body.style.overflow = ""; };
+    return () => {
+      document.body.style.overflow = "";
+    };
   }, [previewOpen]);
-  const [optionsOpen, setOptionsOpen] = useState(false);
+
   const [dragState, setDragState] = useState<{
     fieldId: string;
     offsetX: number;
@@ -448,6 +508,7 @@ export default function DotMatrixDesignerPage() {
 
     setDesignerFields((prev) => [...prev, nextField]);
     setSelectedFieldId(id);
+    setAddMenuOpen(false);
   };
 
   const handleAddLetterheadField = (fieldId: string) => {
@@ -499,6 +560,7 @@ export default function DotMatrixDesignerPage() {
 
     setDesignerFields((prev) => [...prev, nextField]);
     setSelectedFieldId(id);
+    setAddMenuOpen(false);
   };
 
   const handleDeleteSelected = () => {
@@ -585,6 +647,7 @@ export default function DotMatrixDesignerPage() {
     link.click();
     URL.revokeObjectURL(url);
     showToast("Exported");
+    setMoreMenuOpen(false);
   };
 
   const handleImport = (file: File | undefined) => {
@@ -617,139 +680,531 @@ export default function DotMatrixDesignerPage() {
     reader.readAsText(file);
   };
 
-  return (
-    <div className="min-h-screen overflow-x-hidden bg-[#eef3f9] text-[#061b3a]">
-      <header className="flex h-[54px] items-center gap-1 overflow-hidden border-b border-slate-200 bg-white px-2">
-        <button
-          type="button"
-          onClick={() => navigate("/settings/print")}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#061b3a] hover:bg-slate-100"
-        >
-          <ArrowLeft size={18} />
-        </button>
+  const paperSizeLabel = `${pageSettings.paperWidth} × ${pageSettings.paperHeight} cm`;
 
-        <h1 className="mr-1 shrink-0 text-sm font-bold">Designer</h1>
+  // ---- Shared panel bodies (rendered once for desktop, once inside the
+  // mobile drawer — same markup/handlers either way) ----
 
-        <ToolbarButton
-          icon={<Plus size={15} />}
-          label="New"
-          onClick={handleNew}
-        />
-        <ToolbarButton
-          active
-          icon={<Save size={15} />}
-          label="Save"
-          onClick={handleSave}
-        />
+  const elementsPanelBody = (
+    <>
+      <div className="flex items-center justify-between border-b border-gray-100 px-3 py-3">
+        <h2 className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+          Elements
+        </h2>
 
-        <Divider />
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setAddMenuOpen((open) => !open)}
+            className="flex items-center gap-1 rounded-md border border-[#0072bc] px-2 py-1 text-[11px] font-semibold text-[#0072bc] hover:bg-blue-50"
+          >
+            <Plus size={13} />
+            Add
+          </button>
 
-        <ToolbarButton
-          ghost
-          icon={<FileText size={15} />}
-          label="Templates"
-          onClick={() => navigate("/settings/print/dot-matrix-templates")}
-        />
-        <ToolbarButton
-          ghost
-          icon={<Plus size={15} />}
-          label="Field"
-          onClick={handleAddField}
-        />
-        <ToolbarButton
-          ghost
-          icon={<Copy size={15} />}
-          label="Repeater"
-          onClick={handleAddRepeater}
-        />
+          {addMenuOpen && (
+            <>
+              <button
+                type="button"
+                aria-label="Close menu backdrop"
+                className="fixed inset-0 z-40 cursor-default"
+                onClick={() => setAddMenuOpen(false)}
+              />
+              <div className="absolute right-0 top-full z-50 mt-1 w-40 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg">
+                <button
+                  type="button"
+                  onClick={handleAddField}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] text-slate-600 hover:bg-slate-50"
+                >
+                  <FileText size={15} />
+                  Field
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAddRepeater}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] text-slate-600 hover:bg-slate-50"
+                >
+                  <Copy size={15} />
+                  Repeater
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
 
+      <div className="border-b border-gray-100 px-3 py-2">
         <select
           value=""
           onChange={(event) => handleAddLetterheadField(event.target.value)}
-          className="h-8 shrink-0 rounded-md border border-blue-300 bg-white px-2 text-[11px] font-semibold text-[#0072bc] outline-none hover:bg-blue-50"
+          className="h-8 w-full rounded-md border border-gray-200 bg-white px-2 text-[11px] font-semibold text-slate-600 outline-none hover:bg-slate-50"
           title="Add an optional company letterhead field"
         >
           <option value="" disabled>
-            + Letterhead
+            + Letterhead field
           </option>
           {LETTERHEAD_FIELD_OPTIONS.map((option) => (
             <option key={option.id} value={option.id}>
-              {option.label}
+              {titleCase(option.label)}
             </option>
           ))}
         </select>
+      </div>
 
-        <Divider />
+      <div className="flex-1 space-y-0.5 overflow-auto p-2">
+        {designerFields.map((field) => {
+          const active = field.id === selectedFieldId;
 
-        <ToggleButton
-          active={gridEnabled}
-          onClick={() => setGridEnabled((prev) => !prev)}
-          icon={<Grid3X3 size={16} />}
-          label="Grid"
-        />
+          return (
+            <button
+              key={field.id}
+              type="button"
+              onClick={() => setSelectedFieldId(field.id)}
+              className={`flex w-full items-center gap-2 rounded-md px-2 py-2 text-left ${
+                active
+                  ? "bg-[#eaf4fd] text-[#0072bc] ring-1 ring-[#0072bc]/30"
+                  : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <span
+                className={`shrink-0 ${active ? "text-[#0072bc]" : "text-slate-400"}`}
+              >
+                {field.kind === "repeater" ? (
+                  <Copy size={15} />
+                ) : (
+                  <FileText size={15} />
+                )}
+              </span>
 
-        <ToggleButton
-          active={snapEnabled}
-          onClick={() => setSnapEnabled((prev) => !prev)}
-          label="Snap"
-        />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[12.5px] font-semibold leading-tight">
+                  {titleCase(field.label)}
+                </span>
+                <span className="block truncate text-[10px] font-normal leading-tight text-slate-400">
+                  {field.id}
+                  {field.kind === "repeater" ? " · repeater" : ""}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
 
-        <div className="flex shrink-0 items-center gap-1 px-1">
-          <ZoomOut size={14} />
-          <input
-            type="range"
-            min={70}
-            max={120}
-            value={zoom}
-            onChange={(event) => setZoom(Number(event.target.value))}
-            className="w-[72px] accent-[#0072bc]"
-          />
-          <ZoomIn size={14} />
-          <span className="w-7 text-[11px] text-slate-600">{zoom}%</span>
+  const propertiesPanelBody = (
+    <>
+      <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3">
+        {selectedField ? (
+          <>
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-semibold text-slate-800">
+                {titleCase(selectedField.label)}
+              </p>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                {selectedField.kind === "repeater" ? "Repeater" : "Field"}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleDeleteSelected}
+              title="Delete element"
+              aria-label="Delete element"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-red-400 hover:bg-red-50 hover:text-red-600"
+            >
+              <Trash2 size={16} />
+            </button>
+          </>
+        ) : (
+          <p className="text-[13px] font-semibold text-slate-800">
+            Document Settings
+          </p>
+        )}
+      </div>
+
+      <div className="space-y-3 p-3">
+        {!selectedField && (
+          <>
+            <PropertyGroup title="Document">
+              <StackedInput
+                label="Template Name"
+                value={pageSettings.name}
+                onChange={(value) => updatePageSetting("name", value)}
+              />
+
+              <div>
+                <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                  Paper Size
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  <StackedInput
+                    label="Width (cm)"
+                    type="number"
+                    value={String(pageSettings.paperWidth)}
+                    onChange={(value) =>
+                      updatePageSetting(
+                        "paperWidth",
+                        parseFiniteNumber(value, pageSettings.paperWidth),
+                      )
+                    }
+                  />
+                  <StackedInput
+                    label="Height (cm)"
+                    type="number"
+                    value={String(pageSettings.paperHeight)}
+                    onChange={(value) =>
+                      updatePageSetting(
+                        "paperHeight",
+                        parseFiniteNumber(value, pageSettings.paperHeight),
+                      )
+                    }
+                  />
+                </div>
+              </div>
+
+              <StackedInput
+                label="Base Font (pt)"
+                type="number"
+                value={String(pageSettings.fontPt)}
+                onChange={(value) =>
+                  updatePageSetting(
+                    "fontPt",
+                    parseFiniteNumber(value, pageSettings.fontPt),
+                  )
+                }
+              />
+
+              <div>
+                <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                  Print Offset
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  <StackedInput
+                    label="X (mm)"
+                    type="number"
+                    value={String(pageSettings.offsetX)}
+                    onChange={(value) =>
+                      updatePageSetting(
+                        "offsetX",
+                        parseFiniteNumber(value, pageSettings.offsetX),
+                      )
+                    }
+                  />
+                  <StackedInput
+                    label="Y (mm)"
+                    type="number"
+                    value={String(pageSettings.offsetY)}
+                    onChange={(value) =>
+                      updatePageSetting(
+                        "offsetY",
+                        parseFiniteNumber(value, pageSettings.offsetY),
+                      )
+                    }
+                  />
+                </div>
+              </div>
+            </PropertyGroup>
+
+            <PropertyGroup title="Background" defaultOpen={false}>
+              <button
+                type="button"
+                onClick={() => backgroundInputRef.current?.click()}
+                className="flex h-9 w-full items-center gap-2 rounded-lg border border-gray-300 px-3 text-[13px] text-slate-600 outline-none focus:border-[#0072bc]"
+              >
+                <span
+                  className="h-5 w-5 shrink-0 rounded border border-gray-300"
+                  style={{ backgroundColor: pageSettings.backgroundColor }}
+                />
+                Background Color · {pageSettings.backgroundColor}
+              </button>
+            </PropertyGroup>
+
+            <PropertyGroup
+              title="Template Options"
+              defaultOpen={false}
+              icon={<Settings size={13} />}
+            >
+              <div className="grid grid-cols-1 gap-2.5">
+                {templateOptionLabels.map((label) => (
+                  <OptionRow
+                    key={label}
+                    label={label}
+                    checked={Boolean(templateOptions[label])}
+                    onChange={() =>
+                      setTemplateOptions((prev) => ({
+                        ...prev,
+                        [label]: !prev[label],
+                      }))
+                    }
+                  />
+                ))}
+              </div>
+            </PropertyGroup>
+          </>
+        )}
+
+        {selectedField && (
+          <>
+            <PropertyGroup title="Content">
+              <StackedInput
+                label="Label"
+                value={selectedField.label}
+                onChange={(value) => updateSelectedField("label", value)}
+              />
+            </PropertyGroup>
+
+            <PropertyGroup title="Position">
+              <div className="grid grid-cols-2 gap-2">
+                <StackedInput
+                  label="X"
+                  type="number"
+                  value={String(selectedField.x)}
+                  onChange={(value) =>
+                    updateSelectedField(
+                      "x",
+                      snapValue(parseFiniteNumber(value, selectedField.x)),
+                    )
+                  }
+                />
+                <StackedInput
+                  label="Y"
+                  type="number"
+                  value={String(selectedField.y)}
+                  onChange={(value) =>
+                    updateSelectedField(
+                      "y",
+                      snapValue(parseFiniteNumber(value, selectedField.y)),
+                    )
+                  }
+                />
+              </div>
+            </PropertyGroup>
+
+            <PropertyGroup title="Size">
+              <StackedInput
+                label="Width"
+                type="number"
+                value={String(selectedField.width)}
+                onChange={(value) =>
+                  updateSelectedField(
+                    "width",
+                    parseFiniteNumber(value, selectedField.width),
+                  )
+                }
+              />
+            </PropertyGroup>
+
+            <PropertyGroup title="Typography">
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-medium text-slate-500">
+                  Alignment
+                </span>
+                <select
+                  value={selectedField.align || "left"}
+                  onChange={(event) =>
+                    updateSelectedField(
+                      "align",
+                      event.target.value as DotField["align"],
+                    )
+                  }
+                  className="h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-[13px] outline-none focus:border-[#0072bc]"
+                >
+                  <option value="left">Left</option>
+                  <option value="center">Center</option>
+                  <option value="right">Right</option>
+                </select>
+              </label>
+            </PropertyGroup>
+          </>
+        )}
+      </div>
+    </>
+  );
+
+  return (
+    <div
+      className="h-screen overflow-hidden bg-[#eef3f9] text-[#061b3a]"
+      dir="ltr"
+    >
+      <header className="flex h-16 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 sm:px-5">
+        <div className="flex min-w-0 items-center gap-1.5 overflow-hidden sm:gap-2">
+          <button
+            type="button"
+            onClick={() => navigate("/settings/print")}
+            aria-label="Print Settings"
+            className="flex shrink-0 items-center gap-1 rounded p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-[#0072bc]"
+          >
+            <ArrowLeft size={17} />
+            <span className="hidden text-[13px] font-medium sm:inline">
+              Print Settings
+            </span>
+          </button>
+
+          <span className="hidden shrink-0 text-slate-300 sm:inline">/</span>
+
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+              Dot Matrix Studio
+            </p>
+            <p className="truncate text-[13px] font-semibold text-slate-800">
+              {pageSettings.name}
+            </p>
+          </div>
         </div>
 
-        <ToolbarButton
-          ghost
-          icon={<Upload size={15} />}
-          label="Import"
-          onClick={() => importInputRef.current?.click()}
-        />
-        <ToolbarButton
-          ghost
-          icon={<Download size={15} />}
-          label="Export"
-          onClick={handleExport}
-        />
-        <ToolbarButton
-          ghost
-          icon={<Image size={15} />}
-          label="Background"
-          onClick={() => backgroundInputRef.current?.click()}
-        />
+        <div className="hidden shrink-0 items-center gap-1.5 md:flex">
+          <button
+            type="button"
+            onClick={() => setGridEnabled((prev) => !prev)}
+            className={`flex h-8 items-center gap-1.5 rounded-md px-2 text-[11px] font-semibold ${
+              gridEnabled ? "bg-blue-50 text-[#0072bc]" : "text-slate-500"
+            }`}
+          >
+            <Grid3X3 size={14} />
+            Grid
+          </button>
 
-        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setSnapEnabled((prev) => !prev)}
+            className={`flex h-8 items-center gap-1.5 rounded-md px-2 text-[11px] font-semibold ${
+              snapEnabled ? "bg-blue-50 text-[#0072bc]" : "text-slate-500"
+            }`}
+          >
+            Snap
+          </button>
+
+          <div className="flex items-center overflow-hidden rounded-full border border-gray-200 bg-slate-100">
+            <button
+              type="button"
+              onClick={() => setZoom((prev) => Math.max(70, prev - 5))}
+              aria-label="Zoom out"
+              className="px-2.5 py-1.5 text-slate-500 hover:bg-white"
+            >
+              <ZoomOut size={14} />
+            </button>
+            <span className="px-2 text-[12px] font-bold">{zoom}%</span>
+            <button
+              type="button"
+              onClick={() => setZoom((prev) => Math.min(120, prev + 5))}
+              aria-label="Zoom in"
+              className="px-2.5 py-1.5 text-slate-500 hover:bg-white"
+            >
+              <ZoomIn size={14} />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
           {saveMessage && (
-            <span className="rounded-full bg-green-50 px-2 py-1 text-[11px] font-semibold text-green-700">
+            <span className="hidden rounded-full bg-green-50 px-2 py-1 text-[11px] font-semibold text-green-700 sm:inline">
               {saveMessage}
             </span>
           )}
 
-          <ToolbarButton label="Preview" onClick={() => setPreviewOpen(true)} />
-          <ToolbarButton
-            active={optionsOpen}
-            icon={<Settings size={15} />}
-            label="Options"
-            onClick={() => setOptionsOpen((prev) => !prev)}
-          />
+          <button
+            type="button"
+            onClick={() => setPreviewOpen(true)}
+            className="hidden h-9 items-center rounded-lg border border-gray-300 px-3 text-[12px] font-semibold text-slate-600 hover:bg-slate-50 sm:flex sm:px-4 sm:text-[13px]"
+          >
+            Preview
+          </button>
 
           <button
             type="button"
-            onClick={handleDeleteSelected}
-            disabled={!selectedFieldId}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-rose-500 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"
+            onClick={handleSave}
+            className="flex h-9 items-center gap-1.5 rounded-lg bg-[#0072bc] px-2.5 text-[12px] font-bold text-white hover:bg-[#005fa6] sm:px-5 sm:text-[13px]"
           >
-            <Trash2 size={16} />
+            <Save size={15} />
+            Save
           </button>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setMoreMenuOpen((open) => !open)}
+              aria-label="More actions"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-gray-300 text-slate-600 hover:bg-slate-50"
+            >
+              <MoreHorizontal size={16} />
+            </button>
+
+            {moreMenuOpen && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Close menu backdrop"
+                  className="fixed inset-0 z-40 cursor-default"
+                  onClick={() => setMoreMenuOpen(false)}
+                />
+                <div className="absolute right-0 top-full z-50 mt-1 w-48 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewOpen(true);
+                      setMoreMenuOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] text-slate-600 hover:bg-slate-50 sm:hidden"
+                  >
+                    Preview
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleNew();
+                      setMoreMenuOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] text-slate-600 hover:bg-slate-50"
+                  >
+                    <Plus size={15} />
+                    New Template
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigate("/settings/print/dot-matrix-templates");
+                      setMoreMenuOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] text-slate-600 hover:bg-slate-50"
+                  >
+                    <FileText size={15} />
+                    Templates
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      importInputRef.current?.click();
+                      setMoreMenuOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] text-slate-600 hover:bg-slate-50"
+                  >
+                    <Upload size={15} />
+                    Import Template
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExport}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] text-slate-600 hover:bg-slate-50"
+                  >
+                    <Download size={15} />
+                    Export Template
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      backgroundInputRef.current?.click();
+                      setMoreMenuOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] text-slate-600 hover:bg-slate-50"
+                  >
+                    <Image size={15} />
+                    Background Color
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
@@ -774,113 +1229,55 @@ export default function DotMatrixDesignerPage() {
         }
       />
 
-      <div className="grid min-h-[calc(100vh-54px)] grid-cols-[minmax(0,1fr)_620px] gap-4 overflow-visible">
-        <main className="min-w-0 overflow-visible rounded-br-2xl bg-white shadow-sm">
-          <div className="grid grid-cols-6 gap-3 px-3 py-3">
-            <EditableInput
-              label="Name"
-              value={pageSettings.name}
-              onChange={(value) => updatePageSetting("name", value)}
-            />
+      <div className="grid h-[calc(100vh-64px)] grid-cols-1 overflow-hidden lg:grid-cols-[232px_minmax(0,1fr)_336px]">
+        <aside className="hidden flex-col overflow-hidden border-r border-gray-200 bg-white lg:flex">
+          {elementsPanelBody}
+        </aside>
 
-            <EditableInput
-              label="Paper W (cm)"
-              type="number"
-              value={String(pageSettings.paperWidth)}
-              onChange={(value) =>
-                updatePageSetting(
-                  "paperWidth",
-                  parseFiniteNumber(value, pageSettings.paperWidth),
-                )
-              }
-            />
-
-            <EditableInput
-              label="Paper H (cm)"
-              type="number"
-              value={String(pageSettings.paperHeight)}
-              onChange={(value) =>
-                updatePageSetting(
-                  "paperHeight",
-                  parseFiniteNumber(value, pageSettings.paperHeight),
-                )
-              }
-            />
-
-            <EditableInput
-              label="Font Pt"
-              type="number"
-              value={String(pageSettings.fontPt)}
-              onChange={(value) =>
-                updatePageSetting(
-                  "fontPt",
-                  parseFiniteNumber(value, pageSettings.fontPt),
-                )
-              }
-            />
-
-            <EditableInput
-              label="Offset X (mm)"
-              type="number"
-              value={String(pageSettings.offsetX)}
-              onChange={(value) =>
-                updatePageSetting(
-                  "offsetX",
-                  parseFiniteNumber(value, pageSettings.offsetX),
-                )
-              }
-            />
-
-            <EditableInput
-              label="Offset Y (mm)"
-              type="number"
-              value={String(pageSettings.offsetY)}
-              onChange={(value) =>
-                updatePageSetting(
-                  "offsetY",
-                  parseFiniteNumber(value, pageSettings.offsetY),
-                )
-              }
-            />
+        <main className="relative overflow-auto bg-[#e4e9f1] p-6 sm:p-10">
+          <div className="mx-auto mb-4 w-fit rounded-full border border-gray-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-500 shadow-sm">
+            Dot Matrix Form · {paperSizeLabel}
           </div>
 
-          <div className="overflow-visible px-14 pb-10">
-            <div
-              ref={canvasRef}
-              className="relative mx-auto rounded-t-2xl border border-slate-200 bg-white shadow-[0_8px_24px_rgba(15,23,42,0.08)]"
-              onPointerMove={(event) => {
-                if (!dragState) return;
+          <div
+            ref={canvasRef}
+            className="relative mx-auto rounded-t-2xl border border-slate-200 bg-white shadow-[0_8px_24px_rgba(15,23,42,0.08)]"
+            onPointerMove={(event) => {
+              if (!dragState) return;
 
-                moveFieldFromPointer(
-                  event,
-                  dragState.fieldId,
-                  dragState.offsetX,
-                  dragState.offsetY,
-                );
-              }}
-              onPointerUp={() => setDragState(null)}
-              onPointerLeave={() => setDragState(null)}
-              style={{
-                width: `${pageSettings.paperWidth * 36 * (zoom / 100)}px`,
-                height: `${pageSettings.paperHeight * 36 * (zoom / 100)}px`,
-                minWidth: "720px",
-                fontSize: `${pageSettings.fontPt}px`,
-                transform: `translate(${pageSettings.offsetX}px, ${pageSettings.offsetY}px)`,
-                backgroundImage: gridEnabled
-                  ? "linear-gradient(#e9eef5 1px, transparent 1px), linear-gradient(90deg, #e9eef5 1px, transparent 1px)"
-                  : "none",
-                backgroundSize: `${36 * (zoom / 100)}px ${36 * (zoom / 100)}px`,
-                backgroundColor: pageSettings.backgroundColor,
-              }}
+              moveFieldFromPointer(
+                event,
+                dragState.fieldId,
+                dragState.offsetX,
+                dragState.offsetY,
+              );
+            }}
+            onPointerUp={() => setDragState(null)}
+            onPointerLeave={() => setDragState(null)}
+            style={{
+              width: `${pageSettings.paperWidth * 36 * (zoom / 100)}px`,
+              height: `${pageSettings.paperHeight * 36 * (zoom / 100)}px`,
+              minWidth: "720px",
+              fontSize: `${pageSettings.fontPt}px`,
+              transform: `translate(${pageSettings.offsetX}px, ${pageSettings.offsetY}px)`,
+              backgroundImage: gridEnabled
+                ? "linear-gradient(#e9eef5 1px, transparent 1px), linear-gradient(90deg, #e9eef5 1px, transparent 1px)"
+                : "none",
+              backgroundSize: `${36 * (zoom / 100)}px ${36 * (zoom / 100)}px`,
+              backgroundColor: pageSettings.backgroundColor,
+            }}
+          >
+            <span
+              className="absolute rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-500"
+              style={{ left: "0%", top: "47%" }}
             >
-              <span
-                className="absolute text-xs font-bold text-slate-600"
-                style={{ left: "0%", top: "47%" }}
-              >
-                ITEMS TABLE
-              </span>
+              ITEMS TABLE
+            </span>
 
-              {designerFields.map((field) => (
+            {designerFields.map((field) => {
+              const active = selectedFieldId === field.id;
+
+              return (
                 <button
                   key={field.id}
                   type="button"
@@ -899,7 +1296,7 @@ export default function DotMatrixDesignerPage() {
                   }}
                   onPointerUp={() => setDragState(null)}
                   className={`absolute cursor-move touch-none select-none rounded border border-dashed px-2 py-1 text-[11px] text-slate-500 ${
-                    selectedFieldId === field.id
+                    active
                       ? "border-[#0072bc] bg-blue-50"
                       : field.kind === "repeater"
                         ? "border-emerald-300 bg-emerald-50/70"
@@ -913,121 +1310,90 @@ export default function DotMatrixDesignerPage() {
                   }}
                 >
                   {field.label}
+                  {field.kind === "repeater" && (
+                    <span className="mt-0.5 block text-[9px] font-bold uppercase tracking-wide text-emerald-600">
+                      Repeater
+                    </span>
+                  )}
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
         </main>
 
-        <aside className="min-w-0 space-y-3 overflow-y-auto pr-3">
-          {optionsOpen && (
-            <section className="max-h-[330px] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <h2 className="text-base font-medium text-slate-600">
-                Template Options
-              </h2>
-
-              <div className="mt-4 border-t border-slate-200 pt-4">
-                <div className="grid grid-cols-2 gap-x-7 gap-y-5">
-                  {templateOptionLabels.map((label) => (
-                    <OptionRow
-                      key={label}
-                      label={label}
-                      checked={Boolean(templateOptions[label])}
-                      onChange={() =>
-                        setTemplateOptions((prev) => ({
-                          ...prev,
-                          [label]: !prev[label],
-                        }))
-                      }
-                    />
-                  ))}
-                </div>
-              </div>
-            </section>
-          )}
-
-          <section className="min-h-[480px] rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="text-base font-semibold text-slate-700">
-              Properties
-            </h2>
-
-            <div className="mt-3 border-t border-slate-200 pt-3">
-              {!selectedField ? (
-                <p className="text-sm text-slate-500">
-                  Select a field or repeater to edit.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  <EditableInput
-                    label="Label"
-                    value={selectedField.label}
-                    onChange={(value) => updateSelectedField("label", value)}
-                  />
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <EditableInput
-                      label="X Position"
-                      type="number"
-                      value={String(selectedField.x)}
-                      onChange={(value) =>
-                        updateSelectedField(
-                          "x",
-                          snapValue(parseFiniteNumber(value, selectedField.x)),
-                        )
-                      }
-                    />
-
-                    <EditableInput
-                      label="Y Position"
-                      type="number"
-                      value={String(selectedField.y)}
-                      onChange={(value) =>
-                        updateSelectedField(
-                          "y",
-                          snapValue(parseFiniteNumber(value, selectedField.y)),
-                        )
-                      }
-                    />
-                  </div>
-
-                  <EditableInput
-                    label="Width"
-                    type="number"
-                    value={String(selectedField.width)}
-                    onChange={(value) =>
-                      updateSelectedField(
-                        "width",
-                        parseFiniteNumber(value, selectedField.width),
-                      )
-                    }
-                  />
-
-                  <label className="relative block">
-                    <span className="absolute -top-2 left-3 bg-white px-1 text-[11px] text-slate-500">
-                      Align
-                    </span>
-
-                    <select
-                      value={selectedField.align || "left"}
-                      onChange={(event) =>
-                        updateSelectedField(
-                          "align",
-                          event.target.value as DotField["align"],
-                        )
-                      }
-                      className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 pt-1 text-sm text-[#061b3a] outline-none focus:border-[#0072bc]"
-                    >
-                      <option value="left">Left</option>
-                      <option value="center">Center</option>
-                      <option value="right">Right</option>
-                    </select>
-                  </label>
-                </div>
-              )}
-            </div>
-          </section>
+        <aside className="hidden flex-col overflow-auto border-l border-gray-200 bg-white lg:flex">
+          {propertiesPanelBody}
         </aside>
       </div>
+
+      {/* Mobile / tablet: Elements and Properties collapse into drawers below `lg`. */}
+      <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-center gap-2 border-t border-gray-200 bg-white px-3 py-2 lg:hidden">
+        <button
+          type="button"
+          onClick={() => setMobileElementsOpen(true)}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-gray-200 py-2 text-[12px] font-semibold text-slate-600"
+        >
+          <LayoutList size={15} />
+          Elements
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobilePropsOpen(true)}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-gray-200 py-2 text-[12px] font-semibold text-slate-600"
+        >
+          <SlidersHorizontal size={15} />
+          Properties
+        </button>
+      </div>
+
+      {mobileElementsOpen && (
+        <div className="fixed inset-0 z-30 lg:hidden">
+          <button
+            type="button"
+            aria-label="Close panel backdrop"
+            className="absolute inset-0 bg-black/30"
+            onClick={() => setMobileElementsOpen(false)}
+          />
+          <div className="absolute inset-y-0 left-0 flex w-[85%] max-w-xs flex-col overflow-hidden bg-white shadow-xl">
+            <div className="flex items-center justify-end border-b border-gray-100 px-2 py-1.5">
+              <button
+                type="button"
+                onClick={() => setMobileElementsOpen(false)}
+                aria-label="Close"
+                className="rounded p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            {elementsPanelBody}
+          </div>
+        </div>
+      )}
+
+      {mobilePropsOpen && (
+        <div className="fixed inset-0 z-30 lg:hidden">
+          <button
+            type="button"
+            aria-label="Close panel backdrop"
+            className="absolute inset-0 bg-black/30"
+            onClick={() => setMobilePropsOpen(false)}
+          />
+          <div className="absolute inset-y-0 right-0 flex w-[85%] max-w-xs flex-col overflow-auto bg-white shadow-xl">
+            <div className="flex items-center justify-end px-2 py-1.5">
+              <button
+                type="button"
+                onClick={() => setMobilePropsOpen(false)}
+                aria-label="Close"
+                className="rounded p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            {propertiesPanelBody}
+          </div>
+        </div>
+      )}
 
       {previewOpen && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/45 p-8">
@@ -1074,83 +1440,7 @@ export default function DotMatrixDesignerPage() {
   );
 }
 
-function ToolbarButton({
-  label,
-  icon,
-  active,
-  ghost,
-  onClick,
-}: {
-  label: string;
-  icon?: ReactNode;
-  active?: boolean;
-  ghost?: boolean;
-  onClick?: () => void;
-}) {
-  const shortLabel =
-    label === "Templates"
-      ? "Temp"
-      : label === "Background"
-        ? "Bg"
-        : label === "Options"
-          ? "Opt"
-          : label === "Repeater"
-            ? "Repeat"
-            : label;
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-[11px] font-semibold ${
-        active
-          ? "bg-[#0072bc] text-white"
-          : ghost
-            ? "text-[#0072bc] hover:bg-blue-50"
-            : "border border-blue-300 bg-white text-[#0072bc] hover:bg-blue-50"
-      }`}
-    >
-      {icon}
-      <span>{shortLabel}</span>
-    </button>
-  );
-}
-
-function ToggleButton({
-  label,
-  icon,
-  active,
-  onClick,
-}: {
-  label: string;
-  icon?: ReactNode;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex h-8 shrink-0 items-center gap-1 rounded-md px-1 text-[11px] font-semibold text-[#061b3a]"
-    >
-      <span
-        className={`relative h-4 w-7 rounded-full ${
-          active ? "bg-sky-200" : "bg-slate-200"
-        }`}
-      >
-        <span
-          className={`absolute top-0.5 h-3 w-3 rounded-full bg-[#0072bc] transition ${
-            active ? "left-[13px]" : "left-0.5"
-          }`}
-        />
-      </span>
-      {icon}
-      <span>{label}</span>
-    </button>
-  );
-}
-
-function EditableInput({
+function StackedInput({
   label,
   value,
   type = "text",
@@ -1162,15 +1452,15 @@ function EditableInput({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="relative block">
-      <span className="absolute -top-2 left-3 bg-white px-1 text-[11px] text-slate-500">
+    <label className="block">
+      <span className="mb-1 block text-[11px] font-medium text-slate-500">
         {label}
       </span>
       <input
         type={type}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 pt-1 text-sm text-[#061b3a] outline-none focus:border-[#0072bc]"
+        className="h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-[13px] outline-none focus:border-[#0072bc]"
       />
     </label>
   );
@@ -1189,26 +1479,22 @@ function OptionRow({
     <button
       type="button"
       onClick={onChange}
-      className="flex w-full items-center gap-2 text-left text-sm font-medium text-[#061b44]"
+      className="flex w-full items-center gap-2 text-left text-[12.5px] font-medium text-[#061b44]"
     >
       <span
-        className={`relative h-5 w-9 shrink-0 rounded-full border transition ${
+        className={`relative h-[18px] w-8 shrink-0 rounded-full border transition ${
           checked
             ? "border-sky-200 bg-sky-200"
             : "border-slate-300 bg-slate-100"
         }`}
       >
         <span
-          className={`absolute top-0.5 h-4 w-4 rounded-full shadow transition ${
-            checked ? "left-[18px] bg-[#0072bc]" : "left-0.5 bg-white"
+          className={`absolute top-0.5 h-3.5 w-3.5 rounded-full shadow transition ${
+            checked ? "left-[15px] bg-[#0072bc]" : "left-0.5 bg-white"
           }`}
         />
       </span>
-      <span>{label}</span>
+      <span className="truncate">{label}</span>
     </button>
   );
-}
-
-function Divider() {
-  return <span className="h-8 w-px shrink-0 bg-slate-200" />;
 }

@@ -6,6 +6,7 @@ import {
   CATEGORY_PERMISSIONS,
   type BusinessCategory,
 } from "../auth/roleGroups";
+import { defaultCurrencyForCountry } from "../../utils/currencyFromCountry";
 
 type Props = {
   mode?: "create" | "edit";
@@ -13,6 +14,11 @@ type Props = {
   setFormData?: any;
   onStatusChange?: (status: string) => void;
   isSelfProfile?: boolean;
+  // The country the new Admin will inherit (the creating SuperAdmin's own
+  // country -- Admin.country is set server-side from it, see
+  // adminRouteHandler.create_admin_handler). Used only to preview/pre-fill
+  // the currency that will be assigned; not sent anywhere itself.
+  inheritedCountry?: string | null;
 };
 
 type AdminFormState = {
@@ -44,6 +50,7 @@ export default function AdminForm({
   setFormData,
   onStatusChange,
   isSelfProfile = false,
+  inheritedCountry = null,
 }: Props) {
   const [form, setForm] = useState<AdminFormState>({
     companyName: "",
@@ -136,6 +143,23 @@ export default function AdminForm({
       setFormData?.(emptyForm);
     }
   }, [initialData]);
+
+  // CREATE MODE — preview/pre-fill the currency this Admin will get.
+  // Admin.country is set server-side from the creating SuperAdmin's own
+  // country (see adminRouteHandler.create_admin_handler), so this only
+  // shows what the backend will derive anyway if left untouched — it does
+  // not itself decide the country. Only runs while the field is still
+  // untouched, so it never clobbers a value the SuperAdmin already edited.
+  useEffect(() => {
+    if (mode !== "create" || initialData) return;
+    setForm((prev) => {
+      if (prev.currencySymbol) return prev;
+      const derived = defaultCurrencyForCountry(inheritedCountry);
+      const updated = { ...prev, currencySymbol: derived };
+      setFormData?.(updated);
+      return updated;
+    });
+  }, [mode, initialData, inheritedCountry]);
 
   // HANDLE CHANGE
   const handleChange = (
@@ -359,6 +383,23 @@ export default function AdminForm({
               onChange={handleChange}
             />
           </div>
+          <div>
+            <label>Currency</label>
+            {/* Country is inherited from the SuperAdmin server-side (no
+                separate country picker here by design), so this field just
+                shows/lets the SuperAdmin override the currency that
+                country implies -- pre-filled by the effect above, editable
+                like any other field. */}
+            <input
+              type="text"
+              name="currencySymbol"
+              value={form.currencySymbol}
+              placeholder="e.g. INR, AED, SAR"
+              className="input"
+              autoComplete="off"
+              onChange={handleChange}
+            />
+          </div>
         </div>
 
         {/* ── LOGIN DETAILS ── */}
@@ -574,7 +615,7 @@ export default function AdminForm({
             <button
               type="button"
               onClick={handleSelectAllTemp}
-              className="px-3 py-1 text-xs bg-gray-200 rounded"
+              className="min-h-11 rounded bg-gray-200 px-3 py-2 text-sm xl:min-h-0 xl:py-1 xl:text-xs"
             >
               {allCategorySelected ? "Unselect All" : "Select All"}
             </button>
@@ -601,7 +642,7 @@ export default function AdminForm({
                 key={group.label}
                 className="border border-gray-200 rounded-md p-3"
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex min-h-11 items-center justify-between gap-2">
                   <label className="flex items-center gap-2 font-semibold cursor-pointer min-w-0 flex-1">
                     <input
                       type="checkbox"
@@ -614,10 +655,13 @@ export default function AdminForm({
                     />
                     <span className="wrap-break-word">{group.label}</span>
                   </label>
+                  <span className="shrink-0 rounded-full bg-gray-100 px-2 py-1 text-xs text-gray-600">
+                    {groupSelectedCount}/{group.permissions.length}
+                  </span>
                   <button
                     type="button"
                     onClick={() => toggleGroupExpanded(group.label)}
-                    className="shrink-0 w-6 h-6 flex items-center justify-center rounded border border-gray-300 text-sm font-semibold hover:bg-gray-100"
+                    className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded border border-gray-300 text-base font-semibold hover:bg-gray-100 xl:min-h-6 xl:min-w-6 xl:text-sm"
                     aria-label={
                       isExpanded
                         ? `Collapse ${group.label}`
@@ -629,11 +673,11 @@ export default function AdminForm({
                 </div>
 
                 {isExpanded && (
-                  <div className="grid grid-cols-2 gap-x-3 gap-y-2 mt-2 pl-6">
+                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:pl-6">
                     {group.permissions.map((perm) => (
                       <label
                         key={perm}
-                        className="flex items-start gap-2 min-w-0 cursor-pointer"
+                        className="flex min-h-10 min-w-0 cursor-pointer items-start gap-2 text-sm"
                       >
                         <input
                           type="checkbox"

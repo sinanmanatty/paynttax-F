@@ -168,7 +168,7 @@ export function KotFilterActions({
       <button
         type="button"
         onClick={onShow}
-        className="flex h-9 items-center gap-2 rounded-md bg-[#087bc1] px-4 text-sm font-semibold text-white"
+        className="flex min-h-11 items-center gap-2 rounded-md bg-[#087bc1] px-4 text-sm font-semibold text-white"
       >
         <Filter size={16} fill="currentColor" />
         Show
@@ -176,7 +176,7 @@ export function KotFilterActions({
       <button
         type="button"
         onClick={onClear}
-        className="h-9 rounded-md border border-[#8ebce1] bg-white px-5 text-sm font-semibold text-[#006fba]"
+        className="min-h-11 rounded-md border border-[#8ebce1] bg-white px-5 text-sm font-semibold text-[#006fba]"
       >
         Clear
       </button>
@@ -195,7 +195,8 @@ export function KotDataTable<T extends { id: number }>({
 }: DataTableProps<T>) {
   return (
     <div className={minHeightClassName}>
-      <table className="w-full table-fixed text-left text-xs">
+      <div className="overflow-x-auto">
+      <table className="w-full min-w-[640px] table-fixed text-left text-xs">
         <thead className="bg-slate-50 font-semibold text-slate-500">
           <tr className="border-b border-slate-200">
             {columns.map((column) => (
@@ -267,6 +268,7 @@ export function KotDataTable<T extends { id: number }>({
           )}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }
@@ -295,7 +297,7 @@ export function KotPagination({
         type="button"
         disabled={page <= 1}
         onClick={() => onPageChange(Math.max(1, page - 1))}
-        className="disabled:opacity-40"
+        className="inline-flex min-h-11 min-w-11 items-center justify-center disabled:opacity-40"
       >
         <ChevronLeft size={20} />
       </button>
@@ -303,7 +305,7 @@ export function KotPagination({
         type="button"
         disabled={page >= totalPages}
         onClick={() => onPageChange(Math.min(totalPages, page + 1))}
-        className="disabled:opacity-40"
+        className="inline-flex min-h-11 min-w-11 items-center justify-center disabled:opacity-40"
       >
         <ChevronRight size={20} />
       </button>

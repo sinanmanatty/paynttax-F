@@ -1,3 +1,5 @@
+import { NEUTRAL_FALLBACK_CURRENCY } from "../../../../utils/currencyFromCountry";
+
 export type InvoiceItemTaxComponent = {
   component_name: string;
   component_rate: number;
@@ -23,7 +25,9 @@ export type InvoiceTemplateProps = {
   companyPhone: string;
   trn: string;
   /** Per-tenant currency symbol/code (e.g. "AED", "SAR", "$") from the
-   *  company profile. Falls back to "AED" in formatMoney() when absent. */
+   *  company profile (already country/tenant-resolved server-side).
+   *  formatMoney() falls back to a neutral default when absent -- see
+   *  NEUTRAL_FALLBACK_CURRENCY in utils/currencyFromCountry.ts. */
   currencySymbol?: string;
   customerName: string;
   customerAddress: string;
@@ -56,7 +60,11 @@ export type InvoiceTemplateProps = {
 
 export const formatMoney = (
   amount: number | null | undefined,
-  currency: string = "AED",
+  // Not "AED" -- a missing currency here must never silently look like a
+  // UAE tenant. Callers should always be passing the resolved tenant
+  // currency (see InvoiceTemplateProps.currencySymbol above); this is a
+  // last-resort neutral default.
+  currency: string = NEUTRAL_FALLBACK_CURRENCY,
 ) =>
   `${currency} ${(amount ?? 0).toLocaleString("en-US", {
     minimumFractionDigits: 2,

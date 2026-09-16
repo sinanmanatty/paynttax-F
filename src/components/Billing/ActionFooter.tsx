@@ -1,4 +1,5 @@
 import { useUIStore } from "../../store/uiStore";
+import { NEUTRAL_FALLBACK_CURRENCY } from "../../utils/currencyFromCountry";
 
 type ActionFooterProps = {
   grandTotal: number;
@@ -24,7 +25,8 @@ export default function ActionFooter({
   grandTotal,
   taxAmount,
   totalLabel = "Grand Total",
-  currency = "INR",
+  // Display-only prop default -- callers pass the tenant/document
+  currency = NEUTRAL_FALLBACK_CURRENCY,
   currencyPosition = "before",
   primaryLabel = "Save",
   secondaryLabel = "Save & Print",
@@ -46,15 +48,16 @@ export default function ActionFooter({
   // Sidebar's collapsed state (Layout.tsx: ms-24/ms-64) so the bar lines up
   // with the main content column instead of running under the sidebar.
   const { collapsed } = useUIStore();
+  // Below md the desktop sidebar is off-canvas (see Sidebar.tsx / Layout.tsx
+  // -- content takes the full width there), so the fixed footer's left
+  // offset only applies from md up; below that it uses the same small
+  // gutter as its right edge instead of leaving a huge blank strip (or
+  // pushing content off-screen) on phones/tablet-portrait.
   const wrapperClass = sticky
-    ? "fixed bottom-0 z-20 bg-white border-t border-gray-200 py-2 px-4 shadow-md transition-all duration-300"
+    ? `fixed inset-x-2 bottom-0 z-20 bg-white border-t border-gray-200 py-2 px-4 shadow-md transition-all duration-300 ${
+        collapsed ? "md:left-[6.5rem]" : "md:left-[16.5rem]"
+      }`
     : "border-t border-gray-200 px-4 py-1.5 bg-gray-50 rounded-b-xl";
-  // Match Layout's content padding (p-2 = 0.5rem) on both edges so the bar
-  // lines up with the card above it instead of running flush to the
-  // window edge.
-  const wrapperStyle = sticky
-    ? { left: collapsed ? "6.5rem" : "16.5rem", right: "0.5rem" }
-    : undefined;
 
   const grandTotalText =
     currencyPosition === "after"
@@ -72,7 +75,7 @@ export default function ActionFooter({
       : "h-9 min-w-[92px] rounded-lg bg-gray-700 px-4 text-sm font-medium text-white transition-colors hover:bg-gray-800";
 
   return (
-    <div className={wrapperClass} style={wrapperStyle}>
+    <div className={wrapperClass}>
       <div className="flex items-center justify-between gap-4">
         <div className="space-y-0 leading-tight">
           <p className="text-sm font-semibold leading-5 text-[#102c57]">

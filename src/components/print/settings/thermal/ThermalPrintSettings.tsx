@@ -1,79 +1,29 @@
-import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import {
-  getPrintSettings,
-  savePrintSettings,
-} from "../../../../services/printSettingsService";
+import { usePrintSettings } from "../../../../context/PrintSettingsContext";
+import CompactSettingToggle from "../cards/CompactSettingToggle";
+import PrintSettingsCard from "../cards/PrintSettingsCard";
+import SettingsField from "../cards/SettingsField";
 
-type ThermalSettingItem =
-  | {
-      type: "toggle";
-      label: string;
-    }
-  | {
-      type: "template";
-      label: "Set default thermal Print Template";
-    };
+// Every control below is wired straight to PrintSettingsContext and reads
+// back from it — no local label-keyed toggle state, no writes to the dead
+// thermal_settings.thermal_panel blob. Persistence goes through the
+// context's own debounced save (regular_settings.global_settings), the
+// same path ThermalReceiptPreview.tsx / PrintPopupForm.tsx already read
+// from. See print_settings_final_verification.md for the audit that
+// identified which fields are real vs. dead.
+//
+// Grouped into 6 category cards (Receipt Setup, Header, Customer, Item
+// Columns, Payment & Totals, Footer) instead of one outer card per field.
+// Default-mode status is shown by the PrintModeCard in the workspace
+// header, not repeated here.
+const RECEIPT_WIDTHS = ["58mm", "80mm"] as const;
+const FONT_SIZES = ["small", "normal", "large"] as const;
 
-type ThermalSettingsState = {
-  toggles: Record<string, boolean>;
-};
-
-const thermalItems: ThermalSettingItem[] = [
-  { type: "toggle", label: "Make Thermal Print Default" },
-  { type: "template", label: "Set default thermal Print Template" },
-  { type: "toggle", label: "Hide Header" },
-  { type: "toggle", label: "Hide Footer" },
-  { type: "toggle", label: "Enable Previous Balance in Sales Print" },
-  { type: "toggle", label: "Enable Outstanding Balance in Sales Print" },
-  { type: "toggle", label: "Enable T&C in Sales" },
-  { type: "toggle", label: "Narration in Sales Print" },
-  { type: "toggle", label: "Enable T&C In POS" },
-  { type: "toggle", label: "Footer Image In Thermal" },
-  { type: "toggle", label: "Enable Specification" },
-  { type: "toggle", label: "Enable Cash Tendered" },
-  { type: "toggle", label: "Enable Invoice Time" },
-  { type: "toggle", label: "Enable Paymode" },
-  { type: "toggle", label: "Enable Custom QR" },
-  { type: "toggle", label: "Enable Tagline" },
-];
-
-const defaultSettings: ThermalSettingsState = {
-  toggles: Object.fromEntries(
-    thermalItems
-      .filter((item) => item.type === "toggle")
-      .map((item) => [item.label, false]),
-  ),
-};
-
-function ToggleSwitch({
-  checked,
-  onChange,
-}: {
-  checked: boolean;
-  onChange: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onChange}
-      className={`flex h-8 w-[62px] items-center rounded-full px-1 text-[10px] font-bold shadow-inner transition ${
-        checked ? "bg-green-500 text-white" : "bg-gray-200 text-gray-600"
-      }`}
-    >
-      <span
-        className={`h-6 w-6 rounded-full bg-white shadow transition ${
-          checked ? "translate-x-7" : "translate-x-0"
-        }`}
-      />
-
-      <span className={checked ? "-ml-5" : "ml-1"}>
-        {checked ? "ON" : "OFF"}
-      </span>
-    </button>
-  );
-}
+const selectClass =
+  "h-9 w-[160px] rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-[#061b44] focus:border-[#0073c8] focus:outline-none focus:ring-1 focus:ring-[#0073c8]";
+const inputClass =
+  "h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-[#061b44] focus:border-[#0073c8] focus:outline-none focus:ring-1 focus:ring-[#0073c8]";
 
 export default function ThermalPrintSettings({
   search = "",
@@ -81,140 +31,347 @@ export default function ThermalPrintSettings({
   search?: string;
 }) {
   const navigate = useNavigate();
-  const hydrated = useRef(false);
+  const { settings, updateSetting } = usePrintSettings();
+  const query = search.trim().toLowerCase();
+  const matches = (label: string) =>
+    !query || label.toLowerCase().includes(query);
+  const cardMatches = (...labels: string[]) =>
+    !query || labels.some((label) => label.toLowerCase().includes(query));
 
-  const [settings, setSettings] =
-    useState<ThermalSettingsState>(defaultSettings);
-
-  useEffect(() => {
-    const saved = localStorage.getItem("thermalPrintSettings");
-
-    if (saved) {
-      const parsed = JSON.parse(saved);
-
-      setSettings({
-        toggles: {
-          ...defaultSettings.toggles,
-          ...(parsed.toggles || {}),
-        },
-      });
-    }
-
-    getPrintSettings()
-      .then((response) => {
-        const backendSettings = response.data.data?.thermal_settings
-          ?.thermal_panel as Partial<ThermalSettingsState> | undefined;
-
-        if (!backendSettings) return;
-
-        setSettings({
-          toggles: {
-            ...defaultSettings.toggles,
-            ...(backendSettings.toggles || {}),
-          },
-        });
-      })
-      .catch(() => {
-        // Local storage remains the offline/dev fallback.
-      })
-      .finally(() => {
-        hydrated.current = true;
-      });
-  }, []);
-
-  useEffect(() => {
-    localStorage.setItem("thermalPrintSettings", JSON.stringify(settings));
-
-    if (!hydrated.current) return;
-
-    savePrintSettings({
-      thermal_settings: {
-        thermal_panel: settings as unknown as Record<string, unknown>,
-      },
-    }).catch(() => {
-      // Local save has already succeeded.
-    });
-  }, [settings]);
-
-  const filteredItems = thermalItems.filter((item) =>
-    item.label.toLowerCase().includes(search.trim().toLowerCase()),
+  const showReceiptSetup = cardMatches(
+    "Receipt Setup",
+    "Receipt Width",
+    "Font Size",
+    "Thermal Template",
   );
+  const showHeader = cardMatches(
+    "Header",
+    "Show Header",
+    "Show Logo",
+    "Header Text",
+  );
+  const showCustomer = cardMatches(
+    "Customer",
+    "Show Customer",
+    "Show Customer Phone",
+  );
+  const showItemColumns = cardMatches(
+    "Item Columns",
+    "Quantity",
+    "Rate",
+    "Discount",
+    "Description",
+    "Show Item Description",
+    "Show Quantity",
+    "Show Rate",
+    "Show Discount",
+  );
+  const showPayment = cardMatches(
+    "Payment",
+    "Totals",
+    "Show Tax",
+    "Show Paymode",
+    "Show QR Code",
+  );
+  const showFooter = cardMatches("Footer", "Show Footer", "Footer Text");
 
-  const updateToggle = (label: string) => {
-    const next = !settings.toggles[label];
+  const noMatches =
+    !showReceiptSetup &&
+    !showHeader &&
+    !showCustomer &&
+    !showItemColumns &&
+    !showPayment &&
+    !showFooter;
 
-    setSettings((prev) => ({
-      toggles: {
-        ...prev.toggles,
-        [label]: next,
-      },
-    }));
-
-    // "Make Thermal Print Default" controls the global print_mode setting.
-    if (label === "Make Thermal Print Default") {
-      savePrintSettings({ print_mode: next ? "thermal" : "regular" }).catch(() => undefined);
-    }
-  };
+  if (noMatches) {
+    return (
+      <p className="text-[13px] text-slate-400">
+        No print settings match "{search}".
+      </p>
+    );
+  }
 
   return (
-    <div className="mx-auto w-full max-w-[980px] space-y-2">
-      {filteredItems.map((item) => {
-        if (item.type === "template") {
-          return (
-            <div
-              key={item.label}
-              className="flex min-h-[48px] items-center justify-between rounded-xl border-l-4 border-green-500 bg-white px-4 py-1.5 shadow-sm"
-            >
-              <span className="text-[13px] font-semibold text-[#061b44]">
-                {item.label}
-              </span>
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      {showReceiptSetup && (
+        <PrintSettingsCard title="Receipt Setup">
+          {matches("Receipt Width") && (
+            <SettingsField label="Receipt Width">
+              <select
+                value={settings.thermalReceiptWidth}
+                onChange={(event) =>
+                  updateSetting(
+                    "thermalReceiptWidth",
+                    event.target.value as typeof settings.thermalReceiptWidth,
+                  )
+                }
+                className={selectClass}
+              >
+                {RECEIPT_WIDTHS.map((width) => (
+                  <option key={width} value={width}>
+                    {width}
+                  </option>
+                ))}
+              </select>
+            </SettingsField>
+          )}
 
-              <div className="flex items-center gap-6">
+          {matches("Font Size") && (
+            <SettingsField label="Font Size">
+              <select
+                value={settings.thermalFontSize}
+                onChange={(event) =>
+                  updateSetting(
+                    "thermalFontSize",
+                    event.target.value as typeof settings.thermalFontSize,
+                  )
+                }
+                className={selectClass}
+              >
+                {FONT_SIZES.map((size) => (
+                  <option key={size} value={size}>
+                    {size.charAt(0).toUpperCase() + size.slice(1)}
+                  </option>
+                ))}
+              </select>
+            </SettingsField>
+          )}
+
+          {matches("Thermal Template") && (
+            <SettingsField label="Thermal Template">
+              <div className="flex items-center gap-4">
                 <button
                   type="button"
-                  onClick={() => navigate("/settings/print/thermal-templates")}
-                  className="text-xs font-semibold text-[#0073c8]"
+                  onClick={() =>
+                    navigate("/settings/print/thermal-templates")
+                  }
+                  className="text-[13px] font-semibold text-[#0073c8]"
                 >
                   Select
                 </button>
-
                 <button
                   type="button"
                   onClick={() => navigate("/settings/print/thermal-designer")}
-                  className="h-8 rounded-lg border border-[#0073c8] px-4 text-xs font-semibold text-[#0073c8] hover:bg-blue-50"
+                  className="h-9 rounded-lg border border-[#0073c8] px-3 text-[13px] font-semibold text-[#0073c8] hover:bg-blue-50"
                 >
-                  Open Thermal Designer
+                  Open Designer
                 </button>
               </div>
-            </div>
-          );
-        }
+            </SettingsField>
+          )}
+        </PrintSettingsCard>
+      )}
 
-        const enabled = Boolean(settings.toggles[item.label]);
-
-        return (
-          <div
-            key={item.label}
-            className={`flex min-h-[48px] items-center justify-between rounded-xl border-l-4 bg-white px-4 py-1.5 shadow-sm ${
-              enabled ? "border-green-500" : "border-red-500"
-            }`}
-          >
-            <span
-              className={`text-sm font-semibold ${
-                enabled ? "text-[#061b44]" : "text-gray-600"
-              }`}
-              style={{ fontSize: 13 }}
-            >
-              {item.label}
-            </span>
-
-            <ToggleSwitch
-              checked={enabled}
-              onChange={() => updateToggle(item.label)}
+      {showHeader && (
+        <PrintSettingsCard title="Header">
+          {matches("Show Header") && (
+            <SettingsField
+              label="Show Header"
+              checked={!settings.hideThermalHeader}
+              onToggle={() =>
+                updateSetting(
+                  "hideThermalHeader",
+                  !settings.hideThermalHeader,
+                )
+              }
             />
+          )}
+
+          {!settings.hideThermalHeader && matches("Show Logo") && (
+            <SettingsField
+              label="Show Logo"
+              checked={settings.thermalShowLogo}
+              onToggle={() =>
+                updateSetting("thermalShowLogo", !settings.thermalShowLogo)
+              }
+            />
+          )}
+
+          {!settings.hideThermalHeader && matches("Header Text") && (
+            <SettingsField label="Header Text">
+              <input
+                type="text"
+                value={settings.thermalHeaderText}
+                onChange={(event) =>
+                  updateSetting("thermalHeaderText", event.target.value)
+                }
+                className={inputClass}
+              />
+            </SettingsField>
+          )}
+        </PrintSettingsCard>
+      )}
+
+      {showCustomer && (
+        <PrintSettingsCard title="Customer">
+          {matches("Show Customer") && (
+            <SettingsField
+              label="Show Customer"
+              checked={settings.thermalShowCustomer}
+              onToggle={() =>
+                updateSetting(
+                  "thermalShowCustomer",
+                  !settings.thermalShowCustomer,
+                )
+              }
+            />
+          )}
+
+          {matches("Show Customer Phone") && (
+            <SettingsField
+              label="Show Customer Phone"
+              checked={settings.thermalShowCustomerPhone}
+              onToggle={() =>
+                updateSetting(
+                  "thermalShowCustomerPhone",
+                  !settings.thermalShowCustomerPhone,
+                )
+              }
+            />
+          )}
+        </PrintSettingsCard>
+      )}
+
+      {showItemColumns && (
+        <PrintSettingsCard title="Item Columns" divided={false}>
+          <div className="grid grid-cols-2 gap-x-4">
+            {matches("Show Quantity") && (
+              <div className="flex items-center justify-between gap-2 py-1.5">
+                <span className="text-[13px] font-medium text-slate-700">
+                  Quantity
+                </span>
+                <CompactSettingToggle
+                  checked={settings.thermalShowQty}
+                  onChange={() =>
+                    updateSetting("thermalShowQty", !settings.thermalShowQty)
+                  }
+                />
+              </div>
+            )}
+
+            {matches("Show Rate") && (
+              <div className="flex items-center justify-between gap-2 py-1.5">
+                <span className="text-[13px] font-medium text-slate-700">
+                  Rate
+                </span>
+                <CompactSettingToggle
+                  checked={settings.thermalShowRate}
+                  onChange={() =>
+                    updateSetting(
+                      "thermalShowRate",
+                      !settings.thermalShowRate,
+                    )
+                  }
+                />
+              </div>
+            )}
+
+            {matches("Show Discount") && (
+              <div className="flex items-center justify-between gap-2 py-1.5">
+                <span className="text-[13px] font-medium text-slate-700">
+                  Discount
+                </span>
+                <CompactSettingToggle
+                  checked={settings.thermalShowDiscount}
+                  onChange={() =>
+                    updateSetting(
+                      "thermalShowDiscount",
+                      !settings.thermalShowDiscount,
+                    )
+                  }
+                />
+              </div>
+            )}
+
+            {matches("Show Item Description") && (
+              <div className="flex items-center justify-between gap-2 py-1.5">
+                <span className="text-[13px] font-medium text-slate-700">
+                  Description
+                </span>
+                <CompactSettingToggle
+                  checked={settings.thermalShowItemDescription}
+                  onChange={() =>
+                    updateSetting(
+                      "thermalShowItemDescription",
+                      !settings.thermalShowItemDescription,
+                    )
+                  }
+                />
+              </div>
+            )}
           </div>
-        );
-      })}
+        </PrintSettingsCard>
+      )}
+
+      {showPayment && (
+        <PrintSettingsCard title="Payment &amp; Totals">
+          {matches("Show Tax") && (
+            <SettingsField
+              label="Show Tax"
+              checked={settings.thermalShowTax}
+              onToggle={() =>
+                updateSetting("thermalShowTax", !settings.thermalShowTax)
+              }
+            />
+          )}
+
+          {matches("Show Paymode") && (
+            <SettingsField
+              label="Show Paymode"
+              checked={settings.thermalShowPaymode}
+              onToggle={() =>
+                updateSetting(
+                  "thermalShowPaymode",
+                  !settings.thermalShowPaymode,
+                )
+              }
+            />
+          )}
+
+          {matches("Show QR Code") && (
+            <SettingsField
+              label="Show QR Code"
+              checked={settings.thermalShowQrCode}
+              onToggle={() =>
+                updateSetting(
+                  "thermalShowQrCode",
+                  !settings.thermalShowQrCode,
+                )
+              }
+            />
+          )}
+        </PrintSettingsCard>
+      )}
+
+      {showFooter && (
+        <PrintSettingsCard title="Footer">
+          {matches("Show Footer") && (
+            <SettingsField
+              label="Show Footer"
+              checked={!settings.hideThermalFooter}
+              onToggle={() =>
+                updateSetting(
+                  "hideThermalFooter",
+                  !settings.hideThermalFooter,
+                )
+              }
+            />
+          )}
+
+          {!settings.hideThermalFooter && matches("Footer Text") && (
+            <SettingsField label="Footer Text">
+              <input
+                type="text"
+                value={settings.thermalFooterText}
+                onChange={(event) =>
+                  updateSetting("thermalFooterText", event.target.value)
+                }
+                className={inputClass}
+              />
+            </SettingsField>
+          )}
+        </PrintSettingsCard>
+      )}
     </div>
   );
 }

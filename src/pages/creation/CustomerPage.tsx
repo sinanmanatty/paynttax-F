@@ -77,6 +77,14 @@ export default function CustomerPage() {
     printColumns,
     buildPayload,
     customSubmit: async ({ mode, formData, selectedRow, reload, reloadSummary, setError, closeDrawer }) => {
+      if (!formData?.ledger_name?.trim()) {
+        setError("Customer Name is required.");
+        return;
+      }
+      if (!formData?.ledger_code?.trim()) {
+        setError("Ledger Code is required.");
+        return;
+      }
       try {
         const payload = buildPayload(formData);
         if (mode === "create") {

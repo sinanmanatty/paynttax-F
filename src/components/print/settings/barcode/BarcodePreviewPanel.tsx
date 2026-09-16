@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Download, Printer, X } from "lucide-react";
+import { Download, Printer, Search, X } from "lucide-react";
 import toast from "react-hot-toast";
 
 import { usePrintSettings } from "../../../../context/PrintSettingsContext";
@@ -139,21 +139,79 @@ export default function BarcodePreviewPanel() {
     });
   };
 
+  const previewLabel = items[items.length - 1] ?? samplePreviewLabel;
+
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-gray-200 bg-white p-5">
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-          <h3 className="text-[15px] font-semibold text-slate-700">
-            Barcode list
+      <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
+        {/* ── Label Queue ────────────────────────────────────────────── */}
+        <div className="rounded-xl border border-gray-200 bg-white p-5">
+          <h3 className="mb-3 text-[13px] font-semibold text-slate-700">
+            Label Queue
           </h3>
 
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="relative max-w-md">
+            <Search
+              size={14}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+            />
+            <div className="rounded-lg border border-gray-300 pl-8 pr-1">
+              <ProductSearchInput onSelect={handleAddProduct} />
+            </div>
+          </div>
+
+          <div className="mt-4 space-y-2">
+            {items.length > 0 ? (
+              items.map((item, index) => (
+                <div
+                  key={`${item.code}-${index}`}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-[#fafafa] px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-medium text-slate-700">
+                      {item.name || "—"}
+                    </p>
+                    <p className="truncate text-[11px] text-gray-500">
+                      {item.code || item.barcode || "—"}
+                      {item.price != null ? ` · AED ${item.price}` : ""}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemove(index)}
+                    aria-label="Remove"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-red-600"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              ))
+            ) : (
+              <div className="rounded-lg border border-dashed border-gray-300 bg-[#fafafa] px-4 py-8 text-center">
+                <p className="text-[13px] font-medium text-slate-500">
+                  No labels added yet
+                </p>
+                <p className="mt-1 text-[12px] text-gray-400">
+                  Search for a product to start printing labels.
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* ── Print Setup ────────────────────────────────────────────── */}
+        <div className="h-fit rounded-xl border border-gray-200 bg-white p-5">
+          <h3 className="mb-3 text-[13px] font-semibold text-slate-700">
+            Print Setup
+          </h3>
+
+          <div className="space-y-3">
             <label className="flex flex-col gap-1 text-[12px] text-gray-500">
-              Label design
+              Label Design
               <select
                 value={presetKey ?? ""}
                 onChange={(event) => handlePresetChange(event.target.value)}
-                className="h-9 min-w-[220px] rounded-lg border border-gray-300 px-2 text-[13px] outline-none focus:border-[#0146AD]"
+                className="h-9 rounded-lg border border-gray-300 px-2 text-[13px] outline-none focus:border-[#0146AD]"
               >
                 <option value="" disabled>
                   {presetKey ? "" : "Custom"}
@@ -166,24 +224,14 @@ export default function BarcodePreviewPanel() {
               </select>
             </label>
 
-            <button
-              type="button"
-              onClick={handleDownloadZip}
-              disabled={zipping}
-              className="flex h-9 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 text-[13px] font-medium text-slate-600 hover:border-[#2f73d8] hover:text-[#2f73d8] disabled:opacity-60"
-            >
-              <Download size={14} />
-              {zipping ? "Zipping…" : "Download ZIP"}
-            </button>
-
             <label className="flex flex-col gap-1 text-[12px] text-gray-500">
-              Print for
+              Printer
               <select
                 value={printFor}
                 onChange={(event) =>
                   setPrintFor(event.target.value as typeof printFor)
                 }
-                className="h-9 min-w-[180px] rounded-lg border border-gray-300 px-2 text-[13px] outline-none focus:border-[#0146AD]"
+                className="h-9 rounded-lg border border-gray-300 px-2 text-[13px] outline-none focus:border-[#0146AD]"
               >
                 {PRINT_FOR_OPTIONS.map((option) => (
                   <option key={option.key} value={option.key}>
@@ -193,64 +241,62 @@ export default function BarcodePreviewPanel() {
               </select>
             </label>
 
+            {printFor === "label_printer" ? (
+              <p className="text-[11px] text-gray-500">
+                Layout: 1 column, single strip per pass. Use the Designer tab
+                for label size, gaps, and contents.
+              </p>
+            ) : null}
+          </div>
+
+          <div className="mt-4 space-y-2 border-t border-gray-100 pt-4">
             <button
               type="button"
               onClick={handlePrintAll}
-              className="flex h-9 items-center gap-1.5 rounded-lg bg-[#2f73d8] px-3 text-[13px] font-medium text-white hover:bg-[#255fb3]"
+              className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-[#0146AD] text-[13px] font-medium text-white hover:bg-[#003f98]"
             >
               <Printer size={14} />
-              Print all
+              Print All
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadZip}
+              disabled={zipping}
+              className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white text-[13px] font-medium text-slate-600 hover:border-[#0146AD] hover:text-[#0146AD] disabled:opacity-60"
+            >
+              <Download size={14} />
+              {zipping ? "Zipping…" : "Download ZIP"}
             </button>
           </div>
         </div>
-
-        <div className="flex justify-end">
-          <BarcodeDesignLabel label={samplePreviewLabel} settings={designer} />
-        </div>
-
-        {printFor === "label_printer" ? (
-          <p className="mt-3 text-[11px] text-gray-500">
-            Layout: 1 column, single strip per pass. Use the Barcode Designer
-            tab for label size, gaps, and contents.
-          </p>
-        ) : null}
       </div>
 
+      {/* ── Label Preview / Sheet Preview ───────────────────────────── */}
       <div className="rounded-xl border border-gray-200 bg-white p-5">
-        <p className="mb-2 text-[12px] font-medium text-slate-600">
-          Add item
-        </p>
-        <div className="max-w-md rounded-lg border border-gray-300 px-1">
-          <ProductSearchInput onSelect={handleAddProduct} />
+        <h3 className="mb-3 text-[13px] font-semibold text-slate-700">
+          Label Preview
+        </h3>
+        <div className="flex flex-col items-center rounded-lg bg-[#f5f6f8] p-6">
+          <BarcodeDesignLabel label={previewLabel} settings={designer} />
+          <p className="mt-3 text-[11px] text-gray-500">
+            {designer.labelWidth} × {designer.labelHeight} mm ·{" "}
+            {designer.columns} labels per row · {designer.dpi} DPI
+          </p>
         </div>
-      </div>
 
-      {items.length > 0 ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {items.map((item, index) => (
-            <div
-              key={`${item.code}-${index}`}
-              className="relative rounded-xl border border-gray-200 bg-white p-4"
-            >
-              <button
-                type="button"
-                onClick={() => handleRemove(index)}
-                className="absolute right-2 top-2 rounded-full p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600"
-                aria-label="Remove"
+        {items.length > 1 ? (
+          <div className="mt-4 grid gap-4 border-t border-gray-100 pt-4 sm:grid-cols-2 lg:grid-cols-3">
+            {items.map((item, index) => (
+              <div
+                key={`sheet-${item.code}-${index}`}
+                className="flex justify-center rounded-lg border border-gray-200 bg-[#f5f6f8] p-4"
               >
-                <X size={14} />
-              </button>
-              <div className="flex justify-center">
                 <BarcodeDesignLabel label={item} settings={designer} />
               </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="rounded-xl border border-dashed border-gray-300 bg-[#fafafa] p-8 text-center text-[13px] text-gray-400">
-          No items in the barcode list yet — search and add products above.
-        </div>
-      )}
+            ))}
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

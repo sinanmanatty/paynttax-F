@@ -1,6 +1,6 @@
 const StatsCards = ({ stats }: any) => {
   return (
-    <div className="grid grid-cols-4 gap-4 mb-6">
+    <div className="grid grid-cols-1 gap-4 mb-6 sm:grid-cols-2 xl:grid-cols-4">
       {stats.map((card: any) => (
         <div key={card.title} className="bg-white p-4 rounded-xl shadow-sm">
           <p className="text-sm text-gray-500">{card.title}</p>

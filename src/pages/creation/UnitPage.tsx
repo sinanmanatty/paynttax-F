@@ -27,6 +27,13 @@ const config: CreationListPageConfig<Unit> = {
     conversion: f?.conversion || "",
     category: f?.category || "QUANTITY",
   }),
+  validate: (f) => {
+    if (!f?.name?.trim()) return "Unit Name is required.";
+    if (!f?.short_name?.trim()) return "Unit Short Name is required.";
+    if (!f?.conversion?.trim()) return "Conversion Factor is required.";
+    if (!(f?.category || "QUANTITY").trim()) return "Category is required.";
+    return null;
+  },
 };
 
 export default function UnitPage() {

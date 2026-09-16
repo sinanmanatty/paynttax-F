@@ -27,6 +27,10 @@ const config: CreationListPageConfig<Category> = {
     image: f?.image || "",
     is_online: f?.is_online ?? false,
   }),
+  validate: (f) => {
+    if (!f?.name?.trim()) return "Category Name is required.";
+    return null;
+  },
 };
 
 export default function CategoryPage() {

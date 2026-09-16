@@ -29,7 +29,7 @@ export default function RightDrawer({
   cancelLabel = "CANCEL",
   showFooter = true,
   submitDisabled = false,
-  widthClassName = "w-[470px]",
+  widthClassName = "w-full sm:w-[470px]",
   headerClassName = "bg-[#0146AD]",
   bodyClassName = "p-5",
   footerClassName = "border-t border-gray-300 bg-white",
@@ -50,13 +50,16 @@ export default function RightDrawer({
 
       {/* DRAWER */}
       <div
-        className={`fixed top-0 right-0 h-full ${widthClassName} bg-white shadow-xl z-50 transform transition-transform duration-300 ${
+        role="dialog"
+        aria-modal="true"
+        aria-hidden={!open}
+        className={`fixed top-0 right-0 z-50 flex h-[100dvh] max-w-full flex-col bg-white shadow-xl ${widthClassName} transform transition-transform duration-300 ${
           open ? "translate-x-0" : "translate-x-full"
         }`}
       >
         {/* HEADER */}
         <div
-          className={`flex justify-between items-center text-white px-4 py-3 ${headerClassName}`}
+          className={`flex shrink-0 justify-between items-center text-white px-4 py-3 ${headerClassName}`}
         >
           <h2 className="text-sm font-semibold">{title}</h2>
           <X className="cursor-pointer" onClick={onClose} />
@@ -64,14 +67,14 @@ export default function RightDrawer({
 
         {/* BODY */}
         <div
-          className={`overflow-y-auto h-[calc(100%-120px)] ${bodyClassName}`}
+          className={`min-h-0 flex-1 overflow-y-auto ${bodyClassName}`}
         >
           {children}
         </div>
 
         {/* ✅ FOOTER (REUSABLE BUTTONS) */}
         {showFooter && (
-          <div className={`p-4 flex gap-3 ${footerClassName}`}>
+          <div className={`flex shrink-0 gap-3 p-3 sm:p-4 ${footerClassName}`}>
             <button
               onClick={onSubmit}
               disabled={submitDisabled}

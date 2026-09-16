@@ -120,7 +120,6 @@ const hi = {
     "Floor Master": "मंज़िल मास्टर",
     "Section Master": "अनुभाग मास्टर",
     "Table Master": "टेबल मास्टर",
-    "Chair Master": "कुर्सी मास्टर",
     "Preparation Message Master": "Preparation संदेश मास्टर",
 
     // Inventory
@@ -516,9 +515,6 @@ const hi = {
     "Category Local Name": "श्रेणी स्थानीय नाम",
     "Category Name": "श्रेणी नाम",
     "Cell Padding": "Cell पैडिंग",
-    "Chair List": "कुर्सी सूची",
-    "Chair Local Name": "कुर्सी स्थानीय नाम",
-    "Chair Name": "कुर्सी नाम",
     Change: "परिवर्तन",
     "Change Delivery Note Heading to Consignment Note": "परिवर्तन डिलीवरी नोट शीर्षक से Consignment नोट",
     "Change Delivery Note Heading to Job Completion": "परिवर्तन डिलीवरी नोट शीर्षक से Job Completion",
