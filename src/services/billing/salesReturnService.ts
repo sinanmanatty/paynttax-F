@@ -39,6 +39,36 @@ export interface SalesReturnItemCreate {
     // unchanged, never computed/guessed client-side. Omitted (undefined)
     // for a manual/unlinked return line.
     source_invoice_item_id?: number | null;
+    // Phase 3E.2 -- which exact physical InventoryUnit this line returns.
+    // Required for a serial/IMEI-tracked product (qty must be exactly 1);
+    // omitted for a normal quantity-tracked product -- existing behavior
+    // unchanged. Mirrors backend schemas/billing/salesReturnSchema.py ::
+    // SalesReturnItemCreate.inventory_unit_id.
+    inventory_unit_id?: number | null;
+}
+
+// Phase 3E.2 -- the shape a return line comes back as from GET
+// /sales-return/{id} / the create/update response, extending
+// SalesReturnItemCreate with server-assigned/read-only fields.
+export interface SalesReturnItemResponse extends SalesReturnItemCreate {
+    id: number;
+    amount: number;
+    discount_amt: number;
+    tax_amt: number;
+    total: number;
+    // Live InventoryUnit.status for this line's unit at read time --
+    // "returned" (still pending inspection), "available" / "damaged" /
+    // "warranty" (already resolved), or null for a normal
+    // quantity-tracked line. Drives the inspection UI (PART 7): only a
+    // "returned" line is still actionable.
+    unit_status?: string | null;
+    // Phase 3E.2 PART 7 -- this line's unit identifiers, for the
+    // inspection UI to display without a second fetch. null for a
+    // normal quantity-tracked line.
+    unit_serial_number?: string | null;
+    unit_imei1?: string | null;
+    unit_imei2?: string | null;
+    tracking_mode?: "quantity" | "serial" | "imei" | string;
 }
 
 export interface SalesReturnCreate {
@@ -126,3 +156,52 @@ export const getSalesReturnDrafts = () =>
 
 export const deleteDraftSalesReturn = (returnId: number) =>
     api.delete(`/sales-return/${returnId}/draft`);
+
+// ─── Phase 3E.1: Inspection ─────────────────────────────────────────────────
+
+export type SalesReturnInspectionResolution = "AVAILABLE" | "DAMAGED" | "WARRANTY";
+
+export const inspectSalesReturn = (
+    returnId: number,
+    resolution: SalesReturnInspectionResolution
+) => api.post(`/sales-return/${returnId}/inspect`, { resolution });
+
+// ─── Phase 3E.2: No-bill return by IMEI / Serial ────────────────────────────
+
+/**
+ * Lookup-only -- resolves an exact IMEI1/IMEI2/serial to a SOLD
+ * InventoryUnit eligible for a customer return, along with its product,
+ * original sale, and customer information. Creates nothing. The backend
+ * (repository/inventory/inventoryUnitRepository.py::
+ * lookup_returnable_unit_by_identifier) raises a 404/409 with a clear
+ * reason for every ineligible case (unknown identifier, wrong tenant,
+ * wrong status, no valid sale relationship) -- callers should surface
+ * error.response.data.detail on failure.
+ */
+export const lookupSalesReturnUnitByIdentifier = (identifier: string) =>
+    api.get("/sales-return/lookup-by-unit", { params: { identifier } });
+
+export interface NoBillSalesReturnCreate {
+    identifier: string;
+    refund_method?: "CASH" | "BANK" | "CREDIT_NOTE" | "MULTIPLE";
+    reason?: string;
+    narration?: string;
+    return_date?: string;
+    stock_location_id?: number | null;
+    series?: string;
+    user_id?: number;
+    sales_ledger?: string;
+    pricelist?: string;
+    employee_id?: number | null;
+    branch_id?: number | null;
+    branch_name?: string;
+}
+
+/**
+ * Creates a real, posted SalesReturn for the InventoryUnit found by
+ * identifier -- the original invoice/invoice item/customer are always
+ * derived server-side (repository/billing/salesReturnRepository.py::
+ * create_no_bill_sales_return), never supplied by this payload.
+ */
+export const createNoBillSalesReturn = (data: NoBillSalesReturnCreate) =>
+    api.post("/sales-return/no-bill", data);

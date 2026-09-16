@@ -26,6 +26,9 @@ export const headerActions = {
 
   sales_return: [
     { label: "Drafts", action: "drafts", variant: "primary" },
+    // Phase 3E.2 PART 6 -- no-bill return entry point (opens
+    // NoBillReturnModal; see salesReturnPage.tsx's onAction handler).
+    { label: "Return by IMEI / Serial", action: "no_bill_return", variant: "primary" },
     { label: "More Info", action: "more_info", variant: "primary" },
     { label: "Print", action: "print", icon: "printer", iconOnly: true, variant: "primary" },
     { label: "Settings", action: "settings", icon: "settings", iconOnly: true, variant: "primary" },

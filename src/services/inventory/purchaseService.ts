@@ -1,4 +1,5 @@
 import api from "../../api/api";
+import type { InventoryUnitSummary } from "./inventoryUnitService";
 
 // ─── Request Types ────────────────────────────────────────────────────────────
 
@@ -7,6 +8,7 @@ export interface PurchaseItemCreate {
   product_name: string;
   product_code?: string;
   qty: number;
+  tracking_mode?: "quantity" | "serial" | "imei" | string;
   unit: string;
   rate: number;
   discount_pct: number;
@@ -72,6 +74,7 @@ export interface PurchaseItemOut {
   tax_pct: number;
   tax_amt: number;
   total: number;
+  inventory_units?: InventoryUnitSummary[];
 }
 
 export interface PurchaseOut {
@@ -99,6 +102,8 @@ export interface PurchaseOut {
   grand_total: number;
   narration?: string;
   status: string;
+  has_inventory_units?: boolean;
+  can_edit?: boolean;
   created_at: string;
   items: PurchaseItemOut[];
 }

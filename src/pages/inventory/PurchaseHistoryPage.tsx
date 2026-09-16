@@ -88,6 +88,7 @@ function mapPurchase(
     vat: fmtMoney(p.tax_amount, currency),
     grand: fmtMoney(p.grand_total, currency),
     status: (p.status || "completed").toUpperCase(),
+    canEdit: p.can_edit !== false,
 
     // ── Info panel (left-side label/value pairs) ──────────────────────────
     info: [
@@ -126,6 +127,7 @@ function mapPurchase(
       total: fmtMoney(item.amount, currency),
       vat: fmtMoney(item.tax_amt, currency),
       net: fmtMoney(item.total, currency),
+      inventoryUnits: item.inventory_units || [],
     })),
   };
 }

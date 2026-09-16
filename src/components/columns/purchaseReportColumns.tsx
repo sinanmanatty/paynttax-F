@@ -1,4 +1,5 @@
 import type { Column } from "../Billing/NormalTable";
+import type { InventoryUnitSummary } from "../../services/inventory/inventoryUnitService";
 
 export type PurchaseReportRow = {
   id: number;
@@ -14,6 +15,9 @@ export type PurchaseReportRow = {
   netValue: string;
   taxAmount: string;
   netAmount: string;
+  canEdit?: boolean;
+  has_inventory_units?: boolean;
+  can_edit?: boolean;
 
   // ✅ ADD THIS
   info?: { label: string; value: string }[];
@@ -30,6 +34,7 @@ export type PurchaseReportRow = {
     tax: string;
     taxAmount: string;
     netAmount: string;
+    inventoryUnits?: InventoryUnitSummary[];
   }[];
 };
 

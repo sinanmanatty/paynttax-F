@@ -50,13 +50,14 @@ export default function NewInventoryUnitsModal({
   onSave,
 }: NewInventoryUnitsModalProps) {
   const [units, setUnits] = useState<InventoryUnitLine[]>([]);
+  const hasValidQuantity = Number.isInteger(requiredQty) && requiredQty > 0;
 
   // Reset/re-seed on open -- always exactly `requiredQty` rows, prefilled
   // from whatever was already entered for this row (if the user reopens
   // the modal before submitting), extra/short rows padded blank.
   useEffect(() => {
     if (!open) return;
-    const qty = Math.max(0, Math.floor(requiredQty || 0));
+    const qty = hasValidQuantity ? requiredQty : 0;
     const seed = existingUnits || [];
     setUnits(
       Array.from({ length: qty }, (_, i) => ({
@@ -66,7 +67,7 @@ export default function NewInventoryUnitsModal({
       })),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, requiredQty]);
+  }, [open, requiredQty, hasValidQuantity]);
 
   if (!open) return null;
 
@@ -79,6 +80,10 @@ export default function NewInventoryUnitsModal({
   ).length;
 
   const handleSave = () => {
+    if (!hasValidQuantity) {
+      toast.error("Quantity must be a positive whole number before entering units");
+      return;
+    }
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
       if (trackingMode === "serial" && !(u.serial_number || "").trim()) {
@@ -109,10 +114,8 @@ export default function NewInventoryUnitsModal({
       const d = dupe(units.map((u) => u.serial_number || ""));
       if (d) return toast.error(`Duplicate Serial Number within this entry: ${d}`);
     } else {
-      const d1 = dupe(units.map((u) => u.imei1 || ""));
-      if (d1) return toast.error(`Duplicate IMEI1 within this entry: ${d1}`);
-      const d2 = dupe(units.map((u) => u.imei2 || "").filter(Boolean));
-      if (d2) return toast.error(`Duplicate IMEI2 within this entry: ${d2}`);
+      const duplicateImei = dupe(units.flatMap((u) => [u.imei1 || "", u.imei2 || ""]));
+      if (duplicateImei) return toast.error(`Duplicate IMEI within this entry: ${duplicateImei}`);
     }
 
     onSave(
@@ -150,7 +153,7 @@ export default function NewInventoryUnitsModal({
 
         <div className="flex-1 overflow-y-auto p-5 space-y-3 text-sm">
           {units.length === 0 && (
-            <p className="text-gray-400 text-sm">Set a quantity greater than 0 to enter units.</p>
+            <p className="text-gray-400 text-sm">Set quantity to a positive whole number to enter units.</p>
           )}
           {units.map((u, idx) => (
             <div key={idx} className="rounded-md border border-gray-200 p-3">
@@ -201,7 +204,7 @@ export default function NewInventoryUnitsModal({
           <button
             type="button"
             onClick={handleSave}
-            disabled={units.length === 0}
+            disabled={!hasValidQuantity || units.length === 0}
             className="rounded-md bg-[#0146AD] px-5 py-2 text-sm font-medium text-white hover:bg-[#003f98] disabled:opacity-60"
           >
             Save Units

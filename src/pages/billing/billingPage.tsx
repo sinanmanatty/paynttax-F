@@ -880,6 +880,12 @@ export default function BillingPage() {
           tax_pct: Number(i.tax_pct || 0),
           components: i.components ?? [],
           batch_id: (i as any).batch_id ? Number((i as any).batch_id) : undefined,
+          // Phase 3D — exact InventoryUnit ids selected for a serial/IMEI
+          // tracked line (ProductTable's inventoryUnitMode="sell" picker
+          // above). Undefined for a normal quantity-tracked line.
+          unit_ids: Array.isArray((i as any).unit_ids) && (i as any).unit_ids.length > 0
+            ? (i as any).unit_ids.map(Number)
+            : undefined,
         })),
       };
 
@@ -1063,6 +1069,7 @@ export default function BillingPage() {
           <div className="p-4 pb-20 space-y-3">
             <ProductTable
               type="billing"
+              inventoryUnitMode="sell"
               taxMode={formState.tax_mode || "exclusive"}
               initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}

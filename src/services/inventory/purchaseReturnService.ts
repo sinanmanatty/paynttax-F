@@ -62,6 +62,32 @@ export interface ReturnableItem {
   rate: number;
   tax_id?: number | null;
   tax_pct: number;
+  tracking_mode?: "quantity" | "serial" | "imei";
+}
+
+export interface ReturnableInventoryUnit {
+  id: number;
+  product_id: number;
+  product_name: string;
+  product_code?: string | null;
+  tracking_mode: "serial" | "imei";
+  purchase_item_id: number;
+  serial_number?: string | null;
+  imei1?: string | null;
+  imei2?: string | null;
+  status: string;
+  location_id: number;
+}
+
+export interface InventoryUnitPurchaseReturnCreate {
+  purchase_id: number;
+  inventory_unit_ids: number[];
+  return_date?: string;
+  refund_method?: string;
+  bank_id?: number;
+  generate_debit_note?: boolean;
+  narration?: string;
+  idempotency_key: string;
 }
 
 // ─── API calls ────────────────────────────────────────────────────────────────
@@ -70,6 +96,12 @@ export const getNextReturnNo = () => api.get("/purchase-return/next-no");
 
 export const getReturnableItems = (purchaseId: number) =>
   api.get(`/purchase-return/returnable-items/${purchaseId}`);
+
+export const getReturnableInventoryUnits = (purchaseId: number) =>
+  api.get(`/purchase-return/returnable-units/${purchaseId}`);
+
+export const createInventoryUnitPurchaseReturn = (data: InventoryUnitPurchaseReturnCreate) =>
+  api.post("/purchase-return/inventory-units", data);
 
 export const createPurchaseReturn = (data: PurchaseReturnCreate) =>
   api.post("/purchase-return", data);

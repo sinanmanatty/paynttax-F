@@ -78,6 +78,7 @@ import BankReconciliationPage from "../pages/accounting/BankReconciliationPage";
 
 import AddProductPage from "../pages/inventory/AddProductPage";
 import StockPage from "../pages/inventory/StockPage";
+import InventoryUnitsPage from "../pages/inventory/InventoryUnitsPage";
 import PurchasePage from "../pages/inventory/PurchasePage";
 import PurchaseReturnPage from "../pages/inventory/PurchaseReturn";
 import StockAdjustmentPage from "../pages/inventory/StockAdjustmentPage";
@@ -572,6 +573,15 @@ export default function AppRoutes() {
             permission="PURCHASE_REPORT"
           >
             <PurchaseHistoryPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/inventory/units"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="STOCK">
+            <InventoryUnitsPage />
           </ProtectedRoute>
         }
       />

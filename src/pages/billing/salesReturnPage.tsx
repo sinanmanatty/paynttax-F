@@ -23,6 +23,7 @@ import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import DraftsModal, { type DraftRow } from "../../components/common/DraftsModal";
 import CreateSalesReturnFromModal from "../../components/billing&inventory/Createsalesreturnfrommodal";
+import NoBillReturnModal from "../../components/Billing/NoBillReturnModal";
 import {
   createSalesReturn,
   getNextReturnNo,
@@ -214,6 +215,8 @@ export default function SalesReturnPage() {
   useSharedMoreInfoDefaults(setFormState);
   const [saving, setSaving] = useState(false);
   const [showFromSource, setShowFromSource] = useState(false);
+  // Phase 3E.2 PART 6 -- "Return by IMEI / Serial" no-bill entry point.
+  const [showNoBillReturn, setShowNoBillReturn] = useState(false);
   const [loadingSource, setLoadingSource] = useState(false);
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
 
@@ -379,11 +382,14 @@ export default function SalesReturnPage() {
             product_id: item.product_id,
             product_name: item.product_name,
             product_code: item.product_code,
+            tracking_mode: item.tracking_mode || "quantity",
+            inventory_unit_id: item.inventory_unit_id ?? null,
             qty: Number(item.qty || 0),
             unit: item.unit || "Nos",
             rate: Number(item.rate || 0),
             discount_pct: Number(item.discount_pct || 0),
             tax_pct: Number(item.tax_pct || 0),
+            source_invoice_item_id: item.source_invoice_item_id ?? undefined,
           })),
         );
         setDiscountAmount(Number(loaded.discount_amount || 0));
@@ -530,6 +536,13 @@ export default function SalesReturnPage() {
           // reverse this exact InvoiceItem's offer usage. undefined for a
           // manual/unlinked return row, same as batch_id above.
           source_invoice_item_id: (i as any).source_invoice_item_id ?? undefined,
+          // Phase 3E.2 -- the exact InventoryUnit this line returns, set
+          // by ProductTable's inventoryUnitMode="return" picker below for
+          // a serial/IMEI-tracked product; undefined for a normal
+          // quantity-tracked line, same as batch_id/source_invoice_item_id
+          // above. Backend validates this is required (and qty === 1) for
+          // a unit-tracked product -- see _validate_unit_tracked_return_items.
+          inventory_unit_id: (i as any).inventory_unit_id ?? undefined,
         })),
       };
 
@@ -641,6 +654,7 @@ export default function SalesReturnPage() {
               if (action === "more_info") setMoreInfoOpen(true);
               if (action === "settings") navigate("/settings");
               if (action === "drafts") setDraftsOpen(true);
+              if (action === "no_bill_return") setShowNoBillReturn(true);
             }}
           />
 
@@ -675,6 +689,7 @@ export default function SalesReturnPage() {
 
             <ProductTable
               type="billing"
+              inventoryUnitMode="return"
               taxMode={formState.tax_mode || "exclusive"}
               initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}
@@ -745,6 +760,17 @@ export default function SalesReturnPage() {
         open={showFromSource}
         onClose={() => setShowFromSource(false)}
         onConfirm={handleLoadFromSource}
+      />
+
+      {/* Phase 3E.2 PART 6 -- no-bill return by exact IMEI/serial lookup.
+          Creates a standalone, already-posted SalesReturn independent of
+          whatever draft is currently open in this page's own form -- on
+          success, send the user to the report list where the new return
+          (and its Inspection action, PART 7) is visible. */}
+      <NoBillReturnModal
+        open={showNoBillReturn}
+        onClose={() => setShowNoBillReturn(false)}
+        onCreated={() => navigate("/reports/sales-return")}
       />
 
       <CreateItemDrawer

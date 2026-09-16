@@ -69,6 +69,15 @@ const getCategoryId = (p: any) => p?.category_id ?? p?.categoryId ?? p?.category
 // they're filtered out of this catalog entirely rather than shown then
 // rejected on Send to KOT.
 const isService = (p: any) => String(p.item_type || "product").toLowerCase() === "service";
+// Phase 3D -- same guard as src/components/POS/rc/ProductCatalog.tsx's
+// isUnitTracked: a serial/IMEI-tracked product has no unit-selection
+// step anywhere in the KOT flow and is hard-blocked server-side
+// (repository/inventory/productRepository.py::assert_no_unit_tracked_items),
+// so it's filtered out of this catalog too, not shown then rejected.
+const isUnitTracked = (p: any) => {
+  const mode = String(p.tracking_mode || "quantity").toLowerCase();
+  return mode === "serial" || mode === "imei";
+};
 const isStockTracked = (p: any) =>
   p.is_inventory_tracked ?? (!p.is_non_inventory && String(p.item_type || "product").toLowerCase() !== "service");
 const isOutOfStock = (p: any) => isStockTracked(p) && (Number(p.stock) || 0) <= 0;
@@ -229,6 +238,7 @@ export default function WaiterOrderScreen() {
     () =>
       products.filter((p) => {
         if (isService(p)) return false;
+        if (isUnitTracked(p)) return false;
         return activeCategoryId === "all" || p.category_id === activeCategoryId;
       }),
     [products, activeCategoryId],

@@ -28,6 +28,7 @@ import BatchPickerModal from "./BatchPickerModal";
 import BatchSelectionModal from "./BatchSelectionModal";
 import NewBatchModal from "./NewBatchModal";
 import NewInventoryUnitsModal, { type InventoryUnitLine } from "./NewInventoryUnitsModal";
+import SelectInventoryUnitsModal from "./SelectInventoryUnitsModal";
 import type { Batch } from "../../services/inventory/batchService";
 import { getBatchByBarcode } from "../../services/inventory/batchService";
 
@@ -253,6 +254,13 @@ const makeEmptyRow = (): Row => ({
   // Phase 3B -- one entry per physical unit, only meaningful when
   // tracking_mode is "serial"/"imei" (set on product select below).
   units: [] as any[],
+  // Phase 3D -- InventoryUnit ids selected for a sale line
+  // (inventoryUnitMode="sell"). Phase 3E.2 reuses this same field for a
+  // return line (inventoryUnitMode="return") -- there it always holds
+  // exactly one id (a return line is always qty=1, one physical unit;
+  // see handleReturnUnitsSaved). Same "only meaningful when tracking_mode
+  // is serial/imei" caveat as units above.
+  unit_ids: [] as any[],
 });
 
 // ─── Calculation ──────────────────────────────────────────────────────────────
@@ -379,6 +387,8 @@ export interface InitialItem {
   product_id?: number;
   product_name: string;
   product_code?: string;
+  tracking_mode?: "quantity" | "serial" | "imei" | string;
+  inventory_unit_id?: number | null;
   qty: number;
   unit?: string;
   rate: number;
@@ -461,6 +471,35 @@ interface Props {
    * no "add a new product" concept in preset mode.
    */
   enableBarcodeScanner?: boolean;
+  /**
+   * Phase 3D -- explicit sale-time context flag, separate from `type`.
+   * "sell" activates the InventoryUnit PICKER (SelectInventoryUnitsModal)
+   * for serial/IMEI-tracked rows -- billingPage.tsx and POSPaymentPage.tsx
+   * pass this. "receive" is accepted as an explicit alias for the
+   * existing Purchase-receiving unit ENTRY form (NewInventoryUnitsModal),
+   * additive to (not replacing) the existing `type === "purchase"`
+   * inference below, so no current caller needs to change. Omitted
+   * (undefined) everywhere else, including RestaurantCafePOS.tsx's KOT
+   * flow on purpose -- see repository/billing/KotRepository.py::
+   * create_kot's Phase 3D guard for why unit-tracked products can't sell
+   * through KOT at all.
+   */
+  /**
+   * Phase 3E.2 -- "return" activates the InventoryUnit PICKER for a
+   * Sales Return line (PART 4/5): salesReturnPage.tsx passes this. It
+   * reuses the same SelectInventoryUnitsModal as "sell" (mode="return"
+   * there switches it to fetch SOLD units instead of AVAILABLE ones),
+   * but unlike "sell" -- where one row's qty is DERIVED from the
+   * selection count (select 3 units -> qty becomes 3 on one row) -- a
+   * Sales Return line only ever carries ONE InventoryUnit per row
+   * (backend: SalesReturnItem.inventory_unit_id is a single nullable
+   * FK, not an array; qty must be exactly 1 -- see repository/billing/
+   * salesReturnRepository.py::_validate_unit_tracked_return_items).
+   * Selecting N units for a "return" row therefore EXPANDS it into N
+   * separate qty=1 rows (see handleReturnUnitsSaved below) instead of
+   * setting qty=N on one row like "sell" does.
+   */
+  inventoryUnitMode?: "receive" | "sell" | "return";
 }
 
 // ─── Specification Modal ──────────────────────────────────────────────────────
@@ -605,6 +644,7 @@ export default function ProductTable({
   createItemLabel = "Create New Item",
   taxMode = "exclusive",
   enableBarcodeScanner = false,
+  inventoryUnitMode,
 }: Props) {
   const isPresetMode = presetItems !== undefined;
   const cols = isPresetMode ? presetCols : (columnConfig[type] ?? standardCols);
@@ -667,8 +707,16 @@ export default function ProductTable({
   // PURCHASE_SIDE_TYPES set used for batches): never Purchase Order,
   // Purchase Return, Sales, Sales Return, or Stock Adjustment, all of
   // which also render this shared table.
-  const allowUnitEntry = type === "purchase";
+  const allowUnitEntry = type === "purchase" || inventoryUnitMode === "receive";
   const [unitsRowIdx, setUnitsRowIdx] = useState<number | null>(null);
+
+  // Phase 3D/3E.2 -- serial/IMEI unit SELLING or RETURNING. Gated ONLY
+  // by the explicit inventoryUnitMode prop (never inferred from `type`
+  // or from a row's tracking_mode alone) -- see this component's Props
+  // docstring.
+  const allowUnitSelection = inventoryUnitMode === "sell" || inventoryUnitMode === "return";
+  const [sellUnitsRowIdx, setSellUnitsRowIdx] = useState<number | null>(null);
+  const [returnUnitsRowIdx, setReturnUnitsRowIdx] = useState<number | null>(null);
 
   const openBatchFlow = (rowIdx: number) => {
     setBatchRowIdx(rowIdx);
@@ -696,6 +744,55 @@ export default function ProductTable({
     if (unitsRowIdx === null) return;
     setRows((prev) => prev.map((r, i) => (i === unitsRowIdx ? { ...r, units } : r)));
     closeUnitsFlow();
+  };
+
+  const openSellUnitsFlow = (rowIdx: number) => setSellUnitsRowIdx(rowIdx);
+  const closeSellUnitsFlow = () => setSellUnitsRowIdx(null);
+  const handleSellUnitsSaved = (unitIds: number[]) => {
+    if (sellUnitsRowIdx === null) return;
+    // Phase 3D -- qty is DERIVED from the selection (opposite direction
+    // from the purchase-side flow above, where qty is fixed first and
+    // drives how many entry rows to show). Goes through
+    // calcRowWithComponents like every other qty-affecting update
+    // (updateRow above) so amount/tax/total stay correct, not just qty.
+    setRows((prev) =>
+      prev.map((r, i) =>
+        i === sellUnitsRowIdx
+          ? calcRowWithComponents({ ...r, qty: unitIds.length, unit_ids: unitIds } as Row, taxMode)
+          : r,
+      ),
+    );
+    closeSellUnitsFlow();
+  };
+
+  const openReturnUnitsFlow = (rowIdx: number) => setReturnUnitsRowIdx(rowIdx);
+  const closeReturnUnitsFlow = () => setReturnUnitsRowIdx(null);
+  // Phase 3E.2 PART 4/5 -- a Sales Return line only ever holds ONE
+  // InventoryUnit (qty always 1), so selecting N units for this row
+  // EXPANDS it into N separate qty=1 rows instead of setting qty=N on a
+  // single row like handleSellUnitsSaved does. Deselecting back to zero
+  // collapses to a single empty (qty=0, unit_ids=[]) row so the line
+  // isn't silently dropped mid-edit.
+  const handleReturnUnitsSaved = (unitIds: number[]) => {
+    if (returnUnitsRowIdx === null) return;
+    setRows((prev) => {
+      const base = prev[returnUnitsRowIdx];
+      if (!base) return prev;
+      if (unitIds.length === 0) {
+        return prev.map((r, i) =>
+          i === returnUnitsRowIdx
+            ? calcRowWithComponents({ ...r, qty: 0, unit_ids: [] } as Row, taxMode)
+            : r,
+        );
+      }
+      const expanded = unitIds.map((uid) =>
+        calcRowWithComponents({ ...base, qty: 1, unit_ids: [uid] } as Row, taxMode),
+      );
+      const next = prev.slice();
+      next.splice(returnUnitsRowIdx, 1, ...expanded);
+      return next;
+    });
+    closeReturnUnitsFlow();
   };
 
   // ── Seed rows from presetItems whenever the list changes ─────────────────
@@ -744,6 +841,7 @@ export default function ProductTable({
           product_name: it.product_name,
           product_code: it.product_code ?? "",
           code: it.product_name,
+          tracking_mode: it.tracking_mode ?? "quantity",
           qty: it.qty,
           unit: it.unit || defaultUnitName,
           rate: it.rate,
@@ -755,6 +853,7 @@ export default function ProductTable({
           ordered_qty: it.ordered_qty ?? 0,
           billed_qty: it.billed_qty ?? 0,
           source_invoice_item_id: it.source_invoice_item_id ?? 0,
+          unit_ids: it.inventory_unit_id ? [it.inventory_unit_id] : [],
         }, taxMode),
       ),
     );
@@ -788,6 +887,9 @@ export default function ProductTable({
           product_name: String(r.product_name || r.code),
           product_code: String(r.product_code || ""),
           qty: Number(r.qty),
+          ...(type === "purchase"
+            ? { tracking_mode: String(r.tracking_mode || "quantity") }
+            : {}),
           unit: String(r.unit || "Nos"),
           rate: Number(r.rate),
           discount_pct: Number(r.dis_pct),
@@ -808,9 +910,28 @@ export default function ProductTable({
           // Phase 3B -- one entry per physical unit for a serial/imei
           // tracked line; [] (ignored server-side) for everything else.
           units: Array.isArray(r.units) ? r.units : [],
+          // Phase 3D -- exact InventoryUnit ids selected for a sale line
+          // (inventoryUnitMode="sell" only); undefined everywhere else.
+          ...(inventoryUnitMode === "sell"
+            ? { unit_ids: Array.isArray((r as any).unit_ids) ? (r as any).unit_ids : [] }
+            : {}),
+          // Phase 3E.2 -- the single exact InventoryUnit this return line
+          // returns (inventoryUnitMode="return" only). A return row's
+          // unit_ids always holds at most one id (see
+          // handleReturnUnitsSaved above); null/undefined here for a
+          // normal quantity-tracked line, matching backend
+          // SalesReturnItemCreate.inventory_unit_id's Optional[int].
+          ...(inventoryUnitMode === "return"
+            ? {
+                inventory_unit_id:
+                  Array.isArray((r as any).unit_ids) && (r as any).unit_ids.length > 0
+                    ? (r as any).unit_ids[0]
+                    : null,
+              }
+            : {}),
         })),
     );
-  }, [rows, onGetItems, isPresetMode]);
+  }, [rows, onGetItems, isPresetMode, type, inventoryUnitMode]);
 
   // ── Notify parent of totals (only counts selected rows in preset mode) ───
   useEffect(() => {
@@ -1429,6 +1550,30 @@ export default function ProductTable({
                               </button>
                             );
                           })()}
+                        {allowUnitSelection &&
+                          (row as any).tracking_mode &&
+                          (row as any).tracking_mode !== "quantity" && (() => {
+                            const isReturn = inventoryUnitMode === "return";
+                            const selectedCount = Array.isArray((row as any).unit_ids)
+                              ? (row as any).unit_ids.length
+                              : 0;
+                            const complete = selectedCount > 0 && selectedCount === (Number(row.qty) || 0);
+                            return (
+                              <button
+                                onClick={() => (isReturn ? openReturnUnitsFlow(rowIdx) : openSellUnitsFlow(rowIdx))}
+                                disabled={!row.product_id}
+                                className={`relative p-1 rounded transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${complete ? "text-[#0146AD] hover:bg-blue-50" : "text-red-500 hover:bg-red-50"}`}
+                                title={
+                                  complete
+                                    ? `${selectedCount} unit(s) selected`
+                                    : `Select the exact ${(row as any).tracking_mode === "imei" ? "IMEI" : "Serial Number"} unit(s) being ${isReturn ? "returned" : "sold"}`
+                                }
+                              >
+                                <Hash className="w-3.5 h-3.5" />
+                                <span className={`absolute top-0 right-0 w-1.5 h-1.5 rounded-full ${complete ? "bg-[#0146AD]" : "bg-red-500"}`} />
+                              </button>
+                            );
+                          })()}
                       </div>
                     </td>
                   )}
@@ -1509,6 +1654,32 @@ export default function ProductTable({
         requiredQty={unitsRowIdx !== null ? Number(rows[unitsRowIdx]?.qty) || 0 : 0}
         existingUnits={unitsRowIdx !== null ? (rows[unitsRowIdx] as any)?.units : undefined}
         onSave={handleUnitsSaved}
+      />
+
+      <SelectInventoryUnitsModal
+        open={sellUnitsRowIdx !== null}
+        onClose={closeSellUnitsFlow}
+        productId={sellUnitsRowIdx !== null ? Number(rows[sellUnitsRowIdx]?.product_id) || null : null}
+        productName={sellUnitsRowIdx !== null ? String(rows[sellUnitsRowIdx]?.product_name || "") : ""}
+        trackingMode={sellUnitsRowIdx !== null ? ((rows[sellUnitsRowIdx] as any)?.tracking_mode === "imei" ? "imei" : "serial") : "serial"}
+        existingUnitIds={sellUnitsRowIdx !== null ? (rows[sellUnitsRowIdx] as any)?.unit_ids : undefined}
+        onSave={handleSellUnitsSaved}
+      />
+
+      <SelectInventoryUnitsModal
+        open={returnUnitsRowIdx !== null}
+        onClose={closeReturnUnitsFlow}
+        mode="return"
+        productId={returnUnitsRowIdx !== null ? Number(rows[returnUnitsRowIdx]?.product_id) || null : null}
+        productName={returnUnitsRowIdx !== null ? String(rows[returnUnitsRowIdx]?.product_name || "") : ""}
+        trackingMode={returnUnitsRowIdx !== null ? ((rows[returnUnitsRowIdx] as any)?.tracking_mode === "imei" ? "imei" : "serial") : "serial"}
+        existingUnitIds={returnUnitsRowIdx !== null ? (rows[returnUnitsRowIdx] as any)?.unit_ids : undefined}
+        invoiceItemId={
+          returnUnitsRowIdx !== null
+            ? Number((rows[returnUnitsRowIdx] as any)?.source_invoice_item_id) || null
+            : null
+        }
+        onSave={handleReturnUnitsSaved}
       />
     </div>
   );

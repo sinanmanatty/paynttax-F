@@ -37,6 +37,20 @@ function isService(product: any): boolean {
   return String(product.item_type || "product").toLowerCase() === "service";
 }
 
+// Phase 3D -- a serial/IMEI-tracked electronics product has no
+// InventoryUnit selection step anywhere in the KOT flow (KOT deducts
+// stock at creation time with no unit picker at all -- see
+// repository/billing/KotRepository.py::create_kot), and is hard-blocked
+// server-side for the identical reason (assert_no_unit_tracked_items in
+// repository/inventory/productRepository.py). Filtered out of the
+// catalog entirely here, same "shown-then-rejected is worse than never
+// shown" convention as isService above -- a cashier should never be able
+// to tap a phone/IMEI item onto a KOT ticket at all, on this screen.
+function isUnitTracked(product: any): boolean {
+  const mode = String(product.tracking_mode || "quantity").toLowerCase();
+  return mode === "serial" || mode === "imei";
+}
+
 const normalize = (v: any) => String(v || "").trim().toLowerCase();
 
 // Stock indicator is a colored line down the card's left edge -- no
@@ -124,6 +138,7 @@ export default function ProductCatalog({ products, categoryId, onAddItem, showIm
     const q = normalize(search);
     return products.filter((p) => {
       if (isService(p)) return false;
+      if (isUnitTracked(p)) return false;
       const matchesCategory = categoryId === "all" || p.category_id === categoryId;
       if (!matchesCategory) return false;
       if (!q) return true;
