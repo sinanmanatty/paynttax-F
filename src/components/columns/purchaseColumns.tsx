@@ -10,6 +10,7 @@ export type PurchaseRow = {
   vat: string;
   grand: string;
   status: string;
+  canEdit?: boolean;
 
   info?: { label: string; value: string }[];
   details?: any[];

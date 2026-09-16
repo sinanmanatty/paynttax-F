@@ -17,6 +17,17 @@ export interface PurchaseOrderItemCreate {
   // Tax has Tax Components under it. Empty/omitted when it doesn't.
   components?: any[];
   reason?: string;
+  // Phase 3B -- one entry per physical unit for a serial/imei tracked
+  // Purchase line. Populated only by ProductTable when type="purchase";
+  // every other consumer of this shared type leaves it empty/absent.
+  units?: { serial_number?: string; imei1?: string; imei2?: string }[];
+  // Phase 3D -- exact InventoryUnit ids selected for a serial/IMEI
+  // tracked SALE line (the sell-side counterpart to `units` above, which
+  // is purchase-side only). Populated only by ProductTable when
+  // inventoryUnitMode="sell"; every other consumer of this shared type
+  // leaves it empty/absent. See billingPage.tsx / POSPaymentPage.tsx,
+  // which forward this straight into InvoiceItemCreate.unit_ids.
+  unit_ids?: number[];
 }
 
 export interface PurchaseOrderCreate {

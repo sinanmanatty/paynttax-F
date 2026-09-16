@@ -424,6 +424,23 @@ export default function POSPaymentPage({
       discount_pct: Number(item.discount_pct || 0),
       tax_pct: Number(item.tax_pct || 0),
       batch_id: item.batch_id ? Number(item.batch_id) : undefined,
+      // Phase 3D — exact InventoryUnit ids selected for a serial/IMEI
+      // tracked line, forwarded straight through from whatever the cart
+      // item already carries. NOTE (known gap, not silently assumed
+      // done): the pos.tsx tile-grid cart this component is fed from
+      // does not yet populate `unit_ids` on add-to-cart — it has its own
+      // resolveBatchForSale-style auto/prompt/block flow for batches
+      // (see pos.tsx::addToCart) that a unit picker would need to mirror,
+      // which was not implemented in this pass. Posting a serial/IMEI
+      // line added through pos.tsx today fails cleanly at the backend
+      // (services/billing/invoicePostingService.py::sell_tracked_units_
+      // for_invoice_items — "Expected N inventory unit(s)… got 0", HTTP
+      // 400) rather than silently mis-selling — this line exists so that
+      // gap is the ONLY thing standing between pos.tsx and full Phase 3D
+      // support, not this payload builder too.
+      unit_ids: Array.isArray(item.unit_ids) && item.unit_ids.length > 0
+        ? item.unit_ids.map(Number)
+        : undefined,
     })),
   });
 

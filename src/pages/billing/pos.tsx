@@ -35,6 +35,7 @@ import type { HoldItem } from "../../components/POS/RecallHoldModal";
 
 import POSPaymentPage from "../../components/payment/POSPaymentPage";
 import BatchPickerModal from "../../components/Billing/BatchPickerModal";
+import SelectInventoryUnitsModal from "../../components/Billing/SelectInventoryUnitsModal";
 
 import {
   getProducts,
@@ -270,6 +271,16 @@ export default function POS() {
     null,
   );
 
+  // Phase 3D -- product (fresh tile tap) or existing cart line (tile
+  // tapped again, or the cart's own "+") awaiting an InventoryUnit
+  // selection. Set by addToCart/updateQty, resolved by the cashier
+  // picking in SelectInventoryUnitsModal, which then commits the line
+  // via handleUnitSelectionSaved -- see makeLineKey/commitAddToCart above
+  // for the same shape this mirrors on the batch side.
+  const [unitSelectTarget, setUnitSelectTarget] = useState<any | null>(
+    null,
+  );
+
   // Physical barcode scanners type into whatever field has focus, so the
   // "Scan barcode..." input needs to hold focus continuously. Owned here
   // (not in POSHeader) so the click-refocus effect below can reach it.
@@ -296,7 +307,8 @@ export default function POS() {
     showSalesInfo ||
     showQuickPayment ||
     editingCartItem !== null ||
-    batchPromptProduct !== null;
+    batchPromptProduct !== null ||
+    unitSelectTarget !== null;
 
   // Re-focus the barcode input after a click on "dead space" (a product
   // tile, empty cart area, category list, etc.) so the scanner stays ready
@@ -708,6 +720,16 @@ export default function POS() {
     (!product.is_non_inventory &&
       String(product.item_type || "product").toLowerCase() !== "service");
 
+  // Phase 3D -- same guard as billingPage.tsx/ProductTable.tsx's
+  // inventoryUnitMode="sell" gate: a serial/IMEI-tracked product has no
+  // batch concept and must go through the InventoryUnit picker instead of
+  // the batch-resolution/qty-increment path below (see addToCart and
+  // updateQty).
+  const isUnitTracked = (product: any) => {
+    const mode = String(product.tracking_mode || "quantity").toLowerCase();
+    return mode === "serial" || mode === "imei";
+  };
+
   // Blocks adding a product that can't actually be sold: no sellable price,
   // or (for stock-tracked items) nothing left in stock. Returns a reason
   // string for the toast, or null if the product is sellable.
@@ -875,6 +897,20 @@ export default function POS() {
     const blockReason = getUnsellableReason(product);
     if (blockReason) {
       toast.error(blockReason);
+      return;
+    }
+
+    // Phase 3D -- a serial/IMEI-tracked electronics product has no batch
+    // to resolve; it goes straight to the InventoryUnit picker instead.
+    // Tapping an already-in-cart tracked tile reopens the SAME picker
+    // pre-checked with whatever this line already has selected (letting
+    // the cashier extend or change the selection) rather than blindly
+    // incrementing qty -- qty is always derived from the selection count
+    // on save, see handleUnitSelectionSaved below.
+    if (isUnitTracked(product)) {
+      const lineKey = makeLineKey(product.id);
+      const existingLine = cart.find((item) => item.line_key === lineKey);
+      setUnitSelectTarget(existingLine || product);
       return;
     }
 
@@ -1159,6 +1195,40 @@ export default function POS() {
   // product id — see makeLineKey above. Targets exactly one cart line even
   // when the same product appears on multiple lines for different batches.
   const updateQty = (lineKey: string, type: string) => {
+    const item = cart.find((i) => i.line_key === lineKey);
+
+    // Phase 3D -- a tracked line's qty is always the selection count, so
+    // plain +/- (which only ever adds/subtracts 1 from qty, never
+    // touching unit_ids) would desync the two. "+" reopens the picker
+    // (reuses addToCart, which pre-checks this line's current
+    // selection); "-" drops the last selected unit, or removes the line
+    // entirely once nothing would be left -- matching the qty-hits-0
+    // removal behavior below. "remove" falls through unchanged: nothing
+    // is reserved server-side for a draft selection (Phase 3D has no
+    // RESERVED status), so there is nothing to release here.
+    if (item && isUnitTracked(item) && type !== "remove") {
+      if (type === "inc") {
+        addToCart(item);
+        return;
+      }
+      const currentIds: number[] = Array.isArray(item.unit_ids)
+        ? item.unit_ids
+        : [];
+      if (currentIds.length <= 1) {
+        commitCartChange(cart.filter((i) => i.line_key !== lineKey));
+        return;
+      }
+      const nextIds = currentIds.slice(0, -1);
+      commitCartChange(
+        cart.map((i) =>
+          i.line_key === lineKey
+            ? { ...i, qty: nextIds.length, unit_ids: nextIds }
+            : i,
+        ),
+      );
+      return;
+    }
+
     const nextCart = cart
       .map((item) =>
         item.line_key === lineKey
@@ -1176,6 +1246,40 @@ export default function POS() {
       .filter((item) => item.qty > 0);
 
     commitCartChange(nextCart);
+  };
+
+  // Phase 3D -- commits the InventoryUnit picker's selection onto the
+  // target line (a fresh product, a tile tapped again, or the cart's own
+  // "+"). qty is ALWAYS the selection count, mirroring ProductTable's
+  // handleSellUnitsSaved -- never independently incremented for a
+  // tracked line. The modal itself never calls onSave with an empty
+  // selection (Select is disabled at 0), so unit_ids here is never []
+  // when this runs.
+  const handleUnitSelectionSaved = (unitIds: number[]) => {
+    if (!unitSelectTarget) return;
+    const lineKey = makeLineKey(unitSelectTarget.id);
+    const exist = cart.find((item) => item.line_key === lineKey);
+
+    if (exist) {
+      commitCartChange(
+        cart.map((item) =>
+          item.line_key === lineKey
+            ? { ...item, qty: unitIds.length, unit_ids: unitIds }
+            : item,
+        ),
+      );
+    } else {
+      commitCartChange([
+        ...cart,
+        {
+          ...unitSelectTarget,
+          qty: unitIds.length,
+          unit_ids: unitIds,
+          line_key: lineKey,
+        },
+      ]);
+    }
+    setUnitSelectTarget(null);
   };
 
   const updateCartItem = (updatedItem: any) => {
@@ -1483,6 +1587,21 @@ export default function POS() {
     recallCount: heldInvoices.length,
     onPayClick: () => {
       if (browsingInvoiceId != null) return;
+      // Backend remains authoritative on availability. Block checkout when
+      // a serial/IMEI line has no exact unit selection or qty is desynced.
+      const incompleteUnitLine = cart.find(
+        (item) =>
+          isUnitTracked(item) &&
+          (!Array.isArray(item.unit_ids) ||
+            item.unit_ids.length === 0 ||
+            item.unit_ids.length !== item.qty),
+      );
+      if (incompleteUnitLine) {
+        toast.error(
+          `${incompleteUnitLine.name || incompleteUnitLine.product_name || "Item"}: select the exact unit(s) before checkout.`,
+        );
+        return;
+      }
       setShowPaymentPage(true);
       setCartSheetOpen(false);
     },
@@ -1741,6 +1860,24 @@ export default function POS() {
             }
             setBatchPromptProduct(null);
           }}
+        />
+
+        <SelectInventoryUnitsModal
+          open={!!unitSelectTarget}
+          onClose={() => setUnitSelectTarget(null)}
+          productId={unitSelectTarget ? Number(unitSelectTarget.id) : null}
+          productName={
+            unitSelectTarget
+              ? String(unitSelectTarget.name || unitSelectTarget.product_name || "")
+              : ""
+          }
+          trackingMode={unitSelectTarget?.tracking_mode === "imei" ? "imei" : "serial"}
+          existingUnitIds={
+            Array.isArray(unitSelectTarget?.unit_ids)
+              ? unitSelectTarget.unit_ids
+              : undefined
+          }
+          onSave={handleUnitSelectionSaved}
         />
 
         <MoreSalesInfoModal

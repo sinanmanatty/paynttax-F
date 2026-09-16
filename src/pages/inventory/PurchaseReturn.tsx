@@ -12,6 +12,7 @@ import BillingField from "../../components/Billing/BillingField";
 import { inputCls, selectCls } from "../../components/Billing/billingStyles";
 import SupplierSearchInput from "../../components/common/SupplierSearchInput";
 import ProductTable, { type PresetItem } from "../../components/Billing/ProductTable";
+import PurchaseReturnInventoryUnitSelector from "../../components/inventory/PurchaseReturnInventoryUnitSelector";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import ActionFooter from "../../components/Billing/ActionFooter";
@@ -37,7 +38,10 @@ import {
   getPurchaseReturnById,
   getPurchaseReturnDrafts,
   deleteDraftPurchaseReturn,
+  getReturnableInventoryUnits,
+  createInventoryUnitPurchaseReturn,
   type ReturnableItem,
+  type ReturnableInventoryUnit,
   type PurchaseReturnItemCreate,
 } from "../../services/inventory/purchaseReturnService";
 import { getAllPurchases } from "../../services/inventory/purchaseService";
@@ -49,7 +53,7 @@ import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 
 function toPresetItems(items: ReturnableItem[]): PresetItem[] {
   return items
-    .filter((i) => i.returnable_qty > 0)
+    .filter((i) => i.returnable_qty > 0 && !["serial", "imei"].includes(i.tracking_mode || "quantity"))
     .map((i) => ({
       product_id: i.product_id,
       product_name: i.product_name,
@@ -161,6 +165,8 @@ export default function PurchaseReturnPage() {
   const [purchases, setPurchases] = useState<any[]>([]);
   const [presetItems, setPresetItems] = useState<PresetItem[] | undefined>(undefined);
   const [loadingItems, setLoadingItems] = useState(false);
+  const [returnableUnits, setReturnableUnits] = useState<ReturnableInventoryUnit[]>([]);
+  const [selectedUnitIds, setSelectedUnitIds] = useState<number[]>([]);
   const [, setSelectedCount] = useState(0);
 
   const [saving, setSaving] = useState(false);
@@ -200,6 +206,7 @@ export default function PurchaseReturnPage() {
   const printAfterSaveRef = useRef(false);
   const loadedRouteStateRef = useRef(false);
   const loadedReturnIdRef = useRef<number | null>(null);
+  const unitReturnIdempotencyRef = useRef<string | null>(null);
   const routeState = location.state as
     | {
         source?: string;
@@ -244,13 +251,19 @@ export default function PurchaseReturnPage() {
       phone: "",
     }));
     setPresetItems(undefined);
+    setReturnableUnits([]);
+    setSelectedUnitIds([]);
+    unitReturnIdempotencyRef.current = null;
     returnableLimitRef.current = new Map();
 
     if (!purchaseId) return;
 
     setLoadingItems(true);
-    getReturnableItems(Number(purchaseId))
-      .then((res) => {
+    Promise.all([
+      getReturnableItems(Number(purchaseId)),
+      getReturnableInventoryUnits(Number(purchaseId)).catch(() => ({ data: { data: { units: [] } } })),
+    ])
+      .then(([res, unitRes]) => {
         const data = res.data?.data;
         if (!data) return;
 
@@ -269,8 +282,9 @@ export default function PurchaseReturnPage() {
 
         const mapped = toPresetItems(items);
         setPresetItems(mapped);
+        setReturnableUnits(unitRes.data?.data?.units || []);
 
-        if (mapped.length === 0) {
+        if (mapped.length === 0 && !(unitRes.data?.data?.units || []).length) {
           toast("All items from this purchase have already been fully returned.", { icon: "ℹ️" });
         }
       })
@@ -377,8 +391,12 @@ export default function PurchaseReturnPage() {
       return false;
     }
     const items = getValidItems();
-    if (items.length === 0) {
+    if (items.length === 0 && selectedUnitIds.length === 0) {
       toast.error("Please add at least one item with a return quantity");
+      return false;
+    }
+    if (items.length > 0 && selectedUnitIds.length > 0) {
+      toast.error("Return quantity items and exact IMEI/serial units in separate documents");
       return false;
     }
 
@@ -406,6 +424,10 @@ export default function PurchaseReturnPage() {
   // fix #6: Save & Print — capture snapshot before clear, open print after API
   const handleSaveAndPrint = () => {
     if (!validate()) return;
+    if (selectedUnitIds.length > 0) {
+      toast.error("Post the exact-unit return first, then print it from Purchase Return history");
+      return;
+    }
     printAfterSaveRef.current = true;
     setConfirmOpen(true);
   };
@@ -501,13 +523,34 @@ export default function PurchaseReturnPage() {
         items,
       };
 
-      if (editingReturnId) {
-        await updatePurchaseReturn(editingReturnId, payload);
+      let response: { data?: { data?: { return_no?: string } } } | undefined;
+      if (selectedUnitIds.length > 0) {
+        if (status === "draft") {
+          throw new Error("Exact IMEI/serial supplier returns cannot be saved as draft");
+        }
+        if (!formState.purchase_id) {
+          throw new Error("A linked purchase is required for an exact IMEI/serial return");
+        }
+        if (!unitReturnIdempotencyRef.current) {
+          unitReturnIdempotencyRef.current = crypto.randomUUID();
+        }
+        response = await createInventoryUnitPurchaseReturn({
+          purchase_id: Number(formState.purchase_id),
+          inventory_unit_ids: selectedUnitIds,
+          return_date: formState.return_date,
+          refund_method: (formState.payment_method || "CREDIT").toUpperCase(),
+          bank_id: formState.bank_id || undefined,
+          generate_debit_note: Boolean(formState.generate_debit_note),
+          narration: formState.narration || undefined,
+          idempotency_key: unitReturnIdempotencyRef.current,
+        });
+      } else if (editingReturnId) {
+        response = await updatePurchaseReturn(editingReturnId, payload);
       } else {
-        await createPurchaseReturn(payload);
+        response = await createPurchaseReturn(payload);
       }
 
-      const savedNo = formState.return_no || "PRTN";
+      const savedNo = response?.data?.data?.return_no || formState.return_no || "PRTN";
       setSavedReturnNo(savedNo);
 
       if (status === "draft") {
@@ -521,6 +564,9 @@ export default function PurchaseReturnPage() {
       // reset after capturing print data
       setFormState({ return_date: todayLocalDate() });
       setPresetItems(undefined);
+      setReturnableUnits([]);
+      setSelectedUnitIds([]);
+      unitReturnIdempotencyRef.current = null;
       returnableLimitRef.current = new Map();
       setSubTotal(0);
       setTaxAmount(0);
@@ -532,7 +578,7 @@ export default function PurchaseReturnPage() {
       loadNextReturnNo();
     } catch (err: any) {
       toast.error(
-        err?.response?.data?.detail ||
+        err?.response?.data?.detail || err?.message ||
           (editingReturnId
             ? "Failed to update Purchase Return"
             : "Failed to create Purchase Return"),
@@ -550,6 +596,10 @@ export default function PurchaseReturnPage() {
 
   // Save Draft — no stock/ledger side effects, so it skips the confirm dialog.
   const handleSaveDraftClick = () => {
+    if (selectedUnitIds.length > 0) {
+      toast.error("Exact IMEI/serial supplier returns must be posted immediately");
+      return;
+    }
     if (!formState.purchase_id && !formState.supplier_id) {
       toast.error("Please select a Purchase Invoice or Supplier");
       return;
@@ -565,6 +615,9 @@ export default function PurchaseReturnPage() {
   const handleReset = () => {
     setFormState({ return_date: todayLocalDate() });
     setPresetItems(undefined);
+    setReturnableUnits([]);
+    setSelectedUnitIds([]);
+    unitReturnIdempotencyRef.current = null;
     returnableLimitRef.current = new Map();
     setSubTotal(0);
     setTaxAmount(0);
@@ -652,6 +705,16 @@ export default function PurchaseReturnPage() {
               onTaxChange={setTaxAmount}
               onTaxComponentsChange={setTaxComponents}
               onSelectedCountChange={setSelectedCount}
+            />
+
+            <PurchaseReturnInventoryUnitSelector
+              units={returnableUnits}
+              selectedIds={selectedUnitIds}
+              onChange={(ids) => {
+                setSelectedUnitIds(ids);
+                unitReturnIdempotencyRef.current = null;
+              }}
+              loading={loadingItems}
             />
 
             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-3 bg-[#ebf2fe]">

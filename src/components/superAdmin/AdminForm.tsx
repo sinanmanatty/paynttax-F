@@ -454,7 +454,17 @@ export default function AdminForm({
           )}
         </div>
 
-        {/* ── PASSWORD CHANGE (edit mode — same as SuperAdminForm) ── */}
+        {/* ── PASSWORD CHANGE ──
+            showCurrentPassword only when isSelfProfile -- Admin editing
+            their OWN password (AdminProfileForm.tsx, self-service, goes
+            through /profile/change-password which verifies it). When a
+            Super Admin edits another Admin here (isSelfProfile=false,
+            AdminPage.tsx), this is an administrative reset -- it goes
+            through /admin/{id}/change-password (AdminChangePassword
+            schema, new_password only, no current_password field at all),
+            so asking for the Admin's current password would be both
+            misleading and never actually used. Same pattern already used
+            in SuperAdminForm.tsx. ── */}
         {mode === "edit" && (
           <PasswordChangeSection
             form={form}
@@ -462,7 +472,7 @@ export default function AdminForm({
               setForm(updated);
               setFormData?.(updated);
             }}
-            showCurrentPassword={true}
+            showCurrentPassword={isSelfProfile}
             mode={mode}
           />
         )}

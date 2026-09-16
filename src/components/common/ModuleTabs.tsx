@@ -39,6 +39,7 @@ const billingTabs = [
 const inventoryTabs = [
   { name: "Item", path: "/inventory/add-product", permission: "ITEM" },
   { name: "Stock", path: "/inventory/stock", permission: "STOCK" },
+  { name: "Inventory Units", path: "/inventory/units", permission: "STOCK" },
   {
     name: "Stock Adjustment",
     path: "/inventory/stock-adjustment",

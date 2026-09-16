@@ -28,6 +28,11 @@ export interface InvoiceItemCreate {
   // down the legacy rate-bucket path.
   components?: InvoiceItemTaxComponentCreate[];
   batch_id?: number;
+  // Phase 3D — exact InventoryUnit ids (serial/IMEI physical units) this
+  // line is selling. Undefined/omitted for a normal quantity-tracked
+  // line. See src/components/Billing/SelectInventoryUnitsModal.tsx and
+  // backend schemas/billing/invoiceSchema.py :: InvoiceItemCreate.unit_ids.
+  unit_ids?: number[];
 }
 
 export type InvoiceSourceType =
@@ -95,6 +100,13 @@ export interface InvoiceItemOut {
   tax_pct: number;
   tax_amt: number;
   total: number;
+  // Phase 3D — InventoryUnit ids actually SOLD on this line (empty for a
+  // normal quantity-tracked line, populated only once the invoice is
+  // posted).
+  unit_ids?: number[];
+  // Phase 3D — the raw selection as submitted (draft or posted), used to
+  // rehydrate the unit picker when reopening an invoice for edit.
+  selected_unit_ids?: number[] | null;
 }
 
 export interface InvoiceOut {

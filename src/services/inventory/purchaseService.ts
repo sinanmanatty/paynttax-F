@@ -1,4 +1,5 @@
 import api from "../../api/api";
+import type { InventoryUnitSummary } from "./inventoryUnitService";
 
 // ─── Request Types ────────────────────────────────────────────────────────────
 
@@ -7,12 +8,18 @@ export interface PurchaseItemCreate {
   product_name: string;
   product_code?: string;
   qty: number;
+  tracking_mode?: "quantity" | "serial" | "imei" | string;
   unit: string;
   rate: number;
   discount_pct: number;
   tax_id?: number | null;
   tax_pct: number;
   batch_id?: number;
+  // One entry per physical unit received on this line -- required to
+  // exactly match `qty` when the product is serial/imei tracked (Phase
+  // 3B), ignored for quantity-tracked products. See
+  // schemas/inventory/purchaseSchema.py::InventoryUnitLineIn.
+  units?: { serial_number?: string; imei1?: string; imei2?: string }[];
 }
 
 export interface PurchaseCreate {
@@ -71,6 +78,7 @@ export interface PurchaseItemOut {
   tax_pct: number;
   tax_amt: number;
   total: number;
+  inventory_units?: InventoryUnitSummary[];
 }
 
 export interface PurchaseOut {
@@ -98,6 +106,8 @@ export interface PurchaseOut {
   grand_total: number;
   narration?: string;
   status: string;
+  has_inventory_units?: boolean;
+  can_edit?: boolean;
   created_at: string;
   items: PurchaseItemOut[];
 }

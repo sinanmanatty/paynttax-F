@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useLanguage } from "../../i18n";
+import InventoryUnitSummary from "../inventory/InventoryUnitSummary";
+import type { InventoryUnitSummary as Unit } from "../../services/inventory/inventoryUnitService";
 
 type ExpandedTab = "info" | "details";
 
@@ -10,7 +12,7 @@ type InfoItem = {
 };
 
 type Props = {
-  row: any;
+  row: Record<string, unknown>;
   activeTab: ExpandedTab;
   onTabChange: (tab: ExpandedTab) => void;
 };
@@ -18,7 +20,7 @@ type Props = {
 const DETAIL_TOTAL_KEYS = ["grossAmount", "netValue", "taxAmount", "netAmount"];
 const PAGE_SIZE = 10;
 
-function getExpandedPrefix(row: any) {
+function getExpandedPrefix(row: Record<string, unknown>) {
   if (row.kotNo) return "KOT";
   if (row.purchaseReturnNo) return "PURCHASE RETURN";
   if (row.salesReturnNo) return "SALE RETURN";
@@ -49,8 +51,27 @@ export default function ReportExpandedDetails({
   const [page, setPage] = useState(1);
   const prefix = getExpandedPrefix(row);
   const info = (row.info ?? []) as InfoItem[];
-  const details = (row.details ?? []) as Record<string, any>[];
-  const columns = useMemo(() => Object.keys(details[0] || {}), [details]);
+  const details = useMemo(
+    () => (row.details ?? []) as Record<string, unknown>[],
+    [row.details],
+  );
+  const columns = useMemo(
+    () => Object.keys(details[0] || {}).filter((key) => key !== "inventoryUnits" && key !== "inventory_units"),
+    [details],
+  );
+  const unitGroups = useMemo(
+    () => details
+      .map((item) => ({
+        itemName: String(item.itemName || item.product || "Product"),
+        units: Array.isArray(item.inventoryUnits)
+          ? item.inventoryUnits as Unit[]
+          : Array.isArray(item.inventory_units)
+            ? item.inventory_units as Unit[]
+            : [],
+      }))
+      .filter((group) => group.units.length > 0),
+    [details],
+  );
   const totalPages = Math.max(1, Math.ceil(details.length / PAGE_SIZE));
   const start = (page - 1) * PAGE_SIZE;
   const paginatedDetails = details.slice(start, start + PAGE_SIZE);
@@ -137,7 +158,7 @@ export default function ReportExpandedDetails({
                     <tr key={index} className="border-t border-slate-200">
                       {columns.map((key) => (
                         <td key={key} className="px-3 py-2 text-slate-700">
-                          {item[key] ?? "-"}
+                          {String(item[key] ?? "-")}
                         </td>
                       ))}
                     </tr>
@@ -186,6 +207,7 @@ export default function ReportExpandedDetails({
               </button>
             </div>
           )}
+          <InventoryUnitSummary groups={unitGroups} />
         </div>
       )}
     </>

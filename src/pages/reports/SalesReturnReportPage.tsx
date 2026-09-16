@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
 import { salesReturnReportColumns } from "../../components/columns/salesReturnReportColumns";
 import { getReportErrorMessage, getSalesReturnReport } from "../../services/reports/reportsService";
+import InspectSalesReturnModal from "../../components/Billing/InspectSalesReturnModal";
 
 const localDate = (date: Date) => {
   const year = date.getFullYear();
@@ -42,6 +43,9 @@ export default function SalesReturnReportPage() {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // Phase 3E.2 PART 7 -- inspection modal, opened via the "View" action
+  // (see config.actions.view / onActionClick below).
+  const [inspectReturnId, setInspectReturnId] = useState<number | null>(null);
 
   const loadSalesReturnReport = (filters?: { fromDate?: string; toDate?: string } | null) => {
     setErrorMessage(null);
@@ -81,7 +85,11 @@ export default function SalesReturnReportPage() {
     errorMessage,
     createRoute: "/user/billing/return",
     expandable: true,
-    actions: { print: true, edit: true },
+    // Phase 3E.2 PART 7 -- "view" reuses the existing TableActions.view
+    // key (same pattern as BankBookReportPage.tsx/CashBookReportPage.tsx)
+    // to open the inspection modal for this row's return, alongside its
+    // existing expand-for-item-details behavior.
+    actions: { print: true, edit: true, view: true },
     onActionClick: (type, row) => {
       if (type === "edit") {
         if (row?.canEdit === false || row?.isEditLocked) {
@@ -96,8 +104,21 @@ export default function SalesReturnReportPage() {
           },
         });
       }
+      if (type === "view") {
+        setInspectReturnId(row.id);
+      }
     },
   };
 
-  return <ReportListPage config={config} />;
+  return (
+    <>
+      <ReportListPage config={config} />
+      <InspectSalesReturnModal
+        open={inspectReturnId !== null}
+        onClose={() => setInspectReturnId(null)}
+        returnId={inspectReturnId}
+        onChanged={() => loadSalesReturnReport(initialFilters)}
+      />
+    </>
+  );
 }

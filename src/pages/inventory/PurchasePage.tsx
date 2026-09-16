@@ -376,7 +376,16 @@ export default function PurchasePage() {
   ) => {
     setLoadingSource(true);
     try {
-      const res = await getPurchaseFromPO(sourceId);
+      const [res, productResponse] = await Promise.all([
+        getPurchaseFromPO(sourceId),
+        getProducts(),
+      ]);
+      const trackingByProductId = new Map<number, string>(
+        (productResponse.data?.data || []).map((product: { id: number; tracking_mode?: string }) => [
+          product.id,
+          product.tracking_mode || "quantity",
+        ]),
+      );
       const prefill = res.data?.data;
       if (!prefill) {
         toast.error("Could not load selected document");
@@ -401,6 +410,7 @@ export default function PurchasePage() {
             product_id: item.product_id,
             product_name: item.product_name,
             product_code: item.product_code,
+            tracking_mode: trackingByProductId.get(Number(item.product_id)) || "quantity",
             qty: Number(item.qty || 0),
             unit: item.unit || "Nos",
             rate: Number(item.rate || 0),
@@ -426,8 +436,14 @@ export default function PurchasePage() {
   const loadPurchaseById = (purchaseId: number, fallbackNo?: string) => {
     setEditingPurchaseId(purchaseId);
     setLoadingSource(true);
-    getPurchaseById(purchaseId)
-      .then((res) => {
+    Promise.all([getPurchaseById(purchaseId), getProducts()])
+      .then(([res, productResponse]) => {
+        const trackingByProductId = new Map<number, string>(
+          (productResponse.data?.data || []).map((product: { id: number; tracking_mode?: string }) => [
+            product.id,
+            product.tracking_mode || "quantity",
+          ]),
+        );
         const loaded = res.data?.data ?? res.data;
         setPurchaseNo(loaded.purchase_no || fallbackNo || "");
         setPurchaseDate(String(loaded.purchase_date || "").split("T")[0] || todayLocalDate());
@@ -457,6 +473,7 @@ export default function PurchasePage() {
             product_id: item.product_id,
             product_name: item.product_name,
             product_code: item.product_code,
+            tracking_mode: trackingByProductId.get(Number(item.product_id)) || "quantity",
             qty: Number(item.qty || 0),
             unit: item.unit || "Nos",
             rate: Number(item.rate || 0),
@@ -504,7 +521,17 @@ export default function PurchasePage() {
 
   const validate = () => {
     if (!isPartySelected()) { toast.error("Please select a Supplier or Cash Purchase"); return false; }
-    if (getValidItems().length === 0) { toast.error("Please add at least one item"); return false; }
+    const validItems = getValidItems();
+    if (validItems.length === 0) { toast.error("Please add at least one item"); return false; }
+    const invalidTrackedItem = validItems.find(
+      (item) =>
+        (item.tracking_mode === "serial" || item.tracking_mode === "imei") &&
+        (!Number.isInteger(Number(item.qty)) || Number(item.qty) <= 0),
+    );
+    if (invalidTrackedItem) {
+      toast.error(`${invalidTrackedItem.product_name}: quantity must be a positive whole number`);
+      return false;
+    }
     return true;
   };
 
@@ -757,8 +784,7 @@ export default function PurchasePage() {
 
   // Save Draft — no stock/ledger side effects, so it skips the confirm dialog.
   const handleSaveDraftClick = () => {
-    if (!isPartySelected()) { toast.error("Please select a Supplier or Cash Purchase"); return; }
-    if (getValidItems().length === 0) { toast.error("Please add at least one item"); return; }
+    if (!validate()) return;
     printAfterSaveRef.current = false;
     performSave("draft", false);
   };
