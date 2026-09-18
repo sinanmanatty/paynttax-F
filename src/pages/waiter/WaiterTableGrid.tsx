@@ -35,7 +35,7 @@ function todayWindow() {
 export default function WaiterTableGrid() {
   const { playClick } = useUiClickSound();
   const navigate = useNavigate();
-  const lockTerminal = useAuthStore((state) => state.lockTerminal);
+  const logout = useAuthStore((state) => state.logout);
   const userName = useAuthStore((state) => state.user);
 
   const [tables, setTables] = useState<TableRow[]>([]);
@@ -82,9 +82,9 @@ export default function WaiterTableGrid() {
     });
   };
 
-  const handleLockTerminal = () => {
-    lockTerminal();
-    navigate("/pin-login");
+  const handleLogout = () => {
+    logout();
+    navigate("/login");
   };
 
   if (loading) {
@@ -109,9 +109,9 @@ export default function WaiterTableGrid() {
           </button>
           <button
             type="button"
-            onClick={handleLockTerminal}
+            onClick={handleLogout}
             className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 hover:bg-white/25"
-            title="Lock Terminal / Switch Staff"
+            title="Log Out"
           >
             <LogOut size={16} />
           </button>
