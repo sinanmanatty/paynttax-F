@@ -72,7 +72,7 @@ export default function InvoiceHistoryModal({ open, onClose }: InvoiceHistoryMod
       const paymentMode = getPrintablePaymentMode(full, "CASH");
       const base = await createBasePrintSnapshot({
         documentTitle: "Invoice",
-        invoiceNo: full.invoice_no,
+        invoiceNo: full.invoice_no || "",
         invoiceDate: full.invoice_date,
       });
 
@@ -164,7 +164,7 @@ export default function InvoiceHistoryModal({ open, onClose }: InvoiceHistoryMod
               <tbody>
                 {filtered.map((invoice) => (
                   <tr key={invoice.id} className="border-b border-slate-100 hover:bg-slate-50">
-                    <td className="p-2.5 text-slate-700 font-medium">{invoice.invoice_no}</td>
+                    <td className="p-2.5 text-slate-700 font-medium">{invoice.invoice_no || "Draft"}</td>
                     <td className="p-2.5 text-slate-600">{invoice.invoice_date}</td>
                     <td className="p-2.5 text-slate-600">{invoice.customer_name || "Cash Sale"}</td>
                     <td className="p-2.5 text-slate-600">{invoice.payment_method}</td>

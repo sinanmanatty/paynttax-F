@@ -134,7 +134,7 @@ export default function MoreSalesInfoDrawer({
         </DrawerField>
 
         <DrawerField label="Series">
-          <select value={formState.series || defaultSeries} onChange={(e) => onFormChange("series", e.target.value)} className={inputClass}>
+          <select value={defaultSeries === "BL-SALE" ? defaultSeries : (formState.series || defaultSeries)} onChange={(e) => onFormChange("series", e.target.value)} disabled={defaultSeries === "BL-SALE"} className={inputClass}>
             <option value={defaultSeries}>{defaultSeries}</option>
           </select>
         </DrawerField>

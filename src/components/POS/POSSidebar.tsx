@@ -40,7 +40,7 @@ interface Props {
   invoiceSearch?: string;
   onInvoiceSearchChange?: (value: string) => void;
   onInvoiceSearchSubmit?: () => void;
-  invoiceOptions?: { id: number; invoice_no: string; customer_name?: string }[];
+  invoiceOptions?: { id: number; invoice_no: string | null; customer_name?: string }[];
   onSelectInvoice?: (invoiceId: number) => void;
 
   /** "panel" (default) = existing fixed-width (560px) desktop side panel.
@@ -144,6 +144,11 @@ export default function POSSidebar({
                   empty, becomes a filter as soon as the cashier types.
                   Dropdown lists matching today's invoices; Enter or a
                   click both load and clear back to the placeholder view. */}
+              {!isBrowsing && (
+                <span className="whitespace-nowrap text-[10px] font-semibold leading-tight text-slate-500">
+                  Next (assigned on save)
+                </span>
+              )}
               <div className="relative">
                 <Search
                   size={12}
@@ -191,7 +196,7 @@ export default function POSSidebar({
                         }}
                         className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50"
                       >
-                        <span className="font-semibold text-[#081b3f]">{inv.invoice_no}</span>
+                        <span className="font-semibold text-[#081b3f]">{inv.invoice_no || "Draft"}</span>
                         {inv.customer_name && (
                           <span className="truncate text-xs text-slate-500">{inv.customer_name}</span>
                         )}

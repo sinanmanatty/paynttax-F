@@ -1460,7 +1460,7 @@ export default function POS() {
       setCartRedoStack([]);
       setBrowsingInvoiceId(full.id);
       setBrowsingInvoiceMeta({
-        invoice_no: full.invoice_no,
+        invoice_no: full.invoice_no || "",
         invoice_date: full.invoice_date,
       });
     } catch {
@@ -2711,12 +2711,11 @@ function MoreSalesInfoModal({
             onChange={(nextValue) => update("date", nextValue)}
           />
 
-          <InfoSelect
-            label="SERIES"
-            value={value.series}
-            options={["BL-SALE", "SALE", "POS"]}
-            onChange={(nextValue) => update("series", nextValue)}
-          />
+          {/* Series is assigned by the backend numbering service on save. */}
+          <label className="block">
+            <span className="mb-1 block text-sm font-semibold text-[#263955]">SERIES</span>
+            <input value={value.series || "BL-SALE"} readOnly disabled className="input" />
+          </label>
 
           <InfoSelect
             label="Employee"

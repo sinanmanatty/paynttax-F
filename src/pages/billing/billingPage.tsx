@@ -156,6 +156,7 @@ interface InvoiceFormProps {
   formState: Record<string, any>;
   onFormChange: (key: string, value: any) => void;
   invoiceNo: string;
+  invoiceNoIsPreview: boolean;
   invoiceDate: string;
   onDateChange: (d: string) => void;
   onCreateInvoiceFrom: () => void;
@@ -167,6 +168,7 @@ function InvoiceForm({
   formState,
   onFormChange,
   invoiceNo,
+  invoiceNoIsPreview,
   invoiceDate,
   onDateChange,
   onCreateInvoiceFrom,
@@ -250,8 +252,8 @@ function InvoiceForm({
             {basicOpen && (
               <>
                 <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
-                  <InfoCell label="Invoice No">
-                    <span>{invoiceNo || "-"}</span>
+                  <InfoCell label={invoiceNoIsPreview ? "Next (assigned on save)" : "Invoice No"}>
+                    <span>{invoiceNo || (invoiceNoIsPreview ? "-" : "Draft")}</span>
                   </InfoCell>
                   <InfoCell label="Date">
                     <input
@@ -389,7 +391,11 @@ export default function BillingPage() {
   const currentUserId = useAuthStore((s) => s.userId);
   const { openPrintForm } = usePrintModal();
 
+  // invoiceNo is either the REAL number of a loaded/saved invoice, or the
+  // advisory preview from GET /sale/next-no (invoiceNoIsPreview). The real
+  // number is only ever assigned by the backend when the invoice is posted.
   const [invoiceNo, setInvoiceNo] = useState("");
+  const [invoiceNoIsPreview, setInvoiceNoIsPreview] = useState(true);
   const [invoiceDate, setInvoiceDate] = useState(
     todayLocalDate(),
   );
@@ -569,7 +575,10 @@ export default function BillingPage() {
   // ── Load next invoice number ────────────────────────────────────────────
   const loadNextNo = () => {
     getNextInvoiceNo()
-      .then((res) => setInvoiceNo(res.data?.data?.invoice_no ?? "INV-0001"))
+      .then((res) => {
+        setInvoiceNo(res.data?.data?.invoice_no ?? "");
+        setInvoiceNoIsPreview(true);
+      })
       .catch(() => { });
   };
 
@@ -586,7 +595,8 @@ export default function BillingPage() {
     getInvoiceById(invoiceId)
       .then((res) => {
         const loaded = res.data?.data ?? res.data;
-        setInvoiceNo(loaded.invoice_no || fallbackNo || "");
+        setInvoiceNo(loaded.invoice_no || "");  // drafts have no number yet
+        setInvoiceNoIsPreview(false);
         setInvoiceDate(String(loaded.invoice_date || "").split("T")[0] || todayLocalDate());
         setFormState((prev) => ({
           ...prev,
@@ -846,7 +856,7 @@ export default function BillingPage() {
         stock_location: formState.stock_location_name || undefined,
         stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
         // More Info fields
-        series: formState.series || "BL-SALE",
+        // series is assigned by the backend (numbering series), never sent
         user_id: currentUserId ?? undefined,
         credit_period: formState.credit_period
           ? Number(formState.credit_period)
@@ -925,10 +935,11 @@ export default function BillingPage() {
         toast.success("Related KOTs marked as billed");
       }
 
-      setSavedInvoiceNo(invoiceNo);
+      // Numbers shown/printed always come from the backend save response.
+      setSavedInvoiceNo(savedInvoice?.invoice_no || "");
 
       if (status === "draft") {
-        toast.success(`Draft ${invoiceNo} saved`);
+        toast.success("Draft saved");
       } else {
         setSuccessOpen(true);
       }
@@ -939,7 +950,7 @@ export default function BillingPage() {
           savedInvoice?.payment_method || printSnapshot?.paymentMode || "CASH";
         openPrintForm("invoice", {
           ...printSnapshot,
-          invoiceNo: savedInvoice?.invoice_no || printSnapshot?.invoiceNo || invoiceNo,
+          invoiceNo: savedInvoice?.invoice_no || "",
           invoiceDate:
             savedInvoice?.invoice_date || printSnapshot?.invoiceDate || invoiceDate,
           paymentMode: savedPaymentMode,
@@ -1006,7 +1017,7 @@ export default function BillingPage() {
     const paymentMode = getPrintablePaymentMode(formState, "CASH");
     const base = await createBasePrintSnapshot({
       documentTitle: "Invoice",
-      invoiceNo,
+      invoiceNo: invoiceNoIsPreview ? "" : invoiceNo,
       invoiceDate,
       dueDate: invoiceDate,
     });
@@ -1074,6 +1085,7 @@ export default function BillingPage() {
             formState={formState}
             onFormChange={handleFormChange}
             invoiceNo={invoiceNo}
+            invoiceNoIsPreview={invoiceNoIsPreview}
             invoiceDate={invoiceDate}
             onDateChange={setInvoiceDate}
             onCreateInvoiceFrom={() => setShowFromSource(true)}
@@ -1191,7 +1203,7 @@ export default function BillingPage() {
           getInvoiceDrafts().then((res) =>
             (res.data?.data || []).map((inv: any): DraftRow => ({
               id: inv.id,
-              docNo: inv.invoice_no,
+              docNo: inv.invoice_no || "Draft",
               date: inv.invoice_date || "",
               partyName: inv.customer_name || "Cash Sale",
               netAmount: Number(inv.grand_total || 0),
@@ -1211,14 +1223,14 @@ export default function BillingPage() {
       <DeleteConfirmPopup
         open={confirmOpen}
         title="Save Invoice"
-        message={`Are you sure you want to save Invoice ${invoiceNo || ""}?`}
+        message="Are you sure you want to save this invoice? The invoice number is assigned when it is saved."
         onClose={() => {
           printAfterSaveRef.current = false;
           setConfirmOpen(false);
         }}
         onConfirm={handleConfirmedSave}
         successOpen={successOpen}
-        successMessage={`✓ Invoice ${savedInvoiceNo} created successfully!`}
+        successMessage={savedInvoiceNo ? `✓ Invoice ${savedInvoiceNo} created successfully!` : "✓ Invoice created successfully!"}
         successDuration={3000}
         onSuccessClose={() => { setSuccessOpen(false); navigate("/billing"); }} />
 

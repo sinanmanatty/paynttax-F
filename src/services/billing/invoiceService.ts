@@ -112,7 +112,8 @@ export interface InvoiceItemOut {
 export interface InvoiceOut {
   id: number;
   admin_id: number;
-  invoice_no: string;
+  invoice_no: string | null;   // null while draft; assigned on post
+  series_id?: number | null;
   invoice_date: string;
   customer_id?: number;
   customer_name?: string;

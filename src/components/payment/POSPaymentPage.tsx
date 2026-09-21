@@ -9,7 +9,6 @@ import { getBanks, updateBank } from "../../services/creations/bankService";
 import { getResponseList } from "../../utils/apiResponse";
 import {
   createInvoice,
-  getNextInvoiceNo,
   type InvoiceCreate,
 } from "../../services/billing/invoiceService";
 import { getProductById } from "../../services/creations/productService";
@@ -149,7 +148,6 @@ export default function POSPaymentPage({
       amount: 0,
     },
   ]);
-  const [invoiceNo, setInvoiceNo] = useState("2");
   const [isSaving, setIsSaving] = useState(false);
   const savingRef = useRef(false);
   const [saveError, setSaveError] = useState("");
@@ -239,12 +237,6 @@ export default function POSPaymentPage({
       .catch(() => setBanks([]));
 
   useEffect(() => {
-    getNextInvoiceNo()
-      .then((response) => {
-        const nextNo = response?.data?.data?.invoice_no;
-        if (nextNo) setInvoiceNo(String(nextNo));
-      })
-      .catch(() => setInvoiceNo("2"));
     loadPaymentLedgers();
     loadBanks();
   }, []);
@@ -385,7 +377,7 @@ export default function POSPaymentPage({
     email: customer?.email ?? undefined,
     employee_id: employee?.id ? Number(employee.id) : undefined,
     invoice_date: invoiceDate,
-    series: salesInfo?.series || "BL-SALE",
+    // series/invoice_no are assigned by the backend when the invoice is posted
     sales_ledger: salesInfo?.salesLedger || "SALE",
     pricelist: salesInfo?.pricelist || "Default",
     stock_location: salesInfo?.stockLocation,
@@ -458,7 +450,7 @@ export default function POSPaymentPage({
     );
     const base = await createBasePrintSnapshot({
       documentTitle: "Invoice",
-      invoiceNo: savedInvoice?.invoice_no || invoiceNo,
+      invoiceNo: savedInvoice?.invoice_no || "",
       invoiceDate: savedInvoice?.invoice_date || invoiceDate,
     });
     return {
