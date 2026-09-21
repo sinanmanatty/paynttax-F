@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import { LogOut, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useAuthStore } from "../../store/authStore";
 import { useUiClickSound } from "../../hooks/useUiClickSound";
 import { getTables, getKots } from "../../services/creations/kotMasterService";
@@ -35,7 +35,6 @@ function todayWindow() {
 export default function WaiterTableGrid() {
   const { playClick } = useUiClickSound();
   const navigate = useNavigate();
-  const lockTerminal = useAuthStore((state) => state.lockTerminal);
   const userName = useAuthStore((state) => state.user);
 
   const [tables, setTables] = useState<TableRow[]>([]);
@@ -82,11 +81,6 @@ export default function WaiterTableGrid() {
     });
   };
 
-  const handleLockTerminal = () => {
-    lockTerminal();
-    navigate("/pin-login");
-  };
-
   if (loading) {
     return <div className="p-6 text-center text-slate-500">Loading tables…</div>;
   }
@@ -106,14 +100,6 @@ export default function WaiterTableGrid() {
             title="Refresh"
           >
             <RefreshCw size={16} />
-          </button>
-          <button
-            type="button"
-            onClick={handleLockTerminal}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 hover:bg-white/25"
-            title="Lock Terminal / Switch Staff"
-          >
-            <LogOut size={16} />
           </button>
         </div>
       </header>
