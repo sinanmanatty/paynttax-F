@@ -1,7 +1,7 @@
 import { Minus, Plus, Trash2, User } from "lucide-react";
 import { useAuthStore } from "../../../store/authStore";
 import type { CartLine, OrderType } from "../../../store/posOrderStore";
-import { calcTaxLine, calcTaxTotals } from "../../../utils/taxCalculation";
+import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../../utils/marginPreview";
 import type { OfferPreview } from "../../../services/billing/offerResolutionService";
 
 type Props = {
@@ -82,12 +82,10 @@ export default function CartPanel({
 }: Props) {
   const isWaiter = useAuthStore((state) => state.staffRole === "waiter");
   const rows = cart.map((line) =>
-    calcTaxLine(
-      { qty: line.qty, rate: line.rate, discount_pct: line.discount_pct, tax_pct: line.tax_pct },
-      "exclusive",
-    ),
+    calcPreviewSalesLine(line, "exclusive"),
   );
-  const totals = calcTaxTotals(rows, discountAmount);
+  // Invoice discount is allocated to the lines before tax (shared rule).
+  const totals = calcPreviewSalesInvoice(cart, "exclusive", discountAmount).totals;
 
   return (
     <aside className="flex min-h-0 w-[640px] flex-1 flex-col border-l border-[#E0E0E0] bg-white">

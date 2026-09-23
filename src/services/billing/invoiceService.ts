@@ -13,6 +13,9 @@ export interface InvoiceItemTaxComponentCreate {
 }
 
 export interface InvoiceItemCreate {
+  /** Editing: the InvoiceItem.id this line was loaded from -- lets the
+   *  backend keep a POSTED line's frozen Tax-on-Margin snapshot. */
+  invoice_item_id?: number;
   product_id?: number;
   product_name: string;
   product_code?: string;
@@ -97,9 +100,13 @@ export interface InvoiceItemOut {
   amount: number;
   discount_pct: number;
   discount_amt: number;
+  tax_id?: number | null;
   tax_pct: number;
   tax_amt: number;
   total: number;
+  batch_id?: number | null;
+  batch_no?: string | null;       // resolved server-side for display
+  tracking_mode?: string | null;  // product's quantity/serial/imei mode
   // Phase 3D — InventoryUnit ids actually SOLD on this line (empty for a
   // normal quantity-tracked line, populated only once the invoice is
   // posted).
@@ -107,6 +114,10 @@ export interface InvoiceItemOut {
   // Phase 3D — the raw selection as submitted (draft or posted), used to
   // rehydrate the unit picker when reopening an invoice for edit.
   selected_unit_ids?: number[] | null;
+  // Tax-on-Margin snapshot (frozen server-side at line calculation).
+  is_tax_on_margin?: boolean;
+  cost_basis?: number | null;   // per-unit acquisition cost
+  taxable_base?: number | null; // total taxable base of the line
 }
 
 export interface InvoiceOut {

@@ -24,6 +24,7 @@ import BillingField from "../../components/Billing/BillingField";
 import { inputCls } from "../../components/Billing/billingStyles";
 import { useCustomers } from "../../components/Billing/useCustomers";
 import SummaryCard from "../../components/Billing/SummaryCard";
+import { mapInvoiceItemsForEdit } from "./invoiceEditMapping";
 import ActionFooter from "../../components/Billing/ActionFooter";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
@@ -425,6 +426,8 @@ export default function BillingPage() {
 
   // ── Totals ────────────────────────────────────────────────────────────────
   const [subTotal, setSubTotal] = useState(0);
+  // Taxable value (differs from Sub Total only for Tax-on-Margin rows).
+  const [taxableTotal, setTaxableTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
   const [taxComponents, setTaxComponents] = useState<{ component_name: string; amount: number }[]>([]);
   const [itemsTotal, setItemsTotal] = useState(0); // subTotal + tax, pre discount/adjustment
@@ -439,6 +442,7 @@ export default function BillingPage() {
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [savedInvoiceNo, setSavedInvoiceNo] = useState("");
+  const [savedWasUpdate, setSavedWasUpdate] = useState(false);
   const [editingInvoiceId, setEditingInvoiceId] = useState<number | null>(null);
   const [pendingKotInvoice, setPendingKotInvoice] =
     useState<PendingKotInvoice | null>(null);
@@ -625,18 +629,9 @@ export default function BillingPage() {
           source_ids: loaded.source_ids || undefined,
           source_no: loaded.source_no || undefined,
         }));
-        setPrefillItems(
-          (loaded.items || []).map((item: any) => ({
-            product_id: item.product_id,
-            product_name: item.product_name,
-            product_code: item.product_code,
-            qty: Number(item.qty || 0),
-            unit: item.unit || "Nos",
-            rate: Number(item.rate || 0),
-            discount_pct: Number(item.discount_pct || 0),
-            tax_pct: Number(item.tax_pct || 0),
-          })),
-        );
+        // Keeps every line's saved identity (tax_id, batch, units, ...)
+        // -- see invoiceEditMapping.ts.
+        setPrefillItems(mapInvoiceItemsForEdit(loaded));
         setDiscountAmount(Number(loaded.discount_amount || 0));
         setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
         toast.success(`Loaded ${loaded.invoice_no || fallbackNo || "invoice"}`);
@@ -894,6 +889,9 @@ export default function BillingPage() {
             : undefined,
         status,
         items: validItems.map((i): InvoiceItemCreate => ({
+          invoice_item_id: editingInvoiceId && (i as any).invoice_item_id
+            ? Number((i as any).invoice_item_id)
+            : undefined,
           product_id: i.product_id || undefined,
           product_name: i.product_name || "KOT Item",
           product_code: i.product_code || "",
@@ -937,6 +935,7 @@ export default function BillingPage() {
 
       // Numbers shown/printed always come from the backend save response.
       setSavedInvoiceNo(savedInvoice?.invoice_no || "");
+      setSavedWasUpdate(Boolean(editingInvoiceId));
 
       if (status === "draft") {
         toast.success("Draft saved");
@@ -982,9 +981,15 @@ export default function BillingPage() {
       loadNextNo();
     } catch (err: any) {
       printAfterSaveRef.current = false;
+      const detail = err?.response?.data?.detail;
+      // 409 = invoice has linked sales returns: the backend explains which
+      // edits are blocked and what to do -- show it verbatim, long enough
+      // to read. Non-string details (e.g. 422 validation arrays) fall back.
       toast.error(
-        err?.response?.data?.detail ||
-        (editingInvoiceId ? "Failed to update Invoice" : "Failed to create Invoice"),
+        typeof detail === "string" && detail
+          ? detail
+          : (editingInvoiceId ? "Failed to update Invoice" : "Failed to create Invoice"),
+        err?.response?.status === 409 ? { duration: 9000 } : undefined,
       );
     } finally {
       setSaving(false);
@@ -1045,6 +1050,9 @@ export default function BillingPage() {
           tax: i.tax_pct,
           total: i.qty * i.rate,
           components: (i as any).components || [],
+          ...((i as any).is_tax_on_margin
+            ? { taxableAmount: Number((i as any).taxable_base ?? 0), taxAmount: Number((i as any).tax_amt ?? 0) }
+            : {}),
         })),
       subtotal: subTotal,
       taxAmount,
@@ -1109,7 +1117,9 @@ export default function BillingPage() {
               onGetItems={handleGetItems}
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
+              onTaxableChange={setTaxableTotal}
               onTaxChange={setTaxAmount}
+              headerDiscount={discountAmount}
               onTaxComponentsChange={setTaxComponents}
             />
 
@@ -1152,6 +1162,7 @@ export default function BillingPage() {
                 <SummaryCard
                   type={type}
                   subTotal={subTotal}
+                  taxableAmount={taxableTotal}
                   taxAmount={taxAmount}
                   taxComponents={taxComponents}
                   itemsTotal={itemsTotal}
@@ -1230,7 +1241,7 @@ export default function BillingPage() {
         }}
         onConfirm={handleConfirmedSave}
         successOpen={successOpen}
-        successMessage={savedInvoiceNo ? `✓ Invoice ${savedInvoiceNo} created successfully!` : "✓ Invoice created successfully!"}
+        successMessage={`✓ Invoice ${savedInvoiceNo ? `${savedInvoiceNo} ` : ""}${savedWasUpdate ? "updated" : "created"} successfully!`}
         successDuration={3000}
         onSuccessClose={() => { setSuccessOpen(false); navigate("/billing"); }} />
 

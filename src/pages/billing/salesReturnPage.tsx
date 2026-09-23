@@ -239,6 +239,8 @@ export default function SalesReturnPage() {
 
   // ── Totals ────────────────────────────────────────────────────────────────
   const [subTotal, setSubTotal] = useState(0);
+  // Taxable value (differs from Sub Total only for Tax-on-Margin rows).
+  const [taxableTotal, setTaxableTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
   const [taxComponents, setTaxComponents] = useState<{ component_name: string; amount: number }[]>([]);
   const [itemsTotal, setItemsTotal] = useState(0); // subTotal + tax, pre discount/adjustment
@@ -404,6 +406,9 @@ export default function SalesReturnPage() {
             discount_pct: Number(item.discount_pct || 0),
             tax_pct: Number(item.tax_pct || 0),
             source_invoice_item_id: item.source_invoice_item_id ?? undefined,
+            is_tax_on_margin: Boolean(item.is_tax_on_margin),
+            cost_basis: item.cost_basis ?? null,
+            header_discount_per_unit: Number(item.header_discount_per_unit || 0),
           })),
         );
         setDiscountAmount(Number(loaded.discount_amount || 0));
@@ -716,6 +721,7 @@ export default function SalesReturnPage() {
               onGetItems={(fn) => { getItemsRef.current = fn; }}
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
+              onTaxableChange={setTaxableTotal}
               onTaxChange={setTaxAmount}
               onTaxComponentsChange={setTaxComponents}
             />
@@ -737,6 +743,7 @@ export default function SalesReturnPage() {
                 <SummaryCard
                   type={type}
                   subTotal={subTotal}
+                  taxableAmount={taxableTotal}
                   taxAmount={taxAmount}
                   taxComponents={taxComponents}
                   itemsTotal={itemsTotal}

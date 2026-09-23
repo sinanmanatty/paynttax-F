@@ -17,6 +17,12 @@ export type InvoiceItem = {
    *  has Tax Components. When present, templates should show these
    *  instead of a single flat "tax%" figure. Empty/omitted otherwise. */
   components?: InvoiceItemTaxComponent[];
+  /** Tax-on-Margin line only: the frozen margin taxable base and its tax.
+   *  When present, templates must show THESE as the line's taxable value /
+   *  tax instead of deriving taxable = qty x price (which would imply a
+   *  false effective rate). Omitted for normal lines. */
+  taxableAmount?: number;
+  taxAmount?: number;
 };
 
 export type InvoiceTemplateProps = {

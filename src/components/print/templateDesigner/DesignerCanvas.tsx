@@ -148,8 +148,10 @@ function buildRuntimeBindings(
       const qty = item.qty || 0;
       const price = item.price || 0;
       const total = item.total ?? 0;
-      const taxableAmount = qty * price;
-      const vatAmount = Math.max(total - taxableAmount, 0);
+      // Tax-on-Margin lines carry their frozen taxable base/tax explicitly;
+      // normal lines keep the existing derivation unchanged.
+      const taxableAmount = item.taxableAmount ?? qty * price;
+      const vatAmount = item.taxAmount ?? Math.max(total - taxableAmount, 0);
 
       return {
         sl: String(index + 1),

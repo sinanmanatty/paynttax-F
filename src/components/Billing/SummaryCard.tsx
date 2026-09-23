@@ -17,6 +17,9 @@ export interface TaxComponentBreakdownRow {
 interface SummaryProps {
   type?: PageType;
   subTotal?: number;
+  /** Taxable value when it differs from Sub Total (Tax-on-Margin rows are
+   *  taxed on their margin only). Omitted => Sub Total, as before. */
+  taxableAmount?: number;
   taxAmount?: number;
   itemsTotal?: number; // subTotal + tax, from ProductTable, pre discount/adjustment
   taxMode?: "exclusive" | "inclusive" | string;

@@ -37,6 +37,12 @@ export interface LoadedSalesReturnSource {
     // unchanged so the backend can reverse this exact InvoiceItem's
     // offer usage -- see salesReturnService.ts::SalesReturnItemCreate.
     source_invoice_item_id: number | null;
+    // Tax-on-Margin snapshot of the original invoice line (preview only;
+    // backend re-reads it from source_invoice_item_id on save).
+    is_tax_on_margin?: boolean;
+    cost_basis?: number | null;
+    // Per-unit share of the source invoice's header discount (preview only).
+    header_discount_per_unit?: number;
   }>;
 }
 
@@ -81,6 +87,9 @@ export async function loadSalesReturnFromSource(
       // (get_sales_return_from_source), so every "return from invoice"
       // flow silently lost the ability to reverse offer usage at all.
       source_invoice_item_id: i.source_invoice_item_id ?? null,
+      is_tax_on_margin: Boolean(i.is_tax_on_margin),
+      cost_basis: i.cost_basis ?? null,
+      header_discount_per_unit: Number(i.header_discount_per_unit ?? 0),
     })),
   };
 }

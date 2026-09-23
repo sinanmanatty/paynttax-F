@@ -21,6 +21,7 @@ export interface Product {
   is_non_inventory?: boolean;
   sale_tax_percent?: number;
   selling_price_inc_tax?: number;
+  is_tax_on_margin?: boolean;
 }
 
 interface Props {
@@ -66,6 +67,13 @@ export function findProductByBarcode(code: string): Product | undefined {
 
 export function findProductById(id: number): Product | undefined {
   return sharedProducts.find((p) => Number(p.id) === Number(id));
+}
+
+/** Loads the shared product cache if it is empty/stale (same throttle and
+ *  in-flight dedupe as the dropdown). Used by Sales Invoice rows that need
+ *  a product's Tax-on-Margin flag/cost without the user opening a search. */
+export function ensureSharedProducts(): Promise<Product[]> {
+  return fetchSharedProducts(false);
 }
 
 function fetchSharedProducts(force = false): Promise<Product[]> {

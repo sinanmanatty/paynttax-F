@@ -73,6 +73,8 @@ export interface BatchByBarcodeResponse {
   quantity: number;
   barcode: string | null;
   isExpired: boolean;
+  /** Lot cost -- Tax-on-Margin preview only (backend re-resolves on save). */
+  purchase_cost?: number;
 }
 
 // Batch-barcode scan lookup — a scanned code that identifies one exact

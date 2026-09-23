@@ -14,7 +14,8 @@ import {
 import { getProductById } from "../../services/creations/productService";
 import { getKotById } from "../../services/creations/kotMasterService";
 import { todayLocalDate } from "../../utils/localDate";
-import { calcTaxLine, calcTaxTotals } from "../../utils/taxCalculation";
+import { calcTaxTotals } from "../../utils/taxCalculation";
+import { calcPreviewSalesLine } from "../../utils/marginPreview";
 import { isKotBillable } from "../../utils/kotBilling";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
@@ -101,16 +102,9 @@ function normalizePaymentModeKey(value: unknown) {
 }
 
 const calculateCartTotals = (cart: any[], discountAmount: number, adjustmentAmount: number) => {
+  // Tax-on-Margin aware preview (same rule the backend applies on save).
   const rows = cart.map((item) =>
-    calcTaxLine(
-      {
-        qty: item.qty,
-        rate: item.price || item.rate,
-        discount_pct: item.discount_pct,
-        tax_pct: item.tax_pct,
-      },
-      "exclusive",
-    ),
+    calcPreviewSalesLine({ ...item, rate: item.price || item.rate }, "exclusive"),
   );
   const totals = calcTaxTotals(rows, discountAmount, adjustmentAmount);
   return {
@@ -470,6 +464,10 @@ export default function POSPaymentPage({
         tax: Number(item.tax_pct || 0),
         total: Number(item.qty || 0) * Number(item.price || item.rate || 0),
         components: item.components || [],
+        ...(() => {
+          const m = calcPreviewSalesLine({ ...item, rate: item.price || item.rate }, "exclusive");
+          return m.is_tax_on_margin ? { taxableAmount: m.taxable_base, taxAmount: m.tax_amt } : {};
+        })(),
       })),
       subtotal: savedInvoice?.sub_total ?? taxableSubTotal,
       taxAmount: savedInvoice?.tax_amount ?? taxAmount,

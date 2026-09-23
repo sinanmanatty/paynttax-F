@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import type { ReactNode } from "react";
 import { Trash2, FileText, Layers, Hash, X,
@@ -13,6 +13,7 @@ import TiptapUnderline from "@tiptap/extension-underline";
 import TextAlign from "@tiptap/extension-text-align";
 import type { PageType } from "../../types/pageTypes";
 import ProductSearchInput, {
+  ensureSharedProducts,
   findProductByBarcode,
   findProductById,
 } from "../common/ProductSearchInput";
@@ -23,7 +24,13 @@ import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseO
 import { getAllTaxes } from "../../services/creations/taxService";
 import { getAllTaxComponents } from "../../services/creations/taxComponentService";
 import { getResponseList } from "../../utils/apiResponse";
-import { calcTaxLine, round4 } from "../../utils/taxCalculation";
+import {
+  calcSalesInvoiceLines,
+  calcSalesInvoiceTotals,
+  calcSalesTaxLine,
+  previewMarginCostBasis,
+  round4,
+} from "../../utils/taxCalculation";
 import BatchPickerModal from "./BatchPickerModal";
 import BatchSelectionModal from "./BatchSelectionModal";
 import NewBatchModal from "./NewBatchModal";
@@ -320,8 +327,16 @@ function calcRow(
   taxMode: "exclusive" | "inclusive" = "exclusive",
   components: any[] = [],
   side: "purchase" | "sales" = "sales",
+  // Tax-on-Margin preview only (Sales Invoice / linked Sales Return rows):
+  // frozen-or-previewed PER-UNIT acquisition cost. null => normal line,
+  // identical to the previous calcTaxLine path. Backend is authoritative.
+  marginCostBasis: number | null = null,
+  // Linked Sales Return row only: this row's share of the ORIGINAL
+  // invoice's header discount (taken off before tax, like the original).
+  headerDiscount = 0,
 ): Row {
-  const calc = calcTaxLine(
+  const qty = Number(row.qty) || 0;
+  const calc = calcSalesTaxLine(
     {
       qty: row.qty as number,
       rate: row.rate as number,
@@ -329,6 +344,8 @@ function calcRow(
       tax_pct: row.tax_pct as number,
     },
     taxMode,
+    marginCostBasis !== null ? round4(marginCostBasis * qty) : null,
+    headerDiscount,
   );
 
   return {
@@ -337,6 +354,8 @@ function calcRow(
     dis_amt: calc.discount_amt,
     tax_amt: calc.tax_amt,
     total: calc.total,
+    taxable_base: calc.taxable_base,
+    margin_tax_preview: calc.is_tax_on_margin,
     components: splitComponents(calc.tax_amt, Number(row.tax_pct) || 0, components, side),
   };
 }
@@ -408,6 +427,27 @@ export interface InitialItem {
    * _reverse_offer_usage_on_return.
    */
   source_invoice_item_id?: number | null;
+  /**
+   * Tax-on-Margin snapshot of the ORIGINAL invoice line (Sales Return
+   * "from invoice" only) -- preview input; the backend re-reads it from
+   * source_invoice_item_id on save.
+   */
+  is_tax_on_margin?: boolean;
+  cost_basis?: number | null;
+  /** Sales Return "from invoice": per-unit share of the original invoice's
+   *  header discount that line was taxed after (preview input; the backend
+   *  reverses the stored line itself on save). */
+  header_discount_per_unit?: number;
+  /** Sales Invoice edit: the InvoiceItem.id this row was loaded from. */
+  invoice_item_id?: number | null;
+  /** Saved lot of the line (Sales Invoice edit) -- kept unless re-picked. */
+  batch_id?: number | null;
+  batch_no?: string | null;
+  /** Saved serial/IMEI unit ids of the line (Sales Invoice edit). */
+  unit_ids?: number[];
+  /** Sales Invoice edit of a POSTED invoice: preview with the line's frozen
+   *  snapshot (is_tax_on_margin / cost_basis above), never current master. */
+  frozen_margin_snapshot?: boolean;
 }
 
 // ─── Props ────────────────────────────────────────────────────────────────────
@@ -417,6 +457,10 @@ interface Props {
   onGetItems?: (fn: () => PurchaseOrderItemCreate[]) => void;
   onTotalChange?: (total: number) => void;
   onSubTotalChange?: (subTotal: number) => void;
+  /** Sum of each row's TAXABLE base: equals the sub total for normal rows,
+   *  but a Tax-on-Margin row contributes only its margin base. Optional --
+   *  pages that don't pass it keep showing Sub Total as taxable. */
+  onTaxableChange?: (taxable: number) => void;
   onTaxChange?: (tax: number) => void;
   /**
    * Aggregated per-Tax-Component breakdown (e.g. CGST 9% ₹135 / SGST 9%
@@ -426,6 +470,17 @@ interface Props {
    * selected row's Tax has components.
    */
   onTaxComponentsChange?: (components: { component_name: string; amount: number }[]) => void;
+  /**
+   * Sales Invoice ("billing") only: the invoice-level discount. It is
+   * allocated to the lines BEFORE tax with the shared rule in
+   * utils/taxCalculation.ts (calcSalesInvoiceLines -- mirror of the
+   * backend), so every row's tax/total/CGST-SGST and the reported
+   * tax/taxable/totals equal what will be saved. Reported
+   * sub total / items total include the discount back (sub_total =
+   * sum(net) + discount) so SummaryCard's unchanged
+   * "itemsTotal - discount + adjustment" still yields the right grand total.
+   */
+  headerDiscount?: number;
 
   /**
    * Preset-items mode: instead of free product search + "Add New Row",
@@ -631,8 +686,10 @@ export default function ProductTable({
   onGetItems,
   onTotalChange,
   onSubTotalChange,
+  onTaxableChange,
   onTaxChange,
   onTaxComponentsChange,
+  headerDiscount = 0,
   presetItems,
   emptyMessage = "No items available.",
   loadingPreset = false,
@@ -690,12 +747,38 @@ export default function ProductTable({
 
   // Resolves a row's Tax Components + recalculates it in one step —
   // replaces bare calcRow(row, taxMode) calls throughout this component.
+  // Tax-on-Margin preview cost (per unit) for this row, or null for a
+  // normal line. Sales Invoice ("billing"): the product's flag + batch cost
+  // > product cost, same priority the backend uses (serial unit costs are
+  // only known server-side). Linked Sales Return: the ORIGINAL invoice
+  // line's frozen snapshot, never the current product. Every other page
+  // type (purchase side, quotation, SO, proforma, delivery note) => null.
+  const marginCostBasisFor = (row: Row): number | null => {
+    if (type === "billing") {
+      if (row.frozen_margin_snapshot && Number(row.product_id) === Number(row.frozen_product_id)) {
+        const c = Number(row.cost_basis);
+        return row.is_tax_on_margin && c > 0 ? c : null;
+      }
+      const product = findProductById(Number(row.product_id)) as any;
+      return previewMarginCostBasis(product, row.batch_cost as number);
+    }
+    if (type === "sales_return" && row.is_tax_on_margin && Number(row.source_invoice_item_id)) {
+      const c = Number(row.cost_basis);
+      return c > 0 ? c : null;
+    }
+    return null;
+  };
+
   const calcRowWithComponents = (row: Row, mode: "exclusive" | "inclusive" = taxMode): Row =>
     calcRow(
       row,
       mode,
       componentsByTax[Number(row.tax_id) || 0] || [],
       forPurchase ? "purchase" : "sales",
+      forPurchase ? null : marginCostBasisFor(row),
+      type === "sales_return" && Number(row.source_invoice_item_id)
+        ? round4((Number(row.header_discount_per_unit) || 0) * (Number(row.qty) || 0))
+        : 0,
     );
 
   const [batchRowIdx, setBatchRowIdx] = useState<number | null>(null);
@@ -732,7 +815,9 @@ export default function ProductTable({
     if (batchRowIdx === null) return;
     setRows((prev) =>
       prev.map((r, i) =>
-        i === batchRowIdx ? { ...r, batch_id: batch.id, batch_no: batch.batch_no } : r,
+        i === batchRowIdx
+          ? calcRowWithComponents({ ...r, batch_id: batch.id, batch_no: batch.batch_no, batch_cost: Number((batch as any).purchase_cost) || 0 })
+          : r,
       ),
     );
     closeBatchFlow();
@@ -853,7 +938,17 @@ export default function ProductTable({
           ordered_qty: it.ordered_qty ?? 0,
           billed_qty: it.billed_qty ?? 0,
           source_invoice_item_id: it.source_invoice_item_id ?? 0,
-          unit_ids: it.inventory_unit_id ? [it.inventory_unit_id] : [],
+          is_tax_on_margin: Boolean(it.is_tax_on_margin),
+          cost_basis: Number(it.cost_basis) || 0,
+          header_discount_per_unit: Number(it.header_discount_per_unit) || 0,
+          invoice_item_id: it.invoice_item_id ?? 0,
+          frozen_margin_snapshot: Boolean(it.frozen_margin_snapshot),
+          frozen_product_id: it.product_id ?? 0,
+          batch_id: it.batch_id ?? 0,
+          batch_no: it.batch_no ?? "",
+          unit_ids: Array.isArray(it.unit_ids) && it.unit_ids.length > 0
+            ? it.unit_ids
+            : it.inventory_unit_id ? [it.inventory_unit_id] : [],
         }, taxMode),
       ),
     );
@@ -872,11 +967,71 @@ export default function ProductTable({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taxMode, forPurchase, componentsByTax]);
 
+  // Sales Invoice: rows seeded from elsewhere (draft/edit, KOT, quotation)
+  // need the product's Tax-on-Margin flag/cost for an accurate preview --
+  // load the shared product cache once, then re-run the row maths.
+  const [marginProductsReady, setMarginProductsReady] = useState(false);
+  useEffect(() => {
+    if (type !== "billing") return;
+    let alive = true;
+    ensureSharedProducts().then(() => {
+      if (alive) setMarginProductsReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [type]);
+  useEffect(() => {
+    if (!marginProductsReady) return;
+    setRows((prev) => prev.map((row) => calcRowWithComponents(row, taxMode)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [marginProductsReady]);
+
+  // Sales Invoice with an invoice-level discount: the discount is allocated
+  // to the lines BEFORE tax with the shared rule in utils/taxCalculation.ts
+  // (calcSalesInvoiceLines -- mirror of the backend). `rows` state keeps
+  // the editable inputs; this is what every row DISPLAYS (tax, total,
+  // taxable base, CGST/SGST split) and what the totals report. null when
+  // there is no invoice discount (rows display as calculated).
+  const headerAlloc = useMemo(() => {
+    const hd = type === "billing" && !isPresetMode ? Number(headerDiscount) || 0 : 0;
+    if (hd <= 0 || rows.length === 0) return null;
+    const calc = calcSalesInvoiceLines(
+      rows.map((r) => {
+        const cost = marginCostBasisFor(r);
+        return {
+          item: { qty: r.qty as number, rate: r.rate as number, discount_pct: r.dis_pct as number, tax_pct: r.tax_pct as number },
+          marginCostTotal: cost !== null ? round4(cost * (Number(r.qty) || 0)) : null,
+        };
+      }),
+      taxMode,
+      hd,
+    );
+    return {
+      hd,
+      rows: rows.map((r, i): Row => ({
+        ...r,
+        tax_amt: calc[i].tax_amt,
+        total: calc[i].total,
+        taxable_base: calc[i].taxable_base,
+        header_discount_amt: calc[i].header_discount_amt,
+        components: splitComponents(
+          calc[i].tax_amt, Number(r.tax_pct) || 0,
+          componentsByTax[Number(r.tax_id) || 0] || [], "sales",
+        ),
+      })),
+      totals: calcSalesInvoiceTotals(calc, hd, 0),
+    };
+    // marginCostBasisFor reads the shared product cache (marginProductsReady)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, headerDiscount, type, isPresetMode, taxMode, componentsByTax, marginProductsReady]);
+  const displayRows = headerAlloc ? headerAlloc.rows : rows;
+
   // ── Expose getItems to parent ─────────────────────────────────────────────
   useEffect(() => {
     if (!onGetItems) return;
     onGetItems(() =>
-      rows
+      displayRows
         .filter(
           (r) =>
             Number(r.product_id) !== 0 &&
@@ -907,6 +1062,19 @@ export default function ProductTable({
           // (SalesReturnItemCreate.source_invoice_item_id) get a real
           // nullable value, not a magic 0.
           source_invoice_item_id: Number(r.source_invoice_item_id) || null,
+          invoice_item_id: Number(r.invoice_item_id) || null,
+          // Sales Invoice: the row's selected/saved lot. Previously never
+          // emitted, so billingPage's batch_id mapping always sent nothing
+          // (a reopened invoice lost its batch on re-save). Other page types
+          // keep their existing payload unchanged.
+          ...(type === "billing" && Number(r.batch_id) > 0
+            ? { batch_id: Number(r.batch_id) }
+            : {}),
+          // Tax-on-Margin PREVIEW values (print snapshot only). Ignored by
+          // the backend, which re-resolves the snapshot authoritatively.
+          ...(r.margin_tax_preview
+            ? { is_tax_on_margin: true, taxable_base: Number(r.taxable_base) || 0, tax_amt: Number(r.tax_amt) || 0 }
+            : {}),
           // Phase 3B -- one entry per physical unit for a serial/imei
           // tracked line; [] (ignored server-side) for everything else.
           units: Array.isArray(r.units) ? r.units : [],
@@ -940,7 +1108,7 @@ export default function ProductTable({
     // which render's closure it came from, so re-running only when the
     // item data or serialization mode changes is correct and loop-free.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, isPresetMode, type, inventoryUnitMode]);
+  }, [rows, displayRows, isPresetMode, type, inventoryUnitMode]);
 
   // ── Notify parent of totals (only counts selected rows in preset mode) ───
   useEffect(() => {
@@ -965,9 +1133,31 @@ export default function ProductTable({
       (sum, r) => sum + (Number(r.total) || 0),
       0,
     );
-    onTotalChange?.(total);
-    onSubTotalChange?.(subTotal);
-    onTaxChange?.(taxAmount);
+    const taxable = activeRows.reduce((sum, r) => {
+      const grossAfterDiscount = (Number(r.amount) || 0) - (Number(r.dis_amt) || 0);
+      const net = taxMode === "inclusive"
+        ? grossAfterDiscount - (Number(r.tax_amt) || 0)
+        : grossAfterDiscount;
+      return sum + (r.margin_tax_preview ? Number(r.taxable_base) || 0 : net);
+    }, 0);
+    // Sales Invoice with an invoice-level discount: report the allocated
+    // figures (headerAlloc above -- same values every row displays).
+    let reportedRows: Row[] = activeRows;
+    let subTotalOut = subTotal;
+    let taxOut = taxAmount;
+    let totalOut = total;
+    let taxableOut = taxable;
+    if (headerAlloc) {
+      reportedRows = headerAlloc.rows;
+      subTotalOut = headerAlloc.totals.sub_total;
+      taxOut = headerAlloc.totals.tax_amount;
+      totalOut = round4(headerAlloc.totals.grand_total + headerAlloc.hd);   // items total, before the discount
+      taxableOut = headerAlloc.totals.taxable_amount;
+    }
+    onTotalChange?.(totalOut);
+    onSubTotalChange?.(subTotalOut);
+    onTaxableChange?.(taxableOut);
+    onTaxChange?.(taxOut);
     onSelectedCountChange?.(activeRows.length);
 
     if (onTaxComponentsChange) {
@@ -975,7 +1165,7 @@ export default function ProductTable({
       // splitComponents/calcRow above) by component_name — no tax math
       // happens here, just summing amounts already calculated once.
       const byName = new Map<string, number>();
-      for (const r of activeRows) {
+      for (const r of reportedRows) {
         const rowComponents = Array.isArray(r.components) ? r.components : [];
         for (const c of rowComponents) {
           const name = String(c.component_name || "");
@@ -994,10 +1184,12 @@ export default function ProductTable({
     rows,
     onTotalChange,
     onSubTotalChange,
+    onTaxableChange,
     onTaxChange,
     onTaxComponentsChange,
     onSelectedCountChange,
     isPresetMode,
+    headerAlloc,
     taxMode,
   ]);
 
@@ -1043,6 +1235,7 @@ export default function ProductTable({
           // enforce_batch_required).
           batch_id: 0,
           batch_no: "",
+          batch_cost: 0,
           stock_qty: product.stock_qty ?? "",
           stock_unit: product.stock_unit || product.unit_name || defaultUnitName,
           dis_pct: 0,
@@ -1282,7 +1475,7 @@ export default function ProductTable({
             )}
 
             {(!isPresetMode || (!loadingPreset && rows.length > 0)) &&
-              rows.map((row, rowIdx) => (
+              displayRows.map((row, rowIdx) => (
                 <tr
                   key={rowIdx}
                   className={`hover:bg-blue-50/30 transition-colors ${isPresetMode && row.selected ? "bg-blue-50/40" : ""}`}

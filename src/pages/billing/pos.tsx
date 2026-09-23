@@ -62,7 +62,8 @@ import {
   type InvoiceOut,
 } from "../../services/billing/invoiceService";
 import { todayLocalDate } from "../../utils/localDate";
-import { calcTaxLine, round4 } from "../../utils/taxCalculation";
+import { round4 } from "../../utils/taxCalculation";
+import { calcPreviewSalesLine, registerMarginProducts } from "../../utils/marginPreview";
 import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
 import type { OfferPreview } from "../../services/billing/offerResolutionService";
 
@@ -421,6 +422,7 @@ export default function POS() {
           : [];
 
         if (backendProducts.length > 0) {
+          registerMarginProducts(backendProducts);
           setProducts(backendProducts);
         }
       })
@@ -862,6 +864,7 @@ export default function POS() {
     batchId?: number,
     batchNo?: string,
     expiryDate?: string | null,
+    batchCost?: number | null,
   ) => {
     const lineKey = makeLineKey(product.id, batchId);
     const exist = cart.find((item) => item.line_key === lineKey);
@@ -882,6 +885,9 @@ export default function POS() {
         qty: 1,
         batch_id: batchId,
         batch_no: batchNo,
+        // Tax-on-Margin preview only: lot cost wins over product cost,
+        // same priority as the backend (marginTaxService.py).
+        batch_cost: Number(batchCost) || 0,
         expiry_date: expiryDate ?? null,
         line_key: lineKey,
       },
@@ -929,7 +935,7 @@ export default function POS() {
       }
       if (resolution.action === "auto") {
         const batch = resolution.batches[0];
-        commitAddToCart(product, batch.id, batch.batch_no, batch.expiry_date);
+        commitAddToCart(product, batch.id, batch.batch_no, batch.expiry_date, batch.purchase_cost);
         return;
       }
       if (resolution.action === "block") {
@@ -981,6 +987,7 @@ export default function POS() {
       batchId?: number;
       batchNo?: string;
       expiryDate?: string | null;
+      batchCost?: number | null;
       qty: number;
     };
     const resolved: Resolved[] = [];
@@ -1018,6 +1025,7 @@ export default function POS() {
             batchId: batch.id,
             batchNo: batch.batch_no,
             expiryDate: batch.expiry_date,
+            batchCost: batch.purchase_cost,
             qty: bi.qty,
           });
         } else if (resolution.action === "block") {
@@ -1066,6 +1074,7 @@ export default function POS() {
           qty: r.qty,
           batch_id: r.batchId,
           batch_no: r.batchNo,
+          batch_cost: Number(r.batchCost) || 0,
           expiry_date: r.expiryDate ?? null,
           line_key: lineKey,
         });
@@ -1175,6 +1184,7 @@ export default function POS() {
           batch.batch_id,
           batch.batch_no,
           batch.expiry_date,
+          batch.purchase_cost,
         );
         return;
       }
@@ -1314,15 +1324,8 @@ export default function POS() {
 
   const grandTotal = round4(
     cart.reduce((sum, item) => {
-      const calc = calcTaxLine(
-        {
-          qty: item.qty,
-          rate: item.price,
-          discount_pct: item.discount_pct,
-          tax_pct: item.tax_pct,
-        },
-        "exclusive",
-      );
+      // Tax-on-Margin aware preview (same rule the backend applies on save).
+      const calc = calcPreviewSalesLine({ ...item, rate: item.price }, "exclusive");
       return sum + calc.total;
     }, 0),
   );
@@ -1856,6 +1859,7 @@ export default function POS() {
                 batch.id,
                 batch.batch_no,
                 batch.expiry_date,
+                batch.purchase_cost,
               );
             }
             setBatchPromptProduct(null);
