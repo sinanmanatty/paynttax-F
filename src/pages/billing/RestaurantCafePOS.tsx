@@ -1014,6 +1014,12 @@ export default function RestaurantCafePOS() {
           .then((base) =>
             openPrintForm("invoice", {
               ...base,
+              // Once an invoice exists, print from ITS OWN stamped tax
+              // snapshot, not the live company profile (see
+              // POSPaymentPage.tsx's buildPosPrintSnapshot for the same
+              // fix/reasoning) -- `invoice` here is this settle's own
+              // just-created/posted response.
+              country: invoice?.tax_profile_key || invoice?.tax_country || base.country,
               customerName: orderMeta.customerName || "Cash Sale",
               customerPhone: orderMeta.customerPhone || "",
               customerAddress: orderMeta.deliveryAddress || "",

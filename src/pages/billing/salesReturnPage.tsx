@@ -50,7 +50,8 @@ import {
   resolvePrintBankDetails,
   usePrintableBanks,
 } from "../../utils/printBankDetails";
-import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
+import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
+import { taxRegistrationLabel, taxRegistrationPlaceholder } from "../../utils/taxLabels";
 
 const Field = BillingField;
 
@@ -70,6 +71,13 @@ function ReturnForm({
   formState, onFormChange, returnNo, returnDate, onDateChange, basicOpen, advancedOpen,
 }: ReturnFormProps) {
   const { customers, reloadCustomers } = useCustomers();
+  // Live tenant company country (drives GSTIN/TRN/generic tax
+  // terminology via utils/taxLabels.ts::getTaxProfile) -- this is a
+  // data-entry form for a NEW/in-progress document, so the CURRENT
+  // company profile is correct here (no historical-invariance concern
+  // -- that only applies to reprinting an already-posted document,
+  // see buildPrintSnapshot()).
+  const companyTaxProfile = usePrintCompanyProfile();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const h = (key: string, val: any) => onFormChange(key, val);
@@ -147,11 +155,11 @@ function ReturnForm({
           />
         </Field>
 
-        <Field label="TRN No">
+        <Field label={taxRegistrationLabel(companyTaxProfile.country)}>
           <input
             value={formState.trn_no || ""}
             onChange={(e) => h("trn_no", e.target.value)}
-            placeholder="Tax Reg No"
+            placeholder={taxRegistrationPlaceholder(companyTaxProfile.country)}
             className={inputCls}
           />
         </Field>
@@ -195,6 +203,14 @@ export default function SalesReturnPage() {
   const type = "sales_return";
   const currentUserId = useAuthStore((s) => s.userId);
   const banks = usePrintableBanks();
+  // Live tenant company country -- drives India (GST)/UAE (VAT)/
+  // generic Tax terminology on the totals summary (see SummaryCard
+  // `country` prop below). New-document form, so the CURRENT company
+  // profile is correct here (no historical-invariance concern). The
+  // ReturnForm sub-component below already has its own copy for the
+  // TRN field label -- this is a separate call in the outer page
+  // component's own scope, where ProductTable/SummaryCard render.
+  const companyTaxProfile = usePrintCompanyProfile();
   const printAfterSaveRef = useRef(false);
   const loadedRouteStateRef = useRef(false);
   const loadedReturnIdRef = useRef<number | null>(null);
@@ -255,6 +271,11 @@ export default function SalesReturnPage() {
   // Taxable value (differs from Sub Total only for Tax-on-Margin rows).
   const [taxableTotal, setTaxableTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
+  // Real single tax rate across active taxable rows (from
+  // ProductTable.onTaxRateChange) -- "multiple" when 2+ distinct
+  // rates apply, null when none/not-yet-known. Feeds SummaryCard's
+  // optional "GST 18%"-style suffix; never fabricated.
+  const [taxRate, setTaxRate] = useState<number | "multiple" | null>(null);
   const [taxComponents, setTaxComponents] = useState<{ component_name: string; amount: number }[]>([]);
   const [itemsTotal, setItemsTotal] = useState(0); // subTotal + tax, pre discount/adjustment
   const [grandTotal, setGrandTotal] = useState(0); // final total, owned by SummaryCard
@@ -490,7 +511,7 @@ export default function SalesReturnPage() {
       paymentMode: getPrintablePaymentMode(formState, "CASH"),
       salesman: "",
       // ProductTable's calcRow() already computes taxable_base/tax_amt for
-      // EVERY row (margin or not -- see calcSalesTaxLine/calcRow in
+      // EVERY row (margin or normal -- see calcSalesTaxLine/calcRow in
       // ProductTable.tsx), the same shared frontend tax calculation the
       // live grid totals use, so this print snapshot forwards it as-is
       // rather than recomputing anything. Once this return is actually
@@ -598,7 +619,7 @@ export default function SalesReturnPage() {
         // The return is now actually saved -- its response items carry the
         // backend-persisted taxable_base/tax_amt (repository/billing/
         // salesReturnRepository.py::_serialize, same field every line
-        // gets, margin or not). Override the pre-save preview snapshot
+        // gets, margin or normal). Override the pre-save preview snapshot
         // with those exact stored values line-by-line (same order as
         // validItems, which built both this payload and printSnapshot)
         // rather than recomputing or trusting the live-preview numbers a
@@ -765,6 +786,7 @@ export default function SalesReturnPage() {
               onSubTotalChange={setSubTotal}
               onTaxableChange={setTaxableTotal}
               onTaxChange={setTaxAmount}
+              onTaxRateChange={setTaxRate}
               onTaxComponentsChange={setTaxComponents}
             />
 
@@ -790,6 +812,8 @@ export default function SalesReturnPage() {
                   taxComponents={taxComponents}
                   itemsTotal={itemsTotal}
                   taxMode={formState.tax_mode || "exclusive"}
+                  country={companyTaxProfile.country}
+                  taxRate={taxRate}
                   discountAmount={discountAmount}
                   onDiscountChange={(_pct, amt) => setDiscountAmount(amt)}
                   adjustmentAmount={adjustmentAmount}

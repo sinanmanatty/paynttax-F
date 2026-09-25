@@ -59,7 +59,8 @@ import {
   resolvePrintBankDetails,
   usePrintableBanks,
 } from "../../utils/printBankDetails";
-import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
+import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
+import { taxRegistrationLabel, taxRegistrationPlaceholder } from "../../utils/taxLabels";
 
 type KotInvoiceState =
   | {
@@ -177,6 +178,13 @@ function InvoiceForm({
 }: InvoiceFormProps) {
   const navigate = useNavigate();
   const { customers, reloadCustomers } = useCustomers();
+  // Live tenant company country (drives GSTIN/TRN/generic tax
+  // terminology via utils/taxLabels.ts::getTaxProfile) -- this is a
+  // data-entry form for a NEW/in-progress document, so the CURRENT
+  // company profile is correct here (no historical-invariance concern
+  // -- that only applies to reprinting an already-posted document,
+  // see buildPrintSnapshot()).
+  const companyTaxProfile = usePrintCompanyProfile();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [basicOpen, setBasicOpen] = usePersistentBooleanState(
     "paynttax.billing.header.basicOpen",
@@ -253,7 +261,7 @@ function InvoiceForm({
             {basicOpen && (
               <>
                 <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
-                  <InfoCell label={invoiceNoIsPreview ? "Next (assigned on save)" : "Invoice No"}>
+                  <InfoCell label="Invoice No">
                     <span>{invoiceNo || (invoiceNoIsPreview ? "-" : "Draft")}</span>
                   </InfoCell>
                   <InfoCell label="Date">
@@ -335,11 +343,11 @@ function InvoiceForm({
               />
             </Field>
 
-            <Field label="TRN No">
+            <Field label={taxRegistrationLabel(companyTaxProfile.country)}>
               <input
                 value={formState.trn_no || ""}
                 onChange={(e) => h("trn_no", e.target.value)}
-                placeholder="Tax Reg No"
+                placeholder={taxRegistrationPlaceholder(companyTaxProfile.country)}
                 className={inputCls}
               />
             </Field>
@@ -391,6 +399,14 @@ export default function BillingPage() {
   const type = "billing";
   const currentUserId = useAuthStore((s) => s.userId);
   const { openPrintForm } = usePrintModal();
+  // Live tenant company country -- drives India (GST)/UAE (VAT)/
+  // generic Tax terminology on the totals summary (see SummaryCard
+  // `country` prop below). New-document form, so the CURRENT company
+  // profile is correct here (no historical-invariance concern). The
+  // InvoiceForm sub-component below already has its own copy for the
+  // TRN field label -- this is a separate call in the outer page
+  // component's own scope, where ProductTable/SummaryCard render.
+  const companyTaxProfile = usePrintCompanyProfile();
 
   // invoiceNo is either the REAL number of a loaded/saved invoice, or the
   // advisory preview from GET /sale/next-no (invoiceNoIsPreview). The real
@@ -440,6 +456,11 @@ export default function BillingPage() {
   // Taxable value (differs from Sub Total only for Tax-on-Margin rows).
   const [taxableTotal, setTaxableTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
+  // Real single tax rate across active taxable rows (from
+  // ProductTable.onTaxRateChange) -- "multiple" when 2+ distinct
+  // rates apply, null when none/not-yet-known. Feeds SummaryCard's
+  // optional "GST 18%"-style suffix; never fabricated.
+  const [taxRate, setTaxRate] = useState<number | "multiple" | null>(null);
   const [taxComponents, setTaxComponents] = useState<{ component_name: string; amount: number }[]>([]);
   const [itemsTotal, setItemsTotal] = useState(0); // subTotal + tax, pre discount/adjustment
   const [grandTotal, setGrandTotal] = useState(0); // final total, owned by SummaryCard
@@ -631,6 +652,17 @@ export default function BillingPage() {
           stock_location_id: loaded.stock_location_id || "",
           store_location: loaded.store_location || loaded.stock_location || "",
           currency: loaded.currency || tenantCurrencyRef.current || undefined,
+          // Immutable historical tax-country snapshot from the
+          // backend (Invoice.tax_country) -- NULL for a draft or for
+          // an invoice posted before this field existed. Consumed by
+          // buildPrintSnapshot() below so reprinting/browsing an
+          // already-posted invoice shows ITS tax terminology, not
+          // whatever the tenant's live company profile says today.
+          tax_country: loaded.tax_country ?? null,
+          // Frozen india/uae/generic classification -- preferred over
+          // tax_country above for print resolution (see
+          // utils/taxLabels.ts::resolvePrintTaxProfile).
+          tax_profile_key: loaded.tax_profile_key ?? null,
           tax_mode: loaded.tax_mode || "exclusive",
           payment_method: loaded.payment_method || "CASH",
           payments: loaded.payments || [],
@@ -963,6 +995,22 @@ export default function BillingPage() {
           invoiceNo: savedInvoice?.invoice_no || "",
           invoiceDate:
             savedInvoice?.invoice_date || printSnapshot?.invoiceDate || invoiceDate,
+          // `printSnapshot` was built BEFORE this save/post call returned
+          // (see above -- it has to be, for the confirm-dialog flow), so
+          // its `country` is whatever formState had pre-save: correct for
+          // an already-loaded invoice being reprinted, but for a BRAND
+          // NEW invoice formState.tax_country/tax_profile_key were never
+          // set (nothing to load yet) -- it fell through to the live
+          // company profile there, coincidentally correct only because
+          // "right now" happens to equal "the moment this invoice is
+          // posted". Override with the just-posted invoice's OWN stamped
+          // snapshot now that it exists, so this follows the same
+          // invoice-owns-its-terminology rule as every reprint path
+          // instead of relying on that coincidence.
+          country:
+            savedInvoice?.tax_profile_key ||
+            savedInvoice?.tax_country ||
+            printSnapshot?.country,
           paymentMode: savedPaymentMode,
           bankDetails: resolvePrintBankDetails(banks, savedPaymentMode),
           subtotal:
@@ -1040,6 +1088,14 @@ export default function BillingPage() {
     });
     return {
       ...base,
+      // Historical tax-country resolution order (see
+      // utils/taxLabels.ts::resolvePrintTaxProfile): this invoice's own
+      // immutable tax_profile_key first (immune to future alias-table
+      // changes), its raw tax_country next (legacy rows stamped before
+      // tax_profile_key existed), current company profile country
+      // (already `base.country`, from createBasePrintSnapshot) as the
+      // fallback for drafts/legacy rows that never got either stamped.
+      country: formState.tax_profile_key || formState.tax_country || base.country,
       customerName: formState.customer_name || "",
       customerPhone: formState.phone || "",
       // No customer-address field exists anywhere in the Invoice
@@ -1084,6 +1140,7 @@ export default function BillingPage() {
     setPrefillItems(null);
     setTableResetKey((k) => k + 1);
     setPendingKotInvoice(null);
+    setInvoiceDate(todayLocalDate());
     setSubTotal(0);
     setTaxAmount(0);
     setItemsTotal(0);
@@ -1091,6 +1148,7 @@ export default function BillingPage() {
     setDiscountAmount(0);
     setAdjustmentAmount(0);
     setEditingInvoiceId(null);
+    loadNextNo();
   };
 
   return (
@@ -1138,6 +1196,7 @@ export default function BillingPage() {
               onTaxableChange={setTaxableTotal}
               onTaxChange={setTaxAmount}
               headerDiscount={discountAmount}
+              onTaxRateChange={setTaxRate}
               onTaxComponentsChange={setTaxComponents}
             />
 
@@ -1185,6 +1244,8 @@ export default function BillingPage() {
                   taxComponents={taxComponents}
                   itemsTotal={itemsTotal}
                   taxMode={formState.tax_mode || "exclusive"}
+                  country={companyTaxProfile.country}
+                  taxRate={taxRate}
                   discountAmount={discountAmount}
                   onDiscountChange={(_pct, amt) => setDiscountAmount(amt)}
                   adjustmentAmount={adjustmentAmount}
@@ -1253,7 +1314,7 @@ export default function BillingPage() {
       <DeleteConfirmPopup
         open={confirmOpen}
         title="Save Invoice"
-        message="Are you sure you want to save this invoice? The invoice number is assigned when it is saved."
+        message="Are you sure you want to save this invoice?"
         onClose={() => {
           printAfterSaveRef.current = false;
           setConfirmOpen(false);

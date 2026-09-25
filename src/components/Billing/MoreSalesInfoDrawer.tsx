@@ -4,6 +4,7 @@ import RightDrawer from "../common/RightDrawer";
 
 import { getEmployees } from "../../services/creations/employeeService";
 import { getStockLocations } from "../../services/creations/stockLocationService";
+import Select from "../common/Select";
 
 type Option = { id: number; name: string };
 
@@ -134,17 +135,23 @@ export default function MoreSalesInfoDrawer({
         </DrawerField>
 
         <DrawerField label="Series">
-          <select value={defaultSeries === "BL-SALE" ? defaultSeries : (formState.series || defaultSeries)} onChange={(e) => onFormChange("series", e.target.value)} disabled={defaultSeries === "BL-SALE"} className={inputClass}>
-            <option value={defaultSeries}>{defaultSeries}</option>
-          </select>
+          {defaultSeries === "BL-SALE" ? (
+            // Sales Invoice series is assigned by the backend numbering
+            // service when the invoice is posted -- display only.
+            <input value={formState.series || defaultSeries} readOnly disabled className={inputClass} />
+          ) : (
+            <Select value={formState.series || defaultSeries} onChange={(e) => onFormChange("series", e.target.value)} className={inputClass}>
+              <option value={defaultSeries}>{defaultSeries}</option>
+            </Select>
+          )}
         </DrawerField>
 
         {(isQuotation || isProforma) && (
           <DrawerField label="Stock Location">
-            <select value={formState.stock_location_id || ""} onChange={(e) => handleStockLocationChange(e.target.value)} className={inputClass}>
+            <Select value={formState.stock_location_id || ""} onChange={(e) => handleStockLocationChange(e.target.value)} className={inputClass}>
               <option value="">IN Store</option>
               {stockLocations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
-            </select>
+            </Select>
           </DrawerField>
         )}
 
@@ -153,7 +160,7 @@ export default function MoreSalesInfoDrawer({
         </DrawerField>
 
         <DrawerField label="Employee">
-          <select
+          <Select
             value={formState.employee_id || ""}
             onChange={(e) => { const emp = employees.find((x) => String(x.id) === e.target.value); onFormChange("employee_id", e.target.value); onFormChange("employee_name", emp?.name || "Default"); }}
             disabled={disableEmployeeBranch}
@@ -161,7 +168,7 @@ export default function MoreSalesInfoDrawer({
           >
             <option value="">Default</option>
             {employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-          </select>
+          </Select>
         </DrawerField>
 
         {!isSalesReturn && !isQuotation && !isProforma && !isSalesOrder && !isDeliveryNote && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && !isStockAdjustment && (
@@ -175,7 +182,7 @@ export default function MoreSalesInfoDrawer({
 
         {!isQuotation && !isProforma && (
           <DrawerField label="Stock Location">
-            <select
+            <Select
               value={formState.stock_location_id || ""}
               onChange={(e) => handleStockLocationChange(e.target.value)}
               disabled={disableEmployeeBranch}
@@ -183,33 +190,33 @@ export default function MoreSalesInfoDrawer({
             >
               <option value="">IN Store</option>
               {stockLocations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
-            </select>
+            </Select>
           </DrawerField>
         )}
 
         {!isQuotation && !isProforma && !isSalesOrder && !isDeliveryNote && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && !isStockAdjustment && (
           <DrawerField label={isSalesReturn ? "Sale Return Ledger" : "Sales Ledger"}>
-            <select value={formState.sales_ledger || (isSalesReturn ? "SALE RETURN" : "SALE")} onChange={(e) => onFormChange("sales_ledger", e.target.value)} className={inputClass}>
+            <Select value={formState.sales_ledger || (isSalesReturn ? "SALE RETURN" : "SALE")} onChange={(e) => onFormChange("sales_ledger", e.target.value)} className={inputClass}>
               <option value={isSalesReturn ? "SALE RETURN" : "SALE"}>
                 {isSalesReturn ? "SALE RETURN" : "SALE"}
               </option>
-            </select>
+            </Select>
           </DrawerField>
         )}
 
         {(isPurchaseReturn || isPurchase || isPurchaseOrder) && (
           <DrawerField label="Purchase Ledger">
-            <select value={formState.purchase_ledger || "PURCHASE RETURN"} onChange={(e) => onFormChange("purchase_ledger", e.target.value)} className={inputClass}>
+            <Select value={formState.purchase_ledger || "PURCHASE RETURN"} onChange={(e) => onFormChange("purchase_ledger", e.target.value)} className={inputClass}>
               <option value="PURCHASE RETURN">PURCHASE RETURN</option>
-            </select>
+            </Select>
           </DrawerField>
         )}
 
         {!isSalesReturn && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && !isStockAdjustment && (
           <DrawerField label="Pricelist">
-            <select value={formState.pricelist || "Default"} onChange={(e) => onFormChange("pricelist", e.target.value)} className={inputClass}>
+            <Select value={formState.pricelist || "Default"} onChange={(e) => onFormChange("pricelist", e.target.value)} className={inputClass}>
               <option value="Default">Default</option>
-            </select>
+            </Select>
           </DrawerField>
         )}
       </div>

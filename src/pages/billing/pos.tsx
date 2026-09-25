@@ -66,6 +66,8 @@ import { round4 } from "../../utils/taxCalculation";
 import { calcPreviewSalesLine, registerMarginProducts } from "../../utils/marginPreview";
 import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
 import type { OfferPreview } from "../../services/billing/offerResolutionService";
+import Select from "../../components/common/Select";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 const normalizeText = (value: any) =>
   String(value || "")
@@ -2159,7 +2161,7 @@ function CartItemEditModal({
 
           <label className="block space-y-2">
             <span className={labelCls}>Unit</span>
-            <select
+            <Select
               value={form.unit}
               onChange={(event) =>
                 setForm((prev) => ({ ...prev, unit: event.target.value }))
@@ -2174,7 +2176,7 @@ function CartItemEditModal({
                     {unit}
                   </option>
                 ))}
-            </select>
+            </Select>
           </label>
         </div>
 
@@ -2692,7 +2694,7 @@ function MoreSalesInfoModal({
   };
 
   return (
-    <div className="fixed inset-0 z-1000 flex justify-end bg-black/30 backdrop-blur-sm">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-1000 flex justify-end bg-black/30 backdrop-blur-sm">
       <aside className="flex h-full w-full max-w-117.5 flex-col bg-white shadow-xl">
         <header className="flex items-center justify-between bg-[#24395d] px-4 py-3 text-white">
           <h2 className="text-sm font-semibold">More Sales Info</h2>
@@ -2819,7 +2821,7 @@ function InfoSelect({
         {label}
       </span>
 
-      <select
+      <Select
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className="input bg-white"
@@ -2829,7 +2831,7 @@ function InfoSelect({
             {option}
           </option>
         ))}
-      </select>
+      </Select>
     </label>
   );
 }
