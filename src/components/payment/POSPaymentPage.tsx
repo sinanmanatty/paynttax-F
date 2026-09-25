@@ -20,6 +20,7 @@ import { isKotBillable } from "../../utils/kotBilling";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 import { getPrintablePaymentMode, resolvePrintBankDetails } from "../../utils/printBankDetails";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 type Props = {
   total: number;
@@ -453,6 +454,15 @@ export default function POSPaymentPage({
     });
     return {
       ...base,
+      // Once an invoice exists (this is always called with the just-
+      // created/saved invoice for a real print), print from ITS OWN
+      // stamped tax snapshot -- same rule as every reprint path (see
+      // billingPage.tsx/InvoiceHistoryModal.tsx) -- rather than the live
+      // company profile, which only happens to agree with it at the
+      // instant of creation and stops being a safe assumption the moment
+      // any other code path also relies on "prints immediately" to skip
+      // this override.
+      country: savedInvoice?.tax_profile_key || savedInvoice?.tax_country || base.country,
       customerName:
         customer?.name ?? customer?.customer_name ?? customer?.ledger_name ?? customerName,
       customerPhone: customer?.phone ?? customer?.mobile ?? customer?.phone_number ?? "",
@@ -660,7 +670,7 @@ export default function POSPaymentPage({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm px-4">
+    <div {...backdropDismiss(() => { if (!isSaving) onBack(); })} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm px-4">
       <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
           <h3 className="text-base font-semibold text-gray-800">Payment</h3>
@@ -823,7 +833,7 @@ export default function POSPaymentPage({
       />
 
       {bankChooserOpen && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 px-4">
+        <div {...backdropDismiss(() => setBankChooserOpen(false))} className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 px-4">
           <div className="w-full max-w-md rounded-xl bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b px-4 py-3">
               <div>

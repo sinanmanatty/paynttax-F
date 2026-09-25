@@ -144,6 +144,16 @@ export interface InvoiceOut {
   store_location?: string;
   currency: string;
   tax_mode: string;
+  // Immutable historical tax-country snapshot (models/billing/
+  // invoiceModel.py's Invoice.tax_country) -- stamped once at first
+  // posting, NULL for drafts and for invoices posted before this field
+  // existed. Print callers should prefer this over the live company
+  // profile's country -- see utils/taxLabels.ts::resolvePrintTaxProfile.
+  tax_country?: string | null;
+  // Frozen india/uae/generic classification, stamped alongside
+  // tax_country. Prefer THIS field for print resolution -- pass it as
+  // resolvePrintTaxProfile's documentTaxProfileKey.
+  tax_profile_key?: string | null;
   payment_method: string;
   payments?: { mode: string; amount: number }[];
   sub_total: number;

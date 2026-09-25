@@ -4,6 +4,9 @@ import CountrySelect from "../common/CountrySelect";
 import { getAllTaxModels } from "../../services/creations/taxModelService";
 import { getAllLedgers } from "../../services/creations/ledgerService";
 import { getResponseList } from "../../utils/apiResponse";
+import Select from "../common/Select";
+import StateField from "../common/StateField";
+import { isStateValidForCountry } from "../../utils/countryStates";
 
 interface TaxFormProps {
   mode?: "create" | "edit";
@@ -259,7 +262,7 @@ export default function TaxForm({
     <div className="space-y-4 text-sm">
       <div>
         <label className="label">Tax Model</label>
-        <select
+        <Select
           className="input"
           name="tax_model_id"
           value={formData.tax_model_id}
@@ -271,7 +274,7 @@ export default function TaxForm({
               {tm.name}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       <div>
@@ -359,7 +362,7 @@ export default function TaxForm({
           <div className="flex gap-4">
             <div className="w-1/2">
               <label className="label">Calculation Type</label>
-              <select
+              <Select
                 className="input"
                 name="calculation_type"
                 value={formData.calculation_type}
@@ -367,11 +370,11 @@ export default function TaxForm({
               >
                 <option value="percentage">Percentage</option>
                 <option value="fixed">Fixed Amount</option>
-              </select>
+              </Select>
             </div>
             <div className="w-1/2">
               <label className="label">Mode</label>
-              <select
+              <Select
                 className="input"
                 name="is_inclusive"
                 value={formData.is_inclusive ? "true" : "false"}
@@ -381,7 +384,7 @@ export default function TaxForm({
               >
                 <option value="false">Exclusive</option>
                 <option value="true">Inclusive</option>
-              </select>
+              </Select>
             </div>
           </div>
         </>
@@ -392,18 +395,23 @@ export default function TaxForm({
           <label className="label">Country</label>
           <CountrySelect
             value={formData.country}
-            onChange={(label) => setForm((prev) => ({ ...prev, country: label }))}
+            onChange={(label) =>
+              setForm((prev) => ({
+                ...prev,
+                country: label,
+                state: isStateValidForCountry(label, prev.state) ? prev.state : "",
+              }))
+            }
             isClearable
           />
         </div>
         <div className="w-1/2">
           <label className="label">State (optional)</label>
-          <input
-            className="input"
-            name="state"
+          <StateField
+            country={formData.country}
             value={formData.state}
-            onChange={handleChange}
             placeholder="State / Province"
+            onChange={(state) => setForm((prev) => ({ ...prev, state }))}
           />
         </div>
       </div>
@@ -422,7 +430,7 @@ export default function TaxForm({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="label">Purchase Ledger</label>
-              <select
+              <Select
                 className="input"
                 name="purchase_ledger_id"
                 value={formData.purchase_ledger_id}
@@ -434,12 +442,12 @@ export default function TaxForm({
                     {l.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <div>
               <label className="label">Input Tax Ledger</label>
-              <select
+              <Select
                 className="input"
                 name="input_tax_ledger_id"
                 value={formData.input_tax_ledger_id}
@@ -451,12 +459,12 @@ export default function TaxForm({
                     {l.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <div>
               <label className="label">Sales Ledger</label>
-              <select
+              <Select
                 className="input"
                 name="sales_ledger_id"
                 value={formData.sales_ledger_id}
@@ -468,12 +476,12 @@ export default function TaxForm({
                     {l.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <div>
               <label className="label">Output Tax Ledger</label>
-              <select
+              <Select
                 className="input"
                 name="output_tax_ledger_id"
                 value={formData.output_tax_ledger_id}
@@ -485,7 +493,7 @@ export default function TaxForm({
                     {l.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
         </div>
@@ -563,14 +571,14 @@ export default function TaxForm({
                 <div className="flex gap-2">
                   <div className="w-1/2">
                     <label className="label">Calc. Type</label>
-                    <select
+                    <Select
                       className="input"
                       value={c.calculation_type}
                       onChange={(e) => updateComponentRow(c._key, "calculation_type", e.target.value)}
                     >
                       <option value="percentage">Percentage</option>
                       <option value="fixed">Fixed Amount</option>
-                    </select>
+                    </Select>
                   </div>
                   <div className="w-1/2">
                     <label className="label">Priority</label>
@@ -586,7 +594,7 @@ export default function TaxForm({
                 <div className="flex gap-2">
                   <div className="w-1/2">
                     <label className="label">Input Ledger *</label>
-                    <select
+                    <Select
                       className={`input ${!c.input_ledger_id ? "border-red-300" : ""}`}
                       value={c.input_ledger_id}
                       onChange={(e) => updateComponentRow(c._key, "input_ledger_id", e.target.value)}
@@ -597,12 +605,12 @@ export default function TaxForm({
                           {l.name}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                     <p className="mt-1 text-[11px] text-gray-400">Purchase &amp; Purchase Return.</p>
                   </div>
                   <div className="w-1/2">
                     <label className="label">Output Ledger *</label>
-                    <select
+                    <Select
                       className={`input ${!c.output_ledger_id ? "border-red-300" : ""}`}
                       value={c.output_ledger_id}
                       onChange={(e) => updateComponentRow(c._key, "output_ledger_id", e.target.value)}
@@ -613,7 +621,7 @@ export default function TaxForm({
                           {l.name}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                     <p className="mt-1 text-[11px] text-gray-400">Sales &amp; Sales Return / Credit Note.</p>
                   </div>
                 </div>

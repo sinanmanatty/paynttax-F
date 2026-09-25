@@ -33,6 +33,7 @@ import {
   previewMarginCostBasis,
   round4,
 } from "../../utils/taxCalculation";
+import { getTaxProfile } from "../../utils/taxLabels";
 import BatchPickerModal from "./BatchPickerModal";
 import BatchSelectionModal from "./BatchSelectionModal";
 import NewBatchModal from "./NewBatchModal";
@@ -40,6 +41,7 @@ import NewInventoryUnitsModal, { type InventoryUnitLine } from "./NewInventoryUn
 import SelectInventoryUnitsModal from "./SelectInventoryUnitsModal";
 import type { Batch } from "../../services/inventory/batchService";
 import { getBatchByBarcode } from "../../services/inventory/batchService";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 // Batches originate on the purchase side — only these document types get
 // the "Create New Batch" option; everywhere else (sales side) can only
@@ -160,8 +162,11 @@ const columnConfig: Record<string, ColDef[]> = {
     { key: "unit", label: "Unit", width: "w-20", inputType: "select" },
     { key: "prev_rate", label: "Prev. Rate", width: "w-20", readOnly: true },
     { key: "rate", label: "Rate", width: "w-20", inputType: "number" },
-    { key: "vat_pct", label: "VAT %", width: "w-16", inputType: "number" },
-    { key: "vat_amt", label: "Total VAT", width: "w-20", readOnly: true },
+    // Labels resolved per-country below (buildColumnConfig) -- vat_pct/
+    // vat_amt field keys are unchanged (existing API/ledger-posting
+    // compatibility), only the displayed text varies by tenant country.
+    { key: "vat_pct", label: "__VAT_PCT_LABEL__", width: "w-16", inputType: "number" },
+    { key: "vat_amt", label: "__VAT_AMT_LABEL__", width: "w-20", readOnly: true },
     { key: "net_rate", label: "Net Rate", width: "w-20", readOnly: true },
     { key: "discount", label: "Discount", width: "w-20", inputType: "number" },
     { key: "total", label: "Total Amt", width: "w-20", readOnly: true },
@@ -196,8 +201,8 @@ const columnConfig: Record<string, ColDef[]> = {
     { key: "unit", label: "Unit", width: "w-20", inputType: "select" },
     { key: "prev_rate", label: "Prev. Rate", width: "w-20", readOnly: true },
     { key: "rate", label: "Rate", width: "w-20", inputType: "number" },
-    { key: "vat_pct", label: "VAT %", width: "w-16", inputType: "number" },
-    { key: "vat_amt", label: "Total VAT", width: "w-20", readOnly: true },
+    { key: "vat_pct", label: "__VAT_PCT_LABEL__", width: "w-16", inputType: "number" },
+    { key: "vat_amt", label: "__VAT_AMT_LABEL__", width: "w-20", readOnly: true },
     { key: "net_rate", label: "Net Rate", width: "w-20", readOnly: true },
     { key: "discount", label: "Discount", width: "w-20", inputType: "number" },
     { key: "total", label: "Total Amt", width: "w-20", readOnly: true },
@@ -456,6 +461,15 @@ export interface InitialItem {
 
 interface Props {
   type?: PageType;
+  /**
+   * Tenant/company country, for country-aware column labels (today:
+   * the credit_note/debit_note VAT % / Total VAT columns -- see
+   * getTaxProfile()/resolveColumnLabels below). Underlying field keys
+   * (vat_pct/vat_amt) never change, only the displayed text. Omit to
+   * keep the previous static "VAT" wording (generic-tax-profile
+   * equivalent) for any caller that hasn't been updated yet.
+   */
+  country?: string | null;
   onGetItems?: (fn: () => PurchaseOrderItemCreate[]) => void;
   onTotalChange?: (total: number) => void;
   onSubTotalChange?: (subTotal: number) => void;
@@ -472,6 +486,15 @@ interface Props {
    * selected row's Tax has components.
    */
   onTaxComponentsChange?: (components: { component_name: string; amount: number }[]) => void;
+  /**
+   * Single reliable tax RATE across all active taxable rows, for an
+   * optional "GST 18%"-style display next to the Tax Amount row --
+   * never fabricated. `number` when every active row with tax > 0
+   * shares the exact same tax_pct; `"multiple"` when 2+ distinct
+   * rates are present (caller must not collapse this to one number);
+   * `null` when no active row currently carries tax.
+   */
+  onTaxRateChange?: (rate: number | "multiple" | null) => void;
   /**
    * Sales Invoice ("billing") only: the invoice-level discount. It is
    * allocated to the lines BEFORE tax with the shared rule in
@@ -607,7 +630,7 @@ function SpecificationModal({
   );
 
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-60 flex items-center justify-center p-4">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 bg-black/40 backdrop-blur-sm z-60 flex items-center justify-center p-4">
       <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-gray-200">
@@ -691,6 +714,7 @@ export default function ProductTable({
   onTaxableChange,
   onTaxChange,
   onTaxComponentsChange,
+  onTaxRateChange,
   headerDiscount = 0,
   presetItems,
   emptyMessage = "No items available.",
@@ -704,9 +728,25 @@ export default function ProductTable({
   taxMode = "exclusive",
   enableBarcodeScanner = false,
   inventoryUnitMode,
+  country = null,
 }: Props) {
   const isPresetMode = presetItems !== undefined;
-  const cols = isPresetMode ? presetCols : (columnConfig[type] ?? standardCols);
+  const rawCols = isPresetMode ? presetCols : (columnConfig[type] ?? standardCols);
+  // Substitute the country-aware VAT/GST/Tax labels into any column def
+  // that opted in via the __VAT_PCT_LABEL__/__VAT_AMT_LABEL__ markers
+  // above (credit_note/debit_note today). No-op (returns rawCols as-is,
+  // no new array) for every other table shape, which already uses
+  // country-neutral "Tax %"/"Tax Amt" wording and doesn't need this.
+  const taxProfile = getTaxProfile(country);
+  const cols = rawCols.some((c) => c.label === "__VAT_PCT_LABEL__" || c.label === "__VAT_AMT_LABEL__")
+    ? rawCols.map((c) =>
+        c.label === "__VAT_PCT_LABEL__"
+          ? { ...c, label: taxProfile.taxRateLabel }
+          : c.label === "__VAT_AMT_LABEL__"
+          ? { ...c, label: taxProfile.taxAmountLabel }
+          : c,
+      )
+    : rawCols;
   const { units } = useUnits();
   const forPurchase = purchaseTypes.includes(type);
   const defaultUnitName =
@@ -1224,6 +1264,17 @@ export default function ProductTable({
     onTaxChange?.(taxOut);
     onSelectedCountChange?.(activeRows.length);
 
+    if (onTaxRateChange) {
+      // Real per-row tax_pct values only -- never averaged/guessed.
+      const taxedRates = reportedRows
+        .filter((r) => (Number(r.tax_amt) || 0) > 0)
+        .map((r) => Number(r.tax_pct) || 0);
+      const distinctRates = Array.from(new Set(taxedRates));
+      if (distinctRates.length === 0) onTaxRateChange(null);
+      else if (distinctRates.length === 1) onTaxRateChange(distinctRates[0]);
+      else onTaxRateChange("multiple");
+    }
+
     if (onTaxComponentsChange) {
       // Re-aggregate each row's already-computed components array (see
       // splitComponents/calcRow above) by component_name — no tax math
@@ -1251,6 +1302,7 @@ export default function ProductTable({
     onTaxableChange,
     onTaxChange,
     onTaxComponentsChange,
+    onTaxRateChange,
     onSelectedCountChange,
     isPresetMode,
     headerAlloc,

@@ -19,6 +19,7 @@ import { getTenantCurrency } from "../../utils/printCompanyProfile";
 import { formatMoney } from "../../utils/currency";
 import { useAuthStore } from "../../store/authStore";
 import InfoTooltip from "../common/InfoTooltip";
+import Select from "../common/Select";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -256,6 +257,34 @@ export const DEFAULT = {
 
 const toNumber = (value: unknown) => parseFloat(String(value ?? "")) || 0;
 
+// Given the Tax Master currently selected (by id, "" = None) and a rate the
+// user just hand-typed into Sale Tax (%) / Purchase Tax (%), decide whether
+// that master selection should be kept or cleared. Selecting a master sets
+// the rate field to match it; if the user then edits the rate so it no
+// longer matches, the master id must not silently keep pointing at a rate
+// that isn't what's saved -- see the Product Pricing audit (Tax Master vs
+// manual rate consistency). Shared by both Sales Tax and Purchase Tax so
+// the rule can't drift between the two.
+export type TaxMasterOption = {
+  id: number | string;
+  sales_rate?: number | string | null;
+  purchase_rate?: number | string | null;
+};
+
+export const resolveTaxMasterIdAfterManualRate = (
+  taxes: TaxMasterOption[],
+  currentMasterId: string,
+  newRateValue: string,
+  rateKey: "sales_rate" | "purchase_rate",
+): string => {
+  if (!currentMasterId) return currentMasterId;
+  const selected = taxes.find((t) => String(t.id) === currentMasterId);
+  const masterRate = selected ? toNumber(selected[rateKey]) : null;
+  if (masterRate === null || masterRate !== toNumber(newRateValue)) {
+    return "";
+  }
+  return currentMasterId;
+};
 
 // Tax-on-Margin eligibility (2026-09-23). Billing now honours the flag
 // (backend services/billing/marginTaxService.py), so the checkbox is live
@@ -1024,7 +1053,10 @@ export default function ProductForm({
     } else if (name === "default_sales_tax_id") {
       // Tax calculation always uses the Default Sales Tax selected here
       // (Tax Master) — keep sale_tax_percent in sync with its rate, then
-      // recompute Selling Price (Inc) against the new rate.
+      // recompute Selling Price (Inc) against the new rate. If the user
+      // later edits Sale Tax (%) by hand so it no longer matches this
+      // master's rate, handlePricingFieldChange below clears this id back
+      // to "None" rather than letting a stale master/rate pair get saved.
       const selectedTax = taxes.find((t) => String(t.id) === value);
       setForm((prev) => {
         const next = {
@@ -1036,6 +1068,21 @@ export default function ProductForm({
         };
         return calculatePricing(next, "sale_tax_percent");
       });
+    } else if (name === "default_purchase_tax_id") {
+      // Mirrors the Default Sales Tax handler above -- Purchase Tax Master
+      // previously didn't propagate its rate into Purchase Tax (%) at all,
+      // so the two could be picked independently with no relationship.
+      // Selecting a master now sets Purchase Tax (%) to that master's rate,
+      // same as Sales Tax; a manual edit afterward clears this id (see the
+      // purchase_tax_percent branch in the plain-field handler below).
+      const selectedPurchaseTax = taxes.find((t) => String(t.id) === value);
+      setForm((prev) => ({
+        ...prev,
+        default_purchase_tax_id: value,
+        purchase_tax_percent: selectedPurchaseTax
+          ? String(selectedPurchaseTax.purchase_rate ?? prev.purchase_tax_percent)
+          : prev.purchase_tax_percent,
+      }));
     } else {
       setForm((prev) => {
         const next = { ...prev, [name]: target.value };
@@ -1075,6 +1122,17 @@ export default function ProductForm({
         if (prev.item_type === "service" && name === "sale_tax_percent") {
           return calculateServicePricing(next, "tax");
         }
+        if (name === "purchase_tax_percent" && prev.default_purchase_tax_id) {
+          const resolvedId = resolveTaxMasterIdAfterManualRate(
+            taxes,
+            prev.default_purchase_tax_id,
+            value,
+            "purchase_rate",
+          );
+          if (resolvedId !== prev.default_purchase_tax_id) {
+            return { ...next, default_purchase_tax_id: resolvedId };
+          }
+        }
         return next;
       });
     }
@@ -1084,7 +1142,21 @@ export default function ProductForm({
   // Sale Tax % all flow through here — real-time, no Save/Calculate button.
   const handlePricingFieldChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    setForm((prev) => calculatePricing({ ...prev, [name]: value }, name));
+    setForm((prev) => {
+      let next = { ...prev, [name]: value };
+      if (name === "sale_tax_percent" && prev.default_sales_tax_id) {
+        const resolvedId = resolveTaxMasterIdAfterManualRate(
+          taxes,
+          prev.default_sales_tax_id,
+          value,
+          "sales_rate",
+        );
+        if (resolvedId !== prev.default_sales_tax_id) {
+          next = { ...next, default_sales_tax_id: resolvedId };
+        }
+      }
+      return calculatePricing(next, name);
+    });
   };
 
   const handleServicePriceChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1324,7 +1396,7 @@ export default function ProductForm({
         <div className="flex flex-col gap-2">
           <label className="flex flex-col gap-1">
             <span className="text-[11px] font-medium text-gray-500">Series</span>
-            <select
+            <Select
               className="input"
               value={selectedSeriesId}
               onChange={(e) => setSelectedSeriesId(e.target.value)}
@@ -1335,7 +1407,7 @@ export default function ProductForm({
                   {series.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           {!selectedSeriesId ? (
             <p className="text-xs text-amber-600">Select a barcode series first.</p>
@@ -1380,7 +1452,7 @@ export default function ProductForm({
       {barcodeMode === "COMPANY" || barcodeMode === "MANUAL" ? (
         <label className="mt-2 flex w-32 flex-col gap-1">
           <span className="text-[11px] font-medium text-gray-500">Barcode Type</span>
-          <select
+          <Select
             name="barcode_type"
             className="input"
             value={form.barcode_type}
@@ -1392,7 +1464,7 @@ export default function ProductForm({
             {/* UPC removed — no encoder exists (utils/barcode.ts only handles
                 Code128/Code39/EAN13); selecting it used to silently fall
                 through to Code39 with no error, producing a wrong barcode. */}
-          </select>
+          </Select>
         </label>
       ) : null}
 
@@ -1438,7 +1510,7 @@ export default function ProductForm({
         <div className="flex gap-4">
           <div className="w-1/2">
             <label className="label">Item Type</label>
-            <select
+            <Select
               name="item_type"
               className="input"
               value={form.item_type}
@@ -1447,13 +1519,13 @@ export default function ProductForm({
               <option value="product">Product</option>
               <option value="raw_material">Raw Material</option>
               <option value="service">Service</option>
-            </select>
+            </Select>
           </div>
 
           <div className="w-1/2 flex gap-2">
             <div className="flex-1">
               <label className="label">Service Category</label>
-              <select
+              <Select
                 name="category_id"
                 className="input"
                 value={form.category_id}
@@ -1465,7 +1537,7 @@ export default function ProductForm({
                     {cat.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <button
               type="button"
@@ -1520,7 +1592,7 @@ export default function ProductForm({
           <div className="w-1/2 flex gap-2">
             <div className="flex-1">
               <label className="label">Base Unit</label>
-              <select
+              <Select
                 name="unit_id"
                 className="input"
                 value={form.unit_id}
@@ -1532,7 +1604,7 @@ export default function ProductForm({
                     {unit.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <button
               type="button"
@@ -1553,7 +1625,7 @@ export default function ProductForm({
 
         <div>
           <label className="label">VAT</label>
-          <select
+          <Select
             name="sale_tax_percent"
             className="input"
             value={form.sale_tax_percent}
@@ -1564,7 +1636,7 @@ export default function ProductForm({
             <option value="12">Tax 12%</option>
             <option value="18">Tax 18%</option>
             <option value="28">Tax 28%</option>
-          </select>
+          </Select>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1623,7 +1695,7 @@ export default function ProductForm({
         <div className="flex gap-4">
           <div className="w-1/2">
             <label className="label">Item Type</label>
-            <select
+            <Select
               name="item_type"
               className="input"
               value={form.item_type}
@@ -1632,13 +1704,13 @@ export default function ProductForm({
               <option value="product">Product</option>
               <option value="raw_material">Raw Material</option>
               <option value="service">Service</option>
-            </select>
+            </Select>
           </div>
 
           <div className="w-1/2 flex gap-2">
             <div className="flex-1">
               <label className="label">{categoryLabel}</label>
-              <select
+              <Select
                 name="category_id"
                 className="input"
                 value={form.category_id}
@@ -1650,7 +1722,7 @@ export default function ProductForm({
                     {cat.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <button
               type="button"
@@ -1884,7 +1956,7 @@ export default function ProductForm({
           <div className="w-1/2 flex gap-2">
             <div className="flex-1">
               <label className="label">Base Unit</label>
-              <select
+              <Select
                 name="unit_id"
                 className="input"
                 value={form.unit_id}
@@ -1896,7 +1968,7 @@ export default function ProductForm({
                     {unit.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <button
               type="button"
@@ -1982,7 +2054,7 @@ export default function ProductForm({
             {isAdminStaff && (
               <div>
                 <label className="label">Kitchen Station</label>
-                <select
+                <Select
                   name="kitchen_id"
                   value={form.kitchen_id}
                   className="input"
@@ -1994,7 +2066,7 @@ export default function ProductForm({
                       {k.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
             )}
           </>
@@ -2070,7 +2142,7 @@ export default function ProductForm({
 
             <div>
               <label className="block mb-1 text-gray-600">Default Sales Tax (Tax Master)</label>
-              <select
+              <Select
                 name="default_sales_tax_id"
                 className="input"
                 value={form.default_sales_tax_id}
@@ -2082,12 +2154,12 @@ export default function ProductForm({
                     {tax.tax_name} ({tax.sales_rate}{tax.calculation_type === "percentage" ? "%" : ""})
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <div>
               <label className="block mb-1 text-gray-600">Default Purchase Tax (Tax Master)</label>
-              <select
+              <Select
                 name="default_purchase_tax_id"
                 className="input"
                 value={form.default_purchase_tax_id}
@@ -2099,7 +2171,7 @@ export default function ProductForm({
                     {tax.tax_name} ({tax.purchase_rate}{tax.calculation_type === "percentage" ? "%" : ""})
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             {portionEnabled ? (
@@ -2261,7 +2333,7 @@ export default function ProductForm({
             </div>
             <div>
               <label className="label">Unit</label>
-              <select
+              <Select
                 name="stock_unit_id"
                 className="input"
                 value={form.stock_unit_id}
@@ -2273,7 +2345,7 @@ export default function ProductForm({
                     {unit.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <div className="col-span-2 flex items-start gap-2 rounded-md border border-slate-200 bg-white px-3 py-2">
               <input
@@ -2306,7 +2378,7 @@ export default function ProductForm({
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="label">Product Type</label>
-                <select
+                <Select
                   name="product_type"
                   className="input"
                   value={electronicsDetails.product_type}
@@ -2318,11 +2390,11 @@ export default function ProductForm({
                       {label}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
               <div>
                 <label className="label">Tracking Mode</label>
-                <select
+                <Select
                   name="tracking_mode"
                   className="input"
                   value={form.tracking_mode}
@@ -2331,7 +2403,7 @@ export default function ProductForm({
                   <option value="quantity">Quantity Tracked</option>
                   <option value="serial">Serial Tracked</option>
                   <option value="imei">IMEI Tracked</option>
-                </select>
+                </Select>
               </div>
             </div>
 
@@ -2608,7 +2680,7 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
       <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
         <div>
           <label className="label">Stock Location *</label>
-          <select
+          <Select
             className="input"
             value={locationId}
             onChange={(e) => setLocationId(e.target.value)}
@@ -2634,11 +2706,11 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
                 {location.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         <div>
           <label className="label">Opening Unit</label>
-          <select
+          <Select
             className="input"
             value={unitId}
             onChange={(e) => setUnitId(e.target.value)}
@@ -2649,7 +2721,7 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
                 {unit.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         <div>
           <label className="label">Opening Stock *</label>
