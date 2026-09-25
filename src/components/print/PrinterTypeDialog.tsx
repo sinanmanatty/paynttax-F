@@ -1,4 +1,5 @@
 import { Printer } from "lucide-react";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 type PrinterType = "regular" | "thermal";
 
@@ -12,7 +13,7 @@ export default function PrinterTypeDialog({ open, onClose, onSelect }: Props) {
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[9997] flex items-center justify-center bg-black/35 backdrop-blur-sm">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-[9997] flex items-center justify-center bg-black/35 backdrop-blur-sm">
       <div className="w-[720px] max-w-[calc(100vw-32px)] rounded-xl bg-white shadow-2xl">
         <div className="px-8 pt-7">
           <h2 className="text-lg font-semibold text-[#1f2d5a]">

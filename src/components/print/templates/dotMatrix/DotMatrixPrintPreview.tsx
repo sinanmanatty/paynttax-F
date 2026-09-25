@@ -1,5 +1,6 @@
 import type { InvoiceItem, InvoiceTemplateProps } from "../invoice/invoiceTemplateTypes";
 import { formatMoney } from "../invoice/invoiceTemplateTypes";
+import { printTaxNumberLabel } from "../../../../utils/taxLabels";
 
 type DotField = {
   id: string;
@@ -151,7 +152,7 @@ function resolveFieldValue(
     case "company-phone":
       return printData.companyPhone || "-";
     case "company-trn":
-      return printData.trn ? `TRN: ${printData.trn}` : "-";
+      return printData.trn ? `${printTaxNumberLabel(printData.country)}: ${printData.trn}` : "-";
     case "customer":
       return printData.customerName || "-";
     case "invoice":

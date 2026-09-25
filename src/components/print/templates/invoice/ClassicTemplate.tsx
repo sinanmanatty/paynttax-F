@@ -1,8 +1,10 @@
 import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney, formatTaxCellLines } from "./invoiceTemplateTypes";
+import { getTaxProfile, printTaxNumberLabel } from "../../../../utils/taxLabels";
 
 export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
   const currency = props.currencySymbol;
+  const taxProfile = getTaxProfile(props.country);
   return (
     <div className="invoice-print-root min-h-[760px] print:min-h-0 w-full bg-white p-8 text-[12px] text-black">
       <div className="flex justify-between border-b border-gray-400 pb-4">
@@ -10,7 +12,7 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
           <h1 className="text-2xl font-bold">{props.companyName}</h1>
           <p>{props.companyAddress}</p>
           <p>{props.companyPhone}</p>
-          <p>TRN: {props.trn}</p>
+          <p>{printTaxNumberLabel(props.country)}: {props.trn}</p>
         </div>
 
         <div className="text-right">
@@ -33,7 +35,7 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
           <h3 className="font-bold">Invoice Details</h3>
           <p>Payment Mode: {props.paymentMode}</p>
           <p>Salesman: {props.salesman}</p>
-          <p>Place of Supply: UAE</p>
+          {taxProfile.key === "uae" && <p>Place of Supply: UAE</p>}
         </div>
       </div>
 

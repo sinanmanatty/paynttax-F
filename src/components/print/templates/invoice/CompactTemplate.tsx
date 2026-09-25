@@ -1,5 +1,6 @@
 import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney, formatTaxCellLines } from "./invoiceTemplateTypes";
+import { printTaxNumberLabel } from "../../../../utils/taxLabels";
 
 export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
   const currency = props.currencySymbol;
@@ -10,7 +11,7 @@ export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
           <h1 className="text-xl font-bold">{props.companyName}</h1>
           <p>{props.companyAddress}</p>
           <p>
-            {props.companyPhone} | TRN: {props.trn}
+            {props.companyPhone} | {printTaxNumberLabel(props.country)}: {props.trn}
           </p>
           <h2 className="mt-2 border-y border-black py-1 text-lg font-bold">
             {props.documentTitle ?? "TAX INVOICE"}

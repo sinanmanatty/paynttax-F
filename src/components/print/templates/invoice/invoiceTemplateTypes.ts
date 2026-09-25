@@ -35,6 +35,13 @@ export type InvoiceTemplateProps = {
    *  formatMoney() falls back to a neutral default when absent -- see
    *  NEUTRAL_FALLBACK_CURRENCY in utils/currencyFromCountry.ts. */
   currencySymbol?: string;
+  /** Tenant/company country, from the same backend profile fetch as
+   *  currencySymbol/trn above (see utils/printCompanyProfile.ts). This is
+   *  the primary source for print tax terminology (utils/taxLabels.ts's
+   *  getTaxProfile()) -- resolved once per print snapshot rather than
+   *  read fresh from localStorage inside the template, so terminology
+   *  stays consistent with the rest of this snapshot's company data. */
+  country?: string | null;
   customerName: string;
   customerAddress: string;
   customerPhone: string;

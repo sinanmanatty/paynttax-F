@@ -11,6 +11,13 @@ import {
   formatTaxCellLines,
   type InvoiceTemplateProps,
 } from "../templates/invoice/invoiceTemplateTypes";
+import { getTenantCountry } from "../../../utils/tenant";
+import {
+  printTaxAmountLabel,
+  printTaxNumberLabel,
+  printTaxPercentLabel,
+  printTaxableAmountLabel,
+} from "../../../utils/taxLabels";
 
 type Props = {
   settings: DesignerSettings;
@@ -219,6 +226,65 @@ export default function DesignerCanvas({
 }: Props) {
   useLanguage();
   const settings = normalizeDesignerSettings(rawSettings);
+
+  // Country-aware tax terminology (getTaxProfile() in utils/taxLabels.ts
+  // is the single resolver -- India/UAE/generic; no per-component country
+  // checks). Print output represents the ISSUING company's own tax
+  // regime, not the customer's, so resolution order is:
+  //   1. printData.country -- captured into the print snapshot from the
+  //      backend company profile at print time (utils/printCompanyProfile
+  //      .ts), the authoritative source for a REAL document being printed.
+  //   2. getTenantCountry() -- localStorage login payload, used only when
+  //      there is no printData at all (a Template Designer preview) or the
+  //      profile fetch that would have populated printData.country failed.
+  //   3. getTaxProfile(null) falls through to the generic "Tax" profile
+  //      when neither source resolves a country.
+  // Note: for a real (non-preview) invoice print, printData.country is
+  // no longer simply "the company's current country" -- billingPage.tsx's
+  // buildPrintSnapshot() now resolves it as the invoice's own immutable
+  // tax_country snapshot first (captured once at posting time), falling
+  // back to the live company profile only for drafts/legacy invoices that
+  // never got one stamped -- see utils/taxLabels.ts::resolvePrintTaxProfile
+  // and models/billing/invoiceModel.py's tax_country column. This
+  // Designer Canvas preview itself has no single invoice behind it, so it
+  // always reflects the CURRENT company/tenant country, same as before.
+  //
+  // Only labels still at their shipped default are overridden below -- a
+  // label a tenant already customized in the Template Designer is left
+  // exactly as they set it.
+  const country = printData?.country ?? getTenantCountry();
+  settings.taxNumber = `${printTaxNumberLabel(country)}: ${settings.taxNumber.replace(
+    /^(VAT|GSTIN|TRN)\s*:?\s*/i,
+    "",
+  )}`;
+  if (settings.totalFieldSettings.totalBeforeVat.label === "Total Before VAT") {
+    settings.totalFieldSettings = {
+      ...settings.totalFieldSettings,
+      totalBeforeVat: {
+        ...settings.totalFieldSettings.totalBeforeVat,
+        label: printTaxableAmountLabel(country),
+      },
+    };
+  }
+  if (settings.totalFieldSettings.vatAmount.label === "VAT Amount") {
+    settings.totalFieldSettings = {
+      ...settings.totalFieldSettings,
+      vatAmount: {
+        ...settings.totalFieldSettings.vatAmount,
+        label: printTaxAmountLabel(country),
+      },
+    };
+  }
+  settings.lineItemColumns = settings.lineItemColumns.map((column) => {
+    if (column.id === "vatPercent" && column.label === "VAT %") {
+      return { ...column, label: printTaxPercentLabel(country) };
+    }
+    if (column.id === "vatAmount" && column.label === "Vat Amount") {
+      return { ...column, label: printTaxAmountLabel(country) };
+    }
+    return column;
+  });
+
   const theme = getPresetTheme(settings);
   const primaryColor = theme.primaryColor;
   const radius = `${theme.borderRadius}px`;
@@ -530,8 +596,7 @@ function ModernCanvas({
             )}
             {settings.showTaxId && (
               <p>
-                {companyLabel(settings, "TRN")}
-                VAT: {settings.taxNumber.replace(/^VAT\s*/i, "")}
+                {settings.taxNumber}
               </p>
             )}
             {settings.showCompanyPhone && (
@@ -841,8 +906,7 @@ function MinimalistCanvas({
             )}
             {settings.showTaxId && (
               <p>
-                {companyLabel(settings, "TRN")}
-                VAT: {settings.taxNumber.replace(/^VAT\s*/i, "")}
+                {settings.taxNumber}
               </p>
             )}
             {settings.showCompanyPhone && (
@@ -1096,8 +1160,7 @@ function ProfessionalCanvas({
             )}
             {settings.showTaxId && (
               <p>
-                {companyLabel(settings, "TRN")}
-                VAT: {settings.taxNumber.replace(/^VAT\s*/i, "")}
+                {settings.taxNumber}
               </p>
             )}
             {settings.showCompanyPhone && (
@@ -1399,8 +1462,7 @@ function SquadraBusinessCanvas({
             )}
             {settings.showTaxId && (
               <p>
-                {companyLabel(settings, "TRN")}
-                VAT: {settings.taxNumber.replace(/^VAT\s*/i, "")}
+                {settings.taxNumber}
               </p>
             )}
             {settings.showCompanyPhone && (
@@ -1640,8 +1702,7 @@ function DotMatrixCanvas({
           )}
           {settings.showTaxId && (
             <p>
-              {companyLabel(settings, "TRN")}
-              VAT: {settings.taxNumber.replace(/^VAT\s*/i, "")}
+              {settings.taxNumber}
             </p>
           )}
           {settings.showCompanyPhone && (
@@ -2230,13 +2291,7 @@ function CompanyBlock({ settings }: { settings: DesignerSettings }) {
         <div className="mt-7 grid grid-cols-3 gap-10 text-[14px] leading-6 text-slate-700">
           {settings.showTaxId && (
             <p>
-              {settings.showCompanyFieldLabels && (
-                <>
-                  <span>{translate("Tax ID")}:</span>
-                  <br />
-                </>
-              )}
-              <span>{settings.taxNumber.replace(/^VAT\s*/i, "")}</span>
+              <span>{settings.taxNumber}</span>
             </p>
           )}
 

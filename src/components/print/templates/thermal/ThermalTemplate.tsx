@@ -1,5 +1,6 @@
 import type { InvoiceTemplateProps } from "../invoice/invoiceTemplateTypes";
 import { formatMoney } from "../invoice/invoiceTemplateTypes";
+import { printTaxNumberLabel } from "../../../../utils/taxLabels";
 
 export default function ThermalTemplate(props: InvoiceTemplateProps) {
   const currency = props.currencySymbol;
@@ -8,7 +9,7 @@ export default function ThermalTemplate(props: InvoiceTemplateProps) {
       <h1 className="text-lg font-bold">{props.companyName}</h1>
       <p>{props.companyAddress}</p>
       <p>{props.companyPhone}</p>
-      <p>TRN: {props.trn}</p>
+      <p>{printTaxNumberLabel(props.country)}: {props.trn}</p>
 
       <div className="my-3 border-y border-dashed border-black py-2">
         <h2 className="font-bold">TAX INVOICE</h2>

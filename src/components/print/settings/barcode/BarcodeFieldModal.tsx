@@ -8,6 +8,7 @@ import type {
   CustomBarcodeField,
 } from "./barcodeDesignerTypes";
 import { SYSTEM_FIELD_LABELS } from "./barcodeFieldRows";
+import { backdropDismiss } from "../../../../utils/backdropDismiss";
 
 export type ModalState =
   | { mode: "create" }
@@ -80,7 +81,7 @@ export default function BarcodeFieldModal({
   const creatingCustom = isCreate && selectedField === CUSTOM_OPTION;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
       <div className="w-full max-w-md overflow-hidden rounded-xl bg-white shadow-xl">
         <div className="flex items-center justify-between bg-[#0146AD] px-5 py-4">
           <h3 className="text-[15px] font-semibold text-white">
