@@ -11,6 +11,7 @@ import { getBanks } from "../../services/creations/bankService";
 import { getLedgerReport } from "../../services/reports/reportsService";
 import { exportTableToExcel } from "../../utils/exportToExcel";
 import { getResponseList } from "../../utils/apiResponse";
+import Select from "../../components/common/Select";
 
 type LedgerRow = {
   id?: string;
@@ -103,10 +104,10 @@ const reportColumns = [
 
 const actionClass =
   "flex h-9 items-center gap-1 rounded-md bg-[#0146AD] px-3 text-sm font-bold text-white transition-colors hover:bg-[#003f98]";
-const labelClass = "mb-1 block text-xs font-medium text-slate-600";
+const labelClass = "mb-0.5 block text-xs font-medium text-slate-600";
 const inputClass =
-  "h-10 w-full rounded-md border border-[#B8C7DD] bg-white px-3 text-sm text-[#0d254b] outline-none focus:border-[#0146AD] focus:ring-1 focus:ring-[#0146AD]";
-const checkboxClass = "h-5 w-5 accent-[#0146AD]";
+  "h-9 w-full rounded-md border border-[#B8C7DD] bg-white px-3 text-sm text-[#0d254b] outline-none focus:border-[#0146AD] focus:ring-1 focus:ring-[#0146AD]";
+const checkboxClass = "h-4 w-4 accent-[#0146AD]";
 const thClass =
   "border-r border-[#2f66bd] px-3 py-2 text-left text-xs font-medium uppercase text-white last:border-r-0";
 const tdClass = "border-r border-gray-300 px-3 py-2 text-[#0d254b] last:border-r-0";
@@ -343,7 +344,7 @@ export default function LedgerReportPage() {
           <div className="flex min-h-[calc(100vh-112px)] flex-col">
             <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
               <div>
-                <h1 className="text-lg font-bold tracking-tight text-[#0a1c3d] border-b-2 border-[#0146AD]/20 pb-0.5">
+                <h1 className="text-lg font-bold tracking-tight text-[#0a1c3d]">
                   Ledger Report
                 </h1>
               </div>
@@ -364,9 +365,9 @@ export default function LedgerReportPage() {
               </div>
             </div>
 
-            <div className="flex flex-col gap-4 border-b border-slate-200 px-4 py-4 sm:px-5 sm:py-5 xl:grid xl:grid-cols-[minmax(0,1fr)_auto] xl:gap-6">
-              <div className="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-12">
-                <div className="sm:col-span-2">
+            <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
+              <div className="flex flex-wrap items-end gap-x-3 gap-y-3">
+                <div className="w-full sm:w-[150px]">
                   <label className={labelClass}>From</label>
                   <input
                     type="date"
@@ -375,7 +376,7 @@ export default function LedgerReportPage() {
                     onChange={(event) => setFromDate(event.target.value)}
                   />
                 </div>
-                <div className="sm:col-span-2">
+                <div className="w-full sm:w-[150px]">
                   <label className={labelClass}>To</label>
                   <input
                     type="date"
@@ -384,7 +385,7 @@ export default function LedgerReportPage() {
                     onChange={(event) => setToDate(event.target.value)}
                   />
                 </div>
-                <div className="relative sm:col-span-8">
+                <div className="relative w-full sm:min-w-[240px] sm:flex-1">
                   <label className={labelClass}>Ledger <span className="text-red-500">*</span></label>
                   <div className="relative">
                     <input
@@ -496,9 +497,9 @@ export default function LedgerReportPage() {
                   )}
                 </div>
 
-                <div className="sm:col-span-2">
+                <div className="w-full sm:w-[150px]">
                   <label className={labelClass}>Search Type</label>
-                  <select
+                  <Select
                     className={inputClass}
                     value={searchType}
                     onChange={(event) => setSearchType(event.target.value)}
@@ -507,11 +508,11 @@ export default function LedgerReportPage() {
                     <option value="name">Ledger Name</option>
                     <option value="code">Ledger Code</option>
                     <option value="group">Account Group</option>
-                  </select>
+                  </Select>
                 </div>
-                <div className="sm:col-span-2 sm:col-start-1">
+                <div className="w-full sm:w-[140px]">
                   <label className={labelClass}>Sort By</label>
-                  <select
+                  <Select
                     className={inputClass}
                     value={sortBy}
                     onChange={(event) => setSortBy(event.target.value)}
@@ -519,24 +520,24 @@ export default function LedgerReportPage() {
                     <option value="all">All</option>
                     <option value="voucher">Voucher No</option>
                     <option value="type">Voucher Type</option>
-                  </select>
+                  </Select>
                 </div>
-                <div className="sm:col-span-2">
+                <div className="w-full sm:w-[150px]">
                   <label className={labelClass}>Sort Order</label>
-                  <select
+                  <Select
                     className={inputClass}
                     value={sortOrder}
                     onChange={(event) => setSortOrder(event.target.value as "asc" | "desc")}
                   >
                     <option value="asc">Ascending</option>
                     <option value="desc">Descending</option>
-                  </select>
+                  </Select>
                 </div>
               </div>
 
-              <div className="flex flex-col gap-4 sm:min-w-[360px] sm:flex-row sm:items-start sm:gap-7">
-                <div className="space-y-4 text-sm text-[#0d254b]">
-                  <label className="flex items-center gap-3 font-medium">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-[#0d254b]">
+                  <label className="flex items-center gap-2 font-medium">
                     <input
                       type="checkbox"
                       className={checkboxClass}
@@ -545,7 +546,7 @@ export default function LedgerReportPage() {
                     />
                     Display Narration
                   </label>
-                  <label className="flex items-center gap-3 font-medium">
+                  <label className="flex items-center gap-2 font-medium">
                     <input
                       type="checkbox"
                       className={checkboxClass}
@@ -558,9 +559,9 @@ export default function LedgerReportPage() {
                         }
                       }}
                     />
-                    <span>Include PDC Cheque<br />entries</span>
+                    <span>Include PDC Cheque entries</span>
                   </label>
-                  <label className="flex items-center gap-3 font-medium">
+                  <label className="flex items-center gap-2 font-medium">
                     <input
                       type="checkbox"
                       className={checkboxClass}
@@ -570,19 +571,19 @@ export default function LedgerReportPage() {
                     Display Item Details
                   </label>
                 </div>
-                <div className="flex gap-3 pt-1">
+                <div className="flex gap-2">
                   <button
                     type="button"
                     disabled={loading}
                     onClick={() => void loadReport()}
-                    className="inline-flex h-10 w-28 items-center justify-center gap-2 rounded-md bg-[#0146AD] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#003f98] disabled:cursor-wait disabled:opacity-90"
+                    className="inline-flex h-9 w-24 items-center justify-center gap-2 rounded-md bg-[#0146AD] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#003f98] disabled:cursor-wait disabled:opacity-90"
                   >
                     <Filter size={16} /> {loading ? "Loading" : "Show"}
                   </button>
                   <button
                     type="button"
                     onClick={handleClear}
-                    className="h-10 rounded-md border border-[#0146AD] px-5 text-sm font-semibold text-[#0146AD] transition-colors hover:bg-[#eef5ff]"
+                    className="h-9 rounded-md border border-[#0146AD] px-4 text-sm font-semibold text-[#0146AD] transition-colors hover:bg-[#eef5ff]"
                   >
                     Clear
                   </button>
@@ -592,7 +593,7 @@ export default function LedgerReportPage() {
 
             <div className="m-4 min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-300 bg-white">
               <div className="h-full overflow-auto">
-                <table className="min-w-[720px] border-collapse text-xs">
+                <table className="w-full min-w-[720px] border-collapse text-xs">
                   <thead className="sticky top-0 z-10 bg-[#0146AD]">
                     <tr>
                       <th className={thClass}>Date</th>
@@ -773,14 +774,14 @@ function SummaryRow({
 
   return (
     <tr className={rowClass}>
-      <td className="border-r border-gray-300 px-3 py-2" colSpan={3} />
-      <td className="border-r border-gray-300 px-3 py-2 text-xs font-semibold uppercase text-[#0d254b]">
+      <td className="px-3 py-2" colSpan={3} />
+      <td className="px-3 py-2 text-xs font-semibold uppercase text-[#0d254b]">
         {label}
       </td>
-      <td className="border-r border-gray-300 px-3 py-2 text-right text-xs font-semibold text-[#0d254b]">
+      <td className="px-3 py-2 text-right text-xs font-semibold text-[#0d254b]">
         {Number(debit || 0) ? money(debit) : label === "Total" ? money(0) : ""}
       </td>
-      <td className="border-r border-gray-300 px-3 py-2 text-right text-xs font-semibold text-[#0d254b]">
+      <td className="px-3 py-2 text-right text-xs font-semibold text-[#0d254b]">
         {Number(credit || 0) ? money(credit) : label === "Total" ? money(0) : ""}
       </td>
       <td className="px-3 py-2 text-right text-xs font-semibold text-[#0d254b]">

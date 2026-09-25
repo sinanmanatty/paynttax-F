@@ -12,6 +12,7 @@ import {
   getOpeningStockReport,
   type OpeningStockReportRow,
 } from "../../services/inventory/StockService";
+import Select from "../../components/common/Select";
 
 const toNumber = (value: unknown) => Number(value ?? 0) || 0;
 const formatAmount = (value: unknown) =>
@@ -269,7 +270,7 @@ export default function OpeningStockReportPage() {
               <div className="flex flex-wrap items-end gap-2">
                 <div className="flex flex-col gap-1">
                   <p className="text-[10px] text-gray-500">{t("Stock Location")}</p>
-                  <select
+                  <Select
                     value={stockLocation}
                     onChange={(event) => setStockLocation(event.target.value)}
                     className="h-7 min-w-[140px] rounded-md border border-slate-300 bg-gray-50 px-2 text-xs outline-none"
@@ -279,12 +280,12 @@ export default function OpeningStockReportPage() {
                         {t(option.label)}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
 
                 <div className="flex flex-col gap-1">
                   <p className="text-[10px] text-gray-500">{t("Filter By")}</p>
-                  <select
+                  <Select
                     value={filterBy}
                     onChange={(event) => setFilterBy(event.target.value as FilterBy)}
                     className="h-7 min-w-[120px] rounded-md border border-slate-300 bg-gray-50 px-2 text-xs outline-none"
@@ -294,12 +295,12 @@ export default function OpeningStockReportPage() {
                         {t(option.label)}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
 
                 <div className="flex flex-col gap-1">
                   <p className="text-[10px] text-gray-500">{t("Sort By")}</p>
-                  <select
+                  <Select
                     value={sortBy}
                     onChange={(event) => setSortBy(event.target.value as SortBy)}
                     className="h-7 min-w-[140px] rounded-md border border-slate-300 bg-gray-50 px-2 text-xs outline-none"
@@ -309,18 +310,18 @@ export default function OpeningStockReportPage() {
                         {t(option.label)}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
                 <div className="flex flex-col gap-1">
                   <p className="text-[10px] text-gray-500">{t("Sort Order")}</p>
-                  <select
+                  <Select
                     value={sortOrder}
                     onChange={(event) => setSortOrder(event.target.value as SortOrder)}
                     className="h-7 min-w-[130px] rounded-md border border-slate-300 bg-gray-50 px-2 text-xs outline-none"
                   >
                     <option value="asc">{t("Ascending")}</option>
                     <option value="desc">{t("Descending")}</option>
-                  </select>
+                  </Select>
                 </div>
 
                 <div className="flex flex-col gap-1">

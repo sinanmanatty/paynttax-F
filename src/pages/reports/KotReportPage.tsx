@@ -1,3 +1,4 @@
+import { formatTimeInTenantTz } from "../../utils/timezoneFormat";
 import { useEffect, useMemo, useState } from "react";
 
 import ReportListPage, {
@@ -63,14 +64,8 @@ function toDateOnly(value?: string | null) {
 function toTimeOnly(value?: string | null) {
   if (!value) return "-";
 
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) return "-";
-
-  return date.toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  // Company timezone (Admin.timezone), not browser-local time.
+  return formatTimeInTenantTz(value);
 }
 
 function toNumber(value: number | string | null | undefined) {

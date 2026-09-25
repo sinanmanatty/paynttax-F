@@ -42,6 +42,7 @@ import { getStockLocations } from "../../services/creations/stockLocationService
 import { todayLocalDate } from "../../utils/localDate";
 import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
 import { useDocumentUnsavedWarning } from "../../hooks/useDocumentUnsavedWarning";
+import Select from "../../components/common/Select";
 
 type LineRow = {
   key: string;
@@ -322,7 +323,7 @@ export default function StockAdjustmentPage() {
   };
 
   // row.effect is derived from the selected Adjustment Type (see the
-  // adjustmentTypeId <select> onChange) — Stock In/Out is fixed per type,
+  // adjustmentTypeId <Select> onChange) — Stock In/Out is fixed per type,
   // not chosen independently per row. Signed so the total shown here
   // matches what gets saved and later shown in the Stock Adjustment Report
   // (net value impact, not gross value).
@@ -521,7 +522,7 @@ export default function StockAdjustmentPage() {
                 />
               </BillingField>
               <BillingField label="Stock Location">
-                <select
+                <Select
                   className={inputCls}
                   value={formState.stock_location_id || ""}
                   onChange={(event) => handleStockLocationChange(event.target.value)}
@@ -532,7 +533,7 @@ export default function StockAdjustmentPage() {
                       {location.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </BillingField>
             </div>
           )}
@@ -658,7 +659,7 @@ export default function StockAdjustmentPage() {
                         </td>
                         <td className={`px-3 py-1.5 text-right font-medium border-b border-r border-gray-200 bg-gray-50 ${rowTotal(row) < 0 ? "text-red-600" : "text-gray-700"}`}>{formatAmount(rowTotal(row))}</td>
                         <td className="px-1 py-1 border-b border-r border-gray-200">
-                          <select
+                          <Select
                             className="w-full min-w-[150px] border-0 bg-transparent px-2 py-1 text-xs focus:outline-none"
                             value={row.adjustmentTypeId}
                             onChange={(event) => {
@@ -678,7 +679,7 @@ export default function StockAdjustmentPage() {
                                 {adjType.name} ({adjType.effect === "in" ? "Stock In" : "Stock Out"})
                               </option>
                             ))}
-                          </select>
+                          </Select>
                         </td>
                         <td className="px-1 py-1.5 border-b border-r border-gray-200">
                           <StockEffectBadge value={row.effect} />

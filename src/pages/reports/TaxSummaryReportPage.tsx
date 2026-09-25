@@ -7,6 +7,7 @@ import { getAllTaxModels } from "../../services/creations/taxModelService";
 import { getAllTaxes } from "../../services/creations/taxService";
 import { getAllTaxComponents } from "../../services/creations/taxComponentService";
 import { getResponseList } from "../../utils/apiResponse";
+import Select from "../../components/common/Select";
 
 export default function TaxSummaryReportPage() {
   const [data, setData] = useState<any[]>([]);
@@ -141,7 +142,7 @@ function FilterSelect({
   return (
     <label className="flex items-center gap-2 text-xs text-gray-600">
       {label}
-      <select
+      <Select
         className="rounded border border-gray-300 px-2 py-1 text-xs"
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -152,7 +153,7 @@ function FilterSelect({
             {opt.label}
           </option>
         ))}
-      </select>
+      </Select>
     </label>
   );
 }

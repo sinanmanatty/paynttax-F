@@ -3,6 +3,7 @@ import type { ChangeEvent } from 'react';
 import { InventoryUnitTransferService } from '../../services/inventory/inventoryUnitTransferService';
 import { getStockLocations } from '../../services/creations/stockLocationService';
 import { getAvailableInventoryUnits } from '../../services/inventory/inventoryUnitService';
+import Select from "../../components/common/Select";
 
 interface Props {
   open: boolean;
@@ -124,7 +125,7 @@ export default function CreateTransferModal({ open, onClose, onCreated }: Props)
             <div className="grid grid-cols-2 gap-4 mb-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700">Source Location</label>
-                <select 
+                <Select 
                   className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md"
                   value={sourceId}
                   onChange={(e) => setSourceId(Number(e.target.value))}
@@ -133,11 +134,11 @@ export default function CreateTransferModal({ open, onClose, onCreated }: Props)
                   {locations.map(loc => (
                     <option key={loc.id} value={loc.id}>{loc.name}</option>
                   ))}
-                </select>
+                </Select>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700">Destination Location</label>
-                <select 
+                <Select 
                   className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md"
                   value={destId}
                   onChange={(e) => setDestId(Number(e.target.value))}
@@ -146,7 +147,7 @@ export default function CreateTransferModal({ open, onClose, onCreated }: Props)
                   {locations.map(loc => (
                     <option key={loc.id} value={loc.id} disabled={loc.id === sourceId}>{loc.name}</option>
                   ))}
-                </select>
+                </Select>
               </div>
             </div>
 

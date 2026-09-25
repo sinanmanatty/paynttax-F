@@ -13,6 +13,7 @@ import {
   type StockItem,
   type StockBatchRow,
 } from "../../services/inventory/StockService";
+import Select from "../../components/common/Select";
 
 type StockReportRow = {
   id: number;
@@ -368,7 +369,7 @@ function SmallSelect<T extends string>({
   return (
     <div className="flex flex-col gap-1">
       <p className="text-[10px] text-gray-500">{t(label)}</p>
-      <select
+      <Select
         value={value}
         onChange={(event) => onChange(event.target.value as T)}
         className="h-7 min-w-[140px] rounded-md border border-slate-300 bg-gray-50 px-2 text-xs outline-none"
@@ -378,7 +379,7 @@ function SmallSelect<T extends string>({
             {t(option.label)}
           </option>
         ))}
-      </select>
+      </Select>
     </div>
   );
 }
