@@ -19,6 +19,7 @@ import Breadcrumb from "../common/Breadcrumb";
 import type { PageType } from "../../types/pageTypes";
 import ModuleTabs from "../common/ModuleTabs";
 import RightDrawer from "../common/RightDrawer";
+import DeleteConfirmPopup from "../common/DeleteConfirmPopup";
 import ActionFooter from "../Billing/ActionFooter";
 import { todayLocalDate } from "../../utils/localDate";
 import LedgerForm from "../creation/LedgerForm";
@@ -46,6 +47,8 @@ import { getResponseList, getResponseObject } from "../../utils/apiResponse";
 import { useAuthStore } from "../../store/authStore";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
+import Select from "../common/Select";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -187,6 +190,13 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   // config.nextVoucherNoFn resolves a preview (debit/credit note) or a save
   // completes and the backend hands back the real, persisted number.
   const [voucherNo, setVoucherNo] = useState("");
+  // Decoupled from `voucherNo` (which resetForm() blanks right back to
+  // the "Auto-generated" placeholder for the NEXT voucher) so the just-
+  // saved number stays visible in a success banner instead of being
+  // thrown away in the same tick it was captured. Same pattern as
+  // billingPage.tsx's savedInvoiceNo/successOpen.
+  const [successOpen, setSuccessOpen] = useState(false);
+  const [savedVoucherNo, setSavedVoucherNo] = useState("");
   const currency = "Indian Rupee";
   const [ledgers, setLedgers] = useState<Ledger[]>([]);
   const [refNo, setRefNo] = useState("");
@@ -698,6 +708,16 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
       }
       // Capture the voucher number BEFORE resetForm clears the field.
       const voucherNoBeforeReset = savedNo || voucherNo;
+      // Surface the real backend-assigned number in a success banner,
+      // independent of the form's own `voucherNo` field -- resetForm()
+      // below blanks that field back to "Auto-generated" immediately
+      // (correct: this is now a NEW, unsaved voucher), but the number
+      // that was actually just saved stays visible here instead of
+      // disappearing in the same tick it was assigned.
+      if (voucherNoBeforeReset) {
+        setSavedVoucherNo(voucherNoBeforeReset);
+        setSuccessOpen(true);
+      }
       resetForm();
       return voucherNoBeforeReset || null;
     } catch (err: any) {
@@ -863,14 +883,14 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                   {rows.map((row, rowIndex) => (
                     <tr key={row.id}>
                       <td className="border border-slate-200 px-2 py-2">
-                        <select
+                        <Select
                           value={row.type}
                           onChange={(e) => updateRow(row.id, "type", e.target.value as "Debit" | "Credit")}
                           className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-xs outline-none"
                         >
                           <option>Debit</option>
                           <option>Credit</option>
-                        </select>
+                        </Select>
                       </td>
 
                       <td className="border border-slate-200 px-2 py-2">
@@ -980,7 +1000,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                     config.returnLinking.sourceType === "sales_return" ? "Sales Return" : "Purchase Return"
                   } (optional)`}
                 >
-                  <select
+                  <Select
                     value={selectedReturnId ?? ""}
                     onChange={(e) => setSelectedReturnId(e.target.value ? Number(e.target.value) : null)}
                     className={`${voucherInputClass} max-w-[420px]`}
@@ -991,7 +1011,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                         {option.label}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </VoucherSectionField>
               )}
 
@@ -1148,7 +1168,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
         </RightDrawer>
 
         {bankChooserOpen && (
-          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 px-4">
+          <div {...backdropDismiss(() => setBankChooserOpen(false))} className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 px-4">
             <div className="w-full max-w-md rounded-xl bg-white shadow-2xl">
               <div className="flex items-center justify-between border-b px-4 py-3">
                 <div>
@@ -1249,6 +1269,25 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
             if (activeNarrationRowId !== null) updateRow(activeNarrationRowId, "narration", value);
           }}
           onClose={() => setActiveNarrationRowId(null)}
+        />
+
+        {/* Success banner only -- no confirm step exists for vouchers
+           today (open={false} always), reusing DeleteConfirmPopup purely
+           for its independent successOpen/successMessage toast so the
+           real backend-assigned number stays visible after save instead
+           of being discarded by resetForm() in the same tick. */}
+        <DeleteConfirmPopup
+          open={false}
+          onClose={() => {}}
+          onConfirm={() => {}}
+          successOpen={successOpen}
+          successMessage={
+            savedVoucherNo
+              ? `\u2713 ${config.title} ${savedVoucherNo} created successfully!`
+              : `\u2713 ${config.title} created successfully!`
+          }
+          successDuration={4000}
+          onSuccessClose={() => setSuccessOpen(false)}
         />
       </div>
     </Layout>

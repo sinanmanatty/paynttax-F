@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { ChevronDown, Pencil, X } from "lucide-react";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 const defaultPaymentModes = [
   { label: "CASH", value: "CASH" },
@@ -237,7 +238,7 @@ export function VoucherNarrationModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[1000] flex items-start justify-center bg-slate-900/20 pt-[110px] backdrop-blur-sm">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-[1000] flex items-start justify-center bg-slate-900/20 pt-[110px] backdrop-blur-sm">
       <div className="w-full max-w-[560px] overflow-hidden rounded-lg bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
           <h2 className="text-base font-bold text-[#102c57]">Narration</h2>
