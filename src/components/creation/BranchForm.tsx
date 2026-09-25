@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
 import CountrySelect from "../common/CountrySelect";
+import StateField from "../common/StateField";
+import { isStateValidForCountry } from "../../utils/countryStates";
+import { stateLabel, taxRegistrationLabel, taxRegistrationPlaceholder } from "../../utils/taxLabels";
+import { getTenantCountry } from "../../utils/tenant";
+import Select from "../common/Select";
 
 interface BranchFormProps {
   mode?: "create" | "edit";
@@ -133,7 +138,7 @@ export default function BranchForm({
                 Branch Type<span className="text-red-500">*</span>
               </label>
 
-              <select
+              <Select
                 name="type"
                 value={form.type}
                 className="input"
@@ -142,7 +147,7 @@ export default function BranchForm({
                 <option value="Corporate">Corporate</option>
 
                 <option value="Regional">Regional</option>
-              </select>
+              </Select>
             </div>
           </div>
 
@@ -196,15 +201,13 @@ export default function BranchForm({
 
             <div className="w-1/2">
               <label className="label">
-                State / Province<span className="text-red-500">*</span>
+                {stateLabel(form.country || getTenantCountry())}<span className="text-red-500">*</span>
               </label>
 
-              <input
-                name="state"
+              <StateField
+                country={form.country || getTenantCountry()}
                 value={form.state}
-                className="input"
-                placeholder="State"
-                onChange={handleChange}
+                onChange={(state) => setForm({ ...form, state })}
               />
             </div>
           </div>
@@ -221,6 +224,7 @@ export default function BranchForm({
                   setForm({
                     ...form,
                     country: label,
+                    state: isStateValidForCountry(label || getTenantCountry(), form.state) ? form.state : "",
                   })
                 }
               />
@@ -308,14 +312,14 @@ export default function BranchForm({
 
           <div className="w-1/2">
             <label className="label">
-              TRN <span className="text-red-500">*</span>
+              {taxRegistrationLabel(form.country || getTenantCountry())} <span className="text-red-500">*</span>
             </label>
 
             <input
               name="trn"
               value={form.trn}
               className="input"
-              placeholder="Tax Registration Number"
+              placeholder={taxRegistrationPlaceholder(form.country || getTenantCountry())}
               onChange={handleChange}
             />
           </div>

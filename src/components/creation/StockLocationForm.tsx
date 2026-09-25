@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getVehicles } from "../../services/creations/vehicleService";
 import { getResponseList } from "../../utils/apiResponse";
+import Select from "../common/Select";
 
 const stockLocationCategories = [
   "STOCK_LOCATION",
@@ -125,7 +126,7 @@ export default function StockLocationForm({
 
         <div>
           <label className="label">Category</label>
-          <select
+          <Select
             name="category"
             className="input"
             value={form.category}
@@ -136,13 +137,13 @@ export default function StockLocationForm({
                 {category}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         {form.category === "Vehicle" && (
           <div>
             <label className="label">Vehicle</label>
-            <select
+            <Select
               name="vehicle_id"
               className="input"
               value={form.vehicle_id}
@@ -154,7 +155,7 @@ export default function StockLocationForm({
                   {vehicle.number || vehicle.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         )}
 

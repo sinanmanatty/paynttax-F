@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 
 import CountrySelect from "../common/CountrySelect";
+import StateField from "../common/StateField";
+import { isStateValidForCountry } from "../../utils/countryStates";
 import TimezoneSelect from "../common/TimezoneSelect";
 import { defaultTimezoneForCountryLabel } from "../../utils/timezoneFromCountry";
 import PasswordChangeSection from "../common/PasswordChangeSection";
@@ -222,6 +224,7 @@ export default function SuperAdminForm({
               setForm({
                 ...form,
                 country: label,
+                state: isStateValidForCountry(label, form.state) ? form.state : "",
                 // Auto-fill only -- never stomp a value the admin already
                 // picked/edited.
                 timezone: autoTz && !form.timezone ? autoTz : form.timezone,
@@ -250,15 +253,11 @@ export default function SuperAdminForm({
         {/* STATE */}
         <div>
           <label className="label">State</label>
-          <input
-            type="text"
-            name="state"
+          <StateField
+            country={form.country}
             value={form.state}
-            placeholder="State"
-            className="input"
-            autoComplete="off"
             disabled={isSelfProfile}
-            onChange={handleChange}
+            onChange={(state) => setForm({ ...form, state })}
           />
         </div>
 

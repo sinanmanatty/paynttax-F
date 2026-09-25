@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getAccountGroups } from "../../services/creations/accountGroupService";
 import { getResponseList } from "../../utils/apiResponse";
+import Select from "../common/Select";
 
 interface LedgerFormProps {
   mode?: "create" | "edit";
@@ -131,7 +132,7 @@ export default function LedgerForm({
 
         <div>
           <label className="label">Account Group</label>
-          <select
+          <Select
             className="input"
             name="account_group"
             value={formData.account_group}
@@ -143,7 +144,7 @@ export default function LedgerForm({
                 {group}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </div>
 
@@ -171,7 +172,7 @@ export default function LedgerForm({
         <label className="label">Opening Balance</label>
 
         <div className="flex gap-2">
-          <select
+          <Select
             name="opening_type"
             className="input flex-1 w-28"
             value={formData.opening_type}
@@ -179,7 +180,7 @@ export default function LedgerForm({
           >
             <option value="Debit">Debit</option>
             <option value="Credit">Credit</option>
-          </select>
+          </Select>
 
           <input
             name="opening_balance"

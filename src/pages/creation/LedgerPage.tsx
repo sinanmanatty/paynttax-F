@@ -1,3 +1,4 @@
+import { formatDateTimeInTenantTz } from "../../utils/timezoneFormat";
 import { useEffect, useState } from "react";
 
 import Layout from "../../components/layout/Layout";
@@ -93,7 +94,7 @@ export default function LedgerPage() {
       { label: "Created By", value: ledger.created_by || ledger.created_by_admin || "-" },
       {
         label: "Created At",
-        value: ledger.created_at ? new Date(ledger.created_at).toLocaleString() : "-",
+        value: ledger.created_at ? formatDateTimeInTenantTz(ledger.created_at) : "-",
       },
     ],
   });

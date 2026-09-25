@@ -7,6 +7,7 @@ import {
   type BusinessCategory,
 } from "../auth/roleGroups";
 import { defaultCurrencyForCountry } from "../../utils/currencyFromCountry";
+import Select from "../common/Select";
 
 type Props = {
   mode?: "create" | "edit";
@@ -606,7 +607,7 @@ export default function AdminForm({
           {/* ── BUSINESS CATEGORY (staged — only applied on Save Roles) ── */}
           <div>
             <label>Business Category</label>
-            <select
+            <Select
               value={tempCategory}
               className="input"
               onChange={handleCategoryChangeTemp}
@@ -617,7 +618,7 @@ export default function AdminForm({
                   {cat.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
 
           <div className="flex items-center justify-between mb-2">

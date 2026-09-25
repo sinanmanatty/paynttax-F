@@ -39,6 +39,12 @@ const config: CreationListPageConfig<Bank> = {
     is_primary: f?.is_primary ?? false,
     is_default: f?.is_default ?? false,
   }),
+  // QA-015: no client-side check meant a blank/whitespace name always
+  // reached the backend. Same pattern as CategoryPage/UnitPage/BranchPage.
+  validate: (f) => {
+    if (!f?.name?.trim()) return "Bank Name is required.";
+    return null;
+  },
 };
 
 export default function BankPage() {

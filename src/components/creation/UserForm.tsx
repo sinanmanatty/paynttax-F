@@ -15,6 +15,7 @@ import {
   type UserRolePreset,
 } from "../auth/userRoleGroups";
 import { useAuthStore } from "../../store/authStore";
+import Select from "../common/Select";
 
 // ── Merge every business category's permission groups into one flat,
 // deduplicated grouping source for display purposes only. Whether a
@@ -240,14 +241,23 @@ export default function UserForm({
     loadBranches();
   }, []);
 
+  // KOT-only fetch. Non-KOT tenants have no KOT_MASTERS permission --
+  // calling this unconditionally hit GET /kot-masters/kitchens and always
+  // got backend 403 (QA-026). Gate on isKotTenant like the rest of the
+  // KOT-only fields in this file.
   useEffect(() => {
+    if (!isKotTenant) {
+      setKitchens([]);
+      return;
+    }
+
     getKitchens()
       .then((res) => setKitchens(res.data?.data || []))
       .catch((err) => {
         console.log(err);
         setKitchens([]);
       });
-  }, []);
+  }, [isKotTenant]);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
@@ -494,7 +504,7 @@ export default function UserForm({
             Branch <span className="text-red-500">*</span>
           </label>
 
-          <select
+          <Select
             name="branch_id"
             value={form.branch_id}
             className="input"
@@ -507,7 +517,7 @@ export default function UserForm({
                 {branch.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         {/* STAFF ROLE / ASSIGNED KITCHEN — Waiter/Kitchen Staff
@@ -522,7 +532,7 @@ export default function UserForm({
           <>
             <div>
               <label className="label">Staff Role</label>
-              <select
+              <Select
                 name="staffRole"
                 value={form.staffRole}
                 className="input"
@@ -532,7 +542,7 @@ export default function UserForm({
                 <option value="cashier">Cashier (unrestricted)</option>
                 <option value="waiter">Waiter</option>
                 <option value="kitchen_staff">Kitchen Staff</option>
-              </select>
+              </Select>
             </div>
 
             {/* ASSIGNED KITCHEN — required by the backend when Staff Role is
@@ -544,7 +554,7 @@ export default function UserForm({
                 <label className="label">
                   Assigned Kitchen <span className="text-red-500">*</span>
                 </label>
-                <select
+                <Select
                   name="assignedKitchenId"
                   value={form.assignedKitchenId}
                   className="input"
@@ -556,7 +566,7 @@ export default function UserForm({
                       {k.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
             )}
           </>

@@ -66,7 +66,7 @@
 //         <div>
 //           <label>Duration</label>
 
-//           <select
+//           <Select
 //             name="duration"
 //             className="input"
 //             onChange={handleChange}
@@ -82,7 +82,7 @@
 //             <option value="Yearly">
 //               Yearly
 //             </option>
-//           </select>
+//           </Select>
 //         </div>
 
 //         {/* USERS */}
@@ -154,7 +154,7 @@
 //         <div>
 //           <label>Status</label>
 
-//           <select
+//           <Select
 //             name="status"
 //             className="input"
 //             onChange={handleChange}
@@ -166,7 +166,7 @@
 //             <option value="Suspended">
 //               Suspended
 //             </option>
-//           </select>
+//           </Select>
 //         </div>
 
 //       </div>
