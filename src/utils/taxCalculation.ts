@@ -26,6 +26,17 @@ export type TaxTotalsResult = {
 export const round4 = (value: number) =>
   Math.round((value + Number.EPSILON) * 10000) / 10000;
 
+/** Currency precision (INR): 2dp, ROUND_HALF_UP on the value's 4dp form --
+ *  mirrors backend money2() (Decimal half-up), e.g. 119.175 -> 119.18
+ *  (a plain toFixed(2) gives 119.17 because 119.175 is 119.17499... in
+ *  binary). The Sales Invoice / Sales Return payable is stored at this
+ *  precision and payments must equal it exactly. */
+export const round2 = (value: number) => {
+  const units = Math.round((Number(value) || 0) * 10000);
+  const sign = units < 0 ? -1 : 1;
+  return (sign * Math.floor((Math.abs(units) + 50) / 100)) / 100;
+};
+
 const toNumber = (value: number | string | null | undefined) =>
   Number(value || 0) || 0;
 
@@ -240,7 +251,8 @@ export function calcSalesInvoiceTotals(
     tax_amount: round4(rows.reduce((sum, r) => sum + r.tax_amt, 0)),
     discount_amount,
     adjustment_amount,
-    grand_total: round4(lineTotal + adjustment_amount),
+    // Canonical payable at currency precision (backend money2).
+    grand_total: round2(lineTotal + adjustment_amount),
     taxable_amount: round4(rows.reduce((sum, r) => sum + r.taxable_base, 0)),
   };
 }

@@ -412,9 +412,16 @@ export default function BillingPage() {
   // accident over a real tenant/country-derived currency. Ref (not state)
   // since it's only read at load/submit time, not rendered.
   const tenantCurrencyRef = useRef<string>("");
+  // Reactive mirror of tenantCurrencyRef, for UI-display usage only
+  // (e.g. ActionFooter). The ref above stays the source of truth for
+  // save-payload/data-load logic; this state exists purely so the
+  // resolved tenant currency re-renders the footer the instant the
+  // fetch below resolves, instead of waiting on an unrelated re-render.
+  const [tenantCurrency, setTenantCurrency] = useState("");
   useEffect(() => {
     getTenantCurrency().then((currency) => {
       tenantCurrencyRef.current = currency;
+      setTenantCurrency(currency);
     });
   }, []);
   const [saving, setSaving] = useState(false);
@@ -423,6 +430,10 @@ export default function BillingPage() {
 
   // Items loaded in from the selected source document, fed into ProductTable
   const [prefillItems, setPrefillItems] = useState<InitialItem[] | null>(null);
+  // ProductTable owns its item rows internally, so clearing parent state does
+  // not clear them. Bumping this key remounts ONLY the table (fresh empty row)
+  // after a successful save or a manual Reset.
+  const [tableResetKey, setTableResetKey] = useState(0);
 
   // ── Totals ────────────────────────────────────────────────────────────────
   const [subTotal, setSubTotal] = useState(0);
@@ -969,6 +980,7 @@ export default function BillingPage() {
 
       setFormState({});
       setPrefillItems(null);
+      setTableResetKey((k) => k + 1);
       setPendingKotInvoice(null);
       setInvoiceDate(todayLocalDate());
       setSubTotal(0);
@@ -1050,9 +1062,13 @@ export default function BillingPage() {
           tax: i.tax_pct,
           total: i.qty * i.rate,
           components: (i as any).components || [],
-          ...((i as any).is_tax_on_margin
-            ? { taxableAmount: Number((i as any).taxable_base ?? 0), taxAmount: Number((i as any).tax_amt ?? 0) }
-            : {}),
+          // Every saved line carries taxable_base/tax_amt from the backend
+          // (repository/billing/invoiceRepository.py::_serialize), margin
+          // or not -- always forward the saved values, never re-derive
+          // them here (print/DesignerCanvas falls back to qty*price only
+          // when these are missing).
+          taxableAmount: Number((i as any).taxable_base ?? 0),
+          taxAmount: Number((i as any).tax_amt ?? 0),
         })),
       subtotal: subTotal,
       taxAmount,
@@ -1066,6 +1082,7 @@ export default function BillingPage() {
   const handleReset = () => {
     setFormState({});
     setPrefillItems(null);
+    setTableResetKey((k) => k + 1);
     setPendingKotInvoice(null);
     setSubTotal(0);
     setTaxAmount(0);
@@ -1103,6 +1120,7 @@ export default function BillingPage() {
 
           <div className="p-4 pb-20 space-y-3">
             <ProductTable
+              key={tableResetKey}
               type="billing"
               inventoryUnitMode="sell"
               taxMode={formState.tax_mode || "exclusive"}
@@ -1182,6 +1200,7 @@ export default function BillingPage() {
             sticky
             grandTotal={grandTotal}
             taxAmount={taxAmount}
+            currency={formState.currency || tenantCurrency || ""}
             onTertiary={handleReset}
             onSaveDraft={handleSaveDraftClick}
             saveDraftLoading={saving}

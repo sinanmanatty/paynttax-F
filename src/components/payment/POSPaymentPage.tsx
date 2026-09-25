@@ -14,8 +14,8 @@ import {
 import { getProductById } from "../../services/creations/productService";
 import { getKotById } from "../../services/creations/kotMasterService";
 import { todayLocalDate } from "../../utils/localDate";
-import { calcTaxTotals } from "../../utils/taxCalculation";
-import { calcPreviewSalesLine } from "../../utils/marginPreview";
+import { round2 } from "../../utils/taxCalculation";
+import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../utils/marginPreview";
 import { isKotBillable } from "../../utils/kotBilling";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
@@ -103,10 +103,14 @@ function normalizePaymentModeKey(value: unknown) {
 
 const calculateCartTotals = (cart: any[], discountAmount: number, adjustmentAmount: number) => {
   // Tax-on-Margin aware preview (same rule the backend applies on save).
-  const rows = cart.map((item) =>
-    calcPreviewSalesLine({ ...item, rate: item.price || item.rate }, "exclusive"),
+  // Invoice discount before tax + currency-precision payable, the same
+  // shared rule the backend applies on save.
+  const { totals } = calcPreviewSalesInvoice(
+    cart.map((item) => ({ ...item, rate: item.price || item.rate })),
+    "exclusive",
+    discountAmount,
+    adjustmentAmount,
   );
-  const totals = calcTaxTotals(rows, discountAmount, adjustmentAmount);
   return {
     subTotal: totals.sub_total,
     taxAmount: totals.tax_amount,
@@ -185,7 +189,7 @@ export default function POSPaymentPage({
   const taxAmount = cart.length ? cartTotals.taxAmount : 0;
   const grandTotal = cart.length
     ? cartTotals.grandTotal
-    : total - discount.amount + adjustmentTotal;
+    : round2(total - discount.amount + adjustmentTotal);
   const paidTotal = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
   const invoiceDate = salesInfo?.date || todayLocalDate();
 
@@ -456,19 +460,31 @@ export default function POSPaymentPage({
       paymentMode,
       bankDetails: resolvePrintBankDetails(banks, paymentMode),
       salesman: employee?.name ?? employee?.employee_name ?? "",
-      items: cart.map((item) => ({
-        name: item.product_name || item.name || "Item",
-        description: item.specification || "",
-        qty: Number(item.qty || 0),
-        price: Number(item.price || item.rate || 0),
-        tax: Number(item.tax_pct || 0),
-        total: Number(item.qty || 0) * Number(item.price || item.rate || 0),
-        components: item.components || [],
-        ...(() => {
-          const m = calcPreviewSalesLine({ ...item, rate: item.price || item.rate }, "exclusive");
-          return m.is_tax_on_margin ? { taxableAmount: m.taxable_base, taxAmount: m.tax_amt } : {};
-        })(),
-      })),
+      // Prefer the saved invoice's own lines: after create_invoice() every
+      // line carries backend-calculated taxable_base/tax_amt (margin or
+      // not -- see repository/billing/invoiceRepository.py::_serialize).
+      // Fall back to a client-side cart preview only if no saved line is
+      // available yet (this call site always passes savedInvoice today,
+      // but keep this safe rather than assuming that forever).
+      items: (savedInvoice?.items?.length ? savedInvoice.items : cart).map((item: any) => {
+        const hasSaved = item.taxable_base !== undefined || item.tax_amt !== undefined;
+        const preview = hasSaved
+          ? null
+          : calcPreviewSalesLine({ ...item, rate: item.price || item.rate }, "exclusive");
+        const taxableAmount = hasSaved ? Number(item.taxable_base ?? 0) : Number(preview?.taxable_base ?? 0);
+        const taxAmount = hasSaved ? Number(item.tax_amt ?? 0) : Number(preview?.tax_amt ?? 0);
+        return {
+          name: item.product_name || item.name || "Item",
+          description: item.specification || "",
+          qty: Number(item.qty || 0),
+          price: Number(item.price ?? item.rate ?? 0),
+          tax: Number(item.tax_pct || 0),
+          total: Number(item.total ?? Number(item.qty || 0) * Number(item.price ?? item.rate ?? 0)),
+          components: item.components || [],
+          taxableAmount,
+          taxAmount,
+        };
+      }),
       subtotal: savedInvoice?.sub_total ?? taxableSubTotal,
       taxAmount: savedInvoice?.tax_amount ?? taxAmount,
       discount: savedInvoice?.discount_amount ?? Number(discount.amount || 0),

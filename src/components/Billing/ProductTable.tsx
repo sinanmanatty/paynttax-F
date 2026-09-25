@@ -25,9 +25,11 @@ import { getAllTaxes } from "../../services/creations/taxService";
 import { getAllTaxComponents } from "../../services/creations/taxComponentService";
 import { getResponseList } from "../../utils/apiResponse";
 import {
+  allocateHeaderDiscount,
   calcSalesInvoiceLines,
   calcSalesInvoiceTotals,
   calcSalesTaxLine,
+  headerDiscountBase,
   previewMarginCostBasis,
   round4,
 } from "../../utils/taxCalculation";
@@ -987,15 +989,77 @@ export default function ProductTable({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [marginProductsReady]);
 
-  // Sales Invoice with an invoice-level discount: the discount is allocated
-  // to the lines BEFORE tax with the shared rule in utils/taxCalculation.ts
-  // (calcSalesInvoiceLines -- mirror of the backend). `rows` state keeps
-  // the editable inputs; this is what every row DISPLAYS (tax, total,
-  // taxable base, CGST/SGST split) and what the totals report. null when
-  // there is no invoice discount (rows display as calculated).
+  // Sales Invoice / Sales Return, each with its OWN document-level
+  // discount: allocated to the lines BEFORE tax with the shared rule in
+  // utils/taxCalculation.ts (calcSalesInvoiceLines/allocateHeaderDiscount
+  // -- mirror of the backend). `rows` state keeps the editable inputs;
+  // this is what every row DISPLAYS (tax, total, taxable base, CGST/SGST
+  // split) and what the totals report. null when there is no discount
+  // (rows display as calculated).
+  //
+  // Sales Return (2026-09-24): a LINKED line reversing an original
+  // invoice line's frozen margin or header-discount snapshot (see
+  // marginCostBasisFor / calcRowWithComponents above -- both already key
+  // off row.is_tax_on_margin / row.header_discount_per_unit) never takes
+  // a share of THIS return's own discount -- its consideration stays
+  // fixed by the original, exactly like the backend
+  // (repository/billing/salesReturnRepository.py::_calc_return_items).
+  // Every other return line -- unlinked, or linked to a plain original
+  // line with no margin/header share -- is eligible, same allocation rule
+  // as Sales Invoice.
   const headerAlloc = useMemo(() => {
-    const hd = type === "billing" && !isPresetMode ? Number(headerDiscount) || 0 : 0;
+    const hd = (type === "billing" || type === "sales_return") && !isPresetMode
+      ? Number(headerDiscount) || 0 : 0;
     if (hd <= 0 || rows.length === 0) return null;
+
+    if (type === "sales_return") {
+      const isReversing = (r: Row) =>
+        Number(r.source_invoice_item_id) > 0 &&
+        (Boolean(r.is_tax_on_margin) || Number(r.header_discount_per_unit) > 0);
+      const eligibleIdx = rows.map((_, i) => i).filter((i) => !isReversing(rows[i]));
+      const eligibleShares = allocateHeaderDiscount(
+        eligibleIdx.map((i) =>
+          headerDiscountBase({
+            qty: rows[i].qty as number, rate: rows[i].rate as number,
+            discount_pct: rows[i].dis_pct as number,
+          }),
+        ),
+        hd,
+      );
+      const shareByIdx = new Array(rows.length).fill(0);
+      eligibleIdx.forEach((rowIdx, j) => { shareByIdx[rowIdx] = eligibleShares[j]; });
+
+      const calcRows = rows.map((r, i) =>
+        isReversing(r)
+          ? calcRowWithComponents(r, taxMode)
+          : calcRow(
+              r, taxMode, componentsByTax[Number(r.tax_id) || 0] || [], "sales",
+              /* marginCostBasis */ null, shareByIdx[i],
+            ),
+      );
+      return {
+        hd,
+        rows: calcRows,
+        totals: calcSalesInvoiceTotals(
+          calcRows.map((r) => {
+            const total = Number(r.total) || 0;
+            const tax_amt = Number(r.tax_amt) || 0;
+            return {
+              amount: Number(r.amount) || 0,
+              discount_amt: Number(r.dis_amt) || 0,
+              net: total - tax_amt,
+              tax_amt,
+              total,
+              taxable_base: Number(r.taxable_base) || 0,
+              is_tax_on_margin: Boolean(r.margin_tax_preview),
+            };
+          }),
+          hd,
+          0,
+        ),
+      };
+    }
+
     const calc = calcSalesInvoiceLines(
       rows.map((r) => {
         const cost = marginCostBasisFor(r);

@@ -39,7 +39,7 @@ export interface InvoiceItemCreate {
 }
 
 export type InvoiceSourceType =
-  "sales_order" | "quotation" | "delivery_note" | "kot";
+  "sales_order" | "quotation" | "delivery_note" | "proforma" | "kot";
 
 export interface InvoiceCreate {
   customer_id?: number;

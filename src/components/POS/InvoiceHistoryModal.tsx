@@ -92,9 +92,10 @@ export default function InvoiceHistoryModal({ open, onClose }: InvoiceHistoryMod
           tax: Number(item.tax_pct || 0),
           total: Number(item.total ?? item.amount ?? 0),
           components: [],
-          ...(item.is_tax_on_margin
-            ? { taxableAmount: Number(item.taxable_base ?? 0), taxAmount: Number(item.tax_amt ?? 0) }
-            : {}),
+          // Saved taxable_base/tax_amt come back for every line (margin
+          // or not) -- forward them always, never re-derive.
+          taxableAmount: Number(item.taxable_base ?? 0),
+          taxAmount: Number(item.tax_amt ?? 0),
         })),
         subtotal: full.sub_total,
         taxAmount: full.tax_amount,

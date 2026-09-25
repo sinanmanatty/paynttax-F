@@ -4,6 +4,7 @@ import { summaryData } from "../../data/Billing/summaryData";
 import { DiscountModal } from "../POS/DiscountModal";
 import { AdditionalChargeModal } from "../POS/AdditionalChargeModal";
 import { CirclePlus } from "lucide-react";
+import { round2 } from "../../utils/taxCalculation";
 
 // One row per active Tax Component aggregated across the transaction's
 // line items (e.g. CGST 9% / SGST 9% under a GST 18% split tax). Driven
@@ -45,6 +46,7 @@ interface SummaryProps {
 export default function SummaryCard({
   type = "billing",
   subTotal = 0,
+  taxableAmount,
   taxAmount = 0,
   itemsTotal = 0,
   taxMode = "exclusive",
@@ -82,8 +84,14 @@ export default function SummaryCard({
 
   const fmt = (n: number) => n.toFixed(2);
 
-  const grandTotal =
-    itemsTotal - discountAmount + adjustmentAmount - offerDiscountAmount;
+  // Sales Invoice / Sales Return: the payable is stored at currency
+  // precision (backend money2, ROUND_HALF_UP) and payments must equal it
+  // exactly -- round the same way here. Other documents keep 4dp.
+  const toPayable = (v: number) =>
+    type === "billing" || type === "sales_return" ? round2(v) : v;
+  const grandTotal = toPayable(
+    itemsTotal - discountAmount + adjustmentAmount - offerDiscountAmount,
+  );
 
   useEffect(() => {
     onGrandTotalChange(grandTotal);
@@ -93,6 +101,14 @@ export default function SummaryCard({
     switch (rowType) {
       case "subTotal":
         return fmt(subTotal);
+      // ProductTable already reports `subTotal` net of tax in BOTH
+      // exclusive and inclusive mode (see ProductTable.tsx's totals
+      // effect: inclusive subtracts tax_amt from each row before
+      // summing) -- so "the amount tax is calculated on" and "Sub
+      // Total" are already the same figure today. No separate gross
+      // value exists to invent a different one from.
+      case "taxableAmount":
+        return fmt(taxableAmount ?? subTotal);
       case "taxAmt":
         return fmt(taxAmount);
       case "discount":
@@ -111,7 +127,7 @@ export default function SummaryCard({
   const handleDiscountDone = (pct: number, amt: number) => {
     setDiscountPct(pct);
     onDiscountChange(pct, amt);
-    onGrandTotalChange(itemsTotal - amt + adjustmentAmount);
+    onGrandTotalChange(toPayable(itemsTotal - amt + adjustmentAmount - offerDiscountAmount));
   };
 
   const handleAdjustmentDone = (charges: { amount: number; type: string }[]) => {
@@ -121,7 +137,7 @@ export default function SummaryCard({
       0,
     );
     onAdjustmentChange(total);
-    onGrandTotalChange(itemsTotal - discountAmount + total);
+    onGrandTotalChange(toPayable(itemsTotal - discountAmount + total - offerDiscountAmount));
   };
 
   return (

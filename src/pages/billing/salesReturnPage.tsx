@@ -222,9 +222,16 @@ export default function SalesReturnPage() {
   // is the one that decides, instead of "explicit INR" winning by
   // accident over a real tenant/country-derived currency.
   const tenantCurrencyRef = useRef<string>("");
+  // Reactive mirror of tenantCurrencyRef, for UI-display usage only
+  // (e.g. ActionFooter). The ref above stays the source of truth for
+  // save-payload/data-load logic; this state exists purely so the
+  // resolved tenant currency re-renders the footer the instant the
+  // fetch below resolves, instead of waiting on an unrelated re-render.
+  const [tenantCurrency, setTenantCurrency] = useState("");
   useEffect(() => {
     getTenantCurrency().then((currency) => {
       tenantCurrencyRef.current = currency;
+      setTenantCurrency(currency);
     });
   }, []);
   const [saving, setSaving] = useState(false);
@@ -236,6 +243,12 @@ export default function SalesReturnPage() {
 
   // Items loaded in from the selected source document, fed into ProductTable
   const [prefillItems, setPrefillItems] = useState<InitialItem[] | null>(null);
+  // Forces ProductTable to remount (clearing its internally-owned
+  // `rows` state) after a save/reset -- ProductTable's initialItems
+  // seed effect only ever SEEDS rows, it never clears them when
+  // initialItems goes back to null/empty. Same pattern as the
+  // working Sales Invoice page (billingPage.tsx tableResetKey).
+  const [tableResetKey, setTableResetKey] = useState(0);
 
   // ── Totals ────────────────────────────────────────────────────────────────
   const [subTotal, setSubTotal] = useState(0);
@@ -476,6 +489,13 @@ export default function SalesReturnPage() {
       customerAddress: "",
       paymentMode: getPrintablePaymentMode(formState, "CASH"),
       salesman: "",
+      // ProductTable's calcRow() already computes taxable_base/tax_amt for
+      // EVERY row (margin or not -- see calcSalesTaxLine/calcRow in
+      // ProductTable.tsx), the same shared frontend tax calculation the
+      // live grid totals use, so this print snapshot forwards it as-is
+      // rather than recomputing anything. Once this return is actually
+      // saved, printSaved (below) supersedes this pre-save snapshot with
+      // the backend-persisted values.
       items: validItems.map((i) => ({
         name: i.product_name,
         description: (i as any).specification || "",
@@ -483,6 +503,8 @@ export default function SalesReturnPage() {
         price: i.rate,
         tax: i.tax_pct,
         total: i.qty * i.rate,
+        taxableAmount: Number((i as any).taxable_base ?? 0),
+        taxAmount: Number((i as any).tax_amt ?? 0),
       })),
       subtotal: subTotal,
       taxAmount,
@@ -565,18 +587,35 @@ export default function SalesReturnPage() {
         })),
       };
 
-      if (editingReturnId) {
-        await updateSalesReturn(editingReturnId, payload);
-      } else {
-        await createSalesReturn(payload);
-      }
+      const saveResponse = editingReturnId
+        ? await updateSalesReturn(editingReturnId, payload)
+        : await createSalesReturn(payload);
 
       if (status === "draft") {
         toast.success(`Draft ${returnNo} saved`);
       } else if (shouldPrint && printSnapshot) {
         const paymentMode = getPrintablePaymentMode(formState, "CASH");
+        // The return is now actually saved -- its response items carry the
+        // backend-persisted taxable_base/tax_amt (repository/billing/
+        // salesReturnRepository.py::_serialize, same field every line
+        // gets, margin or not). Override the pre-save preview snapshot
+        // with those exact stored values line-by-line (same order as
+        // validItems, which built both this payload and printSnapshot)
+        // rather than recomputing or trusting the live-preview numbers a
+        // moment longer than necessary.
+        const savedItems: any[] = (saveResponse as any)?.data?.data?.items || [];
+        const items = printSnapshot.items.map((item: any, idx: number) => {
+          const saved = savedItems[idx];
+          if (!saved || saved.taxable_base === undefined && saved.tax_amt === undefined) return item;
+          return {
+            ...item,
+            taxableAmount: Number(saved.taxable_base ?? 0),
+            taxAmount: Number(saved.tax_amt ?? 0),
+          };
+        });
         openPrintForm("sales_return", {
           ...printSnapshot,
+          items,
           bankDetails: resolvePrintBankDetails(banks, paymentMode),
         });
       } else {
@@ -586,6 +625,7 @@ export default function SalesReturnPage() {
 
       setFormState({});
       setPrefillItems(null);
+      setTableResetKey((k) => k + 1);
       setReturnDate(todayLocalDate());
       setSubTotal(0);
       setTaxAmount(0);
@@ -632,6 +672,7 @@ export default function SalesReturnPage() {
   const handleReset = () => {
     setFormState({});
     setPrefillItems(null);
+    setTableResetKey((k) => k + 1);
     setSubTotal(0);
     setTaxAmount(0);
     setItemsTotal(0);
@@ -707,6 +748,7 @@ export default function SalesReturnPage() {
             />
 
             <ProductTable
+              key={tableResetKey}
               type="billing"
               inventoryUnitMode="return"
               taxMode={formState.tax_mode || "exclusive"}
@@ -764,6 +806,7 @@ export default function SalesReturnPage() {
             totalLabel="Refund Total"
             grandTotal={grandTotal}
             taxAmount={taxAmount}
+            currency={formState.currency || tenantCurrency || ""}
             primaryLabel="Save Return"
             onTertiary={handleReset}
             onSaveDraft={handleSaveDraftClick}

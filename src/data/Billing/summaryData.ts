@@ -6,6 +6,7 @@ export interface SummaryRow {
   type?:
     | "text"
     | "subTotal"
+    | "taxableAmount"
     | "tax"
     | "taxAmt"
     | "adjustment"
@@ -28,6 +29,7 @@ export const summaryData: Record<string, SummaryConfig> = {
   billing: {
     rows: [
       { label: "Sub Total", type: "subTotal" },
+      { label: "Taxable Amount", type: "taxableAmount" },
       { label: "Tax Amt", type: "taxAmt" },
       { label: "Adjustment Entry", type: "adjustment" },
       { label: "Discount Amount", type: "discount" },
@@ -39,6 +41,7 @@ export const summaryData: Record<string, SummaryConfig> = {
   service_invoice: {
     rows: [
       { label: "Sub Total", type: "subTotal" },
+      { label: "Taxable Amount", type: "taxableAmount" },
       { label: "Tax Amt", type: "taxAmt" },
       { label: "Adjustment Entry", type: "adjustment" },
       { label: "Discount Amount", type: "discount" },
@@ -54,7 +57,7 @@ export const summaryData: Record<string, SummaryConfig> = {
   sales_return: {
     rows: [
       { label: "Sub Total", type: "subTotal" },
-      { label: "Tax", type: "tax" },
+      { label: "Taxable Amount", type: "taxableAmount" },
       { label: "Tax Amt", type: "taxAmt" },
       { label: "Grand Total", type: "grandTotal" },
     ],
@@ -68,7 +71,7 @@ export const summaryData: Record<string, SummaryConfig> = {
   quotation: {
     rows: [
       { label: "Sub Total", type: "subTotal" },
-      { label: "Tax", type: "tax" },
+      { label: "Taxable Amount", type: "taxableAmount" },
       { label: "Tax Amt", type: "taxAmt" },
       { label: "Adjustment Entry", type: "adjustment" },
       { label: "Discount Amount", type: "discount" },
@@ -84,7 +87,7 @@ export const summaryData: Record<string, SummaryConfig> = {
   sales_order: {
     rows: [
       { label: "Sub Total", type: "subTotal" },
-      { label: "Tax", type: "tax" },
+      { label: "Taxable Amount", type: "taxableAmount" },
       { label: "Tax Amt", type: "taxAmt" },
       { label: "Grand Total", type: "grandTotal" },
     ],
@@ -98,7 +101,7 @@ export const summaryData: Record<string, SummaryConfig> = {
   delivery_note: {
     rows: [
       { label: "Sub Total", type: "subTotal" },
-      { label: "Tax", type: "tax" },
+      { label: "Taxable Amount", type: "taxableAmount" },
       { label: "Tax Amt", type: "taxAmt" },
       { label: "Grand Total", type: "grandTotal" },
     ],
@@ -112,7 +115,7 @@ export const summaryData: Record<string, SummaryConfig> = {
   proforma_invoice: {
     rows: [
       { label: "Sub Total", type: "subTotal" },
-      { label: "Tax", type: "tax" },
+      { label: "Taxable Amount", type: "taxableAmount" },
       { label: "Tax Amt", type: "taxAmt" },
       { label: "Adjustment Entry", type: "adjustment" },
       { label: "Grand Total", type: "grandTotal" },
