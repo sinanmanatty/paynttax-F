@@ -5,6 +5,7 @@ import {
   getGrnsBySupplier,
   type PurchaseSourceType,
 } from "../../services/inventory/purchaseService";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -158,7 +159,7 @@ export default function CreatePurchaseFromModal({
   const sourceLabel = SOURCE_OPTIONS.find((s) => s.type === sourceType)?.label ?? "";
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-xl shadow-xl w-full max-w-xl max-h-[90vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">

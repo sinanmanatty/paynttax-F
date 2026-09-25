@@ -7,6 +7,7 @@ import {
   type SalesReturnInspectionResolution,
   type SalesReturnItemResponse,
 } from "../../services/billing/salesReturnService";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 interface InspectSalesReturnModalProps {
   open: boolean;
@@ -123,7 +124,7 @@ export default function InspectSalesReturnModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
       <div className="w-full max-w-lg mx-4 rounded-lg bg-white shadow-xl overflow-hidden max-h-[85vh] flex flex-col">
         <div className="flex items-center justify-between bg-gradient-to-r from-[#1e6fd9] to-[#0146AD] px-5 py-3">
           <div>

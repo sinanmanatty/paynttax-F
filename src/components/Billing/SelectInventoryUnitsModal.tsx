@@ -6,6 +6,7 @@ import {
   getSoldInventoryUnitsForReturn,
   getInventoryUnit,
 } from "../../services/inventory/inventoryUnitService";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 export interface AvailableInventoryUnit {
   id: number;
@@ -161,7 +162,7 @@ export default function SelectInventoryUnitsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
       <div className="w-full max-w-2xl mx-4 rounded-lg bg-white shadow-xl overflow-hidden max-h-[80vh] flex flex-col">
         <div className="flex items-center justify-between bg-gradient-to-r from-[#1e6fd9] to-[#0146AD] px-5 py-3">
           <div>

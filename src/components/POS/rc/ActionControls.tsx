@@ -1,5 +1,6 @@
 import type { ActiveRole } from "../../../store/posOrderStore";
 import { useAuthStore } from "../../../store/authStore";
+import Select from "../../common/Select";
 
 export type PaymentMode = "CASH" | "BANK" | "CREDIT";
 type BankOption = { id: number; name: string };
@@ -149,7 +150,7 @@ export default function ActionControls({
                 </button>
               </div>
               {paymentMode === "BANK" && (
-                <select
+                <Select
                   value={bankId ?? ""}
                   onChange={(e) => onBankChange(e.target.value ? Number(e.target.value) : null)}
                   className="mt-2 h-9 w-full rounded-md border border-[#E0E0E0] px-2 text-sm outline-none focus:border-[#0D47A1]"
@@ -160,7 +161,7 @@ export default function ActionControls({
                       {b.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               )}
               {paymentMode === "CREDIT" && (
                 <p className="mt-1.5 text-[11px] text-amber-700">

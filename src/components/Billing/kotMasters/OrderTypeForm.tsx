@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Select from "../../common/Select";
 
 interface OrderTypeFormProps {
   mode?: "create" | "edit";
@@ -70,7 +71,7 @@ export default function OrderTypeForm({
 
         <div>
           <label className="label">Order mode</label>
-          <select
+          <Select
             name="order_mode"
             className="input bg-white"
             value={form.order_mode}
@@ -84,7 +85,7 @@ export default function OrderTypeForm({
                 {mode}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
       </div>

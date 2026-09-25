@@ -9,6 +9,7 @@ import {
 } from "../../../services/billing/shiftService";
 import { getAllLedgers } from "../../../services/creations/ledgerService";
 import { getAccountGroups } from "../../../services/creations/accountGroupService";
+import Select from "../../common/Select";
 
 // A payout must be charged to an Expense-type ledger (Chart of Accounts) --
 // same "which groups count as Expense" rule the backend enforces in
@@ -368,7 +369,7 @@ export default function ShiftModal({ open, onClose, currentShift, onShiftChanged
             </div>
 
             {moveType === "payout" && (
-              <select
+              <Select
                 value={moveExpenseAccountId}
                 onChange={(e) => setMoveExpenseAccountId(e.target.value)}
                 className="h-11 w-full rounded-md border border-[#E0E0E0] px-3 text-sm outline-none focus:border-[#0D47A1]"
@@ -379,7 +380,7 @@ export default function ShiftModal({ open, onClose, currentShift, onShiftChanged
                     {l.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
           </div>
 

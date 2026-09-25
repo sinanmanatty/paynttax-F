@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Plus, List, X, ScanLine } from "lucide-react";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 interface BatchSelectionModalProps {
   open: boolean;
@@ -28,7 +29,7 @@ export default function BatchSelectionModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
       <div className="w-full max-w-lg mx-4 rounded-lg bg-white shadow-xl overflow-hidden">
         <div className="flex items-center justify-between bg-gradient-to-r from-[#1e6fd9] to-[#0146AD] px-5 py-3">
           <h2 className="text-sm font-semibold text-white">Batch Selection</h2>

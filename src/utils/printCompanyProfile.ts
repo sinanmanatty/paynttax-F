@@ -9,6 +9,15 @@ export type PrintCompanyProfile = {
   companyPhone: string;
   trn: string;
   currencySymbol: string;
+  // Tenant/company country, straight from the backend's GET /profile/me
+  // (profileRouteHandler.get_my_profile already resolves it server-side
+  // from Admin.country / the sub-user's parent Admin). This is the
+  // authoritative source for print tax terminology -- see
+  // utils/taxLabels.ts's getTaxProfile() -- and takes priority over the
+  // localStorage-only getTenantCountry() fallback in utils/tenant.ts,
+  // which now only kicks in when this profile fetch itself is unavailable
+  // (e.g. a Template Designer preview with no printData at all).
+  country: string | null;
 };
 
 const emptyProfile: PrintCompanyProfile = {
@@ -23,6 +32,10 @@ const emptyProfile: PrintCompanyProfile = {
   // backend). This only fires if the profile fetch itself fails below, so
   // it must stay country/tenant-neutral rather than assuming "AED".
   currencySymbol: NEUTRAL_FALLBACK_CURRENCY,
+  // No fallback guess here either -- an empty profile (fetch failed) means
+  // print/taxLabels.ts's getTaxProfile() falls through to its own generic
+  // profile, same as any other unresolved country.
+  country: null,
 };
 
 // Module-level cache: every print button on every page would otherwise hit
@@ -55,6 +68,7 @@ export function fetchCompanyProfile(): Promise<PrintCompanyProfile> {
           // country-derived); only reached if the backend somehow still
           // returns nothing, so fall back neutral rather than to "AED".
           currencySymbol: data.currency_symbol || NEUTRAL_FALLBACK_CURRENCY,
+          country: data.country || null,
         };
       })
       .catch(() => {

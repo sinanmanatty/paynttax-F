@@ -115,18 +115,10 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       permission: "BILLING",
       children: [
         { name: "POS", path: "/billing/pos", permission: "POS" },
-        { name: "Billing", path: "/billing", permission: "BILLING" },
-        { name: "Service Invoice", path: "/billing/service", permission: "SERVICE_INVOICE" },
-        {
-          name: "Transaction Report",
-          path: "/billing/transaction-report",
-          permission: "TRANSACTION_HISTORY",
-        },
-        {
-          name: "Sales Return",
-          path: "/billing/return",
-          permission: "SALES_RETURN",
-        },
+        // "Billing" route is the Sales Invoice creation page (unchanged) --
+        // label renamed to "Sales" to match the top-tab terminology
+        // (components/common/ModuleTabs.tsx billingTabs) and pageTitles.ts.
+        { name: "Sales", path: "/billing", permission: "BILLING" },
         {
           name: "Quotation",
           path: "/billing/quotation",
@@ -147,6 +139,17 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           path: "/billing/proforma",
           permission: "PROFORMA_INVOICE",
         },
+        { name: "Service Invoice", path: "/billing/service", permission: "SERVICE_INVOICE" },
+        {
+          name: "Sales Return",
+          path: "/billing/return",
+          permission: "SALES_RETURN",
+        },
+        {
+          name: "Transaction Report",
+          path: "/billing/transaction-report",
+          permission: "TRANSACTION_HISTORY",
+        },
         {
           name: "Ledger Fund",
           path: "/billing/ledger",
@@ -166,6 +169,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       children: [
         { name: "Item", path: "/inventory/add-product", permission: "ITEM" },
         { name: "Stock", path: "/inventory/stock", permission: "STOCK" },
+        { name: "Inventory Units", path: "/inventory/units", permission: "STOCK" },
         {
           name: "Stock Adjustment",
           path: "/inventory/stock-adjustment",
@@ -596,18 +600,10 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       permission: "BILLING",
       children: [
         { name: "POS", path: "/billing/pos", permission: "POS" },
-        { name: "Billing", path: "/billing", permission: "BILLING" },
-        { name: "Service Invoice", path: "/billing/service", permission: "SERVICE_INVOICE" },
-        {
-          name: "Transaction Report",
-          path: "/billing/transaction-report",
-          permission: "TRANSACTION_HISTORY",
-        },
-        {
-          name: "Sales Return",
-          path: "/billing/return",
-          permission: "SALES_RETURN",
-        },
+        // "Billing" route is the Sales Invoice creation page (unchanged) --
+        // label renamed to "Sales" to match the top-tab terminology
+        // (components/common/ModuleTabs.tsx billingTabs) and pageTitles.ts.
+        { name: "Sales", path: "/billing", permission: "BILLING" },
         {
           name: "Quotation",
           path: "/billing/quotation",
@@ -628,6 +624,17 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           path: "/billing/proforma",
           permission: "PROFORMA_INVOICE",
         },
+        { name: "Service Invoice", path: "/billing/service", permission: "SERVICE_INVOICE" },
+        {
+          name: "Sales Return",
+          path: "/billing/return",
+          permission: "SALES_RETURN",
+        },
+        {
+          name: "Transaction Report",
+          path: "/billing/transaction-report",
+          permission: "TRANSACTION_HISTORY",
+        },
         {
           name: "Ledger Fund",
           path: "/billing/ledger",
@@ -644,6 +651,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       children: [
         { name: "Item", path: "/inventory/add-product", permission: "ITEM" },
         { name: "Stock", path: "/inventory/stock", permission: "STOCK" },
+        { name: "Inventory Units", path: "/inventory/units", permission: "STOCK" },
         {
           name: "Stock Adjustment",
           path: "/inventory/stock-adjustment",

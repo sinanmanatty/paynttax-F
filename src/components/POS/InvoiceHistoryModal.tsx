@@ -6,6 +6,7 @@ import { getAllInvoices, getInvoiceById, type InvoiceOut } from "../../services/
 import { usePrintModal } from "../../context/PrintModalContext";
 import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 import { getPrintablePaymentMode, resolvePrintBankDetails, usePrintableBanks } from "../../utils/printBankDetails";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 interface InvoiceHistoryModalProps {
   open: boolean;
@@ -78,6 +79,16 @@ export default function InvoiceHistoryModal({ open, onClose }: InvoiceHistoryMod
 
       openPrintForm("invoice", {
         ...base,
+        // Historical tax-country resolution (utils/taxLabels.ts::
+        // resolvePrintTaxProfile order): this SAVED invoice's own
+        // immutable tax_profile_key first (falls back to raw tax_country for
+        // legacy rows), then current company profile country
+        // (base.country) as the fallback for drafts/legacy rows that
+        // never got one stamped. Without this override, reprinting an
+        // old invoice through Invoice History would show whatever the
+        // CURRENT company/tenant country's terminology is, not the one
+        // it was actually posted under.
+        country: full.tax_profile_key || full.tax_country || base.country,
         customerName: full.customer_name || "Cash Sale",
         customerPhone: full.phone || "",
         customerAddress: "",
@@ -115,7 +126,7 @@ export default function InvoiceHistoryModal({ open, onClose }: InvoiceHistoryMod
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm px-4">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm px-4">
       <div className="flex max-h-[80vh] w-[900px] flex-col overflow-hidden rounded-xl bg-white shadow-xl">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">

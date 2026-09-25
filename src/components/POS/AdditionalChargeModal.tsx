@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import CommonModal from "./CommonModal";
 import { searchLedgers } from "../../services/creations/ledgerService";
 import { getResponseList } from "../../utils/apiResponse";
+import Select from "../common/Select";
 
 interface Ledger {
   id: number;
@@ -143,7 +144,7 @@ export function AdditionalChargeModal({
           )}
         </div>
 
-        <select
+        <Select
           value={type}
           onChange={(e) => setType(e.target.value)}
           className="w-40 rounded border border-gray-200 px-3 py-2 text-sm text-gray-500 focus:outline-none focus:ring-1 focus:ring-[#0146AD]"
@@ -154,7 +155,7 @@ export function AdditionalChargeModal({
               {t}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       <div className="flex gap-2 mb-4">

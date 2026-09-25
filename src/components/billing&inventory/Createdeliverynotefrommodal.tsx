@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getAllCustomers } from "../../services/creations/customerService";
 import { getSalesOrdersByCustomer } from "../../services/billing/deliveryNoteService";
 import { getQuotationsByCustomer } from "../../services/billing/quotationService";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -172,7 +173,7 @@ export default function CreateDeliveryNoteFromModal({
     sourceType === "sales_order" ? "Sales Order" : "Quotation";
 
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-xl shadow-xl w-full max-w-xl max-h-[90vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">

@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 type Props = {
   open: boolean;
@@ -16,7 +17,7 @@ export default function LeavePageConfirmDialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/35 backdrop-blur-sm">
+    <div {...backdropDismiss(onCancel)} className="fixed inset-0 z-[100] flex items-center justify-center bg-black/35 backdrop-blur-sm">
       <div className="w-[550px] max-w-[calc(100vw-32px)] rounded-md bg-white shadow-xl">
         <div className="flex items-center justify-between px-7 py-5">
           <h2 className="text-lg font-bold text-[#102c57]">Please Confirm !</h2>

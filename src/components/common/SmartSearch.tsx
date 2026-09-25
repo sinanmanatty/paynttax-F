@@ -1,6 +1,7 @@
 // SmartSearch.tsx
 import { useState } from "react";
 import { Search } from "lucide-react";
+import Select from "./Select";
 
 type Column = {
   key: string;
@@ -40,7 +41,7 @@ export default function SmartSearch({
       {/* SEARCH BY — options come from the page's table columns */}
       <div className="flex flex-col gap-1">
         <p className="text-[10px] text-gray-500">Search By</p>
-        <select
+        <Select
           value={type}
           onChange={(e) => {
             setType(e.target.value);
@@ -54,7 +55,7 @@ export default function SmartSearch({
               {col.label}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       {/* SEARCH INPUT — only when type selected */}

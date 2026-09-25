@@ -6,6 +6,7 @@ import { getAllLedgers } from "../../services/creations/ledgerService";
 import { createAccountingVoucher } from "../../services/accounting/voucherService";
 import { todayLocalDate } from "../../utils/localDate";
 import { getTenantCurrency } from "../../utils/printCompanyProfile";
+import Select from "../common/Select";
 
 // Same expense-side account groups used by the app's Chart of Accounts
 // (services/seedAccountGroups.py) -- anything under these is a valid
@@ -147,7 +148,7 @@ export default function QuickPaymentModal({ open, onClose }: QuickPaymentModalPr
           <label className="absolute -top-2.5 left-3 bg-white px-1 text-xs text-gray-500">
             Expense Ledger / Reason
           </label>
-          <select
+          <Select
             value={expenseLedgerId}
             onChange={(e) => setExpenseLedgerId(e.target.value)}
             className="w-full text-sm focus:outline-none bg-transparent"
@@ -159,7 +160,7 @@ export default function QuickPaymentModal({ open, onClose }: QuickPaymentModalPr
                 {l.ledger_name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div className="relative border border-gray-200 rounded px-3 pt-4 pb-2">

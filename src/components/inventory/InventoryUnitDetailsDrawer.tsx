@@ -7,6 +7,7 @@ import {
   type InventoryUnitReplacementLineage,
 } from "../../services/inventory/inventoryUnitService";
 import InventoryUnitServiceCaseDrawer from "./InventoryUnitServiceCaseDrawer";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 type Props = {
   unitId: number | null;
@@ -118,7 +119,7 @@ export default function InventoryUnitDetailsDrawer({ unitId, onClose }: Props) {
     : [];
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/30" role="dialog" aria-modal="true">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-50 flex justify-end bg-black/30" role="dialog" aria-modal="true">
       <div className="h-full w-full max-w-lg overflow-y-auto bg-white shadow-xl">
         <div className="sticky top-0 flex items-center justify-between bg-[#0146AD] px-5 py-4 text-white">
           <div>

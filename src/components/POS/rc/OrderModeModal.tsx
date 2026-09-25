@@ -3,6 +3,8 @@ import { getNextTakeawayToken } from "../../../services/creations/kotMasterServi
 import { X } from "lucide-react";
 import type { TableOption } from "./NewOrderModal";
 import TableGridPicker, { type ActiveKot } from "../TableGridPicker";
+import Select from "../../common/Select";
+import { backdropDismiss } from "../../../utils/backdropDismiss";
 
 export type CustomerOption = {
   id: number;
@@ -360,7 +362,7 @@ export default function OrderModeModal({ open, mode, tables, customers, orderTyp
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div className={`w-full rounded-lg bg-white shadow-xl ${mode === "DINE_IN" ? "max-w-2xl" : "max-w-md"}`}>
         <div className="flex items-center justify-between border-b border-[#E0E0E0] bg-[#0D47A1] px-4 py-3 text-white">
           <span className="font-bold">{MODE_TITLE[mode]}</span>
@@ -502,7 +504,7 @@ export default function OrderModeModal({ open, mode, tables, customers, orderTyp
                     Every Employee, not filtered by role -- see DriverOption
                     doc comment, no Driver/Delivery role exists in the
                     schema yet. */}
-                <select
+                <Select
                   value={form.driverId ?? ""}
                   onChange={(e) => {
                     const id = e.target.value ? Number(e.target.value) : null;
@@ -517,7 +519,7 @@ export default function OrderModeModal({ open, mode, tables, customers, orderTyp
                       {d.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
               <label className="flex items-center gap-2 text-sm text-slate-700">
                 <input

@@ -4,6 +4,7 @@ import {
   getSections,
 } from "../../../services/creations/kotMasterService";
 import { getResponseList } from "../../../utils/apiResponse";
+import Select from "../../common/Select";
 
 interface TableFormProps {
   mode?: "create" | "edit";
@@ -95,7 +96,7 @@ export default function TableForm({
 
         <div>
           <label className="label">Floor</label>
-          <select
+          <Select
             name="floor_id"
             className="input"
             value={form.floor_id}
@@ -107,12 +108,12 @@ export default function TableForm({
                 {f.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div>
           <label className="label">Section</label>
-          <select
+          <Select
             name="section_id"
             className="input"
             value={form.section_id}
@@ -124,7 +125,7 @@ export default function TableForm({
                 {s.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div>

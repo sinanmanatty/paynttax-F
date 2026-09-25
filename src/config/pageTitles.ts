@@ -1,7 +1,7 @@
 // config/pageTitles.ts
 
 export const pageTitles: Record<string, string> = {
-  billing: "Billing",
+  billing: "Sales", // Sales Invoice creation page (route /billing unchanged) -- matches ModuleTabs "Sales" tab + sidebar.ts "Sales" label
   service_invoice: "Service Invoice",
   transaction_history: "Transaction History",
   transaction_report: "Transaction Report",

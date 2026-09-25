@@ -7,6 +7,7 @@ import {
   type InventoryUnitDetail,
   type InventoryUnitReplacementLineage,
 } from "../../services/inventory/inventoryUnitService";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 type Props = {
   open: boolean;
@@ -81,7 +82,7 @@ export default function SelectReplacementInventoryUnitModal({
     : null;
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
       <div className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-xl bg-white shadow-xl">
         <header className="sticky top-0 z-10 flex items-center justify-between bg-[#0146AD] px-5 py-4 text-white">
           <div><h2 className="font-semibold">Issue Free Warranty Replacement</h2><p className="text-xs text-white/75">Same product only</p></div>

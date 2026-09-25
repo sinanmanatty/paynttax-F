@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import CommonModal from "../POS/CommonModal";
+import Select from "../common/Select";
 
 export interface PaymentEntry {
   id: number;
@@ -147,7 +148,7 @@ export function PaymentModeModal({
   return (
     <CommonModal open={open} onClose={onClose} title="Payment Mode" width="max-w-xl">
       <div className="space-y-4">
-        <select
+        <Select
           value={mode}
           onChange={(event) => {
             setMode(event.target.value);
@@ -161,7 +162,7 @@ export function PaymentModeModal({
               {paymentMode.toUpperCase()}
             </option>
           ))}
-        </select>
+        </Select>
 
         {isBankMode(mode) && (
           <div className="flex items-center justify-between rounded-md bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-[#1f2d5a]">
@@ -169,7 +170,7 @@ export function PaymentModeModal({
               {bankName(pendingBankId) ?? "No eligible bank"}
             </span>
             {eligibleBanks.length > 1 && (
-              <select
+              <Select
                 value={pendingBankId ?? ""}
                 onChange={(event) =>
                   setPendingBankId(event.target.value ? Number(event.target.value) : null)
@@ -182,7 +183,7 @@ export function PaymentModeModal({
                     {bank.name} {bank.is_primary ? "(Primary)" : ""}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
           </div>
         )}

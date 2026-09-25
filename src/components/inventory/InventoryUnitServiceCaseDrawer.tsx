@@ -16,6 +16,8 @@ import {
 import SelectReplacementInventoryUnitModal from "./SelectReplacementInventoryUnitModal";
 import ReplacementReturnPanel from "./ReplacementReturnPanel";
 import ReplacementLineageTimeline from "./ReplacementLineageTimeline";
+import Select from "../common/Select";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 type Props = { unit: InventoryUnitDetail; onClose: () => void };
 
@@ -132,7 +134,7 @@ export default function InventoryUnitServiceCaseDrawer({ unit, onClose }: Props)
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex justify-end bg-black/30" role="dialog" aria-modal="true">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-[60] flex justify-end bg-black/30" role="dialog" aria-modal="true">
       <div className="h-full w-full max-w-2xl overflow-y-auto bg-white shadow-xl">
         <div className="sticky top-0 z-10 flex items-center justify-between bg-[#0146AD] px-5 py-4 text-white">
           <div><h2 className="font-semibold">{hasReplacementHistory ? "Service / Replacement History" : "Warranty / Service Case"}</h2><p className="text-xs text-white/75">{statusLabel}{unit.status.toLowerCase() === "sold" ? "" : " · Not Sellable"}</p></div>
@@ -165,9 +167,9 @@ export default function InventoryUnitServiceCaseDrawer({ unit, onClose }: Props)
               <div><b>Issue</b><p>{activeCase.issue}</p></div>
               <label className="block"><span className="font-medium">Inspection Notes</span><textarea value={notes} onChange={(event) => setNotes(event.target.value)} className="mt-1 min-h-24 w-full rounded border border-slate-300 p-3" /></label>
               <div className="grid gap-3 sm:grid-cols-3">
-                <label><span className="font-medium">Warranty Decision</span><select value={decision} onChange={(event) => setDecision(event.target.value as WarrantyDecision | "")} className="mt-1 w-full rounded border p-2"><option value="">Not decided</option><option value="UNDER_WARRANTY">Under Warranty</option><option value="OUT_OF_WARRANTY">Out of Warranty</option></select></label>
-                <label><span className="font-medium">Next Status</span><select value={status} onChange={(event) => setStatus(event.target.value as ServiceCaseStatus | "")} className="mt-1 w-full rounded border p-2"><option value="">Keep {label(activeCase.status)}</option>{nextStatuses[activeCase.status].map((entry) => <option key={entry} value={entry}>{label(entry)}</option>)}</select></label>
-                <label><span className="font-medium">Resolution</span><select value={resolution} onChange={(event) => setResolution(event.target.value as ServiceResolution | "")} className="mt-1 w-full rounded border p-2"><option value="">Not set</option>{["REPAIRED", "NO_REPAIR", "WARRANTY_REJECTED", "OTHER"].map((entry) => <option key={entry} value={entry}>{label(entry)}</option>)}</select></label>
+                <label><span className="font-medium">Warranty Decision</span><Select value={decision} onChange={(event) => setDecision(event.target.value as WarrantyDecision | "")} className="mt-1 w-full rounded border p-2"><option value="">Not decided</option><option value="UNDER_WARRANTY">Under Warranty</option><option value="OUT_OF_WARRANTY">Out of Warranty</option></Select></label>
+                <label><span className="font-medium">Next Status</span><Select value={status} onChange={(event) => setStatus(event.target.value as ServiceCaseStatus | "")} className="mt-1 w-full rounded border p-2"><option value="">Keep {label(activeCase.status)}</option>{nextStatuses[activeCase.status].map((entry) => <option key={entry} value={entry}>{label(entry)}</option>)}</Select></label>
+                <label><span className="font-medium">Resolution</span><Select value={resolution} onChange={(event) => setResolution(event.target.value as ServiceResolution | "")} className="mt-1 w-full rounded border p-2"><option value="">Not set</option>{["REPAIRED", "NO_REPAIR", "WARRANTY_REJECTED", "OTHER"].map((entry) => <option key={entry} value={entry}>{label(entry)}</option>)}</Select></label>
               </div>
               <button type="button" disabled={busy} onClick={submitUpdate} className="rounded bg-[#0146AD] px-4 py-2 text-white disabled:opacity-50">Save</button>
               {activeCase.status === "APPROVED" && !activeCase.replacement_unit_id && lineage?.replacement_eligible && (

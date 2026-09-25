@@ -105,7 +105,7 @@ export default function NewOrderModal({ open, activeRole, tables, activeKots, on
       </div>
 
       {/* Main -- the entire rest of the screen is the table grid (no old
-          Section/Table <select> pair, no Waiter/Customer bar -- deleted).
+          Section/Table <Select> pair, no Waiter/Customer bar -- deleted).
           Tapping a card instantly starts the order. */}
       <div className="flex-1 overflow-y-auto p-6">
         {isRestaurant ? (

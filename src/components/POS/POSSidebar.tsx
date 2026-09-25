@@ -146,7 +146,7 @@ export default function POSSidebar({
                   click both load and clear back to the placeholder view. */}
               {!isBrowsing && (
                 <span className="whitespace-nowrap text-[10px] font-semibold leading-tight text-slate-500">
-                  Next (assigned on save)
+                  Invoice No
                 </span>
               )}
               <div className="relative">

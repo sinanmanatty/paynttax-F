@@ -14,6 +14,7 @@ import {
 } from "../../../services/billing/ledgerService";
 import { getBanks } from "../../../services/creations/bankService";
 import { getResponseList } from "../../../utils/apiResponse";
+import Select from "../../common/Select";
 
 type Props = {
   type: "customer" | "supplier";
@@ -405,7 +406,7 @@ export default function LedgerForm({
                 : "bills"}
             </div>
           ) : (
-            <select
+            <Select
               name="selectedDocument"
               value={
                 formData.selectedDocument ||
@@ -428,7 +429,7 @@ export default function LedgerForm({
                   )}
                 </option>
               ))}
-            </select>
+            </Select>
           )}
         </div>
 
@@ -471,7 +472,7 @@ export default function LedgerForm({
           <label className="text-xs font-medium">
             PAYMENT TYPE
           </label>
-          <select
+          <Select
             name="paymentType"
             value={formData.paymentType}
             onChange={handleInputChange}
@@ -482,7 +483,7 @@ export default function LedgerForm({
                 {type}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         {/* CHEQUE DETAILS — only when payment type is Cheque */}

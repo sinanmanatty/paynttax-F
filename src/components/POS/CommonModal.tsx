@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 interface CommonModalProps {
   open: boolean;
@@ -32,7 +33,7 @@ export default function CommonModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
       <div
         className={`origin-center bg-white rounded-lg shadow-xl w-full ${width} mx-4`}
         style={{ transform: `scale(${scale})` }}

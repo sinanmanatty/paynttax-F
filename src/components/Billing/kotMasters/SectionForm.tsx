@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getFloors } from "../../../services/creations/kotMasterService";
 import { getResponseList } from "../../../utils/apiResponse";
+import Select from "../../common/Select";
 
 interface SectionFormProps {
   mode?: "create" | "edit";
@@ -74,7 +75,7 @@ export default function SectionForm({
 
         <div>
           <label className="label">Floor</label>
-          <select
+          <Select
             name="floor_id"
             className="input"
             value={form.floor_id}
@@ -86,7 +87,7 @@ export default function SectionForm({
                 {f.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </div>
     </div>

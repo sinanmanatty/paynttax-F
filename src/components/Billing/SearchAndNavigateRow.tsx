@@ -78,26 +78,23 @@ export default function SmartSearch({
           no column picked is a harmless no-op (useTableFilter only applies
           the text filter when both type and value are set), so this stays
           safe even before "Search By" has a selection. */}
+      {type && (
       <div className="flex min-w-0 w-full flex-col gap-1 md:min-w-[220px] md:flex-1 lg:max-w-sm xl:w-auto xl:min-w-0 xl:flex-none">
         <p className="text-xs text-gray-500">
-          {type
-            ? `${t("Enter")} ${t(columns.find((c) => c.key === type)?.label ?? "")}`
-            : t("Search")}
+          {`${t("Enter")} ${t(columns.find((c) => c.key === type)?.label ?? "")}`}
         </p>
         <div className="relative flex h-11 items-center md:h-10 xl:h-7">
           <Search size={12} className="absolute left-2 text-gray-400" />
           <input
+            autoFocus
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            placeholder={
-              type
-                ? `${t("Search")} ${t(columns.find((c) => c.key === type)?.label ?? "")}...`
-                : `${t("Select a field, then search")}...`
-            }
+            placeholder={`${t("Search")} ${t(columns.find((c) => c.key === type)?.label ?? "")}...`}
             className="h-11 w-full rounded-md border border-slate-300 bg-gray-50 pl-7 pr-2 text-sm outline-none md:h-10 xl:h-7 xl:w-auto xl:text-xs"
           />
         </div>
       </div>
+      )}
 
       {showDate && (
         <>
