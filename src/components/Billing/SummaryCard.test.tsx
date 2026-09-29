@@ -1,0 +1,140 @@
+// Tax summary fix test (billing-issues-implementation task, section 2):
+// covers the replacement of the old broken `{ label: "Tax", type: "tax" }`
+// row (rendered a bare disabled Select whenever taxComponents was empty --
+// the confusing blank dropdown from the bug report) with a real "Taxable
+// Amount" row plus a country-aware, optionally rate-suffixed "Tax
+// Amount"/"GST Amount"/"VAT Amount" label. No math is exercised here --
+// subTotal/taxAmount/grandTotal are passed straight through unchanged;
+// only label/row-presence behavior is asserted.
+import { describe, expect, it, afterEach } from "vitest";
+import { render, cleanup, screen } from "@testing-library/react";
+import SummaryCard from "./SummaryCard";
+
+afterEach(cleanup);
+
+const noop = () => {};
+
+// The shared `Select` component (used by the old "tax" row's dropdown) has
+// no native <select> and no ARIA "combobox" role for its non-multiple
+// popover variant -- it's a <button aria-haspopup="listbox">. That
+// attribute is the reliable marker for "the broken blank dropdown is (or
+// isn't) present", independent of Select's own internal markup.
+const hasBlankTaxDropdown = (container: HTMLElement) =>
+  container.querySelector('[aria-haspopup="listbox"]') !== null;
+
+describe("SummaryCard tax summary", () => {
+  it("India: shows Taxable Amount + GST Amount, no blank Tax dropdown", () => {
+    const { container } = render(
+      <SummaryCard
+        type="quotation"
+        subTotal={593.22}
+        taxAmount={106.78}
+        itemsTotal={700}
+        taxMode="exclusive"
+        country="India"
+        taxRate={18}
+        discountAmount={0}
+        onDiscountChange={noop}
+        adjustmentAmount={0}
+        onAdjustmentChange={noop}
+        onGrandTotalChange={noop}
+      />,
+    );
+    expect(screen.getByText("Taxable Amount")).toBeTruthy();
+    expect(screen.getByText("GST Amount (18%)")).toBeTruthy();
+    // Sub Total AND Taxable Amount both legitimately show 593.22 --
+    // ProductTable already reports subTotal net of tax in both tax
+    // modes, so there is no separate gross figure to show instead (see
+    // SummaryCard.tsx liveValue "taxableAmount" comment).
+    expect(screen.getAllByText("593.22")).toHaveLength(2);
+    expect(screen.getByText("106.78")).toBeTruthy();
+    // quotation's summaryData config no longer carries the old "tax" row.
+    expect(hasBlankTaxDropdown(container)).toBe(false);
+  });
+
+  it("UAE: shows Total Before VAT + VAT Amount", () => {
+    render(
+      <SummaryCard
+        type="sales_order"
+        subTotal={1000}
+        taxAmount={50}
+        itemsTotal={1050}
+        taxMode="exclusive"
+        country="United Arab Emirates"
+        taxRate={5}
+        discountAmount={0}
+        onDiscountChange={noop}
+        adjustmentAmount={0}
+        onAdjustmentChange={noop}
+        onGrandTotalChange={noop}
+      />,
+    );
+    expect(screen.getByText("Total Before VAT")).toBeTruthy();
+    expect(screen.getByText("VAT Amount (5%)")).toBeTruthy();
+  });
+
+  it("generic country: Taxable Amount + Tax Amount, no rate shown when unset", () => {
+    render(
+      <SummaryCard
+        type="delivery_note"
+        subTotal={200}
+        taxAmount={0}
+        itemsTotal={200}
+        taxMode="exclusive"
+        country="Atlantis"
+        taxRate={null}
+        discountAmount={0}
+        onDiscountChange={noop}
+        adjustmentAmount={0}
+        onAdjustmentChange={noop}
+        onGrandTotalChange={noop}
+      />,
+    );
+    expect(screen.getByText("Taxable Amount")).toBeTruthy();
+    expect(screen.getByText("Tax Amount")).toBeTruthy();
+  });
+
+  it("never fabricates a single rate when multiple distinct rates apply", () => {
+    render(
+      <SummaryCard
+        type="proforma_invoice"
+        subTotal={1000}
+        taxAmount={140}
+        itemsTotal={1140}
+        taxMode="exclusive"
+        country="India"
+        taxRate="multiple"
+        discountAmount={0}
+        onDiscountChange={noop}
+        adjustmentAmount={0}
+        onAdjustmentChange={noop}
+        onGrandTotalChange={noop}
+      />,
+    );
+    // Plain "GST Amount", no invented "(X%)" suffix.
+    expect(screen.getByText("GST Amount")).toBeTruthy();
+    expect(screen.queryByText(/GST Amount \(/)).toBeNull();
+  });
+
+  it("without a country prop, renders byte-identical old labels (Purchase-side safety)", () => {
+    const { container } = render(
+      <SummaryCard
+        type="purchase"
+        subTotal={500}
+        taxAmount={25}
+        itemsTotal={525}
+        taxMode="exclusive"
+        discountAmount={0}
+        onDiscountChange={noop}
+        adjustmentAmount={0}
+        onAdjustmentChange={noop}
+        onGrandTotalChange={noop}
+      />,
+    );
+    // purchase's summaryData config still carries the old "tax" row --
+    // untouched, out of scope for this fix -- so the blank dropdown (and
+    // the old static "Tax Amt" label) are still exactly as before.
+    expect(hasBlankTaxDropdown(container)).toBe(true);
+    expect(screen.getByText("Tax Amt")).toBeTruthy();
+  });
+});
