@@ -13,6 +13,7 @@ import {
   getStockAdjustments,
   type StockAdjustmentListRow,
 } from "../../services/inventory/stockAdjustmentService";
+import Select from "../../components/common/Select";
 
 const toNumber = (value: unknown) => Number(value ?? 0) || 0;
 const formatAmount = (value: unknown) =>
@@ -200,7 +201,7 @@ export default function StockAdjustmentReportPage() {
             <div className="flex flex-wrap items-end gap-2">
               <div className="flex flex-col gap-1">
                 <p className="text-[10px] text-gray-500">{t("Search By")}</p>
-                <select
+                <Select
                   value={searchBy}
                   onChange={(event) => setSearchBy(event.target.value as SearchBy)}
                   className="h-7 min-w-[140px] rounded-md border border-slate-300 bg-gray-50 px-2 text-xs outline-none"
@@ -210,7 +211,7 @@ export default function StockAdjustmentReportPage() {
                       {t(option.label)}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
 
               <div className="flex flex-col gap-1">
@@ -234,7 +235,7 @@ export default function StockAdjustmentReportPage() {
 
               <div className="flex flex-col gap-1">
                 <p className="text-[10px] text-gray-500">{t("Sort By")}</p>
-                <select
+                <Select
                   value={sortBy}
                   onChange={(event) => setSortBy(event.target.value as SortBy)}
                   className="h-7 min-w-[120px] rounded-md border border-slate-300 bg-gray-50 px-2 text-xs outline-none"
@@ -244,18 +245,18 @@ export default function StockAdjustmentReportPage() {
                       {t(option.label)}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
               <div className="flex flex-col gap-1">
                 <p className="text-[10px] text-gray-500">{t("Sort Order")}</p>
-                <select
+                <Select
                   value={sortOrder}
                   onChange={(event) => setSortOrder(event.target.value as SortOrder)}
                   className="h-7 min-w-[120px] rounded-md border border-slate-300 bg-gray-50 px-2 text-xs outline-none"
                 >
                   <option value="asc">{t("Ascending")}</option>
                   <option value="desc">{t("Descending")}</option>
-                </select>
+                </Select>
               </div>
 
               <div className="flex flex-col gap-1">

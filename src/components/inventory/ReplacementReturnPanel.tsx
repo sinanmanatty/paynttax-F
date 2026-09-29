@@ -9,6 +9,7 @@ import {
   type ReplacementReturnResolution,
 } from "../../services/inventory/inventoryUnitService";
 import ReplacementReturnModal from "./ReplacementReturnModal";
+import Select from "../common/Select";
 
 type Props = { serviceCase: InventoryUnitServiceCase; onChanged: () => void };
 const date = (value?: string | null) => value ? value.slice(0, 10) : "—";
@@ -74,7 +75,7 @@ export default function ReplacementReturnPanel({ serviceCase, onChanged }: Props
       ))}
       {pending && !action && <div className="mt-2 flex gap-2"><button type="button" onClick={() => start("inspect")} className="rounded bg-emerald-700 px-3 py-1 text-xs text-white">Inspect</button><button type="button" onClick={() => start("cancel")} className="rounded bg-slate-700 px-3 py-1 text-xs text-white">Cancel Return</button></div>}
       {pending && action && <div className="mt-2 space-y-2 rounded border p-3">
-        {action === "inspect" ? <><label className="block">Resolution<select value={resolution} onChange={(event) => setResolution(event.target.value as ReplacementReturnResolution)} className="mt-1 w-full rounded border p-2"><option value="AVAILABLE">Available</option><option value="DAMAGED">Damaged</option><option value="WARRANTY">Warranty</option></select></label><label className="block">Inspection notes<textarea value={notes} onChange={(event) => setNotes(event.target.value)} className="mt-1 w-full rounded border p-2" /></label></> : <label className="block">Cancellation reason<textarea value={reason} onChange={(event) => setReason(event.target.value)} className="mt-1 w-full rounded border p-2" /></label>}
+        {action === "inspect" ? <><label className="block">Resolution<Select value={resolution} onChange={(event) => setResolution(event.target.value as ReplacementReturnResolution)} className="mt-1 w-full rounded border p-2"><option value="AVAILABLE">Available</option><option value="DAMAGED">Damaged</option><option value="WARRANTY">Warranty</option></Select></label><label className="block">Inspection notes<textarea value={notes} onChange={(event) => setNotes(event.target.value)} className="mt-1 w-full rounded border p-2" /></label></> : <label className="block">Cancellation reason<textarea value={reason} onChange={(event) => setReason(event.target.value)} className="mt-1 w-full rounded border p-2" /></label>}
         <div className="flex gap-2"><button type="button" disabled={busy} onClick={submitAction} className="rounded bg-[#0146AD] px-3 py-1 text-white disabled:opacity-50">{busy ? "Saving..." : "Confirm"}</button><button type="button" disabled={busy} onClick={() => setAction(null)} className="rounded border px-3 py-1">Close</button></div>
       </div>}
       <ReplacementReturnModal open={receiveOpen} serviceCase={serviceCase} onClose={() => setReceiveOpen(false)} onCreated={() => { void load(); onChanged(); }} />

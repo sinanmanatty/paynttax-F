@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
 import { getBatches, type Batch } from "../../services/inventory/batchService";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 interface BatchPickerModalProps {
   open: boolean;
@@ -86,7 +87,7 @@ export default function BatchPickerModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
       <div className="w-full max-w-2xl mx-4 rounded-lg bg-white shadow-xl overflow-hidden border border-[#0146AD]">
         {/* Header */}
         <div className="flex items-center justify-between bg-gradient-to-r from-[#1e6fd9] to-[#0146AD] px-5 py-3">

@@ -155,6 +155,19 @@ async function buildInvoicePrintData(row: any, printType: string) {
       price: numberValue(item.rate ?? item.rateExcl ?? item.rateIncl),
       tax: numberValue(item.tax),
       total: numberValue(item.netAmount ?? item.net ?? item.total),
+      // Sales Return reprint only (2026-09-24): the report row now carries
+      // the persisted taxableBase (repository/reportsRepository.py::
+      // get_sales_return_report -- same taxable_base column every line
+      // has, margin or normal). Forward it so a reprinted return shows the
+      // real taxable value, not the print component's qty*price fallback
+      // (which would show the sale value, wrong for a margin line). Other
+      // report/document types (invoice, purchase, ...) reprinted through
+      // this same function are unaffected -- their rows carry no
+      // taxableBase field, so this stays undefined for them exactly as
+      // before.
+      ...(printType === "sales_return" && item.taxableBase !== undefined
+        ? { taxableAmount: numberValue(item.taxableBase), taxAmount: numberValue(item.taxAmount) }
+        : {}),
     })),
     subtotal: numberValue(row.netValue ?? fieldValue(row, ["Net Value", "Sub Total"])),
     taxAmount: numberValue(row.taxAmount ?? fieldValue(row, ["Tax Amount"])),

@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { X } from "lucide-react";
+import Select from "../common/Select";
 
 export type MoreVoucherInfo = {
   date: string;
@@ -70,13 +71,13 @@ export default function MoreVoucherInfoDrawer({
 
           <div className="flex flex-col gap-1">
             <label className="text-xs font-medium text-gray-500">Series</label>
-            <select
+            <Select
               value={value.series}
               onChange={(e) => update("series", e.target.value)}
               className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-gray-700 outline-none focus:border-[#0146AD]"
             >
               {seriesOptions.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
+            </Select>
           </div>
 
           <div className="flex flex-col gap-1">
@@ -90,7 +91,7 @@ export default function MoreVoucherInfoDrawer({
 
           <div className="flex flex-col gap-1">
             <label className="text-xs font-medium text-gray-500">Employee</label>
-            <select
+            <Select
               value={value.employee}
               onChange={(e) => update("employee", e.target.value)}
               className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-gray-700 outline-none focus:border-[#0146AD]"
@@ -99,7 +100,7 @@ export default function MoreVoucherInfoDrawer({
               {employees.map((e) => (
                 <option key={e.id} value={e.name}>{e.name}</option>
               ))}
-            </select>
+            </Select>
           </div>
         </div>
 

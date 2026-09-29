@@ -8,6 +8,7 @@
 import { formConfig } from "../../config/formConfig";
 import FormField from "../common/FormField";
 import type { PageType } from "../../types/pageTypes";
+import Select from "../common/Select";
 
 // ── Updated Props interface ───────────────────────────────────────────────────
 
@@ -42,12 +43,12 @@ export default function FilterForm({
           </div>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <select className="input">
+          <Select className="input">
             <option>Category</option>
-          </select>
-          <select className="input">
+          </Select>
+          <Select className="input">
             <option>Status</option>
-          </select>
+          </Select>
         </div>
       </div>
     );

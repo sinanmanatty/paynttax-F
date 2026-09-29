@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { backdropDismiss } from "../../../utils/backdropDismiss";
 
 interface PresetMessage {
   id: number;
@@ -91,7 +92,7 @@ export default function KotNotesModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
       <div className="w-full max-w-md rounded-lg bg-white shadow-xl">
         <div className="border-b border-slate-200 px-5 py-4">
           <h3 className="text-base font-semibold text-[#820911]">{title}</h3>

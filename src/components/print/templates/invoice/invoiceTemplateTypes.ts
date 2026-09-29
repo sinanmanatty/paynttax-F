@@ -17,6 +17,12 @@ export type InvoiceItem = {
    *  has Tax Components. When present, templates should show these
    *  instead of a single flat "tax%" figure. Empty/omitted otherwise. */
   components?: InvoiceItemTaxComponent[];
+  /** Tax-on-Margin line only: the frozen margin taxable base and its tax.
+   *  When present, templates must show THESE as the line's taxable value /
+   *  tax instead of deriving taxable = qty x price (which would imply a
+   *  false effective rate). Omitted for normal lines. */
+  taxableAmount?: number;
+  taxAmount?: number;
 };
 
 export type InvoiceTemplateProps = {
@@ -29,6 +35,13 @@ export type InvoiceTemplateProps = {
    *  formatMoney() falls back to a neutral default when absent -- see
    *  NEUTRAL_FALLBACK_CURRENCY in utils/currencyFromCountry.ts. */
   currencySymbol?: string;
+  /** Tenant/company country, from the same backend profile fetch as
+   *  currencySymbol/trn above (see utils/printCompanyProfile.ts). This is
+   *  the primary source for print tax terminology (utils/taxLabels.ts's
+   *  getTaxProfile()) -- resolved once per print snapshot rather than
+   *  read fresh from localStorage inside the template, so terminology
+   *  stays consistent with the rest of this snapshot's company data. */
+  country?: string | null;
   customerName: string;
   customerAddress: string;
   customerPhone: string;

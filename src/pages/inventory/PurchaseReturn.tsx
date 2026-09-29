@@ -49,6 +49,7 @@ import { getAllPurchases } from "../../services/inventory/purchaseService";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 import { getPrintablePaymentMode } from "../../utils/printBankDetails";
 import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
+import Select from "../../components/common/Select";
 
 // ─── Map backend ReturnableItem → ProductTable's PresetItem shape ─────────────
 
@@ -119,7 +120,7 @@ function PurchaseReturnForm({
         </BillingField>
 
         <BillingField label="Purchase Invoice">
-          <select
+          <Select
             value={formState.purchase_id || ""}
             onChange={(e) => onSelectPurchase(e.target.value)}
             className={selectCls}
@@ -130,7 +131,7 @@ function PurchaseReturnForm({
                 {p.purchase_no} — {p.supplier_name}
               </option>
             ))}
-          </select>
+          </Select>
         </BillingField>
       </div>
 

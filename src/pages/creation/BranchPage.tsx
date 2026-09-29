@@ -9,6 +9,8 @@ import {
 import type { CreationListPageConfig } from "../../components/creation/CreationListPage";
 import type { Branch } from "../../types/creationTable";
 import { getResponseList } from "../../utils/apiResponse";
+import { taxRegistrationLabel } from "../../utils/taxLabels";
+import { getTenantCountry } from "../../utils/tenant";
 
 const config: CreationListPageConfig<Branch> = {
   breadcrumbType: "branch",
@@ -48,7 +50,7 @@ const config: CreationListPageConfig<Branch> = {
         { label: "Created By", value: branch.created_by_admin },
         { label: "Created At", value: branch.created_at },
         { label: "PO Box", value: branch.po_box },
-        { label: "TRN", value: branch.trn },
+        { label: taxRegistrationLabel(branch.country || getTenantCountry()), value: branch.trn },
       ],
     })),
   buildPayload: (f) => ({

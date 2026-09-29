@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getAllLedgers } from "../../services/creations/ledgerService";
 import { getResponseList } from "../../utils/apiResponse";
 import type { Tax } from "../../types/creationTable";
+import Select from "../common/Select";
 
 interface TaxComponentFormProps {
   mode?: "create" | "edit";
@@ -134,7 +135,7 @@ export default function TaxComponentForm({
       <div className="flex gap-4">
         <div className="w-1/2">
           <label className="label">Calculation Type</label>
-          <select
+          <Select
             className="input"
             name="calculation_type"
             value={formData.calculation_type}
@@ -142,7 +143,7 @@ export default function TaxComponentForm({
           >
             <option value="percentage">Percentage</option>
             <option value="fixed">Fixed Amount</option>
-          </select>
+          </Select>
         </div>
         <div className="w-1/2">
           <label className="label">Priority</label>
@@ -160,7 +161,7 @@ export default function TaxComponentForm({
       <div className="flex gap-4">
         <div className="w-1/2">
           <label className="label">Input Ledger *</label>
-          <select
+          <Select
             className="input"
             name="input_ledger_id"
             value={formData.input_ledger_id}
@@ -172,12 +173,12 @@ export default function TaxComponentForm({
                 {l.ledger_name}
               </option>
             ))}
-          </select>
+          </Select>
           <p className="mt-1 text-xs text-gray-500">Used by Purchase &amp; Purchase Return.</p>
         </div>
         <div className="w-1/2">
           <label className="label">Output Ledger *</label>
-          <select
+          <Select
             className="input"
             name="output_ledger_id"
             value={formData.output_ledger_id}
@@ -189,7 +190,7 @@ export default function TaxComponentForm({
                 {l.ledger_name}
               </option>
             ))}
-          </select>
+          </Select>
           <p className="mt-1 text-xs text-gray-500">Used by Sales &amp; Sales Return / Credit Note.</p>
         </div>
       </div>

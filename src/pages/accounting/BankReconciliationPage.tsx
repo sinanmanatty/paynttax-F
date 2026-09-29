@@ -15,6 +15,7 @@ import {
   type BankReconciliationData,
   type BankReconciliationRow,
 } from "../../services/accounting/voucherService";
+import Select from "../../components/common/Select";
 
 const formatLocalDate = (date: Date) => {
   const year = date.getFullYear();
@@ -312,7 +313,7 @@ export default function BankReconciliationPage() {
                 </div>
                 <div className="sm:col-span-4">
                   <label className={labelClass}>Ledger <span className="text-red-500">*</span></label>
-                  <select
+                  <Select
                     className={inputClass}
                     value={ledgerId ?? ""}
                     onChange={(event) => setLedgerId(event.target.value ? Number(event.target.value) : undefined)}
@@ -323,11 +324,11 @@ export default function BankReconciliationPage() {
                         {ledger.ledger_name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
                 <div className="sm:col-span-2">
                   <label className={labelClass}>Search Type</label>
-                  <select
+                  <Select
                     className={inputClass}
                     value={searchType}
                     onChange={(event) => setSearchType(event.target.value)}
@@ -336,7 +337,7 @@ export default function BankReconciliationPage() {
                     <option value="voucher_no">Voucher No</option>
                     <option value="voucher_type">Voucher Type</option>
                     <option value="ledger_name">Ledger Name</option>
-                  </select>
+                  </Select>
                 </div>
                 <div className="sm:col-span-2">
                   <label className={labelClass}>Search</label>
@@ -349,7 +350,7 @@ export default function BankReconciliationPage() {
                 </div>
                 <div className="sm:col-span-2 sm:col-start-1">
                   <label className={labelClass}>Sort By</label>
-                  <select
+                  <Select
                     className={inputClass}
                     value={sortBy}
                     onChange={(event) => setSortBy(event.target.value)}
@@ -357,18 +358,18 @@ export default function BankReconciliationPage() {
                     <option value="all">All</option>
                     <option value="voucher">Voucher No</option>
                     <option value="amount">Amount</option>
-                  </select>
+                  </Select>
                 </div>
                 <div className="sm:col-span-2">
                   <label className={labelClass}>Sort Order</label>
-                  <select
+                  <Select
                     className={inputClass}
                     value={sortOrder}
                     onChange={(event) => setSortOrder(event.target.value as "asc" | "desc")}
                   >
                     <option value="asc">Ascending</option>
                     <option value="desc">Descending</option>
-                  </select>
+                  </Select>
                 </div>
               </div>
 
@@ -426,7 +427,7 @@ export default function BankReconciliationPage() {
 
             <div className="m-4 min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-300 bg-white">
               <div className="h-full overflow-auto">
-                <table className="min-w-[760px] border-collapse text-xs">
+                <table className="w-full min-w-[760px] border-collapse text-xs">
                   <thead className="sticky top-0 z-10 bg-[#0146AD]">
                     <tr>
                       <th className={thClass}>Date</th>
@@ -443,13 +444,12 @@ export default function BankReconciliationPage() {
                     {data ? (
                       <>
                         <tr className="border-b border-gray-300 bg-gray-100 font-semibold">
-                          <td className={tdClass} colSpan={3} />
-                          <td className={tdClass}>Opening Balance</td>
-                          <td className={`${tdClass} text-right`} colSpan={2}>
+                          <td className="px-3 py-2" colSpan={3} />
+                          <td className="px-3 py-2 text-[#0d254b]">Opening Balance</td>
+                          <td className="px-3 py-2 text-right text-[#0d254b]" colSpan={2}>
                             {money(data.opening_balance.amount)} {data.opening_balance.side}
                           </td>
-                          <td className={tdClass} />
-                          <td className={tdClass} />
+                          <td className="px-3 py-2" colSpan={2} />
                         </tr>
                         {pagedRows.length === 0 && (
                           <tr className="border-b border-gray-300">

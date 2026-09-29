@@ -6,6 +6,7 @@ import { getAllInvoices, getInvoiceById, type InvoiceOut } from "../../services/
 import { usePrintModal } from "../../context/PrintModalContext";
 import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 import { getPrintablePaymentMode, resolvePrintBankDetails, usePrintableBanks } from "../../utils/printBankDetails";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 interface InvoiceHistoryModalProps {
   open: boolean;
@@ -72,12 +73,22 @@ export default function InvoiceHistoryModal({ open, onClose }: InvoiceHistoryMod
       const paymentMode = getPrintablePaymentMode(full, "CASH");
       const base = await createBasePrintSnapshot({
         documentTitle: "Invoice",
-        invoiceNo: full.invoice_no,
+        invoiceNo: full.invoice_no || "",
         invoiceDate: full.invoice_date,
       });
 
       openPrintForm("invoice", {
         ...base,
+        // Historical tax-country resolution (utils/taxLabels.ts::
+        // resolvePrintTaxProfile order): this SAVED invoice's own
+        // immutable tax_profile_key first (falls back to raw tax_country for
+        // legacy rows), then current company profile country
+        // (base.country) as the fallback for drafts/legacy rows that
+        // never got one stamped. Without this override, reprinting an
+        // old invoice through Invoice History would show whatever the
+        // CURRENT company/tenant country's terminology is, not the one
+        // it was actually posted under.
+        country: full.tax_profile_key || full.tax_country || base.country,
         customerName: full.customer_name || "Cash Sale",
         customerPhone: full.phone || "",
         customerAddress: "",
@@ -92,6 +103,10 @@ export default function InvoiceHistoryModal({ open, onClose }: InvoiceHistoryMod
           tax: Number(item.tax_pct || 0),
           total: Number(item.total ?? item.amount ?? 0),
           components: [],
+          // Saved taxable_base/tax_amt come back for every line (margin
+          // or not) -- forward them always, never re-derive.
+          taxableAmount: Number(item.taxable_base ?? 0),
+          taxAmount: Number(item.tax_amt ?? 0),
         })),
         subtotal: full.sub_total,
         taxAmount: full.tax_amount,
@@ -111,7 +126,7 @@ export default function InvoiceHistoryModal({ open, onClose }: InvoiceHistoryMod
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm px-4">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm px-4">
       <div className="flex max-h-[80vh] w-[900px] flex-col overflow-hidden rounded-xl bg-white shadow-xl">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
@@ -164,7 +179,7 @@ export default function InvoiceHistoryModal({ open, onClose }: InvoiceHistoryMod
               <tbody>
                 {filtered.map((invoice) => (
                   <tr key={invoice.id} className="border-b border-slate-100 hover:bg-slate-50">
-                    <td className="p-2.5 text-slate-700 font-medium">{invoice.invoice_no}</td>
+                    <td className="p-2.5 text-slate-700 font-medium">{invoice.invoice_no || "Draft"}</td>
                     <td className="p-2.5 text-slate-600">{invoice.invoice_date}</td>
                     <td className="p-2.5 text-slate-600">{invoice.customer_name || "Cash Sale"}</td>
                     <td className="p-2.5 text-slate-600">{invoice.payment_method}</td>

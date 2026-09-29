@@ -23,6 +23,7 @@ import { getBanks, updateBank } from "../../services/creations/bankService";
 import { getResponseList } from "../../utils/apiResponse";
 
 import { NarrationModal } from "../POS/NarrationModal";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 interface Props {
   type?: PageType;
@@ -446,7 +447,7 @@ export default function PaymentSection({
       />
 
       {bankChooserOpen && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 px-4">
+        <div {...backdropDismiss(() => setBankChooserOpen(false))} className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 px-4">
           <div className="w-full max-w-md rounded-xl bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b px-4 py-3">
               <div>

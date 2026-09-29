@@ -1,3 +1,4 @@
+import { formatDateTimeInTenantTz } from "../../utils/timezoneFormat";
 import CreationListPage from "../../components/creation/CreationListPage";
 import UserForm from "../../components/creation/UserForm";
 import { userColumns } from "../../components/creation/userColumns";
@@ -38,7 +39,7 @@ const config: CreationListPageConfig<User> = {
       fullName: user.full_name,
       branch_name: user.branch_name || user.branch?.name || "",
       createdAtText: user.created_at
-        ? new Date(user.created_at).toLocaleString()
+        ? formatDateTimeInTenantTz(user.created_at)
         : "-",
       // "Roles" removed from info — rendered separately via RolesSummary
       // inside renderExpanded, below the info grid.
@@ -51,7 +52,7 @@ const config: CreationListPageConfig<User> = {
         {
           label: "Joining Date",
           value: user.created_at
-            ? new Date(user.created_at).toLocaleString()
+            ? formatDateTimeInTenantTz(user.created_at)
             : "-",
         },
       ],

@@ -2,6 +2,12 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { PlusCircle, Trash2 } from "lucide-react";
 import CountrySelect from "../common/CountrySelect";
+import Select from "../common/Select";
+import StateField from "../common/StateField";
+import { isStateValidForCountry } from "../../utils/countryStates";
+import { taxRegistrationLabel, taxRegistrationPlaceholder, stateLabel } from "../../utils/taxLabels";
+import { getTenantCountry } from "../../utils/tenant";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 interface CustomerFormProps {
   mode?: "create" | "edit";
@@ -93,6 +99,18 @@ export default function CustomerForm({
       [name]: type === "checkbox" ? (e.target as HTMLInputElement).checked : value,
     }));
   };
+
+  // Country that drives tax-registration wording and the State list: the
+  // record's own country once chosen, else the company's country.
+  const regionCountry = formData.country || getTenantCountry();
+
+  // Changing country clears a State that belongs to the previous country.
+  const changeCountry = (label: string) =>
+    setForm((prev) => ({
+      ...prev,
+      country: label,
+      state: isStateValidForCountry(label || getTenantCountry(), prev.state) ? prev.state : "",
+    }));
 
   useEffect(() => {
     setFormData?.({
@@ -216,7 +234,7 @@ export default function CustomerForm({
 
         <div>
           <label className={labelClass}>Account Group</label>
-          <select
+          <Select
             className={inputClass}
             name="account_group"
             value={formData.account_group}
@@ -227,7 +245,7 @@ export default function CustomerForm({
             ) : (
               <option value="SUNDRY DEBTORS">SUNDRY DEBTORS</option>
             )}
-          </select>
+          </Select>
         </div>
       </div>
 
@@ -271,7 +289,7 @@ export default function CustomerForm({
       <div>
         <label className={labelClass}>Opening Balance</label>
         <div className="flex gap-2">
-          <select
+          <Select
             className={`${inputClass} w-[120px] flex-1`}
             name="opening_type"
             value={formData.opening_type}
@@ -279,7 +297,7 @@ export default function CustomerForm({
           >
             <option value="Credit">Credit</option>
             <option value="Debit">Debit</option>
-          </select>
+          </Select>
 
           <input
             className={`${inputClass} flex-1`}
@@ -317,14 +335,14 @@ export default function CustomerForm({
         {!isSupplierForm && (
           <div>
             <label className={labelClass}>Pricelist</label>
-            <select
+            <Select
               className={inputClass}
               name="pricelist"
               value={formData.pricelist}
               onChange={handleChange}
             >
               <option>Select Pricelist</option>
-            </select>
+            </Select>
           </div>
         )}
 
@@ -382,13 +400,13 @@ export default function CustomerForm({
           </div>
 
           <div>
-            <label className={labelClass}>TRN / VAT No</label>
+            <label className={labelClass}>{taxRegistrationLabel(regionCountry)}</label>
             <input
               className={inputClass}
               name="trn"
               value={formData.trn}
               onChange={handleChange}
-              placeholder="TRN / VAT No"
+              placeholder={taxRegistrationPlaceholder(regionCountry)}
             />
           </div>
 
@@ -443,25 +461,18 @@ export default function CustomerForm({
               className={inputClass}
               isClearable
               value={formData.country}
-              onChange={(label) => setForm((prev) => ({ ...prev, country: label }))}
+              onChange={(label) => changeCountry(label)}
             />
           </div>
 
           <div>
-            <label className={labelClass}>State</label>
-            <select
+            <label className={labelClass}>{stateLabel(regionCountry)}</label>
+            <StateField
               className={inputClass}
-              name="state"
+              country={regionCountry}
               value={formData.state}
-              onChange={handleChange}
-            >
-              <option value=""></option>
-              <option value="Kerala">Kerala</option>
-              <option value="Tamil Nadu">Tamil Nadu</option>
-              <option value="Karnataka">Karnataka</option>
-              <option value="Dubai">Dubai</option>
-              <option value="Doha">Doha</option>
-            </select>
+              onChange={(state) => setForm((prev) => ({ ...prev, state }))}
+            />
           </div>
         </div>
       ) : (
@@ -507,7 +518,7 @@ export default function CustomerForm({
               className={inputClass}
               isClearable
               value={formData.country}
-              onChange={(label) => setForm((prev) => ({ ...prev, country: label }))}
+              onChange={(label) => changeCountry(label)}
             />
           </div>
         </div>
@@ -537,7 +548,7 @@ export default function CustomerForm({
 
       {invoiceModalOpen && modalRoot &&
         createPortal(
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 px-4 backdrop-blur-sm">
+        <div {...backdropDismiss(() => setInvoiceModalOpen(false))} className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 px-4 backdrop-blur-sm">
           <div className="w-full max-w-5xl rounded-lg bg-white p-6 shadow-xl">
             <h3 className="mb-6 text-base font-semibold text-[#001b44]">
               Add Opening Pending Invoice

@@ -62,9 +62,12 @@ import {
   type InvoiceOut,
 } from "../../services/billing/invoiceService";
 import { todayLocalDate } from "../../utils/localDate";
-import { calcTaxLine, round4 } from "../../utils/taxCalculation";
+import { round4 } from "../../utils/taxCalculation";
+import { calcPreviewSalesLine, registerMarginProducts } from "../../utils/marginPreview";
 import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
 import type { OfferPreview } from "../../services/billing/offerResolutionService";
+import Select from "../../components/common/Select";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 const normalizeText = (value: any) =>
   String(value || "")
@@ -421,6 +424,7 @@ export default function POS() {
           : [];
 
         if (backendProducts.length > 0) {
+          registerMarginProducts(backendProducts);
           setProducts(backendProducts);
         }
       })
@@ -862,6 +866,7 @@ export default function POS() {
     batchId?: number,
     batchNo?: string,
     expiryDate?: string | null,
+    batchCost?: number | null,
   ) => {
     const lineKey = makeLineKey(product.id, batchId);
     const exist = cart.find((item) => item.line_key === lineKey);
@@ -882,6 +887,9 @@ export default function POS() {
         qty: 1,
         batch_id: batchId,
         batch_no: batchNo,
+        // Tax-on-Margin preview only: lot cost wins over product cost,
+        // same priority as the backend (marginTaxService.py).
+        batch_cost: Number(batchCost) || 0,
         expiry_date: expiryDate ?? null,
         line_key: lineKey,
       },
@@ -929,7 +937,7 @@ export default function POS() {
       }
       if (resolution.action === "auto") {
         const batch = resolution.batches[0];
-        commitAddToCart(product, batch.id, batch.batch_no, batch.expiry_date);
+        commitAddToCart(product, batch.id, batch.batch_no, batch.expiry_date, batch.purchase_cost);
         return;
       }
       if (resolution.action === "block") {
@@ -981,6 +989,7 @@ export default function POS() {
       batchId?: number;
       batchNo?: string;
       expiryDate?: string | null;
+      batchCost?: number | null;
       qty: number;
     };
     const resolved: Resolved[] = [];
@@ -1018,6 +1027,7 @@ export default function POS() {
             batchId: batch.id,
             batchNo: batch.batch_no,
             expiryDate: batch.expiry_date,
+            batchCost: batch.purchase_cost,
             qty: bi.qty,
           });
         } else if (resolution.action === "block") {
@@ -1066,6 +1076,7 @@ export default function POS() {
           qty: r.qty,
           batch_id: r.batchId,
           batch_no: r.batchNo,
+          batch_cost: Number(r.batchCost) || 0,
           expiry_date: r.expiryDate ?? null,
           line_key: lineKey,
         });
@@ -1175,6 +1186,7 @@ export default function POS() {
           batch.batch_id,
           batch.batch_no,
           batch.expiry_date,
+          batch.purchase_cost,
         );
         return;
       }
@@ -1314,15 +1326,8 @@ export default function POS() {
 
   const grandTotal = round4(
     cart.reduce((sum, item) => {
-      const calc = calcTaxLine(
-        {
-          qty: item.qty,
-          rate: item.price,
-          discount_pct: item.discount_pct,
-          tax_pct: item.tax_pct,
-        },
-        "exclusive",
-      );
+      // Tax-on-Margin aware preview (same rule the backend applies on save).
+      const calc = calcPreviewSalesLine({ ...item, rate: item.price }, "exclusive");
       return sum + calc.total;
     }, 0),
   );
@@ -1460,7 +1465,7 @@ export default function POS() {
       setCartRedoStack([]);
       setBrowsingInvoiceId(full.id);
       setBrowsingInvoiceMeta({
-        invoice_no: full.invoice_no,
+        invoice_no: full.invoice_no || "",
         invoice_date: full.invoice_date,
       });
     } catch {
@@ -1856,6 +1861,7 @@ export default function POS() {
                 batch.id,
                 batch.batch_no,
                 batch.expiry_date,
+                batch.purchase_cost,
               );
             }
             setBatchPromptProduct(null);
@@ -2155,7 +2161,7 @@ function CartItemEditModal({
 
           <label className="block space-y-2">
             <span className={labelCls}>Unit</span>
-            <select
+            <Select
               value={form.unit}
               onChange={(event) =>
                 setForm((prev) => ({ ...prev, unit: event.target.value }))
@@ -2170,7 +2176,7 @@ function CartItemEditModal({
                     {unit}
                   </option>
                 ))}
-            </select>
+            </Select>
           </label>
         </div>
 
@@ -2688,7 +2694,7 @@ function MoreSalesInfoModal({
   };
 
   return (
-    <div className="fixed inset-0 z-1000 flex justify-end bg-black/30 backdrop-blur-sm">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-1000 flex justify-end bg-black/30 backdrop-blur-sm">
       <aside className="flex h-full w-full max-w-117.5 flex-col bg-white shadow-xl">
         <header className="flex items-center justify-between bg-[#24395d] px-4 py-3 text-white">
           <h2 className="text-sm font-semibold">More Sales Info</h2>
@@ -2711,12 +2717,11 @@ function MoreSalesInfoModal({
             onChange={(nextValue) => update("date", nextValue)}
           />
 
-          <InfoSelect
-            label="SERIES"
-            value={value.series}
-            options={["BL-SALE", "SALE", "POS"]}
-            onChange={(nextValue) => update("series", nextValue)}
-          />
+          {/* Series is assigned by the backend numbering service on save. */}
+          <label className="block">
+            <span className="mb-1 block text-sm font-semibold text-[#263955]">SERIES</span>
+            <input value={value.series || "BL-SALE"} readOnly disabled className="input" />
+          </label>
 
           <InfoSelect
             label="Employee"
@@ -2816,7 +2821,7 @@ function InfoSelect({
         {label}
       </span>
 
-      <select
+      <Select
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className="input bg-white"
@@ -2826,7 +2831,7 @@ function InfoSelect({
             {option}
           </option>
         ))}
-      </select>
+      </Select>
     </label>
   );
 }

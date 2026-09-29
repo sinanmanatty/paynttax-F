@@ -3,6 +3,7 @@ import SearchableSelect from "./SearchableSelect";
 import SupplierSearchInput from "./SupplierSearchInput";
 import { getAllCustomers } from "../../services/creations/customerService";
 import { getEmployees } from "../../services/creations/employeeService";
+import Select from "./Select";
 
 interface FieldConfig {
   type: string;
@@ -169,9 +170,9 @@ export default function FormField({
   // ── Generic select (non-DB)
   if (field.type === "select") {
     return (
-      <select className="input">
+      <Select className="input">
         <option value="">{field.placeholder}</option>
-      </select>
+      </Select>
     );
   }
 

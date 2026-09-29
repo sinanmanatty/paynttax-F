@@ -9,17 +9,18 @@ import { getBanks, updateBank } from "../../services/creations/bankService";
 import { getResponseList } from "../../utils/apiResponse";
 import {
   createInvoice,
-  getNextInvoiceNo,
   type InvoiceCreate,
 } from "../../services/billing/invoiceService";
 import { getProductById } from "../../services/creations/productService";
 import { getKotById } from "../../services/creations/kotMasterService";
 import { todayLocalDate } from "../../utils/localDate";
-import { calcTaxLine, calcTaxTotals } from "../../utils/taxCalculation";
+import { round2 } from "../../utils/taxCalculation";
+import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../utils/marginPreview";
 import { isKotBillable } from "../../utils/kotBilling";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 import { getPrintablePaymentMode, resolvePrintBankDetails } from "../../utils/printBankDetails";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 type Props = {
   total: number;
@@ -102,18 +103,15 @@ function normalizePaymentModeKey(value: unknown) {
 }
 
 const calculateCartTotals = (cart: any[], discountAmount: number, adjustmentAmount: number) => {
-  const rows = cart.map((item) =>
-    calcTaxLine(
-      {
-        qty: item.qty,
-        rate: item.price || item.rate,
-        discount_pct: item.discount_pct,
-        tax_pct: item.tax_pct,
-      },
-      "exclusive",
-    ),
+  // Tax-on-Margin aware preview (same rule the backend applies on save).
+  // Invoice discount before tax + currency-precision payable, the same
+  // shared rule the backend applies on save.
+  const { totals } = calcPreviewSalesInvoice(
+    cart.map((item) => ({ ...item, rate: item.price || item.rate })),
+    "exclusive",
+    discountAmount,
+    adjustmentAmount,
   );
-  const totals = calcTaxTotals(rows, discountAmount, adjustmentAmount);
   return {
     subTotal: totals.sub_total,
     taxAmount: totals.tax_amount,
@@ -149,7 +147,6 @@ export default function POSPaymentPage({
       amount: 0,
     },
   ]);
-  const [invoiceNo, setInvoiceNo] = useState("2");
   const [isSaving, setIsSaving] = useState(false);
   const savingRef = useRef(false);
   const [saveError, setSaveError] = useState("");
@@ -193,7 +190,7 @@ export default function POSPaymentPage({
   const taxAmount = cart.length ? cartTotals.taxAmount : 0;
   const grandTotal = cart.length
     ? cartTotals.grandTotal
-    : total - discount.amount + adjustmentTotal;
+    : round2(total - discount.amount + adjustmentTotal);
   const paidTotal = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
   const invoiceDate = salesInfo?.date || todayLocalDate();
 
@@ -239,12 +236,6 @@ export default function POSPaymentPage({
       .catch(() => setBanks([]));
 
   useEffect(() => {
-    getNextInvoiceNo()
-      .then((response) => {
-        const nextNo = response?.data?.data?.invoice_no;
-        if (nextNo) setInvoiceNo(String(nextNo));
-      })
-      .catch(() => setInvoiceNo("2"));
     loadPaymentLedgers();
     loadBanks();
   }, []);
@@ -385,7 +376,7 @@ export default function POSPaymentPage({
     email: customer?.email ?? undefined,
     employee_id: employee?.id ? Number(employee.id) : undefined,
     invoice_date: invoiceDate,
-    series: salesInfo?.series || "BL-SALE",
+    // series/invoice_no are assigned by the backend when the invoice is posted
     sales_ledger: salesInfo?.salesLedger || "SALE",
     pricelist: salesInfo?.pricelist || "Default",
     stock_location: salesInfo?.stockLocation,
@@ -458,11 +449,20 @@ export default function POSPaymentPage({
     );
     const base = await createBasePrintSnapshot({
       documentTitle: "Invoice",
-      invoiceNo: savedInvoice?.invoice_no || invoiceNo,
+      invoiceNo: savedInvoice?.invoice_no || "",
       invoiceDate: savedInvoice?.invoice_date || invoiceDate,
     });
     return {
       ...base,
+      // Once an invoice exists (this is always called with the just-
+      // created/saved invoice for a real print), print from ITS OWN
+      // stamped tax snapshot -- same rule as every reprint path (see
+      // billingPage.tsx/InvoiceHistoryModal.tsx) -- rather than the live
+      // company profile, which only happens to agree with it at the
+      // instant of creation and stops being a safe assumption the moment
+      // any other code path also relies on "prints immediately" to skip
+      // this override.
+      country: savedInvoice?.tax_profile_key || savedInvoice?.tax_country || base.country,
       customerName:
         customer?.name ?? customer?.customer_name ?? customer?.ledger_name ?? customerName,
       customerPhone: customer?.phone ?? customer?.mobile ?? customer?.phone_number ?? "",
@@ -470,15 +470,31 @@ export default function POSPaymentPage({
       paymentMode,
       bankDetails: resolvePrintBankDetails(banks, paymentMode),
       salesman: employee?.name ?? employee?.employee_name ?? "",
-      items: cart.map((item) => ({
-        name: item.product_name || item.name || "Item",
-        description: item.specification || "",
-        qty: Number(item.qty || 0),
-        price: Number(item.price || item.rate || 0),
-        tax: Number(item.tax_pct || 0),
-        total: Number(item.qty || 0) * Number(item.price || item.rate || 0),
-        components: item.components || [],
-      })),
+      // Prefer the saved invoice's own lines: after create_invoice() every
+      // line carries backend-calculated taxable_base/tax_amt (margin or
+      // not -- see repository/billing/invoiceRepository.py::_serialize).
+      // Fall back to a client-side cart preview only if no saved line is
+      // available yet (this call site always passes savedInvoice today,
+      // but keep this safe rather than assuming that forever).
+      items: (savedInvoice?.items?.length ? savedInvoice.items : cart).map((item: any) => {
+        const hasSaved = item.taxable_base !== undefined || item.tax_amt !== undefined;
+        const preview = hasSaved
+          ? null
+          : calcPreviewSalesLine({ ...item, rate: item.price || item.rate }, "exclusive");
+        const taxableAmount = hasSaved ? Number(item.taxable_base ?? 0) : Number(preview?.taxable_base ?? 0);
+        const taxAmount = hasSaved ? Number(item.tax_amt ?? 0) : Number(preview?.tax_amt ?? 0);
+        return {
+          name: item.product_name || item.name || "Item",
+          description: item.specification || "",
+          qty: Number(item.qty || 0),
+          price: Number(item.price ?? item.rate ?? 0),
+          tax: Number(item.tax_pct || 0),
+          total: Number(item.total ?? Number(item.qty || 0) * Number(item.price ?? item.rate ?? 0)),
+          components: item.components || [],
+          taxableAmount,
+          taxAmount,
+        };
+      }),
       subtotal: savedInvoice?.sub_total ?? taxableSubTotal,
       taxAmount: savedInvoice?.tax_amount ?? taxAmount,
       discount: savedInvoice?.discount_amount ?? Number(discount.amount || 0),
@@ -654,7 +670,7 @@ export default function POSPaymentPage({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm px-4">
+    <div {...backdropDismiss(() => { if (!isSaving) onBack(); })} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm px-4">
       <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
           <h3 className="text-base font-semibold text-gray-800">Payment</h3>
@@ -817,7 +833,7 @@ export default function POSPaymentPage({
       />
 
       {bankChooserOpen && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 px-4">
+        <div {...backdropDismiss(() => setBankChooserOpen(false))} className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 px-4">
           <div className="w-full max-w-md rounded-xl bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b px-4 py-3">
               <div>

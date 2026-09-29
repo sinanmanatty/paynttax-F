@@ -3,6 +3,7 @@ import toast from "react-hot-toast";
 import { X } from "lucide-react";
 import { createBatch, type Batch } from "../../services/inventory/batchService";
 import { todayLocalDate } from "../../utils/localDate";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 interface NewBatchModalProps {
   open: boolean;
@@ -109,7 +110,7 @@ export default function NewBatchModal({
   const labelCls = "mb-1 block text-xs font-medium text-gray-600";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
       <div className="w-full max-w-4xl mx-4 rounded-lg bg-white shadow-xl overflow-hidden max-h-[75vh] flex flex-col">
         <div className="flex items-center justify-between bg-gradient-to-r from-[#1e6fd9] to-[#0146AD] px-5 py-3">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-white">

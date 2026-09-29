@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { CheckCircle, X } from "lucide-react";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 type Props = {
   open: boolean;
@@ -68,7 +69,7 @@ export default function DeleteConfirmPopup({
     <>
       {/* ── Confirm Dialog ──────────────────────────────────────────────────── */}
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 backdrop-blur-sm">
+        <div {...backdropDismiss(onClose)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 backdrop-blur-sm">
           <div role="dialog" aria-modal="true" className="max-h-[calc(100dvh-1.5rem)] w-full max-w-[350px] space-y-4 overflow-y-auto rounded-xl bg-white p-5">
             <h2 className="text-lg font-semibold">{title}</h2>
 

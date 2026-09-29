@@ -2,6 +2,7 @@ import { usePrintSettings } from "../../../../context/PrintSettingsContext";
 import type { InvoiceTemplateProps } from "../invoice/invoiceTemplateTypes";
 import { formatMoney } from "../invoice/invoiceTemplateTypes";
 import { translate, useLanguage } from "../../../../i18n";
+import { getTaxProfile, printTaxNumberLabel } from "../../../../utils/taxLabels";
 
 type Props = {
   printData?: Partial<InvoiceTemplateProps> | null;
@@ -45,6 +46,7 @@ export default function ThermalReceiptPreview({
   const isPreview = !printData;
   const items = printData?.items || [];
   const currency = printData?.currencySymbol;
+  const taxProfile = getTaxProfile(printData?.country);
 
   if (customTemplate && printData) {
     return (
@@ -99,7 +101,7 @@ export default function ThermalReceiptPreview({
 
             {settings.thermalShowTax && (
               <p className="mt-3 text-[8px] font-bold">
-                {printData?.trn ? `TRN: ${printData.trn}` : "COMPANYDETAILS.TAXNO"}
+                {printData?.trn ? `${printTaxNumberLabel(printData.country)}: ${printData.trn}` : "COMPANYDETAILS.TAXNO"}
               </p>
             )}
           </div>
@@ -222,7 +224,7 @@ export default function ThermalReceiptPreview({
               // only renders for a real, non-preview print with actual tax.
               (isPreview || Number(printData?.taxAmount) > 0) && (
                 <div className="grid grid-cols-[1fr_1fr] gap-2">
-                  <span>{translate("VAT")}:</span>
+                  <span>{translate(taxProfile.taxLabel)}:</span>
                   <span className="text-right">
                     {printData ? formatMoney(printData.taxAmount, currency) : "DETAILS.TAXAMOUNT"}
                   </span>
@@ -434,7 +436,7 @@ function resolveThermalBinding(
     case "companyDetails.phoneNo":
       return printData.companyPhone || "-";
     case "companyDetails.taxNo":
-      return printData.trn ? `TRN: ${printData.trn}` : "-";
+      return printData.trn ? `${printTaxNumberLabel(printData.country)}: ${printData.trn}` : "-";
     case "details.invoiceNo":
       return printData.invoiceNo || "-";
     case "details.saleDate":

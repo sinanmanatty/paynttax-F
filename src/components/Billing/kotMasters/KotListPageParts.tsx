@@ -2,6 +2,8 @@ import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, FileText, Filter, X } from "lucide-react";
 
 import type { Column } from "../NormalTable";
+import Select from "../../common/Select";
+import { backdropDismiss } from "../../../utils/backdropDismiss";
 
 type PageShellProps = {
   title: string;
@@ -127,7 +129,7 @@ export function KotSelect({
       <span className="mb-1 block text-xs font-semibold text-slate-900">
         {label}
       </span>
-      <select
+      <Select
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className={`h-9 ${widthClassName} rounded-md border bg-white px-3 text-sm text-slate-900 outline-none ${
@@ -139,7 +141,7 @@ export function KotSelect({
             {option.label}
           </option>
         ))}
-      </select>
+      </Select>
     </label>
   );
 }
@@ -284,13 +286,13 @@ export function KotPagination({
         <span className="absolute -top-2 left-3 bg-white px-1 text-xs text-slate-500">
           Items
         </span>
-        <select
+        <Select
           value={10}
           disabled
           className="h-9 w-16 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900"
         >
           <option>10</option>
-        </select>
+        </Select>
       </label>
 
       <button
@@ -430,7 +432,7 @@ export function MergeKOTModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-999 flex items-center justify-center bg-slate-900/20 px-4 backdrop-blur-[3px]">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-999 flex items-center justify-center bg-slate-900/20 px-4 backdrop-blur-[3px]">
       <div className="w-full max-w-190 overflow-hidden rounded-xl bg-white shadow-2xl">
         <div className="border-b border-slate-200 px-6 py-5">
           <h2 className="text-[15px] font-bold text-[#23395f]">

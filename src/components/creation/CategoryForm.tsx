@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getParentCategories } from "../../services/creations/categoryService";
 import { getResponseList } from "../../utils/apiResponse";
 import Select from "react-select";
+import AppSelect from "../common/Select";
 
 interface CategoryFormProps {
   mode?: "create" | "edit";
@@ -118,7 +119,7 @@ export default function CategoryForm({
         </div>
         <div>
           <label className="label">Category Type</label>
-          <select
+          <AppSelect
             name="category_type"
             className="input"
             value={form.category_type}
@@ -126,7 +127,7 @@ export default function CategoryForm({
           >
             <option value="">General</option>
             <option value="electronics">Electronics</option>
-          </select>
+          </AppSelect>
         </div>
         <div className="flex items-center gap-2 text-xs">
           <input

@@ -70,7 +70,7 @@ export default function SearchableSelect({
       {/* DROPDOWN */}
       {open && (
         <div
-          className={`absolute inset-x-0 z-50 mt-1 w-full min-w-0 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg ${menuClassName}`}
+          className={`absolute left-0 top-full z-50 mt-1 w-max min-w-full max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-2xl ${menuClassName}`}
         >
           {/* SEARCH */}
           {searchable && (
@@ -90,7 +90,7 @@ export default function SearchableSelect({
           )}
 
           {/* OPTIONS */}
-          <ul className="max-h-52 overflow-y-auto py-1">
+          <ul className="max-h-72 overflow-y-auto py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {filtered.length === 0 ? (
               <li className="px-3 py-2 text-xs text-gray-400 text-center">
                 No results found
@@ -104,10 +104,10 @@ export default function SearchableSelect({
                     setOpen(false);
                     setSearch("");
                   }}
-                  className={`flex min-h-11 cursor-pointer items-center break-words px-3 py-2 text-sm hover:bg-blue-50 hover:text-blue-700 ${
+                  className={`flex min-h-8 cursor-pointer items-center whitespace-nowrap px-3 py-1.5 text-xs hover:bg-gray-50 ${
                     o.value === value
-                      ? "bg-blue-50 text-blue-700 font-medium"
-                      : "text-gray-700"
+                      ? "bg-blue-50 text-[#0146AD] font-medium"
+                      : "text-gray-600"
                   }`}
                 >
                   {o.label}

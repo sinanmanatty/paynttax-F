@@ -56,6 +56,13 @@ export interface SalesReturnItemResponse extends SalesReturnItemCreate {
     discount_amt: number;
     tax_amt: number;
     total: number;
+    // Frozen taxable base for this line (repository/billing/
+    // salesReturnRepository.py::_serialize) -- the tax-exclusive base for
+    // a normal line, the reversed margin for a linked Tax-on-Margin line.
+    // Populated for every line, not only margin ones (print mapping fix,
+    // 2026-09-24). null only for pre-taxable_base-column legacy rows.
+    taxable_base?: number | null;
+    is_tax_on_margin?: boolean;
     // Live InventoryUnit.status for this line's unit at read time --
     // "returned" (still pending inspection), "available" / "damaged" /
     // "warranty" (already resolved), or null for a normal

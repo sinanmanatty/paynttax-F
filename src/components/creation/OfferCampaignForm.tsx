@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Select from "../common/Select";
 
 interface OfferCampaignFormProps {
   mode?: "create" | "edit";
@@ -179,7 +180,7 @@ export default function OfferCampaignForm({
 
       <div>
         <label className="label">Scope</label>
-        <select
+        <Select
           className="input"
           name="scope"
           value={formData.scope}
@@ -187,7 +188,7 @@ export default function OfferCampaignForm({
         >
           <option value="ALL_PRODUCTS">All Products</option>
           <option value="SELECTED_PRODUCTS">Selected Products</option>
-        </select>
+        </Select>
         <p className="mt-1 text-xs text-gray-500">
           {formData.scope === "ALL_PRODUCTS"
             ? "Applies to every product by default. Add per-product overrides from the campaign details page."
@@ -198,7 +199,7 @@ export default function OfferCampaignForm({
       <div className="flex gap-4">
         <div className="w-1/2">
           <label className="label">Default Discount Type</label>
-          <select
+          <Select
             className="input"
             name="default_discount_type"
             value={formData.default_discount_type}
@@ -206,7 +207,7 @@ export default function OfferCampaignForm({
           >
             <option value="PERCENTAGE">Percentage</option>
             <option value="RATE">Fixed Rate</option>
-          </select>
+          </Select>
         </div>
         <div className="w-1/2">
           <label className="label">

@@ -31,7 +31,8 @@ import { usePrintModal } from "../../context/PrintModalContext";
 import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
 import { getPrintablePaymentMode, resolvePrintBankDetails } from "../../utils/printBankDetails";
 import { printKotTicket, printDeliverySlip } from "../../utils/kotPrint";
-import { calcTaxLine, calcTaxTotals } from "../../utils/taxCalculation";
+import { calcTaxTotals } from "../../utils/taxCalculation";
+import { calcPreviewSalesInvoice, calcPreviewSalesLine, registerMarginProducts } from "../../utils/marginPreview";
 import { PACKAGING_FEE_RATE, DELIVERY_FEE_RATE } from "../../config/posFees";
 import { handleButtonTapSound } from "../../utils/clickSound";
 import { CustomerModal, NarrationModal } from "../../components/POS/modals";
@@ -100,10 +101,7 @@ export default function RestaurantCafePOS() {
   // as a prop.
   const cartSubtotal = useMemo(() => {
     const rows = cart.map((line) =>
-      calcTaxLine(
-        { qty: line.qty, rate: line.rate, discount_pct: line.discount_pct, tax_pct: line.tax_pct },
-        "exclusive",
-      ),
+      calcPreviewSalesLine(line, "exclusive"),
     );
     return calcTaxTotals(rows).sub_total;
   }, [cart]);
@@ -114,15 +112,11 @@ export default function RestaurantCafePOS() {
   // number to balance against. The server recomputes this from `items` +
   // discount_amount independently on Settle Bill (never trusts a client
   // total), so this is a preview for the cashier, not the source of truth.
-  const cartGrandTotal = useMemo(() => {
-    const rows = cart.map((line) =>
-      calcTaxLine(
-        { qty: line.qty, rate: line.rate, discount_pct: line.discount_pct, tax_pct: line.tax_pct },
-        "exclusive",
-      ),
-    );
-    return calcTaxTotals(rows, orderMeta.discountAmount).grand_total;
-  }, [cart, orderMeta.discountAmount]);
+  const cartGrandTotal = useMemo(
+    // Invoice discount allocated to the lines before tax (shared rule).
+    () => calcPreviewSalesInvoice(cart, "exclusive", orderMeta.discountAmount).totals.grand_total,
+    [cart, orderMeta.discountAmount],
+  );
   const addItem = usePosOrderStore((s) => s.addItem);
   const updateQty = usePosOrderStore((s) => s.updateQty);
   const removeLine = usePosOrderStore((s) => s.removeLine);
@@ -455,7 +449,9 @@ export default function RestaurantCafePOS() {
             getPosSettings().catch(() => null),
           ]);
 
-        setProducts(extractRows(productsRes).map(normalizeProduct));
+        const loadedProducts = extractRows(productsRes).map(normalizeProduct);
+        registerMarginProducts(loadedProducts);
+        setProducts(loadedProducts);
         setCategories(
           extractRows(categoriesRes).map((c: any) => ({ id: c.id, name: getCategoryName(c) })),
         );
@@ -761,13 +757,7 @@ export default function RestaurantCafePOS() {
   // live rather than waiting on a settled Invoice, since the cashier may
   // want to hand the slip to the rider before Settle Bill runs.
   const handlePrintDeliverySlip = useCallback(() => {
-    const rows = cart.map((line) =>
-      calcTaxLine(
-        { qty: line.qty, rate: line.rate, discount_pct: line.discount_pct, tax_pct: line.tax_pct },
-        "exclusive",
-      ),
-    );
-    const totals = calcTaxTotals(rows, orderMeta.discountAmount);
+    const { totals } = calcPreviewSalesInvoice(cart, "exclusive", orderMeta.discountAmount);
     printDeliverySlip({
       kot_no: lastKot?.kot_no,
       order_date: lastKot?.kot_date || new Date().toISOString(),
@@ -1024,6 +1014,12 @@ export default function RestaurantCafePOS() {
           .then((base) =>
             openPrintForm("invoice", {
               ...base,
+              // Once an invoice exists, print from ITS OWN stamped tax
+              // snapshot, not the live company profile (see
+              // POSPaymentPage.tsx's buildPosPrintSnapshot for the same
+              // fix/reasoning) -- `invoice` here is this settle's own
+              // just-created/posted response.
+              country: invoice?.tax_profile_key || invoice?.tax_country || base.country,
               customerName: orderMeta.customerName || "Cash Sale",
               customerPhone: orderMeta.customerPhone || "",
               customerAddress: orderMeta.deliveryAddress || "",

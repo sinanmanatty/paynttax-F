@@ -12,6 +12,7 @@ import {
 import { getProducts } from "../../services/creations/productService";
 import { getStockLocations } from "../../services/creations/stockLocationService";
 import { readWithRetry } from "../../utils/readRetry";
+import Select from "../../components/common/Select";
 
 type ProductOption = { id: number; name: string; tracking_mode?: string };
 type LocationOption = { id: number; name: string };
@@ -104,44 +105,46 @@ export default function InventoryUnitsPage() {
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-slate-500">Product</span>
-              <select value={productId} onChange={(event) => setProductId(event.target.value)} className="h-9 min-w-44 rounded border border-slate-300 px-2">
+              <Select value={productId} onChange={(event) => setProductId(event.target.value)} className="h-9 min-w-44 rounded border border-slate-300 px-2">
                 <option value="">All products</option>
                 {products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
-              </select>
+              </Select>
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-slate-500">Status</span>
-              <select value={status} onChange={(event) => setStatus(event.target.value)} className="h-9 rounded border border-slate-300 px-2">
+              <Select value={status} onChange={(event) => setStatus(event.target.value)} className="h-9 rounded border border-slate-300 px-2">
                 <option value="">All statuses</option>
                 {["available", "sold", "returned", "damaged", "warranty", "reserved", "replaced", "supplier_returned"].map((value) => <option key={value} value={value}>{value}</option>)}
-              </select>
+              </Select>
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-slate-500">Location</span>
-              <select value={locationId} onChange={(event) => setLocationId(event.target.value)} className="h-9 min-w-40 rounded border border-slate-300 px-2">
+              <Select value={locationId} onChange={(event) => setLocationId(event.target.value)} className="h-9 min-w-40 rounded border border-slate-300 px-2">
                 <option value="">All locations</option>
                 {locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
-              </select>
+              </Select>
             </label>
             <button type="button" onClick={loadUnits} className="h-9 rounded border border-[#0146AD] px-4 font-medium text-[#0146AD]">Apply filters</button>
           </div>
 
-          <div className="overflow-x-auto p-4">
+          <div className="p-4">
             {error && <div className="mb-3 flex items-center justify-between gap-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700"><span>{error}</span><button type="button" onClick={loadUnits} className="font-medium underline">Retry</button></div>}
-            <table className="min-w-full overflow-hidden rounded-lg border border-slate-200 text-xs">
+            <div className="overflow-x-auto rounded-lg border border-slate-300 bg-white">
+            <table className="w-full min-w-[1100px] border-collapse text-xs">
               <thead className="bg-[#0146AD] text-left text-white">
                 <tr>
-                  <th className="px-3 py-2">Product</th><th className="px-3 py-2">Brand / Model</th><th className="px-3 py-2">Serial</th><th className="px-3 py-2">IMEI1</th><th className="px-3 py-2">IMEI2</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Custody</th><th className="px-3 py-2">Sellability</th><th className="px-3 py-2">Location</th><th className="px-3 py-2">Purchase</th><th className="px-3 py-2">Details</th>
+                  <th className="border-r border-[#2f66bd] px-3 py-2">Product</th><th className="border-r border-[#2f66bd] px-3 py-2">Brand / Model</th><th className="border-r border-[#2f66bd] px-3 py-2">Serial</th><th className="border-r border-[#2f66bd] px-3 py-2">IMEI1</th><th className="border-r border-[#2f66bd] px-3 py-2">IMEI2</th><th className="border-r border-[#2f66bd] px-3 py-2">Status</th><th className="border-r border-[#2f66bd] px-3 py-2">Custody</th><th className="border-r border-[#2f66bd] px-3 py-2">Sellability</th><th className="border-r border-[#2f66bd] px-3 py-2">Location</th><th className="border-r border-[#2f66bd] px-3 py-2">Purchase</th><th className="px-3 py-2">Details</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? <tr><td colSpan={11} className="px-3 py-8 text-center text-slate-500">Loading inventory units...</td></tr> : units.length === 0 ? <tr><td colSpan={11} className="px-3 py-8 text-center text-slate-500">No inventory units found.</td></tr> : units.map((unit) => (
-                  <tr key={unit.id} className="border-t border-slate-200">
-                    <td className="px-3 py-2 font-medium">{unit.product.name}</td><td className="px-3 py-2">{[unit.product.brand, unit.product.model].filter(Boolean).join(" / ") || "—"}</td><td className="px-3 py-2">{unit.serial_number || "—"}</td><td className="px-3 py-2">{unit.imei1 || "—"}</td><td className="px-3 py-2">{unit.imei2 || "—"}</td><td className="px-3 py-2 capitalize">{unit.status}</td><td className="px-3 py-2">{unit.custody?.replaceAll("_", " ") || "—"}</td><td className="px-3 py-2 font-medium">{unit.sellable ? "SELLABLE" : "NOT SELLABLE"}</td><td className="px-3 py-2">{unit.location?.name || "—"}</td><td className="px-3 py-2">{unit.purchase?.purchase_no || "—"}</td><td className="px-3 py-2"><button type="button" onClick={() => setSelectedUnit(unit)} className="font-medium text-[#0146AD] hover:underline">View</button></td>
+                  <tr key={unit.id} className="border-t border-gray-300">
+                    <td className="border-r border-gray-300 px-3 py-2 font-medium">{unit.product.name}</td><td className="border-r border-gray-300 px-3 py-2">{[unit.product.brand, unit.product.model].filter(Boolean).join(" / ") || "—"}</td><td className="border-r border-gray-300 px-3 py-2">{unit.serial_number || "—"}</td><td className="border-r border-gray-300 px-3 py-2">{unit.imei1 || "—"}</td><td className="border-r border-gray-300 px-3 py-2">{unit.imei2 || "—"}</td><td className="border-r border-gray-300 px-3 py-2 capitalize">{unit.status}</td><td className="border-r border-gray-300 px-3 py-2">{unit.custody?.replaceAll("_", " ") || "—"}</td><td className="border-r border-gray-300 px-3 py-2 font-medium">{unit.sellable ? "SELLABLE" : "NOT SELLABLE"}</td><td className="border-r border-gray-300 px-3 py-2">{unit.location?.name || "—"}</td><td className="border-r border-gray-300 px-3 py-2">{unit.purchase?.purchase_no || "—"}</td><td className="px-3 py-2"><button type="button" onClick={() => setSelectedUnit(unit)} className="font-medium text-[#0146AD] hover:underline">View</button></td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       </div>

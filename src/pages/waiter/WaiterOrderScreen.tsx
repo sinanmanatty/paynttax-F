@@ -22,6 +22,7 @@ import { getOrderTypes, createKot, getKotById } from "../../services/creations/k
 import { groupProductsByVariant, isVariantGroup, type VariantGroup } from "../../utils/productVariants";
 import VariantPickerModal from "../../components/POS/VariantPickerModal";
 import { useUiClickSound } from "../../hooks/useUiClickSound";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 type LocationState = {
   tableId: number;
@@ -597,7 +598,7 @@ export default function WaiterOrderScreen() {
           even in the cart (noteTarget carries {product}; saveNote adds it
           with the note attached). */}
       {noteTarget && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center">
+        <div {...backdropDismiss(() => setNoteTarget(null))} className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center">
           <div className="w-full max-w-sm rounded-t-xl bg-white p-4 sm:rounded-xl">
             <p className="mb-2 text-sm font-bold">
               Note {"key" in noteTarget ? `— ${noteTarget.name}` : `— ${noteTarget.product.name || noteTarget.product.product_name || "Item"}`}

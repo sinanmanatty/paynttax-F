@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
+import Select from "../../common/Select";
+import { backdropDismiss } from "../../../utils/backdropDismiss";
 
 type Kitchen = { id: number; name: string };
 
@@ -58,7 +60,7 @@ export default function OpenItemModal({ open, kitchens, submitting, onConfirm, o
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div className="w-full max-w-sm rounded-lg bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-[#E0E0E0] bg-[#0D47A1] px-4 py-3 text-white">
           <span className="font-bold">Open Item</span>
@@ -130,7 +132,7 @@ export default function OpenItemModal({ open, kitchens, submitting, onConfirm, o
             <label className="mb-1 block text-xs font-bold uppercase text-slate-500">
               Kitchen Station <span className="font-normal normal-case text-slate-400">(optional)</span>
             </label>
-            <select
+            <Select
               value={kitchenId}
               onChange={(e) => setKitchenId(e.target.value ? Number(e.target.value) : "")}
               className="h-10 w-full rounded-md border border-[#E0E0E0] px-3 text-sm outline-none focus:border-[#0D47A1]"
@@ -141,7 +143,7 @@ export default function OpenItemModal({ open, kitchens, submitting, onConfirm, o
                   {k.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         </div>
 

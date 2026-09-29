@@ -1,3 +1,4 @@
+import { formatDateTimeInTenantTz } from "../../utils/timezoneFormat";
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import toast from "react-hot-toast";
@@ -8,6 +9,7 @@ import CommonModal from "../../components/POS/CommonModal";
 import { getAllLedgers } from "../../services/creations/ledgerService";
 import { getAccountGroups } from "../../services/creations/accountGroupService";
 import { createExpense, getExpenses, type Expense } from "../../services/billing/shiftService";
+import Select from "../../components/common/Select";
 
 // Same "which Chart-of-Accounts groups count as Expense" rule the backend
 // enforces (ShiftRepository._resolve_expense_ledger) and ShiftModal.tsx's
@@ -180,10 +182,11 @@ export default function PettyCashPage() {
               </div>
             </div>
 
-            <div className="flex-1 overflow-auto px-5 py-4">
-              <table className="w-full min-w-[560px] border-collapse text-sm">
-                <thead>
-                  <tr className="bg-[#0146AD]">
+            <div className="m-4 min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-300 bg-white">
+              <div className="h-full overflow-auto">
+              <table className="w-full min-w-[560px] border-collapse text-xs">
+                <thead className="sticky top-0 z-10 bg-[#0146AD]">
+                  <tr>
                     <th className={thClass}>Date</th>
                     <th className={thClass}>Source</th>
                     <th className={thClass}>Expense Category</th>
@@ -194,20 +197,20 @@ export default function PettyCashPage() {
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td className={tdClass} colSpan={5}>
+                      <td className="py-16 text-center text-sm text-slate-400" colSpan={5}>
                         Loading…
                       </td>
                     </tr>
                   ) : expenses.length === 0 ? (
                     <tr>
-                      <td className={tdClass} colSpan={5}>
+                      <td className="py-16 text-center text-sm text-slate-400" colSpan={5}>
                         No expenses in this date range.
                       </td>
                     </tr>
                   ) : (
                     expenses.map((e) => (
-                      <tr key={e.id} className="border-b border-gray-200">
-                        <td className={tdClass}>{new Date(e.created_at).toLocaleString()}</td>
+                      <tr key={e.id} className="border-b border-gray-300 hover:bg-gray-50">
+                        <td className={tdClass}>{formatDateTimeInTenantTz(e.created_at)}</td>
                         <td className={tdClass}>
                           <span
                             className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
@@ -225,6 +228,7 @@ export default function PettyCashPage() {
                   )}
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
         </MineWhiteBody>
@@ -248,7 +252,7 @@ export default function PettyCashPage() {
           </div>
           <div>
             <label className={labelClass}>Expense Category</label>
-            <select
+            <Select
               value={expenseAccountId}
               onChange={(e) => setExpenseAccountId(e.target.value)}
               className={inputClass}
@@ -259,7 +263,7 @@ export default function PettyCashPage() {
                   {l.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           <div>
             <label className={labelClass}>Date</label>

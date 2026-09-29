@@ -20,7 +20,8 @@ import { useCustomers } from "../../components/Billing/useCustomers";
 import { todayLocalDate } from "../../utils/localDate";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { useUnsavedNavigationWarning } from "../../hooks/useUnsavedNavigationWarning";
-import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
+import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
+import { taxRegistrationLabel, taxRegistrationPlaceholder } from "../../utils/taxLabels";
 
 const STORAGE_KEY = "paynttax.serviceInvoices";
 const COUNTER_KEY = "paynttax.serviceInvoiceCounter";
@@ -59,6 +60,13 @@ function hasMeaningfulServiceValue(formState: Record<string, any>) {
 
 export default function ServiceInvoicePage() {
   const { customers, reloadCustomers } = useCustomers();
+  // Live tenant company country (drives GSTIN/TRN/generic tax
+  // terminology via utils/taxLabels.ts::getTaxProfile) -- this is a
+  // data-entry form for a NEW/in-progress document, so the CURRENT
+  // company profile is correct here (no historical-invariance concern
+  // -- that only applies to reprinting an already-posted document,
+  // see buildPrintSnapshot()).
+  const companyTaxProfile = usePrintCompanyProfile();
   const { openPrintForm } = usePrintModal();
   const getItemsRef = useRef<(() => ServiceLine[]) | null>(null);
 
@@ -72,8 +80,18 @@ export default function ServiceInvoicePage() {
   });
   const [subTotal, setSubTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
+  // Real single tax rate across active taxable rows (from
+  // ProductTable.onTaxRateChange) -- "multiple" when 2+ distinct
+  // rates apply, null when none/not-yet-known. Feeds SummaryCard's
+  // optional "GST 18%"-style suffix; never fabricated.
+  const [taxRate, setTaxRate] = useState<number | "multiple" | null>(null);
   const [itemsTotal, setItemsTotal] = useState(0);
   const [grandTotal, setGrandTotal] = useState(0);
+  // Forces ProductTable to remount (clearing its internally-owned
+  // `rows` state) on reset -- this page never passed `initialItems` at
+  // all, so ProductTable's rows had NO reset path whatsoever before
+  // this (read-only audit finding). Same pattern as billingPage.tsx.
+  const [tableResetKey, setTableResetKey] = useState(0);
   const [discountAmount, setDiscountAmount] = useState(0);
   const [adjustmentAmount, setAdjustmentAmount] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -94,7 +112,7 @@ export default function ServiceInvoicePage() {
 
   // Service Invoice never had (nor does any other document type in this
   // ERP) a real multi-currency selector -- the "Currency" field below used
-  // to be a <select> with a single hardcoded "INR" option, which forced
+  // to be a <Select> with a single hardcoded "INR" option, which forced
   // every tenant to INR without actually offering a choice. Matches every
   // other document page: currency is the tenant's own resolved default,
   // not user-editable here, seeded once when the page loads (or resets).
@@ -122,6 +140,7 @@ export default function ServiceInvoicePage() {
   const resetPage = () => {
     setServiceNo(nextServiceNo());
     setInvoiceDate(todayLocalDate());
+    setTableResetKey((k) => k + 1);
     setFormState({
       currency: "",
       tax_mode: "exclusive",
@@ -317,23 +336,23 @@ export default function ServiceInvoicePage() {
               />
             </Field>
 
-            <Field label="TRN No">
+            <Field label={taxRegistrationLabel(companyTaxProfile.country)}>
               <input
                 value={formState.trn_no || ""}
                 onChange={(event) => h("trn_no", event.target.value)}
                 className={inputCls}
-                placeholder="Tax Reg No"
+                placeholder={taxRegistrationPlaceholder(companyTaxProfile.country)}
               />
             </Field>
 
             <Field label="Currency">
               {/* Not user-editable -- see the tenant-currency effect above.
                   No other document page in this ERP offers a currency
-                  selector either; this used to be a <select> with a single
+                  selector either; this used to be a <Select> with a single
                   hardcoded "INR" option, which wasn't a real choice. */}
               <input
                 readOnly
-                value={formState.currency || "INR"}
+                value={formState.currency || ""}
                 className={readOnlyCls}
               />
             </Field>
@@ -341,6 +360,7 @@ export default function ServiceInvoicePage() {
 
           <div className="space-y-3 p-4 pb-20">
             <ProductTable
+              key={tableResetKey}
               type="service_invoice"
               onGetItems={(getter) => {
                 getItemsRef.current = getter as () => ServiceLine[];
@@ -348,6 +368,7 @@ export default function ServiceInvoicePage() {
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}
+              onTaxRateChange={setTaxRate}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               createItemLabel="Add New Item/Service"
               toolbarRight={
@@ -380,6 +401,8 @@ export default function ServiceInvoicePage() {
                   taxAmount={taxAmount}
                   itemsTotal={itemsTotal}
                   taxMode={formState.tax_mode || "exclusive"}
+                  country={companyTaxProfile.country}
+                  taxRate={taxRate}
                   discountAmount={discountAmount}
                   onDiscountChange={(_pct, amount) => setDiscountAmount(amount)}
                   adjustmentAmount={adjustmentAmount}
@@ -394,7 +417,7 @@ export default function ServiceInvoicePage() {
             sticky
             grandTotal={grandTotal}
             taxAmount={taxAmount}
-            currency={formState.currency || "INR"}
+            currency={formState.currency || ""}
             primaryLoading={saving}
             onPrimary={() => persistServiceInvoice(false)}
             onSecondary={() => persistServiceInvoice(true)}

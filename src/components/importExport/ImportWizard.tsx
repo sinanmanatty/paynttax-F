@@ -28,6 +28,8 @@ import {
 } from "../../services/importExportService";
 import { parseWorkbookFile, isSpreadsheetFile, type ParsedSheet } from "../../utils/importParser";
 import { exportTableToExcel } from "../../utils/exportToExcel";
+import Select from "../common/Select";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 type Step = "upload" | "sheet" | "mapping" | "preview" | "result";
 
@@ -210,7 +212,7 @@ export default function ImportWizard({ open, onClose, entity, entityLabel, onImp
   // (mappedFieldKeys computed above, before the `if (!open)` early return)
 
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-xl w-[920px] max-w-full max-h-[90vh] flex flex-col shadow-xl">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200">
@@ -304,7 +306,7 @@ export default function ImportWizard({ open, onClose, entity, entityLabel, onImp
                           <td className="px-3 py-2 font-medium text-gray-700">{header}</td>
                           <td className="px-3 py-2 text-gray-400 truncate max-w-[200px]">{example != null ? String(example) : "—"}</td>
                           <td className="px-3 py-2">
-                            <select
+                            <Select
                               className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-[#0146AD]"
                               value={mapping[header] || ""}
                               onChange={(e) =>
@@ -322,7 +324,7 @@ export default function ImportWizard({ open, onClose, entity, entityLabel, onImp
                                   {f.required ? " *" : ""}
                                 </option>
                               ))}
-                            </select>
+                            </Select>
                           </td>
                         </tr>
                       );
@@ -443,13 +445,13 @@ function PreviewTable({
                   </td>
                   <td className="px-3 py-2">
                     {r.status === "duplicate" ? (
-                      <select
+                      <Select
                         className="border border-gray-300 rounded-md px-2 py-1 text-xs"
                         value={rowActions[index] || "skip"}
                         onChange={(e) => onRowActionChange(index, e.target.value as RowAction)}
                       >
                         <option value="skip">Skip</option>
-                      </select>
+                      </Select>
                     ) : r.status === "valid" ? (
                       <span className="text-xs text-gray-400">Will be created</span>
                     ) : (

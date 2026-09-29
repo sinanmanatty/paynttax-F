@@ -2,7 +2,7 @@
 // total) vs available (green) states. Extracted from WaiterTableGrid.tsx
 // (2026-09-04) so the Cashier POS's OrderModeModal Dine In picker shows
 // the exact same at-a-glance visual the waiter's /waiter table grid
-// already used, instead of blind Section/Table <select> dropdowns. Pure
+// already used, instead of blind Section/Table <Select> dropdowns. Pure
 // presentational -- callers own data-fetching, section filtering, and
 // what happens on select (navigate for the waiter, set form.tableId for
 // the cashier).

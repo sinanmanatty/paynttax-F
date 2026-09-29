@@ -8,6 +8,8 @@ import {
   type InvoiceSourceType,
 } from "../../services/billing/invoiceService";
 import { getQuotationsByCustomer } from "../../services/billing/quotationService";
+import { getProformasByCustomer } from "../../services/billing/proformaInvoiceService";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -42,6 +44,7 @@ const SOURCE_OPTIONS: { type: InvoiceSourceType; label: string }[] = [
   { type: "sales_order", label: "Sales Order" },
   { type: "quotation", label: "Quotation" },
   { type: "delivery_note", label: "Delivery Note Issued" },
+  { type: "proforma", label: "Proforma Invoice" },
   { type: "kot", label: "KOT" },
 ];
 
@@ -147,6 +150,8 @@ export default function CreateInvoiceFromModal({
         return getQuotationsByCustomer(customerId);
       case "delivery_note":
         return getDeliveryNotesByCustomer(customerId);
+      case "proforma":
+        return getProformasByCustomer(customerId);
       case "kot":
         return getKotsByCustomer(customerId);
     }
@@ -166,11 +171,12 @@ export default function CreateInvoiceFromModal({
         raw.map((d: any) => ({
           id: d.id,
           doc_no:
-            d.order_no ?? d.quotation_no ?? d.note_no ?? d.kot_no ?? `#${d.id}`,
+            d.order_no ?? d.quotation_no ?? d.note_no ?? d.proforma_no ?? d.kot_no ?? `#${d.id}`,
           date:
             d.order_date ??
             d.quotation_date ??
             d.note_date ??
+            d.proforma_date ??
             d.kot_date ??
             d.date ??
             "",
@@ -209,7 +215,7 @@ export default function CreateInvoiceFromModal({
     sourceOptions.find((s) => s.type === sourceType)?.label ?? "";
 
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-xl shadow-xl w-full max-w-xl max-h-[90vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">

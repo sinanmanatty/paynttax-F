@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 interface Employee {
   id: number;
@@ -49,7 +50,7 @@ export function EmployeeModal({
   });
 
   return (
-    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/18 backdrop-blur-[3px]">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/18 backdrop-blur-[3px]">
       <section
         className="flex h-[592px] w-[450px] origin-center flex-col rounded-md bg-white px-[35px] py-[26px] shadow-[0_18px_45px_rgba(15,23,42,0.18)]"
         style={{ transform: "scale(0.8)" }}

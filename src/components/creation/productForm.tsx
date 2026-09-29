@@ -14,8 +14,13 @@ import {
 } from "../../services/creations/barcodeSeriesService";
 import { getResponseList } from "../../utils/apiResponse";
 import { renderBarcodeIntoSvg } from "../../utils/barcodeRender";
+import { calcMarginTaxAmounts } from "../../utils/taxCalculation";
+import { getTenantCurrency } from "../../utils/printCompanyProfile";
+import { formatMoney } from "../../utils/currency";
 import { useAuthStore } from "../../store/authStore";
 import { apiErrorMessage } from "../../utils/apiError";
+import InfoTooltip from "../common/InfoTooltip";
+import Select from "../common/Select";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -213,7 +218,7 @@ interface ProductFormProps {
   setFormData?: (data: ProductFormPayload) => void;
 }
 
-const DEFAULT = {
+export const DEFAULT = {
   item_type: "product",
   category_id: "",
   name: "",
@@ -224,7 +229,11 @@ const DEFAULT = {
   barcode: "",
   barcode_type: "Code128",
   is_non_inventory: false,
-  is_tax_on_margin: true, // ✅ new — checked by default
+  // Tax-on-Margin is opt-in: new products default to OFF. The old default
+  // (true) is how legacy products got the flag unintentionally; migration
+  // 20260923_tax_on_margin_snapshots reset those (audit table
+  // products_tax_on_margin_legacy_20260923).
+  is_tax_on_margin: false,
   show_in_kot: true, // shown in the KOT (kitchen) grid by default
   kitchen_id: "", // which station preps this item — see kot_kitchens
   sale_tax_percent: "0",  // ✅ changed from sale_tax_id
@@ -254,6 +263,65 @@ const DEFAULT = {
 };
 
 const toNumber = (value: unknown) => parseFloat(String(value ?? "")) || 0;
+
+// Given the Tax Master currently selected (by id, "" = None) and a rate the
+// user just hand-typed into Sale Tax (%) / Purchase Tax (%), decide whether
+// that master selection should be kept or cleared. Selecting a master sets
+// the rate field to match it; if the user then edits the rate so it no
+// longer matches, the master id must not silently keep pointing at a rate
+// that isn't what's saved -- see the Product Pricing audit (Tax Master vs
+// manual rate consistency). Shared by both Sales Tax and Purchase Tax so
+// the rule can't drift between the two.
+export type TaxMasterOption = {
+  id: number | string;
+  sales_rate?: number | string | null;
+  purchase_rate?: number | string | null;
+};
+
+export const resolveTaxMasterIdAfterManualRate = (
+  taxes: TaxMasterOption[],
+  currentMasterId: string,
+  newRateValue: string,
+  rateKey: "sales_rate" | "purchase_rate",
+): string => {
+  if (!currentMasterId) return currentMasterId;
+  const selected = taxes.find((t) => String(t.id) === currentMasterId);
+  const masterRate = selected ? toNumber(selected[rateKey]) : null;
+  if (masterRate === null || masterRate !== toNumber(newRateValue)) {
+    return "";
+  }
+  return currentMasterId;
+};
+
+// Tax-on-Margin eligibility (2026-09-23). Billing now honours the flag
+// (backend services/billing/marginTaxService.py), so the checkbox is live
+// for stock goods. Service and Non-Inventory items have no acquisition
+// cost to take a margin over, so the flag is never on for them -- same
+// rule the backend enforces on save and at billing time.
+export const isTaxOnMarginAllowed = (itemType: string, isNonInventory: boolean): boolean =>
+  String(itemType || "product").toLowerCase() !== "service" && !isNonInventory;
+
+// Save-side guard: never submits true for an ineligible item, whatever the
+// form state says (e.g. flag ticked, then item switched to Service).
+export const resolveSaveTimeTaxOnMargin = (
+  itemType: string,
+  isNonInventory: boolean,
+  currentFormValue: boolean,
+): boolean => Boolean(currentFormValue) && isTaxOnMarginAllowed(itemType, isNonInventory);
+
+// Commercial below-cost indicator (NOT a validation error -- selling below
+// cost is allowed). Returns null when selling >= cost or cost is 0, else the
+// expected loss amount and percent of cost (never NaN/Infinity).
+export const belowCostInfo = (
+  sellingExc: number | string,
+  purchaseCost: number | string,
+): { loss: number; lossPct: number } | null => {
+  const sell = Number(sellingExc) || 0;
+  const cost = Number(purchaseCost) || 0;
+  if (cost <= 0 || sell >= cost) return null;
+  const loss = cost - sell;
+  return { loss, lossPct: (loss / cost) * 100 };
+};
 const moneyString = (value: number) => String(parseFloat((value || 0).toFixed(2)));
 
 // ─── Portion/Size grid (Distinct-SKU model, 2026-09-03) ────────────────────
@@ -299,19 +367,15 @@ const deriveVariantPrice = (
   const taxFactor = 1 + taxPct / 100;
   if (changed === "inc") {
     const inc = toNumber(row.selling_price_inc_tax);
-    let exc: number;
-    if (taxOnMargin) {
-      const marginAmount = taxFactor !== 0 ? (inc - cost) / taxFactor : inc - cost;
-      exc = cost + Math.max(marginAmount, 0);
-    } else {
-      exc = taxFactor !== 0 ? inc / taxFactor : inc;
-    }
+    const exc = taxOnMargin
+      ? calcMarginTaxAmounts(inc, cost, taxPct, "inclusive").net
+      : taxFactor !== 0 ? inc / taxFactor : inc;
     return { ...row, selling_price_exc_tax: moneyString(exc) };
   }
   const exc = toNumber(row.selling_price_exc_tax);
-  const marginAmount = Math.max(exc - cost, 0);
-  const taxableBase = taxOnMargin ? marginAmount : exc;
-  const inc = exc + (taxableBase * taxPct) / 100;
+  const inc = taxOnMargin
+    ? calcMarginTaxAmounts(exc, cost, taxPct, "exclusive").total
+    : exc + (exc * taxPct) / 100;
   return { ...row, selling_price_inc_tax: moneyString(inc) };
 };
 
@@ -325,7 +389,16 @@ const deriveVariantPrice = (
 // Tax always comes from `sale_tax_percent`, which mirrors the rate of the
 // product's Default Sales Tax (Tax Master) — see the default_sales_tax_id
 // handler below, which keeps the two in sync.
-const calculatePricing = (next: typeof DEFAULT, changedField?: string) => {
+// Selling (Exc) -> Selling (Inc). Tax-on-margin taxes only the POSITIVE
+// margin (never negative tax, e.g. Cost 100 / Exc 90 => Inc 90); normal
+// items tax the full selling price. Commercial Margin Amount/% elsewhere
+// stay the true (possibly negative) figures.
+const sellingIncFromExc = (sellingExc: number, cost: number, taxPct: number, taxOnMargin: boolean) =>
+  taxOnMargin
+    ? calcMarginTaxAmounts(sellingExc, cost, taxPct, "exclusive").total
+    : sellingExc + (sellingExc * taxPct) / 100;
+
+export const calculatePricing = (next: typeof DEFAULT, changedField?: string) => {
   // Cost/margin % never get rewritten while the user is mid-keystroke on
   // them — only the *other*, derived fields get formatted values written
   // back, matching the pass-through-the-edited-field convention below.
@@ -345,13 +418,20 @@ const calculatePricing = (next: typeof DEFAULT, changedField?: string) => {
     case "selling_price_inc_tax": {
       // Cascade backward: Selling Inc -> Selling Exc -> Margin Amount -> Margin %
       if (taxOnMargin) {
-        marginAmount = taxFactor !== 0 ? (sellingInc - cost) / taxFactor : sellingInc - cost;
-        sellingExc = cost + marginAmount;
+        // Tax-on-margin: tax only on max(Inc - Cost, 0), shared calculator
+        // with billing (utils/taxCalculation.ts). At/below cost => no tax,
+        // so Exc == Inc and the commercial margin stays negative.
+        sellingExc = calcMarginTaxAmounts(sellingInc, cost, taxPct, "inclusive").net;
+        marginAmount = sellingExc - cost;
       } else {
         sellingExc = taxFactor !== 0 ? sellingInc / taxFactor : sellingInc;
         marginAmount = sellingExc - cost;
       }
-      if (marginAmount < 0) marginAmount = 0;
+      // Negative margin (selling below cost) is a mathematically valid,
+      // intentionally allowed state -- no backend/business rule forbids it
+      // (see the Product Pricing audit). Clamping it to 0 here while the
+      // typed field kept showing the real negative value was the bug; now
+      // every derived field reflects the same negative margin consistently.
       marginPct = cost > 0 ? (marginAmount / cost) * 100 : 0;
       derived.margin_percent = moneyString(marginPct);
       derived.margin_amount = moneyString(marginAmount);
@@ -360,21 +440,17 @@ const calculatePricing = (next: typeof DEFAULT, changedField?: string) => {
     }
     case "selling_price_exc_tax": {
       marginAmount = sellingExc - cost;
-      if (marginAmount < 0) marginAmount = 0;
       marginPct = cost > 0 ? (marginAmount / cost) * 100 : 0;
-      const taxableBase = taxOnMargin ? marginAmount : sellingExc;
-      sellingInc = sellingExc + (taxableBase * taxPct) / 100;
+      sellingInc = sellingIncFromExc(sellingExc, cost, taxPct, taxOnMargin);
       derived.margin_percent = moneyString(marginPct);
       derived.margin_amount = moneyString(marginAmount);
       derived.selling_price_inc_tax = moneyString(sellingInc);
       break;
     }
     case "margin_amount": {
-      if (marginAmount < 0) marginAmount = 0;
       marginPct = cost > 0 ? (marginAmount / cost) * 100 : 0;
       sellingExc = cost + marginAmount;
-      const taxableBase = taxOnMargin ? marginAmount : sellingExc;
-      sellingInc = sellingExc + (taxableBase * taxPct) / 100;
+      sellingInc = sellingIncFromExc(sellingExc, cost, taxPct, taxOnMargin);
       derived.margin_percent = moneyString(marginPct);
       derived.selling_price_exc_tax = moneyString(sellingExc);
       derived.selling_price_inc_tax = moneyString(sellingInc);
@@ -382,12 +458,12 @@ const calculatePricing = (next: typeof DEFAULT, changedField?: string) => {
     }
     // margin_percent, purchase_cost, sale_tax_percent, is_tax_on_margin,
     // and initial load all recompute forward from Purchase Cost + Margin %.
+    // Negative Margin % is allowed through as-is (see the negative-margin
+    // note above) instead of being silently clamped to 0.
     default: {
-      if (marginPct < 0) marginPct = 0;
       marginAmount = (cost * marginPct) / 100;
       sellingExc = cost + marginAmount;
-      const taxableBase = taxOnMargin ? marginAmount : sellingExc;
-      sellingInc = sellingExc + (taxableBase * taxPct) / 100;
+      sellingInc = sellingIncFromExc(sellingExc, cost, taxPct, taxOnMargin);
       derived.margin_amount = moneyString(marginAmount);
       derived.selling_price_exc_tax = moneyString(sellingExc);
       derived.selling_price_inc_tax = moneyString(sellingInc);
@@ -433,6 +509,19 @@ export default function ProductForm({
   const [mainTab, setMainTab] = useState<MainTab>("GENERAL");
   const [subTab, setSubTab] = useState<SubTab>("PRICING");
   const [form, setForm] = useState(DEFAULT);
+  // Tenant currency symbol for the non-blocking below-cost note.
+  const [currencySymbol, setCurrencySymbol] = useState("");
+  useEffect(() => {
+    let alive = true;
+    getTenantCurrency()
+      .then((sym) => {
+        if (alive) setCurrencySymbol(sym || "");
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
   // Tracks whether the user manually toggled "Show in KOT". Once touched,
   // switching Item Type must NEVER silently change the checkbox again
   // (business rule: manual overrides are preserved).
@@ -695,7 +784,9 @@ export default function ProductForm({
         barcode: initialData.barcode ?? "",
         barcode_type: initialData.barcode_type ?? "Code128",
         is_non_inventory: initialData.is_non_inventory ?? false,
-        is_tax_on_margin: initialData.is_tax_on_margin ?? true, // ✅ new
+        // Stored DB value is authoritative. The fallback for a missing API
+        // field is false, so an omitted field never enables margin tax.
+        is_tax_on_margin: initialData.is_tax_on_margin ?? false,
         // Stored DB value is authoritative when editing; fall back to the
         // type-based default only if the API ever omits the field.
         show_in_kot:
@@ -827,6 +918,15 @@ export default function ProductForm({
       payloadBarcodeSource = barcodeMode; // "COMPANY" | "MANUAL"
     }
 
+    // Save-side guard: Tax-on-Margin is only ever submitted true for an
+    // eligible stock item (never Service / Non-Inventory), whatever the
+    // form state says. The backend applies the same rule.
+    const guardedIsTaxOnMargin = resolveSaveTimeTaxOnMargin(
+      form.item_type,
+      form.is_non_inventory,
+      form.is_tax_on_margin,
+    );
+
     setFormData?.({
       item_type: form.item_type,
       category_id: form.category_id ? Number(form.category_id) : null,
@@ -840,7 +940,7 @@ export default function ProductForm({
       barcode_series_id: payloadSeriesId,
       barcode_source: payloadBarcodeSource,
       is_non_inventory: form.is_non_inventory,
-      is_tax_on_margin: form.is_tax_on_margin, // ✅ new
+      is_tax_on_margin: guardedIsTaxOnMargin,
       show_in_kot: form.show_in_kot,
       kitchen_id: form.kitchen_id ? Number(form.kitchen_id) : null,
       sale_tax_percent: parseFloat(form.sale_tax_percent) || 0, // ✅
@@ -972,6 +1072,12 @@ export default function ProductForm({
     if (target.type === "checkbox") {
       if (name === "show_in_kot") setShowInKotTouched(true);
       setForm((prev) => {
+        if (name === "is_tax_on_margin") {
+          const allowed =
+            target.checked && isTaxOnMarginAllowed(prev.item_type, prev.is_non_inventory);
+          if (allowed === prev.is_tax_on_margin) return prev;
+          return calculatePricing({ ...prev, is_tax_on_margin: allowed });
+        }
         const next = { ...prev, [name]: target.checked };
         if (name === "is_non_inventory" && target.checked) {
           // Non-Inventory Item is the same ERP rule as a Service — no stock
@@ -980,20 +1086,27 @@ export default function ProductForm({
           // matching the backend's force-clear on save.
           setOpeningStocks([]);
           setSubTab((tab) => (tab === "OPENING" || tab === "STOCK" ? "PRICING" : tab));
+          // No acquisition cost for a non-stock item -> no Tax-on-Margin.
+          const cleared = prev.is_tax_on_margin
+            ? calculatePricing({ ...next, is_tax_on_margin: false })
+            : next;
           return {
-            ...next,
+            ...cleared,
             min_stock_qty: "0",
             max_stock_qty: "0",
             reorder_level: "0",
             stock_unit_id: "",
           };
         }
-        return name === "is_tax_on_margin" ? calculatePricing(next) : next;
+        return next;
       });
     } else if (name === "default_sales_tax_id") {
       // Tax calculation always uses the Default Sales Tax selected here
       // (Tax Master) — keep sale_tax_percent in sync with its rate, then
-      // recompute Selling Price (Inc) against the new rate.
+      // recompute Selling Price (Inc) against the new rate. If the user
+      // later edits Sale Tax (%) by hand so it no longer matches this
+      // master's rate, handlePricingFieldChange below clears this id back
+      // to "None" rather than letting a stale master/rate pair get saved.
       const selectedTax = taxes.find((t) => String(t.id) === value);
       setForm((prev) => {
         const next = {
@@ -1005,6 +1118,21 @@ export default function ProductForm({
         };
         return calculatePricing(next, "sale_tax_percent");
       });
+    } else if (name === "default_purchase_tax_id") {
+      // Mirrors the Default Sales Tax handler above -- Purchase Tax Master
+      // previously didn't propagate its rate into Purchase Tax (%) at all,
+      // so the two could be picked independently with no relationship.
+      // Selecting a master now sets Purchase Tax (%) to that master's rate,
+      // same as Sales Tax; a manual edit afterward clears this id (see the
+      // purchase_tax_percent branch in the plain-field handler below).
+      const selectedPurchaseTax = taxes.find((t) => String(t.id) === value);
+      setForm((prev) => ({
+        ...prev,
+        default_purchase_tax_id: value,
+        purchase_tax_percent: selectedPurchaseTax
+          ? String(selectedPurchaseTax.purchase_rate ?? prev.purchase_tax_percent)
+          : prev.purchase_tax_percent,
+      }));
     } else {
       setForm((prev) => {
         const next = { ...prev, [name]: target.value };
@@ -1020,6 +1148,7 @@ export default function ProductForm({
           return calculateServicePricing({
             ...next,
             is_non_inventory: true,
+            is_tax_on_margin: false,
             barcode: "",
             // Services default to hidden from KOT — but ONLY when the user
             // hasn't manually changed the Show in KOT checkbox. Once touched,
@@ -1043,6 +1172,17 @@ export default function ProductForm({
         if (prev.item_type === "service" && name === "sale_tax_percent") {
           return calculateServicePricing(next, "tax");
         }
+        if (name === "purchase_tax_percent" && prev.default_purchase_tax_id) {
+          const resolvedId = resolveTaxMasterIdAfterManualRate(
+            taxes,
+            prev.default_purchase_tax_id,
+            value,
+            "purchase_rate",
+          );
+          if (resolvedId !== prev.default_purchase_tax_id) {
+            return { ...next, default_purchase_tax_id: resolvedId };
+          }
+        }
         return next;
       });
     }
@@ -1052,7 +1192,21 @@ export default function ProductForm({
   // Sale Tax % all flow through here — real-time, no Save/Calculate button.
   const handlePricingFieldChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    setForm((prev) => calculatePricing({ ...prev, [name]: value }, name));
+    setForm((prev) => {
+      let next = { ...prev, [name]: value };
+      if (name === "sale_tax_percent" && prev.default_sales_tax_id) {
+        const resolvedId = resolveTaxMasterIdAfterManualRate(
+          taxes,
+          prev.default_sales_tax_id,
+          value,
+          "sales_rate",
+        );
+        if (resolvedId !== prev.default_sales_tax_id) {
+          next = { ...next, default_sales_tax_id: resolvedId };
+        }
+      }
+      return calculatePricing(next, name);
+    });
   };
 
   const handleServicePriceChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1292,7 +1446,7 @@ export default function ProductForm({
         <div className="flex flex-col gap-2">
           <label className="flex flex-col gap-1">
             <span className="text-[11px] font-medium text-gray-500">Series</span>
-            <select
+            <Select
               className="input"
               value={selectedSeriesId}
               onChange={(e) => setSelectedSeriesId(e.target.value)}
@@ -1303,7 +1457,7 @@ export default function ProductForm({
                   {series.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           {!selectedSeriesId ? (
             <p className="text-xs text-amber-600">Select a barcode series first.</p>
@@ -1348,7 +1502,7 @@ export default function ProductForm({
       {barcodeMode === "COMPANY" || barcodeMode === "MANUAL" ? (
         <label className="mt-2 flex w-32 flex-col gap-1">
           <span className="text-[11px] font-medium text-gray-500">Barcode Type</span>
-          <select
+          <Select
             name="barcode_type"
             className="input"
             value={form.barcode_type}
@@ -1360,7 +1514,7 @@ export default function ProductForm({
             {/* UPC removed — no encoder exists (utils/barcode.ts only handles
                 Code128/Code39/EAN13); selecting it used to silently fall
                 through to Code39 with no error, producing a wrong barcode. */}
-          </select>
+          </Select>
         </label>
       ) : null}
 
@@ -1406,7 +1560,7 @@ export default function ProductForm({
         <div className="flex gap-4">
           <div className="w-1/2">
             <label className="label">Item Type</label>
-            <select
+            <Select
               name="item_type"
               className="input"
               value={form.item_type}
@@ -1415,13 +1569,13 @@ export default function ProductForm({
               <option value="product">Product</option>
               <option value="raw_material">Raw Material</option>
               <option value="service">Service</option>
-            </select>
+            </Select>
           </div>
 
           <div className="w-1/2 flex gap-2">
             <div className="flex-1">
               <label className="label">Service Category</label>
-              <select
+              <Select
                 name="category_id"
                 className="input"
                 value={form.category_id}
@@ -1433,7 +1587,7 @@ export default function ProductForm({
                     {cat.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <button
               type="button"
@@ -1488,7 +1642,7 @@ export default function ProductForm({
           <div className="w-1/2 flex gap-2">
             <div className="flex-1">
               <label className="label">Base Unit</label>
-              <select
+              <Select
                 name="unit_id"
                 className="input"
                 value={form.unit_id}
@@ -1500,7 +1654,7 @@ export default function ProductForm({
                     {unit.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <button
               type="button"
@@ -1521,7 +1675,7 @@ export default function ProductForm({
 
         <div>
           <label className="label">VAT</label>
-          <select
+          <Select
             name="sale_tax_percent"
             className="input"
             value={form.sale_tax_percent}
@@ -1532,7 +1686,7 @@ export default function ProductForm({
             <option value="12">Tax 12%</option>
             <option value="18">Tax 18%</option>
             <option value="28">Tax 28%</option>
-          </select>
+          </Select>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1591,7 +1745,7 @@ export default function ProductForm({
         <div className="flex gap-4">
           <div className="w-1/2">
             <label className="label">Item Type</label>
-            <select
+            <Select
               name="item_type"
               className="input"
               value={form.item_type}
@@ -1600,13 +1754,13 @@ export default function ProductForm({
               <option value="product">Product</option>
               <option value="raw_material">Raw Material</option>
               <option value="service">Service</option>
-            </select>
+            </Select>
           </div>
 
           <div className="w-1/2 flex gap-2">
             <div className="flex-1">
               <label className="label">{categoryLabel}</label>
-              <select
+              <Select
                 name="category_id"
                 className="input"
                 value={form.category_id}
@@ -1618,7 +1772,7 @@ export default function ProductForm({
                     {cat.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <button
               type="button"
@@ -1852,7 +2006,7 @@ export default function ProductForm({
           <div className="w-1/2 flex gap-2">
             <div className="flex-1">
               <label className="label">Base Unit</label>
-              <select
+              <Select
                 name="unit_id"
                 className="input"
                 value={form.unit_id}
@@ -1864,7 +2018,7 @@ export default function ProductForm({
                     {unit.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <button
               type="button"
@@ -1893,15 +2047,28 @@ export default function ProductForm({
           <span>Non-Inventory Item</span>
         </div>
 
-        {/* ✅ Calculate Tax on Margin */}
+        {/* Calculate Tax on Margin (2026-09-23): billing honours this flag
+            -- Sales Invoice / POS tax the eligible margin over a frozen
+            acquisition cost (backend services/billing/marginTaxService.py;
+            preview mirror utils/taxCalculation.ts). Disabled for Service /
+            Non-Inventory items: no acquisition cost to take a margin over. */}
         <div className="flex items-center gap-2">
           <input
             type="checkbox"
             name="is_tax_on_margin"
             checked={form.is_tax_on_margin}
+            disabled={!isTaxOnMarginAllowed(form.item_type, form.is_non_inventory)}
             onChange={handleChange}
           />
           <span>Calculate Tax on Margin</span>
+          <InfoTooltip
+            label="About Calculate Tax on Margin"
+            text={
+              isTaxOnMarginAllowed(form.item_type, form.is_non_inventory)
+                ? "Tax is calculated on the eligible positive margin instead of the full selling value."
+                : "Available only for inventory items with an acquisition cost."
+            }
+          />
         </div>
 
         {/* Show in KOT / Kitchen Station -- Restaurant/Cafe-only concepts.
@@ -1937,7 +2104,7 @@ export default function ProductForm({
             {isAdminStaff && (
               <div>
                 <label className="label">Kitchen Station</label>
-                <select
+                <Select
                   name="kitchen_id"
                   value={form.kitchen_id}
                   className="input"
@@ -1949,7 +2116,7 @@ export default function ProductForm({
                       {k.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
             )}
           </>
@@ -2025,7 +2192,7 @@ export default function ProductForm({
 
             <div>
               <label className="block mb-1 text-gray-600">Default Sales Tax (Tax Master)</label>
-              <select
+              <Select
                 name="default_sales_tax_id"
                 className="input"
                 value={form.default_sales_tax_id}
@@ -2037,12 +2204,12 @@ export default function ProductForm({
                     {tax.tax_name} ({tax.sales_rate}{tax.calculation_type === "percentage" ? "%" : ""})
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <div>
               <label className="block mb-1 text-gray-600">Default Purchase Tax (Tax Master)</label>
-              <select
+              <Select
                 name="default_purchase_tax_id"
                 className="input"
                 value={form.default_purchase_tax_id}
@@ -2054,7 +2221,7 @@ export default function ProductForm({
                     {tax.tax_name} ({tax.purchase_rate}{tax.calculation_type === "percentage" ? "%" : ""})
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             {portionEnabled ? (
@@ -2082,7 +2249,6 @@ export default function ProductForm({
               <input
                 name="margin_percent"
                 type="number"
-                min="0"
                 className="input"
                 placeholder="0"
                 value={form.margin_percent}
@@ -2095,7 +2261,6 @@ export default function ProductForm({
               <input
                 name="margin_amount"
                 type="number"
-                min="0"
                 className="input"
                 placeholder="0"
                 value={form.margin_amount}
@@ -2113,11 +2278,22 @@ export default function ProductForm({
                 value={form.selling_price_exc_tax}
                 onChange={handlePricingFieldChange}
               />
-              {toNumber(form.selling_price_exc_tax) < toNumber(form.purchase_cost) && (
-                <p className="mt-1 text-xs text-red-500">
-                  Selling price is below Purchase Cost
-                </p>
-              )}
+              {(() => {
+                // Allowed state (clearance, damaged/old stock, negotiated
+                // price ...) -- an informational amber note, never a
+                // validation error, and never blocks Create/Update.
+                const below = belowCostInfo(form.selling_price_exc_tax, form.purchase_cost);
+                if (!below) return null;
+                const pct = parseFloat(below.lossPct.toFixed(2));
+                return (
+                  <p className="mt-1 text-xs text-amber-600" role="status">
+                    Below purchase cost — expected loss{" "}
+                    {currencySymbol}
+                    {/^[A-Za-z]+$/.test(currencySymbol) ? " " : ""}
+                    {formatMoney(below.loss)} ({pct}%).
+                  </p>
+                );
+              })()}
             </div>
 
             <div>
@@ -2208,7 +2384,7 @@ export default function ProductForm({
             </div>
             <div>
               <label className="label">Unit</label>
-              <select
+              <Select
                 name="stock_unit_id"
                 className="input"
                 value={form.stock_unit_id}
@@ -2220,7 +2396,7 @@ export default function ProductForm({
                     {unit.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <div className="col-span-2 flex items-start gap-2 rounded-md border border-slate-200 bg-white px-3 py-2">
               <input
@@ -2253,7 +2429,7 @@ export default function ProductForm({
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="label">Product Type</label>
-                <select
+                <Select
                   name="product_type"
                   className="input"
                   value={electronicsDetails.product_type}
@@ -2265,11 +2441,11 @@ export default function ProductForm({
                       {label}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
               <div>
                 <label className="label">Tracking Mode</label>
-                <select
+                <Select
                   name="tracking_mode"
                   className="input"
                   value={form.tracking_mode}
@@ -2278,7 +2454,7 @@ export default function ProductForm({
                   <option value="quantity">Quantity Tracked</option>
                   <option value="serial">Serial Tracked</option>
                   <option value="imei">IMEI Tracked</option>
-                </select>
+                </Select>
               </div>
             </div>
 
@@ -2607,7 +2783,7 @@ function OpeningStockTab({ entries, setEntries, units, trackingMode }: OpeningSt
       <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
         <div>
           <label className="label">Stock Location *</label>
-          <select
+          <Select
             className="input"
             value={locationId}
             onChange={(e) => setLocationId(e.target.value)}
@@ -2633,7 +2809,7 @@ function OpeningStockTab({ entries, setEntries, units, trackingMode }: OpeningSt
                 {location.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         {(trackingMode === "serial" || trackingMode === "imei") && (
           <div className="sm:col-span-2 grid gap-4 sm:grid-cols-2">
@@ -2663,7 +2839,7 @@ function OpeningStockTab({ entries, setEntries, units, trackingMode }: OpeningSt
         )}
         <div>
           <label className="label">Opening Unit</label>
-          <select
+          <Select
             className="input"
             value={unitId}
             onChange={(e) => setUnitId(e.target.value)}
@@ -2674,7 +2850,7 @@ function OpeningStockTab({ entries, setEntries, units, trackingMode }: OpeningSt
                 {unit.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         <div>
           <label className="label">Opening Stock *</label>

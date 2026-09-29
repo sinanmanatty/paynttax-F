@@ -4,6 +4,12 @@ import { summaryData } from "../../data/Billing/summaryData";
 import { DiscountModal } from "../POS/DiscountModal";
 import { AdditionalChargeModal } from "../POS/AdditionalChargeModal";
 import { CirclePlus } from "lucide-react";
+import { round2 } from "../../utils/taxCalculation";
+import Select from "../common/Select";
+import {
+  printTaxableAmountLabel,
+  printTaxAmountLabel,
+} from "../../utils/taxLabels";
 
 // One row per active Tax Component aggregated across the transaction's
 // line items (e.g. CGST 9% / SGST 9% under a GST 18% split tax). Driven
@@ -17,6 +23,9 @@ export interface TaxComponentBreakdownRow {
 interface SummaryProps {
   type?: PageType;
   subTotal?: number;
+  /** Taxable value when it differs from Sub Total (Tax-on-Margin rows are
+   *  taxed on their margin only). Omitted => Sub Total, as before. */
+  taxableAmount?: number;
   taxAmount?: number;
   itemsTotal?: number; // subTotal + tax, from ProductTable, pre discount/adjustment
   taxMode?: "exclusive" | "inclusive" | string;
@@ -24,6 +33,19 @@ interface SummaryProps {
   // component-wise breakdown (CGST/SGST/...) shown alongside it. Omitted or
   // empty leaves the row exactly as it renders today.
   taxComponents?: TaxComponentBreakdownRow[];
+  // Tenant/document country -- drives India (GST)/UAE (VAT)/generic
+  // (Tax) terminology on the Taxable Amount and Tax Amount rows via
+  // utils/taxLabels.ts, same convention as ProductTable's own `country`
+  // prop. Omitted (undefined) renders the old static English labels
+  // byte-identical to before -- getTaxProfile(undefined) already
+  // resolves to the generic profile, so Purchase-side callers that
+  // never pass this see no change.
+  country?: string | null;
+  // Single shared tax rate across all active taxable rows, from
+  // ProductTable's onTaxRateChange -- number when one reliable rate
+  // applies, "multiple" when 2+ distinct rates are present (never
+  // collapsed to one), null/undefined when not wired or no tax yet.
+  taxRate?: number | "multiple" | null;
   discountAmount: number;
   onDiscountChange: (pct: number, amt: number) => void;
   adjustmentAmount: number;
@@ -42,10 +64,13 @@ interface SummaryProps {
 export default function SummaryCard({
   type = "billing",
   subTotal = 0,
+  taxableAmount,
   taxAmount = 0,
   itemsTotal = 0,
   taxMode = "exclusive",
   taxComponents = [],
+  country,
+  taxRate,
   discountAmount,
   onDiscountChange,
   adjustmentAmount,
@@ -79,8 +104,14 @@ export default function SummaryCard({
 
   const fmt = (n: number) => n.toFixed(2);
 
-  const grandTotal =
-    itemsTotal - discountAmount + adjustmentAmount - offerDiscountAmount;
+  // Sales Invoice / Sales Return: the payable is stored at currency
+  // precision (backend money2, ROUND_HALF_UP) and payments must equal it
+  // exactly -- round the same way here. Other documents keep 4dp.
+  const toPayable = (v: number) =>
+    type === "billing" || type === "sales_return" ? round2(v) : v;
+  const grandTotal = toPayable(
+    itemsTotal - discountAmount + adjustmentAmount - offerDiscountAmount,
+  );
 
   useEffect(() => {
     onGrandTotalChange(grandTotal);
@@ -90,6 +121,14 @@ export default function SummaryCard({
     switch (rowType) {
       case "subTotal":
         return fmt(subTotal);
+      // ProductTable already reports `subTotal` net of tax in BOTH
+      // exclusive and inclusive mode (see ProductTable.tsx's totals
+      // effect: inclusive subtracts tax_amt from each row before
+      // summing) -- so "the amount tax is calculated on" and "Sub
+      // Total" are already the same figure today. No separate gross
+      // value exists to invent a different one from.
+      case "taxableAmount":
+        return fmt(taxableAmount ?? subTotal);
       case "taxAmt":
         return fmt(taxAmount);
       case "discount":
@@ -105,10 +144,28 @@ export default function SummaryCard({
     }
   };
 
+  // Country-aware label for a row, with the real single tax rate
+  // appended to the Tax Amount row when exactly one applies (e.g.
+  // "GST Amount (18%)") -- never shown for "multiple"/null/undefined.
+  const resolveLabel = (row: { label: string; type?: string }): string => {
+    // Only override when a caller actually wires `country` -- leaves
+    // every Purchase-side page (which never passes this prop) on the
+    // old static row.label, byte-identical to before this change.
+    if (country === undefined) return row.label;
+    if (row.type === "taxableAmount") return printTaxableAmountLabel(country);
+    if (row.type === "taxAmt") {
+      const base = printTaxAmountLabel(country);
+      return typeof taxRate === "number"
+        ? `${base} (${taxRate % 1 === 0 ? taxRate : taxRate.toFixed(2)}%)`
+        : base;
+    }
+    return row.label;
+  };
+
   const handleDiscountDone = (pct: number, amt: number) => {
     setDiscountPct(pct);
     onDiscountChange(pct, amt);
-    onGrandTotalChange(itemsTotal - amt + adjustmentAmount);
+    onGrandTotalChange(toPayable(itemsTotal - amt + adjustmentAmount - offerDiscountAmount));
   };
 
   const handleAdjustmentDone = (charges: { amount: number; type: string }[]) => {
@@ -118,7 +175,7 @@ export default function SummaryCard({
       0,
     );
     onAdjustmentChange(total);
-    onGrandTotalChange(itemsTotal - discountAmount + total);
+    onGrandTotalChange(toPayable(itemsTotal - discountAmount + total - offerDiscountAmount));
   };
 
   return (
@@ -162,7 +219,7 @@ export default function SummaryCard({
                   {row.label}
                 </span>
               ) : (
-                <span className="text-[#1b2b52] text-[16px]">{row.label}</span>
+                <span className="text-[#1b2b52] text-[16px]">{resolveLabel(row)}</span>
               )}
             </div>
 
@@ -182,9 +239,9 @@ export default function SummaryCard({
                     ))}
                   </div>
                 ) : (
-                  <select className="w-full border-none focus:outline-none text-gray-400 bg-transparent">
+                  <Select className="w-full border-none focus:outline-none text-gray-400 bg-transparent">
                     <option> </option>
-                  </select>
+                  </Select>
                 )
               ) : row.type === "grandTotal" ? (
                 <span className="text-[16px] font-bold text-[#1b2b52]">

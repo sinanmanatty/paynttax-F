@@ -22,8 +22,8 @@
 //           </div>
 //         </div>
 //         <div className="grid grid-cols-4 gap-3">
-//           <select className="input"><option>Category</option></select>
-//           <select className="input"><option>Status</option></select>
+//           <Select className="input"><option>Category</option></Select>
+//           <Select className="input"><option>Status</option></Select>
 //         </div>
 //       </div>
 //     );

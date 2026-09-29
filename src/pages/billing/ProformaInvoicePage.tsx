@@ -48,7 +48,7 @@ import {
   type PrintBankDetails,
   usePrintableBanks,
 } from "../../utils/printBankDetails";
-import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
+import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 
 const Field = BillingField;
 
@@ -194,6 +194,11 @@ export default function ProformaInvoicePage() {
   const currentUserId = useAuthStore((s) => s.userId);
   const { openPrintForm } = usePrintModal();
   const banks = usePrintableBanks();
+  // Live tenant company country -- drives India (GST)/UAE (VAT)/
+  // generic Tax terminology on the totals summary (see SummaryCard
+  // `country` prop below). New-document form, so the CURRENT company
+  // profile is correct here (no historical-invariance concern).
+  const companyTaxProfile = usePrintCompanyProfile();
 
   const [proformaNo, setProformaNo] = useState("");
   const [proformaDate, setProformaDate] = useState(
@@ -211,9 +216,16 @@ export default function ProformaInvoicePage() {
   // accident over a real tenant/country-derived currency. Ref (not state)
   // since it's only read at load/submit time, not rendered.
   const tenantCurrencyRef = useRef<string>("");
+  // Reactive mirror of tenantCurrencyRef, for UI-display usage only
+  // (e.g. ActionFooter). The ref above stays the source of truth for
+  // save-payload/data-load logic; this state exists purely so the
+  // resolved tenant currency re-renders the footer the instant the
+  // fetch below resolves, instead of waiting on an unrelated re-render.
+  const [tenantCurrency, setTenantCurrency] = useState("");
   useEffect(() => {
     getTenantCurrency().then((currency) => {
       tenantCurrencyRef.current = currency;
+      setTenantCurrency(currency);
     });
   }, []);
   const [saving, setSaving] = useState(false);
@@ -231,6 +243,11 @@ export default function ProformaInvoicePage() {
   // ── Totals ───────────────────────────────────────────────────────────────
   const [subTotal, setSubTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
+  // Real single tax rate across active taxable rows (from
+  // ProductTable.onTaxRateChange) -- "multiple" when 2+ distinct
+  // rates apply, null when none/not-yet-known. Feeds SummaryCard's
+  // optional "GST 18%"-style suffix; never fabricated.
+  const [taxRate, setTaxRate] = useState<number | "multiple" | null>(null);
   const [itemsTotal, setItemsTotal] = useState(0); // subTotal + tax, pre discount/adjustment
   const [grandTotal, setGrandTotal] = useState(0); // final total, owned by SummaryCard
 
@@ -238,6 +255,12 @@ export default function ProformaInvoicePage() {
   const [adjustmentAmount, setAdjustmentAmount] = useState(0);
 
   const [prefillItems, setPrefillItems] = useState<InitialItem[] | null>(null);
+  // Forces ProductTable to remount (clearing its internally-owned
+  // `rows` state) after a save/reset -- ProductTable's initialItems
+  // seed effect only ever SEEDS rows, it never clears them when
+  // initialItems goes back to null/empty. Same pattern as the
+  // working Sales Invoice page (billingPage.tsx tableResetKey).
+  const [tableResetKey, setTableResetKey] = useState(0);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [editingProformaId, setEditingProformaId] = useState<number | null>(null);
 
@@ -480,6 +503,7 @@ export default function ProformaInvoicePage() {
       // Reset form after capturing print data
       setFormState({});
       setPrefillItems(null);
+      setTableResetKey((k) => k + 1);
       setEditingProformaId(null);
       setProformaDate(todayLocalDate());
       setSubTotal(0);
@@ -517,6 +541,7 @@ export default function ProformaInvoicePage() {
   const handleReset = () => {
     setFormState({});
     setPrefillItems(null);
+    setTableResetKey((k) => k + 1);
     setEditingProformaId(null);
     setSubTotal(0);
     setTaxAmount(0);
@@ -578,6 +603,7 @@ export default function ProformaInvoicePage() {
             />
 
             <ProductTable
+              key={tableResetKey}
               type={type}
               taxMode={formState.tax_mode || "exclusive"}
               initialItems={prefillItems ?? undefined}
@@ -594,6 +620,7 @@ export default function ProformaInvoicePage() {
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}
+              onTaxRateChange={setTaxRate}
             />
 
             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe]">
@@ -617,6 +644,8 @@ export default function ProformaInvoicePage() {
                   taxAmount={taxAmount}
                   itemsTotal={itemsTotal}
                   taxMode={formState.tax_mode || "exclusive"}
+                  country={companyTaxProfile.country}
+                  taxRate={taxRate}
                   discountAmount={discountAmount}
                   onDiscountChange={(_pct, amt) => setDiscountAmount(amt)}
                   adjustmentAmount={adjustmentAmount}
@@ -631,6 +660,7 @@ export default function ProformaInvoicePage() {
             sticky
             grandTotal={grandTotal}
             taxAmount={taxAmount}
+            currency={formState.currency || tenantCurrency || ""}
             onTertiary={handleReset}
             onSecondary={handleSaveAndPrint}
             onPrimary={handleSaveClick}

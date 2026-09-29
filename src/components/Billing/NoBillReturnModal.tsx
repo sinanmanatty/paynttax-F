@@ -6,6 +6,7 @@ import {
   createNoBillSalesReturn,
 } from "../../services/billing/salesReturnService";
 import type { InventoryUnitDetail } from "../../services/inventory/inventoryUnitService";
+import { backdropDismiss } from "../../utils/backdropDismiss";
 
 interface NoBillReturnModalProps {
   open: boolean;
@@ -101,7 +102,7 @@ export default function NoBillReturnModal({ open, onClose, refundMethod = "CASH"
   const eligible = !!unit && unit.sale_availability === "linked";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
       <div className="w-full max-w-xl mx-4 rounded-lg bg-white shadow-xl overflow-hidden max-h-[85vh] flex flex-col">
         <div className="flex items-center justify-between bg-gradient-to-r from-[#1e6fd9] to-[#0146AD] px-5 py-3">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-white">
