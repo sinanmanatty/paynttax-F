@@ -22,6 +22,7 @@ import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import DraftsModal, { type DraftRow } from "../../components/common/DraftsModal";
+import ProformaHistoryModal from "../../components/POS/ProformaHistoryModal";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import { usePrintModal } from "../../context/PrintModalContext";
 import {
@@ -262,6 +263,7 @@ export default function ProformaInvoicePage() {
   // working Sales Invoice page (billingPage.tsx tableResetKey).
   const [tableResetKey, setTableResetKey] = useState(0);
   const [draftsOpen, setDraftsOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [editingProformaId, setEditingProformaId] = useState<number | null>(null);
 
   // ── Popups ───────────────────────────────────────────────────────────────
@@ -569,6 +571,7 @@ export default function ProformaInvoicePage() {
               if (action === "more_info") setMoreInfoOpen(true);
               if (action === "settings") navigate("/settings");
               if (action === "drafts") setDraftsOpen(true);
+              if (action === "history") setHistoryOpen(true);
             }}
             showDropdownControls
             basicInfo={
@@ -690,6 +693,8 @@ export default function ProformaInvoicePage() {
         open={itemDrawerOpen}
         onClose={() => setItemDrawerOpen(false)}
       />
+
+      <ProformaHistoryModal open={historyOpen} onClose={() => setHistoryOpen(false)} />
 
       <DraftsModal
         open={draftsOpen}
