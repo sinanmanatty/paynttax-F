@@ -23,6 +23,8 @@ interface Props {
   label?: string;
   onChange: (id: number, supplier: Supplier) => void;
   onClear?: () => void;
+  /** Hide the pinned "Cash Purchase" row (Purchase Return: backend needs a real supplier). */
+  hideCashOption?: boolean;
 }
 
 // Sentinel id for the pinned "Cash Purchase" row — real supplier ids
@@ -55,6 +57,7 @@ export default function SupplierSearchInput({
   label,
   onChange,
   onClear,
+  hideCashOption = false,
 }: Props) {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [filtered, setFiltered] = useState<Supplier[]>([]);
@@ -275,8 +278,9 @@ export default function SupplierSearchInput({
           }}
           className="bg-white border border-gray-200 rounded-lg shadow-xl max-h-72 overflow-y-auto"
         >
-          {(!search.trim() ||
-            "cash purchase".includes(search.toLowerCase())) && (
+          {!hideCashOption &&
+            (!search.trim() ||
+              "cash purchase".includes(search.toLowerCase())) && (
             <div
               key="cash-purchase"
               onMouseDown={(e) => {

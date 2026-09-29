@@ -5,6 +5,12 @@ import { useAuthStore } from "../../store/authStore";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { todayLocalDate } from "../../utils/localDate";
 import CustomerSelect from "../../components/Billing/CustomerSelect";
+import {
+  CASH_SALE_ID,
+  CASH_SALE_NAME,
+  hasReturnCustomer,
+  resolveReturnCustomerId,
+} from "./salesReturnCustomer";
 import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
 import BillingField from "../../components/Billing/BillingField";
 import { inputCls, readOnlyCls } from "../../components/Billing/billingStyles";
@@ -85,6 +91,15 @@ function ReturnForm({
   const h = (key: string, val: any) => onFormChange(key, val);
 
   const handleCustomerChange = (id: string) => {
+    if (id === CASH_SALE_ID) {
+      // Cash Sale -> no customer linked (customer_id stays empty).
+      h("customer_id", "");
+      h("customer_name", CASH_SALE_NAME);
+      h("trn_no", "");
+      h("phone", "");
+      h("email", "");
+      return;
+    }
     const found = customers.find((c) => String(c.id) === id);
     h("customer_id", id);
     h("customer_name", found?.name || "");
@@ -471,7 +486,7 @@ export default function SalesReturnPage() {
   };
 
   const handleSaveClick = () => {
-    if (!formState.customer_id) {
+    if (!hasReturnCustomer(formState)) {
       toast.error("Please select a Customer");
       return;
     }
@@ -562,7 +577,7 @@ export default function SalesReturnPage() {
 
     try {
       const payload: SalesReturnCreate = {
-        customer_id: Number(formState.customer_id),
+        customer_id: resolveReturnCustomerId(formState),
         customer_name: formState.customer_name || undefined,
         trn_no: formState.trn_no || undefined,
         phone: formState.phone || undefined,
@@ -686,7 +701,7 @@ export default function SalesReturnPage() {
 
   // Save Draft — no stock/ledger side effects, so it skips the confirm dialog.
   const handleSaveDraftClick = () => {
-    if (!formState.customer_id) {
+    if (!hasReturnCustomer(formState)) {
       toast.error("Please select a Customer");
       return;
     }
