@@ -46,13 +46,18 @@ export default function PurchaseReturnInventoryUnitSelector({
           <tbody>
             {units.map((unit) => {
               const checked = selectedIds.includes(unit.id);
-              const disabled = selectedLocation !== undefined && selectedLocation !== unit.location_id && !checked;
+              const missingLocation = unit.location_id == null;
+              const disabled = missingLocation || (
+                selectedLocation !== undefined && selectedLocation !== unit.location_id && !checked
+              );
               return (
                 <tr key={unit.id} className="border-t border-slate-100">
                   <td className="p-3"><input type="checkbox" checked={checked} disabled={disabled} onChange={() => toggle(unit)} /></td>
                   <td className="p-3"><div className="font-medium">{unit.product_name}</div><div className="text-xs text-slate-500">{unit.product_code || "—"}</div></td>
                   <td className="p-3 font-mono text-xs">{identifier(unit)}</td>
-                  <td className="p-3">#{unit.location_id}</td>
+                  <td className={`p-3 ${missingLocation ? "font-medium text-red-700" : ""}`}>
+                    {missingLocation ? "Missing location" : `#${unit.location_id}`}
+                  </td>
                   <td className="p-3 capitalize">{unit.status}</td>
                 </tr>
               );

@@ -6,10 +6,39 @@ export type InventoryUnitSummary = {
   imei1?: string | null;
   imei2?: string | null;
   status: string;
+  custody?: string;
+  sellable?: boolean;
+  lineage_role?: "original" | "replacement" | string;
+  service_case_id?: number | null;
+  replacement_of_unit_id?: number | null;
+  replacement_unit_id?: number | null;
+  replacement_completed_at?: string | null;
+  replacement_return?: {
+    id: number;
+    status: string;
+    resolution?: string | null;
+    received_at?: string | null;
+    inspected_at?: string | null;
+    location_id?: number | null;
+    notes?: string | null;
+  } | null;
   purchase_date?: string | null;
   warranty_start?: string | null;
   warranty_end?: string | null;
   location_id?: number | null;
+  post_replacement_disposition?: InventoryUnitDispositionSummary | null;
+};
+
+export type InventoryUnitDispositionSummary = {
+  id: number;
+  service_case_id: number;
+  disposition_type: string;
+  state: string;
+  resale_classification?: string | null;
+  supplier_outcome?: string | null;
+  resale_eligible: boolean;
+  started_at: string;
+  completed_at?: string | null;
 };
 
 // Phase 3E.2 -- real sale info, replacing the Phase 3C placeholder
@@ -48,6 +77,12 @@ export type InventoryUnitDetail = InventoryUnitSummary & {
     purchase_date?: string | null;
     supplier_id: number;
     supplier_name: string;
+  } | null;
+  opening_stock?: {
+    id: number;
+    quantity: number;
+    purchase_cost: number;
+    created_at?: string | null;
   } | null;
   location?: { id: number; name: string } | null;
   sale: InventoryUnitSaleInfo | null;
@@ -89,6 +124,7 @@ export const getInventoryUnits = (params?: {
   product_id?: number;
   status?: string;
   location_id?: number;
+  has_location?: boolean;
 }) => api.get("/inventory-unit", { params });
 
 export const getInventoryUnit = (id: number) => api.get(`/inventory-unit/${id}`);
@@ -317,3 +353,69 @@ export const cancelInventoryUnitReplacementReturn = (
   returnId: number,
   data: { reason: string; idempotency_key: string },
 ) => api.post(`/inventory-unit-replacement-return/${returnId}/cancel`, data);
+
+export type InventoryUnitDispositionAction = {
+  id: number;
+  action_type: string;
+  previous_state?: string | null;
+  new_state: string;
+  previous_unit_status: string;
+  new_unit_status: string;
+  actor?: string | null;
+  notes?: string | null;
+  created_at: string;
+};
+
+export type InventoryUnitDisposition = InventoryUnitDispositionSummary & {
+  inventory_unit_id: number;
+  location?: { id: number; name: string } | null;
+  unit_status: string;
+  sellable: boolean;
+  unit_cost: number;
+  notes?: string | null;
+  actor?: string | null;
+  replacement: {
+    service_case_id: number;
+    replacement_unit_id: number;
+    replacement_date?: string | null;
+    warranty_start?: string | null;
+    warranty_end?: string | null;
+  };
+  original_invoice?: {
+    id: number;
+    invoice_item_id: number;
+    invoice_no: string;
+    invoice_date?: string | null;
+    customer_id?: number | null;
+    customer_name?: string | null;
+  } | null;
+  allowed_actions: string[];
+  actions: InventoryUnitDispositionAction[];
+};
+
+export type PostReplacementDispositionView = {
+  inventory_unit_id: number;
+  unit_status: string;
+  custody: string;
+  sellable: boolean;
+  replacement_case_id?: number | null;
+  replacement?: InventoryUnitDisposition["replacement"] | null;
+  original_invoice?: InventoryUnitDisposition["original_invoice"];
+  location?: InventoryUnitDisposition["location"];
+  allowed_actions: string[];
+  current?: InventoryUnitDisposition | null;
+  history: InventoryUnitDisposition[];
+};
+
+export const getPostReplacementDispositions = (unitId: number) =>
+  api.get(`/inventory-unit/${unitId}/post-replacement-dispositions`);
+
+export const startPostReplacementDisposition = (
+  unitId: number,
+  data: { action: string; notes?: string | null; idempotency_key: string },
+) => api.post(`/inventory-unit/${unitId}/post-replacement-dispositions`, data);
+
+export const transitionPostReplacementDisposition = (
+  dispositionId: number,
+  data: { action: string; notes?: string | null; idempotency_key: string },
+) => api.post(`/inventory-unit-disposition/${dispositionId}/actions`, data);

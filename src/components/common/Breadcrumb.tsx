@@ -120,10 +120,12 @@ export default function Breadcrumb({
   type,
   label,
   parent,
+  modulePath,
 }: {
   type: PageType;
   label?: string;
   parent?: { label: string; path?: string };
+  modulePath?: string;
 }) {
   const { t } = useLanguage();
   const navigate = useNavigate();
@@ -144,7 +146,12 @@ export default function Breadcrumb({
       {module && (
         <>
           <span>/</span>
-          <span>{t(module)}</span>
+          <span
+            className={modulePath ? "cursor-pointer text-gray-600" : ""}
+            onClick={() => modulePath && navigate(modulePath)}
+          >
+            {t(module)}
+          </span>
         </>
       )}
 

@@ -52,6 +52,16 @@ export const productColumns: Column<Product>[] = [
       ),
   },
   {
+    key: "category_name",
+    label: "CATEGORY",
+    render: (row) =>
+      row.category_name ? (
+        <span className="text-gray-700">{row.category_name}</span>
+      ) : (
+        <span className="text-gray-300 text-xs">—</span>
+      ),
+  },
+  {
     key: "barcode_source",
     label: "SOURCE",
     render: (row) =>

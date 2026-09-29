@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
+import { apiErrorMessage } from "../../utils/apiError";
 import { todayLocalDate } from "../../utils/localDate";
 
 import Layout from "../../components/layout/Layout";
@@ -399,6 +400,13 @@ export default function PurchaseReturnPage() {
       toast.error("Return quantity items and exact IMEI/serial units in separate documents");
       return false;
     }
+    const selectedWithoutLocation = returnableUnits.find(
+      (unit) => selectedUnitIds.includes(unit.id) && unit.location_id == null,
+    );
+    if (selectedWithoutLocation) {
+      toast.error("Selected IMEI/serial unit has no stock location and cannot be returned");
+      return false;
+    }
 
     // fix #5: check qty against returnable limit (only when a purchase is selected)
     if (returnableLimitRef.current.size > 0) {
@@ -576,13 +584,13 @@ export default function PurchaseReturnPage() {
       setAdjustmentAmount(0);
       setEditingReturnId(null);
       loadNextReturnNo();
-    } catch (err: any) {
-      toast.error(
-        err?.response?.data?.detail || err?.message ||
-          (editingReturnId
-            ? "Failed to update Purchase Return"
-            : "Failed to create Purchase Return"),
-      );
+    } catch (err: unknown) {
+      toast.error(apiErrorMessage(
+        err,
+        editingReturnId
+          ? "Failed to update Purchase Return"
+          : "Failed to create Purchase Return",
+      ));
     } finally {
       setSaving(false);
       printAfterSaveRef.current = false;
@@ -696,7 +704,9 @@ export default function PurchaseReturnPage() {
               loadingMessage="Loading returnable items..."
               emptyMessage={
                 formState.purchase_id
-                  ? "No returnable items found for this purchase — everything has already been returned."
+                  ? returnableUnits.length > 0
+                    ? "No quantity-tracked items are available. Select exact IMEI/serial units below."
+                    : "No returnable items found for this purchase — everything has already been returned."
                   : "Select a Purchase Invoice above to load its items here."
               }
               onGetItems={(fn) => { getItemsRef.current = fn; }}

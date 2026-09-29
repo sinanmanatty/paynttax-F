@@ -3,6 +3,9 @@ import RightDrawer from "../common/RightDrawer";
 import CustomerForm from "../creation/CustomerForm";
 import { createCustomer } from "../../services/creations/customerService";
 import type { CustomerOption } from "./useCustomers";
+import toast from "react-hot-toast";
+import { apiErrorMessage } from "../../utils/apiError";
+import { isValidOptionalEmail } from "../../utils/emailValidation";
 
 type Props = {
   open: boolean;
@@ -24,6 +27,10 @@ export default function CustomerCreationDrawer({ open, onClose, onCreated }: Pro
 
   const handleSubmit = async () => {
     if (!formData) return;
+    if (!isValidOptionalEmail(formData.email)) {
+      toast.error("Enter a valid email address.");
+      return;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -52,7 +59,7 @@ export default function CustomerCreationDrawer({ open, onClose, onCreated }: Pro
       };
 
       const res = await createCustomer(payload);
-      const newId = res?.data?.data?.id;
+      const newId = res?.data?.id ?? res?.data?.data?.id ?? res?.id;
 
       handleClose();
 
@@ -65,8 +72,8 @@ export default function CustomerCreationDrawer({ open, onClose, onCreated }: Pro
           email: payload.email,
         });
       }
-    } catch (err: any) {
-      alert(err?.response?.data?.detail || "Failed to create customer");
+    } catch (err: unknown) {
+      toast.error(apiErrorMessage(err, "Failed to create customer"));
     } finally {
       setSaving(false);
     }

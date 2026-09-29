@@ -16,6 +16,8 @@ import {
 import SelectReplacementInventoryUnitModal from "./SelectReplacementInventoryUnitModal";
 import ReplacementReturnPanel from "./ReplacementReturnPanel";
 import ReplacementLineageTimeline from "./ReplacementLineageTimeline";
+import PostReplacementDispositionPanel from "./PostReplacementDispositionPanel";
+import { readWithRetry } from "../../utils/readRetry";
 
 type Props = { unit: InventoryUnitDetail; onClose: () => void };
 
@@ -42,7 +44,8 @@ export default function InventoryUnitServiceCaseDrawer({ unit, onClose }: Props)
   const [error, setError] = useState("");
   const [replacementOpen, setReplacementOpen] = useState(false);
   const [replacementKey, setReplacementKey] = useState("");
-  const canOpenServiceCase = unit.status.toLowerCase() === "warranty";
+  const [loading, setLoading] = useState(false);
+  const canOpenServiceCase = ["warranty", "damaged"].includes(unit.status.toLowerCase());
   const hasReplacementHistory = Boolean(
     unit.replacement?.service_case_id || unit.replacement_origin?.service_case_id,
   );
@@ -61,15 +64,17 @@ export default function InventoryUnitServiceCaseDrawer({ unit, onClose }: Props)
 
   const load = useCallback(() => {
     setError("");
-    return Promise.all([
+    setLoading(true);
+    return readWithRetry(() => Promise.all([
       getInventoryUnitServiceHistory(unit.id),
       getInventoryUnitReplacementLineage(unit.id),
-    ])
+    ]))
       .then(([historyResponse, lineageResponse]) => {
         setHistory(historyResponse.data?.data || []);
         setLineage(lineageResponse.data?.data || null);
       })
-      .catch((requestError) => setError(requestError?.response?.data?.detail || "Unable to load service history"));
+      .catch((requestError) => setError(requestError?.response?.data?.detail || "Unable to load service history"))
+      .finally(() => setLoading(false));
   }, [unit.id]);
 
   useEffect(() => { void load(); }, [load]);
@@ -109,6 +114,7 @@ export default function InventoryUnitServiceCaseDrawer({ unit, onClose }: Props)
   };
 
   const openReplacement = () => {
+    setError("");
     setReplacementKey(crypto.randomUUID());
     setReplacementOpen(true);
   };
@@ -139,7 +145,8 @@ export default function InventoryUnitServiceCaseDrawer({ unit, onClose }: Props)
           <button type="button" onClick={onClose} aria-label="Close service case"><X size={18} /></button>
         </div>
         <div className="space-y-5 p-5 text-sm">
-          {error && <div className="rounded bg-red-50 px-3 py-2 text-red-700">{error}</div>}
+          {loading && <p className="text-slate-500">Loading service history...</p>}
+          {error && <div className="flex items-center justify-between gap-3 rounded bg-red-50 px-3 py-2 text-red-700"><span>{error}</span><button type="button" onClick={() => void load()} className="font-medium underline">Retry</button></div>}
           <section className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 p-4">
             <div><b>Product</b><p>{unit.product.name}</p></div>
             <div><b>Brand / Model</b><p>{[unit.product.brand, unit.product.model].filter(Boolean).join(" / ") || "—"}</p></div>
@@ -150,6 +157,10 @@ export default function InventoryUnitServiceCaseDrawer({ unit, onClose }: Props)
           </section>
 
           <ReplacementLineageTimeline lineage={lineage} />
+
+          {(unit.replacement?.service_case_id || unit.post_replacement_disposition) && (
+            <PostReplacementDispositionPanel unitId={unit.id} />
+          )}
 
           {!activeCase && canOpenServiceCase && (
             <section className="space-y-2 rounded-lg border border-slate-200 p-4">
@@ -179,7 +190,7 @@ export default function InventoryUnitServiceCaseDrawer({ unit, onClose }: Props)
           <section><h3 className="mb-2 font-semibold">Service History</h3>{history.length === 0 ? <p className="text-slate-500">No service history.</p> : <div className="space-y-2">{history.map((entry) => <article key={entry.id} className="rounded-lg border border-slate-200 p-3"><div className="flex justify-between"><b>Case #{entry.id}</b><span>{label(entry.status)}</span></div><p className="text-xs text-slate-500">Opened {date(entry.opened_at)}{entry.resolved_at ? ` · Resolved ${date(entry.resolved_at)}` : ""}</p><p className="mt-1">{entry.issue}</p><p className="text-xs">Warranty: {label(entry.warranty_decision)} · Resolution: {label(entry.resolution)}</p>{entry.inspection_notes && <p className="mt-1 text-xs text-slate-600">Inspection: {entry.inspection_notes}</p>}{entry.replacement_unit && <div className="mt-2 rounded bg-emerald-50 p-2 text-xs"><b>Replacement:</b> {entry.replacement_unit.imei1 || entry.replacement_unit.serial_number || `Unit #${entry.replacement_unit.id}`} · {date(entry.replacement_completed_at)}<br />Reason: {entry.replacement_reason || "—"}<br />Customer warranty: {date(entry.replacement_warranty_start)} – {date(entry.replacement_warranty_end)}<ReplacementReturnPanel serviceCase={entry} onChanged={load} /></div>}</article>)}</div>}</section>
         </div>
       </div>
-      {replacementOpen && activeCase && <SelectReplacementInventoryUnitModal open={replacementOpen} original={unit} busy={busy} onClose={() => setReplacementOpen(false)} onConfirm={submitReplacement} />}
+      {replacementOpen && activeCase && <SelectReplacementInventoryUnitModal open={replacementOpen} original={unit} busy={busy} submissionError={error} onClose={() => setReplacementOpen(false)} onConfirm={submitReplacement} />}
     </div>
   );
 }

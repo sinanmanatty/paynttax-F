@@ -12,6 +12,7 @@ type Props = {
   open: boolean;
   original: InventoryUnitDetail;
   busy: boolean;
+  submissionError?: string;
   onClose: () => void;
   onConfirm: (unit: InventoryUnitDetail, reason: string) => void;
 };
@@ -29,7 +30,7 @@ type LineageResult = {
 };
 
 export default function SelectReplacementInventoryUnitModal({
-  open, original, busy, onClose, onConfirm,
+  open, original, busy, submissionError, onClose, onConfirm,
 }: Props) {
   const [units, setUnits] = useState<InventoryUnitDetail[]>([]);
   const [selected, setSelected] = useState<InventoryUnitDetail | null>(null);
@@ -43,8 +44,10 @@ export default function SelectReplacementInventoryUnitModal({
 
   useEffect(() => {
     if (!open) return;
-    getInventoryUnits({ product_id: original.product.id, status: "available" })
-      .then((response) => setUnits((response.data?.data || []).filter((unit: InventoryUnitDetail) => unit.id !== original.id)))
+    getInventoryUnits({ product_id: original.product.id, status: "available", has_location: true })
+      .then((response) => setUnits((response.data?.data || []).filter(
+        (unit: InventoryUnitDetail) => unit.id !== original.id && Boolean(unit.location?.id),
+      )))
       .catch((requestError) => setError(requestError?.response?.data?.detail || "Unable to load replacement units"))
       .finally(() => setLoading(false));
     getInventoryUnitReplacementLineage(original.id)
@@ -88,7 +91,7 @@ export default function SelectReplacementInventoryUnitModal({
           <button type="button" disabled={busy} onClick={onClose} aria-label="Close replacement picker"><X size={18} /></button>
         </header>
         <div className="space-y-4 p-5 text-sm">
-          {error && <p className="rounded bg-red-50 px-3 py-2 text-red-700">{error}</p>}
+          {(submissionError || error) && <p className="rounded bg-red-50 px-3 py-2 text-red-700">{submissionError || error}</p>}
           <label className="flex items-center gap-2 rounded border px-3 py-2"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search IMEI or serial" className="w-full outline-none" /></label>
           {loading ? <p>Loading available units...</p> : (
             <div className="max-h-64 overflow-y-auto rounded border">

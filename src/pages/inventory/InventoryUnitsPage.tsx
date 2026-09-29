@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import ModuleTabs from "../../components/common/ModuleTabs";
+import Breadcrumb from "../../components/common/Breadcrumb";
 import InventoryUnitDetailsDrawer from "../../components/inventory/InventoryUnitDetailsDrawer";
 import {
   getInventoryUnits,
@@ -10,6 +11,7 @@ import {
 } from "../../services/inventory/inventoryUnitService";
 import { getProducts } from "../../services/creations/productService";
 import { getStockLocations } from "../../services/creations/stockLocationService";
+import { readWithRetry } from "../../utils/readRetry";
 
 type ProductOption = { id: number; name: string; tracking_mode?: string };
 type LocationOption = { id: number; name: string };
@@ -29,11 +31,11 @@ export default function InventoryUnitsPage() {
   const loadUnits = () => {
     setLoading(true);
     setError("");
-    getInventoryUnits({
+    readWithRetry(() => getInventoryUnits({
       product_id: productId ? Number(productId) : undefined,
       status: status || undefined,
       location_id: locationId ? Number(locationId) : undefined,
-    })
+    }))
       .then((response) => setUnits(response.data?.data || []))
       .catch((requestError) => {
         setUnits([]);
@@ -44,7 +46,7 @@ export default function InventoryUnitsPage() {
 
   useEffect(() => {
     loadUnits();
-    Promise.all([getProducts(), getStockLocations()]).then(([productResponse, locationResponse]) => {
+    readWithRetry(() => Promise.all([getProducts(), getStockLocations()])).then(([productResponse, locationResponse]) => {
       setProducts((productResponse.data?.data || []).filter((product: ProductOption) => product.tracking_mode === "serial" || product.tracking_mode === "imei"));
       setLocations(locationResponse.data?.data || []);
     }).catch(() => undefined);
@@ -60,7 +62,7 @@ export default function InventoryUnitsPage() {
     }
     setLoading(true);
     setError("");
-    searchInventoryUnit(exactIdentifier)
+    readWithRetry(() => searchInventoryUnit(exactIdentifier))
       .then((response) => {
         const unit = response.data?.data as InventoryUnitDetail;
         setUnits(unit ? [unit] : []);
@@ -76,6 +78,13 @@ export default function InventoryUnitsPage() {
   return (
     <Layout>
       <div className="space-y-3">
+        <div className="mb-2">
+          <Breadcrumb
+            type="stock"
+            label="Inventory Units"
+            modulePath="/inventory/stock"
+          />
+        </div>
         <ModuleTabs type="inventory" />
         <div className="rounded-xl bg-white shadow">
           <div className="border-b border-slate-200 px-5 py-4">
@@ -118,17 +127,17 @@ export default function InventoryUnitsPage() {
           </div>
 
           <div className="overflow-x-auto p-4">
-            {error && <div className="mb-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+            {error && <div className="mb-3 flex items-center justify-between gap-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700"><span>{error}</span><button type="button" onClick={loadUnits} className="font-medium underline">Retry</button></div>}
             <table className="min-w-full overflow-hidden rounded-lg border border-slate-200 text-xs">
               <thead className="bg-[#0146AD] text-left text-white">
                 <tr>
-                  <th className="px-3 py-2">Product</th><th className="px-3 py-2">Brand / Model</th><th className="px-3 py-2">Serial</th><th className="px-3 py-2">IMEI1</th><th className="px-3 py-2">IMEI2</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Location</th><th className="px-3 py-2">Purchase</th><th className="px-3 py-2">Details</th>
+                  <th className="px-3 py-2">Product</th><th className="px-3 py-2">Brand / Model</th><th className="px-3 py-2">Serial</th><th className="px-3 py-2">IMEI1</th><th className="px-3 py-2">IMEI2</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Custody</th><th className="px-3 py-2">Sellability</th><th className="px-3 py-2">Location</th><th className="px-3 py-2">Purchase</th><th className="px-3 py-2">Details</th>
                 </tr>
               </thead>
               <tbody>
-                {loading ? <tr><td colSpan={9} className="px-3 py-8 text-center text-slate-500">Loading inventory units...</td></tr> : units.length === 0 ? <tr><td colSpan={9} className="px-3 py-8 text-center text-slate-500">No inventory units found.</td></tr> : units.map((unit) => (
+                {loading ? <tr><td colSpan={11} className="px-3 py-8 text-center text-slate-500">Loading inventory units...</td></tr> : units.length === 0 ? <tr><td colSpan={11} className="px-3 py-8 text-center text-slate-500">No inventory units found.</td></tr> : units.map((unit) => (
                   <tr key={unit.id} className="border-t border-slate-200">
-                    <td className="px-3 py-2 font-medium">{unit.product.name}</td><td className="px-3 py-2">{[unit.product.brand, unit.product.model].filter(Boolean).join(" / ") || "—"}</td><td className="px-3 py-2">{unit.serial_number || "—"}</td><td className="px-3 py-2">{unit.imei1 || "—"}</td><td className="px-3 py-2">{unit.imei2 || "—"}</td><td className="px-3 py-2 capitalize">{unit.status}</td><td className="px-3 py-2">{unit.location?.name || "—"}</td><td className="px-3 py-2">{unit.purchase?.purchase_no || "—"}</td><td className="px-3 py-2"><button type="button" onClick={() => setSelectedUnit(unit)} className="font-medium text-[#0146AD] hover:underline">View</button></td>
+                    <td className="px-3 py-2 font-medium">{unit.product.name}</td><td className="px-3 py-2">{[unit.product.brand, unit.product.model].filter(Boolean).join(" / ") || "—"}</td><td className="px-3 py-2">{unit.serial_number || "—"}</td><td className="px-3 py-2">{unit.imei1 || "—"}</td><td className="px-3 py-2">{unit.imei2 || "—"}</td><td className="px-3 py-2 capitalize">{unit.status}</td><td className="px-3 py-2">{unit.custody?.replaceAll("_", " ") || "—"}</td><td className="px-3 py-2 font-medium">{unit.sellable ? "SELLABLE" : "NOT SELLABLE"}</td><td className="px-3 py-2">{unit.location?.name || "—"}</td><td className="px-3 py-2">{unit.purchase?.purchase_no || "—"}</td><td className="px-3 py-2"><button type="button" onClick={() => setSelectedUnit(unit)} className="font-medium text-[#0146AD] hover:underline">View</button></td>
                   </tr>
                 ))}
               </tbody>

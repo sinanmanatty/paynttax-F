@@ -36,6 +36,8 @@ import {
   type SalesReturnSourceType,
 } from "../../services/billing/salesReturnService";
 import { loadSalesReturnFromSource } from "../../services/billing/Mergesalesreturnsources ";
+import { readWithRetry } from "../../utils/readRetry";
+import { apiErrorMessage } from "../../utils/apiError";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
@@ -293,7 +295,9 @@ export default function SalesReturnPage() {
   ) => {
     setLoadingSource(true);
     try {
-      const loaded = await loadSalesReturnFromSource(sourceType, sourceId);
+      const loaded = await readWithRetry(
+        () => loadSalesReturnFromSource(sourceType, sourceId),
+      );
       if (!loaded) {
         toast.error("Could not load selected document");
         return;
@@ -317,8 +321,12 @@ export default function SalesReturnPage() {
       }));
       setPrefillItems(loaded.items as InitialItem[]);
       toast.success(`Loaded from ${loaded.source_no ?? sourceType}`);
-    } catch {
-      toast.error("Failed to load source document");
+    } catch (error) {
+      // Surface the backend's actual reason (e.g. a real 404 "Source
+      // document not found" from a stale/wrong-tenant id) instead of a
+      // one-size-fits-all message that hides why this particular
+      // invoice failed to load.
+      toast.error(apiErrorMessage(error, "Failed to load source document"));
     } finally {
       setLoadingSource(false);
     }
@@ -363,7 +371,7 @@ export default function SalesReturnPage() {
         if (loaded?.can_edit === false || loaded?.is_edit_locked) {
           setEditingReturnId(null);
           toast.error("This sales return was already edited once and cannot be edited again.");
-          navigate("/reports/sales-return");
+          navigate("/report/sales-return-report");
           return;
         }
         setReturnNo(loaded.return_no || "");
@@ -784,7 +792,8 @@ export default function SalesReturnPage() {
       <NoBillReturnModal
         open={showNoBillReturn}
         onClose={() => setShowNoBillReturn(false)}
-        onCreated={() => navigate("/reports/sales-return")}
+        refundMethod={formState.refund_method || "CASH"}
+        onCreated={() => navigate("/report/sales-return-report")}
       />
 
       <CreateItemDrawer

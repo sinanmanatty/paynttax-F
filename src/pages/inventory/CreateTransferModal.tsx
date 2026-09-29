@@ -2,7 +2,9 @@ import { useState, useEffect } from 'react';
 import type { ChangeEvent } from 'react';
 import { InventoryUnitTransferService } from '../../services/inventory/inventoryUnitTransferService';
 import { getStockLocations } from '../../services/creations/stockLocationService';
-import { getAvailableInventoryUnits } from '../../services/inventory/inventoryUnitService';
+import { getInventoryUnits } from '../../services/inventory/inventoryUnitService';
+import { getResponseList } from '../../utils/apiResponse';
+import { apiErrorMessage } from '../../utils/apiError';
 
 interface Props {
   open: boolean;
@@ -10,12 +12,21 @@ interface Props {
   onCreated: () => void;
 }
 
+type TransferLocation = { id: number; name: string };
+type TransferUnit = {
+  id: number;
+  product_id: number;
+  imei1?: string | null;
+  serial_number?: string | null;
+  product?: { name?: string | null } | null;
+};
+
 export default function CreateTransferModal({ open, onClose, onCreated }: Props) {
-  const [locations, setLocations] = useState<any[]>([]);
+  const [locations, setLocations] = useState<TransferLocation[]>([]);
   const [sourceId, setSourceId] = useState<number | ''>('');
   const [destId, setDestId] = useState<number | ''>('');
   
-  const [units, setUnits] = useState<any[]>([]);
+  const [units, setUnits] = useState<TransferUnit[]>([]);
   const [selectedUnitIds, setSelectedUnitIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -37,24 +48,31 @@ export default function CreateTransferModal({ open, onClose, onCreated }: Props)
   }, [sourceId]);
 
   const loadLocations = async () => {
+    setErrorMsg('');
     try {
       const res = await getStockLocations();
-      setLocations(res.data || res);
-    } catch (e) {
-      console.error(e);
-      setErrorMsg("Failed to load locations");
+      setLocations(getResponseList(res) as TransferLocation[]);
+    } catch (error: unknown) {
+      setLocations([]);
+      setErrorMsg(apiErrorMessage(error, "Failed to load locations"));
     }
   };
 
   const loadUnits = async (locationId: number) => {
     setLoading(true);
+    setErrorMsg('');
     try {
-      // Pass product_id=0 if required, but in any case we fulfill type checker
-      const res = await getAvailableInventoryUnits({ location_id: locationId } as any);
-      setUnits(res.data || res);
-    } catch (e) {
-      console.error(e);
-      setErrorMsg("Failed to load units");
+      const res = await getInventoryUnits({
+        location_id: locationId,
+        status: "available",
+        has_location: true,
+      });
+      setUnits(getResponseList(res) as TransferUnit[]);
+      setSelectedUnitIds([]);
+    } catch (error: unknown) {
+      setUnits([]);
+      setSelectedUnitIds([]);
+      setErrorMsg(apiErrorMessage(error, "Failed to load units"));
     } finally {
       setLoading(false);
     }
@@ -94,9 +112,8 @@ export default function CreateTransferModal({ open, onClose, onCreated }: Props)
       });
       onCreated();
       onClose();
-    } catch (error: any) {
-      console.error(error);
-      setErrorMsg(error.response?.data?.detail || "Failed to dispatch transfer");
+    } catch (error: unknown) {
+      setErrorMsg(apiErrorMessage(error, "Failed to dispatch transfer"));
     } finally {
       setSubmitting(false);
     }
@@ -109,7 +126,7 @@ export default function CreateTransferModal({ open, onClose, onCreated }: Props)
       <div className="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
         <div className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" aria-hidden="true" onClick={onClose}></div>
         <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
-        <div className="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-3xl sm:w-full">
+        <div className="relative z-10 inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-3xl sm:w-full">
           <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
             <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4" id="modal-title">
               Create Stock Transfer
@@ -182,7 +199,7 @@ export default function CreateTransferModal({ open, onClose, onCreated }: Props)
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">{u.id}</td>
                           <td className="px-6 py-4 whitespace-nowrap">{u.product?.name || `Product #${u.product_id}`}</td>
-                          <td className="px-6 py-4 whitespace-nowrap">{u.imei_1 || u.serial_no || '-'}</td>
+                          <td className="px-6 py-4 whitespace-nowrap">{u.imei1 || u.serial_number || '-'}</td>
                         </tr>
                       ))}
                       {units.length === 0 && (

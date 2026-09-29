@@ -21,6 +21,7 @@ import {
   getProductVariantGroup,
   updateProductVariantGroup,
 } from "../../services/creations/productService";
+import { getCategories } from "../../services/creations/categoryService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import type { Product } from "../../types/creationTable";
 import ModuleTabs from "../../components/common/ModuleTabs";
@@ -38,8 +39,12 @@ const formatDateTime = (value: unknown) =>
   value ? new Date(String(value)).toLocaleString() : "-";
 
 // ── Format raw product into table row with info array ─────────────────────────
-const formatProduct = (p: any) => ({
+const formatProduct = (p: any, categoryNames: Map<number, string>) => ({
   ...p,
+  category_name:
+    p.category_id == null
+      ? null
+      : categoryNames.get(Number(p.category_id)) ?? null,
   info: [
     { label: "Item Name", value: p.name ?? "-" },
     { label: "Item Code", value: p.code ?? "-" },
@@ -160,6 +165,9 @@ function ProductExpandedDetails({ product }: { product: any }) {
 
 export default function AddProductPage() {
   const [products, setProducts] = useState<any[]>([]);
+  const [categories, setCategories] = useState<
+    Array<{ id: number; name: string }>
+  >([]);
   const [openDrawer, setOpenDrawer] = useState(false);
   const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -185,8 +193,21 @@ export default function AddProductPage() {
   // ── Load ──────────────────────────────────────────────────────────────────────
   const loadProducts = async () => {
     try {
-      const res = await getProducts();
-      const formatted = (res.data.data || []).map(formatProduct);
+      const [productRes, categoryRes] = await Promise.all([
+        getProducts(),
+        getCategories(),
+      ]);
+      const categoryList = (categoryRes.data.data || []) as Array<{
+        id: number;
+        name: string;
+      }>;
+      const categoryNames = new Map(
+        categoryList.map((category) => [Number(category.id), category.name]),
+      );
+      const formatted = (productRes.data.data || []).map((product: Product) =>
+        formatProduct(product, categoryNames),
+      );
+      setCategories(categoryList);
       setProducts(formatted);
     } catch (err) {
       console.error(err);
@@ -351,6 +372,12 @@ export default function AddProductPage() {
           <SearchAndNavigateRow
             columns={filterColumns}
             onFilter={applyFilter}
+            selectOptionsByColumn={{
+              category_name: categories.map((category) => ({
+                value: category.name,
+                label: category.name,
+              })),
+            }}
           />
           <div className="p-4">
             <NormalTable

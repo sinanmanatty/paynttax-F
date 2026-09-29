@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import {
   getInventoryUnit,
@@ -7,6 +7,7 @@ import {
   type InventoryUnitReplacementLineage,
 } from "../../services/inventory/inventoryUnitService";
 import InventoryUnitServiceCaseDrawer from "./InventoryUnitServiceCaseDrawer";
+import { readWithRetry } from "../../utils/readRetry";
 
 type Props = {
   unitId: number | null;
@@ -25,16 +26,21 @@ export default function InventoryUnitDetailsDrawer({ unitId, onClose }: Props) {
   } | null>(null);
   const [error, setError] = useState<{ unitId: number; message: string } | null>(null);
   const [serviceOpen, setServiceOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const requestRef = useRef(0);
 
-  useEffect(() => {
+  const loadUnit = useCallback(async () => {
     if (!unitId) return;
-    let active = true;
-    getInventoryUnit(unitId)
-      .then(async (response) => {
-        if (!active) return;
+    const requestId = ++requestRef.current;
+    setUnit(null);
+    setLineageResult(null);
+    setError(null);
+    setLoading(true);
+    try {
+      const response = await readWithRetry(() => getInventoryUnit(unitId));
+      if (requestRef.current !== requestId) return;
         const loadedUnit = response.data?.data ?? null;
         setUnit(loadedUnit);
-        setError(null);
         const hasReplacementLineage = Boolean(
           loadedUnit?.replacement?.service_case_id || loadedUnit?.replacement_origin?.service_case_id,
         );
@@ -43,21 +49,31 @@ export default function InventoryUnitDetailsDrawer({ unitId, onClose }: Props) {
           return;
         }
         try {
-          const lineageResponse = await getInventoryUnitReplacementLineage(unitId);
-          if (active) setLineageResult({ unitId, data: lineageResponse.data?.data ?? null, unavailable: false });
+          const lineageResponse = await readWithRetry(() => getInventoryUnitReplacementLineage(unitId));
+          if (requestRef.current === requestId) setLineageResult({ unitId, data: lineageResponse.data?.data ?? null, unavailable: false });
         } catch {
-          if (active) setLineageResult({ unitId, data: null, unavailable: true });
+          if (requestRef.current === requestId) setLineageResult({ unitId, data: null, unavailable: true });
         }
-      })
-      .catch((requestError) => {
-        if (!active) return;
-        setUnit(null);
+    } catch (requestError: unknown) {
+      if (requestRef.current === requestId) {
+        const responseError = requestError as { response?: { data?: { detail?: string } } };
         setError({
           unitId,
-          message: requestError?.response?.data?.detail || "Unable to load inventory unit",
+          message: responseError.response?.data?.detail || "Unable to load inventory unit",
         });
-      });
-    return () => { active = false; };
+      }
+    } finally {
+      if (requestRef.current === requestId) setLoading(false);
+    }
+  }, [unitId]);
+
+  useEffect(() => {
+    void loadUnit();
+    return () => { requestRef.current += 1; };
+  }, [loadUnit]);
+
+  useEffect(() => {
+    setServiceOpen(false);
   }, [unitId]);
 
   if (!unitId) return null;
@@ -65,7 +81,9 @@ export default function InventoryUnitDetailsDrawer({ unitId, onClose }: Props) {
   const hasReplacementHistory = Boolean(
     unit?.replacement?.service_case_id || unit?.replacement_origin?.service_case_id,
   );
-  const canOpenServiceCase = unit?.status?.toLowerCase() === "warranty";
+  const canOpenServiceCase = ["warranty", "damaged"].includes(
+    unit?.status?.toLowerCase() || "",
+  );
   const canOpenServiceHistory = canOpenServiceCase || hasReplacementHistory;
   const currentLineageResult = lineageResult?.unitId === unitId ? lineageResult : null;
   const customerWarranty = hasReplacementHistory
@@ -93,9 +111,13 @@ export default function InventoryUnitDetailsDrawer({ unitId, onClose }: Props) {
         ["IMEI2", unit.imei2],
         ["Serial", unit.serial_number],
         ["Status", unit.status],
+        ["Custody", unit.custody?.replaceAll("_", " ")],
+        ["Sellability", unit.sellable ? "SELLABLE" : "NOT SELLABLE"],
         ["Purchase", unit.purchase?.purchase_no],
         ["Supplier", unit.purchase?.supplier_name],
         ["Purchase Date", dateValue(unit.purchase?.purchase_date || unit.purchase_date)],
+        ["Inbound Source", unit.opening_stock ? `Opening Stock #${unit.opening_stock.id}` : unit.purchase ? "Purchase" : "—"],
+        ["Opening Stock Date", unit.opening_stock ? dateValue(unit.opening_stock.created_at) : null],
         ["Location", unit.location?.name],
         ["Customer Warranty Start", customerWarrantyUnavailable ? "Unavailable" : dateValue(customerWarranty?.warranty_start)],
         ["Customer Warranty End", customerWarrantyUnavailable ? "Unavailable" : dateValue(customerWarranty?.warranty_end)],
@@ -108,6 +130,11 @@ export default function InventoryUnitDetailsDrawer({ unitId, onClose }: Props) {
         ["Replacement Case", unit.replacement?.service_case_id || unit.replacement_origin?.service_case_id],
         ["Replacement Device", unit.replacement?.unit ? (unit.replacement.unit.imei1 || unit.replacement.unit.serial_number || `Unit #${unit.replacement.unit.id}`) : null],
         ["Original Device", unit.replacement_origin?.original_unit_id],
+        ["Post-Replacement Disposition", unit.post_replacement_disposition?.disposition_type?.replaceAll("_", " ")],
+        ["Disposition / QC Status", unit.post_replacement_disposition?.state?.replaceAll("_", " ")],
+        ["Resale Classification", unit.post_replacement_disposition?.resale_classification?.replaceAll("_", " ")],
+        ["Supplier Warranty Outcome", unit.post_replacement_disposition?.supplier_outcome?.replaceAll("_", " ")],
+        ["Final Resale Eligibility", unit.post_replacement_disposition ? (unit.post_replacement_disposition.resale_eligible ? "ELIGIBLE" : "NOT ELIGIBLE") : null],
         ...(unit.supplier_return ? [
           ["Supplier Return", unit.supplier_return.return_no],
           ["Supplier Return Date", dateValue(unit.supplier_return.return_date)],
@@ -131,8 +158,8 @@ export default function InventoryUnitDetailsDrawer({ unitId, onClose }: Props) {
         </div>
 
         <div className="p-5">
-          {unit?.id !== unitId && error?.unitId !== unitId && <p className="text-sm text-slate-500">Loading unit details...</p>}
-          {error?.unitId === unitId && <p className="rounded bg-red-50 px-3 py-2 text-sm text-red-700">{error.message}</p>}
+          {loading && <p className="text-sm text-slate-500">Loading unit details...</p>}
+          {error?.unitId === unitId && <div className="flex items-center justify-between gap-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700"><span>{error.message}</span><button type="button" onClick={() => void loadUnit()} className="font-medium underline">Retry</button></div>}
           {unit?.id === unitId && (
             <>
             <dl className="divide-y divide-slate-100 rounded-lg border border-slate-200">

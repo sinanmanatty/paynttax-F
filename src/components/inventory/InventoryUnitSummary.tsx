@@ -27,6 +27,10 @@ export default function InventoryUnitSummary({ groups }: { groups: UnitGroup[] }
                   <th className="px-3 py-2">IMEI1</th>
                   <th className="px-3 py-2">IMEI2</th>
                   <th className="px-3 py-2">Status</th>
+                  <th className="px-3 py-2">Role / Custody</th>
+                  <th className="px-3 py-2">Service Case</th>
+                  <th className="px-3 py-2">Replacement Date</th>
+                  <th className="px-3 py-2">Customer Warranty</th>
                   <th className="px-3 py-2 print:hidden">Details</th>
                 </tr>
               </thead>
@@ -37,6 +41,10 @@ export default function InventoryUnitSummary({ groups }: { groups: UnitGroup[] }
                     <td className="px-3 py-2">{unit.imei1 || "—"}</td>
                     <td className="px-3 py-2">{unit.imei2 || "—"}</td>
                     <td className="px-3 py-2 capitalize">{unit.status}</td>
+                    <td className="px-3 py-2">{[unit.lineage_role, unit.custody].filter(Boolean).join(" · ").replaceAll("_", " ") || "—"}</td>
+                    <td className="px-3 py-2">{unit.service_case_id ? `#${unit.service_case_id}` : "—"}</td>
+                    <td className="px-3 py-2">{unit.replacement_completed_at ? new Date(unit.replacement_completed_at).toLocaleDateString() : "—"}</td>
+                    <td className="px-3 py-2">{unit.warranty_start || unit.warranty_end ? `${unit.warranty_start || "—"} – ${unit.warranty_end || "—"}` : "—"}</td>
                     <td className="px-3 py-2 print:hidden">
                       <button type="button" onClick={() => setSelectedUnitId(unit.id)} className="font-medium text-[#0146AD] hover:underline">
                         View

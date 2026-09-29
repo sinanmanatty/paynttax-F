@@ -25,6 +25,14 @@ type MenuItem = {
   children?: MenuChild[];
 };
 
+function menuPathIsActive(
+  item: { path: string; children?: MenuChild[] },
+  pathname: string,
+): boolean {
+  if (item.path !== "#" && item.path === pathname) return true;
+  return item.children?.some((child) => menuPathIsActive(child, pathname)) ?? false;
+}
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function clampTop(rawTop: number, popupHeight: number): number {
   const margin = 8;
@@ -152,6 +160,7 @@ const L2Popup = ({
   onMouseLeave,
 }: L2PopupProps) => {
   const { t } = useLanguage();
+  const location = useLocation();
   const [hoveredSub, setHoveredSub] = useState<string | null>(null);
   const subRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -217,6 +226,7 @@ const L2Popup = ({
         {item.children?.map((sub) => {
           const hasKids = !!sub.children?.length;
           const isL3Open = hoveredSub === sub.name;
+          const isActive = menuPathIsActive(sub, location.pathname);
 
           return (
             <div
@@ -258,7 +268,7 @@ const L2Popup = ({
                 <Link
                   to={sub.path}
                   onClick={onClose}
-                  className="flex items-center px-4 py-1.5 text-sm font-medium text-gray-600 hover:bg-blue-50 hover:text-[#0146AD] transition-colors"
+                  className={`flex items-center px-4 py-1.5 text-sm font-medium hover:bg-blue-50 hover:text-[#0146AD] transition-colors ${isActive ? "bg-blue-50 text-[#0146AD]" : "text-gray-600"}`}
                 >
                   {t(sub.name)}
                 </Link>
@@ -309,7 +319,7 @@ const ExpandedMenu = ({ menu, location, pendingRequestCount, onNavigate }: Expan
   return (
     <>
       {menu.map((item) => {
-        const isActive = location.pathname === item.path;
+        const isActive = menuPathIsActive(item, location.pathname);
         const l1Open = openL1 === item.name;
         return (
           <div key={item.name}>
@@ -324,7 +334,7 @@ const ExpandedMenu = ({ menu, location, pendingRequestCount, onNavigate }: Expan
                 <div className="flex items-center border-[#0146AD] justify-center text-[#0146AD]">
                   <item.icon size={20} />
                 </div>
-                <span className="flex-1 text-sm font-bold text-gray-500">
+                <span className={`flex-1 text-sm font-bold ${isActive ? "text-[#0146AD]" : "text-gray-500"}`}>
                   {t(item.name)}
                 </span>
                 <ChevronRight
@@ -356,6 +366,7 @@ const ExpandedMenu = ({ menu, location, pendingRequestCount, onNavigate }: Expan
                 {item.children.map((sub) => {
                   const l2Open = openL2 === sub.name;
                   const hasKids = !!sub.children?.length;
+                  const isSubActive = menuPathIsActive(sub, location.pathname);
                   return (
                     <div key={sub.name}>
                       {hasKids ? (
@@ -373,7 +384,7 @@ const ExpandedMenu = ({ menu, location, pendingRequestCount, onNavigate }: Expan
                         <Link
                           to={sub.path}
                           onClick={onNavigate}
-                          className="block px-3 py-2 text-sm text-gray-600 hover:text-[#0146AD] hover:bg-gray-50 rounded"
+                          className={`block px-3 py-2 text-sm hover:text-[#0146AD] hover:bg-gray-50 rounded ${isSubActive ? "bg-blue-50 text-[#0146AD]" : "text-gray-600"}`}
                         >
                           {t(sub.name)}
                         </Link>
@@ -592,7 +603,7 @@ const Sidebar = () => {
       >
         {compact ? (
           menu.map((item) => {
-            const isActive = location.pathname === item.path;
+            const isActive = menuPathIsActive(item, location.pathname);
             return (
               <div
                 key={item.name}

@@ -76,7 +76,7 @@ export interface ReturnableInventoryUnit {
   imei1?: string | null;
   imei2?: string | null;
   status: string;
-  location_id: number;
+  location_id: number | null;
 }
 
 export interface InventoryUnitPurchaseReturnCreate {

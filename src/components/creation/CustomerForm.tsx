@@ -429,6 +429,7 @@ export default function CustomerForm({
             <label className={labelClass}>Email</label>
             <input
               className={inputClass}
+              type="email"
               name="email"
               value={formData.email}
               onChange={handleChange}

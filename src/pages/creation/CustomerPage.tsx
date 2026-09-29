@@ -12,6 +12,8 @@ import { useAuthStore } from "../../store/authStore";
 import { getResponseObject } from "../../utils/apiResponse";
 import type { Customer, Supplier } from "../../types/creationTable";
 import type { CreationListPageConfig } from "../../components/creation/CreationListPage";
+import { apiErrorMessage } from "../../utils/apiError";
+import { isValidOptionalEmail } from "../../utils/emailValidation";
 
 const printColumns = [
   { key: "ledger_name", label: "Customer Name" },
@@ -85,6 +87,10 @@ export default function CustomerPage() {
         setError("Ledger Code is required.");
         return;
       }
+      if (!isValidOptionalEmail(formData?.email)) {
+        setError("Enter a valid email address.");
+        return;
+      }
       try {
         const payload = buildPayload(formData);
         if (mode === "create") {
@@ -107,8 +113,8 @@ export default function CustomerPage() {
         reload();
         reloadSummary?.();
         closeDrawer();
-      } catch (error: any) {
-        setError(error?.response?.data?.detail || "Something went wrong");
+      } catch (error: unknown) {
+        setError(apiErrorMessage(error, "Something went wrong"));
       }
     },
   };

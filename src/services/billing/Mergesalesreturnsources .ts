@@ -30,6 +30,7 @@ export interface LoadedSalesReturnSource {
     discount_pct: number;
     tax_id: number | null;
     tax_pct: number;
+    tracking_mode: "quantity" | "serial" | "imei";
     // Offer Campaigns V1 -- echoed by GET /sales-return/from-source
     // (repository/billing/salesReturnRepository.py::
     // get_sales_return_from_source) for a source_type="invoice" return
@@ -76,6 +77,7 @@ export async function loadSalesReturnFromSource(
       // (ProductTable's componentsByTax[tax_id] lookup needs a real id).
       tax_id: i.tax_id ?? null,
       tax_pct: Number(i.tax_pct ?? 0),
+      tracking_mode: i.tracking_mode ?? "quantity",
       // Offer Campaigns V1 fix: this was dropped here too (same class of
       // bug as the tax_id fix above) -- the backend already returns it
       // (get_sales_return_from_source), so every "return from invoice"

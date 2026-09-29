@@ -4,7 +4,7 @@ import RightDrawer from "../common/RightDrawer";
 import CategoryForm from "./CategoryForm";
 import UnitForm from "./unitiForm";
 import { getParentCategories } from "../../services/creations/categoryService";
-import { getParentUnits } from "../../services/creations/unitService";
+import { createUnit, getParentUnits } from "../../services/creations/unitService";
 import { getStockLocations } from "../../services/creations/stockLocationService";
 import { getKitchens } from "../../services/creations/kotMasterService";
 import { getAllTaxes } from "../../services/creations/taxService";
@@ -15,6 +15,7 @@ import {
 import { getResponseList } from "../../utils/apiResponse";
 import { renderBarcodeIntoSvg } from "../../utils/barcodeRender";
 import { useAuthStore } from "../../store/authStore";
+import { apiErrorMessage } from "../../utils/apiError";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -31,6 +32,11 @@ export interface OpeningStockRow {
   unit_id: number;
   quantity: number;
   purchase_cost: number;
+  units?: Array<{
+    serial_number?: string | null;
+    imei1?: string | null;
+    imei2?: string | null;
+  }>;
   location_label?: string;
   unit_label?: string;
 }
@@ -104,6 +110,7 @@ const ELECTRONICS_TYPE_FIELDS: Record<string, { key: string; label: string }[]> 
     { key: "ram", label: "RAM" },
     { key: "storage", label: "Storage" },
     { key: "network", label: "Network / SIM Type" },
+    { key: "imei_slots", label: "IMEI Slots" },
   ],
   laptop: [
     { key: "processor", label: "Processor" },
@@ -447,6 +454,15 @@ export default function ProductForm({
   const [openUnit, setOpenUnit] = useState(false);
   const [categoryFormKey, setCategoryFormKey] = useState(0);
   const [unitFormKey, setUnitFormKey] = useState(0);
+  const [unitFormData, setUnitFormData] = useState<{
+    name?: string;
+    short_name?: string;
+    alternate_name?: string;
+    parent_unit?: string;
+    conversion?: string;
+    category?: string;
+  } | null>(null);
+  const [creatingUnit, setCreatingUnit] = useState(false);
 
   // ── Dropdown data ───────────────────────────────────────────────────────────
   const [categories, setCategories] = useState<any[]>([]);
@@ -505,6 +521,40 @@ export default function ProductForm({
       setUnits(getResponseList(res));
     } catch (err) {
       console.error("Failed to load units", err);
+    }
+  };
+
+  const handleCreateUnit = async () => {
+    const name = unitFormData?.name?.trim();
+    const shortName = unitFormData?.short_name?.trim();
+    const conversion = unitFormData?.conversion?.trim();
+    if (!name || !shortName || !conversion) {
+      toast.error("Unit name, short name, and conversion factor are required");
+      return;
+    }
+    setCreatingUnit(true);
+    try {
+      const response = await createUnit({
+        name,
+        short_name: shortName,
+        alternate_name: unitFormData?.alternate_name?.trim() || null,
+        parent_unit: unitFormData?.parent_unit?.trim() || null,
+        conversion,
+        category: unitFormData?.category || "QUANTITY",
+      });
+      const created = response?.data;
+      await loadUnits();
+      if (created?.id) {
+        setForm((current) => ({ ...current, unit_id: String(created.id) }));
+      }
+      toast.success("Unit created");
+      setOpenUnit(false);
+      setUnitFormData(null);
+      setUnitFormKey((key) => key + 1);
+    } catch (error: unknown) {
+      toast.error(apiErrorMessage(error, "Failed to create unit"));
+    } finally {
+      setCreatingUnit(false);
     }
   };
 
@@ -2116,6 +2166,7 @@ export default function ProductForm({
             entries={openingStocks}
             setEntries={setOpeningStocks}
             units={units}
+            trackingMode={form.tracking_mode}
           />
         )}
 
@@ -2423,12 +2474,17 @@ export default function ProductForm({
         open={openUnit}
         onClose={() => {
           setOpenUnit(false);
+          setUnitFormData(null);
           setUnitFormKey((key) => key + 1);
         }}
         title="Create Unit"
+        onSubmit={handleCreateUnit}
+        submitLabel={creatingUnit ? "CREATING..." : "CREATE"}
+        submitDisabled={creatingUnit}
       >
         <UnitForm
           key={unitFormKey}
+          setFormData={setUnitFormData}
           onSuccess={() => {
             setOpenUnit(false);
             setUnitFormKey((key) => key + 1);
@@ -2446,13 +2502,16 @@ interface OpeningStockTabProps {
   entries: OpeningStockRow[];
   setEntries: React.Dispatch<React.SetStateAction<OpeningStockRow[]>>;
   units: any[];
+  trackingMode: string;
 }
 
-function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
+function OpeningStockTab({ entries, setEntries, units, trackingMode }: OpeningStockTabProps) {
   const [locationId, setLocationId] = useState("");
   const [unitId, setUnitId] = useState("");
   const [qty, setQty] = useState("");
   const [cost, setCost] = useState("");
+  const [primaryIdentifiers, setPrimaryIdentifiers] = useState("");
+  const [secondaryImeis, setSecondaryImeis] = useState("");
   const [stockLocations, setStockLocations] = useState<any[]>([]);
   const [stockLocationsLoading, setStockLocationsLoading] = useState(false);
   const [stockLocationsError, setStockLocationsError] = useState("");
@@ -2474,6 +2533,47 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
       toast.error("Please fill stock location, unit and opening stock");
       return;
     }
+    const quantity = Number(qty);
+    const serialized = trackingMode === "serial" || trackingMode === "imei";
+    let serializedUnits: OpeningStockRow["units"] = [];
+    if (serialized) {
+      if (!Number.isInteger(quantity) || quantity <= 0) {
+        toast.error("Serialized opening stock must be a positive whole number");
+        return;
+      }
+      const primary = primaryIdentifiers
+        .split(/\r?\n/)
+        .map((value) => value.trim())
+        .filter(Boolean);
+      if (primary.length !== quantity) {
+        toast.error(`Enter exactly ${quantity} ${trackingMode === "imei" ? "IMEI1" : "serial"} identifier(s)`);
+        return;
+      }
+      const secondary = secondaryImeis.split(/\r?\n/).map((value) => value.trim());
+      while (secondary.length < quantity) secondary.push("");
+      if (secondary.slice(quantity).some(Boolean)) {
+        toast.error(`Enter no more than ${quantity} IMEI2 identifier(s)`);
+        return;
+      }
+      const allIdentifiers = trackingMode === "imei"
+        ? [...primary, ...secondary.slice(0, quantity).filter(Boolean)]
+        : primary;
+      const existingIdentifiers = entries.flatMap((entry) =>
+        (entry.units || []).flatMap((unit) =>
+          [unit.serial_number, unit.imei1, unit.imei2]
+            .map((value) => (value || "").trim())
+            .filter(Boolean),
+        ),
+      );
+      const transactionIdentifiers = [...existingIdentifiers, ...allIdentifiers];
+      if (new Set(transactionIdentifiers).size !== transactionIdentifiers.length) {
+        toast.error("Serial/IMEI identifiers must be unique");
+        return;
+      }
+      serializedUnits = primary.map((identifier, index) => trackingMode === "imei"
+        ? { imei1: identifier, imei2: secondary[index] || null }
+        : { serial_number: identifier });
+    }
     const selectedLocation = stockLocations.find(
       (location) => String(location.id) === locationId,
     );
@@ -2483,8 +2583,9 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
       {
         location_id: Number(locationId) || 0,
         unit_id: Number(unitId),
-        quantity: parseFloat(qty),
+        quantity,
         purchase_cost: parseFloat(cost) || 0,
+        units: serializedUnits,
         location_label: selectedLocation?.name ?? locationId,
         unit_label: selectedUnit?.name ?? unitId,
       },
@@ -2493,6 +2594,8 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
     setUnitId("");
     setQty("");
     setCost("");
+    setPrimaryIdentifiers("");
+    setSecondaryImeis("");
     toast.success("Opening stock added");
   };
 
@@ -2532,6 +2635,32 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
             ))}
           </select>
         </div>
+        {(trackingMode === "serial" || trackingMode === "imei") && (
+          <div className="sm:col-span-2 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="label">
+                {trackingMode === "imei" ? "IMEI1" : "Serial Number"} — one per line *
+              </label>
+              <textarea
+                className="input min-h-28"
+                value={primaryIdentifiers}
+                onChange={(event) => setPrimaryIdentifiers(event.target.value)}
+                placeholder={trackingMode === "imei" ? "IMEI001-OPEN\nIMEI002-OPEN" : "SERIAL001-OPEN\nSERIAL002-OPEN"}
+              />
+            </div>
+            {trackingMode === "imei" && (
+              <div>
+                <label className="label">IMEI2 — optional, matching line order</label>
+                <textarea
+                  className="input min-h-28"
+                  value={secondaryImeis}
+                  onChange={(event) => setSecondaryImeis(event.target.value)}
+                  placeholder={"IMEI001-SLOT2\nIMEI002-SLOT2"}
+                />
+              </div>
+            )}
+          </div>
+        )}
         <div>
           <label className="label">Opening Unit</label>
           <select
@@ -2552,6 +2681,8 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
           <input
             className="input"
             type="number"
+            min={trackingMode === "serial" || trackingMode === "imei" ? 1 : undefined}
+            step={trackingMode === "serial" || trackingMode === "imei" ? 1 : "any"}
             placeholder="Opening Stock"
             value={qty}
             onChange={(e) => setQty(e.target.value)}
@@ -2584,13 +2715,14 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
             <th className="border-b border-slate-200 p-3 text-left font-semibold">Stock</th>
             <th className="border-b border-slate-200 p-3 text-left font-semibold">Unit</th>
             <th className="border-b border-slate-200 p-3 text-left font-semibold">Purchase Cost</th>
+            <th className="border-b border-slate-200 p-3 text-left font-semibold">Identifiers</th>
             <th className="border-b border-slate-200 p-3 text-center font-semibold">Actions</th>
           </tr>
         </thead>
         <tbody>
           {entries.length === 0 ? (
             <tr>
-              <td colSpan={5} className="border-b border-slate-200 p-8 text-center text-slate-500">
+              <td colSpan={6} className="border-b border-slate-200 p-8 text-center text-slate-500">
                 No opening stock entries. Use the form above to add stock per location.
               </td>
             </tr>
@@ -2603,6 +2735,9 @@ function OpeningStockTab({ entries, setEntries, units }: OpeningStockTabProps) {
                 <td className="p-3 text-slate-700">{e.quantity}</td>
                 <td className="p-3 text-slate-700">{e.unit_label ?? e.unit_id}</td>
                 <td className="p-3 text-slate-700">{e.purchase_cost}</td>
+                <td className="p-3 text-slate-700">
+                  {(e.units || []).map((unit) => unit.imei1 || unit.serial_number).filter(Boolean).join(", ") || "—"}
+                </td>
                 <td className="p-3 text-center">
                   <button
                     type="button"

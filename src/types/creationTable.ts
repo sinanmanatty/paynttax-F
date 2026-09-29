@@ -324,6 +324,7 @@ export interface Product {
   admin_id: number;
   item_type: string;
   category_id: number | null;
+  category_name?: string | null;
   name: string;
   code: string | null;
   local_name: string | null;

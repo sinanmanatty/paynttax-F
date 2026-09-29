@@ -12,7 +12,7 @@ export type ImportFieldMeta = {
   label: string;
   required: boolean;
   synonyms: string[];
-  kind: "text" | "number" | "boolean" | "fk" | "date";
+  kind: "text" | "number" | "boolean" | "fk" | "date" | "enum" | "json";
   resolves_against?: string | null;
 };
 

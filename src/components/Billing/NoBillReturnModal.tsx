@@ -10,6 +10,7 @@ import type { InventoryUnitDetail } from "../../services/inventory/inventoryUnit
 interface NoBillReturnModalProps {
   open: boolean;
   onClose: () => void;
+  refundMethod?: "CASH" | "BANK" | "CREDIT_NOTE" | "MULTIPLE";
   /** Called after a return is successfully created, with its return_no. */
   onCreated?: (returnNo: string) => void;
 }
@@ -36,7 +37,7 @@ const apiErrorDetail = (error: unknown, fallback: string) =>
  * with-bill flow; disposition (inspection) happens separately via the
  * Sales Return report's inspection action (PART 7).
  */
-export default function NoBillReturnModal({ open, onClose, onCreated }: NoBillReturnModalProps) {
+export default function NoBillReturnModal({ open, onClose, refundMethod = "CASH", onCreated }: NoBillReturnModalProps) {
   const [identifier, setIdentifier] = useState("");
   const [searching, setSearching] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -79,7 +80,10 @@ export default function NoBillReturnModal({ open, onClose, onCreated }: NoBillRe
     if (!unit) return;
     setCreating(true);
     try {
-      const res = await createNoBillSalesReturn({ identifier: identifier.trim() });
+      const res = await createNoBillSalesReturn({
+        identifier: identifier.trim(),
+        refund_method: refundMethod,
+      });
       const returnNo: string | undefined = res?.data?.data?.return_no;
       toast.success(returnNo ? `Sales Return ${returnNo} created` : "Sales Return created");
       onCreated?.(returnNo || "");

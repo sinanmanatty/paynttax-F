@@ -925,10 +925,14 @@ export default function BillingPage() {
         toast.success("Related KOTs marked as billed");
       }
 
-      setSavedInvoiceNo(invoiceNo);
+      const authoritativeInvoiceNo = savedInvoice?.invoice_no;
+      if (!authoritativeInvoiceNo) {
+        throw new Error("Invoice response did not include the persisted invoice number");
+      }
+      setSavedInvoiceNo(authoritativeInvoiceNo);
 
       if (status === "draft") {
-        toast.success(`Draft ${invoiceNo} saved`);
+        toast.success(`Draft ${authoritativeInvoiceNo} saved`);
       } else {
         setSuccessOpen(true);
       }

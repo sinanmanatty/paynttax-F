@@ -320,6 +320,7 @@ export default function PurchasePage() {
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
   const [prefillItems, setPrefillItems] = useState<InitialItem[] | null>(null);
+  const [productTableResetKey, setProductTableResetKey] = useState(0);
 
   const [subTotal, setSubTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
@@ -766,6 +767,8 @@ export default function PurchasePage() {
       setDiscountAmount(0);
       setAdjustmentAmount(0);
       setEditingPurchaseId(null);
+      setPrefillItems(null);
+      setProductTableResetKey((key) => key + 1);
       loadNextPurchaseNo();
     } catch (err: any) {
       toast.error(
@@ -840,6 +843,7 @@ export default function PurchasePage() {
 
           <div className="p-4 pb-20 space-y-4">
             <ProductTable
+              key={productTableResetKey}
               type="purchase"
               enableBarcodeScanner
               taxMode={formState.tax_mode || "exclusive"}

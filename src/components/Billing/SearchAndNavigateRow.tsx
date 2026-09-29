@@ -9,12 +9,18 @@ type Column = {
   label: string;
 };
 
+type SelectOption = {
+  value: string;
+  label: string;
+};
+
 type Props = {
   columns: Column[]; // ← dynamic columns passed from parent
   onFilter: (filters: any) => void;
   showDate?: boolean;
   initialFromDate?: string;
   initialToDate?: string;
+  selectOptionsByColumn?: Record<string, SelectOption[]>;
 };
 
 export default function SmartSearch({
@@ -23,12 +29,15 @@ export default function SmartSearch({
   showDate = false,
   initialFromDate = "",
   initialToDate = "",
+  selectOptionsByColumn = {},
 }: Props) {
   const { t } = useLanguage();
   const [type, setType] = useState("");
   const [value, setValue] = useState("");
   const [fromDate, setFromDate] = useState(initialFromDate);
   const [toDate, setToDate] = useState(initialToDate);
+  const selectedColumnOptions = type ? selectOptionsByColumn[type] : undefined;
+  const selectedColumnLabel = columns.find((c) => c.key === type)?.label ?? "";
 
   const handleFilter = () => {
     onFilter({ type, value, fromDate, toDate });
@@ -81,21 +90,35 @@ export default function SmartSearch({
       <div className="flex min-w-0 w-full flex-col gap-1 md:min-w-[220px] md:flex-1 lg:max-w-sm xl:w-auto xl:min-w-0 xl:flex-none">
         <p className="text-xs text-gray-500">
           {type
-            ? `${t("Enter")} ${t(columns.find((c) => c.key === type)?.label ?? "")}`
+            ? `${t("Enter")} ${t(selectedColumnLabel)}`
             : t("Search")}
         </p>
         <div className="relative flex h-11 items-center md:h-10 xl:h-7">
-          <Search size={12} className="absolute left-2 text-gray-400" />
-          <input
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder={
-              type
-                ? `${t("Search")} ${t(columns.find((c) => c.key === type)?.label ?? "")}...`
-                : `${t("Select a field, then search")}...`
-            }
-            className="h-11 w-full rounded-md border border-slate-300 bg-gray-50 pl-7 pr-2 text-sm outline-none md:h-10 xl:h-7 xl:w-auto xl:text-xs"
-          />
+          {selectedColumnOptions ? (
+            <SearchableSelect
+              value={value}
+              options={selectedColumnOptions}
+              placeholder={`${t("Search")} ${t(selectedColumnLabel)}...`}
+              onChange={(nextValue) => setValue(String(nextValue))}
+              className="w-full xl:w-auto"
+              triggerClassName="h-11 rounded-md bg-gray-50 px-2 text-sm md:h-10 xl:h-7 xl:min-w-[190px] xl:text-xs"
+              menuClassName="max-h-72"
+            />
+          ) : (
+            <>
+              <Search size={12} className="absolute left-2 text-gray-400" />
+              <input
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                placeholder={
+                  type
+                    ? `${t("Search")} ${t(selectedColumnLabel)}...`
+                    : `${t("Select a field, then search")}...`
+                }
+                className="h-11 w-full rounded-md border border-slate-300 bg-gray-50 pl-7 pr-2 text-sm outline-none md:h-10 xl:h-7 xl:w-auto xl:text-xs"
+              />
+            </>
+          )}
         </div>
       </div>
 

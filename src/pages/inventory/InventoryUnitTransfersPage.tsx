@@ -3,6 +3,9 @@ import { InventoryUnitTransferService } from '../../services/inventory/inventory
 import type { InventoryUnitTransferRead } from '../../types/inventoryUnitTransferTypes';
 import CreateTransferModal from './CreateTransferModal';
 import TransferDetailsModal from './TransferDetailsModal';
+import Layout from '../../components/layout/Layout';
+import ModuleTabs from '../../components/common/ModuleTabs';
+import Breadcrumb from '../../components/common/Breadcrumb';
 
 export default function InventoryUnitTransfersPage() {
   const [transfers, setTransfers] = useState<InventoryUnitTransferRead[]>([]);
@@ -23,7 +26,17 @@ export default function InventoryUnitTransfersPage() {
   }, []);
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
+    <Layout>
+      <div className="space-y-3">
+        <div className="mb-2">
+          <Breadcrumb
+            type="stock"
+            label="Serialized Transfers"
+            modulePath="/inventory/stock"
+          />
+        </div>
+        <ModuleTabs type="inventory" />
+        <div className="p-6 max-w-7xl mx-auto">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold">Serialized Stock Transfers</h1>
         <button 
@@ -92,6 +105,8 @@ export default function InventoryUnitTransfersPage() {
           }} 
         />
       )}
-    </div>
+        </div>
+      </div>
+    </Layout>
   );
 }
