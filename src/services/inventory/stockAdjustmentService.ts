@@ -1,4 +1,5 @@
 import api from "../../api/api";
+import type { InventoryUnitLine } from "../../components/Billing/NewInventoryUnitsModal";
 
 export interface StockAdjustmentItemPayload {
   product_id: number;
@@ -12,6 +13,10 @@ export interface StockAdjustmentItemPayload {
   // requires_batch=true and the line's resolved effect is "out" (enforced
   // server-side in enforce_batch_required, stockAdjustmentRepository.py).
   batch_id?: number | null;
+  // Serial/IMEI-tracked products only (backend: StockAdjustmentItemCreate).
+  // Stock In -> NEW units to create; Stock Out -> exact AVAILABLE unit ids.
+  units?: InventoryUnitLine[];
+  unit_ids?: number[];
 }
 
 export interface StockAdjustmentPayload {

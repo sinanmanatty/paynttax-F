@@ -25,6 +25,16 @@ import RightDrawer from "../../components/common/RightDrawer";
 import BatchSelectionModal from "../../components/Billing/BatchSelectionModal";
 import BatchPickerModal from "../../components/Billing/BatchPickerModal";
 import NewBatchModal from "../../components/Billing/NewBatchModal";
+import NewInventoryUnitsModal, { type InventoryUnitLine } from "../../components/Billing/NewInventoryUnitsModal";
+import SelectInventoryUnitsModal from "../../components/Billing/SelectInventoryUnitsModal";
+import {
+  isUnitTracked,
+  saveErrorMessage,
+  serialLineError,
+  serialPayloadFields,
+  serialResetForEffect,
+  serialResetForProduct,
+} from "./stockAdjustmentSerial";
 import { usePrintModal } from "../../context/PrintModalContext";
 
 import {
@@ -66,6 +76,11 @@ type LineRow = {
   batch_barcode: string | null;
   batch_expiry: string | null;
   batch_available: number | null;
+  // Serial/IMEI units (see ./stockAdjustmentSerial.ts): new entries for a
+  // Stock In line, exact existing AVAILABLE unit ids for a Stock Out line.
+  tracking_mode: string;
+  units: InventoryUnitLine[];
+  unit_ids: number[];
 };
 
 const emptyRow = (): LineRow => ({
@@ -86,6 +101,9 @@ const emptyRow = (): LineRow => ({
   batch_barcode: null,
   batch_expiry: null,
   batch_available: null,
+  tracking_mode: "quantity",
+  units: [],
+  unit_ids: [],
 });
 
 const toNumber = (value: unknown) => Number(value ?? 0) || 0;
@@ -179,6 +197,7 @@ export default function StockAdjustmentPage() {
       batch_barcode: null,
       batch_expiry: null,
       batch_available: null,
+      ...serialResetForProduct(product),
     });
   };
 
@@ -242,6 +261,12 @@ export default function StockAdjustmentPage() {
   const [batchStep, setBatchStep] = useState<"selection" | "existing" | "create" | null>(null);
 
   const batchRow = rows.find((r) => r.key === batchRowKey) || null;
+
+  // ── Serial/IMEI unit flows (reuse Purchase entry + Sales picker modals) ──
+  const [unitsRowKey, setUnitsRowKey] = useState<string | null>(null);
+  const [pickRowKey, setPickRowKey] = useState<string | null>(null);
+  const unitsRow = rows.find((r) => r.key === unitsRowKey) || null;
+  const pickRow = rows.find((r) => r.key === pickRowKey) || null;
 
   const openBatchFlow = (key: string) => {
     setBatchRowKey(key);
@@ -367,6 +392,15 @@ export default function StockAdjustmentPage() {
       toast.error(`${missingBatch.product_name} requires a batch to be selected for a Stock Out adjustment.`);
       return null;
     }
+    // Serial/IMEI lines must carry exactly |qty| units (UX mirror of the
+    // backend's count rule -- the backend re-validates everything).
+    for (const row of validRows) {
+      const serialError = serialLineError(row);
+      if (serialError) {
+        toast.error(serialError);
+        return null;
+      }
+    }
 
     return validRows.map((row) => {
       const adjType = adjustmentTypes.find((t) => String(t.id) === row.adjustmentTypeId);
@@ -381,6 +415,7 @@ export default function StockAdjustmentPage() {
         unit_cost: toNumber(row.rate),
         reason: [adjType?.name, row.note].filter(Boolean).join(" — ") || null,
         batch_id: row.batch_id ?? null,
+        ...serialPayloadFields(row),
       };
     });
   };
@@ -446,7 +481,7 @@ export default function StockAdjustmentPage() {
       handleReset();
       loadNextAdjustmentNo();
     } catch (error: any) {
-      toast.error(error?.response?.data?.detail || "Failed to record adjustment");
+      toast.error(saveErrorMessage(error));
     } finally {
       setSubmitting(false);
     }
@@ -589,7 +624,7 @@ export default function StockAdjustmentPage() {
                               </span>
                               <button
                                 type="button"
-                                onClick={() => updateRow(row.key, { product_id: "", product_name: "", product_code: "", stock: 0 })}
+                                onClick={() => updateRow(row.key, { product_id: "", product_name: "", product_code: "", stock: 0, ...serialResetForProduct(null) })}
                                 className="shrink-0 text-lg leading-none text-slate-400 hover:text-red-600"
                               >
                                 x
@@ -611,6 +646,25 @@ export default function StockAdjustmentPage() {
                             value={row.qty}
                             onChange={(event) => updateRow(row.key, { qty: event.target.value })}
                           />
+                          {row.product_id && isUnitTracked(row.tracking_mode) && (() => {
+                            const required = Math.abs(toNumber(row.qty));
+                            const count = row.effect === "in" ? row.units.length : row.unit_ids.length;
+                            const ok = required > 0 && count === required;
+                            const label = row.tracking_mode === "imei" ? "IMEI" : "Serial";
+                            return (
+                              <button
+                                type="button"
+                                data-testid={`serial-units-${row.key}`}
+                                onClick={() => (row.effect === "in" ? setUnitsRowKey(row.key) : setPickRowKey(row.key))}
+                                className={`mt-0.5 w-full rounded px-1 text-[10px] ${ok ? "text-[#0146AD] hover:bg-blue-50" : "text-red-500 hover:bg-red-50"}`}
+                                title={row.effect === "in"
+                                  ? `Enter ${required} new ${label} value(s)`
+                                  : `Select the exact ${label} unit(s) being removed`}
+                              >
+                                {row.effect === "in" ? `${label}s ${count}/${required}` : `Units ${count}/${required}`}
+                              </button>
+                            );
+                          })()}
                         </td>
                         <td className="px-3 py-1.5 text-gray-500 border-b border-r border-gray-200">{row.unit}</td>
                         <td className="px-2 py-1.5 min-w-[150px] border-b border-r border-gray-200">
@@ -666,10 +720,13 @@ export default function StockAdjustmentPage() {
                               const selected = adjustmentTypes.find(
                                 (t) => String(t.id) === event.target.value,
                               );
+                              const nextEffect = selected?.effect === "in" ? "in" : "out";
                               updateRow(row.key, {
                                 adjustmentTypeId: event.target.value,
                                 // Direction follows the type — see AdjustmentTypeForm.
-                                effect: selected?.effect === "in" ? "in" : "out",
+                                effect: nextEffect,
+                                // Units entered for one direction don't apply to the other.
+                                ...serialResetForEffect(row, nextEffect),
                               });
                             }}
                           >
@@ -848,6 +905,32 @@ export default function StockAdjustmentPage() {
         productName={batchRow?.product_name || ""}
         defaultPurchaseCost={batchRow ? Number(batchRow.rate) || 0 : 0}
         onCreated={handleBatchCreated}
+      />
+
+      <NewInventoryUnitsModal
+        open={!!unitsRow}
+        onClose={() => setUnitsRowKey(null)}
+        productName={unitsRow?.product_name || ""}
+        trackingMode={unitsRow?.tracking_mode === "imei" ? "imei" : "serial"}
+        requiredQty={unitsRow ? Math.abs(toNumber(unitsRow.qty)) : 0}
+        existingUnits={unitsRow?.units}
+        onSave={(units) => {
+          if (unitsRowKey) updateRow(unitsRowKey, { units, unit_ids: [] });
+          setUnitsRowKey(null);
+        }}
+      />
+
+      <SelectInventoryUnitsModal
+        open={!!pickRow}
+        onClose={() => setPickRowKey(null)}
+        productId={pickRow ? Number(pickRow.product_id) || null : null}
+        productName={pickRow?.product_name || ""}
+        trackingMode={pickRow?.tracking_mode === "imei" ? "imei" : "serial"}
+        existingUnitIds={pickRow?.unit_ids}
+        onSave={(unitIds) => {
+          if (pickRowKey) updateRow(pickRowKey, { unit_ids: unitIds, units: [] });
+          setPickRowKey(null);
+        }}
       />
     </Layout>
   );
