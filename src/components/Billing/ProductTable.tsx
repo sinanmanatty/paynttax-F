@@ -42,6 +42,7 @@ import SelectInventoryUnitsModal from "./SelectInventoryUnitsModal";
 import type { Batch } from "../../services/inventory/batchService";
 import { getBatchByBarcode } from "../../services/inventory/batchService";
 import { backdropDismiss } from "../../utils/backdropDismiss";
+import { useAuthStore } from "../../store/authStore";
 
 // Batches originate on the purchase side — only these document types get
 // the "Create New Batch" option; everywhere else (sales side) can only
@@ -730,6 +731,8 @@ export default function ProductTable({
   inventoryUnitMode,
   country = null,
 }: Props) {
+  const businessCategory = useAuthStore((state) => state.businessCategory);
+  const canUseSerializedInventory = businessCategory === "HYPERMARKET";
   const isPresetMode = presetItems !== undefined;
   const rawCols = isPresetMode ? presetCols : (columnConfig[type] ?? standardCols);
   // Substitute the country-aware VAT/GST/Tax labels into any column def
@@ -832,14 +835,18 @@ export default function ProductTable({
   // PURCHASE_SIDE_TYPES set used for batches): never Purchase Order,
   // Purchase Return, Sales, Sales Return, or Stock Adjustment, all of
   // which also render this shared table.
-  const allowUnitEntry = type === "purchase" || inventoryUnitMode === "receive";
+  const allowUnitEntry =
+    canUseSerializedInventory &&
+    (type === "purchase" || inventoryUnitMode === "receive");
   const [unitsRowIdx, setUnitsRowIdx] = useState<number | null>(null);
 
   // Phase 3D/3E.2 -- serial/IMEI unit SELLING or RETURNING. Gated ONLY
   // by the explicit inventoryUnitMode prop (never inferred from `type`
   // or from a row's tracking_mode alone) -- see this component's Props
   // docstring.
-  const allowUnitSelection = inventoryUnitMode === "sell" || inventoryUnitMode === "return";
+  const allowUnitSelection =
+    canUseSerializedInventory &&
+    (inventoryUnitMode === "sell" || inventoryUnitMode === "return");
   const [sellUnitsRowIdx, setSellUnitsRowIdx] = useState<number | null>(null);
   const [returnUnitsRowIdx, setReturnUnitsRowIdx] = useState<number | null>(null);
 

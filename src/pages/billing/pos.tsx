@@ -36,6 +36,7 @@ import type { HoldItem } from "../../components/POS/RecallHoldModal";
 import POSPaymentPage from "../../components/payment/POSPaymentPage";
 import BatchPickerModal from "../../components/Billing/BatchPickerModal";
 import SelectInventoryUnitsModal from "../../components/Billing/SelectInventoryUnitsModal";
+import { useAuthStore } from "../../store/authStore";
 
 import {
   getProducts,
@@ -145,6 +146,8 @@ const normalizeProduct = (product: any) => {
 };
 
 export default function POS() {
+  const businessCategory = useAuthStore((state) => state.businessCategory);
+  const canUseSerializedInventory = businessCategory === "HYPERMARKET";
   const navigate = useNavigate();
 
   const [openDrawer, setOpenDrawer] = useState(false);
@@ -697,6 +700,13 @@ export default function POS() {
   const productsForPos = useMemo(() => {
     return products
       .filter((product: any) => !isRawMaterial(product))
+      .filter(
+        (product: any) =>
+          canUseSerializedInventory ||
+          !["serial", "imei"].includes(
+            String(product.tracking_mode || "quantity").toLowerCase(),
+          ),
+      )
       .map((product: any) => {
         const normalizedProduct = normalizeProduct(product);
         const categoryId = getCategoryId(normalizedProduct);
@@ -712,7 +722,7 @@ export default function POS() {
           stock: stockByProductId.get(Number(normalizedProduct.id)) ?? 0,
         };
       });
-  }, [products, categoryNameById, stockByProductId]);
+  }, [products, categoryNameById, stockByProductId, canUseSerializedInventory]);
 
   // Services and Non-Inventory items never carry stock — same rule the rest
   // of the app uses (see is_inventory_tracked backend-side, and the same

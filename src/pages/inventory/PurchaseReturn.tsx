@@ -157,6 +157,7 @@ export default function PurchaseReturnPage() {
   const { openPrintForm } = usePrintModal();
   // backend purchase_return has no user_id column — only need role for UI lock
   const role = useAuthStore((s) => s.role);
+  const canUseSerializedInventory = useAuthStore((s) => s.businessCategory) === "HYPERMARKET";
   const isNormalUser = role === "user";
 
   const [formState, setFormState] = useState<Record<string, any>>({
@@ -263,7 +264,9 @@ export default function PurchaseReturnPage() {
     setLoadingItems(true);
     Promise.all([
       getReturnableItems(Number(purchaseId)),
-      getReturnableInventoryUnits(Number(purchaseId)).catch(() => ({ data: { data: { units: [] } } })),
+      canUseSerializedInventory
+        ? getReturnableInventoryUnits(Number(purchaseId)).catch(() => ({ data: { data: { units: [] } } }))
+        : Promise.resolve({ data: { data: { units: [] as ReturnableInventoryUnit[] } } }),
     ])
       .then(([res, unitRes]) => {
         const data = res.data?.data;
@@ -718,15 +721,17 @@ export default function PurchaseReturnPage() {
               onSelectedCountChange={setSelectedCount}
             />
 
-            <PurchaseReturnInventoryUnitSelector
-              units={returnableUnits}
-              selectedIds={selectedUnitIds}
-              onChange={(ids) => {
-                setSelectedUnitIds(ids);
-                unitReturnIdempotencyRef.current = null;
-              }}
-              loading={loadingItems}
-            />
+            {canUseSerializedInventory && (
+              <PurchaseReturnInventoryUnitSelector
+                units={returnableUnits}
+                selectedIds={selectedUnitIds}
+                onChange={(ids) => {
+                  setSelectedUnitIds(ids);
+                  unitReturnIdempotencyRef.current = null;
+                }}
+                loading={loadingItems}
+              />
+            )}
 
             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-3 bg-[#ebf2fe]">
               <div className="col-span-7">

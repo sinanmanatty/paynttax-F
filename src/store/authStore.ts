@@ -26,6 +26,9 @@ export type BusinessCategory =
   | "WHOLESALE"
   | "PHARMACY";
 
+const normalizeBusinessCategory = (category: BusinessCategory | null | undefined) =>
+  category ? (category.trim().toUpperCase() as BusinessCategory) : null;
+
 interface AuthState {
   user: string | null;
   userId: number | null;
@@ -73,7 +76,7 @@ export const useAuthStore = create<AuthState>()(
           userId,
           role,
           permissions: normalizePermissions(permissions),
-          businessCategory,
+          businessCategory: normalizeBusinessCategory(businessCategory),
           staffRole,
           assignedKitchenId,
         })),
@@ -90,6 +93,14 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: "auth-storage", // localStorage key
+      merge: (persisted, current) => {
+        const saved = persisted as Partial<AuthState> | null;
+        return {
+          ...current,
+          ...saved,
+          businessCategory: normalizeBusinessCategory(saved?.businessCategory),
+        };
+      },
     },
   ),
 );

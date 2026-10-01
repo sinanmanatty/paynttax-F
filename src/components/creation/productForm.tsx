@@ -561,6 +561,7 @@ export default function ProductForm({
   // as admin, matching backend roleGuard._staff_role() default.
   const staffRole = useAuthStore((state) => state.staffRole);
   const businessCategory = useAuthStore((state) => state.businessCategory);
+  const canUseElectronics = businessCategory === "HYPERMARKET";
   const isRestaurantOrCafe = businessCategory === "RESTAURANT" || businessCategory === "CAFE";
   const isAdminStaff = !staffRole || staffRole === "admin";
   const [taxes, setTaxes] = useState<any[]>([]);
@@ -591,6 +592,7 @@ export default function ProductForm({
     (c) => String(c.id) === form.category_id,
   );
   const isElectronics =
+    canUseElectronics &&
     form.item_type === "product" &&
     !portionEnabled &&
     selectedCategory?.category_type === "electronics";

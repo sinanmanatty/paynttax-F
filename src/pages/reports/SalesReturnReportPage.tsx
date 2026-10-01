@@ -5,6 +5,7 @@ import ReportListPage, { type ReportPageConfig } from "../../components/reports/
 import { salesReturnReportColumns } from "../../components/columns/salesReturnReportColumns";
 import { getReportErrorMessage, getSalesReturnReport } from "../../services/reports/reportsService";
 import InspectSalesReturnModal from "../../components/Billing/InspectSalesReturnModal";
+import { useAuthStore } from "../../store/authStore";
 
 const localDate = (date: Date) => {
   const year = date.getFullYear();
@@ -38,6 +39,7 @@ const normalizeSalesReturnRows = (rows: any[]) =>
 
 export default function SalesReturnReportPage() {
   const navigate = useNavigate();
+  const canInspectSerializedUnits = useAuthStore((s) => s.businessCategory) === "HYPERMARKET";
   const today = localDate(new Date());
   const [initialFilters] = useState(() => ({ fromDate: today, toDate: today }));
   const [data, setData] = useState<any[]>([]);
@@ -89,7 +91,7 @@ export default function SalesReturnReportPage() {
     // key (same pattern as BankBookReportPage.tsx/CashBookReportPage.tsx)
     // to open the inspection modal for this row's return, alongside its
     // existing expand-for-item-details behavior.
-    actions: { print: true, edit: true, view: true },
+    actions: { print: true, edit: true, view: canInspectSerializedUnits },
     onActionClick: (type, row) => {
       if (type === "edit") {
         if (row?.canEdit === false || row?.isEditLocked) {
@@ -113,12 +115,14 @@ export default function SalesReturnReportPage() {
   return (
     <>
       <ReportListPage config={config} />
-      <InspectSalesReturnModal
-        open={inspectReturnId !== null}
-        onClose={() => setInspectReturnId(null)}
-        returnId={inspectReturnId}
-        onChanged={() => loadSalesReturnReport(initialFilters)}
-      />
+      {canInspectSerializedUnits && (
+        <InspectSalesReturnModal
+          open={inspectReturnId !== null}
+          onClose={() => setInspectReturnId(null)}
+          returnId={inspectReturnId}
+          onChanged={() => loadSalesReturnReport(initialFilters)}
+        />
+      )}
     </>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
 import { getAllProducts } from "../../services/inventory/productService";
+import { useAuthStore } from "../../store/authStore";
 
 export interface Product {
   id: number;
@@ -22,6 +23,8 @@ export interface Product {
   sale_tax_percent?: number;
   selling_price_inc_tax?: number;
   is_tax_on_margin?: boolean;
+  tracking_mode?: "quantity" | "serial" | "imei" | string;
+  electronics_details?: unknown;
 }
 
 interface Props {
@@ -101,6 +104,8 @@ export default function ProductSearchInput({
   onSelect,
   forPurchase = false,
 }: Props) {
+  const businessCategory = useAuthStore((state) => state.businessCategory);
+  const canUseElectronics = businessCategory === "HYPERMARKET";
   const [products, setProducts] = useState<Product[]>(sharedProducts);
   const [filtered, setFiltered] = useState<Product[]>([]);
   const [search, setSearch] = useState(value || "");
@@ -148,6 +153,8 @@ export default function ProductSearchInput({
   // usual, but get their own exclusion below (isNonPurchasableDish).
   const isRawMaterial = (p: Product) =>
     (p.item_type || "product").toLowerCase() === "raw_material";
+  const isSerialized = (p: Product) =>
+    ["serial", "imei"].includes((p.tracking_mode || "quantity").toLowerCase());
 
   // ── Filter on search ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -159,6 +166,7 @@ export default function ProductSearchInput({
     setFiltered(
       products
         .filter((p) => (forPurchase ? true : !isRawMaterial(p)))
+        .filter((p) => canUseElectronics || !isSerialized(p))
         .filter(
           (p) => {
             const name = (p.name ?? p.product_name ?? "").toLowerCase();
@@ -172,7 +180,7 @@ export default function ProductSearchInput({
         )
         .slice(0, 10),
     );
-  }, [search, products, forPurchase]);
+  }, [search, products, forPurchase, canUseElectronics]);
 
   // ── Calculate dropdown position from input element ────────────────────────
   const updateDropPos = () => {
@@ -224,6 +232,10 @@ export default function ProductSearchInput({
   }, [open]);
 
   const handleSelect = (p: Product) => {
+    if (!canUseElectronics && isSerialized(p)) {
+      toast.error("Serialized products are available only for Hypermarket businesses.");
+      return;
+    }
     // Defensive re-check on top of the dropdown filter above — covers the
     // case where `products` hasn't refreshed yet after a type change.
     if (!forPurchase && isRawMaterial(p)) {

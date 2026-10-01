@@ -3,12 +3,19 @@ import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
 import { Link, useLocation } from "react-router-dom";
 
+type ModuleTab = {
+  name: string;
+  path: string;
+  permission: string;
+  requiresCategory?: string[];
+};
+
 // Visible label/order only — every `path`/`permission` below is untouched,
 // so no route or access-control behavior changes. "Billing" here (path
 // "/billing") is the Sales Invoice creation page; the sidebar module it
 // lives under stays named "Billing" (Sidebar.tsx / config/sidebar.ts are
 // not touched by this rename), only this in-page tab now reads "Sales".
-const billingTabs = [
+const billingTabs: ModuleTab[] = [
   { name: "Sales", path: "/billing", permission: "BILLING" },
   { name: "Quotation", path: "/billing/quotation", permission: "QUOTATION" },
   { name: "Sales Order", path: "/billing/order", permission: "SALES_ORDER" },
@@ -36,14 +43,15 @@ const billingTabs = [
   { name: "Ledger Fund", path: "/billing/ledger", permission: "LEDGER_FUND" },
 ];
 
-const inventoryTabs = [
+const inventoryTabs: ModuleTab[] = [
   { name: "Item", path: "/inventory/add-product", permission: "ITEM" },
   { name: "Stock", path: "/inventory/stock", permission: "STOCK" },
-  { name: "Inventory Units", path: "/inventory/units", permission: "STOCK" },
+  { name: "Inventory Units", path: "/inventory/units", permission: "STOCK", requiresCategory: ["HYPERMARKET"] },
   {
     name: "Serialized Transfers",
     path: "/inventory/unit-transfers",
     permission: "STOCK",
+    requiresCategory: ["HYPERMARKET"],
   },
   {
     name: "Stock Adjustment",
@@ -68,7 +76,7 @@ const inventoryTabs = [
   },
 ];
 
-const kotTabs = [
+const kotTabs: ModuleTab[] = [
   { name: "Order Type", path: "/kot-masters/order-type", permission: "KOT_MASTERS" },
   { name: "Kitchen Master", path: "/kot-masters/kitchens", permission: "KOT_MASTERS" },
   { name: "Floor Master", path: "/kot-masters/floors", permission: "KOT_MASTERS" },
@@ -88,15 +96,20 @@ export default function ModuleTabs({
 }) {
   const location = useLocation();
   const permissions = useAuthStore((state) => state.permissions);
+  const businessCategory = useAuthStore((state) => state.businessCategory);
 
   const tabs =
     type === "inventory" ? inventoryTabs : type === "kot" ? kotTabs : billingTabs;
 
-  const filteredTabs = permissions?.includes("ALL")
-    ? tabs
-    : tabs.filter(
-        (tab) => hasPermission(permissions, tab.permission),
-      );
+  const filteredTabs = tabs.filter((tab) => {
+    if (
+      tab.requiresCategory &&
+      !tab.requiresCategory.includes(businessCategory || "")
+    ) {
+      return false;
+    }
+    return permissions?.includes("ALL") || hasPermission(permissions, tab.permission);
+  });
 
   return (
     <div className="overflow-x-auto border-b border-gray-300">

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { InventoryUnitSummary as Unit } from "../../services/inventory/inventoryUnitService";
 import InventoryUnitDetailsDrawer from "./InventoryUnitDetailsDrawer";
+import { useAuthStore } from "../../store/authStore";
 
 type UnitGroup = {
   itemName: string;
@@ -9,7 +10,8 @@ type UnitGroup = {
 
 export default function InventoryUnitSummary({ groups }: { groups: UnitGroup[] }) {
   const [selectedUnitId, setSelectedUnitId] = useState<number | null>(null);
-  if (groups.length === 0) return null;
+  const businessCategory = useAuthStore((state) => state.businessCategory);
+  if (businessCategory !== "HYPERMARKET" || groups.length === 0) return null;
 
   return (
     <div className="mt-4 space-y-3 border-t border-slate-200 pt-4">

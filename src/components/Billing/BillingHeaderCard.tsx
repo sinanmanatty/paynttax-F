@@ -22,6 +22,7 @@ interface Props {
   onAdvancedOpenChange?: (open: boolean) => void;
   showDropdownControls?: boolean;
   basicInfo?: ReactNode;
+  hiddenActions?: string[];
 }
 
 export default function BillingHeaderCard({
@@ -38,6 +39,7 @@ export default function BillingHeaderCard({
   onAdvancedOpenChange,
   showDropdownControls = false,
   basicInfo,
+  hiddenActions = [],
 }: Props) {
   const { t } = useLanguage();
   const [internalAdvancedOpen, setInternalAdvancedOpen] = useState(true);
@@ -116,8 +118,11 @@ export default function BillingHeaderCard({
 
         {(!showDropdownControls || basicOpen) && (
           <div className="flex flex-wrap justify-start gap-2 md:justify-end">
-            {actions.map((btn, i) => {
-              const icon = "icon" in btn ? btn.icon : undefined;
+            {actions.filter((btn) => {
+              const action = "action" in btn ? btn.action : undefined;
+              return !action || !hiddenActions.includes(action);
+            }).map((btn, i) => {
+              const icon = ("icon" in btn ? btn.icon : undefined) as ReactNode;
               const iconOnly = "iconOnly" in btn ? Boolean(btn.iconOnly) : false;
               const variant =
                 "variant" in btn &&

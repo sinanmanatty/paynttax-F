@@ -169,8 +169,8 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       children: [
         { name: "Item", path: "/inventory/add-product", permission: "ITEM" },
         { name: "Stock", path: "/inventory/stock", permission: "STOCK" },
-        { name: "Inventory Units", path: "/inventory/units", permission: "STOCK" },
-        { name: "Serialized Transfers", path: "/inventory/unit-transfers", permission: "STOCK" },
+        { name: "Inventory Units", path: "/inventory/units", permission: "STOCK", requiresCategory: ["HYPERMARKET"] },
+        { name: "Serialized Transfers", path: "/inventory/unit-transfers", permission: "STOCK", requiresCategory: ["HYPERMARKET"] },
         {
           name: "Stock Adjustment",
           path: "/inventory/stock-adjustment",
@@ -652,8 +652,8 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       children: [
         { name: "Item", path: "/inventory/add-product", permission: "ITEM" },
         { name: "Stock", path: "/inventory/stock", permission: "STOCK" },
-        { name: "Inventory Units", path: "/inventory/units", permission: "STOCK" },
-        { name: "Serialized Transfers", path: "/inventory/unit-transfers", permission: "STOCK" },
+        { name: "Inventory Units", path: "/inventory/units", permission: "STOCK", requiresCategory: ["HYPERMARKET"] },
+        { name: "Serialized Transfers", path: "/inventory/unit-transfers", permission: "STOCK", requiresCategory: ["HYPERMARKET"] },
         {
           name: "Stock Adjustment",
           path: "/inventory/stock-adjustment",

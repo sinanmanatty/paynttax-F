@@ -566,7 +566,7 @@ export default function AppRoutes() {
       <Route
         path="/inventory/units"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="STOCK">
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="STOCK" requiresCategory={["HYPERMARKET"]}>
             <InventoryUnitsPage />
           </ProtectedRoute>
         }
@@ -575,7 +575,7 @@ export default function AppRoutes() {
       <Route
         path="/inventory/unit-transfers"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="STOCK">
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="STOCK" requiresCategory={["HYPERMARKET"]}>
             <InventoryUnitTransfersPage />
           </ProtectedRoute>
         }

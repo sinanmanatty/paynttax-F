@@ -198,6 +198,7 @@ function ReturnForm({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function SalesReturnPage() {
+  const businessCategory = useAuthStore((state) => state.businessCategory);
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -722,6 +723,9 @@ export default function SalesReturnPage() {
 
           <BillingHeaderCard
             type={type}
+            hiddenActions={
+              businessCategory === "HYPERMARKET" ? [] : ["no_bill_return"]
+            }
             basicOpen={basicOpen}
             advancedOpen={advancedOpen}
             onBasicOpenChange={setBasicOpen}
@@ -863,12 +867,14 @@ export default function SalesReturnPage() {
           whatever draft is currently open in this page's own form -- on
           success, send the user to the report list where the new return
           (and its Inspection action, PART 7) is visible. */}
-      <NoBillReturnModal
-        open={showNoBillReturn}
-        onClose={() => setShowNoBillReturn(false)}
-        refundMethod={formState.refund_method || "CASH"}
-        onCreated={() => navigate("/report/sales-return-report")}
-      />
+      {businessCategory === "HYPERMARKET" && (
+        <NoBillReturnModal
+          open={showNoBillReturn}
+          onClose={() => setShowNoBillReturn(false)}
+          refundMethod={formState.refund_method || "CASH"}
+          onCreated={() => navigate("/report/sales-return-report")}
+        />
+      )}
 
       <CreateItemDrawer
         open={itemDrawerOpen}

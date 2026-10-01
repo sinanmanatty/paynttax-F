@@ -177,7 +177,7 @@ const Login = () => {
           "user",
           data.user.permissions || [],
           data.user.id,
-          null,
+          data.user.business_category || null,
           data.user.staff_role || null,
           data.user.assigned_kitchen_id ?? null,
         );
