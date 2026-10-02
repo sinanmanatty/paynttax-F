@@ -31,8 +31,10 @@ import {
   isUnitTracked,
   saveErrorMessage,
   serialLineError,
+  serialLocationError,
   serialPayloadFields,
   serialResetForEffect,
+  serialResetForLocationChange,
   serialResetForProduct,
 } from "./stockAdjustmentSerial";
 import { usePrintModal } from "../../context/PrintModalContext";
@@ -174,8 +176,20 @@ export default function StockAdjustmentPage() {
 
   const handleStockLocationChange = (locationId: string) => {
     const location = stockLocations.find((item) => String(item.id) === locationId);
-    handleFormChange("stock_location_id", locationId);
-    handleFormChange("stock_location_name", location?.name || "");
+    const changed = String(formState.stock_location_id || "") !== locationId;
+    setFormState((prev) => ({
+      ...prev,
+      stock_location_id: locationId,
+      stock_location_name: location?.name || "",
+    }));
+    if (changed) {
+      setRows((prev) => prev.map((row) => ({
+        ...row,
+        ...serialResetForLocationChange(row),
+      })));
+      setUnitsRowKey(null);
+      setPickRowKey(null);
+    }
   };
 
   const updateRow = (key: string, patch: Partial<LineRow>) =>
@@ -395,6 +409,11 @@ export default function StockAdjustmentPage() {
     // Serial/IMEI lines must carry exactly |qty| units (UX mirror of the
     // backend's count rule -- the backend re-validates everything).
     for (const row of validRows) {
+      const locationError = serialLocationError(row, formState.stock_location_id);
+      if (locationError) {
+        toast.error(locationError);
+        return null;
+      }
       const serialError = serialLineError(row);
       if (serialError) {
         toast.error(serialError);
@@ -443,6 +462,16 @@ export default function StockAdjustmentPage() {
     if (!buildItems()) return;
     printAfterSaveRef.current = true;
     setConfirmOpen(true);
+  };
+
+  const openSerialUnitFlow = (row: LineRow) => {
+    const locationError = serialLocationError(row, formState.stock_location_id);
+    if (locationError) {
+      toast.error(locationError);
+      return;
+    }
+    if (row.effect === "in") setUnitsRowKey(row.key);
+    else setPickRowKey(row.key);
   };
 
   const handleConfirmedSave = async () => {
@@ -655,7 +684,7 @@ export default function StockAdjustmentPage() {
                               <button
                                 type="button"
                                 data-testid={`serial-units-${row.key}`}
-                                onClick={() => (row.effect === "in" ? setUnitsRowKey(row.key) : setPickRowKey(row.key))}
+                                onClick={() => openSerialUnitFlow(row)}
                                 className={`mt-0.5 w-full rounded px-1 text-[10px] ${ok ? "text-[#0146AD] hover:bg-blue-50" : "text-red-500 hover:bg-red-50"}`}
                                 title={row.effect === "in"
                                   ? `Enter ${required} new ${label} value(s)`
@@ -926,6 +955,8 @@ export default function StockAdjustmentPage() {
         productId={pickRow ? Number(pickRow.product_id) || null : null}
         productName={pickRow?.product_name || ""}
         trackingMode={pickRow?.tracking_mode === "imei" ? "imei" : "serial"}
+        locationId={formState.stock_location_id ? Number(formState.stock_location_id) : null}
+        requireLocationMatch
         existingUnitIds={pickRow?.unit_ids}
         onSave={(unitIds) => {
           if (pickRowKey) updateRow(pickRowKey, { unit_ids: unitIds, units: [] });

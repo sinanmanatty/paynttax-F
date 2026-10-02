@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   saveErrorMessage,
   serialLineError,
+  serialLocationError,
   serialPayloadFields,
   serialResetForEffect,
+  serialResetForLocationChange,
   serialResetForProduct,
   type SerialFields,
 } from "./stockAdjustmentSerial";
@@ -89,5 +91,18 @@ describe("stock adjustment serial/IMEI payload", () => {
     expect(saveErrorMessage({ response: { status: 400, data: { detail: "Already in use for this account: SN-1" } } }))
       .toBe("Already in use for this account: SN-1");
     expect(saveErrorMessage(new Error("network"))).toBe("Failed to record adjustment");
+  });
+
+  it("11. tracked IN/OUT require a real location before exact-unit work", () => {
+    expect(serialLocationError(row(), null)).toMatch(/Select a stock location/);
+    expect(serialLocationError(row({ effect: "out" }), "")).toMatch(/Select a stock location/);
+    expect(serialLocationError(row(), 7)).toBeNull();
+    expect(serialLocationError(row({ tracking_mode: "quantity" }), null)).toBeNull();
+  });
+
+  it("12. location changes clear tracked unit state only", () => {
+    expect(serialResetForLocationChange(row({ units: [{ serial_number: "SN-1" }], unit_ids: [4] })))
+      .toEqual({ units: [], unit_ids: [] });
+    expect(serialResetForLocationChange(row({ tracking_mode: "quantity" }))).toEqual({});
   });
 });

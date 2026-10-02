@@ -38,7 +38,22 @@ export const serialResetForProduct = (product: { tracking_mode?: string | null }
 export const serialResetForEffect = (row: Pick<SerialFields, "effect">, nextEffect: "in" | "out") =>
   row.effect === nextEffect ? {} : { units: [] as InventoryUnitLine[], unit_ids: [] as number[] };
 
+/** Exact-unit selections belong to one physical location. Changing that
+ * location invalidates entered IN units and selected OUT unit ids. */
+export const serialResetForLocationChange = (row: Pick<SerialFields, "tracking_mode">) =>
+  isUnitTracked(row.tracking_mode)
+    ? { units: [] as InventoryUnitLine[], unit_ids: [] as number[] }
+    : {};
+
 const unitLabel = (mode: string) => (String(mode).toLowerCase() === "imei" ? "IMEI" : "serial number");
+
+export const serialLocationError = (
+  row: Pick<SerialFields, "tracking_mode">,
+  locationId: number | string | null | undefined,
+): string | null =>
+  isUnitTracked(row.tracking_mode) && !locationId
+    ? "Select a stock location before entering or selecting serial/IMEI units."
+    : null;
 
 /** UX-level check mirroring the backend count rule. Returns an error message
  * or null. The backend stays the authority (existence, status, duplicates,
