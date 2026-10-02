@@ -581,6 +581,8 @@ interface Props {
    * setting qty=N on one row like "sell" does.
    */
   inventoryUnitMode?: "receive" | "sell" | "return";
+  /** Physical location used by Sales Invoice exact-unit selection. */
+  inventoryUnitLocationId?: number | null;
 }
 
 // ─── Specification Modal ──────────────────────────────────────────────────────
@@ -729,6 +731,7 @@ export default function ProductTable({
   taxMode = "exclusive",
   enableBarcodeScanner = false,
   inventoryUnitMode,
+  inventoryUnitLocationId,
   country = null,
 }: Props) {
   const businessCategory = useAuthStore((state) => state.businessCategory);
@@ -1988,6 +1991,8 @@ export default function ProductTable({
         productName={sellUnitsRowIdx !== null ? String(rows[sellUnitsRowIdx]?.product_name || "") : ""}
         trackingMode={sellUnitsRowIdx !== null ? ((rows[sellUnitsRowIdx] as any)?.tracking_mode === "imei" ? "imei" : "serial") : "serial"}
         existingUnitIds={sellUnitsRowIdx !== null ? (rows[sellUnitsRowIdx] as any)?.unit_ids : undefined}
+        locationId={inventoryUnitLocationId}
+        requireLocationMatch
         onSave={handleSellUnitsSaved}
       />
 

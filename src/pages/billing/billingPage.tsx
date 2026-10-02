@@ -1185,6 +1185,9 @@ export default function BillingPage() {
               key={tableResetKey}
               type="billing"
               inventoryUnitMode="sell"
+              inventoryUnitLocationId={
+                formState.stock_location_id ? Number(formState.stock_location_id) : null
+              }
               taxMode={formState.tax_mode || "exclusive"}
               initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}

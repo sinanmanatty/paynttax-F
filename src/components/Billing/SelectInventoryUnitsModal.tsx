@@ -45,6 +45,10 @@ interface SelectInventoryUnitsModalProps {
    * selected unit must belong to that invoice item"). Ignored in "sell"
    * mode. */
   invoiceItemId?: number | null;
+  /** Sale mode only. When enabled, list exact units from this physical
+   * invoice location. A missing location fails closed and loads no units. */
+  locationId?: number | null;
+  requireLocationMatch?: boolean;
   onSave: (unitIds: number[]) => void;
 }
 
@@ -75,6 +79,8 @@ export default function SelectInventoryUnitsModal({
   existingUnitIds,
   mode = "sell",
   invoiceItemId,
+  locationId,
+  requireLocationMatch = false,
   onSave,
 }: SelectInventoryUnitsModalProps) {
   const [units, setUnits] = useState<AvailableInventoryUnit[]>([]);
@@ -85,8 +91,14 @@ export default function SelectInventoryUnitsModal({
   useEffect(() => {
     if (!open || !productId) return;
     const priorIds = existingUnitIds || [];
-    setSelected(new Set(priorIds));
     setQuery("");
+    if (mode === "sell" && requireLocationMatch && !locationId) {
+      setSelected(new Set());
+      setUnits([]);
+      toast.error("Select a stock location before choosing serial/IMEI units");
+      return;
+    }
+    setSelected(new Set(priorIds));
     setLoading(true);
 
     const fetchUnits =
@@ -95,7 +107,10 @@ export default function SelectInventoryUnitsModal({
             product_id: productId,
             ...(invoiceItemId ? { invoice_item_id: invoiceItemId } : {}),
           })
-        : getAvailableInventoryUnits({ product_id: productId });
+        : getAvailableInventoryUnits({
+            product_id: productId,
+            ...(locationId ? { location_id: locationId } : {}),
+          });
 
     fetchUnits
       .then(async (res) => {
@@ -124,12 +139,19 @@ export default function SelectInventoryUnitsModal({
           );
           owned = fetched.filter((u): u is AvailableInventoryUnit => !!u);
         }
-        setUnits([...owned, ...available]);
+        const locationCompatible = (unit: AvailableInventoryUnit) =>
+          mode !== "sell" ||
+          !requireLocationMatch ||
+          (locationId != null && unit.location_id === locationId);
+        const compatibleUnits = [...owned, ...available].filter(locationCompatible);
+        const compatibleIds = new Set(compatibleUnits.map((unit) => unit.id));
+        setUnits(compatibleUnits);
+        setSelected(new Set(priorIds.filter((id) => compatibleIds.has(id))));
       })
       .catch(() => toast.error("Failed to load available inventory units"))
       .finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, productId, mode, invoiceItemId]);
+  }, [open, productId, mode, invoiceItemId, locationId, requireLocationMatch]);
 
   if (!open) return null;
 
