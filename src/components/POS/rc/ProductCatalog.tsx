@@ -51,6 +51,13 @@ function isUnitTracked(product: any): boolean {
   return mode === "serial" || mode === "imei";
 }
 
+// Batch-tracked products (requires_batch=true) have no batch-selection step in
+// the KOT flow (no batch_id on a KOT line), and are hard-blocked server-side
+// at KOT creation. Same "never shown" convention as isUnitTracked above.
+function isBatchTracked(product: any): boolean {
+  return product.requires_batch === true;
+}
+
 const normalize = (v: any) => String(v || "").trim().toLowerCase();
 
 // Stock indicator is a colored line down the card's left edge -- no
@@ -139,6 +146,7 @@ export default function ProductCatalog({ products, categoryId, onAddItem, showIm
     return products.filter((p) => {
       if (isService(p)) return false;
       if (isUnitTracked(p)) return false;
+      if (isBatchTracked(p)) return false;
       const matchesCategory = categoryId === "all" || p.category_id === categoryId;
       if (!matchesCategory) return false;
       if (!q) return true;
