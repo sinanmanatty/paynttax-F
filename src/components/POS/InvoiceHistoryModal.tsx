@@ -93,7 +93,7 @@ export default function InvoiceHistoryModal({ open, onClose }: InvoiceHistoryMod
         customerPhone: full.phone || "",
         customerAddress: "",
         paymentMode,
-        bankDetails: resolvePrintBankDetails(banks, paymentMode),
+        bankDetails: resolvePrintBankDetails(banks, paymentMode, full.bank_id),
         salesman: "",
         items: (full.items || []).map((item) => ({
           name: item.product_name || "Item",

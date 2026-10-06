@@ -63,17 +63,12 @@ type BankOption = {
   payment_eligible?: boolean;
 };
 
-const bankPaymentModeKeys = new Set([
-  "bank",
-  "bank transfer",
-  "online",
-  "upi",
-  "card",
-  "google pay",
-  "neft",
-  "rtgs",
-  "imps",
-]);
+// Only the real BANK mode selects a Bank record (bank_id). UPI / CARD /
+// GOOGLE PAY / NEFT / ... are "List in Payment Mode" ledgers of their own:
+// the backend settles them through exactly that ledger (services/
+// accounting/rules/_shared.py::settlement_ledger), so they never show a
+// bank picker or carry a bank_id.
+const bankPaymentModeKeys = new Set(["bank"]);
 
 function normalizePaymentMode(value: unknown) {
   return String(value || "").trim().toLowerCase();

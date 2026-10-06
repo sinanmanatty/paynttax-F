@@ -86,17 +86,12 @@ type BankOption = {
 // Mirrors components/Billing/PaymentSection.tsx's bankPaymentModeKeys —
 // which mode strings should show the bank "Change" action / route through
 // the bank chooser instead of being posted as a plain mode name.
-const bankPaymentModeKeys = new Set([
-  "bank",
-  "bank transfer",
-  "online",
-  "upi",
-  "card",
-  "google pay",
-  "neft",
-  "rtgs",
-  "imps",
-]);
+// Only the real BANK mode selects a Bank record (bank_id). UPI / CARD /
+// GOOGLE PAY / NEFT / ... are "List in Payment Mode" ledgers of their own:
+// the backend settles them through exactly that ledger (services/
+// accounting/rules/_shared.py::settlement_ledger), so they never show a
+// bank picker or carry a bank_id.
+const bankPaymentModeKeys = new Set(["bank"]);
 
 function normalizePaymentModeKey(value: unknown) {
   return String(value || "").trim().toLowerCase();
@@ -387,7 +382,10 @@ export default function POSPaymentPage({
     currency: tenantCurrencyRef.current || undefined,
     tax_mode: "exclusive",
     payment_method: multiMode ? "MULTIPLE" : selectedPaymentMode,
-    bank_id: bankId ?? undefined,
+    // Invoice-level bank only for single-mode BANK (a legacy Bank-name mode
+    // is resolved by its name server-side); never a stale bank on CASH /
+    // UPI / CARD / any payment-mode ledger.
+    bank_id: !multiMode && normalizePaymentModeKey(selectedPaymentMode) === "bank" ? bankId ?? undefined : undefined,
     payments: buildPaymentSplits(),
     discount_amount: Number(discount.amount || 0),
     adjustment_amount: Number(adjustmentTotal || 0),
@@ -471,7 +469,7 @@ export default function POSPaymentPage({
       customerPhone: customer?.phone ?? customer?.mobile ?? customer?.phone_number ?? "",
       customerAddress: "",
       paymentMode,
-      bankDetails: resolvePrintBankDetails(banks, paymentMode),
+      bankDetails: resolvePrintBankDetails(banks, paymentMode, savedInvoice?.bank_id ?? bankId),
       salesman: employee?.name ?? employee?.employee_name ?? "",
       // Prefer the saved invoice's own lines: after create_invoice() every
       // line carries backend-calculated taxable_base/tax_amt (margin or

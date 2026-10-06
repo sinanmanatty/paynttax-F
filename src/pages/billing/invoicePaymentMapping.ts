@@ -38,8 +38,11 @@ export function buildInvoicePaymentPayload(formState: PaymentFormState) {
         : splits.length === 1 ? splits[0].mode
           : (formState.payment_method || "CASH"),
     // Only meaningful for the single-mode BANK path -- split payments carry
-    // their bank per split. Mirrors Purchase.
-    bank_id: splits.length === 0 ? (formState.bank_id || undefined) : undefined,
+    // their bank per split, and no other mode (CASH / CREDIT / UPI / CARD /
+    // any payment-mode ledger) ever sends a bank, stale or not.
+    bank_id: splits.length === 0 && isBankSplit(formState.payment_method || "")
+      ? (formState.bank_id || undefined)
+      : undefined,
     // Split-specific bank routing: a BANK split carries the bank it settles
     // through (picked in MultiplePaymentModal); other modes send null.
     payments: splits.map((p) => ({

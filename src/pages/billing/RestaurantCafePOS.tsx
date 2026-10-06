@@ -1035,7 +1035,7 @@ export default function RestaurantCafePOS() {
               customerPhone: orderMeta.customerPhone || "",
               customerAddress: orderMeta.deliveryAddress || "",
               paymentMode: printPaymentMode,
-              bankDetails: resolvePrintBankDetails(banks, printPaymentMode),
+              bankDetails: resolvePrintBankDetails(banks, printPaymentMode, invoice?.bank_id ?? bankId),
               salesman: orderMeta.waiterName || "",
               items: items.map((l) => ({
                 name: l.product_name,

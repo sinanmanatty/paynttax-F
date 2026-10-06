@@ -12,6 +12,8 @@ export type PrintBankDetails = {
 };
 
 type BankRecord = {
+  id?: number;
+  bank_id?: number;
   name?: string;
   account_name?: string;
   account_number?: string;
@@ -22,21 +24,6 @@ type BankRecord = {
   is_primary?: boolean;
   is_default?: boolean;
 };
-
-const bankPaymentModeKeys = new Set([
-  "bank",
-  "bank transfer",
-  "cheque",
-  "online",
-  "upi",
-  "card",
-  "google pay",
-  "neft",
-  "rtgs",
-  "imps",
-]);
-
-const cashPaymentModeKeys = new Set(["cash", "credit", "multiple"]);
 
 function normalizePaymentKey(value: unknown) {
   return String(value || "").trim().toLowerCase();
@@ -54,20 +41,33 @@ export function getPrintablePaymentMode(
   return formState.payment_method || formState.refund_method || fallback;
 }
 
+// Bank details printed on a document (2026-10-06 payment contract):
+//   * BANK            -> the document's own selected bank (bankId); a
+//                        document without one (legacy) keeps the old
+//                        primary / default / first-bank fallback.
+//   * a Bank's name   -> that bank (legacy bank-name payment mode).
+//   * anything else   -> none. CASH / CREDIT / MULTIPLE / CREDIT_NOTE and
+//                        every payment-mode ledger (UPI, CARD, GOOGLE PAY,
+//                        NEFT, ...) settle without a Bank record, so no
+//                        bank is shown for them.
 export function resolvePrintBankDetails(
   banks: BankRecord[],
   paymentMode: string,
+  bankId?: number | null,
 ): PrintBankDetails | null {
   const modeKey = normalizePaymentKey(paymentMode);
-  if (!modeKey || cashPaymentModeKeys.has(modeKey)) return null;
+  if (!modeKey) return null;
 
   const exactBank = banks.find((bank) => normalizePaymentKey(bank.name) === modeKey);
-  const fallbackBank =
-    banks.find((bank) => bank.is_primary) ||
-    banks.find((bank) => bank.is_default) ||
-    (bankPaymentModeKeys.has(modeKey) ? banks[0] : null);
+  const selectedBank =
+    modeKey === "bank"
+      ? (bankId != null ? banks.find((b) => (b.id ?? b.bank_id) === bankId) : undefined) ||
+        banks.find((b) => b.is_primary) ||
+        banks.find((b) => b.is_default) ||
+        banks[0]
+      : undefined;
 
-  const bank = exactBank || fallbackBank;
+  const bank = exactBank || selectedBank;
   if (!bank) return null;
 
   return {

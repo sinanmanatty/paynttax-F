@@ -1014,7 +1014,7 @@ export default function BillingPage() {
             savedInvoice?.tax_country ||
             printSnapshot?.country,
           paymentMode: savedPaymentMode,
-          bankDetails: resolvePrintBankDetails(banks, savedPaymentMode),
+          bankDetails: resolvePrintBankDetails(banks, savedPaymentMode, savedInvoice?.bank_id ?? formState.bank_id),
           subtotal:
             savedInvoice?.sub_total ?? printSnapshot?.subtotal ?? subTotal,
           taxAmount:
@@ -1109,7 +1109,7 @@ export default function BillingPage() {
       // is wired into the invoice form/schema.
       customerAddress: "",
       paymentMode,
-      bankDetails: resolvePrintBankDetails(banks, paymentMode),
+      bankDetails: resolvePrintBankDetails(banks, paymentMode, formState.bank_id),
       salesman: formState.employee_name || "",
       items: items
         .filter((i) => i.product_id && Number(i.product_id) !== 0 || (i.product_name && Number(i.qty || 0) > 0))

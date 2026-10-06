@@ -155,6 +155,7 @@ export interface InvoiceOut {
   // resolvePrintTaxProfile's documentTaxProfileKey.
   tax_profile_key?: string | null;
   payment_method: string;
+  bank_id?: number | null;   // single-mode BANK settlement bank
   payments?: { mode: string; amount: number; bank_id?: number | null }[];
   sub_total: number;
   tax_amount: number;
