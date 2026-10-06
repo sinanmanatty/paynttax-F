@@ -25,6 +25,11 @@ import { inputCls } from "../../components/Billing/billingStyles";
 import { useCustomers } from "../../components/Billing/useCustomers";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import { mapInvoiceItemsForEdit } from "./invoiceEditMapping";
+import {
+  buildInvoicePaymentPayload,
+  mapInvoicePaymentForEdit,
+  splitPaymentMismatch,
+} from "./invoicePaymentMapping";
 import ActionFooter from "../../components/Billing/ActionFooter";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
@@ -417,6 +422,9 @@ export default function BillingPage() {
     todayLocalDate(),
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
+  // Bumped whenever a document is loaded or the form is cleared, so
+  // PaymentSection re-derives Multiple Mode from the new payments.
+  const [paymentLoadKey, setPaymentLoadKey] = useState(0);
   useSharedMoreInfoDefaults(setFormState);
 
   // Tenant's own resolved currency, fetched once. Below, the fallback
@@ -664,8 +672,9 @@ export default function BillingPage() {
           // utils/taxLabels.ts::resolvePrintTaxProfile).
           tax_profile_key: loaded.tax_profile_key ?? null,
           tax_mode: loaded.tax_mode || "exclusive",
-          payment_method: loaded.payment_method || "CASH",
-          payments: loaded.payments || [],
+          // payment_method + the saved invoice-level bank_id + splits (each
+          // with its own bank_id) -- see invoicePaymentMapping.ts.
+          ...mapInvoicePaymentForEdit(loaded),
           narration: loaded.narration || "",
           source_type: loaded.source_type || undefined,
           source_id: loaded.source_id || undefined,
@@ -677,6 +686,8 @@ export default function BillingPage() {
         setPrefillItems(mapInvoiceItemsForEdit(loaded));
         setDiscountAmount(Number(loaded.discount_amount || 0));
         setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
+        // PaymentSection re-derives Multiple Mode from THIS document's splits.
+        setPaymentLoadKey((k) => k + 1);
         toast.success(`Loaded ${loaded.invoice_no || fallbackNo || "invoice"}`);
       })
       .catch(() => toast.error("Failed to load invoice"))
@@ -851,13 +862,10 @@ export default function BillingPage() {
       );
       return;
     }
-    const splits = formState.payments || [];
-    if (splits.length > 0) {
-      const paid = splits.reduce((s: number, p: any) => s + p.amount, 0);
-      if (Math.abs(paid - grandTotal) > 0.01) {
-        toast.error(`Split payments (${paid.toFixed(2)}) must equal Grand Total (${grandTotal.toFixed(2)})`);
-        return;
-      }
+    const splitError = splitPaymentMismatch(formState.payments, grandTotal);
+    if (splitError) {
+      toast.error(splitError);
+      return;
     }
     setConfirmOpen(true);
   };
@@ -870,9 +878,6 @@ export default function BillingPage() {
 
     const items = getItemsRef.current ? getItemsRef.current() : [];
     const validItems = items.filter(isValidInvoiceItem);
-
-    const splits: { id: number; mode: string; amount: number; bank_id?: number | null }[] =
-      formState.payments || [];
 
     try {
       const payload: InvoiceCreate = {
@@ -903,21 +908,8 @@ export default function BillingPage() {
         pricelist: formState.pricelist || "Default",
         currency: formState.currency || tenantCurrencyRef.current || undefined,
         tax_mode: formState.tax_mode || "exclusive",
-        payment_method:
-          splits.length > 1 ? "MULTIPLE"
-            : splits.length === 1 ? splits[0].mode
-              : (formState.payment_method || "CASH"),
-        // Only meaningful for the single-mode BANK path — split payments
-        // (MULTIPLE) don't carry a single bank_id today. Mirrors Purchase.
-        bank_id: splits.length === 0 ? (formState.bank_id || undefined) : undefined,
-
-        // Split-specific bank routing: a BANK split carries the bank it settles
-        // through (picked in MultiplePaymentModal); other modes send null.
-        payments: splits.map((p) => ({
-          mode: p.mode,
-          amount: p.amount,
-          bank_id: p.mode.trim().toUpperCase() === "BANK" ? p.bank_id ?? null : null,
-        })),
+        // payment_method / bank_id / payments -- see invoicePaymentMapping.ts.
+        ...buildInvoicePaymentPayload(formState),
         discount_amount: discountAmount,
         adjustment_amount: adjustmentAmount,
         narration: formState.narration || undefined,
@@ -1039,6 +1031,7 @@ export default function BillingPage() {
       setFormState({});
       setPrefillItems(null);
       setTableResetKey((k) => k + 1);
+      setPaymentLoadKey((k) => k + 1);
       setPendingKotInvoice(null);
       setInvoiceDate(todayLocalDate());
       setSubTotal(0);
@@ -1149,6 +1142,7 @@ export default function BillingPage() {
     setFormState({});
     setPrefillItems(null);
     setTableResetKey((k) => k + 1);
+    setPaymentLoadKey((k) => k + 1);
     setPendingKotInvoice(null);
     setInvoiceDate(todayLocalDate());
     setSubTotal(0);
@@ -1237,6 +1231,7 @@ export default function BillingPage() {
               <div className="lg:col-span-7 space-y-3">
                 <PaymentSection
                   type={type}
+                  loadKey={paymentLoadKey}
                   saleTotal={grandTotal}
                   paymentMethod={formState.payment_method || "CASH"}
                   onPaymentMethodChange={(m) => handleFormChange("payment_method", m)}

@@ -43,6 +43,10 @@ interface Props {
   // to settlement_ledger()/bank_ledger().
   bankId?: number | null;
   onBankIdChange?: (id: number | null) => void;
+  // Changes whenever the page loads another document (draft / edit) or
+  // clears the form. Multiple Mode is then re-derived from THAT document's
+  // payments; the user's own toggles and split edits never trigger it.
+  loadKey?: number | string;
 }
 
 type BankOption = {
@@ -86,6 +90,7 @@ export default function PaymentSection({
   onNarrationChange,
   bankId = null,
   onBankIdChange,
+  loadKey,
 }: Props) {
   const config = paymentData[type] ?? paymentData.billing!;
   const [paymentLedgerModes, setPaymentLedgerModes] = useState<string[]>([]);
@@ -96,6 +101,13 @@ export default function PaymentSection({
 
   // multiple mode on whenever split payments already exist
   const [multipleMode, setMultipleMode] = useState(payments.length > 1);
+  // A loaded document's payments arrive after mount (async fetch), so the
+  // initial value above can be stale: re-derive once per load.
+  useEffect(() => {
+    if (loadKey === undefined) return;
+    setMultipleMode(payments.length > 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadKey]);
   const [paymentModeOpen, setPaymentModeOpen] = useState(false);
   const [showNarration, setShowNarration] = useState(false);
 
