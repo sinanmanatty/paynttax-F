@@ -40,7 +40,7 @@ import {
 } from "./VoucherControls";
 import { createLedger, getAllLedgers, getPaymentModeLedgers } from "../../services/creations/ledgerService";
 import { getEmployees } from "../../services/creations/employeeService";
-import { getBanks, updateBank } from "../../services/creations/bankService";
+import { getBanks } from "../../services/creations/bankService";
 import { createAccountingVoucher } from "../../services/accounting/voucherService";
 import type { Ledger } from "../../types/creationTable";
 import { getResponseList, getResponseObject } from "../../utils/apiResponse";
@@ -49,6 +49,12 @@ import { usePrintModal } from "../../context/PrintModalContext";
 import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 import Select from "../common/Select";
 import { backdropDismiss } from "../../utils/backdropDismiss";
+import {
+  eligibleSettlementBanks,
+  isBankChoiceMode,
+  resolveVoucherSettlement,
+  type SettlementLedger,
+} from "./voucherSettlement";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -70,6 +76,7 @@ type BankOption = {
   account_name?: string;
   branch_name?: string;
   is_primary?: boolean;
+  payment_eligible?: boolean;
 };
 
 type LedgerFormData = {
@@ -96,21 +103,8 @@ type VoucherPrefillState = {
     amount?: number | string | null;
   };
 } | null;
-const bankPaymentModeKeys = new Set([
-  "bank",
-  "bank transfer",
-  "online",
-  "upi",
-  "card",
-  "google pay",
-  "neft",
-  "rtgs",
-  "imps",
-]);
-
-function normalizePaymentMode(value: unknown) {
-  return String(value || "").trim().toLowerCase();
-}
+// Row id of the settlement row VoucherPage generates for a Ledger Fund prefill.
+const GENERATED_SETTLEMENT_ROW_ID = 2;
 
 // ─── Config passed in by the thin wrapper pages ───────────────────────────────
 
@@ -209,8 +203,19 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   const [paymentModeOptions, setPaymentModeOptions] = useState<string[]>([]);
   const [banks, setBanks] = useState<BankOption[]>([]);
   const [bankChooserOpen, setBankChooserOpen] = useState(false);
-  const [switchingBankId, setSwitchingBankId] = useState<number | null>(null);
-  const [bankSwitchError, setBankSwitchError] = useState("");
+  // Bank picked for THIS voucher only (BANK / CHEQUE). null = the default
+  // (primary eligible bank, or the only eligible one). Never written back to
+  // the company's bank master -- VoucherPage does not change the primary bank.
+  const [selectedBankId, setSelectedBankId] = useState<number | null>(null);
+  // Id of the settlement row VoucherPage generated itself (Ledger Fund
+  // prefill). Only that row follows payment-mode changes; once the user
+  // changes its ledger or its Debit/Credit side it is theirs and is never
+  // rewritten. Blank vouchers have no generated row (fully manual).
+  const [autoSettlementRowId, setAutoSettlementRowId] = useState<number | null>(null);
+  // Includes each Bank's own ledger (excluded from the manual ledger picker).
+  const [settlementLedgers, setSettlementLedgers] = useState<Ledger[]>([]);
+  const [ledgersLoaded, setLedgersLoaded] = useState(false);
+  const prefillAppliedRef = useRef(false);
   const [chequeNumber, setChequeNumber] = useState("");
   const [chequeDate, setChequeDate] = useState(() => todayLocalDate());
   const [pdcCheque, setPdcCheque] = useState(false);
@@ -246,12 +251,6 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     [rows],
   );
   const grandTotal = config.grandTotalSource === "debit" ? debitTotal : creditTotal;
-  const bankNames = useMemo(
-    () => new Set(banks.map((bank) => bank.name).filter(Boolean)),
-    [banks],
-  );
-  const isBankPaymentMode = (mode: string) =>
-    bankPaymentModeKeys.has(normalizePaymentMode(mode)) || bankNames.has(mode);
   const visiblePaymentModeOptions = useMemo(() => {
     const selectedBank = banks.find((bank) => bank.name === paymentMode);
     return Array.from(
@@ -261,17 +260,32 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
       ]),
     );
   }, [banks, paymentMode, paymentModeOptions]);
-  const primaryBank = useMemo(
-    () => banks.find((bank) => bank.is_primary) || banks[0],
-    [banks],
+  const resolverLedgers = useMemo(() => {
+    const byId = new Map<number, SettlementLedger>();
+    [...settlementLedgers, ...ledgers].forEach((ledger) => {
+      if (ledger?.id != null) byId.set(ledger.id, ledger as unknown as SettlementLedger);
+    });
+    return Array.from(byId.values());
+  }, [ledgers, settlementLedgers]);
+  // What the selected payment mode settles to (ledger + honest bank_id).
+  const settlement = useMemo(
+    () =>
+      resolveVoucherSettlement({
+        mode: paymentMode,
+        banks,
+        ledgers: resolverLedgers,
+        selectedBankId,
+      }),
+    [paymentMode, banks, resolverLedgers, selectedBankId],
   );
+  const eligibleBanks = useMemo(() => eligibleSettlementBanks(banks), [banks]);
 
   const loadPaymentModeOptions = () =>
     getPaymentModeLedgers()
       .then((modes) =>
-        setPaymentModeOptions(Array.from(new Set(["CASH", "CHEQUE", ...modes]))),
+        setPaymentModeOptions(Array.from(new Set(["CASH", "BANK", "CHEQUE", ...modes]))),
       )
-      .catch(() => setPaymentModeOptions(["CASH", "CHEQUE"]));
+      .catch(() => setPaymentModeOptions(["CASH", "BANK", "CHEQUE"]));
 
   const loadBanks = () =>
     getBanks()
@@ -280,31 +294,13 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
 
   const getBankId = (bank: BankOption) => bank.id ?? bank.bank_id;
 
-  const handleUseBank = async (bank: BankOption) => {
-    await handleSavePrimaryBank(bank);
-  };
-
-  const handleSavePrimaryBank = async (bank: BankOption) => {
+  // Use a bank for THIS voucher only -- no backend call, the company's
+  // primary bank is left alone.
+  const handleUseBankForVoucher = (bank: BankOption) => {
     const bankId = getBankId(bank);
-    if (!bankId || !bank.name) return;
-
-    setSwitchingBankId(bankId);
-    setBankSwitchError("");
-
-    try {
-      await updateBank(bankId, { is_primary: true });
-      await Promise.all([loadBanks(), loadPaymentModeOptions()]);
-      if (bankNames.has(paymentMode)) {
-        setPaymentMode(bank.name);
-      } else if (!paymentMode) {
-        setPaymentMode("BANK");
-      }
-      setBankChooserOpen(false);
-    } catch {
-      setBankSwitchError("Could not save primary bank. Please try again.");
-    } finally {
-      setSwitchingBankId(null);
-    }
+    if (bankId == null) return;
+    setSelectedBankId(bankId);
+    setBankChooserOpen(false);
   };
 
   useEffect(() => {
@@ -323,17 +319,19 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   }, []);
 
   useEffect(() => {
+    // Applied ONCE, after the ledger list has loaded -- re-applying it on a
+    // later ledger-list change (e.g. a ledger created from the drawer) would
+    // silently overwrite rows the user has already edited.
+    if (prefillAppliedRef.current || !ledgersLoaded) return;
     const selectedLedger = prefillState?.selectedLedger;
     if (!selectedLedger) return;
 
     const ledgerName = selectedLedger.ledgerName || selectedLedger.name || "";
     if (!ledgerName.trim()) return;
+    prefillAppliedRef.current = true;
 
     const matchedLedger = ledgers.find(
       (ledger) => ledger.ledger_name?.trim().toLowerCase() === ledgerName.trim().toLowerCase(),
-    );
-    const cashLedger = ledgers.find(
-      (ledger) => ledger.ledger_name?.trim().toLowerCase() === "cash",
     );
     const ledgerId =
       matchedLedger?.id ??
@@ -360,31 +358,20 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
         creditAmount: config.initialRowType === "Credit" ? amount : 0,
       };
 
-      if (config.voucherType === "receipt") {
+      // Generated settlement row (Receipt: Dr, Payment: Cr). Its ledger is
+      // filled -- and kept in step with the payment mode -- by the sync
+      // effect below for as long as the user has not taken it over.
+      if (config.voucherType === "receipt" || config.voucherType === "payment") {
+        const isReceipt = config.voucherType === "receipt";
         return [
           prefilledRow,
           {
-            id: 2,
-            type: "Debit",
-            ledgerId: cashLedger?.id ?? null,
-            ledgerName: cashLedger?.ledger_name || "CASH",
-            debitAmount: amount,
-            creditAmount: 0,
-            narration: "",
-          },
-        ];
-      }
-
-      if (config.voucherType === "payment") {
-        return [
-          prefilledRow,
-          {
-            id: 2,
-            type: "Credit",
-            ledgerId: cashLedger?.id ?? null,
-            ledgerName: cashLedger?.ledger_name || "CASH",
-            debitAmount: 0,
-            creditAmount: amount,
+            id: GENERATED_SETTLEMENT_ROW_ID,
+            type: isReceipt ? "Debit" : "Credit",
+            ledgerId: null,
+            ledgerName: "",
+            debitAmount: isReceipt ? amount : 0,
+            creditAmount: isReceipt ? 0 : amount,
             narration: "",
           },
         ];
@@ -393,12 +380,35 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
       next[0] = prefilledRow;
       return next;
     });
-  }, [config.initialRowType, config.voucherType, ledgers, prefillState]);
+    if (config.voucherType === "receipt" || config.voucherType === "payment") {
+      setAutoSettlementRowId(GENERATED_SETTLEMENT_ROW_ID);
+    }
+  }, [config.initialRowType, config.voucherType, ledgers, ledgersLoaded, prefillState]);
+
+  // Keep ONLY the generated (untouched) settlement row on the ledger the
+  // selected payment mode settles to. An unresolvable mode clears it so it
+  // can never silently stay on CASH; save then reports why.
+  useEffect(() => {
+    if (autoSettlementRowId == null) return;
+    const ledgerId = settlement.ledgerId;
+    const ledgerName = ledgerId != null ? settlement.ledgerName : "";
+    setRows((prev) =>
+      prev.map((row) =>
+        row.id === autoSettlementRowId && (row.ledgerId !== ledgerId || row.ledgerName !== ledgerName)
+          ? { ...row, ledgerId, ledgerName }
+          : row,
+      ),
+    );
+  }, [autoSettlementRowId, settlement.ledgerId, settlement.ledgerName]);
 
   useEffect(() => {
     getAllLedgers()
       .then((res) => setLedgers(getResponseList<Ledger>(res)))
-      .catch(() => setLedgers([]));
+      .catch(() => setLedgers([]))
+      .finally(() => setLedgersLoaded(true));
+    getAllLedgers(true)
+      .then((res) => setSettlementLedgers(getResponseList<Ledger>(res)))
+      .catch(() => setSettlementLedgers([]));
     loadPaymentModeOptions();
     loadBanks();
     getEmployees()
@@ -447,6 +457,12 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   };
 
   const updateRow = <K extends keyof VoucherRow>(id: number, key: K, value: VoucherRow[K]) => {
+    // The user changing the generated settlement row's ledger or side makes
+    // it a manual row: payment-mode changes no longer touch it. (Amount and
+    // narration edits keep it generated -- they don't choose the account.)
+    if (id === autoSettlementRowId && (key === "ledgerId" || key === "ledgerName" || key === "type")) {
+      setAutoSettlementRowId(null);
+    }
     setRows((prev) =>
       prev.map((row) => {
         if (row.id !== id) return row;
@@ -546,7 +562,9 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
       ref_no: refNo || null,
       narration: narration || null,
       payment_mode: paymentMode || null,
-      bank_id: isBankPaymentMode(paymentMode) ? getBankId(primaryBank || {}) ?? null : null,
+      // Honest metadata: BANK/CHEQUE -> the bank picked for this voucher,
+      // a bank-name mode -> that bank, every other mode -> null.
+      bank_id: settlement.bankId,
       cheque_number: paymentMode === "CHEQUE" ? chequeNumber || null : null,
       cheque_date: paymentMode === "CHEQUE" ? chequeDate || null : null,
       pdc_cheque: paymentMode === "CHEQUE" ? pdcCheque : false,
@@ -562,6 +580,8 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     setRefNo("");
     setNarration("");
     setPaymentMode("CASH");
+    setSelectedBankId(null);
+    setAutoSettlementRowId(null);
     setChequeNumber("");
     setChequeDate(todayLocalDate());
     setPdcCheque(false);
@@ -653,6 +673,18 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
 
   const handleSave = async (): Promise<string | null> => {
     const payload = buildVoucherPayload();
+    if (!config.saveFn) {
+      // BANK / CHEQUE must name a real eligible bank -- never sent bank-less
+      // (which the backend would refuse for CHEQUE, or record as cash).
+      if (isBankChoiceMode(paymentMode) && (settlement.bankId == null || settlement.error)) {
+        toast.error(settlement.error || `Select an eligible bank for ${paymentMode} payment mode`);
+        return null;
+      }
+      if (autoSettlementRowId != null && settlement.ledgerId == null) {
+        toast.error(settlement.error || "The settlement ledger for this payment mode is not available");
+        return null;
+      }
+    }
     if (!payload.lines.length) {
       toast.error("Please choose a ledger and enter an amount");
       return null;
@@ -1023,7 +1055,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                     modes={visiblePaymentModeOptions}
                     className="w-56"
                     getOptionAction={(mode, close) =>
-                      isBankPaymentMode(mode) ? (
+                      isBankChoiceMode(mode) ? (
                         <button
                           type="button"
                           onMouseDown={(event) => {
@@ -1033,12 +1065,11 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                           onClick={(event) => {
                             event.stopPropagation();
                             close();
-                            setBankSwitchError("");
                             setBankChooserOpen(true);
                           }}
                           className="ml-3 inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-blue-50 px-2 text-xs font-semibold text-[#0b74c4] transition hover:bg-blue-100"
-                          title="Change primary bank"
-                          aria-label="Change primary bank"
+                          title="Choose bank for this voucher"
+                          aria-label="Choose bank for this voucher"
                         >
                           <Building2 size={12} />
                           Change
@@ -1046,6 +1077,24 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                       ) : null
                     }
                   />
+                  {isBankChoiceMode(paymentMode) && (
+                    <span
+                      data-testid="voucher-settlement-bank"
+                      className={`mt-1 flex items-center gap-2 text-xs ${settlement.error ? "text-red-600" : "text-slate-500"}`}
+                    >
+                      {settlement.error || `Bank: ${settlement.ledgerName}`}
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          setBankChooserOpen(true);
+                        }}
+                        className="font-semibold text-[#0b74c4] hover:underline"
+                      >
+                        Change
+                      </button>
+                    </span>
+                  )}
                 </VoucherSectionField>
 
                 {paymentMode === "CHEQUE" && (
@@ -1176,7 +1225,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                     Choose Bank
                   </h3>
                   <p className="mt-0.5 text-[11px] text-slate-500">
-                    Choose which bank account should be used for BANK payments.
+                    Bank used by this voucher for BANK / CHEQUE. The company's primary bank is not changed.
                   </p>
                 </div>
 
@@ -1190,18 +1239,17 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
               </div>
 
               <div className="max-h-[280px] overflow-y-auto p-3">
-                {bankSwitchError && (
-                  <div className="mb-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">
-                    {bankSwitchError}
+                {eligibleBanks.length === 0 && (
+                  <div className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">
+                    No bank is enabled for payments. Add a bank (or enable "List in Payment Mode" on its ledger) first.
                   </div>
                 )}
 
                 <div className="space-y-2">
-                  {banks.map((bank) => {
+                  {eligibleBanks.map((bank) => {
                     const bankId = getBankId(bank);
                     const isPrimary = Boolean(bank.is_primary);
-                    const isSwitching = switchingBankId === bankId;
-                    const isSelected = isPrimary;
+                    const isSelected = bankId != null && bankId === settlement.bankId;
 
                     return (
                       <div
@@ -1231,26 +1279,13 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                               Selected
                             </span>
                           ) : (
-                            <span className="flex items-center gap-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                              <button
-                                type="button"
-                                onClick={() => handleUseBank(bank)}
-                                className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-[#102c57] transition hover:bg-slate-100"
-                              >
-                                Use as Primary
-                              </button>
-
-                              {!isPrimary && (
-                                <button
-                                  type="button"
-                                  disabled={!bankId || isSwitching}
-                                  onClick={() => handleSavePrimaryBank(bank)}
-                                  className="rounded-md bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
-                                >
-                                  {isSwitching ? "Saving..." : "Make Primary"}
-                                </button>
-                              )}
-                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleUseBankForVoucher(bank)}
+                              className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-[#102c57] transition hover:bg-slate-100"
+                            >
+                              Use for this voucher
+                            </button>
                           )}
                         </span>
                       </div>
