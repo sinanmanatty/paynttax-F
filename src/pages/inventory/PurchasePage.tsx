@@ -296,6 +296,9 @@ export default function PurchasePage() {
   // the default.
   const [defaultInvoiceDate, setDefaultInvoiceDate] = useState(todayLocalDate());
   const [formState, setFormState] = useState<Record<string, any>>({ invoice_date: defaultInvoiceDate });
+  // Bumped whenever a purchase is loaded or the form is cleared, so
+  // PaymentSection re-derives Multiple Mode from the new payments.
+  const [paymentLoadKey, setPaymentLoadKey] = useState(0);
   useSharedMoreInfoDefaults(setFormState);
 
   // Tenant's own resolved currency, fetched once. Below, the fallback
@@ -483,6 +486,8 @@ export default function PurchasePage() {
         );
         setDiscountAmount(Number(loaded.discount_amount || 0));
         setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
+        // PaymentSection re-derives Multiple Mode from THIS purchase's splits.
+        setPaymentLoadKey((k) => k + 1);
         toast.success(`Loaded ${loaded.purchase_no || fallbackNo || "purchase"}`);
       })
       .catch(() => toast.error("Failed to load purchase"))
@@ -677,6 +682,7 @@ export default function PurchasePage() {
       setEditingPurchaseId(null);
       setPrefillItems(null);
       setProductTableResetKey((key) => key + 1);
+      setPaymentLoadKey((k) => k + 1);
       loadNextPurchaseNo();
     } catch (err: any) {
       toast.error(
@@ -711,6 +717,7 @@ export default function PurchasePage() {
     setDiscountAmount(0);
     setAdjustmentAmount(0);
     setEditingPurchaseId(null);
+    setPaymentLoadKey((k) => k + 1);
   };
 
   return (
@@ -774,6 +781,7 @@ export default function PurchasePage() {
               <div className="col-span-7">
                 <PaymentSection
                   type={type}
+                  loadKey={paymentLoadKey}
                   saleTotal={grandTotal}
                   paymentMethod={formState.payment_method || "CREDIT"}
                   onPaymentMethodChange={(m) => handleFormChange("payment_method", m)}
