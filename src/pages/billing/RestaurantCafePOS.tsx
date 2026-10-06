@@ -912,11 +912,22 @@ export default function RestaurantCafePOS() {
     // invoiceRepository.create_invoice). Client-side sum check here is
     // just fast UX feedback -- the server re-validates against its own
     // server-computed grand_total and is what actually enforces it.
-    let splitPayments: { mode: "CASH" | "BANK" | "CREDIT"; amount: number }[] = [];
+    let splitPayments: { mode: "CASH" | "BANK" | "CREDIT"; amount: number; bank_id: number | null }[] = [];
     if (splitMode) {
+      // The single BANK component settles through the POS-selected bank
+      // (no per-split picker here); the backend requires a bank on every
+      // BANK split and never substitutes the primary bank.
       splitPayments = (["CASH", "BANK", "CREDIT"] as const)
-        .map((mode) => ({ mode, amount: parseFloat(splitAmounts[mode]) || 0 }))
+        .map((mode) => ({
+          mode,
+          amount: parseFloat(splitAmounts[mode]) || 0,
+          bank_id: mode === "BANK" ? bankId ?? null : null,
+        }))
         .filter((p) => p.amount > 0);
+      if (splitPayments.some((p) => p.mode === "BANK" && p.bank_id == null)) {
+        toast.error("Select a bank before billing part of the amount by Bank");
+        return;
+      }
       if (splitPayments.some((p) => p.mode === "CREDIT") && orderMeta.customerId == null) {
         toast.error("Select a customer (New Order) before billing part on Due/Credit");
         return;

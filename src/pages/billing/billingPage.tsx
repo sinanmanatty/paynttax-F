@@ -871,7 +871,7 @@ export default function BillingPage() {
     const items = getItemsRef.current ? getItemsRef.current() : [];
     const validItems = items.filter(isValidInvoiceItem);
 
-    const splits: { id: number; mode: string; amount: number }[] =
+    const splits: { id: number; mode: string; amount: number; bank_id?: number | null }[] =
       formState.payments || [];
 
     try {
@@ -911,7 +911,13 @@ export default function BillingPage() {
         // (MULTIPLE) don't carry a single bank_id today. Mirrors Purchase.
         bank_id: splits.length === 0 ? (formState.bank_id || undefined) : undefined,
 
-        payments: splits.map((p) => ({ mode: p.mode, amount: p.amount })),
+        // Split-specific bank routing: a BANK split carries the bank it settles
+        // through (picked in MultiplePaymentModal); other modes send null.
+        payments: splits.map((p) => ({
+          mode: p.mode,
+          amount: p.amount,
+          bank_id: p.mode.trim().toUpperCase() === "BANK" ? p.bank_id ?? null : null,
+        })),
         discount_amount: discountAmount,
         adjustment_amount: adjustmentAmount,
         narration: formState.narration || undefined,

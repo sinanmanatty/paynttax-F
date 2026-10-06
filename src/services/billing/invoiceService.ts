@@ -65,7 +65,7 @@ export interface InvoiceCreate {
   tax_mode?: string;
   payment_method?: string;
   shift_id?: number;
-  payments?: { mode: string; amount: number }[];
+  payments?: { mode: string; amount: number; bank_id?: number | null }[];
   discount_amount?: number;
   adjustment_amount?: number;
   narration?: string;
@@ -155,7 +155,7 @@ export interface InvoiceOut {
   // resolvePrintTaxProfile's documentTaxProfileKey.
   tax_profile_key?: string | null;
   payment_method: string;
-  payments?: { mode: string; amount: number }[];
+  payments?: { mode: string; amount: number; bank_id?: number | null }[];
   sub_total: number;
   tax_amount: number;
   discount_amount: number;

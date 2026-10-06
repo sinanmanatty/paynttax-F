@@ -282,6 +282,9 @@ export default function POSPaymentPage({
       .map((payment) => ({
         mode: payment.mode,
         amount: Number(Number(payment.amount || 0).toFixed(2)),
+        // Split-specific bank routing: each BANK split keeps the bank chosen
+        // for it in the split modal; other modes send null.
+        bank_id: payment.mode.trim().toUpperCase() === "BANK" ? payment.bank_id ?? null : null,
       }));
 
     if (multiMode) {
