@@ -15,6 +15,11 @@ import {
 import { getBanks } from "../../../services/creations/bankService";
 import { getResponseList } from "../../../utils/apiResponse";
 import Select from "../../common/Select";
+import {
+  defaultSettlementBank,
+  eligibleSettlementBanks,
+  settlementBankId,
+} from "../../Accounting/voucherSettlement";
 
 type Props = {
   type: "customer" | "supplier";
@@ -48,8 +53,13 @@ export default function LedgerForm({
   const [success, setSuccess] =
     useState(false);
   const [banks, setBanks] = useState<
-    { id?: number; bank_id?: number; name?: string; is_primary?: boolean; is_default?: boolean }[]
+    { id?: number; bank_id?: number; name?: string; is_primary?: boolean; is_default?: boolean; payment_eligible?: boolean }[]
   >([]);
+  // Bank chosen for THIS receipt/payment only (Bank Transfer / Cheque /
+  // Online settle to that bank's ledger). null = the default (primary
+  // eligible bank, or the only eligible one). Never written back to the
+  // company's bank master.
+  const [selectedBankId, setSelectedBankId] = useState<number | null>(null);
 
   // Form state
   const [formData, setFormData] = useState({
@@ -134,14 +144,19 @@ export default function LedgerForm({
     (doc: any) =>
       doc.id === formData.selectedDocument
   );
-  const primaryBank =
-    banks.find((bank) => bank.is_primary) ||
-    banks.find((bank) => bank.is_default) ||
-    banks[0];
-  const primaryBankId = primaryBank?.id ?? primaryBank?.bank_id ?? null;
   const isBankPaymentType = ["Bank Transfer", "Cheque", "Online"].includes(
     formData.paymentType,
   );
+  const eligibleBanks = eligibleSettlementBanks(banks);
+  // The bank actually used: the one picked for this entry if it is still
+  // eligible, else the deterministic default. No eligible bank -> null, and
+  // submission is blocked (never silently recorded as cash).
+  const resolvedBankId: number | null = isBankPaymentType
+    ? (selectedBankId != null &&
+        eligibleBanks.some((bank) => settlementBankId(bank) === selectedBankId)
+        ? selectedBankId
+        : settlementBankId(defaultSettlementBank(banks)))
+    : null;
 
   const remainingBalance =
     selectedDocument
@@ -175,6 +190,18 @@ export default function LedgerForm({
         pdcCheque: (e.target as HTMLInputElement).checked,
       }));
       return;
+    }
+
+    if (name === "bankId") {
+      setSelectedBankId(value ? Number(value) : null);
+      setError(null);
+      return;
+    }
+
+    if (name === "paymentType" && value === "Cash") {
+      // Leaving a bank-channel mode drops the per-entry bank choice, so
+      // coming back starts from the eligible default again.
+      setSelectedBankId(null);
     }
 
     if (name === "selectedDocument") {
@@ -235,6 +262,15 @@ export default function LedgerForm({
       return false;
     }
 
+    if (isBankPaymentType && resolvedBankId == null) {
+      setError(
+        eligibleBanks.length === 0
+          ? `No bank is enabled for payments. Add a bank (or enable "List in Payment Mode" on its ledger) before recording ${formData.paymentType}.`
+          : `Please select the bank for ${formData.paymentType}.`
+      );
+      return false;
+    }
+
     if (
       formData.paymentType === "Cheque" &&
       !formData.chequeNumber.trim()
@@ -264,7 +300,7 @@ export default function LedgerForm({
           invoice_id:
             formData.selectedDocument ||
             undefined,
-          bank_id: isBankPaymentType ? primaryBankId : null,
+          bank_id: resolvedBankId,
           amount,
           payment_type:
             formData.paymentType,
@@ -281,6 +317,7 @@ export default function LedgerForm({
         if (response.data.success) {
           setSuccess(true);
           // Reset form
+          setSelectedBankId(null);
           setFormData({
             selectedDocument: null,
             amount: "",
@@ -302,7 +339,7 @@ export default function LedgerForm({
           bill_id:
             formData.selectedDocument ||
             undefined,
-          bank_id: isBankPaymentType ? primaryBankId : null,
+          bank_id: resolvedBankId,
           amount,
           payment_type:
             formData.paymentType,
@@ -319,6 +356,7 @@ export default function LedgerForm({
         if (response.data.success) {
           setSuccess(true);
           // Reset form
+          setSelectedBankId(null);
           setFormData({
             selectedDocument: null,
             amount: "",
@@ -485,6 +523,36 @@ export default function LedgerForm({
             ))}
           </Select>
         </div>
+
+        {/* BANK — Bank Transfer / Cheque / Online settle to this bank */}
+        {isBankPaymentType && (
+          <div>
+            <label className="text-xs font-medium" htmlFor="receiptFormBank">
+              BANK
+            </label>
+            {eligibleBanks.length === 0 ? (
+              <div className="w-full border border-red-200 rounded-md px-3 py-2 text-sm text-red-600 bg-red-50">
+                No bank enabled for payments
+              </div>
+            ) : (
+              <Select
+                id="receiptFormBank"
+                name="bankId"
+                value={resolvedBankId ?? ""}
+                onChange={handleInputChange}
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
+              >
+                {resolvedBankId == null && <option value="">Select bank</option>}
+                {eligibleBanks.map((bank) => (
+                  <option key={settlementBankId(bank)} value={settlementBankId(bank) ?? ""}>
+                    {bank.name || "Unnamed Bank"}
+                    {bank.is_primary ? " (Primary)" : ""}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </div>
+        )}
 
         {/* CHEQUE DETAILS — only when payment type is Cheque */}
         {formData.paymentType === "Cheque" && (
