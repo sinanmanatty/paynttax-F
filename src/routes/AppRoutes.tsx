@@ -370,7 +370,10 @@ export default function AppRoutes() {
       <Route
         path="/billing/ledger/voucher/:type"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]}>
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="LEDGER_FUND"
+          >
             <LedgerFundVoucher />
           </ProtectedRoute>
         }
