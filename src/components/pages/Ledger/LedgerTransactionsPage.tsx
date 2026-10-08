@@ -21,6 +21,7 @@ import { useTableFilter } from "../../hooks/useTableFilter";
 import {
   cashTransactionColumns,
   creditTransactionColumns,
+  customerCreditTransactionColumns,
 } from "./TransactionColumns";
 import {
   getCustomerCashTransactions,
@@ -81,7 +82,11 @@ export default function LedgerTransactionsPage() {
 
   // ✅ TABLE COLUMNS
   const tableColumns =
-    tab === "cash" ? cashTransactionColumns : creditTransactionColumns;
+    tab === "cash"
+      ? cashTransactionColumns
+      : isCustomer
+        ? customerCreditTransactionColumns(filteredData)
+        : creditTransactionColumns;
 
   const totalKeys =
     tab === "cash" ? ["payments"] : ["due", "payments", "creditNote", "balance"];

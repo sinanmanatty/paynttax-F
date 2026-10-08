@@ -45,6 +45,49 @@ export const creditTransactionColumns: Column<any>[] = [
   { key: "user", label: "DESK USER ID" },
 ];
 
+const creditAmountKeys = ["due", "payments", "creditNote", "balance"] as const;
+
+export type CreditStatementRow = {
+  due?: number | null;
+  payments?: number | null;
+  creditNote?: number | null;
+  balance?: number | null;
+  balanceIndeterminate?: boolean;
+  isSummary?: boolean;
+  [key: string]: unknown;
+};
+
+export function customerCreditTransactionColumns(
+  rows: CreditStatementRow[],
+): typeof creditTransactionColumns {
+  return creditTransactionColumns.map((column) => {
+    if (!creditAmountKeys.some((key) => key === column.key)) return column;
+
+    const key = column.key as (typeof creditAmountKeys)[number];
+    const isUnknown = (row: CreditStatementRow) =>
+      row[key] == null ||
+      (row.balanceIndeterminate === true && (key === "due" || key === "balance"));
+    const statementRows = rows.filter((row) => !row.isSummary);
+    const incomplete = statementRows.some(isUnknown);
+    const hasKnown = statementRows.some((row) => !isUnknown(row));
+    const knownSubtotal = statementRows.reduce(
+      (sum, row) => sum + (isUnknown(row) ? 0 : Number(row[key])),
+      0,
+    );
+
+    return {
+      ...column,
+      render: (row: CreditStatementRow) => isUnknown(row) ? "Unknown" : column.render?.(row),
+      renderTotal: (total: number) =>
+        incomplete
+          ? hasKnown
+            ? `Unknown (known subtotal ₹ ${formatMoney(knownSubtotal)})`
+            : "Unknown"
+          : column.renderTotal?.(total),
+    };
+  });
+}
+
 export const cashTransactionColumns: Column<any>[] = [
   { key: "sl", label: "SL" },
 
