@@ -1,5 +1,11 @@
 import type { Column } from "../Billing/NormalTable";
-import { formatMoney, formatBalance } from "../../utils/currency";
+import { formatMoney } from "../../utils/currency";
+
+const supplierBalanceText = (balance: number) =>
+  `₹ ${formatMoney(Math.abs(balance))}${balance > 0 ? " CR" : balance < 0 ? " DR" : ""}`;
+
+const supplierBalanceClass = (balance: number) =>
+  balance > 0 ? "text-green-600" : balance < 0 ? "text-orange-500" : "text-slate-600";
 
 export const supplierLedgerColumns: Column<any>[] = [
   { key: "name", label: "SUPPLIER NAME", width: "26%" },
@@ -28,21 +34,15 @@ export const supplierLedgerColumns: Column<any>[] = [
     key: "balance",
     label: "BALANCE",
     width: "20%",
-    render: (row) => {
-      const { text, isDebit } = formatBalance(row.balance);
-      return (
-        <span className={isDebit ? "text-orange-500" : "text-green-600"}>
-          ₹ {text}
-        </span>
-      );
-    },
-    renderTotal: (total) => {
-      const { text, isDebit } = formatBalance(total);
-      return (
-        <span className={isDebit ? "text-orange-500" : "text-green-600"}>
-          ₹ {text}
-        </span>
-      );
-    },
+    render: (row) => (
+      <span className={supplierBalanceClass(row.balance)}>
+        {supplierBalanceText(row.balance)}
+      </span>
+    ),
+    renderTotal: (total) => (
+      <span className={supplierBalanceClass(total)}>
+        {supplierBalanceText(total)}
+      </span>
+    ),
   },
 ];
