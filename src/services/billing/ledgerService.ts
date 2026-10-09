@@ -201,6 +201,65 @@ export const getSupplierLedgerReport = (supplierId?: number) =>
   });
 
 // ═════════════════════════════════════════════════════════════════════════════
+// GL LEDGER STATEMENTS (LF-04) — General Ledger backed, server-filtered by date
+// ═════════════════════════════════════════════════════════════════════════════
+
+export type BalanceSide = "DR" | "CR" | null;
+
+export interface GlStatementRow {
+  sl: number;
+  date: string | null;
+  dateTime: string | null;
+  voucherId: number;
+  voucherNo: string | null;
+  voucherType: string | null;
+  sourceType: string | null;
+  sourceId: number | null;
+  documentRef: string | null;
+  isReversal: boolean;
+  voucherStatus: string | null;
+  ledgerId: number;
+  particulars: string | null;
+  debit: number;
+  credit: number;
+  runningBalance: number;
+  balanceSide: BalanceSide;
+}
+
+export interface GlStatement {
+  partyId: number;
+  partyType: "customer" | "supplier";
+  balanceConvention: string;
+  fromDate: string | null;
+  toDate: string | null;
+  openingBalance: number;
+  openingSide: BalanceSide;
+  totalDebit: number;
+  totalCredit: number;
+  closingBalance: number;
+  closingSide: BalanceSide;
+  legacyOpeningOverlap: boolean;
+  rows: GlStatementRow[];
+}
+
+const statementParams = (fromDate?: string, toDate?: string) => ({
+  ...(fromDate ? { from_date: fromDate } : {}),
+  ...(toDate ? { to_date: toDate } : {}),
+});
+
+/** GL statement of one customer (debit-positive receivable). Dates are optional ISO yyyy-mm-dd. */
+export const getCustomerLedgerStatement = (customerId: number, fromDate?: string, toDate?: string) =>
+  api.get("/ledger-fund/customer/statement", {
+    params: { customer_id: customerId, ...statementParams(fromDate, toDate) },
+  });
+
+/** GL statement of one supplier (credit-positive payable). Dates are optional ISO yyyy-mm-dd. */
+export const getSupplierLedgerStatement = (supplierId: number, fromDate?: string, toDate?: string) =>
+  api.get("/ledger-fund/supplier/statement", {
+    params: { supplier_id: supplierId, ...statementParams(fromDate, toDate) },
+  });
+
+// ═════════════════════════════════════════════════════════════════════════════
 // DATA TRANSFORMERS
 // ═════════════════════════════════════════════════════════════════════════════
 
@@ -303,6 +362,8 @@ export default {
   // Reports
   getCustomerLedgerReport,
   getSupplierLedgerReport,
+  getCustomerLedgerStatement,
+  getSupplierLedgerStatement,
 
   // Transformers
   transformCustomerLedgers,
