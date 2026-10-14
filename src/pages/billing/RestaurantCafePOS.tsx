@@ -34,6 +34,12 @@ import {
   type PosOrderMode,
 } from "../../services/billing/posOrderService";
 import AdditionalCharges from "../../components/POS/rc/AdditionalCharges";
+import {
+  createGuardedOrder,
+  holdBlockedReason,
+  settlementBlockedReason,
+  StaleOrderError,
+} from "./posChargesGuards";
 import { createInvoice, type InvoiceCreate, type InvoiceItemCreate } from "../../services/billing/invoiceService";
 import { getCurrentShift, type ShiftDetail } from "../../services/billing/shiftService";
 import { usePrintModal } from "../../context/PrintModalContext";
@@ -139,34 +145,76 @@ export default function RestaurantCafePOS() {
   const [posOrder, setPosOrder] = useState<PosOrder | null>(null);
   const staffRoleForCharges = useAuthStore((st) => st.staffRole);
   const canManageCharges = staffRoleForCharges !== "waiter" && staffRoleForCharges !== "kitchen_staff";
-  // Clearing the screen abandons a V2 DRAFT (never sent to the kitchen):
-  // the server voids its charges. Open orders (KOTs sent) are untouched and
-  // come back through resume. The server-side draft expiry is the backstop
-  // if this request never arrives.
-  const resetOrder = useCallback(() => {
-    const draft = posOrder && posOrder.status === "draft" ? posOrder : null;
-    resetOrderBase();
+  // Bumped whenever the screen's V2 order is cleared/replaced, so a draft
+  // creation still in flight cannot be adopted onto the new screen state.
+  const orderEpoch = useRef(0);
+  const discardingDraft = useRef(false);
+  const clearPosOrder = useCallback(() => {
+    orderEpoch.current += 1;
     setPosOrder(null);
-    if (draft) {
+  }, []);
+  // Plain local reset. It never touches the server: an unsent V2 DRAFT is
+  // abandoned only through discardDraftIfAny() below, which waits for server
+  // confirmation first.
+  const resetOrder = useCallback(() => {
+    resetOrderBase();
+    clearPosOrder();
+  }, [resetOrderBase, clearPosOrder]);
+  // Abandon an unsent V2 draft: the server voids its charges. Resolves true
+  // only when it is safe to clear the screen (no draft, or the server
+  // confirmed). On a network failure or 409 the draft stays on screen and the
+  // cashier is told; server-side expiry remains the backstop.
+  const discardDraftIfAny = useCallback(async (): Promise<boolean> => {
+    const draft = posOrder && posOrder.status === "draft" ? posOrder : null;
+    if (!draft) return true;
+    if (discardingDraft.current) return false;
+    discardingDraft.current = true;
+    try {
+      await discardPosOrder(draft.id, draft.version);
       if (draft.charges.some((c) => c.status === "active")) toast("Unsent draft charges were discarded");
-      void discardPosOrder(draft.id, draft.version).catch(() => undefined);
+      return true;
+    } catch (e: unknown) {
+      const err = e as { response?: { status?: number; data?: { detail?: unknown } } };
+      if (err?.response?.status === 409) {
+        const detail = err.response.data?.detail;
+        toast.error(typeof detail === "string" ? detail : "Order changed elsewhere; reloaded. Review it and try again");
+        try {
+          const fresh = await getPosOrder(draft.id);
+          if (fresh.status === "cancelled") return true; // already discarded/expired server-side
+          setPosOrder(fresh);
+        } catch {
+          /* keep the current view */
+        }
+      } else {
+        toast.error("Could not discard the draft order (network/server error). The draft was kept; try again");
+      }
+      return false;
+    } finally {
+      discardingDraft.current = false;
     }
-  }, [resetOrderBase, posOrder]);
+  }, [posOrder]);
+  const [todayKots, setTodayKots] = useState<any[]>([]);
+  const [todayKotsLoaded, setTodayKotsLoaded] = useState(false);
   // V2 settlement is Batch B. With the flag on, every new order is a V2
   // order (Send to KOT links it), so Save/Print would only fail -- or, for
   // cafe pay-first, fire a kitchen ticket and THEN hit the server's 409.
-  // Only an already-sent pre-V2 (unlinked) order with nothing unsent may
-  // still settle the legacy way; the resume effect attaches posOrder if any
-  // of its KOTs is linked, and the server 409 stays the hard guard.
-  const v2SettlementBlockedReason =
-    chargesV2 && (posOrder || orderMeta.activeKotIds.length === 0 || cart.some((l) => !l.sentToKot))
-      ? "V2 settlement (order-level charges) is not available until Batch B. Send to KOT still works; KOTs and charges stay saved on this order."
-      : undefined;
+  // Legacy settlement stays only for orders whose every KOT is CONFIRMED
+  // pre-V2 (see settlementBlockedReason); unresolved ownership stays blocked.
+  // The server 409 stays the hard guard.
+  const v2SettlementBlockedReason = settlementBlockedReason({
+    chargesV2,
+    hasPosOrder: Boolean(posOrder),
+    activeKotIds: orderMeta.activeKotIds ?? [],
+    hasUnsentLines: cart.some((l) => !l.sentToKot),
+    kots: todayKots as Array<{ id: number; pos_order_id?: number | null }>,
+    kotsLoaded: todayKotsLoaded,
+  });
+  const v2HoldBlockedReason = holdBlockedReason(chargesV2, posOrder);
   const v2SettlementBlockedRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     v2SettlementBlockedRef.current = v2SettlementBlockedReason;
   }, [v2SettlementBlockedReason]);
-  const posOrderInFlight = useRef<Promise<PosOrder | null> | null>(null);
+  const posOrderInFlight = useRef<Promise<PosOrder> | null>(null);
 
   // Display-only Offer Campaigns preview -- see useOfferPreviews.ts. Backend
   // (offerResolutionService.apply_offer_pricing_to_items) remains the sole
@@ -212,7 +260,6 @@ export default function RestaurantCafePOS() {
   // header's Active Orders panel (table_id-less rows = Takeaway/Delivery/
   // Online). Refetched on mount, on a light poll, and again whenever the
   // modal is opened for DINE_IN -- see the effects below.
-  const [todayKots, setTodayKots] = useState<any[]>([]);
   const [orderTypes, setOrderTypes] = useState<OrderType[]>([]);
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
   // Every Employee -- re-added 2026-09-04 for OrderModeModal's Delivery
@@ -362,6 +409,7 @@ export default function RestaurantCafePOS() {
       const to_date = new Date(new Date(from_date).getTime() + 24 * 60 * 60 * 1000).toISOString();
       const res = await getKots({ from_date, to_date, include_active: true });
       setTodayKots(extractRows(res));
+      setTodayKotsLoaded(true);
     } catch (err) {
       console.error(err);
       // Non-fatal -- the table grid falls back to every table Available,
@@ -466,11 +514,11 @@ export default function RestaurantCafePOS() {
         return;
       }
       const orderType = orderTypes.find((o) => o.id === kot.order_type_id) ?? null;
-      setPosOrder(null);
+      clearPosOrder();
       resumeKot(kot, orderType);
       toast.success(`Loaded ${kot.kot_no || "order"}`);
     },
-    [cart, orderMeta.activeKotIds, todayKots, orderTypes, resumeKot, loadTodayKots],
+    [cart, orderMeta.activeKotIds, todayKots, orderTypes, resumeKot, loadTodayKots, clearPosOrder],
   );
 
   useEffect(() => {
@@ -735,18 +783,25 @@ export default function RestaurantCafePOS() {
           // Single-flight: a double click / KOT send racing "+ Add Charge"
           // must not create two draft orders.
           if (!posOrderInFlight.current) {
-            posOrderInFlight.current = createPosOrder({
-              order_mode: mode,
-              table_id: orderMeta.tableId ?? null,
-              table_no: orderMeta.tableName ?? orderMeta.tokenNumber ?? null,
-            })
-              .then((o) => {
-                setPosOrder(o);
-                return o;
-              })
-              .finally(() => {
-                posOrderInFlight.current = null;
-              });
+            const startEpoch = orderEpoch.current;
+            posOrderInFlight.current = createGuardedOrder({
+              create: () =>
+                createPosOrder({
+                  order_mode: mode,
+                  table_id: orderMeta.tableId ?? null,
+                  table_no: orderMeta.tableName ?? orderMeta.tokenNumber ?? null,
+                }),
+              isCurrent: () => orderEpoch.current === startEpoch,
+              adopt: setPosOrder,
+              // Screen was reset/replaced while the draft was being created:
+              // do not resurrect it; void the orphan and say so if that fails.
+              discardStale: (o) =>
+                discardPosOrder(o.id, o.version).catch(() =>
+                  toast.error("An unused draft order could not be discarded; it will expire on its own"),
+                ),
+            }).finally(() => {
+              posOrderInFlight.current = null;
+            });
           }
           return await posOrderInFlight.current;
         }
@@ -757,6 +812,7 @@ export default function RestaurantCafePOS() {
         }
         return posOrder;
       } catch (e: unknown) {
+        if (e instanceof StaleOrderError) throw e; // screen was cleared meanwhile; nothing to tell the cashier
         const detail = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
         toast.error(typeof detail === "string" ? detail : "Could not update order charges");
         throw e;
@@ -1219,6 +1275,13 @@ export default function RestaurantCafePOS() {
   ]);
 
   const handleHold = useCallback(() => {
+    // POS-CHARGES-01: an unsent V2 draft owns server-side charges that a local
+    // Hold cannot keep. Block BEFORE any reset/discard; Hold/Recall for V2
+    // drafts is intentionally not implemented.
+    if (v2HoldBlockedReason) {
+      toast.error(v2HoldBlockedReason);
+      return;
+    }
     if (cart.length === 0) return;
     try {
       const raw = localStorage.getItem(HOLDS_KEY);
@@ -1232,7 +1295,7 @@ export default function RestaurantCafePOS() {
       console.error(err);
       toast.error("Failed to hold order");
     }
-  }, [cart, orderMeta, activeRole, resetOrder]);
+  }, [cart, orderMeta, activeRole, resetOrder, v2HoldBlockedReason]);
 
   useEffect(() => {
     const activeKotIds = orderMeta.activeKotIds;
@@ -1288,10 +1351,12 @@ export default function RestaurantCafePOS() {
   // path, posOrderStore.resumeTableKots, reloads them). Voiding an actual
   // sent KOT is a deliberately separate, restricted action that lives on
   // the KOT List/Detail screens, not here.
-  const handleDiscard = useCallback(() => {
+  const handleDiscard = useCallback(async () => {
+    // V2 draft: clear the screen only after the server confirmed the discard.
+    if (!(await discardDraftIfAny())) return;
     resetOrder();
     setLastKot(null);
-  }, [resetOrder]);
+  }, [resetOrder, discardDraftIfAny]);
 
   const handleNewOrder = useCallback(() => {
     setOrderModalOpen(true);
@@ -1309,7 +1374,7 @@ export default function RestaurantCafePOS() {
   // path always has tableId null, so it only ever takes the fresh-order
   // branch below.
   const handleConfirmNewOrder = useCallback(
-    (payload: {
+    async (payload: {
       tableId: number | null;
       tableName: string | null;
       waiterId: number | null;
@@ -1318,11 +1383,14 @@ export default function RestaurantCafePOS() {
       customerName: string | null;
       tokenNumber: string;
     }) => {
+      // Starting/resuming another order abandons an unsent V2 draft: confirm
+      // with the server first, and keep the draft if that fails.
+      if (!(await discardDraftIfAny())) return;
       if (payload.tableId != null) {
         const runningKots = kotsForTable(todayKots as any, payload.tableId);
         if (runningKots.length > 0) {
           const orderType = orderTypes.find((o) => o.id === (runningKots[0] as any).order_type_id) ?? null;
-          setPosOrder(null);
+          clearPosOrder();
           resumeTableKots(runningKots, orderType);
           setLastKot(null);
           setOrderModalOpen(false);
@@ -1335,7 +1403,7 @@ export default function RestaurantCafePOS() {
       setOrderMeta(payload);
       setOrderModalOpen(false);
     },
-    [resetOrder, setOrderMeta, todayKots, orderTypes, resumeTableKots],
+    [resetOrder, setOrderMeta, todayKots, orderTypes, resumeTableKots, discardDraftIfAny, clearPosOrder],
   );
 
   const handleReprintKot = useCallback(() => {
@@ -1596,6 +1664,7 @@ export default function RestaurantCafePOS() {
             }
             onPrintDeliverySlip={handlePrintDeliverySlip}
             settlementUnavailableReason={v2SettlementBlockedReason}
+            holdUnavailableReason={v2HoldBlockedReason}
           />
         </div>
       </div>

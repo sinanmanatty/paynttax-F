@@ -1,0 +1,70 @@
+// POS-CHARGES-01 Batch A -- pure guards for the Restaurant/Cafe POS screen.
+// Kept free of React so the rules are unit-testable on their own.
+
+export const V2_SETTLEMENT_UNAVAILABLE =
+  "V2 settlement (order-level charges) is not available until Batch B. Send to KOT still works; KOTs and charges stay saved on this order.";
+
+export const V2_OWNERSHIP_UNRESOLVED =
+  "Checking whether this order uses order-level charges. Save/Print stay disabled until that is confirmed; reload the active orders if this persists.";
+
+export const V2_HOLD_UNAVAILABLE =
+  "Hold is not available for an unsent order using order-level charges: holding would lose its charges. Send it to the kitchen first, or Discard it.";
+
+export type KotLink = { id: number; pos_order_id?: number | null };
+
+// Hold only saves cart + orderMeta locally, so an unsent V2 draft (which owns
+// server-side charges) cannot be held without losing them. Hold/Recall for
+// V2 drafts is deliberately NOT implemented.
+export function holdBlockedReason(chargesV2: boolean, order: { status: string } | null | undefined) {
+  return chargesV2 && order && order.status === "draft" ? V2_HOLD_UNAVAILABLE : undefined;
+}
+
+// Legacy settlement stays available only for an order whose every sent KOT is
+// CONFIRMED to be pre-V2 (present in the loaded KOT list, pos_order_id empty).
+// A KOT that is missing from the list, or the list not being loaded yet, is
+// "ownership unresolved" and blocks Save/Print. The backend 409 stays the
+// hard guard either way.
+export function settlementBlockedReason(args: {
+  chargesV2: boolean;
+  hasPosOrder: boolean;
+  activeKotIds: number[];
+  hasUnsentLines: boolean;
+  kots: KotLink[];
+  kotsLoaded: boolean;
+}): string | undefined {
+  const { chargesV2, hasPosOrder, activeKotIds, hasUnsentLines, kots, kotsLoaded } = args;
+  if (!chargesV2) return undefined;
+  if (hasPosOrder || activeKotIds.length === 0 || hasUnsentLines) return V2_SETTLEMENT_UNAVAILABLE;
+  if (!kotsLoaded) return V2_OWNERSHIP_UNRESOLVED;
+  for (const id of activeKotIds) {
+    const k = kots.find((x) => x.id === id);
+    if (!k) return V2_OWNERSHIP_UNRESOLVED;
+    if (k.pos_order_id) return V2_SETTLEMENT_UNAVAILABLE;
+  }
+  return undefined;
+}
+
+export class StaleOrderError extends Error {
+  constructor() {
+    super("The order was cleared while it was being created");
+    this.name = "StaleOrderError";
+  }
+}
+
+// Creates a V2 order and adopts it into screen state ONLY if the screen was
+// not reset/replaced meanwhile. A stale result is discarded server-side and
+// reported with StaleOrderError instead of resurrecting it on a cleared screen.
+export async function createGuardedOrder<T extends { id: number; version: number }>(opts: {
+  create: () => Promise<T>;
+  isCurrent: () => boolean;
+  adopt: (o: T) => void;
+  discardStale: (o: T) => Promise<unknown>;
+}): Promise<T> {
+  const o = await opts.create();
+  if (!opts.isCurrent()) {
+    await opts.discardStale(o);
+    throw new StaleOrderError();
+  }
+  opts.adopt(o);
+  return o;
+}

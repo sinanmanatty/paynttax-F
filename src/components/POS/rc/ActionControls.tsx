@@ -58,6 +58,9 @@ type Props = {
   // POS-CHARGES-01: when set, Save/Print settlement is unavailable (V2 order
   // with order-level charges -- settlement is Batch B). Undefined = legacy.
   settlementUnavailableReason?: string;
+  // POS-CHARGES-01: when set, Hold is disabled (unsent V2 draft would lose
+  // its server-side charges). Undefined = legacy/normal Hold.
+  holdUnavailableReason?: string;
 };
 
 // "Card" is the cashier-facing label; backend key stays BANK (same
@@ -100,6 +103,7 @@ export default function ActionControls({
   showDeliverySlip,
   onPrintDeliverySlip,
   settlementUnavailableReason,
+  holdUnavailableReason,
 }: Props) {
   const settleBlocked = Boolean(settlementUnavailableReason);
   // Waiter/Kitchen Staff structure (2026-09-01): a waiter punches orders
@@ -279,11 +283,22 @@ export default function ActionControls({
           block (2026-09-03). Discard's handler was fixed 2026-09-04 -- it
           no longer calls cancel_kot on already-sent KOTs, see onDiscard's
           doc comment above; Hold is unchanged. */}
+      {holdUnavailableReason && (
+        <div
+          role="status"
+          className="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] text-amber-800"
+          data-testid="v2-hold-unavailable"
+        >
+          {holdUnavailableReason}
+        </div>
+      )}
       <div className="flex justify-center gap-3">
         <button
           type="button"
           onClick={onHold}
-          className="h-11 rounded-md bg-[#F59E0B] px-4 text-[11px] font-bold uppercase text-white transition hover:bg-[#dc8c08] active:bg-[#c97d07]"
+          disabled={Boolean(holdUnavailableReason)}
+          title={holdUnavailableReason}
+          className="h-11 rounded-md bg-[#F59E0B] px-4 text-[11px] font-bold uppercase text-white transition hover:bg-[#dc8c08] active:bg-[#c97d07] disabled:cursor-not-allowed disabled:opacity-50"
         >
           Hold
         </button>
