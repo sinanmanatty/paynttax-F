@@ -55,6 +55,12 @@ type Props = {
   // where there's no rider handoff to slip.
   showDeliverySlip?: boolean;
   onPrintDeliverySlip?: () => void;
+  // POS-CHARGES-01: when set, Save/Print settlement is unavailable (V2 order
+  // with order-level charges -- settlement is Batch B). Undefined = legacy.
+  settlementUnavailableReason?: string;
+  // POS-CHARGES-01: when set, Hold is disabled (unsent V2 draft would lose
+  // its server-side charges). Undefined = legacy/normal Hold.
+  holdUnavailableReason?: string;
 };
 
 // "Card" is the cashier-facing label; backend key stays BANK (same
@@ -96,7 +102,10 @@ export default function ActionControls({
   onDiscard,
   showDeliverySlip,
   onPrintDeliverySlip,
+  settlementUnavailableReason,
+  holdUnavailableReason,
 }: Props) {
+  const settleBlocked = Boolean(settlementUnavailableReason);
   // Waiter/Kitchen Staff structure (2026-09-01): a waiter punches orders
   // and sends them to the kitchen but never touches money -- Payment
   // Method and Settle Bill are cashier/admin-only actions (also enforced
@@ -210,20 +219,31 @@ export default function ActionControls({
           44px touch target holds, just narrower each. Short labels here
           on purpose (no "Save &amp;" / "&amp;" spelled out) so 5 fit without
           wrapping. */}
+      {!isWaiter && settleBlocked && (
+        <div
+          role="status"
+          className="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] text-amber-800"
+          data-testid="v2-settlement-unavailable"
+        >
+          {settlementUnavailableReason}
+        </div>
+      )}
       {!isWaiter && (
         <div className="flex gap-1.5">
           <button
             type="button"
+            title={settlementUnavailableReason}
             onClick={onSettleBill}
-            disabled={!canSettleBill || settling || (splitMode && splitRemaining !== 0)}
+            disabled={settleBlocked || !canSettleBill || settling || (splitMode && splitRemaining !== 0)}
             className="h-11 flex-1 rounded-md bg-[#2E7D32] text-[11px] font-bold uppercase text-white transition hover:bg-[#276b2a] active:bg-[#1f5a22] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {settling ? "Saving…" : "Save"}
           </button>
           <button
             type="button"
+            title={settlementUnavailableReason}
             onClick={onSettleBillAndPrint}
-            disabled={!canSettleBill || settling || (splitMode && splitRemaining !== 0)}
+            disabled={settleBlocked || !canSettleBill || settling || (splitMode && splitRemaining !== 0)}
             className="h-11 flex-1 rounded-md bg-[#2E7D32] text-[11px] font-bold uppercase text-white transition hover:bg-[#276b2a] active:bg-[#1f5a22] disabled:cursor-not-allowed disabled:opacity-50"
           >
             Print
@@ -263,11 +283,22 @@ export default function ActionControls({
           block (2026-09-03). Discard's handler was fixed 2026-09-04 -- it
           no longer calls cancel_kot on already-sent KOTs, see onDiscard's
           doc comment above; Hold is unchanged. */}
+      {holdUnavailableReason && (
+        <div
+          role="status"
+          className="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] text-amber-800"
+          data-testid="v2-hold-unavailable"
+        >
+          {holdUnavailableReason}
+        </div>
+      )}
       <div className="flex justify-center gap-3">
         <button
           type="button"
           onClick={onHold}
-          className="h-11 rounded-md bg-[#F59E0B] px-4 text-[11px] font-bold uppercase text-white transition hover:bg-[#dc8c08] active:bg-[#c97d07]"
+          disabled={Boolean(holdUnavailableReason)}
+          title={holdUnavailableReason}
+          className="h-11 rounded-md bg-[#F59E0B] px-4 text-[11px] font-bold uppercase text-white transition hover:bg-[#dc8c08] active:bg-[#c97d07] disabled:cursor-not-allowed disabled:opacity-50"
         >
           Hold
         </button>
