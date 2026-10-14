@@ -1,0 +1,98 @@
+import api from "../../api/api";
+
+// POS-CHARGES-01 Batch A -- order-level additional charges (V2).
+// Every endpoint is 404 unless the tenant's pos_settings.charges_v2_enabled
+// is true (default false). The server owns all amounts/taxes/versions; the
+// client only sends the expected_version it last saw (409 on mismatch).
+
+export type PosOrderMode = "dine_in" | "takeaway" | "delivery" | "online";
+
+export type PosOrderCharge = {
+  id: number;
+  charge_type_id: number;
+  kind: string;
+  name: string;
+  description: string | null;
+  amount: string;
+  tax_id: number | null;
+  tax_exempt: boolean;
+  tax_rate: string | null;
+  revenue_ledger_id: number | null;
+  source: "auto" | "manual";
+  status: "active" | "voided";
+};
+
+export type PosOrder = {
+  id: number;
+  branch_id: number | null;
+  order_mode: PosOrderMode;
+  table_id: number | null;
+  table_no: string | null;
+  // draft = being prepared, nothing sent to the kitchen yet (may hold charges);
+  // open = at least one KOT round linked.
+  status: "draft" | "open" | "settled" | "cancelled";
+  version: number;
+  charges: PosOrderCharge[];
+  // Sum of entered charge amounts BEFORE charge tax -- not a payable total.
+  charges_total: string;
+  charges_tax_status: "computed_at_settlement";
+  settlement_available: boolean;
+  // Quick-add suggestions for the current mode (display only, never billed).
+  suggested_charges: { charge_type_id: number; code: string; name: string; kind: string; amount: string }[];
+};
+
+export type PosChargeType = {
+  id: number;
+  code: string;
+  name: string;
+  kind: string;
+  default_amount: string;
+  tax_id: number | null;
+  tax_exempt: boolean;
+  revenue_ledger_id: number | null;
+  auto_apply_modes: PosOrderMode[];
+  suggest_modes: PosOrderMode[];
+  is_active: boolean;
+  configured: boolean;
+  // Display-only description of the configured tax treatment.
+  tax_label: string | null;
+  tax_rate: string | null;
+  tax_inclusive: boolean | null;
+};
+
+const unwrap = <T,>(res: { data?: unknown }): T => {
+  const body = res?.data as { data?: unknown } | undefined;
+  return (body?.data ?? body) as T;
+};
+
+export const createPosOrder = async (data: {
+  order_mode: PosOrderMode;
+  table_id?: number | null;
+  table_no?: string | null;
+}) => unwrap<PosOrder>(await api.post("/pos-orders", data));
+
+export const getPosOrder = async (id: number) => unwrap<PosOrder>(await api.get(`/pos-orders/${id}`));
+
+export const changePosOrderMode = async (id: number, order_mode: PosOrderMode, expected_version: number) =>
+  unwrap<PosOrder>(await api.post(`/pos-orders/${id}/mode`, { order_mode, expected_version }));
+
+export const addPosCharge = async (
+  id: number,
+  charge_type_id: number,
+  expected_version: number,
+  amount?: string,
+  description?: string,
+) => unwrap<PosOrder>(await api.post(`/pos-orders/${id}/charges`, { charge_type_id, amount, description, expected_version }));
+
+export const updatePosCharge = async (id: number, chargeId: number, amount: string, expected_version: number) =>
+  unwrap<PosOrder>(await api.put(`/pos-orders/${id}/charges/${chargeId}`, { amount, expected_version }));
+
+export const voidPosCharge = async (id: number, chargeId: number, expected_version: number, reason?: string) =>
+  unwrap<PosOrder>(await api.post(`/pos-orders/${id}/charges/${chargeId}/void`, { expected_version, reason }));
+
+// Abandon a draft (never sent to the kitchen): server voids its charges.
+// Idempotent on the server; open/settled orders are refused (409).
+export const discardPosOrder = async (id: number, expected_version: number) =>
+  unwrap<PosOrder>(await api.post(`/pos-orders/${id}/discard`, { expected_version }));
+
+export const listPosChargeTypes = async () => unwrap<PosChargeType[]>(await api.get("/pos-charge-types"));
