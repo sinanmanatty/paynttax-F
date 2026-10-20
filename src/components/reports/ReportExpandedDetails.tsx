@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useLanguage } from "../../i18n";
 import InventoryUnitSummary from "../inventory/InventoryUnitSummary";
+import HistoricalOfferDetails, { type HistoricalOffer } from "./HistoricalOfferDetails";
 import type { InventoryUnitSummary as Unit } from "../../services/inventory/inventoryUnitService";
 
 type ExpandedTab = "info" | "details";
@@ -19,6 +20,11 @@ type Props = {
 
 const DETAIL_TOTAL_KEYS = ["grossAmount", "netValue", "taxAmount", "netAmount"];
 const PAGE_SIZE = 10;
+
+function isHistoricalReward(value: unknown) {
+  const saved = value as HistoricalOffer | null;
+  return saved?.snapshot?.is_reward === true || saved?.snapshot?.is_free === true;
+}
 
 function getExpandedPrefix(row: Record<string, unknown>) {
   if (row.kotNo) return "KOT";
@@ -50,14 +56,23 @@ export default function ReportExpandedDetails({
   const { t } = useLanguage();
   const [page, setPage] = useState(1);
   const prefix = getExpandedPrefix(row);
+  const isSale = prefix === "SALE" && Boolean(row.salesNo);
+  const isSaleReturn = prefix === "SALE RETURN";
+  const compactDetails = isSale || isSaleReturn;
   const info = (row.info ?? []) as InfoItem[];
   const details = useMemo(
     () => (row.details ?? []) as Record<string, unknown>[],
     [row.details],
   );
   const columns = useMemo(
-    () => Object.keys(details[0] || {}).filter((key) => key !== "inventoryUnits" && key !== "inventory_units"),
-    [details],
+    () => {
+      const hidden = ["inventoryUnits", "inventory_units", "historicalOffer"];
+      if (isSale) hidden.push("barcode", "barcodeSource", "itemCode", "appliedRate", "offer", "offerType", "promotionStatus");
+      if (isSaleReturn) hidden.push("itemCode", "barcode", "barcodeSource", "taxableBase", "isTaxOnMargin");
+      const visible = Object.keys(details[0] || {}).filter((key) => !hidden.includes(key));
+      return isSale ? [...visible, "offerDetails"] : visible;
+    },
+    [details, isSale, isSaleReturn],
   );
   const unitGroups = useMemo(
     () => details
@@ -137,7 +152,7 @@ export default function ReportExpandedDetails({
               <thead className="bg-slate-50 text-slate-500">
                 <tr>
                   {columns.map((key) => (
-                    <th key={key} className="px-3 py-2 text-left font-semibold">
+                    <th key={key} className={`px-3 py-2 font-semibold ${compactDetails ? "whitespace-nowrap " : ""}${compactDetails && DETAIL_TOTAL_KEYS.includes(key) ? "text-right" : "text-left"}`}>
                       {t(formatLabel(key))}
                     </th>
                   ))}
@@ -155,10 +170,12 @@ export default function ReportExpandedDetails({
                   </tr>
                 ) : (
                   paginatedDetails.map((item, index) => (
-                    <tr key={index} className="border-t border-slate-200">
+                    <tr key={index} className={`border-t border-slate-200 ${isSale && isHistoricalReward(item.historicalOffer) ? "bg-blue-50" : ""}`}>
                       {columns.map((key) => (
-                        <td key={key} className="px-3 py-2 text-slate-700">
-                          {String(item[key] ?? "-")}
+                        <td key={key} className={`px-3 py-2 text-slate-700 ${compactDetails && DETAIL_TOTAL_KEYS.includes(key) ? "text-right whitespace-nowrap" : ""}`}>
+                          {isSale && key === "offerDetails"
+                            ? <HistoricalOfferDetails value={item.historicalOffer as HistoricalOffer | null} />
+                            : String(item[key] ?? "-")}
                         </td>
                       ))}
                     </tr>
@@ -168,7 +185,7 @@ export default function ReportExpandedDetails({
                 {details.length > 0 && (
                   <tr className="border-t border-slate-200 font-semibold text-[#0d254b]">
                     {columns.map((key, index) => (
-                      <td key={key} className="px-3 py-2">
+                      <td key={key} className={`px-3 py-2 ${compactDetails && DETAIL_TOTAL_KEYS.includes(key) ? "text-right" : ""}`}>
                         {index === 0
                           ? t("Total")
                           : DETAIL_TOTAL_KEYS.includes(key)

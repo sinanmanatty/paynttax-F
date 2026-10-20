@@ -1,4 +1,5 @@
 import api from "../../api/api";
+import type { AxiosResponse } from "axios";
 
 // CREATE
 export const createCustomer = async (data: any) => {
@@ -12,10 +13,22 @@ export const getAllCustomers = async (params?: { direct_only?: boolean }) => {
   return response.data;
 };
 
+// Share only concurrent reads. Never retain a completed financial balance:
+// a later selection must request the current posted ledger value again.
+const customerDetailRequests = new Map<string, Promise<AxiosResponse["data"]>>();
+
 // GET ONE
-export const getCustomerById = async (id: number) => {
-  const response = await api.get(`/customer/${id}`);
-  return response.data;
+export const getCustomerById = (id: number) => {
+  // Include auth identity so a sign-out/sign-in cannot share an in-flight read.
+  const key = `${localStorage.getItem("token") ?? ""}:${id}`;
+  const existing = customerDetailRequests.get(key);
+  if (existing) return existing;
+  const request = api.get(`/customer/${id}`).then((response) => response.data);
+  customerDetailRequests.set(key, request);
+  void request.finally(() => {
+    if (customerDetailRequests.get(key) === request) customerDetailRequests.delete(key);
+  }).catch(() => {});
+  return request;
 };
 
 // UPDATE

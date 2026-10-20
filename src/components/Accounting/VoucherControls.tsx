@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { ChevronDown, Pencil, X } from "lucide-react";
 import { backdropDismiss } from "../../utils/backdropDismiss";
+import { activePaymentModes } from "../../services/billing/paymentModes";
 
 const defaultPaymentModes = [
   { label: "CASH", value: "CASH" },
@@ -15,6 +16,7 @@ const defaultPaymentModes = [
 // the value sent to the backend.
 const modeDisplayLabels: Record<string, string> = {
   CREDIT_NOTE: "Credit",
+  CUSTOMER_CREDIT: "Historical Customer Credit",
 };
 
 const displayLabel = (value: string) => modeDisplayLabels[value] || value;
@@ -43,7 +45,7 @@ export function PaymentModeSelect({
 }: PaymentModeSelectProps) {
   const [open, setOpen] = useState(false);
   const paymentModes = modes
-    ? modes.map((m) => ({ label: displayLabel(m), value: m }))
+    ? activePaymentModes(modes).map((m) => ({ label: displayLabel(m), value: m }))
     : defaultPaymentModes;
   const selected = paymentModes.find((mode) => mode.value === value);
 

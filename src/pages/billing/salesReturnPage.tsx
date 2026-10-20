@@ -245,7 +245,7 @@ export default function SalesReturnPage() {
 
   const [returnNo, setReturnNo] = useState("");
   const [returnDate, setReturnDate] = useState(todayLocalDate());
-  const [formState, setFormState] = useState<Record<string, any>>({});
+  const [formState, setFormState] = useState<Record<string, any>>({ refund_method: "CREDIT_NOTE" });
   useSharedMoreInfoDefaults(setFormState);
 
   // Tenant's own resolved currency, fetched once. Below, the fallback
@@ -269,6 +269,8 @@ export default function SalesReturnPage() {
     });
   }, []);
   const [saving, setSaving] = useState(false);
+  const submissionKey = useRef(crypto.randomUUID());
+  const historicalReturn = useRef(false);
   const [showFromSource, setShowFromSource] = useState(false);
   // Phase 3E.2 PART 6 -- "Return by IMEI / Serial" no-bill entry point.
   const [showNoBillReturn, setShowNoBillReturn] = useState(false);
@@ -345,6 +347,8 @@ export default function SalesReturnPage() {
     _customerId: number,
     sourceId: number
   ) => {
+    historicalReturn.current = false;
+    submissionKey.current = crypto.randomUUID();
     setLoadingSource(true);
     try {
       const loaded = await readWithRetry(
@@ -418,8 +422,11 @@ export default function SalesReturnPage() {
     setEditingReturnId(returnId);
     setLoadingSource(true);
     getSalesReturnById(returnId)
-      .then((res) => {
+      .then(async (res) => {
         const loaded = res.data?.data ?? res.data;
+        historicalReturn.current = loaded?.status !== "draft";
+        const freshSource = loaded?.status === "draft" && loaded.source_type === "invoice" && loaded.source_id
+          ? await loadSalesReturnFromSource("invoice", Number(loaded.source_id)) : null;
         if (loaded?.can_edit === false || loaded?.is_edit_locked) {
           setEditingReturnId(null);
           toast.error("This sales return was already edited once and cannot be edited again.");
@@ -442,6 +449,13 @@ export default function SalesReturnPage() {
           currency: loaded.currency || tenantCurrencyRef.current || undefined,
           tax_mode: loaded.tax_mode || "exclusive",
           refund_method: loaded.refund_method || "CASH",
+          payments: ((loaded.payments || []) as { mode: string; amount: number; bank_id?: number | null }[])
+            .map((payment, index) => ({
+            id: index + 1,
+            mode: payment.mode,
+            amount: Number(payment.amount),
+            bank_id: payment.bank_id ?? null,
+          })),
           reason: loaded.reason || "",
           narration: loaded.narration || "",
           series: loaded.series || "BL SALE RETURN",
@@ -452,22 +466,28 @@ export default function SalesReturnPage() {
           source_no: loaded.source_no || undefined,
         }));
         setPrefillItems(
-          (loaded.items || []).map((item: any) => ({
+          (loaded.items || []).map((item: any) => {
+            const remaining = freshSource?.items.find((source) => source.source_invoice_item_id === item.source_invoice_item_id);
+            return ({
             product_id: item.product_id,
             product_name: item.product_name,
             product_code: item.product_code,
             tracking_mode: item.tracking_mode || "quantity",
             inventory_unit_id: item.inventory_unit_id ?? null,
-            qty: Number(item.qty || 0),
+            qty: remaining ? Math.min(Number(item.qty || 0), remaining.remaining_qty ?? remaining.qty) : Number(item.qty || 0),
+            original_qty: remaining?.original_qty,
+            returned_qty: remaining?.returned_qty,
+            remaining_qty: remaining?.remaining_qty,
             unit: item.unit || "Nos",
             rate: Number(item.rate || 0),
             discount_pct: Number(item.discount_pct || 0),
             tax_pct: Number(item.tax_pct || 0),
+            tax_id: item.tax_id ?? null,
             source_invoice_item_id: item.source_invoice_item_id ?? undefined,
             is_tax_on_margin: Boolean(item.is_tax_on_margin),
             cost_basis: item.cost_basis ?? null,
             header_discount_per_unit: Number(item.header_discount_per_unit || 0),
-          })),
+          }); }),
         );
         setDiscountAmount(Number(loaded.discount_amount || 0));
         setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
@@ -497,7 +517,7 @@ export default function SalesReturnPage() {
       return;
     }
     const splits = formState.payments || [];
-    if (splits.length > 0) {
+    if (historicalReturn.current && splits.length > 0) {
       const paid = splits.reduce((s: number, p: any) => s + p.amount, 0);
       if (Math.abs(paid - grandTotal) > 0.01) {
         toast.error(`Split refunds (${paid.toFixed(2)}) must equal Refund Total (${grandTotal.toFixed(2)})`);
@@ -532,7 +552,7 @@ export default function SalesReturnPage() {
       customerName: formState.customer_name || "",
       customerPhone: formState.phone || "",
       customerAddress: "",
-      paymentMode: getPrintablePaymentMode(formState, "CASH"),
+      paymentMode: historicalReturn.current ? getPrintablePaymentMode(formState, "CASH") : "CREDIT_NOTE",
       salesman: "",
       // ProductTable's calcRow() already computes taxable_base/tax_amt for
       // EVERY row (margin or normal -- see calcSalesTaxLine/calcRow in
@@ -572,7 +592,7 @@ export default function SalesReturnPage() {
     const items = getItemsRef.current ? getItemsRef.current() : [];
     const validItems = items.filter((i) => i.product_id && i.product_id !== 0);
 
-    const splits: { id: number; mode: string; amount: number }[] =
+    const splits: { id: number; mode: string; amount: number; bank_id?: number | null }[] =
       formState.payments || [];
 
     try {
@@ -589,10 +609,10 @@ export default function SalesReturnPage() {
         stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
         currency: formState.currency || tenantCurrencyRef.current || undefined,
         tax_mode: formState.tax_mode || "exclusive",
-        refund_method:
-          splits.length > 1 ? "MULTIPLE"
-            : splits.length === 1 ? splits[0].mode
-              : (formState.refund_method || "CASH"),
+        idempotency_key: submissionKey.current,
+        refund_method: historicalReturn.current ? formState.refund_method : "CREDIT_NOTE",
+        payments: historicalReturn.current && splits.length > 1
+          ? splits.map(({ mode, amount, bank_id }) => ({ mode, amount, bank_id })) : [],
         discount_amount: discountAmount,
         adjustment_amount: adjustmentAmount,
         reason: formState.reason || undefined,
@@ -635,11 +655,13 @@ export default function SalesReturnPage() {
       const saveResponse = editingReturnId
         ? await updateSalesReturn(editingReturnId, payload)
         : await createSalesReturn(payload);
+      submissionKey.current = crypto.randomUUID();
+      historicalReturn.current = false;
 
       if (status === "draft") {
         toast.success(`Draft ${returnNo} saved`);
       } else if (shouldPrint && printSnapshot) {
-        const paymentMode = getPrintablePaymentMode(formState, "CASH");
+        const paymentMode = payload.refund_method || "CREDIT_NOTE";
         // The return is now actually saved -- its response items carry the
         // backend-persisted taxable_base/tax_amt (repository/billing/
         // salesReturnRepository.py::_serialize, same field every line
@@ -668,7 +690,7 @@ export default function SalesReturnPage() {
         setSuccessOpen(true);
       }
 
-      setFormState({});
+      setFormState({ refund_method: "CREDIT_NOTE" });
       setPrefillItems(null);
       setTableResetKey((k) => k + 1);
       setReturnDate(todayLocalDate());
@@ -715,7 +737,9 @@ export default function SalesReturnPage() {
   };
 
   const handleReset = () => {
-    setFormState({});
+    submissionKey.current = crypto.randomUUID();
+    historicalReturn.current = false;
+    setFormState({ refund_method: "CREDIT_NOTE" });
     setPrefillItems(null);
     setTableResetKey((k) => k + 1);
     setSubTotal(0);
@@ -797,7 +821,7 @@ export default function SalesReturnPage() {
 
             <ProductTable
               key={tableResetKey}
-              type="billing"
+              type="sales_return"
               inventoryUnitMode="return"
               taxMode={formState.tax_mode || "exclusive"}
               initialItems={prefillItems ?? undefined}
@@ -820,9 +844,10 @@ export default function SalesReturnPage() {
             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe]">
               <div className="col-span-7 space-y-3">
                 <PaymentSection
+                  key={(formState.payments || []).length > 1 ? "split-refund" : "single-refund"}
                   type={type}
                   saleTotal={grandTotal}
-                  paymentMethod={formState.refund_method || "CASH"}
+                  paymentMethod={historicalReturn.current ? formState.refund_method || "CASH" : "CREDIT_NOTE"}
                   onPaymentMethodChange={(m) => handleFormChange("refund_method", m)}
                   payments={formState.payments || []}
                   onPaymentsChange={(p) => handleFormChange("payments", p)}
@@ -886,7 +911,7 @@ export default function SalesReturnPage() {
         <NoBillReturnModal
           open={showNoBillReturn}
           onClose={() => setShowNoBillReturn(false)}
-          refundMethod={formState.refund_method || "CASH"}
+          refundMethod="CREDIT_NOTE"
           onCreated={() => navigate("/report/sales-return-report")}
         />
       )}

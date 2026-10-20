@@ -29,6 +29,10 @@ type FormProps = {
 export type CreationListPageConfig<T extends { id: number }> = {
   /** Used for Breadcrumb, BillingHeaderCard, and openPrintForm type */
   breadcrumbType: string;
+  /** Optional combined-page label without changing entity-specific actions. */
+  pageTitle?: string;
+  breadcrumbLabel?: string;
+  sectionTabs?: React.ReactNode;
   /**
    * Renders ModuleTabs (the Item/Stock/Purchase-style quick-switch row)
    * right below the Breadcrumb -- opt-in only, so unrelated Creation
@@ -80,6 +84,8 @@ export type CreationListPageConfig<T extends { id: number }> = {
   summaryType?: string;
   /** Async function that returns the summary data object */
   loadSummary?: () => Promise<any>;
+  /** Optional quick-filter predicate driven by summary-card actions. */
+  summaryFilter?: (row: T, filter: string) => boolean;
 
   // ── Optional: status change popup ─────────────────────────────────────────
   statusPopupTitle?: (status: string) => string;
@@ -128,8 +134,8 @@ export type CreationListPageConfig<T extends { id: number }> = {
     mode: "create" | "edit";
     formData: any;
     selectedRow: T | null;
-    reload: () => void;
-    reloadSummary?: () => void;
+    reload: () => Promise<void>;
+    reloadSummary?: () => Promise<void>;
     setError: (msg: string) => void;
     closeDrawer: () => void;
   }) => Promise<void>;
@@ -154,6 +160,8 @@ export default function CreationListPage<T extends { id: number }>({
   const [deleteRow, setDeleteRow] = useState<T | null>(null);
   const [, setDeleting] = useState(false);
   const [summary, setSummary] = useState<any>(undefined);
+  const [activeSummaryFilter, setActiveSummaryFilter] = useState<string | null>(null);
+  const [filterResetKey, setFilterResetKey] = useState(0);
   const [formKey, setFormKey] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
 
@@ -165,6 +173,9 @@ export default function CreationListPage<T extends { id: number }>({
     .map((col) => ({ key: col.key as string, label: col.label as string }));
 
   const printColumns = config.printColumns ?? filterColumns;
+  const displayedData = activeSummaryFilter && config.summaryFilter
+    ? filteredData.filter((row) => config.summaryFilter?.(row, activeSummaryFilter))
+    : filteredData;
 
   // ── Data loading ───────────────────────────────────────────────────────────
 
@@ -236,7 +247,7 @@ export default function CreationListPage<T extends { id: number }>({
     openPrintForm(config.breadcrumbType as any, {
       title: `${config.entityLabel}s`,
       columns: printColumns,
-      rows: filteredData,
+      rows: displayedData,
     });
   };
 
@@ -249,7 +260,7 @@ export default function CreationListPage<T extends { id: number }>({
   };
 
   const handleExport = () => {
-    exportTableToExcel(printColumns, filteredData, config.breadcrumbType);
+    exportTableToExcel(printColumns, displayedData, config.breadcrumbType);
   };
 
   const handleHeaderAction = (action: string) => {
@@ -276,7 +287,11 @@ export default function CreationListPage<T extends { id: number }>({
         reload: loadData,
         reloadSummary: config.loadSummary ? doLoadSummary : undefined,
         setError: (msg) => { setErrorMessage(msg); setErrorPopup(true); },
-        closeDrawer: () => setOpenDrawer(false),
+        closeDrawer: () => {
+          setFormData(null);
+          setSelectedRow(null);
+          setOpenDrawer(false);
+        },
       });
       return;
     }
@@ -392,29 +407,53 @@ export default function CreationListPage<T extends { id: number }>({
   return (
     <Layout>
       <div className="space-y-3">
-        <Breadcrumb type={config.breadcrumbType as any} />
+        <Breadcrumb
+          type={config.breadcrumbType as any}
+          label={config.breadcrumbLabel}
+        />
         {config.moduleTabsType && <ModuleTabs type={config.moduleTabsType} />}
 
         <MineWhiteBody>
           <BillingHeaderCard
             type={config.breadcrumbType as any}
+            title={config.pageTitle}
             onCreateClick={handleCreate}
             onPrintClick={handlePrint}
             onAction={handleHeaderAction}
           />
 
+          {config.sectionTabs}
+
           {config.summaryType && summary !== undefined && (
             <div className="border-b border-gray-200 p-4">
-              <CreditSummaryCards type={config.summaryType as any} summary={summary} />
+              <CreditSummaryCards
+                type={config.summaryType as any}
+                summary={summary}
+                activeFilter={activeSummaryFilter}
+                onFilterClick={config.summaryFilter
+                  ? (filter) => {
+                      applyFilter(null);
+                      setFilterResetKey((key) => key + 1);
+                      setActiveSummaryFilter(filter === "ALL" ? null : filter);
+                    }
+                  : undefined}
+              />
             </div>
           )}
 
-          <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
+          <SearchAndNavigateRow
+            key={filterResetKey}
+            columns={filterColumns}
+            onFilter={(filters) => {
+              applyFilter(filters);
+              if (!filters) setActiveSummaryFilter(null);
+            }}
+          />
 
           <div className="p-4">
             <NormalTable<T>
               columns={config.columns}
-              data={filteredData}
+              data={displayedData}
               pagination
               expandable={config.expandable}
               fillHeight={config.fillHeight}

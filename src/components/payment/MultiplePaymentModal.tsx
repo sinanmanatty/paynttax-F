@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import CommonModal from "../POS/CommonModal";
 import Select from "../common/Select";
+import { activePaymentModes, isRetiredPaymentMode } from "../../services/billing/paymentModes";
+import { customerLedgerBalanceTone, formatCustomerLedgerBalance, type CustomerLedgerBalance } from "../Billing/useCustomers";
+import { defaultPaymentAmount, remainingPaymentAmount } from "./paymentAmountDefaults";
 
 export interface PaymentEntry {
   id: number;
@@ -15,6 +18,7 @@ export interface PaymentEntry {
   // backend either guessed wrong (credited the Supplier) or hard-failed.
   // See paynttax-B/migrations/versions/20260819c_add_bank_id_to_purchase_payments.py.
   bank_id?: number | null;
+  uses_existing_ledger_credit?: boolean;
 }
 
 interface BankOption {
@@ -28,6 +32,7 @@ interface PaymentModeModalProps {
   open: boolean;
   onClose: () => void;
   onDone: (payments: PaymentEntry[]) => void;
+  onPaymentsPreview?: (payments: PaymentEntry[]) => void;
   saleTotal?: number;
   paymentModes?: string[];
   initialPayments?: PaymentEntry[];
@@ -38,6 +43,10 @@ interface PaymentModeModalProps {
   // for this one split only.
   eligibleBanks?: BankOption[];
   defaultBankId?: number | null;
+  customerBalance?: CustomerLedgerBalance;
+  currency?: string;
+  billingPaymentUi?: boolean;
+  partyLabel?: "customer" | "supplier";
 }
 
 const defaultModes = ["Cash", "Credit"];
@@ -48,11 +57,16 @@ export function PaymentModeModal({
   open,
   onClose,
   onDone,
+  onPaymentsPreview,
   saleTotal = 0,
   paymentModes = defaultModes,
   initialPayments = [],
   eligibleBanks = [],
   defaultBankId = null,
+  customerBalance,
+  currency = "",
+  billingPaymentUi = false,
+  partyLabel = "customer",
 }: PaymentModeModalProps) {
   const [payments, setPayments] = useState<PaymentEntry[]>(initialPayments);
   const [mode, setMode] = useState("");
@@ -62,6 +76,8 @@ export function PaymentModeModal({
   // override it for THIS split only, same as the single-mode Change button.
   const [pendingBankId, setPendingBankId] = useState<number | null>(defaultBankId);
   const [error, setError] = useState("");
+  const [applyExistingCredit, setApplyExistingCredit] = useState(false);
+  const [amountManuallyEdited, setAmountManuallyEdited] = useState(false);
 
   const getBankId = (bank: BankOption) => bank.id ?? bank.bank_id ?? null;
   const bankName = (id: number | null | undefined) =>
@@ -74,17 +90,21 @@ export function PaymentModeModal({
       setAmount("");
       setPendingBankId(defaultBankId);
       setError("");
+      setApplyExistingCredit(false);
+      setAmountManuallyEdited(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  useEffect(() => {
-    if (isBankMode(mode)) setPendingBankId(defaultBankId);
-  }, [mode, defaultBankId]);
+  useEffect(() => { setApplyExistingCredit(false); }, [customerBalance?.customerId]);
 
   const paidTotal = payments.reduce((sum, p) => sum + p.amount, 0);
-  const balance = Number((saleTotal - paidTotal).toFixed(2));
+  const balance = remainingPaymentAmount(saleTotal, payments);
   const isPaid = Math.abs(balance) <= 0.01;
+  const availableCredit = customerBalance?.status === "ready"
+    ? Math.max(0, -(customerBalance.amount ?? 0)) : 0;
+  const allocatedCredit = payments.reduce((sum, payment) =>
+    sum + (payment.uses_existing_ledger_credit ? payment.amount : 0), 0);
 
   const handleAdd = () => {
     setError("");
@@ -94,7 +114,7 @@ export function PaymentModeModal({
       return;
     }
 
-    const fallbackAmount = balance > 0 ? balance : saleTotal;
+    const fallbackAmount = !billingPaymentUi && balance > 0 ? balance : 0;
     const nextAmount = amount.trim() ? parseFloat(amount) : fallbackAmount;
     const paymentAmount = Number((nextAmount || 0).toFixed(2));
 
@@ -108,6 +128,22 @@ export function PaymentModeModal({
       return;
     }
 
+    if (isRetiredPaymentMode(mode)) {
+      setError("This historical payment method is no longer available for new payments.");
+      return;
+    }
+
+    if (applyExistingCredit && mode.trim().toUpperCase() === "CREDIT") {
+      if (customerBalance?.status !== "ready" || !customerBalance.customerId) {
+        setError("Customer balance is not available. Try again after it loads.");
+        return;
+      }
+      if (paymentAmount + allocatedCredit > availableCredit + 0.001) {
+        setError("Existing customer ledger credit is insufficient");
+        return;
+      }
+    }
+
     // BANK carries the resolved bank_id (defaultBankId, or whatever the
     // user picked via the inline Change control below) — never the bank's
     // name as the mode string. CASH/CREDIT/other modes carry no bank_id.
@@ -117,16 +153,38 @@ export function PaymentModeModal({
     }
     const bank_id = isBankMode(mode) ? pendingBankId : null;
 
-    setPayments([
+    const nextPayments = [
       ...payments,
-      { id: Date.now(), mode: mode.toUpperCase(), amount: paymentAmount, bank_id },
-    ]);
+      { id: Date.now(), mode: mode.toUpperCase(), amount: paymentAmount, bank_id,
+        uses_existing_ledger_credit: mode.trim().toUpperCase() === "CREDIT" && applyExistingCredit },
+    ];
+    setPayments(nextPayments);
+    onPaymentsPreview?.(nextPayments);
     setMode("");
     setAmount("");
+    setApplyExistingCredit(false);
+    setAmountManuallyEdited(false);
   };
 
   const handleRemove = (id: number) => {
-    setPayments(payments.filter((p) => p.id !== id));
+    const remainingPayments = payments.filter((p) => p.id !== id);
+    setPayments(remainingPayments);
+    onPaymentsPreview?.(remainingPayments);
+    if (billingPaymentUi && mode && !amountManuallyEdited) {
+      setAmount(defaultPaymentAmount(remainingPaymentAmount(saleTotal, remainingPayments)));
+    }
+    setError("");
+  };
+
+  const handleEdit = (payment: PaymentEntry) => {
+    const remainingPayments = payments.filter((row) => row.id !== payment.id);
+    setPayments(remainingPayments);
+    onPaymentsPreview?.(remainingPayments);
+    setMode(payment.mode);
+    setAmount(payment.amount.toFixed(2));
+    setAmountManuallyEdited(true);
+    setPendingBankId(payment.bank_id ?? defaultBankId);
+    setApplyExistingCredit(Boolean(payment.uses_existing_ledger_credit));
     setError("");
   };
 
@@ -153,16 +211,29 @@ export function PaymentModeModal({
           onChange={(event) => {
             setMode(event.target.value);
             setError("");
+            setApplyExistingCredit(false);
+            if (isBankMode(event.target.value)) setPendingBankId(defaultBankId);
+            if (billingPaymentUi && !amountManuallyEdited) setAmount(payments.length > 0 ? defaultPaymentAmount(balance) : "");
           }}
           className="h-11 w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-[#1f2d5a] outline-none focus:border-[#0146AD] focus:ring-1 focus:ring-[#0146AD]"
         >
           <option value="">Payment Mode</option>
-          {paymentModes.map((paymentMode) => (
+          {activePaymentModes(paymentModes).map((paymentMode) => (
             <option key={paymentMode} value={paymentMode}>
               {paymentMode.toUpperCase()}
             </option>
           ))}
         </Select>
+
+        {mode.trim().toUpperCase() === "CREDIT" && (
+          <div className={billingPaymentUi ? "text-xs" : "rounded-md bg-slate-100 px-2.5 py-2 text-xs text-[#1f2d5a]"}>
+            <span className={`font-semibold ${customerBalance ? customerLedgerBalanceTone(customerBalance) : "text-slate-600"}`}>
+              {customerBalance && customerBalance.customerId
+                ? formatCustomerLedgerBalance(customerBalance, currency)
+                : `Select ${partyLabel}`}
+            </span>
+          </div>
+        )}
 
         {isBankMode(mode) && (
           <div className="flex items-center justify-between rounded-md bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-[#1f2d5a]">
@@ -195,6 +266,7 @@ export function PaymentModeModal({
             value={amount}
             onChange={(event) => {
               setAmount(event.target.value);
+              setAmountManuallyEdited(true);
               setError("");
             }}
             placeholder="Amount"
@@ -221,32 +293,41 @@ export function PaymentModeModal({
               key={payment.id}
               className="flex h-11 items-center justify-between bg-gray-200 px-3 text-sm font-bold text-[#1f2d5a]"
             >
-              <span>
+              <span className="min-w-0 truncate">
                 {payment.mode.toUpperCase()}
-                {isBankMode(payment.mode) && payment.bank_id
+                {!billingPaymentUi && (isBankMode(payment.mode) && payment.bank_id
                   ? ` (${bankName(payment.bank_id) ?? `bank #${payment.bank_id}`})`
-                  : ""}{" "}
-                - {formatAmount(payment.amount)}
+                  : partyLabel === "supplier" ? "" : payment.uses_existing_ledger_credit ? " (existing ledger Cr)" :
+                    payment.mode.toUpperCase() === "CREDIT" ? " (unpaid)" : "")}{" "}
+                - {currency ? `${currency} ` : ""}{formatAmount(payment.amount)}
               </span>
-              <button
-                type="button"
-                onClick={() => handleRemove(payment.id)}
-                className="flex h-8 w-8 items-center justify-center rounded text-red-600 transition hover:bg-red-50"
-                aria-label="Remove payment"
-              >
-                <Trash2 size={17} />
-              </button>
+              <span className="flex shrink-0 items-center gap-1">
+                {billingPaymentUi && (
+                  <button type="button" onClick={() => handleEdit(payment)}
+                    className="h-8 rounded px-2 text-xs text-blue-700 hover:bg-blue-50"
+                    aria-label="Edit payment">Edit</button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleRemove(payment.id)}
+                  className="flex h-8 w-8 items-center justify-center rounded text-red-600 transition hover:bg-red-50"
+                  aria-label="Remove payment"
+                >
+                  <Trash2 size={17} />
+                </button>
+              </span>
             </div>
           ))}
         </div>
 
         <div className="grid grid-cols-2 gap-y-3 text-sm font-bold text-[#1f2d5a]">
-          <span className={isPaid ? "text-green-600" : "text-red-600"}>
-            Balance : {formatAmount(Math.max(balance, 0))}
-          </span>
-          <span />
-          <span>Sale Total : {formatAmount(saleTotal)}</span>
-          <span className="text-right">Total : {formatAmount(paidTotal)}</span>
+          <>
+            <span className={`col-span-2 ${isPaid ? "text-green-600" : "text-red-600"}`}>
+              Remaining: {currency ? `${currency} ` : ""}{formatAmount(Math.max(balance, 0))}
+            </span>
+          </>
+          <span>Sale Total: {currency ? `${currency} ` : ""}{formatAmount(saleTotal)}</span>
+          <span className="text-right">Total: {currency ? `${currency} ` : ""}{formatAmount(paidTotal)}</span>
         </div>
       </div>
 

@@ -7,7 +7,7 @@ import {
   EXPORT_ACTION,
   EXPORT_CREATE_ACTION,
   PRINT_EXPORT_CREATE_ACTIONS,
-  CRUD_IMPORT_EXPORT_ACTIONS,
+  ORDERED_IMPORT_EXPORT_ACTIONS,
 } from "./commonActions";
 
 export const headerActions = {
@@ -158,16 +158,16 @@ purchase: [
   // ── Master Data with Import/Export (see components/importExport/ImportWizard.tsx
   // and services/import_export/entity_registry.py — these 10 + add_product
   // above are the 11 entities the wizard supports) ─────────────────────────
-  customer:             CRUD_IMPORT_EXPORT_ACTIONS,
-  supplier:             CRUD_IMPORT_EXPORT_ACTIONS,
-  category:             CRUD_IMPORT_EXPORT_ACTIONS,
-  ledger:               CRUD_IMPORT_EXPORT_ACTIONS,
-  tax_model:            CRUD_IMPORT_EXPORT_ACTIONS,
-  tax:                  CRUD_IMPORT_EXPORT_ACTIONS,
-  bank:                 CRUD_IMPORT_EXPORT_ACTIONS,
-  employee:             CRUD_IMPORT_EXPORT_ACTIONS,
-  vehicle:              CRUD_IMPORT_EXPORT_ACTIONS,
-  stockLocation:        CRUD_IMPORT_EXPORT_ACTIONS,
+  customer:             ORDERED_IMPORT_EXPORT_ACTIONS,
+  supplier:             ORDERED_IMPORT_EXPORT_ACTIONS,
+  category:             ORDERED_IMPORT_EXPORT_ACTIONS,
+  ledger:               ORDERED_IMPORT_EXPORT_ACTIONS,
+  tax_model:            ORDERED_IMPORT_EXPORT_ACTIONS,
+  tax:                  ORDERED_IMPORT_EXPORT_ACTIONS,
+  bank:                 ORDERED_IMPORT_EXPORT_ACTIONS,
+  employee:             ORDERED_IMPORT_EXPORT_ACTIONS,
+  vehicle:              ORDERED_IMPORT_EXPORT_ACTIONS,
+  stockLocation:        ORDERED_IMPORT_EXPORT_ACTIONS,
 
   unit:                 CRUD_ACTIONS,
   barcode_series:       CRUD_ACTIONS,

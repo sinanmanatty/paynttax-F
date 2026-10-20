@@ -168,7 +168,7 @@ function buildRuntimeBindings(
         qty: String(item.qty ?? ""),
         unit: "",
         rate: price.toFixed(2),
-        disc: "0.00",
+        disc: (item.discountAmount ?? 0).toFixed(2),
         taxableAmount: taxableAmount.toFixed(2),
         vatPercent: formatTaxCellLines(item).join(", "),
         vatAmount: vatAmount.toFixed(2),

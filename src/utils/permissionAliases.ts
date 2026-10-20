@@ -20,6 +20,10 @@ export function hasPermission(permissions: string[] | undefined, permission?: st
     // "KOT" -- this alias keeps their KOT menu visible without forcing a
     // re-save of every existing admin's roles.
     KOT: ["BILLING"],
+    // Combined Units & Categories page remains available to users who had
+    // either original permission. Tabs still enforce each permission.
+    UNITS_CATEGORIES: ["CATEGORY", "UNIT"],
+    OFFERS_COMBOS: ["OFFER", "BUNDLE"],
   };
   return (
     available.includes("ALL") ||

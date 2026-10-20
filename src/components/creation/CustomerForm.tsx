@@ -62,8 +62,6 @@ const emptyForm = (isSupplierForm: boolean) => ({
   local_address: "",
   trn: "",
   zipcode: "",
-  phone: "",
-  mobile: "",
   email: "",
   country: "",
   state: "",
@@ -140,15 +138,14 @@ export default function CustomerForm({
         is_customer: initialData.is_customer ?? initialData.is_vendor ?? false,
         opening_type: initialData.opening_type ?? "Credit",
         opening_balance: initialData.opening_balance ?? 0,
-        phone_number: initialData.phone_number ?? "",
+        phone_number:
+          initialData.phone_number ?? initialData.phone ?? initialData.mobile ?? "",
         pricelist: initialData.pricelist ?? "",
         sub_ledger: initialData.sub_ledger ?? false,
         address: initialData.address ?? "",
         local_address: initialData.local_address ?? "",
         trn: initialData.trn ?? "",
         zipcode: initialData.zipcode ?? "",
-        phone: initialData.phone ?? "",
-        mobile: initialData.mobile ?? "",
         email: initialData.email ?? "",
         country: initialData.country ?? "",
         state: initialData.state ?? "",
@@ -200,13 +197,15 @@ export default function CustomerForm({
     <div className="space-y-4 text-sm">
       <div className={fieldGap}>
         <div>
-          <label className={labelClass}>Ledger Name</label>
+          <label className={labelClass}>
+            {isSupplierForm ? "Supplier Name" : "Customer Name"}
+          </label>
           <input
             className={inputClass}
             name="ledger_name"
             value={formData.ledger_name}
             onChange={handleChange}
-            placeholder="Ledger Name"
+            placeholder={isSupplierForm ? "Supplier Name" : "Customer Name"}
           />
         </div>
 
@@ -218,6 +217,17 @@ export default function CustomerForm({
             value={formData.ledger_code}
             onChange={handleChange}
             placeholder="Ledger Code"
+          />
+        </div>
+
+        <div>
+          <label className={labelClass}>Phone</label>
+          <input
+            className={inputClass}
+            name="phone_number"
+            value={formData.phone_number}
+            onChange={handleChange}
+            placeholder="Phone"
           />
         </div>
 
@@ -321,17 +331,6 @@ export default function CustomerForm({
       </div>
 
       <div className={fieldGap}>
-        <div>
-          <label className={labelClass}>Phone Number</label>
-          <input
-            className={inputClass}
-            name="phone_number"
-            value={formData.phone_number}
-            onChange={handleChange}
-            placeholder="Phone Number"
-          />
-        </div>
-
         {!isSupplierForm && (
           <div>
             <label className={labelClass}>Pricelist</label>
@@ -422,28 +421,6 @@ export default function CustomerForm({
           </div>
 
           <div>
-            <label className={labelClass}>Phone</label>
-            <input
-              className={inputClass}
-              name="phone"
-              value={formData.phone}
-              onChange={handleChange}
-              placeholder="Phone"
-            />
-          </div>
-
-          <div>
-            <label className={labelClass}>Mobile</label>
-            <input
-              className={inputClass}
-              name="mobile"
-              value={formData.mobile}
-              onChange={handleChange}
-              placeholder="Mobile"
-            />
-          </div>
-
-          <div>
             <label className={labelClass}>Email</label>
             <input
               className={inputClass}
@@ -458,7 +435,6 @@ export default function CustomerForm({
           <div>
             <label className={labelClass}>Country</label>
             <CountrySelect
-              className={inputClass}
               isClearable
               value={formData.country}
               onChange={(label) => changeCountry(label)}
@@ -515,7 +491,6 @@ export default function CustomerForm({
           <div>
             <label className={labelClass}>Country</label>
             <CountrySelect
-              className={inputClass}
               isClearable
               value={formData.country}
               onChange={(label) => changeCountry(label)}

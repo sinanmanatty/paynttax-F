@@ -24,6 +24,8 @@ export type Customer = {
   status: string;
   created_by?: string;
   created_by_role?: string;
+  is_auto_created?: boolean;
+  source_supplier_id?: number;
 };
 
 export type Supplier = {
@@ -54,6 +56,8 @@ export type Supplier = {
   created_by?: string;
   created_by_role?: string;
   created_at?: string;
+  is_auto_created?: boolean;
+  source_customer_id?: number;
 };
 
 export type Employee = {
@@ -69,6 +73,13 @@ export type Bank = {
   is_default?: boolean;
   id: number;
   name: string;
+  local_name?: string | null;
+  account_number?: string | null;
+  account_name?: string | null;
+  iban?: string | null;
+  swift?: string | null;
+  branch_name?: string | null;
+  branch_address?: string | null;
   account: string;
   branch: string;
 };
@@ -97,7 +108,9 @@ export type BarcodeSeries = {
 export type Category = {
   id: number;
   name: string;
-  localName: string;
+  local_name?: string;
+  parent_category?: string;
+  localName?: string;
   parent?: string;
   image?: string;
   isOnline?: boolean;
@@ -170,6 +183,7 @@ export type OfferCampaign = {
   id: number;
   admin_id?: number;
   name: string;
+  promotion_type?: "PRICE_DISCOUNT" | "BUY_X_GET_Y" | "BILL_VALUE_DISCOUNT";
   description?: string;
   scope: "ALL_PRODUCTS" | "SELECTED_PRODUCTS";
   start_at: string;
@@ -178,6 +192,7 @@ export type OfferCampaign = {
   default_discount_type: "PERCENTAGE" | "RATE";
   default_discount_value: number;
   default_max_qty_per_customer?: number | null;
+  return_note_available?: boolean;
   created_by?: string;
   created_by_role?: string;
   created_at?: string;

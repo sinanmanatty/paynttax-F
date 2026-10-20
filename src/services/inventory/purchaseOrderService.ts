@@ -10,6 +10,7 @@ export interface PurchaseOrderItemCreate {
   unit: string;
   rate: number;
   discount_pct: number;
+  server_offer_preview?: boolean;
   tax_id?: number | null;
   tax_pct: number;
   specification?: string;

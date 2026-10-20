@@ -287,7 +287,7 @@ export default function NormalTable<T extends object>({
           </TouchButton>
         )}
 
-        {actions.view && (
+        {actions.view && (row as T & { canView?: boolean }).canView !== false && (
           <button
             type="button"
             onClick={() => {

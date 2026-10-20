@@ -34,15 +34,28 @@ import {
   round4,
 } from "../../utils/taxCalculation";
 import { getTaxProfile } from "../../utils/taxLabels";
+import { splitComponents } from "./taxComponentPreview";
 import BatchPickerModal from "./BatchPickerModal";
 import BatchSelectionModal from "./BatchSelectionModal";
 import NewBatchModal from "./NewBatchModal";
 import NewInventoryUnitsModal, { type InventoryUnitLine } from "./NewInventoryUnitsModal";
 import SelectInventoryUnitsModal from "./SelectInventoryUnitsModal";
 import type { Batch } from "../../services/inventory/batchService";
-import { getBatchByBarcode } from "../../services/inventory/batchService";
+import { getBatchByBarcode, resolveBatchForSale } from "../../services/inventory/batchService";
+import { getBundleByBarcode } from "../../services/inventory/bundleService";
+import { prepareBundleComponents } from "../../services/inventory/bundleCart";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { useAuthStore } from "../../store/authStore";
+import { offerPreviewKey } from "../../services/billing/promotionSelection";
+import type { CartPromotionPreview } from "../../services/billing/offerResolutionService";
+import { BillingRewardRow, type RewardPreviewDisplay } from "./PromotionRewardPreview";
+import ProductOfferIndicator from "./ProductOfferIndicator";
+import { offersForProduct } from "./productOfferMatches";
+import { SalesReturnQuantityInfo } from "./salesReturnQuantities";
+import { clampReturnQuantity } from "../../services/billing/salesReturnQuantities";
+import type { InvoiceOut } from "../../services/billing/invoiceService";
+import { historicalInvoiceRows } from "../../pages/billing/invoiceEditSafety";
+import HistoricalInvoiceRows from "./HistoricalInvoiceRows";
 
 // Batches originate on the purchase side — only these document types get
 // the "Create New Batch" option; everywhere else (sales side) can only
@@ -259,6 +272,10 @@ const makeEmptyRow = (): Row => ({
   kot_item_id: 0,
   ordered_qty: 0,
   billed_qty: 0,
+  has_return_limit: false,
+  original_qty: 0,
+  returned_qty: 0,
+  remaining_qty: 0,
   // Offer Campaigns V1 -- the exact InvoiceItem a Sales Return row
   // reverses offer usage for, if any. 0 means "none", same sentinel
   // convention as kot_item_id above (Row's value union has no null).
@@ -290,46 +307,6 @@ const makeEmptyRow = (): Row => ({
 // rate/ledger for both sides. `side` picks which pair applies to this line.
 // Falls back to the legacy single `rate`/`ledger_id` fields for any
 // component loaded before that change, so older data keeps working.
-function splitComponents(
-  taxAmt: number,
-  taxPct: number,
-  components: any[],
-  side: "purchase" | "sales",
-): any[] {
-  if (!components || components.length === 0) return [];
-
-  const sideRate = (c: any) =>
-    Number(side === "purchase" ? c.purchase_rate ?? c.rate : c.sales_rate ?? c.rate) || 0;
-  const sideLedgerId = (c: any) =>
-    side === "purchase" ? c.input_ledger_id ?? c.ledger_id : c.output_ledger_id ?? c.ledger_id;
-
-  const rateTotal = components.reduce((sum, c) => sum + sideRate(c), 0);
-  let allocated = 0;
-
-  return components.map((c, idx) => {
-    const componentRate = sideRate(c);
-    const share =
-      rateTotal > 0 ? componentRate / rateTotal : taxPct > 0 ? componentRate / taxPct : 1 / components.length;
-
-    let componentAmount: number;
-    if (idx === components.length - 1) {
-      componentAmount = round4(taxAmt - allocated);
-    } else {
-      componentAmount = round4(taxAmt * share);
-      allocated += componentAmount;
-    }
-
-    return {
-      tax_component_id: c.id,
-      component_name: c.component_name,
-      component_code: c.component_code,
-      component_rate: componentRate,
-      component_amount: componentAmount,
-      ledger_id: sideLedgerId(c),
-    };
-  });
-}
-
 function calcRow(
   row: Row,
   taxMode: "exclusive" | "inclusive" = "exclusive",
@@ -376,6 +353,7 @@ function saleRateForTaxMode(product: any, taxMode: "exclusive" | "inclusive") {
 }
 
 function rowRateForTaxMode(row: Row, taxMode: "exclusive" | "inclusive") {
+  if (row.bundle_id) return Number(row.rate) || 0;
   const exclusiveRate = Number(row.selling_price_exc_tax ?? 0);
   const inclusiveRate = Number(row.selling_price_inc_tax ?? 0);
   if (!exclusiveRate && !inclusiveRate) return Number(row.rate) || 0;
@@ -427,6 +405,10 @@ export interface InitialItem {
   /** Original ordered qty + already-billed qty (KOT partial billing display). */
   ordered_qty?: number;
   billed_qty?: number;
+  /** Server-owned remaining quantities for a linked Sales Return. */
+  original_qty?: number;
+  returned_qty?: number;
+  remaining_qty?: number;
   /**
    * Offer Campaigns V1 -- the exact InvoiceItem this row's offer usage
    * reversal belongs to (Sales Return "from invoice" only). Passed
@@ -448,6 +430,10 @@ export interface InitialItem {
   header_discount_per_unit?: number;
   /** Sales Invoice edit: the InvoiceItem.id this row was loaded from. */
   invoice_item_id?: number | null;
+  bundle_id?: number;
+  bundle_instance_id?: string;
+  bundle_name?: string;
+  bundle_price?: number;
   /** Saved lot of the line (Sales Invoice edit) -- kept unless re-picked. */
   batch_id?: number | null;
   batch_no?: string | null;
@@ -461,6 +447,8 @@ export interface InitialItem {
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 interface Props {
+  /** Read-only financial snapshots for an existing posted/paid invoice. */
+  historicalInvoice?: InvoiceOut | null;
   type?: PageType;
   /**
    * Tenant/company country, for country-aware column labels (today:
@@ -507,6 +495,22 @@ interface Props {
    * "itemsTotal - discount + adjustment" still yields the right grand total.
    */
   headerDiscount?: number;
+  /** Server-produced PRICE_DISCOUNT previews for live invoice display.
+   * Backend resolves every promotion again before saving. */
+  offerPreviews?: Record<string, {
+    applies?: boolean;
+    eligible_qty?: number;
+    normal_rate?: number;
+    offer_rate?: number | null;
+    offer_percent?: number | null;
+  }>;
+  /** Cart-preview catalogue, used only for Sales Invoice row indicators. */
+  cartPromotionPreviews?: CartPromotionPreview[];
+  declinedOfferCampaignIds?: number[];
+  onToggleCartPromotion?: (campaignId: number, apply: boolean) => void;
+  offerCurrency?: string;
+  /** Display-only server preview; never enters editable rows or onGetItems. */
+  rewardDisplayLines?: RewardPreviewDisplay[];
 
   /**
    * Preset-items mode: instead of free product search + "Add New Row",
@@ -710,6 +714,7 @@ function SpecificationModal({
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function ProductTable({
+  historicalInvoice,
   type = "billing",
   onGetItems,
   onTotalChange,
@@ -719,6 +724,12 @@ export default function ProductTable({
   onTaxComponentsChange,
   onTaxRateChange,
   headerDiscount = 0,
+  offerPreviews,
+  cartPromotionPreviews = [],
+  declinedOfferCampaignIds = [],
+  onToggleCartPromotion,
+  offerCurrency,
+  rewardDisplayLines = [],
   presetItems,
   emptyMessage = "No items available.",
   loadingPreset = false,
@@ -737,7 +748,10 @@ export default function ProductTable({
   const businessCategory = useAuthStore((state) => state.businessCategory);
   const canUseSerializedInventory = businessCategory === "HYPERMARKET";
   const isPresetMode = presetItems !== undefined;
-  const rawCols = isPresetMode ? presetCols : (columnConfig[type] ?? standardCols);
+  const baseCols = isPresetMode ? presetCols : (columnConfig[type] ?? standardCols);
+  const rawCols = inventoryUnitMode === "return"
+    ? baseCols.map((col) => col.key === "qty" ? { ...col, label: "Return Qty" } : col)
+    : baseCols;
   // Substitute the country-aware VAT/GST/Tax labels into any column def
   // that opted in via the __VAT_PCT_LABEL__/__VAT_AMT_LABEL__ markers
   // above (credit_note/debit_note today). No-op (returns rawCols as-is,
@@ -989,11 +1003,19 @@ export default function ProductTable({
           kot_item_id: it.kot_item_id ?? 0,
           ordered_qty: it.ordered_qty ?? 0,
           billed_qty: it.billed_qty ?? 0,
+          has_return_limit: inventoryUnitMode === "return" && it.remaining_qty != null,
+          original_qty: it.original_qty ?? it.qty,
+          returned_qty: it.returned_qty ?? 0,
+          remaining_qty: it.remaining_qty ?? 0,
           source_invoice_item_id: it.source_invoice_item_id ?? 0,
           is_tax_on_margin: Boolean(it.is_tax_on_margin),
           cost_basis: Number(it.cost_basis) || 0,
           header_discount_per_unit: Number(it.header_discount_per_unit) || 0,
           invoice_item_id: it.invoice_item_id ?? 0,
+          bundle_id: it.bundle_id ?? 0,
+          bundle_instance_id: it.bundle_instance_id ?? "",
+          bundle_name: it.bundle_name ?? "",
+          bundle_price: it.bundle_price ?? 0,
           frozen_margin_snapshot: Boolean(it.frozen_margin_snapshot),
           frozen_product_id: it.product_id ?? 0,
           batch_id: it.batch_id ?? 0,
@@ -1005,7 +1027,7 @@ export default function ProductTable({
       ),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialItems, isPresetMode, taxMode]);
+  }, [initialItems, isPresetMode, taxMode, inventoryUnitMode]);
 
   useEffect(() => {
     setRows((prev) =>
@@ -1039,6 +1061,30 @@ export default function ProductTable({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [marginProductsReady]);
 
+  const promotionRows = useMemo<Row[]>(
+    () => historicalInvoice ? historicalInvoiceRows(historicalInvoice) : rows.map((row) => {
+      if (type !== "billing" || !offerPreviews) return row;
+      const preview = offerPreviews[offerPreviewKey(Number(row.product_id), Number(row.bundle_id) || undefined, String(row.bundle_instance_id || ""))];
+      const qty = Number(row.qty) || 0;
+      const eligibleQty = Math.min(Number(preview?.eligible_qty) || 0, qty);
+      const normalRate = Number(preview?.normal_rate) || Number(row.rate) || 0;
+      const offerPercent = Number(preview?.offer_percent) || 0;
+      const offerRate = normalRate * (1 - offerPercent / 100);
+      if (!preview?.applies || eligibleQty <= 0 || qty <= 0 || normalRate <= 0) return row;
+      const discountAmount = (normalRate - offerRate) * eligibleQty;
+      const effectivePercent = (discountAmount / (normalRate * qty)) * 100;
+      return calcRowWithComponents({
+        ...row,
+        rate: normalRate,
+        dis_pct: effectivePercent,
+        server_offer_preview: true,
+      }, taxMode);
+    }),
+    // calcRowWithComponents reads tax/component state listed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [historicalInvoice, rows, offerPreviews, type, taxMode, componentsByTax, marginProductsReady],
+  );
+
   // Sales Invoice / Sales Return, each with its OWN document-level
   // discount: allocated to the lines BEFORE tax with the shared rule in
   // utils/taxCalculation.ts (calcSalesInvoiceLines/allocateHeaderDiscount
@@ -1058,28 +1104,29 @@ export default function ProductTable({
   // line with no margin/header share -- is eligible, same allocation rule
   // as Sales Invoice.
   const headerAlloc = useMemo(() => {
+    if (historicalInvoice) return null;
     const hd = (type === "billing" || type === "sales_return") && !isPresetMode
       ? Number(headerDiscount) || 0 : 0;
-    if (hd <= 0 || rows.length === 0) return null;
+    if (hd <= 0 || promotionRows.length === 0) return null;
 
     if (type === "sales_return") {
       const isReversing = (r: Row) =>
         Number(r.source_invoice_item_id) > 0 &&
         (Boolean(r.is_tax_on_margin) || Number(r.header_discount_per_unit) > 0);
-      const eligibleIdx = rows.map((_, i) => i).filter((i) => !isReversing(rows[i]));
+      const eligibleIdx = promotionRows.map((_, i) => i).filter((i) => !isReversing(promotionRows[i]));
       const eligibleShares = allocateHeaderDiscount(
         eligibleIdx.map((i) =>
           headerDiscountBase({
-            qty: rows[i].qty as number, rate: rows[i].rate as number,
-            discount_pct: rows[i].dis_pct as number,
+            qty: promotionRows[i].qty as number, rate: promotionRows[i].rate as number,
+            discount_pct: promotionRows[i].dis_pct as number,
           }),
         ),
         hd,
       );
-      const shareByIdx = new Array(rows.length).fill(0);
+      const shareByIdx = new Array(promotionRows.length).fill(0);
       eligibleIdx.forEach((rowIdx, j) => { shareByIdx[rowIdx] = eligibleShares[j]; });
 
-      const calcRows = rows.map((r, i) =>
+      const calcRows = promotionRows.map((r, i) =>
         isReversing(r)
           ? calcRowWithComponents(r, taxMode)
           : calcRow(
@@ -1111,7 +1158,7 @@ export default function ProductTable({
     }
 
     const calc = calcSalesInvoiceLines(
-      rows.map((r) => {
+      promotionRows.map((r) => {
         const cost = marginCostBasisFor(r);
         return {
           item: { qty: r.qty as number, rate: r.rate as number, discount_pct: r.dis_pct as number, tax_pct: r.tax_pct as number },
@@ -1123,7 +1170,7 @@ export default function ProductTable({
     );
     return {
       hd,
-      rows: rows.map((r, i): Row => ({
+      rows: promotionRows.map((r, i): Row => ({
         ...r,
         tax_amt: calc[i].tax_amt,
         total: calc[i].total,
@@ -1138,8 +1185,8 @@ export default function ProductTable({
     };
     // marginCostBasisFor reads the shared product cache (marginProductsReady)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, headerDiscount, type, isPresetMode, taxMode, componentsByTax, marginProductsReady]);
-  const displayRows = headerAlloc ? headerAlloc.rows : rows;
+  }, [historicalInvoice, promotionRows, headerDiscount, type, isPresetMode, taxMode, componentsByTax, marginProductsReady]);
+  const displayRows = headerAlloc ? headerAlloc.rows : promotionRows;
 
   // ── Expose getItems to parent ─────────────────────────────────────────────
   useEffect(() => {
@@ -1149,6 +1196,7 @@ export default function ProductTable({
         .filter(
           (r) =>
             Number(r.product_id) !== 0 &&
+            (inventoryUnitMode !== "return" || Number(r.qty) > 0) &&
             (!isPresetMode || (r.selected && Number(r.qty) > 0)),
         )
         .map((r) => ({
@@ -1162,6 +1210,7 @@ export default function ProductTable({
           unit: String(r.unit || "Nos"),
           rate: Number(r.rate),
           discount_pct: Number(r.dis_pct),
+          server_offer_preview: Boolean(r.server_offer_preview),
           tax_id: Number(r.tax_id) || null,
           tax_pct: Number(r.tax_pct),
           scope: String(r.scope || ""),
@@ -1177,6 +1226,10 @@ export default function ProductTable({
           // nullable value, not a magic 0.
           source_invoice_item_id: Number(r.source_invoice_item_id) || null,
           invoice_item_id: Number(r.invoice_item_id) || null,
+          ...(type === "billing" ? { bundle_id: Number(r.bundle_id) || undefined,
+            bundle_instance_id: String(r.bundle_instance_id || "") || undefined,
+            bundle_name: String(r.bundle_name || "") || undefined,
+            bundle_price: Number(r.bundle_price) || undefined } : {}),
           // Sales Invoice: the row's selected/saved lot. Previously never
           // emitted, so billingPage's batch_id mapping always sent nothing
           // (a reopened invoice lost its batch on re-save). Other page types
@@ -1227,8 +1280,8 @@ export default function ProductTable({
   // ── Notify parent of totals (only counts selected rows in preset mode) ───
   useEffect(() => {
     const activeRows = isPresetMode
-      ? rows.filter((r) => r.selected && Number(r.qty) > 0)
-      : rows;
+      ? promotionRows.filter((r) => r.selected && Number(r.qty) > 0)
+      : promotionRows;
     const subTotal = activeRows.reduce(
       (sum, r) => {
         const grossAfterDiscount = (Number(r.amount) || 0) - (Number(r.dis_amt) || 0);
@@ -1268,10 +1321,14 @@ export default function ProductTable({
       totalOut = round4(headerAlloc.totals.grand_total + headerAlloc.hd);   // items total, before the discount
       taxableOut = headerAlloc.totals.taxable_amount;
     }
-    onTotalChange?.(totalOut);
-    onSubTotalChange?.(subTotalOut);
-    onTaxableChange?.(taxableOut);
-    onTaxChange?.(taxOut);
+    onTotalChange?.(historicalInvoice
+      ? historicalInvoice.grand_total + historicalInvoice.discount_amount - historicalInvoice.adjustment_amount
+      : totalOut);
+    onSubTotalChange?.(historicalInvoice?.sub_total ?? subTotalOut);
+    onTaxableChange?.(historicalInvoice
+      ? historicalInvoice.items.reduce((sum, item) => sum + Number(item.taxable_base ?? 0), 0)
+      : taxableOut);
+    onTaxChange?.(historicalInvoice?.tax_amount ?? taxOut);
     onSelectedCountChange?.(activeRows.length);
 
     if (onTaxRateChange) {
@@ -1306,7 +1363,8 @@ export default function ProductTable({
       );
     }
   }, [
-    rows,
+    historicalInvoice,
+    promotionRows,
     onTotalChange,
     onSubTotalChange,
     onTaxableChange,
@@ -1405,7 +1463,12 @@ export default function ProductTable({
     );
   };
 
-  const updateRow = (index: number, key: string, value: string | number) =>
+  const updateRow = (index: number, key: string, value: string | number) => {
+    const current = rows[index];
+    if (inventoryUnitMode === "return" && current?.has_return_limit && key === "qty" &&
+        Number(value) > Number(current.remaining_qty)) {
+      toast.error(`Only ${current.remaining_qty} remaining returnable for ${current.product_name || "this item"}`);
+    }
     setRows((prev) =>
       prev.map((r, i) => {
         if (i !== index) return r;
@@ -1415,9 +1478,15 @@ export default function ProductTable({
           const clamped = Math.min(Math.max(Number(value) || 0, 0), max);
           next = { ...next, qty: clamped, selected: clamped > 0 };
         }
+        if (inventoryUnitMode === "return" && r.has_return_limit && key === "qty") {
+          const requested = Number(value) || 0;
+          const remaining = Number(r.remaining_qty) || 0;
+          next = { ...next, qty: clampReturnQuantity(requested, remaining) };
+        }
         return calcRowWithComponents(next, taxMode);
       }),
     );
+  };
 
   const toggleSelected = (index: number) =>
     setRows((prev) =>
@@ -1437,6 +1506,41 @@ export default function ProductTable({
   // Batch barcode first (exact batch, mirrors POS's scan resolution order --
   // docs/BATCH_BARCODE_SCANNING.md), falling back to product barcode.
   const handleBarcodeScanned = async (code: string) => {
+    if (type === "billing" && !isPresetMode) {
+      const products = await ensureSharedProducts();
+      let bundleResolved = false;
+      try {
+        const response = await getBundleByBarcode(code.trim());
+        const bundle = response.data.data;
+        bundleResolved = true;
+        const components = await prepareBundleComponents(bundle, products, async (id) => {
+          const result = await resolveBatchForSale(id);
+          return result.data.data;
+        });
+        const additions = components.map(({ product, qty, batch, ...identity }) => {
+          const p = product as typeof product & { default_sales_tax_id?: number; default_sales_tax_rate?: number };
+          return calcRowWithComponents({ ...makeEmptyRow(), ...identity,
+            product_id: p.id, product_name: p.name || "", product_code: p.code || "",
+            code: p.name || "", item_type: p.item_type || "product", qty,
+            unit: p.unit_name || defaultUnitName,
+            is_inventory_tracked: p.is_inventory_tracked ?? !p.is_non_inventory,
+            stock_qty: p.stock_qty ?? "", stock_unit: p.stock_unit || p.unit_name || defaultUnitName,
+            tracking_mode: p.tracking_mode || "quantity",
+            batch_id: batch?.id || 0, batch_no: batch?.batch_no || "", batch_cost: batch?.purchase_cost || 0,
+            tax_id: p.default_sales_tax_id || 0,
+            tax_pct: p.default_sales_tax_rate ?? p.sale_tax_percent ?? 0,
+          }, taxMode);
+        });
+        setRows((prev) => [...prev.filter((row) => Number(row.product_id) > 0), ...additions]);
+        toast.success(`${bundle.name} added (${additions.length} items).`);
+        return;
+      } catch (error) {
+        if (bundleResolved || (error as { response?: { status?: number } }).response?.status !== 404) {
+          toast.error(error instanceof Error ? error.message : "Combo lookup failed. Try again.");
+          return;
+        }
+      }
+    }
     let matchedProductId: number | null = null;
     let matchedProduct: ReturnType<typeof findProductById> | undefined;
 
@@ -1601,7 +1705,7 @@ export default function ProductTable({
             )}
 
             {(!isPresetMode || (!loadingPreset && rows.length > 0)) &&
-              displayRows.map((row, rowIdx) => (
+              (historicalInvoice ? <HistoricalInvoiceRows invoice={historicalInvoice} columns={cols} /> : displayRows.map((row, rowIdx) => (
                 <tr
                   key={rowIdx}
                   className={`hover:bg-blue-50/30 transition-colors ${isPresetMode && row.selected ? "bg-blue-50/40" : ""}`}
@@ -1673,6 +1777,9 @@ export default function ProductTable({
                       ]
                         .filter(Boolean)
                         .join(" - ");
+                      const productOffers = type === "billing" && hasSelectedProduct
+                        ? offersForProduct(cartPromotionPreviews, Number(row.product_id), String(row.product_name || ""), Number(row.qty || 0))
+                        : [];
                       // Out-of-stock red only applies to stock-tracked items —
                       // Service items never carry stock, so they stay neutral.
                       const itemColorClass =
@@ -1687,15 +1794,31 @@ export default function ProductTable({
                           {hasSelectedProduct ? (
                             <div className="flex min-h-7 items-center justify-between gap-2 px-2 text-sm">
                               <div className="min-w-0">
-                                <span className={`truncate font-medium ${itemColorClass}`}>
-                                  {productLabel}
-                                </span>
+                                <div className="flex min-w-0 items-center gap-1">
+                                  <span className={`min-w-0 truncate font-medium ${itemColorClass}`}>
+                                    {productLabel}
+                                  </span>
+                                  <ProductOfferIndicator
+                                    productName={String(row.product_name || row.code || "Item")}
+                                    offers={productOffers}
+                                    declinedCampaignIds={declinedOfferCampaignIds}
+                                    onToggle={onToggleCartPromotion}
+                                    currency={offerCurrency}
+                                  />
+                                </div>
                                 {Number(row.billed_qty || 0) > 0 ? (
                                   <div className="text-[11px] text-orange-600">
                                     Ordered {Number(row.ordered_qty || 0)} · Billed{" "}
                                     {Number(row.billed_qty || 0)} · Remaining{" "}
                                     {Math.max(Number(row.ordered_qty || 0) - Number(row.billed_qty || 0), 0)}
                                   </div>
+                                ) : null}
+                                {inventoryUnitMode === "return" && row.has_return_limit ? (
+                                  <SalesReturnQuantityInfo
+                                    original_qty={Number(row.original_qty)}
+                                    returned_qty={Number(row.returned_qty)}
+                                    remaining_qty={Number(row.remaining_qty)}
+                                  />
                                 ) : null}
                               </div>
                               <button
@@ -1715,6 +1838,7 @@ export default function ProductTable({
                             <ProductSearchInput
                               value={String(val)}
                               forPurchase={forPurchase}
+                              onBarcode={type === "billing" && !isPresetMode ? handleBarcodeScanned : undefined}
                               onSelect={(product) =>
                                 handleProductSelect(rowIdx, product)
                               }
@@ -1773,7 +1897,7 @@ export default function ProductTable({
                       );
                     }
 
-                    if (col.key === "qty" && isPresetMode) {
+                    if (col.key === "qty" && (isPresetMode || inventoryUnitMode === "return" && row.has_return_limit)) {
                       return (
                         <td
                           key={col.key}
@@ -1782,7 +1906,10 @@ export default function ProductTable({
                           <input
                             type="number"
                             min={0}
-                            max={Number(row.max_qty) || 0}
+                            max={Number(isPresetMode ? row.max_qty : row.remaining_qty) || 0}
+                            step="any"
+                            disabled={Boolean(row.has_return_limit) && Number(row.remaining_qty) <= 0}
+                            aria-label={inventoryUnitMode === "return" ? `Current return quantity for ${row.product_name || "item"}` : undefined}
                             value={val as number}
                             onChange={(e) =>
                               updateRow(rowIdx, col.key, Number(e.target.value))
@@ -1906,13 +2033,16 @@ export default function ProductTable({
                     </td>
                   )}
                 </tr>
-              ))}
+              )))}
+            {type === "billing" && !historicalInvoice && rewardDisplayLines.map((display) => (
+              <BillingRewardRow key={display.line.preview_key} {...display} />
+            ))}
           </tbody>
         </table>
       </div>
 
       <div className="border border-t-0 border-gray-200 rounded-b-lg px-3 py-2 flex items-center justify-between bg-white">
-        {isPresetMode ? (
+        {historicalInvoice ? <span className="text-xs text-slate-500">Historical invoice lines are read-only.</span> : isPresetMode ? (
           <span className="text-xs text-gray-400">
             Selected rows are included in this document.
           </span>

@@ -7,14 +7,13 @@ import {
 } from "../../services/creations/supplierService";
 import RightDrawer from "../../components/common/RightDrawer";
 import CustomerForm from "../../components/creation/CustomerForm";
+import { customerLedgerBalanceTone, formatCustomerLedgerBalance, type CustomerLedgerBalance } from "../Billing/useCustomers";
 
 interface Supplier {
   id: number;
   name: string;
   code?: string;
   phone?: string;
-  closing_balance?: number;
-  balance_type?: string;
   category?: string;
 }
 
@@ -25,6 +24,8 @@ interface Props {
   onClear?: () => void;
   /** Hide the pinned "Cash Purchase" row (Purchase Return: backend needs a real supplier). */
   hideCashOption?: boolean;
+  balance?: CustomerLedgerBalance;
+  currency?: string;
 }
 
 // Sentinel id for the pinned "Cash Purchase" row — real supplier ids
@@ -58,6 +59,8 @@ export default function SupplierSearchInput({
   onChange,
   onClear,
   hideCashOption = false,
+  balance,
+  currency = "",
 }: Props) {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [filtered, setFiltered] = useState<Supplier[]>([]);
@@ -78,7 +81,7 @@ export default function SupplierSearchInput({
   // ── Fetch suppliers ───────────────────────────────────────────────────────
   const loadSuppliers = () => {
     setLoading(true);
-    getAllSuppliers({ direct_only: true })
+    getAllSuppliers({ direct_only: false })
       .then((res) => {
         const raw =
           res?.data?.data ??
@@ -99,9 +102,6 @@ export default function SupplierSearchInput({
               `Supplier #${s.id}`,
             code: s.code ?? s.supplier_code ?? s.ledger_code ?? undefined,
             phone: s.phone ?? s.mobile ?? s.phone_number ?? undefined,
-            closing_balance:
-              s.closing_balance ?? s.balance ?? s.opening_balance ?? undefined,
-            balance_type: s.balance_type ?? s.opening_type ?? undefined,
             category:
               s.category ?? s.group_name ?? s.account_group ?? undefined,
           }))
@@ -261,9 +261,6 @@ export default function SupplierSearchInput({
     }
   };
 
-  const balanceColor = (type?: string) =>
-    type === "CR" ? "text-red-500" : "text-green-600";
-
   // ── Portal dropdown ───────────────────────────────────────────────────────
   const dropdown = open
     ? createPortal(
@@ -342,15 +339,6 @@ export default function SupplierSearchInput({
                     CODE : {s.code}
                   </p>
                 )}
-                {s.closing_balance !== undefined && (
-                  <p
-                    className={`text-xs font-medium mt-0.5 ${balanceColor(s.balance_type)}`}
-                  >
-                    CLOSING BALANCE: INR{" "}
-                    {Math.abs(s.closing_balance).toFixed(2)}{" "}
-                    {s.balance_type || "DR"}
-                  </p>
-                )}
               </div>
             ))
           )}
@@ -416,6 +404,11 @@ export default function SupplierSearchInput({
           </div>
           {dropdown}
         </div>
+        {value != null && value !== CASH_PURCHASE_ID && balance && (
+          <p className={`text-xs font-semibold ${customerLedgerBalanceTone(balance)}`} role="status">
+            {formatCustomerLedgerBalance(balance, currency)}
+          </p>
+        )}
       </div>
 
       {/* Right Drawer with supplier creation form */}

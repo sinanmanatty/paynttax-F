@@ -34,6 +34,7 @@ import {
 import type { HoldItem } from "../../components/POS/RecallHoldModal";
 
 import POSPaymentPage from "../../components/payment/POSPaymentPage";
+import { offerPreviewKey, previewPrice, selectedPreviewRewardLines, setOfferApplied } from "../../services/billing/promotionSelection";
 import BatchPickerModal from "../../components/Billing/BatchPickerModal";
 import SelectInventoryUnitsModal from "../../components/Billing/SelectInventoryUnitsModal";
 import { useAuthStore } from "../../store/authStore";
@@ -51,7 +52,9 @@ import {
   resolveBatchForSale,
   getBatchByBarcode,
 } from "../../services/inventory/batchService";
-import { getBundleByBarcode } from "../../services/inventory/bundleService";
+import { getAllBundles, getBundleByBarcode, type Bundle } from "../../services/inventory/bundleService";
+import { COMBOS_CATEGORY_KEY, searchActiveBundles } from "../../services/inventory/bundleCatalog";
+import { bundlePriceScale } from "../../services/inventory/bundleCart";
 import { getStockReport } from "../../services/inventory/StockService";
 import { getCategories } from "../../services/creations/categoryService";
 import { getEmployees } from "../../services/creations/employeeService";
@@ -66,6 +69,7 @@ import { todayLocalDate } from "../../utils/localDate";
 import { round4 } from "../../utils/taxCalculation";
 import { calcPreviewSalesLine, registerMarginProducts } from "../../utils/marginPreview";
 import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
+import { useCartPromotionPreviews } from "../../components/hooks/useCartPromotionPreviews";
 import type { OfferPreview } from "../../services/billing/offerResolutionService";
 import Select from "../../components/common/Select";
 import { backdropDismiss } from "../../utils/backdropDismiss";
@@ -184,6 +188,9 @@ export default function POS() {
   const [customers, setCustomers] = useState<any[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
   const [cart, setCart] = useState<any[]>([]);
+  const latestCart = useRef(cart);
+  useEffect(() => { latestCart.current = cart; }, [cart]);
+  const [bundles, setBundles] = useState<Bundle[]>([]);
   const [heldInvoices, setHeldInvoices] = useState<HoldItem[]>([]);
   const [, setCartUndoStack] = useState<any[][]>([]);
   const [, setCartRedoStack] = useState<any[][]>([]);
@@ -210,15 +217,37 @@ export default function POS() {
 
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
   const [selectedEmployee, setSelectedEmployee] = useState<any>(null);
+  const [declinedOfferCampaignIds, setDeclinedOfferCampaignIds] = useState<number[]>([]);
+  const [selectedBundleIds, setSelectedBundleIds] = useState<number[]>([]);
 
   // Display-only Offer Campaigns preview -- see useOfferPreviews.ts.
   // create_invoice always re-resolves every line itself (existing
   // authoritative pricing, unchanged); this only lets the cashier see the
   // same price/cap before Pay.
   const offerPreviews = useOfferPreviews(
-    cart.map((item) => ({ product_id: item.id, qty: item.qty })),
+    browsingInvoiceId == null ? cart.map((item) => ({ product_id: item.id, qty: item.qty, bundle_id: item.bundle_id, bundle_instance_id: item.bundle_instance_id })) : [],
     selectedCustomer?.id ?? null,
+    declinedOfferCampaignIds,
+    selectedBundleIds,
   );
+  const cartPromotionPreviews = useCartPromotionPreviews(
+    browsingInvoiceId == null ? cart.map((item) => ({ product_id: item.id, qty: item.qty, bundle_id: item.bundle_id, bundle_instance_id: item.bundle_instance_id })) : [],
+    selectedCustomer?.id ?? null,
+    "exclusive",
+    declinedOfferCampaignIds,
+    selectedBundleIds,
+  );
+  useEffect(() => {
+    if (!cart.length) {
+      const timer = setTimeout(() => { setDeclinedOfferCampaignIds([]); setSelectedBundleIds([]); }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [cart.length]);
+  const toggleCartPromotion = (campaignId: number, apply: boolean) => {
+    setDeclinedOfferCampaignIds((ids) => setOfferApplied(ids, campaignId, apply));
+    if (campaignId < 0) setSelectedBundleIds((ids) => apply
+      ? [...new Set([...ids, -campaignId])] : ids.filter((id) => id !== -campaignId));
+  };
 
   // Customer offer-limit notification (informational only -- backend stays
   // the sole enforcement path). Dedup by product_id + reason so re-renders
@@ -437,6 +466,16 @@ export default function POS() {
 
   useEffect(() => {
     loadPosProducts();
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAllBundles().then((response) => {
+      if (!cancelled) setBundles(response.data.data);
+    }).catch(() => {
+      if (!cancelled) toast.error("Combo catalog unavailable. Check connection and BUNDLE permission.");
+    });
+    return () => { cancelled = true; };
   }, []);
 
   const handleOpenCreateItem = () => {
@@ -779,6 +818,9 @@ export default function POS() {
     });
   }, [productsForPos, search]);
 
+  const searchedBundles = useMemo(() => searchActiveBundles(bundles, search), [bundles, search]);
+  const visibleBundles = !selectedCategory || selectedCategory === COMBOS_CATEGORY_KEY ? searchedBundles : [];
+
   const categoryOptions = useMemo(() => {
     const countMap = new Map<string, number>();
     const labelMap = new Map<string, string>();
@@ -809,15 +851,17 @@ export default function POS() {
 
     const categories = Array.from(labelMap.entries())
       .map(([key, name]) => ({
+        key: name,
         name,
         count: countMap.get(key) || 0,
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
 
-    return categories;
-  }, [searchedProducts, masterCategories]);
+    return [{ key: COMBOS_CATEGORY_KEY, name: "Combos", count: searchedBundles.length }, ...categories];
+  }, [searchedProducts, masterCategories, searchedBundles]);
 
   const filteredProducts = useMemo(() => {
+    if (selectedCategory === COMBOS_CATEGORY_KEY) return [];
     if (!selectedCategory) return searchedProducts;
 
     return searchedProducts.filter((product: any) =>
@@ -829,7 +873,7 @@ export default function POS() {
     if (!selectedCategory) return;
 
     const selectedStillExists = categoryOptions.some((category) =>
-      isSameCategory(category.name, selectedCategory),
+      isSameCategory(category.key, selectedCategory),
     );
 
     if (!selectedStillExists) {
@@ -838,8 +882,10 @@ export default function POS() {
   }, [categoryOptions, selectedCategory]);
 
   const commitCartChange = (nextCart: any[]) => {
-    setCartUndoStack((prev) => [...prev, cart]);
+    const previousCart = latestCart.current;
+    setCartUndoStack((prev) => [...prev, previousCart]);
     setCartRedoStack([]);
+    latestCart.current = nextCart;
     setCart(nextCart);
   };
 
@@ -991,6 +1037,8 @@ export default function POS() {
   // is unset/0), scaling is skipped and normal prices are used as-is —
   // there's nothing sane to proportion.
   const addBundleToCart = async (bundle: {
+    id: number;
+    name: string;
     price: number;
     items: { product_id: number; qty: number }[];
   }) => {
@@ -1010,13 +1058,13 @@ export default function POS() {
       );
       if (!product) {
         toast.error(`Combo item #${bi.product_id} is no longer available.`);
-        continue;
+        return false;
       }
 
       const blockReason = getUnsellableReason(product);
       if (blockReason) {
         toast.error(`${product.name || "Item"}: ${blockReason}`);
-        continue;
+        return false;
       }
 
       if (!isStockTracked(product)) {
@@ -1044,36 +1092,37 @@ export default function POS() {
           toast.error(
             `${product.name || "Item"} requires a batch, but no in-stock/non-expired batch is available.`,
           );
+          return false;
         } else {
           // action === "prompt" — multiple valid batches. The picker UI is
           // built for resolving one product at a time; guessing FEFO for a
           // combo component instead of asking would be wrong, so surface
           // it and let the cashier add that one item manually instead.
           toast.error(
-            `${product.name || "Item"} needs a batch pick — add it manually, this combo skipped it.`,
+            `${product.name || "Item"} needs a batch pick. The combo was not added.`,
           );
+          return false;
         }
       } catch {
         toast.error(
           `Could not check batch availability for ${product.name || "item"}.`,
         );
+        return false;
       }
     }
 
-    if (resolved.length === 0) return;
+    if (resolved.length !== bundle.items.length) return false;
 
     const standaloneTotal = resolved.reduce(
       (sum, r) => sum + (Number(r.product.price) || 0) * r.qty,
       0,
     );
-    const scale =
-      bundle.price > 0 && standaloneTotal > 0
-        ? bundle.price / standaloneTotal
-        : 1;
+    const scale = bundlePriceScale(bundle.price, standaloneTotal);
 
-    const nextCart = [...cart];
+    const nextCart = [...latestCart.current];
+    const bundleInstanceId = `${bundle.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     for (const r of resolved) {
-      const lineKey = makeLineKey(r.product.id, r.batchId);
+      const lineKey = `${makeLineKey(r.product.id, r.batchId)}:bundle:${bundleInstanceId}`;
       const price = (Number(r.product.price) || 0) * scale;
       const idx = nextCart.findIndex((item) => item.line_key === lineKey);
       if (idx !== -1) {
@@ -1089,10 +1138,26 @@ export default function POS() {
           batch_cost: Number(r.batchCost) || 0,
           expiry_date: r.expiryDate ?? null,
           line_key: lineKey,
+          bundle_id: bundle.id,
+          bundle_instance_id: bundleInstanceId,
+          bundle_name: bundle.name,
+          bundle_price: bundle.price,
         });
       }
     }
     commitCartChange(nextCart);
+    return true;
+  };
+
+  const handleBundleCard = async (bundle: Bundle) => {
+    try {
+      // Revalidate active status and tenant scope through the existing scan API.
+      const response = await getBundleByBarcode(bundle.barcode);
+      const current = response.data.data;
+      if (await addBundleToCart(current)) toast.success(`${current.name} added (${current.items.length} items).`);
+    } catch {
+      toast.error("Combo unavailable. Refresh the catalog or check scan permission.");
+    }
   };
 
   // Barcode scanner input (keyboard-wedge: types the barcode, sends Enter).
@@ -1144,8 +1209,8 @@ export default function POS() {
           toast.error(`Combo "${bundle.name}" has no items configured.`);
           return;
         }
-        await addBundleToCart(bundle);
-        toast.success(`${bundle.name} added (${bundle.items.length} item${bundle.items.length > 1 ? "s" : ""}).`);
+        const added = await addBundleToCart(bundle);
+        if (added) toast.success(`${bundle.name} added (${bundle.items.length} item${bundle.items.length > 1 ? "s" : ""}).`);
         return;
       }
     } else {
@@ -1334,8 +1399,19 @@ export default function POS() {
     setEditingCartItem(null);
   };
 
+  const pricedCart = cart.map((item) => {
+    const price = previewPrice(Number(item.price || item.rate || 0), Number(item.discount_pct || 0),
+      offerPreviews[offerPreviewKey(item.id, item.bundle_id, item.bundle_instance_id)]);
+    return { ...item, ...price, price: price.rate };
+  });
+  const pricingCart = [...pricedCart, ...cartPromotionPreviews.filter((offer) => offer.selected)
+    .flatMap((offer) => offer.reward_lines || []).map((line) => ({ ...line, id: line.product_id, price: line.rate }))];
+  const rewardDisplayLines = selectedPreviewRewardLines(cartPromotionPreviews, declinedOfferCampaignIds).map((line) => {
+    const priced = calcPreviewSalesLine(line, "exclusive");
+    return { line, total: priced.total, taxAmount: priced.tax_amt };
+  });
   const grandTotal = round4(
-    cart.reduce((sum, item) => {
+    pricingCart.reduce((sum, item) => {
       // Tax-on-Margin aware preview (same rule the backend applies on save).
       const calc = calcPreviewSalesLine({ ...item, rate: item.price }, "exclusive");
       return sum + calc.total;
@@ -1583,11 +1659,15 @@ export default function POS() {
   // mobile/tablet-portrait bottom sheet so the three layout branches below
   // can never drift out of sync on business logic.
   const sidebarSharedProps = {
-    cart,
+    cart: pricedCart,
     total: grandTotal,
     updateQty,
-    onEditItem: setEditingCartItem,
+    onEditItem: (item: (typeof cart)[number]) => setEditingCartItem(cart.find((line) => line.line_key === item.line_key) || item),
     offerPreviews,
+    cartPromotionPreviews,
+    rewardDisplayLines,
+    declinedOfferCampaignIds,
+    onToggleCartPromotion: toggleCartPromotion,
     selectedCustomer,
     selectedEmployee,
     onCustomerClick: () => setShowCustomer(true),
@@ -1704,6 +1784,8 @@ export default function POS() {
               <div className="min-h-0 flex-1 overflow-y-auto px-0 py-4">
                 <ProductGrid
                   products={filteredProducts}
+                  bundles={visibleBundles}
+                  onAddBundle={handleBundleCard}
                   addToCart={addToCart}
                   layout={gridLayout}
                   onEditProduct={handleEditProductFromPOS}
@@ -1717,7 +1799,7 @@ export default function POS() {
               categoryOptions={categoryOptions}
               selectedCategory={selectedCategory}
               onSelectCategory={setSelectedCategory}
-              totalCount={searchedProducts.length}
+              totalCount={searchedProducts.length + searchedBundles.length}
             />
 
             <POSSidebar variant="panel" {...sidebarSharedProps} />
@@ -1744,6 +1826,8 @@ export default function POS() {
               <div className="min-h-0 flex-1 overflow-y-auto px-0 py-4">
                 <ProductGrid
                   products={filteredProducts}
+                  bundles={visibleBundles}
+                  onAddBundle={handleBundleCard}
                   addToCart={addToCart}
                   layout={gridLayout}
                   onEditProduct={handleEditProductFromPOS}
@@ -1757,7 +1841,7 @@ export default function POS() {
               categoryOptions={categoryOptions}
               selectedCategory={selectedCategory}
               onSelectCategory={setSelectedCategory}
-              totalCount={searchedProducts.length}
+              totalCount={searchedProducts.length + searchedBundles.length}
             />
 
             <POSSidebar variant="panel-narrow" {...sidebarSharedProps} />
@@ -1800,12 +1884,14 @@ export default function POS() {
               categoryOptions={categoryOptions}
               selectedCategory={selectedCategory}
               onSelectCategory={setSelectedCategory}
-              totalCount={searchedProducts.length}
+              totalCount={searchedProducts.length + searchedBundles.length}
             />
 
             <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-20 pt-3">
               <ProductGrid
                 products={filteredProducts}
+                bundles={visibleBundles}
+                onAddBundle={handleBundleCard}
                 addToCart={addToCart}
                 layout={gridLayout}
                 onEditProduct={handleEditProductFromPOS}
@@ -2000,6 +2086,9 @@ export default function POS() {
           employee={selectedEmployee}
           salesInfo={salesInfo}
           cart={cart}
+          declinedOfferCampaignIds={declinedOfferCampaignIds}
+          selectedBundleIds={selectedBundleIds}
+          pricingCart={pricingCart}
           onCartAdjusted={setCart}
           onBack={() => setShowPaymentPage(false)}
           onSaved={() => {
@@ -2470,7 +2559,7 @@ function CategorySection({
 }: {
   categorySearch: string;
   setCategorySearch: (value: string) => void;
-  categoryOptions: { name: string; count: number }[];
+  categoryOptions: { key: string; name: string; count: number }[];
   selectedCategory: string;
   onSelectCategory: (value: string) => void;
   totalCount: number;
@@ -2530,11 +2619,11 @@ function CategorySection({
 
         {visibleCategories.map((category) => (
           <button
-            key={category.name}
+            key={category.key}
             type="button"
-            onClick={() => onSelectCategory(category.name)}
+            onClick={() => onSelectCategory(category.key)}
             className={`flex w-full items-center justify-between rounded-md border px-3 py-2.5 text-left text-sm font-semibold transition ${
-              isSameCategory(selectedCategory, category.name)
+              isSameCategory(selectedCategory, category.key)
                 ? "border-[#0146AD] bg-[#0146AD] text-white"
                 : "border-slate-200 bg-white text-slate-700 hover:border-[#0146AD] hover:text-[#0146AD]"
             }`}
@@ -2571,7 +2660,7 @@ function CategoryChipsBar({
 }: {
   categorySearch: string;
   setCategorySearch: (value: string) => void;
-  categoryOptions: { name: string; count: number }[];
+  categoryOptions: { key: string; name: string; count: number }[];
   selectedCategory: string;
   onSelectCategory: (value: string) => void;
   totalCount: number;
@@ -2617,11 +2706,11 @@ function CategoryChipsBar({
 
         {visibleCategories.map((category) => (
           <button
-            key={category.name}
+            key={category.key}
             type="button"
-            onClick={() => onSelectCategory(category.name)}
+            onClick={() => onSelectCategory(category.key)}
             className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2.5 text-sm font-semibold transition ${
-              isSameCategory(selectedCategory, category.name)
+              isSameCategory(selectedCategory, category.key)
                 ? "border-[#0146AD] bg-[#0146AD] text-white"
                 : "border-slate-200 bg-white text-slate-700"
             }`}

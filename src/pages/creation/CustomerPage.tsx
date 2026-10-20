@@ -10,16 +10,16 @@ import {
 } from "../../services/creations/customerService";
 import { useAuthStore } from "../../store/authStore";
 import { getResponseObject } from "../../utils/apiResponse";
-import type { Customer, Supplier } from "../../types/creationTable";
+import type { Customer } from "../../types/creationTable";
 import type { CreationListPageConfig } from "../../components/creation/CreationListPage";
 import { apiErrorMessage } from "../../utils/apiError";
 import { isValidOptionalEmail } from "../../utils/emailValidation";
+import PartyExpandedDetails from "../../components/creation/PartyExpandedDetails";
 
 const printColumns = [
   { key: "ledger_name", label: "Customer Name" },
   { key: "ledger_code", label: "Code" },
-  { key: "phone_number", label: "Phone Number" },
-  { key: "mobile", label: "Mobile" },
+  { key: "phone_number", label: "Phone" },
   { key: "email", label: "Email" },
   { key: "address", label: "Address" },
   { key: "opening_balance", label: "Opening Balance" },
@@ -43,8 +43,6 @@ function buildPayload(f: any) {
     local_address: f?.local_address || "",
     trn: f?.trn || "",
     zipcode: f?.zipcode || "",
-    phone: f?.phone || "",
-    mobile: f?.mobile || "",
     email: f?.email || "",
     country: f?.country || "",
     state: f?.state || "",
@@ -62,7 +60,7 @@ export default function CustomerPage() {
     entityLabel: "Customer",
     importEntity: "customer",
     columns,
-    getAll: () => getAllCustomers({ direct_only: true }),
+    getAll: () => getAllCustomers({ direct_only: false }),
     create: createCustomer,
     update: updateCustomer,
     FormComponent: CustomerForm,
@@ -77,14 +75,15 @@ export default function CustomerPage() {
       });
     },
     printColumns,
+    expandable: true,
+    renderExpanded: (row) => <PartyExpandedDetails party={row} type="customer" />,
     buildPayload,
     customSubmit: async ({ mode, formData, selectedRow, reload, reloadSummary, setError, closeDrawer }) => {
-      if (!formData?.ledger_name?.trim()) {
-        setError("Customer Name is required.");
-        return;
-      }
-      if (!formData?.ledger_code?.trim()) {
-        setError("Ledger Code is required.");
+      if (
+        !formData?.ledger_name?.trim() &&
+        !formData?.phone_number?.trim()
+      ) {
+        setError("Customer Name or Phone Number is required.");
         return;
       }
       if (!isValidOptionalEmail(formData?.email)) {
@@ -97,21 +96,18 @@ export default function CustomerPage() {
           await createCustomer(payload);
         } else {
           if (!selectedRow) return;
-          const row = selectedRow as Customer | Supplier;
-          const isSupplierRow =
-            "is_customer" in row && !("is_vendor" in row);
-          if (isSupplierRow) {
-            await updateSupplier(row.id, {
+          const row = selectedRow as Customer;
+          if (row.is_auto_created && row.source_supplier_id) {
+            await updateSupplier(row.source_supplier_id, {
               ...payload,
               is_customer: payload.is_vendor,
-              is_vendor: undefined,
             });
           } else {
             await updateCustomer(row.id, payload);
           }
         }
-        reload();
-        reloadSummary?.();
+        await reload();
+        await reloadSummary?.();
         closeDrawer();
       } catch (error: unknown) {
         setError(apiErrorMessage(error, "Something went wrong"));

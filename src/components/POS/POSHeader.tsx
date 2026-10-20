@@ -67,6 +67,7 @@ export default function POSHeader({
               onChange={(e) => setScanValue(e.target.value)}
               onKeyDown={handleScanKeyDown}
               placeholder="Scan barcode..."
+              title="Scan or type a product or Combo barcode, then press Enter"
               className="h-11 w-full rounded-md border border-slate-300 bg-white pl-11 pr-3 text-base outline-none placeholder:text-slate-400 focus:border-[#0146AD]"
             />
           </div>
@@ -74,6 +75,7 @@ export default function POSHeader({
           <button
             type="button"
             onClick={onAddItem}
+            title="Create a new product"
             className="h-10 shrink-0 rounded-md bg-[#0146AD] px-6 text-sm font-bold text-white transition hover:bg-[#003f98]"
           >
             Add Item

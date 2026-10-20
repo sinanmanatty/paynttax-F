@@ -1,4 +1,5 @@
 import api from "../../api/api";
+import type { PromotionLine } from "./promotionSelection";
 
 // Display-only offer resolution for POS carts -- wraps the backend's
 // existing GET /offers/resolve and POST /offers/resolve/batch (gated by
@@ -34,6 +35,86 @@ export const resolveOffer = (productId: number, qty: number, customerId?: number
   });
 
 export const resolveOffersBatch = (
-  lines: { product_id: number; qty: number }[],
+  lines: PromotionLine[],
   customerId?: number | null,
-) => api.post("/offers/resolve/batch", { lines, customer_id: customerId ?? undefined });
+  declinedCampaignIds: number[] = [],
+  selectedBundleIds: number[] = [],
+  taxMode = "exclusive",
+) => api.post("/offers/resolve/batch", {
+  lines, customer_id: customerId ?? undefined, declined_offer_campaign_ids: declinedCampaignIds,
+  selected_bundle_ids: selectedBundleIds, tax_mode: taxMode,
+});
+
+export type CartPromotionRewardLine = {
+  preview_key: string;
+  preview_only: true;
+  campaign_id: number;
+  promotion_type: "BUY_X_GET_Y";
+  product_id: number;
+  name: string;
+  product_code: string;
+  unit_id: number | null;
+  unit: string;
+  qty: number;
+  rate: number;
+  normal_rate: number;
+  original_amount: number;
+  promotion_discount_amount: number;
+  final_amount: number;
+  discount_pct: number;
+  tax_id: number | null;
+  tax_pct: number;
+  components: { component_rate: number; component_name?: string; tax_component_id?: number }[];
+  is_reward: true;
+  is_free: boolean;
+  promotion_snapshot: Record<string, unknown>;
+};
+
+export type CartPromotionPreview = {
+  campaign_id: number;
+  campaign_name: string;
+  promotion_type: "PRICE_DISCOUNT" | "BUY_X_GET_Y" | "BILL_VALUE_DISCOUNT" | "COMBO";
+  discount_type?: "PERCENTAGE" | "RATE" | null;
+  discount_value?: number | null;
+  message?: string;
+  product_names?: string[];
+  qualification?: { product_id: number; product_name: string; current_quantity: number; required_quantity: number; qualified: boolean }[];
+  reward_lines?: CartPromotionRewardLine[];
+  component_lines?: { preview_key: string; preview_only: true; campaign_id: number; promotion_type: "COMBO";
+    bundle_id: number; bundle_instance_id: string | null; product_id: number; name: string;
+    product_code: string; unit_id: number | null; qty: number; normal_rate: number;
+    allocated_rate: number; allocated_amount: number; is_free: boolean }[];
+  eligible: boolean;
+  selected: boolean;
+  blocked: boolean;
+  eligible_groups: number;
+  limit_reached: boolean;
+  current_quantity?: number;
+  required_quantity?: number;
+  remaining_quantity?: number;
+  buy_products?: string[];
+  reward_product?: string | null;
+  reward_product_id?: number | null;
+  reward_quantity?: number;
+  reward_discount_percent?: number;
+  current_value?: number;
+  required_value?: number;
+  remaining_value?: number;
+  normal_value: number;
+  discount_amount: number;
+  final_value: number;
+};
+
+export const previewCartPromotions = (
+  lines: PromotionLine[],
+  customerId?: number | null,
+  taxMode = "exclusive",
+  declinedCampaignIds: number[] = [],
+  selectedBundleIds: number[] = [],
+) => api.post("/offers/cart-preview", {
+  lines,
+  customer_id: customerId ?? undefined,
+  tax_mode: taxMode,
+  declined_offer_campaign_ids: declinedCampaignIds,
+  selected_bundle_ids: selectedBundleIds,
+});

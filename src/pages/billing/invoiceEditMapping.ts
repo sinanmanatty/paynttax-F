@@ -12,7 +12,7 @@ type LoadedInvoice = { status?: string | null; items?: InvoiceItemOut[] | null }
 
 export function mapInvoiceItemsForEdit(loaded: LoadedInvoice): InitialItem[] {
   const frozen = loaded.status === "posted" || loaded.status === "paid";
-  return (loaded.items || []).map((item) => {
+  return (loaded.items || []).filter((item) => frozen || !item.promotion_snapshot?.auto_inserted).map((item) => {
     const unitIds =
       Array.isArray(item.selected_unit_ids) && item.selected_unit_ids.length > 0
         ? item.selected_unit_ids
@@ -21,6 +21,10 @@ export function mapInvoiceItemsForEdit(loaded: LoadedInvoice): InitialItem[] {
           : [];
     return {
       invoice_item_id: item.id,
+      bundle_id: item.bundle_id,
+      bundle_instance_id: item.bundle_instance_id,
+      bundle_name: item.bundle_name,
+      bundle_price: item.bundle_price,
       product_id: item.product_id,
       product_name: item.product_name,
       product_code: item.product_code,

@@ -53,6 +53,8 @@ import { handleButtonTapSound } from "../../utils/clickSound";
 import { CustomerModal, NarrationModal } from "../../components/POS/modals";
 import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
 import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
+import { useCartPromotionPreviews } from "../../components/hooks/useCartPromotionPreviews";
+import { previewPrice, setOfferApplied } from "../../services/billing/promotionSelection";
 
 // ─── shared response-shape helpers (mirrors pos.tsx's own copies) ─────────
 const extractRows = (response: any) => {
@@ -114,12 +116,6 @@ export default function RestaurantCafePOS() {
   // calcTaxLine/calcTaxTotals pipeline CartPanel.tsx uses for its own
   // totals row, kept independent since CartPanel doesn't expose sub_total
   // as a prop.
-  const cartSubtotal = useMemo(() => {
-    const rows = cart.map((line) =>
-      calcPreviewSalesLine(line, "exclusive"),
-    );
-    return calcTaxTotals(rows).sub_total;
-  }, [cart]);
   const orderMeta = usePosOrderStore((s) => s.orderMeta);
   // Grand total of the current cart -- same calcTaxLine/calcTaxTotals
   // pipeline as cartSubtotal above and handleSettleBill/handlePrintDeliverySlip
@@ -127,11 +123,6 @@ export default function RestaurantCafePOS() {
   // number to balance against. The server recomputes this from `items` +
   // discount_amount independently on Settle Bill (never trusts a client
   // total), so this is a preview for the cashier, not the source of truth.
-  const cartGrandTotal = useMemo(
-    // Invoice discount allocated to the lines before tax (shared rule).
-    () => calcPreviewSalesInvoice(cart, "exclusive", orderMeta.discountAmount).totals.grand_total,
-    [cart, orderMeta.discountAmount],
-  );
   const addItem = usePosOrderStore((s) => s.addItem);
   const updateQty = usePosOrderStore((s) => s.updateQty);
   const removeLine = usePosOrderStore((s) => s.removeLine);
@@ -215,16 +206,36 @@ export default function RestaurantCafePOS() {
     v2SettlementBlockedRef.current = v2SettlementBlockedReason;
   }, [v2SettlementBlockedReason]);
   const posOrderInFlight = useRef<Promise<PosOrder> | null>(null);
+  const [declinedOfferCampaignIds, setDeclinedOfferCampaignIds] = useState<number[]>([]);
+  const [selectedBundleIds, setSelectedBundleIds] = useState<number[]>([]);
+  const promotionLines = cart.filter((line) => !line.sentToKot && line.product_id != null)
+    .map((line) => ({ product_id: line.product_id, qty: line.qty }));
 
   // Display-only Offer Campaigns preview -- see useOfferPreviews.ts. Backend
   // (offerResolutionService.apply_offer_pricing_to_items) remains the sole
   // authority; this only surfaces what create_kot/create_invoice will do.
   const offerPreviews = useOfferPreviews(
-    cart
-      .filter((line) => line.product_id != null)
-      .map((line) => ({ product_id: line.product_id as number, qty: line.qty })),
+    promotionLines,
     orderMeta.customerId ?? null,
+    declinedOfferCampaignIds,
+    selectedBundleIds,
   );
+  const cartPromotionPreviews = useCartPromotionPreviews(promotionLines, orderMeta.customerId,
+    "exclusive", declinedOfferCampaignIds, selectedBundleIds);
+  const toggleCartPromotion = (id: number, apply: boolean) => {
+    setDeclinedOfferCampaignIds((ids) => setOfferApplied(ids, id, apply));
+    if (id < 0) setSelectedBundleIds((ids) => apply ? [...new Set([...ids, -id])] : ids.filter((value) => value !== -id));
+  };
+  useEffect(() => {
+    if (cart.length) return;
+    const timer = setTimeout(() => { setDeclinedOfferCampaignIds([]); setSelectedBundleIds([]); }, 0);
+    return () => clearTimeout(timer);
+  }, [cart.length]);
+  const pricedCart = useMemo(() => cart.map((line) => line.sentToKot ? line : { ...line,
+    ...previewPrice(Number(line.rate || 0), Number(line.discount_pct || 0), offerPreviews[String(line.product_id)]) }), [cart, offerPreviews]);
+  const pricingCart = useMemo(() => [...pricedCart, ...cartPromotionPreviews.filter((offer) => offer.selected && !declinedOfferCampaignIds.includes(offer.campaign_id)).flatMap((offer) => offer.reward_lines || [])], [pricedCart, cartPromotionPreviews, declinedOfferCampaignIds]);
+  const cartSubtotal = calcTaxTotals(pricingCart.map((line) => calcPreviewSalesLine(line, "exclusive"))).sub_total;
+  const cartGrandTotal = calcPreviewSalesInvoice(pricingCart, "exclusive", orderMeta.discountAmount).totals.grand_total;
 
   // Customer offer-limit notification (informational only -- backend stays
   // the sole enforcement path). Dedup by product_id + reason, same pattern
@@ -926,7 +937,7 @@ export default function RestaurantCafePOS() {
   // live rather than waiting on a settled Invoice, since the cashier may
   // want to hand the slip to the rider before Settle Bill runs.
   const handlePrintDeliverySlip = useCallback(() => {
-    const { totals } = calcPreviewSalesInvoice(cart, "exclusive", orderMeta.discountAmount);
+    const { totals } = calcPreviewSalesInvoice(pricingCart, "exclusive", orderMeta.discountAmount);
     printDeliverySlip({
       kot_no: lastKot?.kot_no,
       order_date: lastKot?.kot_date || new Date().toISOString(),
@@ -945,7 +956,7 @@ export default function RestaurantCafePOS() {
       grand_total: totals.grand_total,
       item_count: cart.filter((l) => !l.isFeeLine).length,
     });
-  }, [cart, orderMeta, lastKot, buildKotModeTag]);
+  }, [cart, pricingCart, orderMeta, lastKot, buildKotModeTag]);
 
   const sendToKot = useCallback(
     async (silent = false) => {
@@ -959,6 +970,8 @@ export default function RestaurantCafePOS() {
 
       const payload = {
         pos_order_id: v2Order?.id,
+        declined_offer_campaign_ids: declinedOfferCampaignIds,
+        selected_bundle_ids: selectedBundleIds,
         customer_id: orderMeta.customerId ?? undefined,
         customer_name: orderMeta.customerName ?? undefined,
         phone: orderMeta.customerPhone || undefined,
@@ -989,7 +1002,8 @@ export default function RestaurantCafePOS() {
       if (!silent) toast.success(`Sent to kitchen — KOT ${kot.kot_no}`);
       return kot;
     },
-    [cart, orderMeta, activeRole, buildKotItems, buildOrderMetaJsonWithNarration, markCartSentToKot, chargesV2, ensurePosOrder],
+    [cart, orderMeta, activeRole, buildKotItems, buildOrderMetaJsonWithNarration,
+      markCartSentToKot, chargesV2, ensurePosOrder, declinedOfferCampaignIds, selectedBundleIds],
   );
 
   const handleSendToKot = useCallback(async () => {
@@ -1142,7 +1156,10 @@ export default function RestaurantCafePOS() {
         await Promise.allSettled(activeKotIds.map((id) => updateKotStatus(id, "completed")));
       }
 
-      const items: InvoiceItemCreate[] = cart.map((l) => ({
+      // sendToKot updates the store immediately; this callback's cart is
+      // the pre-send closure and does not contain generated rewards yet.
+      const settlementCart = usePosOrderStore.getState().cart;
+      const items: InvoiceItemCreate[] = settlementCart.map((l) => ({
         product_id: l.product_id,
         product_name: l.product_name,
         product_code: l.product_code,
@@ -1156,7 +1173,7 @@ export default function RestaurantCafePOS() {
       // Backend rejects a KOT-sourced invoice without explicit kot_items --
       // every cart line that made it into a KOT carries its kot_item_id
       // (see markCartSentToKot), billed in full (billed_qty = current qty).
-      const kotItems = cart
+      const kotItems = settlementCart
         .filter((l) => l.kot_item_id != null)
         .map((l) => ({ id: l.kot_item_id as number, billed_qty: l.qty }));
 
@@ -1610,7 +1627,11 @@ export default function RestaurantCafePOS() {
 
         <div className="flex h-full shrink-0 flex-col">
           <CartPanel
-            cart={cart}
+            cart={pricedCart}
+            pricingCart={pricingCart}
+            cartPromotionPreviews={cartPromotionPreviews}
+            declinedOfferCampaignIds={declinedOfferCampaignIds}
+            onToggleCartPromotion={toggleCartPromotion}
             orderTypes={orderTypes}
             activeOrderType={orderMeta.orderType}
             onOrderTypeChange={handleOrderTypeChange}

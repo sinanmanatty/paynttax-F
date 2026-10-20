@@ -71,6 +71,20 @@ describe("invoice payment save payload", () => {
     expect(payload.payments.map((p) => p.bank_id)).toEqual([null, null]);
   });
 
+  it("retains the explicit existing-ledger-credit classification on reload and save", () => {
+    const loaded = mapInvoicePaymentForEdit({
+      payment_method: "MULTIPLE",
+      payments: [
+        { id: 1, mode: "CREDIT", amount: 300, uses_existing_ledger_credit: true },
+        { id: 2, mode: "CASH", amount: 200 },
+      ],
+    });
+    expect(buildInvoicePaymentPayload(loaded).payments).toEqual([
+      { mode: "CREDIT", amount: 300, bank_id: null, uses_existing_ledger_credit: true },
+      { mode: "CASH", amount: 200, bank_id: null },
+    ]);
+  });
+
   it("7: MULTIPLE cleared back to single BANK sends the invoice-level bank", () => {
     const payload = buildInvoicePaymentPayload({ payment_method: "BANK", bank_id: BANK_B, payments: [] });
     expect(payload).toEqual({ payment_method: "BANK", bank_id: BANK_B, payments: [] });

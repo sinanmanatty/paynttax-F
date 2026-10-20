@@ -1,5 +1,7 @@
 import { Minus, Pencil, Plus, Trash2 } from "lucide-react";
-import type { OfferPreview } from "../../services/billing/offerResolutionService";
+import type { CartPromotionPreview, OfferPreview } from "../../services/billing/offerResolutionService";
+import POSOfferPopover from "./POSOfferPopover";
+import { offersForProduct } from "../Billing/productOfferMatches";
 
 type Props = {
   item: any;
@@ -7,10 +9,15 @@ type Props = {
   updateQty: (lineKey: string, type: string) => void;
   onEdit: (item: any) => void;
   offerPreview?: OfferPreview;
+  cartPromotionPreviews?: CartPromotionPreview[];
+  declinedOfferCampaignIds?: number[];
+  onToggleCartPromotion?: (campaignId: number, apply: boolean) => void;
 };
 
-export default function CartItemCard({ item, index, updateQty, onEdit, offerPreview }: Props) {
+export default function CartItemCard({ item, index, updateQty, onEdit,
+  cartPromotionPreviews = [], declinedOfferCampaignIds = [], onToggleCartPromotion }: Props) {
   const name = item.name || item.product_name || "Item";
+  const relevantOffers = offersForProduct(cartPromotionPreviews, Number(item.id || item.product_id), name, Number(item.qty || 0));
   const qty = Number(item.qty || 0);
   const price = Number(item.price || 0);
   const discountPct = Number(item.discount_pct || 0);
@@ -22,14 +29,25 @@ export default function CartItemCard({ item, index, updateQty, onEdit, offerPrev
     <div className="rounded-md border border-slate-200 bg-white p-3 text-sm shadow-sm">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate font-semibold text-[#081b3f]">
-            #{index + 1}. {name}
-            {item.batch_no && (
-              <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#0146AD]">
-                Batch: {item.batch_no}
-              </span>
+          <div className="flex min-w-0 items-center gap-1">
+            <p className="min-w-0 truncate font-semibold text-[#081b3f]">
+              #{index + 1}. {name}
+              {item.batch_no && (
+                <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#0146AD]">
+                  Batch: {item.batch_no}
+                </span>
+              )}
+            </p>
+            {relevantOffers.length > 0 && (
+              <POSOfferPopover
+                previews={relevantOffers}
+                declinedCampaignIds={declinedOfferCampaignIds}
+                onToggle={onToggleCartPromotion || (() => {})}
+                disabled={!onToggleCartPromotion}
+                className="shrink-0"
+              />
             )}
-          </p>
+          </div>
           <p className="mt-1 text-xs font-semibold text-[#0146AD]">
             {qty} x {price.toFixed(2)}
           </p>
@@ -44,23 +62,6 @@ export default function CartItemCard({ item, index, updateQty, onEdit, offerPrev
           )}
         </div>
       </div>
-
-      {offerPreview?.applies && (
-        <div className="mt-1.5 rounded bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700">
-          <p>
-            Offer applied: {offerPreview.campaign_name || "Campaign"}
-            {offerPreview.normal_qty > 0
-              ? ` — ${offerPreview.eligible_qty} qty offer / ${offerPreview.normal_qty} qty normal (partial)`
-              : ` — ${offerPreview.eligible_qty} qty`}
-          </p>
-          {offerPreview.offer_rate != null && (
-            <p className="font-normal text-emerald-700">
-              Normal {offerPreview.normal_rate.toFixed(2)} to Offer {offerPreview.offer_rate.toFixed(2)}
-              {" "}(save {(offerPreview.normal_rate - offerPreview.offer_rate).toFixed(2)}/unit)
-            </p>
-          )}
-        </div>
-      )}
 
       <div className="mt-3 flex items-center justify-between">
         <div className="flex items-center gap-2">

@@ -48,6 +48,18 @@ export const getSalesReport = async (filters?: ReportDateFilter) => {
   return res.data.data;
 };
 
+export type OffersReportFilter = ReportDateFilter & {
+  campaign_id?: number;
+  offer_type?: string;
+  product_id?: number;
+  customer_id?: number;
+};
+
+export const getOffersReport = async (filters?: OffersReportFilter) => {
+  const res = await api.get("/reports/offer-impact", { params: filters });
+  return res.data.data;
+};
+
 export const getSalesReturnReport = async (filters?: ReportDateFilter) => {
   const res = await api.get("/reports/sales-return", { params: buildParams(filters) });
   return res.data.data;

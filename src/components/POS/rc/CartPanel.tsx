@@ -2,10 +2,16 @@ import { Minus, Plus, Trash2, User } from "lucide-react";
 import { useAuthStore } from "../../../store/authStore";
 import type { CartLine, OrderType } from "../../../store/posOrderStore";
 import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../../utils/marginPreview";
-import type { OfferPreview } from "../../../services/billing/offerResolutionService";
+import type { OfferPreview, CartPromotionPreview } from "../../../services/billing/offerResolutionService";
+import POSOfferPopover from "../POSOfferPopover";
+import { offersForProduct } from "../../Billing/productOfferMatches";
 
 type Props = {
   cart: CartLine[];
+  pricingCart?: Parameters<typeof calcPreviewSalesInvoice>[0];
+  cartPromotionPreviews?: CartPromotionPreview[];
+  declinedOfferCampaignIds?: number[];
+  onToggleCartPromotion?: (id: number, apply: boolean) => void;
   orderTypes: OrderType[];
   activeOrderType: OrderType | null;
   onOrderTypeChange: (orderType: OrderType) => void;
@@ -66,6 +72,10 @@ const ORDER_TYPE_SLOTS: { key: string; label: string; activeClass: string }[] = 
 
 export default function CartPanel({
   cart,
+  pricingCart,
+  cartPromotionPreviews = [],
+  declinedOfferCampaignIds = [],
+  onToggleCartPromotion,
   orderTypes,
   activeOrderType,
   onOrderTypeChange,
@@ -85,7 +95,7 @@ export default function CartPanel({
     calcPreviewSalesLine(line, "exclusive"),
   );
   // Invoice discount is allocated to the lines before tax (shared rule).
-  const totals = calcPreviewSalesInvoice(cart, "exclusive", discountAmount).totals;
+  const totals = calcPreviewSalesInvoice(pricingCart ?? cart, "exclusive", discountAmount).totals;
 
   return (
     <aside className="flex min-h-0 w-[640px] flex-1 flex-col border-l border-[#E0E0E0] bg-white">
@@ -152,6 +162,7 @@ export default function CartPanel({
           <tbody>
             {cart.map((line, i) => {
               const row = rows[i];
+              const relevantOffers = offersForProduct(cartPromotionPreviews, Number(line.product_id), line.product_name, Number(line.qty || 0));
               return (
                 <tr key={line.line_key} className="border-b border-slate-100">
                   <td className="px-4 py-2 text-[#081b3f]">
@@ -188,6 +199,16 @@ export default function CartPanel({
                         </span>
                       );
                     })()}
+                    {!line.sentToKot && relevantOffers.length > 0 && (
+                      <span className="ml-1 inline-block align-middle">
+                        <POSOfferPopover
+                          previews={relevantOffers}
+                          declinedCampaignIds={declinedOfferCampaignIds}
+                          onToggle={onToggleCartPromotion || (() => {})}
+                          disabled={isWaiter || !onToggleCartPromotion}
+                        />
+                      </span>
+                    )}
                   </td>
                   <td className="px-2 py-2">
                     <div className="flex items-center justify-center gap-1">

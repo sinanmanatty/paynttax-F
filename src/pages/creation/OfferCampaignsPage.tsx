@@ -32,7 +32,7 @@ import {
 // deactivate-via-edit-drawer pattern (no separate row-level delete icon --
 // Tax Model doesn't have one either, and "delete" here always means the
 // same soft-disable the Deactivate button already performs).
-export default function OfferCampaignsPage() {
+export default function OfferCampaignsPage({ sectionTabs }: { sectionTabs?: React.ReactNode } = {}) {
   const navigate = useNavigate();
   const [campaigns, setCampaigns] = useState<OfferCampaign[]>([]);
   const [formData, setFormData] = useState<any>(null);
@@ -134,14 +134,18 @@ export default function OfferCampaignsPage() {
         <Breadcrumb type="offer_campaign" />
 
         <MineWhiteBody>
-          <BillingHeaderCard type="offer_campaign" onCreateClick={handleCreate} />
+          {sectionTabs}
+          <BillingHeaderCard type="offer_campaign" title={sectionTabs ? "Offers & Combos" : undefined} onCreateClick={handleCreate} />
 
           <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
 
           <div className="p-4">
             <NormalTable<OfferCampaign>
               columns={columns}
-              data={filteredData}
+              data={filteredData.map((campaign) => ({
+                ...campaign,
+                canView: !campaign.promotion_type || campaign.promotion_type === "PRICE_DISCOUNT",
+              }))}
               pagination
               expandable
               actions={{ edit: true, view: true }}

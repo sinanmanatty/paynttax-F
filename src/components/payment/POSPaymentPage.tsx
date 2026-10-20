@@ -5,6 +5,7 @@ import { CustomerModal, PaymentModeModal } from "../POS/modals";
 import { getTenantCurrency } from "../../utils/printCompanyProfile";
 import type { PaymentEntry } from "./MultiplePaymentModal";
 import { getPaymentModeLedgers } from "../../services/creations/ledgerService";
+import { activePaymentModes, hasRetiredPayment } from "../../services/billing/paymentModes";
 import { getBanks, updateBank } from "../../services/creations/bankService";
 import { getResponseList } from "../../utils/apiResponse";
 import {
@@ -36,6 +37,9 @@ type Props = {
     storeLocation?: string;
   };
   cart?: any[];
+  pricingCart?: Props["cart"];
+  selectedBundleIds?: number[];
+  declinedOfferCampaignIds?: number[];
   // Customer list for the in-popup credit-customer picker -- pos.tsx
   // already loads/maintains this (with a "Cash Sale" placeholder row), no
   // reason to fetch it a second time here.
@@ -121,6 +125,9 @@ export default function POSPaymentPage({
   employee,
   salesInfo,
   cart = [],
+  pricingCart,
+  selectedBundleIds = [],
+  declinedOfferCampaignIds = [],
   customers = [],
   onCustomerChange,
   kotIds = [],
@@ -178,8 +185,8 @@ export default function POSPaymentPage({
   }, [charges]);
 
   const cartTotals = useMemo(
-    () => calculateCartTotals(cart, Number(discount.amount || 0), adjustmentTotal),
-    [adjustmentTotal, cart, discount.amount],
+    () => calculateCartTotals(pricingCart ?? cart, Number(discount.amount || 0), adjustmentTotal),
+    [adjustmentTotal, cart, pricingCart, discount.amount],
   );
   const taxableSubTotal = cart.length ? cartTotals.subTotal : total;
   const taxAmount = cart.length ? cartTotals.taxAmount : 0;
@@ -191,14 +198,14 @@ export default function POSPaymentPage({
 
   const paymentModes = useMemo(() => {
     const selectedBank = banks.find((bank) => bank.name === selectedPaymentMode);
-    return Array.from(
+    return activePaymentModes(Array.from(
       new Set([
         "Cash",
         "Credit",
         ...paymentLedgerModes,
         ...(selectedBank?.name ? [selectedBank.name] : []),
       ]),
-    );
+    ));
   }, [banks, paymentLedgerModes, selectedPaymentMode]);
   const hasBanks = banks.length > 0;
   const eligibleBanks = useMemo(
@@ -363,6 +370,8 @@ export default function POSPaymentPage({
   };
 
   const buildPayload = (): InvoiceCreate => ({
+    declined_offer_campaign_ids: hasKotContext ? [] : declinedOfferCampaignIds,
+    selected_bundle_ids: hasKotContext ? [] : selectedBundleIds,
     customer_id: customer?.id && Number(customer.id) > 0 ? Number(customer.id) : undefined,
     customer_name:
       customer?.name ??
@@ -416,6 +425,10 @@ export default function POSPaymentPage({
       discount_pct: Number(item.discount_pct || 0),
       tax_pct: Number(item.tax_pct || 0),
       batch_id: item.batch_id ? Number(item.batch_id) : undefined,
+      bundle_id: item.bundle_id ? Number(item.bundle_id) : undefined,
+      bundle_instance_id: item.bundle_instance_id || undefined,
+      bundle_name: item.bundle_name || undefined,
+      bundle_price: item.bundle_price == null ? undefined : Number(item.bundle_price),
       // Phase 3D — exact InventoryUnit ids selected for a serial/IMEI
       // tracked line, forwarded straight through from whatever the cart
       // item already carries. NOTE (known gap, not silently assumed
@@ -652,6 +665,9 @@ export default function POSPaymentPage({
         throw new Error("Select a customer before billing on credit.");
       }
 
+      if (hasRetiredPayment(selectedPaymentMode, multiMode ? payments : [])) {
+        throw new Error("Select a current payment method. The historical tender is no longer available.");
+      }
       const response = await createInvoice(buildPayload());
       const savedInvoice = response?.data?.data;
       if (printAfterSave) {

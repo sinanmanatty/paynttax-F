@@ -14,7 +14,7 @@ export const supplierColumns = (isAdmin: boolean): Column<Supplier>[] => {
           <div>
             <p>{row.ledger_name}</p>
             <p className="text-[10px] text-gray-400">
-              {row.is_customer ? "Supplier & Customer" : "Supplier"}
+              {row.is_customer || row.is_auto_created ? "Supplier & Customer" : "Supplier"}
             </p>
           </div>
         </div>

@@ -15,6 +15,7 @@ import DraftsModal, { type DraftRow } from "../../components/common/DraftsModal"
 import BillingField from "../../components/Billing/BillingField";
 import { inputCls } from "../../components/Billing/billingStyles";
 import SupplierSearchInput, { CASH_PURCHASE_ID } from "../../components/common/SupplierSearchInput";
+import { useSupplierLedgerBalance } from "../../components/common/useSupplierLedgerBalance";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
@@ -63,6 +64,8 @@ function InfoCell({ label, children }: { label: string; children: React.ReactNod
 
 interface PurchaseFormProps {
   formState: Record<string, any>;
+  supplierBalance: import("../../components/Billing/useCustomers").CustomerLedgerBalance;
+  tenantCurrency: string;
   onFormChange: (key: string, value: any) => void;
   purchaseNo: string;
   purchaseDate: string;
@@ -75,6 +78,8 @@ interface PurchaseFormProps {
 
 function PurchaseForm({
   formState,
+  supplierBalance,
+  tenantCurrency,
   onFormChange,
   purchaseNo,
   purchaseDate,
@@ -246,6 +251,8 @@ function PurchaseForm({
             <div>
               <SupplierSearchInput
                 value={formState.supplier_id ?? null}
+                balance={supplierBalance}
+                currency={tenantCurrency}
                 label={formState.supplier_name || ""}
                 onChange={(id, supplier) => {
                   h("supplier_id", id);
@@ -310,9 +317,14 @@ export default function PurchasePage() {
   // accident over a real tenant/country-derived currency. Ref (not state)
   // since it's only read at load/submit time, not rendered.
   const tenantCurrencyRef = useRef<string>("");
+  const [tenantCurrency, setTenantCurrency] = useState("");
+  const supplierBalance = useSupplierLedgerBalance(
+    Number(formState.supplier_id) > 0 ? Number(formState.supplier_id) : null,
+  );
   useEffect(() => {
     getTenantCurrency().then((currency) => {
       tenantCurrencyRef.current = currency;
+      setTenantCurrency(currency);
     });
   }, []);
   const [saving, setSaving] = useState(false);
@@ -734,6 +746,8 @@ export default function PurchasePage() {
           )}
 
           <PurchaseForm
+            supplierBalance={supplierBalance}
+            tenantCurrency={tenantCurrency}
             formState={formState}
             onFormChange={handleFormChange}
             purchaseNo={purchaseNo}
@@ -782,6 +796,8 @@ export default function PurchasePage() {
                 <PaymentSection
                   type={type}
                   loadKey={paymentLoadKey}
+                  supplierBalance={supplierBalance}
+                  currency={tenantCurrency}
                   saleTotal={grandTotal}
                   paymentMethod={formState.payment_method || "CREDIT"}
                   onPaymentMethodChange={(m) => handleFormChange("payment_method", m)}

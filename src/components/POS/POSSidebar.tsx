@@ -2,13 +2,20 @@ import { useMemo, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, RotateCw, Search, ShoppingCart, X } from "lucide-react";
 import CartItemCard from "./CartItemCard";
 import type { OfferPreview } from "../../services/billing/offerResolutionService";
+import type { CartPromotionPreview } from "../../services/billing/offerResolutionService";
+import { POSRewardCard, type RewardPreviewDisplay } from "../Billing/PromotionRewardPreview";
+import { offerPreviewKey } from "../../services/billing/promotionSelection";
 
 interface Props {
   cart: any[];
   total: number;
   updateQty: (lineKey: string, type: string) => void;
   onEditItem: (item: any) => void;
-  offerPreviews?: Record<number, OfferPreview>;
+  offerPreviews?: Record<string, OfferPreview>;
+  cartPromotionPreviews?: CartPromotionPreview[];
+  rewardDisplayLines?: RewardPreviewDisplay[];
+  declinedOfferCampaignIds?: number[];
+  onToggleCartPromotion?: (campaignId: number, apply: boolean) => void;
 
   selectedCustomer?: any;
   selectedEmployee?: any;
@@ -60,6 +67,10 @@ export default function POSSidebar({
   updateQty,
   onEditItem,
   offerPreviews,
+  cartPromotionPreviews = [],
+  rewardDisplayLines = [],
+  declinedOfferCampaignIds = [],
+  onToggleCartPromotion,
   selectedCustomer,
   selectedEmployee,
   onCustomerClick,
@@ -292,10 +303,16 @@ export default function POSSidebar({
                 index={index}
                 updateQty={updateQty}
                 onEdit={onEditItem}
-                offerPreview={offerPreviews?.[item.id]}
+                offerPreview={offerPreviews?.[offerPreviewKey(item.id, item.bundle_id, item.bundle_instance_id)]}
+                cartPromotionPreviews={isBrowsing ? [] : cartPromotionPreviews}
+                declinedOfferCampaignIds={declinedOfferCampaignIds}
+                onToggleCartPromotion={onToggleCartPromotion}
               />
             ))
           )}
+          {!isBrowsing && rewardDisplayLines.map((display) => (
+            <POSRewardCard key={display.line.preview_key} {...display} />
+          ))}
         </div>
 
         <div className="mx-1 mb-6 rounded-md border border-slate-300 bg-white px-3 py-3">

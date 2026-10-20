@@ -5,6 +5,7 @@ import { getAllTaxModels } from "../../services/creations/taxModelService";
 import { getAllLedgers } from "../../services/creations/ledgerService";
 import { getResponseList } from "../../utils/apiResponse";
 import Select from "../common/Select";
+import SearchableSelect from "../common/SearchableSelect";
 import StateField from "../common/StateField";
 import { isStateValidForCountry } from "../../utils/countryStates";
 
@@ -133,7 +134,10 @@ export default function TaxForm({
     }
   }, [mode, initialData]);
 
-  const ledgerOptions = ledgers.map((l) => ({ id: l.id, name: l.ledger_name }));
+  const ledgerOptions = useMemo(
+    () => ledgers.map((ledger) => ({ value: String(ledger.id), label: ledger.ledger_name })),
+    [ledgers],
+  );
 
   // ── Split Tax (create-mode) validation ────────────────────────────────
   // There is no longer a parent rate for components to sum to — each
@@ -430,70 +434,58 @@ export default function TaxForm({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="label">Purchase Ledger</label>
-              <Select
-                className="input"
-                name="purchase_ledger_id"
+              <SearchableSelect
+                options={ledgerOptions}
+                placeholder="Select ledger"
                 value={formData.purchase_ledger_id}
-                onChange={handleChange}
-              >
-                <option value="">Select ledger</option>
-                {ledgerOptions.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </Select>
+                onChange={(value) =>
+                  setForm((prev) => ({ ...prev, purchase_ledger_id: String(value) }))
+                }
+                triggerClassName="h-10 rounded-md"
+                showScrollbar
+              />
             </div>
 
             <div>
               <label className="label">Input Tax Ledger</label>
-              <Select
-                className="input"
-                name="input_tax_ledger_id"
+              <SearchableSelect
+                options={ledgerOptions}
+                placeholder="Select ledger"
                 value={formData.input_tax_ledger_id}
-                onChange={handleChange}
-              >
-                <option value="">Select ledger</option>
-                {ledgerOptions.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </Select>
+                onChange={(value) =>
+                  setForm((prev) => ({ ...prev, input_tax_ledger_id: String(value) }))
+                }
+                triggerClassName="h-10 rounded-md"
+                showScrollbar
+              />
             </div>
 
             <div>
               <label className="label">Sales Ledger</label>
-              <Select
-                className="input"
-                name="sales_ledger_id"
+              <SearchableSelect
+                options={ledgerOptions}
+                placeholder="Select ledger"
                 value={formData.sales_ledger_id}
-                onChange={handleChange}
-              >
-                <option value="">Select ledger</option>
-                {ledgerOptions.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </Select>
+                onChange={(value) =>
+                  setForm((prev) => ({ ...prev, sales_ledger_id: String(value) }))
+                }
+                triggerClassName="h-10 rounded-md"
+                showScrollbar
+              />
             </div>
 
             <div>
               <label className="label">Output Tax Ledger</label>
-              <Select
-                className="input"
-                name="output_tax_ledger_id"
+              <SearchableSelect
+                options={ledgerOptions}
+                placeholder="Select ledger"
                 value={formData.output_tax_ledger_id}
-                onChange={handleChange}
-              >
-                <option value="">Select ledger</option>
-                {ledgerOptions.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </Select>
+                onChange={(value) =>
+                  setForm((prev) => ({ ...prev, output_tax_ledger_id: String(value) }))
+                }
+                triggerClassName="h-10 rounded-md"
+                showScrollbar
+              />
             </div>
           </div>
         </div>
@@ -591,37 +583,29 @@ export default function TaxForm({
                   </div>
                 </div>
 
-                <div className="flex gap-2">
-                  <div className="w-1/2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div className="min-w-0">
                     <label className="label">Input Ledger *</label>
-                    <Select
-                      className={`input ${!c.input_ledger_id ? "border-red-300" : ""}`}
+                    <SearchableSelect
+                      options={ledgerOptions}
+                      placeholder="Select Input Ledger"
                       value={c.input_ledger_id}
-                      onChange={(e) => updateComponentRow(c._key, "input_ledger_id", e.target.value)}
-                    >
-                      <option value="">Select Input Ledger</option>
-                      {ledgerOptions.map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.name}
-                        </option>
-                      ))}
-                    </Select>
+                      onChange={(value) => updateComponentRow(c._key, "input_ledger_id", String(value))}
+                      triggerClassName={`h-10 rounded-md ${!c.input_ledger_id ? "border-red-300" : ""}`}
+                      showScrollbar
+                    />
                     <p className="mt-1 text-[11px] text-gray-400">Purchase &amp; Purchase Return.</p>
                   </div>
-                  <div className="w-1/2">
+                  <div className="min-w-0">
                     <label className="label">Output Ledger *</label>
-                    <Select
-                      className={`input ${!c.output_ledger_id ? "border-red-300" : ""}`}
+                    <SearchableSelect
+                      options={ledgerOptions}
+                      placeholder="Select Output Ledger"
                       value={c.output_ledger_id}
-                      onChange={(e) => updateComponentRow(c._key, "output_ledger_id", e.target.value)}
-                    >
-                      <option value="">Select Output Ledger</option>
-                      {ledgerOptions.map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.name}
-                        </option>
-                      ))}
-                    </Select>
+                      onChange={(value) => updateComponentRow(c._key, "output_ledger_id", String(value))}
+                      triggerClassName={`h-10 rounded-md ${!c.output_ledger_id ? "border-red-300" : ""}`}
+                      showScrollbar
+                    />
                     <p className="mt-1 text-[11px] text-gray-400">Sales &amp; Sales Return / Credit Note.</p>
                   </div>
                 </div>

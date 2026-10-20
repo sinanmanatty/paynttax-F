@@ -31,6 +31,7 @@ interface Props {
   value?: string;
   onSelect: (product: Product) => void;
   forPurchase?: boolean;
+  onBarcode?: (code: string) => Promise<void>;
 }
 
 // ── Shared product cache (module-level — one per browser tab, not per
@@ -103,6 +104,7 @@ export default function ProductSearchInput({
   value,
   onSelect,
   forPurchase = false,
+  onBarcode,
 }: Props) {
   const businessCategory = useAuthStore((state) => state.businessCategory);
   const canUseElectronics = businessCategory === "HYPERMARKET";
@@ -283,7 +285,7 @@ export default function ProductSearchInput({
             </div>
           ) : filtered.length === 0 ? (
             <div className="px-4 py-3 text-xs text-gray-400 text-center">
-              {search ? "No products found" : "Type to search"}
+              {search ? (onBarcode ? "No products found. For a Combo barcode, press Enter." : "No products found") : "Type to search"}
             </div>
           ) : (
             filtered.map((p) => (
@@ -346,6 +348,13 @@ export default function ProductSearchInput({
         value={search}
         placeholder="Search / Choose Item"
         onFocus={handleFocus}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || !onBarcode || !search.trim()) return;
+          event.preventDefault();
+          setOpen(false);
+          void onBarcode(search.trim());
+        }}
+        title={onBarcode ? "Enter a barcode and press Enter to add a product or Combo" : undefined}
         onChange={(e) => {
           setSearch(e.target.value);
           updateDropPos();

@@ -266,30 +266,27 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           path: "/creation/supplier",
           permission: "SUPPLIER",
         },
-        { name: "Unit", path: "/creation/unit", permission: "UNIT" },
+        {
+          name: "Units & Categories",
+          path: "/creation/units-categories",
+          permission: "UNITS_CATEGORIES",
+        },
         {
           name: "Barcode Series",
           path: "/creation/barcode-series",
           permission: "BARCODE_SERIES",
         },
         {
-          name: "Category",
-          path: "/creation/category",
-          permission: "CATEGORY",
-        },
-        {
-          name: "Combo Builder",
-          path: "/creation/combo-builder",
-          permission: "BUNDLE",
+          name: "Offers & Combos",
+          path: "/creation/offers-combos",
+          permission: "OFFERS_COMBOS",
         },
         { name: "Ledger", path: "/creation/ledger", permission: "LEDGER" },
         {
-          name: "Tax Model",
-          path: "/creation/tax-model",
+          name: "Tax & Tax Models",
+          path: "/creation/tax-tax-models",
           permission: "TAX_MASTER",
         },
-        { name: "Tax", path: "/creation/tax", permission: "TAX_MASTER" },
-        { name: "Offers", path: "/creation/offers", permission: "OFFER" },
         { name: "Bank", path: "/creation/bank", permission: "BANK" },
         {
           name: "Employee",
@@ -356,6 +353,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
             {
               name: "Sales Report",
               path: "/report/sales-report",
+              permission: "SALES_REPORT",
+            },
+            {
+              name: "Offers Report",
+              path: "/report/offers-report",
               permission: "SALES_REPORT",
             },
             {
@@ -744,30 +746,27 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           path: "/creation/supplier",
           permission: "SUPPLIER",
         },
-        { name: "Unit", path: "/creation/unit", permission: "UNIT" },
+        {
+          name: "Units & Categories",
+          path: "/creation/units-categories",
+          permission: "UNITS_CATEGORIES",
+        },
         {
           name: "Barcode Series",
           path: "/creation/barcode-series",
           permission: "BARCODE_SERIES",
         },
         {
-          name: "Category",
-          path: "/creation/category",
-          permission: "CATEGORY",
-        },
-        {
-          name: "Combo Builder",
-          path: "/creation/combo-builder",
-          permission: "BUNDLE",
+          name: "Offers & Combos",
+          path: "/creation/offers-combos",
+          permission: "OFFERS_COMBOS",
         },
         { name: "Ledger", path: "/creation/ledger", permission: "LEDGER" },
         {
-          name: "Tax Model",
-          path: "/creation/tax-model",
+          name: "Tax & Tax Models",
+          path: "/creation/tax-tax-models",
           permission: "TAX_MASTER",
         },
-        { name: "Tax", path: "/creation/tax", permission: "TAX_MASTER" },
-        { name: "Offers", path: "/creation/offers", permission: "OFFER" },
         { name: "Bank", path: "/creation/bank", permission: "BANK" },
         {
           name: "Employee",
@@ -833,6 +832,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
             {
               name: "Sales Report",
               path: "/report/sales-report",
+              permission: "SALES_REPORT",
+            },
+            {
+              name: "Offers Report",
+              path: "/report/offers-report",
               permission: "SALES_REPORT",
             },
             {

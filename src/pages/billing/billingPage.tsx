@@ -17,12 +17,14 @@ import ModuleTabs from "../../components/common/ModuleTabs";
 import ProductTable, {
   type InitialItem,
 } from "../../components/Billing/ProductTable";
+import { splitComponents } from "../../components/Billing/taxComponentPreview";
 import PaymentSection from "../../components/Billing/PaymentSection";
+import { hasRetiredPayment } from "../../services/billing/paymentModes";
 import CustomerSelect, { CASH_SALE_ID } from "../../components/Billing/CustomerSelect";
 import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
 import BillingField from "../../components/Billing/BillingField";
 import { inputCls } from "../../components/Billing/billingStyles";
-import { useCustomers } from "../../components/Billing/useCustomers";
+import { useCustomers, useCustomerLedgerBalance, type CustomerLedgerBalance } from "../../components/Billing/useCustomers";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import { mapInvoiceItemsForEdit } from "./invoiceEditMapping";
 import {
@@ -30,6 +32,7 @@ import {
   mapInvoicePaymentForEdit,
   splitPaymentMismatch,
 } from "./invoicePaymentMapping";
+import { completeInvoiceSave, isHistoricalInvoice, savedInvoicePrintFields } from "./invoiceEditSafety";
 import ActionFooter from "../../components/Billing/ActionFooter";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
@@ -53,11 +56,15 @@ import {
   getInvoiceDrafts,
   deleteDraftInvoice,
   type InvoiceCreate,
+  type InvoiceOut,
   type InvoiceItemCreate,
   type InvoiceSourceType,
 } from "../../services/billing/invoiceService";
 import { loadInvoiceFromSource } from "../../services/billing/Mergeinvoicesources";
 import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
+import { useCartPromotionPreviews } from "../../components/hooks/useCartPromotionPreviews";
+import { offerPreviewKey, selectedPreviewRewardLines, setOfferApplied } from "../../services/billing/promotionSelection";
+import { calcPreviewSalesLine } from "../../utils/marginPreview";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 import {
   getPrintablePaymentMode,
@@ -161,6 +168,8 @@ function InfoCell({ label, children }: { label: string; children: React.ReactNod
 
 interface InvoiceFormProps {
   formState: Record<string, any>;
+  customerBalance: CustomerLedgerBalance;
+  currency: string;
   onFormChange: (key: string, value: any) => void;
   invoiceNo: string;
   invoiceNoIsPreview: boolean;
@@ -173,6 +182,8 @@ interface InvoiceFormProps {
 
 function InvoiceForm({
   formState,
+  customerBalance,
+  currency,
   onFormChange,
   invoiceNo,
   invoiceNoIsPreview,
@@ -204,6 +215,10 @@ function InvoiceForm({
   const h = (key: string, val: any) => onFormChange(key, val);
 
   const handleCustomerChange = (id: string) => {
+    if (String(formState.customer_id || "") !== id) {
+      h("payments", (formState.payments || []).filter((payment: { uses_existing_ledger_credit?: boolean }) =>
+        !payment.uses_existing_ledger_credit));
+    }
     if (id === CASH_SALE_ID) {
       // Cash Sale -> no customer linked, no Customer Outstanding.
       h("customer_id", "");
@@ -334,8 +349,14 @@ function InvoiceForm({
                 customers={customers}
                 value={formState.customer_id || ""}
                 displayValue={formState.customer_name || ""}
+                selectedBalance={customerBalance}
+                currency={currency}
                 onChange={(c) => handleCustomerChange(String(c.id))}
-                onClear={() => { h("customer_id", ""); h("customer_name", ""); h("trn_no", ""); h("phone", ""); h("email", ""); }}
+                onClear={() => {
+                  h("payments", (formState.payments || []).filter((payment: { uses_existing_ledger_credit?: boolean }) =>
+                    !payment.uses_existing_ledger_credit));
+                  h("customer_id", ""); h("customer_name", ""); h("trn_no", ""); h("phone", ""); h("email", "");
+                }}
               />
             </div>
 
@@ -399,6 +420,16 @@ function InvoiceForm({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function BillingPage() {
+  const billingPerfStart = useRef(performance.now());
+  useEffect(() => {
+    if (!import.meta.env.DEV || new URLSearchParams(window.location.search).get("billingPerf") !== "1") return;
+    const frame = requestAnimationFrame(() => {
+      console.info("[billing-perf] first committed paint", JSON.stringify({
+        pageMs: Math.round(performance.now() - billingPerfStart.current),
+      }));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const navigate = useNavigate();
   const location = useLocation();
   const type = "billing";
@@ -417,6 +448,15 @@ export default function BillingPage() {
   // advisory preview from GET /sale/next-no (invoiceNoIsPreview). The real
   // number is only ever assigned by the backend when the invoice is posted.
   const [invoiceNo, setInvoiceNo] = useState("");
+  useEffect(() => {
+    if (!invoiceNo || !import.meta.env.DEV || new URLSearchParams(window.location.search).get("billingPerf") !== "1") return;
+    const frame = requestAnimationFrame(() => {
+      console.info("[billing-perf] invoice number rendered", JSON.stringify({
+        pageMs: Math.round(performance.now() - billingPerfStart.current),
+      }));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [invoiceNo]);
   const [invoiceNoIsPreview, setInvoiceNoIsPreview] = useState(true);
   const [invoiceDate, setInvoiceDate] = useState(
     todayLocalDate(),
@@ -425,6 +465,8 @@ export default function BillingPage() {
   // Bumped whenever a document is loaded or the form is cleared, so
   // PaymentSection re-derives Multiple Mode from the new payments.
   const [paymentLoadKey, setPaymentLoadKey] = useState(0);
+  const selectedCustomerId = Number(formState.customer_id || 0) || null;
+  const { balance: customerBalance } = useCustomerLedgerBalance(selectedCustomerId);
   useSharedMoreInfoDefaults(setFormState);
 
   // Tenant's own resolved currency, fetched once. Below, the fallback
@@ -449,6 +491,7 @@ export default function BillingPage() {
     });
   }, []);
   const [saving, setSaving] = useState(false);
+  const submissionKey = useRef(crypto.randomUUID());
   const [showFromSource, setShowFromSource] = useState(false);
   const [loadingSource, setLoadingSource] = useState(false);
 
@@ -484,6 +527,8 @@ export default function BillingPage() {
   const [savedInvoiceNo, setSavedInvoiceNo] = useState("");
   const [savedWasUpdate, setSavedWasUpdate] = useState(false);
   const [editingInvoiceId, setEditingInvoiceId] = useState<number | null>(null);
+  const [loadedInvoice, setLoadedInvoice] = useState<InvoiceOut | null>(null);
+  const historicalInvoice = isHistoricalInvoice(loadedInvoice?.status) ? loadedInvoice : null;
   const [pendingKotInvoice, setPendingKotInvoice] =
     useState<PendingKotInvoice | null>(null);
   const banks = usePrintableBanks();
@@ -491,11 +536,11 @@ export default function BillingPage() {
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
   // Reactive snapshot of ProductTable's current rows, captured purely by
   // observing the onGetItems callback ProductTable already re-fires whenever
-  // its internal rows change (see ProductTable.tsx's `[rows, onGetItems,
-  // isPresetMode]` effect deps) -- ProductTable itself is not modified.
-  // Used only to drive the display-only Offer preview below; the actual
-  // submit path still calls getItemsRef.current() directly, unchanged.
+  // its internal rows change. This drives product-level offer previews.
+  // Submit still reads paid rows through getItemsRef.current().
   const [billingItems, setBillingItems] = useState<PurchaseOrderItemCreate[]>([]);
+  const [declinedOfferCampaignIds, setDeclinedOfferCampaignIds] = useState<number[]>([]);
+  const [selectedBundleIds, setSelectedBundleIds] = useState<number[]>([]);
   // Stable identity across renders (empty deps -- getItemsRef is a ref and
   // setBillingItems is a setState setter, both guaranteed stable by React,
   // so this never needs to change). ProductTable's "expose getItems to
@@ -541,28 +586,53 @@ export default function BillingPage() {
   const offerPreviewLines = billingItems.map((it) => ({
     product_id: it.product_id,
     qty: Number(it.qty || 0),
+    bundle_id: (it as InitialItem).bundle_id,
+    bundle_instance_id: (it as InitialItem).bundle_instance_id,
   }));
   const offerPreviews = useOfferPreviews(
-    offerPreviewLines,
+    historicalInvoice || formState.source_type === "kot" ? [] : offerPreviewLines,
     formState.customer_id ? Number(formState.customer_id) : null,
+    declinedOfferCampaignIds,
+    selectedBundleIds,
+    formState.tax_mode || "exclusive",
   );
+  const cartPromotionPreviews = useCartPromotionPreviews(
+    historicalInvoice || formState.source_type === "kot" ? [] : offerPreviewLines,
+    formState.customer_id ? Number(formState.customer_id) : null,
+    formState.tax_mode || "exclusive",
+    declinedOfferCampaignIds,
+    selectedBundleIds,
+  );
+  useEffect(() => {
+    if (offerPreviewLines.length === 0) {
+      const timer = setTimeout(() => { setDeclinedOfferCampaignIds([]); setSelectedBundleIds([]); }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [offerPreviewLines.length]);
+  const toggleCartPromotion = (campaignId: number, apply: boolean) => {
+    setDeclinedOfferCampaignIds((ids) => setOfferApplied(ids, campaignId, apply));
+    if (campaignId < 0) setSelectedBundleIds((ids) => apply
+      ? [...new Set([...ids, -campaignId])] : ids.filter((id) => id !== -campaignId));
+  };
 
-  // Lines that currently have an applying Offer -- drives the "Offers
-  // Applied" panel and the Gross/Discount aggregate fed into SummaryCard.
+  // Lines that currently have an applying Offer drive the Gross/Discount
+  // aggregate fed into SummaryCard.
   // Combines same-product-id billing rows first (mirrors useOfferPreviews'
   // own combine-by-product behaviour) so a product split across two rows
   // isn't double-counted against the single preview entry for it.
-  const offerLineByProduct = new Map<number, { qty: number; label: string }>();
+  const offerLineByProduct = new Map<string, { qty: number; label: string; rateTotal: number }>();
   for (const it of billingItems) {
     const pid = it.product_id;
     const qty = Number(it.qty || 0);
     if (!pid || qty <= 0) continue;
-    const preview = offerPreviews[pid];
+    const key = offerPreviewKey(pid, (it as InitialItem).bundle_id, (it as InitialItem).bundle_instance_id);
+    const preview = offerPreviews[key];
     if (!preview || !preview.applies || !(preview.eligible_qty > 0)) continue;
-    const existing = offerLineByProduct.get(pid);
-    offerLineByProduct.set(pid, {
+    const existing = offerLineByProduct.get(key);
+    offerLineByProduct.set(key, {
       qty: (existing?.qty || 0) + qty,
       label: it.product_name || String(pid),
+      rateTotal: (existing?.rateTotal || 0) + Number(it.rate || 0) * qty,
     });
   }
 
@@ -570,7 +640,9 @@ export default function BillingPage() {
     const preview = offerPreviews[pid];
     const eligibleQty = Math.min(preview.eligible_qty, info.qty);
     const normalRate = Number(preview.normal_rate || 0);
-    const offerRate = Number(preview.offer_rate ?? preview.normal_rate ?? 0);
+    const offerRate = formState.tax_mode === "inclusive"
+      ? normalRate * (1 - Number(preview.offer_percent || 0) / 100)
+      : Number(preview.offer_rate ?? preview.normal_rate ?? 0);
     const discountAmt = Math.max(0, normalRate - offerRate) * eligibleQty;
     const discountPct = normalRate > 0 ? ((normalRate - offerRate) / normalRate) * 100 : 0;
     return {
@@ -587,7 +659,29 @@ export default function BillingPage() {
     };
   });
 
-  const offerDiscountAmount = appliedOfferRows.reduce((sum, r) => sum + r.discountAmt, 0);
+  const offerDiscountAmount = historicalInvoice
+    ? historicalInvoice.items.filter((item) => item.promotion_snapshot || item.offer_campaign_id)
+      .reduce((sum, item) => sum + item.discount_amt, 0)
+    : appliedOfferRows.reduce((sum, r) => sum + r.discountAmt, 0);
+  const appliedRewardLines = cartPromotionPreviews.filter((offer) => offer.selected && !declinedOfferCampaignIds.includes(offer.campaign_id))
+    .flatMap((offer) => offer.reward_lines || []);
+  const displayRewardLines = selectedPreviewRewardLines(cartPromotionPreviews, declinedOfferCampaignIds);
+  const rewardTotals = appliedRewardLines.map((line) => calcPreviewSalesLine(line,
+      formState.tax_mode === "inclusive" ? "inclusive" : "exclusive"));
+  const rewardTax = rewardTotals.reduce((sum, row) => sum + row.tax_amt, 0);
+  const rewardNet = rewardTotals.reduce((sum, row) => sum + row.net, 0);
+  const rewardTotal = rewardTotals.reduce((sum, row) => sum + row.total, 0);
+  const rewardTaxable = rewardTotals.reduce((sum, row) => sum + row.taxable_base, 0);
+  const combinedTaxComponents = new Map(taxComponents.map((component) => [component.component_name, component.amount]));
+  appliedRewardLines.forEach((line, index) => {
+    const components = splitComponents(rewardTotals[index].tax_amt, line.tax_pct,
+      line.components.map((component) => ({ ...component, id: component.tax_component_id, rate: component.component_rate })), "sales");
+    components.forEach((component) => {
+      if (!component.component_name) return;
+      combinedTaxComponents.set(component.component_name,
+        (combinedTaxComponents.get(component.component_name) || 0) + component.component_amount);
+    });
+  });
 
   // Customer offer-limit notification (Part 3) -- UX only, never the
   // enforcement path (the backend rejects/caps an over-limit sale
@@ -639,6 +733,7 @@ export default function BillingPage() {
     getInvoiceById(invoiceId)
       .then((res) => {
         const loaded = res.data?.data ?? res.data;
+        setLoadedInvoice(loaded);
         setInvoiceNo(loaded.invoice_no || "");  // drafts have no number yet
         setInvoiceNoIsPreview(false);
         setInvoiceDate(String(loaded.invoice_date || "").split("T")[0] || todayLocalDate());
@@ -840,6 +935,8 @@ export default function BillingPage() {
 
   // ── Save ──────────────────────────────────────────────────────────────────
   const handleSaveClick = () => {
+    if (loadingSource) return;
+    if (loadedInvoice?.status === "cancelled") { toast.error("Cancelled invoices cannot be edited."); return; }
     const isCashSale = formState.customer_name === "Cash Sale";
     if (!formState.customer_id && !isCashSale && !pendingKotInvoice) {
       toast.error("Please select a Customer or Cash Sale");
@@ -862,6 +959,11 @@ export default function BillingPage() {
       );
       return;
     }
+    const splits = formState.payments || [];
+    if (!historicalInvoice && hasRetiredPayment(formState.payment_method || "CASH", splits)) {
+      toast.error("Select a current payment method. The historical tender is no longer available.");
+      return;
+    }
     const splitError = splitPaymentMismatch(formState.payments, grandTotal);
     if (splitError) {
       toast.error(splitError);
@@ -874,6 +976,12 @@ export default function BillingPage() {
   // difference between a draft and a posted Invoice is the `status` field.
   // Same create/update service, same validation, same payload mapping.
   const performSave = async (status: "draft" | "posted", shouldPrint: boolean) => {
+    if (loadingSource) return;
+    if (loadedInvoice?.status === "cancelled") { toast.error("Cancelled invoices cannot be edited."); return; }
+    if (!historicalInvoice && hasRetiredPayment(formState.payment_method || "CASH", formState.payments || [])) {
+      toast.error("Select a current payment method. The historical tender is no longer available.");
+      return;
+    }
     setSaving(true);
 
     const items = getItemsRef.current ? getItemsRef.current() : [];
@@ -881,6 +989,7 @@ export default function BillingPage() {
 
     try {
       const payload: InvoiceCreate = {
+        idempotency_key: submissionKey.current,
         customer_id: formState.customer_id
           ? Number(formState.customer_id)
           : undefined,
@@ -911,6 +1020,8 @@ export default function BillingPage() {
         // payment_method / bank_id / payments -- see invoicePaymentMapping.ts.
         ...buildInvoicePaymentPayload(formState),
         discount_amount: discountAmount,
+        declined_offer_campaign_ids: formState.source_type === "kot" ? [] : declinedOfferCampaignIds,
+        selected_bundle_ids: formState.source_type === "kot" ? [] : selectedBundleIds,
         adjustment_amount: adjustmentAmount,
         narration: formState.narration || undefined,
         source_type: formState.source_type || undefined,
@@ -934,12 +1045,17 @@ export default function BillingPage() {
             ? Number((i as any).invoice_item_id)
             : undefined,
           product_id: i.product_id || undefined,
+          bundle_id: (i as InitialItem).bundle_id,
+          bundle_instance_id: (i as InitialItem).bundle_instance_id,
+          bundle_name: (i as InitialItem).bundle_name,
+          bundle_price: (i as InitialItem).bundle_price,
           product_name: i.product_name || "KOT Item",
           product_code: i.product_code || "",
           qty: Number(i.qty || 0),
           unit: i.unit || "Nos",
           rate: Number(i.rate || 0),
           discount_pct: Number(i.discount_pct || 0),
+          server_offer_preview: Boolean(i.server_offer_preview),
           tax_id: i.tax_id ?? null,
           tax_pct: Number(i.tax_pct || 0),
           components: i.components ?? [],
@@ -953,21 +1069,25 @@ export default function BillingPage() {
         })),
       };
 
-      const printSnapshot = shouldPrint ? await buildPrintSnapshot() : null;
-
       const response = editingInvoiceId
         ? await updateInvoice(editingInvoiceId, payload)
         : await createInvoice(payload);
-      let savedInvoice = response.data?.data;
+      const savedInvoice = await completeInvoiceSave(status, response.data?.data, postInvoice);
+      submissionKey.current = crypto.randomUUID();
 
-      const expiryWarnings: string[] = response.data?.data?.expiryWarnings || [];
+      const expiryWarnings = [...new Set<string>([
+        ...(response.data?.data?.expiryWarnings || []), ...(savedInvoice.expiryWarnings || []),
+      ])];
       expiryWarnings.forEach((message) => toast.error(message, { duration: 6000 }));
 
-      if (savedInvoice?.id && savedInvoice.status === "draft") {
-        const postedResponse = await postInvoice(savedInvoice.id);
-        savedInvoice = postedResponse.data?.data || savedInvoice;
-        const postWarnings: string[] = postedResponse.data?.data?.expiryWarnings || [];
-        postWarnings.forEach((message) => toast.error(message, { duration: 6000 }));
+      if (status === "draft") {
+        setEditingInvoiceId(savedInvoice.id);
+        setLoadedInvoice(savedInvoice);
+        setInvoiceNo("");
+        setInvoiceNoIsPreview(false);
+        setPrefillItems(mapInvoiceItemsForEdit(savedInvoice));
+        toast.success(`Draft #${savedInvoice.id} saved`);
+        return;
       }
 
       if (pendingKotInvoice) {
@@ -982,50 +1102,11 @@ export default function BillingPage() {
       setSavedInvoiceNo(authoritativeInvoiceNo);
       setSavedWasUpdate(Boolean(editingInvoiceId));
 
-      if (status === "draft") {
-        toast.success(`Draft ${authoritativeInvoiceNo} saved`);
-      } else {
-        setSuccessOpen(true);
-      }
+      setSuccessOpen(true);
 
       if (status === "posted" && shouldPrint) {
         printAfterSaveRef.current = false;
-        const savedPaymentMode =
-          savedInvoice?.payment_method || printSnapshot?.paymentMode || "CASH";
-        openPrintForm("invoice", {
-          ...printSnapshot,
-          invoiceNo: savedInvoice?.invoice_no || "",
-          invoiceDate:
-            savedInvoice?.invoice_date || printSnapshot?.invoiceDate || invoiceDate,
-          // `printSnapshot` was built BEFORE this save/post call returned
-          // (see above -- it has to be, for the confirm-dialog flow), so
-          // its `country` is whatever formState had pre-save: correct for
-          // an already-loaded invoice being reprinted, but for a BRAND
-          // NEW invoice formState.tax_country/tax_profile_key were never
-          // set (nothing to load yet) -- it fell through to the live
-          // company profile there, coincidentally correct only because
-          // "right now" happens to equal "the moment this invoice is
-          // posted". Override with the just-posted invoice's OWN stamped
-          // snapshot now that it exists, so this follows the same
-          // invoice-owns-its-terminology rule as every reprint path
-          // instead of relying on that coincidence.
-          country:
-            savedInvoice?.tax_profile_key ||
-            savedInvoice?.tax_country ||
-            printSnapshot?.country,
-          paymentMode: savedPaymentMode,
-          bankDetails: resolvePrintBankDetails(banks, savedPaymentMode, savedInvoice?.bank_id ?? formState.bank_id),
-          subtotal:
-            savedInvoice?.sub_total ?? printSnapshot?.subtotal ?? subTotal,
-          taxAmount:
-            savedInvoice?.tax_amount ?? printSnapshot?.taxAmount ?? taxAmount,
-          discount:
-            savedInvoice?.discount_amount ??
-            printSnapshot?.discount ??
-            discountAmount,
-          total:
-            savedInvoice?.grand_total ?? printSnapshot?.total ?? grandTotal,
-        });
+        openPrintForm("invoice", await buildPrintSnapshot(savedInvoice));
       }
 
       setFormState({});
@@ -1041,6 +1122,7 @@ export default function BillingPage() {
       setDiscountAmount(0);
       setAdjustmentAmount(0);
       setEditingInvoiceId(null);
+      setLoadedInvoice(null);
       loadNextNo();
     } catch (err: any) {
       printAfterSaveRef.current = false;
@@ -1066,6 +1148,8 @@ export default function BillingPage() {
 
   // Save Draft — no stock/ledger side effects, so it skips the confirm dialog.
   const handleSaveDraftClick = () => {
+    if (loadingSource) return;
+    if (historicalInvoice) { toast.error("Posted, paid and cancelled invoices cannot be saved as drafts."); return; }
     const isCashSale = formState.customer_name === "Cash Sale";
     if (!formState.customer_id && !isCashSale && !pendingKotInvoice) {
       toast.error("Please select a Customer or Cash Sale");
@@ -1080,7 +1164,20 @@ export default function BillingPage() {
     performSave("draft", false);
   };
 
-  const buildPrintSnapshot = async () => {
+  const buildPrintSnapshot = async (saved?: InvoiceOut) => {
+    const authoritative = saved || historicalInvoice;
+    if (authoritative) {
+      const base = await createBasePrintSnapshot({ documentTitle: "Invoice",
+        invoiceNo: authoritative.invoice_no || "", invoiceDate: authoritative.invoice_date });
+      const fields = savedInvoicePrintFields(authoritative);
+      const savedBanks = authoritative.bank_id
+        ? banks.filter((bank) => "id" in bank && Number(bank.id) === authoritative.bank_id)
+        : banks;
+      return { ...base, ...fields, country: fields.country || base.country,
+        customerAddress: "", salesman: "", amountInWords: "", terms: "",
+        bankDetails: fields.paymentMode === "CUSTOMER_CREDIT" ? null
+          : resolvePrintBankDetails(savedBanks, fields.paymentMode) };
+    }
     const items = getItemsRef.current ? getItemsRef.current() : [];
     const paymentMode = getPrintablePaymentMode(formState, "CASH");
     const base = await createBasePrintSnapshot({
@@ -1152,6 +1249,7 @@ export default function BillingPage() {
     setDiscountAmount(0);
     setAdjustmentAmount(0);
     setEditingInvoiceId(null);
+    setLoadedInvoice(null);
     loadNextNo();
   };
 
@@ -1170,6 +1268,8 @@ export default function BillingPage() {
 
           <InvoiceForm
             formState={formState}
+            customerBalance={customerBalance}
+            currency={tenantCurrency}
             onFormChange={handleFormChange}
             invoiceNo={invoiceNo}
             invoiceNoIsPreview={invoiceNoIsPreview}
@@ -1182,6 +1282,7 @@ export default function BillingPage() {
 
           <div className="p-4 pb-20 space-y-3">
             <ProductTable
+              historicalInvoice={historicalInvoice}
               key={tableResetKey}
               type="billing"
               inventoryUnitMode="sell"
@@ -1190,9 +1291,9 @@ export default function BillingPage() {
               }
               taxMode={formState.tax_mode || "exclusive"}
               initialItems={prefillItems ?? undefined}
-              onCreateItemClick={() => setItemDrawerOpen(true)}
+              onCreateItemClick={historicalInvoice ? undefined : () => setItemDrawerOpen(true)}
               toolbarRight={
-                <TaxModeToggle
+                historicalInvoice ? <span className="text-xs">Saved tax mode: {historicalInvoice.tax_mode}</span> : <TaxModeToggle
                   value={formState.tax_mode}
                   onChange={(mode) => handleFormChange("tax_mode", mode)}
                 />
@@ -1203,36 +1304,28 @@ export default function BillingPage() {
               onTaxableChange={setTaxableTotal}
               onTaxChange={setTaxAmount}
               headerDiscount={discountAmount}
+              offerPreviews={offerPreviews}
+              cartPromotionPreviews={cartPromotionPreviews}
+              declinedOfferCampaignIds={declinedOfferCampaignIds}
+              onToggleCartPromotion={toggleCartPromotion}
+              offerCurrency={formState.currency || tenantCurrency || undefined}
+              rewardDisplayLines={displayRewardLines.map((line) => {
+                const priced = calcPreviewSalesLine(line, formState.tax_mode === "inclusive" ? "inclusive" : "exclusive");
+                return { line, taxAmount: priced.tax_amt, total: priced.total };
+              })}
               onTaxRateChange={setTaxRate}
               onTaxComponentsChange={setTaxComponents}
             />
 
-            {appliedOfferRows.length > 0 && (
-              <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 space-y-2">
-                <div className="text-[13px] font-semibold text-[#1b2b52]">Offers Applied</div>
-                {appliedOfferRows.map((r) => (
-                  <div
-                    key={r.productId}
-                    className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[13px] text-[#1b2b52] border-b border-blue-100 last:border-b-0 pb-1 last:pb-0"
-                  >
-                    <span className="font-medium">{r.productName}</span>
-                    <span className="text-blue-700">{r.campaignName}</span>
-                    <span>Normal: {r.normalRate.toFixed(2)}</span>
-                    <span>Offer: {r.offerRate.toFixed(2)}</span>
-                    <span>{r.discountPct.toFixed(1)}% off</span>
-                    <span>Discount: {r.discountAmt.toFixed(2)}</span>
-                    <span>Qty: {r.eligibleQty}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-
             <div className="grid grid-cols-1 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe] lg:grid-cols-12">
-              <div className="lg:col-span-7 space-y-3">
+              <div className="lg:col-span-7">
                 <PaymentSection
                   type={type}
                   loadKey={paymentLoadKey}
                   saleTotal={grandTotal}
+                  customerBalance={customerBalance}
+                  currency={tenantCurrency}
+                  billingPaymentUi
                   paymentMethod={formState.payment_method || "CASH"}
                   onPaymentMethodChange={(m) => handleFormChange("payment_method", m)}
                   bankId={formState.bank_id ?? null}
@@ -1246,13 +1339,13 @@ export default function BillingPage() {
               <div className="lg:col-span-5 flex flex-col justify-end">
                 <SummaryCard
                   type={type}
-                  subTotal={subTotal}
-                  taxableAmount={taxableTotal}
-                  taxAmount={taxAmount}
-                  taxComponents={taxComponents}
-                  itemsTotal={itemsTotal}
+                  subTotal={subTotal + offerDiscountAmount + rewardNet}
+                  taxableAmount={taxableTotal + rewardTaxable}
+                  taxAmount={taxAmount + rewardTax}
+                  taxComponents={Array.from(combinedTaxComponents, ([component_name, amount]) => ({ component_name, amount }))}
+                  itemsTotal={itemsTotal + rewardTotal}
                   taxMode={formState.tax_mode || "exclusive"}
-                  country={companyTaxProfile.country}
+                  country={historicalInvoice?.tax_profile_key || historicalInvoice?.tax_country || companyTaxProfile.country}
                   taxRate={taxRate}
                   discountAmount={discountAmount}
                   onDiscountChange={(_pct, amt) => setDiscountAmount(amt)}
@@ -1260,6 +1353,7 @@ export default function BillingPage() {
                   onAdjustmentChange={setAdjustmentAmount}
                   onGrandTotalChange={setGrandTotal}
                   offerDiscountAmount={offerDiscountAmount}
+                  offerDiscountIncludedInItems
                 />
               </div>
             </div>
@@ -1268,7 +1362,7 @@ export default function BillingPage() {
           <ActionFooter
             sticky
             grandTotal={grandTotal}
-            taxAmount={taxAmount}
+            taxAmount={taxAmount + rewardTax}
             currency={formState.currency || tenantCurrency || ""}
             onTertiary={handleReset}
             onSaveDraft={handleSaveDraftClick}

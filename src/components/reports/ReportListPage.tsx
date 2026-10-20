@@ -325,6 +325,8 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
               }}
             />
 
+            {config.filtersSlot ? <div className="px-4 pt-3">{config.filtersSlot}</div> : null}
+
             <div className="flex min-h-0 w-full flex-1 p-4">
               <div className="relative min-h-[260px] w-full">
                 {config.errorMessage && (

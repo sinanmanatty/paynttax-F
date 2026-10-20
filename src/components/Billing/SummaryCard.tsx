@@ -59,6 +59,7 @@ interface SummaryProps {
   // itself is untouched, so this stays purely additive display/estimate --
   // the backend remains the sole source of truth for the actual invoice total.
   offerDiscountAmount?: number;
+  offerDiscountIncludedInItems?: boolean;
 }
 
 export default function SummaryCard({
@@ -77,6 +78,7 @@ export default function SummaryCard({
   onAdjustmentChange,
   onGrandTotalChange,
   offerDiscountAmount = 0,
+  offerDiscountIncludedInItems = false,
 }: SummaryProps) {
   const baseData = summaryData[type];
 
@@ -92,11 +94,12 @@ export default function SummaryCard({
   // so any page that never passes offerDiscountAmount renders exactly as
   // before this feature existed.
   const showOfferRow = offerDiscountAmount > 0;
+  const offerAdjustment = offerDiscountIncludedInItems ? 0 : offerDiscountAmount;
   const data = showOfferRow
     ? (() => {
         const rows = [...baseData.rows];
         const insertAt = rows.findIndex((r) => r.type === "subTotal");
-        const offerRow = { label: "Offer Discount (Estimate)", type: "offerDiscount" as const };
+        const offerRow = { label: "Offer Discount", type: "offerDiscount" as const };
         rows.splice(insertAt >= 0 ? insertAt + 1 : 0, 0, offerRow);
         return { ...baseData, rows };
       })()
@@ -110,7 +113,7 @@ export default function SummaryCard({
   const toPayable = (v: number) =>
     type === "billing" || type === "sales_return" ? round2(v) : v;
   const grandTotal = toPayable(
-    itemsTotal - discountAmount + adjustmentAmount - offerDiscountAmount,
+    itemsTotal - discountAmount + adjustmentAmount - offerAdjustment,
   );
 
   useEffect(() => {
@@ -165,7 +168,7 @@ export default function SummaryCard({
   const handleDiscountDone = (pct: number, amt: number) => {
     setDiscountPct(pct);
     onDiscountChange(pct, amt);
-    onGrandTotalChange(toPayable(itemsTotal - amt + adjustmentAmount - offerDiscountAmount));
+    onGrandTotalChange(toPayable(itemsTotal - amt + adjustmentAmount - offerAdjustment));
   };
 
   const handleAdjustmentDone = (charges: { amount: number; type: string }[]) => {
@@ -175,7 +178,7 @@ export default function SummaryCard({
       0,
     );
     onAdjustmentChange(total);
-    onGrandTotalChange(toPayable(itemsTotal - discountAmount + total - offerDiscountAmount));
+    onGrandTotalChange(toPayable(itemsTotal - discountAmount + total - offerAdjustment));
   };
 
   return (

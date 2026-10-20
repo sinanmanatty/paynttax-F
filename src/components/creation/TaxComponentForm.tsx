@@ -3,6 +3,7 @@ import { getAllLedgers } from "../../services/creations/ledgerService";
 import { getResponseList } from "../../utils/apiResponse";
 import type { Tax } from "../../types/creationTable";
 import Select from "../common/Select";
+import SearchableSelect from "../common/SearchableSelect";
 
 interface TaxComponentFormProps {
   mode?: "create" | "edit";
@@ -33,6 +34,10 @@ export default function TaxComponentForm({
 }: TaxComponentFormProps) {
   const [formData, setForm] = useState(emptyComponentForm);
   const [ledgers, setLedgers] = useState<any[]>([]);
+  const ledgerOptions = ledgers.map((ledger) => ({
+    value: String(ledger.id),
+    label: ledger.ledger_name,
+  }));
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
@@ -158,39 +163,33 @@ export default function TaxComponentForm({
         </div>
       </div>
 
-      <div className="flex gap-4">
-        <div className="w-1/2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="min-w-0">
           <label className="label">Input Ledger *</label>
-          <Select
-            className="input"
-            name="input_ledger_id"
+          <SearchableSelect
+            options={ledgerOptions}
+            placeholder="Select Input Ledger"
             value={formData.input_ledger_id}
-            onChange={handleChange}
-          >
-            <option value="">Select Input Ledger</option>
-            {ledgers.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.ledger_name}
-              </option>
-            ))}
-          </Select>
+            onChange={(value) =>
+              setForm((prev) => ({ ...prev, input_ledger_id: String(value) }))
+            }
+            triggerClassName="h-10 rounded-md"
+            showScrollbar
+          />
           <p className="mt-1 text-xs text-gray-500">Used by Purchase &amp; Purchase Return.</p>
         </div>
-        <div className="w-1/2">
+        <div className="min-w-0">
           <label className="label">Output Ledger *</label>
-          <Select
-            className="input"
-            name="output_ledger_id"
+          <SearchableSelect
+            options={ledgerOptions}
+            placeholder="Select Output Ledger"
             value={formData.output_ledger_id}
-            onChange={handleChange}
-          >
-            <option value="">Select Output Ledger</option>
-            {ledgers.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.ledger_name}
-              </option>
-            ))}
-          </Select>
+            onChange={(value) =>
+              setForm((prev) => ({ ...prev, output_ledger_id: String(value) }))
+            }
+            triggerClassName="h-10 rounded-md"
+            showScrollbar
+          />
           <p className="mt-1 text-xs text-gray-500">Used by Sales &amp; Sales Return / Credit Note.</p>
         </div>
       </div>

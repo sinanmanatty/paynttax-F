@@ -93,7 +93,7 @@ type ItemRow = BundleItemPayload & { key: number };
 let rowKeySeq = 0;
 const newRow = (): ItemRow => ({ key: ++rowKeySeq, product_id: 0, qty: 1 });
 
-export default function ComboBuilderPage() {
+export default function ComboBuilderPage({ sectionTabs }: { sectionTabs?: React.ReactNode } = {}) {
   const [bundles, setBundles] = useState<Bundle[]>([]);
   const [loading, setLoading] = useState(false);
   const [products, setProducts] = useState<ProductOption[]>([]);
@@ -105,6 +105,7 @@ export default function ComboBuilderPage() {
   const [barcode, setBarcode] = useState("");
   const [price, setPrice] = useState("");
   const [isActive, setIsActive] = useState(true);
+  const [returnNoteAvailable, setReturnNoteAvailable] = useState(true);
   const [rows, setRows] = useState<ItemRow[]>([newRow()]);
 
   const [deleteTarget, setDeleteTarget] = useState<Bundle | null>(null);
@@ -135,6 +136,7 @@ export default function ComboBuilderPage() {
     setBarcode("");
     setPrice("");
     setIsActive(true);
+    setReturnNoteAvailable(true);
     setRows([newRow()]);
     setModalOpen(true);
     await loadProductOptions();
@@ -146,6 +148,7 @@ export default function ComboBuilderPage() {
     setBarcode(bundle.barcode);
     setPrice(String(bundle.price ?? ""));
     setIsActive(bundle.is_active);
+    setReturnNoteAvailable(bundle.return_note_available ?? true);
     setRows(
       bundle.items.length > 0
         ? bundle.items.map((i) => ({ key: ++rowKeySeq, product_id: i.product_id, qty: i.qty }))
@@ -211,10 +214,6 @@ export default function ComboBuilderPage() {
       toast.error("Enter a combo name");
       return;
     }
-    if (!barcode.trim()) {
-      toast.error("Enter a barcode");
-      return;
-    }
     const parsedPrice = parseFloat(price);
     if (isNaN(parsedPrice) || parsedPrice < 0) {
       toast.error("Enter a valid price");
@@ -236,9 +235,10 @@ export default function ComboBuilderPage() {
     try {
       const payload = {
         name: name.trim(),
-        barcode: barcode.trim(),
+        barcode: barcode.trim() || undefined,
         price: parsedPrice,
         is_active: isActive,
+        return_note_available: returnNoteAvailable,
         items,
       };
       if (editingId) {
@@ -278,7 +278,8 @@ export default function ComboBuilderPage() {
         <Breadcrumb type="combo_builder" />
 
         <MineWhiteBody>
-          <BillingHeaderCard type="combo_builder" onCreateClick={openCreateModal} />
+          {sectionTabs}
+          <BillingHeaderCard type="combo_builder" title={sectionTabs ? "Offers & Combos" : undefined} onCreateClick={openCreateModal} />
 
           <p className="px-4 pt-2 text-xs text-slate-500">
             Promotional combos — scanning one barcode adds every component to the POS cart
@@ -324,13 +325,13 @@ export default function ComboBuilderPage() {
               />
             </div>
             <div>
-              <label className={labelClass}>Barcode</label>
+              <label className={labelClass}>Barcode (optional)</label>
               <input
                 type="text"
                 value={barcode}
                 onChange={(e) => setBarcode(e.target.value)}
                 className={inputClass}
-                placeholder="Scan or type a new barcode"
+                placeholder="Leave blank to generate automatically"
               />
             </div>
             <div>
@@ -380,6 +381,14 @@ export default function ComboBuilderPage() {
                 Active (scannable at POS)
               </label>
             </div>
+            <label className="flex h-10 items-center gap-2 text-sm text-[#0d254b]">
+              <input
+                type="checkbox"
+                checked={returnNoteAvailable}
+                onChange={(event) => setReturnNoteAvailable(event.target.checked)}
+              />
+              Return Note Available
+            </label>
           </div>
 
           <div>

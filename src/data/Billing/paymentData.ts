@@ -40,7 +40,7 @@ export const paymentData: Partial<Record<PageType, PaymentSectionConfig>> = {
   sales_return: {
     methods: salesReturnMethods,
     showPaymentMethod: true,
-    showMultipleMode: false,
+    showMultipleMode: true,
     showAttachment: true,
     showNarration: true,
   },

@@ -6,6 +6,7 @@ import {
   type VariantGroup,
 } from "../../utils/productVariants";
 import VariantPickerModal from "./VariantPickerModal";
+import type { Bundle } from "../../services/inventory/bundleService";
 
 // Same is_inventory_tracked fallback formula used in pos.tsx (isStockTracked) --
 // service/non-inventory items never show a stock badge or dim overlay.
@@ -57,12 +58,14 @@ function ProductTileImage({
 
 type Props = {
   products: any[];
+  bundles?: Bundle[];
+  onAddBundle?: (bundle: Bundle) => void | Promise<void>;
   addToCart: (product: any) => void | Promise<void>;
   layout: "compact" | "normal" | "large";
   onEditProduct: (product: any) => void;
 };
 
-export default function ProductGrid({ products, addToCart, layout, onEditProduct }: Props) {
+export default function ProductGrid({ products, bundles = [], onAddBundle, addToCart, layout, onEditProduct }: Props) {
   // Distinct-SKU portion model (Quarter/Half/Full, 2026-09-03) -- this grid
   // (used by the walk-in/kot-pay POS at pages/billing/pos.tsx) renders the
   // RAW flat product list from GET /product, same as it always did. Without
@@ -100,7 +103,7 @@ export default function ProductGrid({ products, addToCart, layout, onEditProduct
     },
   }[layout];
 
-  if (products.length === 0) {
+  if (products.length === 0 && bundles.length === 0) {
     return (
       <div className="flex min-h-[360px] items-center justify-center rounded-md border border-dashed border-slate-200 bg-white text-sm text-slate-400">
         No items found
@@ -111,6 +114,25 @@ export default function ProductGrid({ products, addToCart, layout, onEditProduct
   return (
     <>
       <div className={`grid ${layoutClass.grid} gap-2.5`}>
+        {bundles.map((bundle) => (
+          <button
+            key={`bundle-${bundle.id}`}
+            type="button"
+            title={`Add ${bundle.name} combo to cart`}
+            onClick={() => onAddBundle?.(bundle)}
+            className="group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-[0_2px_4px_rgba(15,23,42,0.1)] transition hover:-translate-y-0.5 hover:border-[#0146AD]/40 hover:shadow-lg active:scale-95 focus-visible:ring-2 focus-visible:ring-[#0146AD]"
+          >
+            <span className="absolute left-1.5 top-1.5 z-10 rounded-full bg-[#0146AD] px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">Combo</span>
+            <div className={`flex ${layoutClass.image} w-full items-center justify-center bg-slate-50 p-2 font-bold text-[#1e7592]`}>
+              {bundle.name.charAt(0).toUpperCase()}
+            </div>
+            <div className={`flex flex-col gap-1 border-t border-slate-100 ${layoutClass.pad}`}>
+              <p className={`${layoutClass.name} line-clamp-2 font-semibold uppercase leading-snug text-[#081b3f]`}>{bundle.name}</p>
+              <p className="text-[10px] text-slate-500">{bundle.barcode}</p>
+              <p className={`${layoutClass.price} font-extrabold text-[#0146AD]`}>INR {Number(bundle.price).toFixed(2)}</p>
+            </div>
+          </button>
+        ))}
         {groupedItems.map((item) => {
           if (isVariantGroup(item)) {
             const base =

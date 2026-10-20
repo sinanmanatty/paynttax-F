@@ -11,6 +11,11 @@ export type KotResponseItem = {
   rate: number;
   qty: number;
   discount_pct?: number | null;
+  product_name?: string;
+  product_code?: string;
+  unit?: string;
+  tax_pct?: number;
+  kitchen_id?: number | null;
 };
 
 // Restaurant/Cafe unified POS order state -- see project memory
@@ -402,6 +407,16 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
         });
       }
 
+      // Generated rewards have no original cart line. Keep every real KOT
+      // item so settlement includes its quantity and frozen server price.
+      const represented = new Set(nextCart.map((line) => line.kot_item_id));
+      for (const item of kotItems) {
+        if (represented.has(item.id)) continue;
+        nextCart.push({ line_key: `kot::${kotId}::${item.id}`, product_id: item.product_id ?? undefined,
+          product_name: item.product_name || "Reward", product_code: item.product_code,
+          qty: item.qty, unit: item.unit || "Nos", rate: item.rate, discount_pct: item.discount_pct ?? 0,
+          tax_pct: item.tax_pct || 0, kitchen_id: item.kitchen_id, sentToKot: true, kot_item_id: item.id });
+      }
       return {
         cart: nextCart,
         orderMeta: {

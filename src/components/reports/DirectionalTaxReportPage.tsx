@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import ReportListPage, { type ReportPageConfig } from "./ReportListPage";
 import type { Column } from "../Billing/NormalTable";
 import { getReportErrorMessage } from "../../services/reports/reportsService";
+import TaxReconciliationSummary from "./TaxReconciliationSummary";
+import { historicalTaxRateDisplay, type TaxReportRow } from "./taxReportPresentation";
 
 const numberValue = (value: unknown) =>
   Number(String(value ?? 0).replace(/[^0-9.-]/g, "")) || 0;
@@ -18,10 +20,11 @@ export type TaxDirection = "input" | "output";
 // Backend already returns outputTax/inputTax per row (signed, with returns
 // negated). This just guards against older/partial payloads that only send
 // a flat taxAmount, deriving the directional figure from docType.
-const normalizeRows = (rows: any[], direction: TaxDirection) => {
+const normalizeRows = (rows: TaxReportRow[], direction: TaxDirection) => {
   const taxKey = direction === "output" ? "outputTax" : "inputTax";
   return rows.map((row) => {
-    if (row[taxKey] !== undefined && row[taxKey] !== null && row[taxKey] !== "") {
+    row = { ...row, taxRateDisplay: historicalTaxRateDisplay(row) };
+    if (row[taxKey] !== undefined && row[taxKey] !== null) {
       return { ...row, [taxKey]: numberValue(row[taxKey]) };
     }
     const taxAmount = numberValue(row.taxAmount);
@@ -39,9 +42,9 @@ export interface DirectionalTaxReportPageProps {
   title: string;
   subtitle: string;
   subtitleSingle: string;
-  columns: Column<any>[];
+  columns: Column<TaxReportRow>[];
   direction: TaxDirection;
-  fetchReport: (filters: { from_date?: string; to_date?: string }) => Promise<any[]>;
+  fetchReport: (filters: { from_date?: string; to_date?: string }) => Promise<TaxReportRow[]>;
 }
 
 export default function DirectionalTaxReportPage({
@@ -55,7 +58,7 @@ export default function DirectionalTaxReportPage({
 }: DirectionalTaxReportPageProps) {
   const today = localDate(new Date());
   const [initialFilters] = useState(() => ({ fromDate: today, toDate: today }));
-  const [data, setData] = useState<any[]>([]);
+  const [data, setData] = useState<TaxReportRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -91,7 +94,6 @@ export default function DirectionalTaxReportPage({
     dateKey: "date",
     dateColumnKey: "date",
     amountKeys: ["taxableAmount", taxKey, "netAmount"],
-    numberKeys: ["taxPercent"],
     totalKeys: ["taxableAmount", taxKey, "netAmount"],
     actions: { print: true },
     initialFilters,
@@ -100,6 +102,9 @@ export default function DirectionalTaxReportPage({
     loading,
     loadingMessage: `Loading ${title.toLowerCase()}...`,
     errorMessage,
+    footer: direction === "output"
+      ? (rows) => <TaxReconciliationSummary rows={rows} />
+      : undefined,
   };
 
   return <ReportListPage config={config} />;

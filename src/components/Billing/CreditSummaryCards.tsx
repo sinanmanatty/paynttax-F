@@ -24,6 +24,7 @@ export default function CreditSummaryCards({
   counts,
   summary,
   onFilterClick,
+  activeFilter,
 }: {
   type?: PageType;
   counts?: {
@@ -33,6 +34,7 @@ export default function CreditSummaryCards({
   };
   summary?: CustomerSummary | SupplierSummary | EmployeeSummary;
   onFilterClick?: (status: string) => void;
+  activeFilter?: string | null;
 }) {
   // ✅ CREDIT NOTE (7 columns)
   if (type === "credit_note") {
@@ -222,7 +224,13 @@ export default function CreditSummaryCards({
     return (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {/* TOTAL SUPPLIERS */}
-        <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
+        <button
+          type="button"
+          onClick={() => onFilterClick?.("ALL")}
+          className={`flex items-center gap-3 rounded-xl border p-4 text-left bg-white shadow-sm hover:bg-blue-50 ${
+            activeFilter === null ? "border-blue-500 ring-1 ring-blue-200" : "border-gray-200"
+          }`}
+        >
           <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-blue-100">
             <Users className="w-5 h-5 text-blue-600" />
           </div>
@@ -232,7 +240,7 @@ export default function CreditSummaryCards({
               {s?.total_suppliers ?? 0}
             </p>
           </div>
-        </div>
+        </button>
 
         {/* ACTIVE SUPPLIERS */}
         <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
@@ -248,7 +256,13 @@ export default function CreditSummaryCards({
         </div>
 
         {/* CREDIT SUPPLIERS */}
-        <div className="flex items-center gap-3 border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
+        <button
+          type="button"
+          onClick={() => onFilterClick?.("CREDIT")}
+          className={`flex items-center gap-3 rounded-xl border p-4 text-left bg-white shadow-sm hover:bg-yellow-50 ${
+            activeFilter === "CREDIT" ? "border-yellow-500 ring-1 ring-yellow-200" : "border-gray-200"
+          }`}
+        >
           <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-yellow-100">
             <CreditCard className="w-5 h-5 text-yellow-600" />
           </div>
@@ -258,7 +272,7 @@ export default function CreditSummaryCards({
               {s?.credit_suppliers ?? 0}
             </p>
           </div>
-        </div>
+        </button>
       </div>
     );
   }

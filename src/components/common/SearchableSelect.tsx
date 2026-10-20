@@ -17,6 +17,7 @@ interface Props {
   className?: string;
   triggerClassName?: string;
   menuClassName?: string;
+  showScrollbar?: boolean;
 }
 
 export default function SearchableSelect({
@@ -28,6 +29,7 @@ export default function SearchableSelect({
   className = "",
   triggerClassName = "",
   menuClassName = "",
+  showScrollbar = false,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -90,7 +92,9 @@ export default function SearchableSelect({
           )}
 
           {/* OPTIONS */}
-          <ul className="max-h-72 overflow-y-auto py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <ul className={`max-h-72 overflow-y-auto py-2 ${
+            showScrollbar ? "" : "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          }`}>
             {filtered.length === 0 ? (
               <li className="px-3 py-2 text-xs text-gray-400 text-center">
                 No results found

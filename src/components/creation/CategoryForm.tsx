@@ -21,7 +21,6 @@ export default function CategoryForm({
     local_name: "",
     parent_category: "",
     image: "",
-    is_online: false,
     // "" -> General (unchanged behavior). "electronics" -> Product
     // Create/Edit shows the Electronics Details section for products in
     // this category. See productForm.tsx.
@@ -46,7 +45,6 @@ export default function CategoryForm({
         local_name: initialData.local_name ?? "",
         parent_category: initialData.parent_category ?? "",
         image: initialData.image ?? "",
-        is_online: initialData.is_online ?? false,
         category_type: initialData.category_type ?? "",
       });
     }
@@ -58,10 +56,9 @@ export default function CategoryForm({
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
-    const isCheckbox = e.target instanceof HTMLInputElement && e.target.type === "checkbox";
     setForm((prev) => ({
       ...prev,
-      [name]: isCheckbox ? (e.target as HTMLInputElement).checked : value,
+      [name]: value,
     }));
   };
 
@@ -128,15 +125,6 @@ export default function CategoryForm({
             <option value="">General</option>
             <option value="electronics">Electronics</option>
           </AppSelect>
-        </div>
-        <div className="flex items-center gap-2 text-xs">
-          <input
-            type="checkbox"
-            name="is_online"
-            checked={form.is_online}
-            onChange={handleChange}
-          />
-          List in Online Store
         </div>
       </div>
     </div>

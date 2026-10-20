@@ -20,11 +20,20 @@ export const offerCampaignColumns = (isAdmin: boolean): Column<OfferCampaign>[] 
       ),
     },
     {
+      key: "promotion_type",
+      label: "PROMOTION TYPE",
+      render: (row) => ({
+        PRICE_DISCOUNT: "Product Discount",
+        BUY_X_GET_Y: "Buy X Get Y",
+        BILL_VALUE_DISCOUNT: "Bill Value Discount",
+      }[row.promotion_type || "PRICE_DISCOUNT"]),
+    },
+    {
       key: "scope",
       label: "SCOPE",
       render: (row) => (
         <span className="bg-gray-200 px-2 py-1 rounded text-xs">
-          {row.scope === "ALL_PRODUCTS" ? "All Products" : "Selected Products"}
+          {row.promotion_type === "BUY_X_GET_Y" ? "Buy / Free Products" : row.promotion_type === "BILL_VALUE_DISCOUNT" ? "Bill Value" : row.scope === "ALL_PRODUCTS" ? "All Products" : "Selected Products"}
         </span>
       ),
     },
@@ -43,8 +52,7 @@ export const offerCampaignColumns = (isAdmin: boolean): Column<OfferCampaign>[] 
       label: "DEFAULT DISCOUNT",
       render: (row) => (
         <span>
-          {row.default_discount_value ?? 0}
-          {row.default_discount_type === "PERCENTAGE" ? "%" : ""}
+          {row.promotion_type && row.promotion_type !== "PRICE_DISCOUNT" ? "-" : <>{row.default_discount_value ?? 0}{row.default_discount_type === "PERCENTAGE" ? "%" : ""}</>}
         </span>
       ),
     },

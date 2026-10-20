@@ -12,12 +12,13 @@ import { useAuthStore } from "../../store/authStore";
 import { getResponseObject } from "../../utils/apiResponse";
 import type { Supplier } from "../../types/creationTable";
 import type { CreationListPageConfig } from "../../components/creation/CreationListPage";
+import { apiErrorMessage } from "../../utils/apiError";
+import PartyExpandedDetails from "../../components/creation/PartyExpandedDetails";
 
 const printColumns = [
   { key: "ledger_name", label: "Supplier Name" },
   { key: "ledger_code", label: "Code" },
-  { key: "phone_number", label: "Phone Number" },
-  { key: "mobile", label: "Mobile" },
+  { key: "phone_number", label: "Phone" },
   { key: "email", label: "Email" },
   { key: "address", label: "Address" },
   { key: "opening_balance", label: "Opening Balance" },
@@ -59,8 +60,6 @@ function buildPayload(f: any) {
     local_address: f?.local_address || "",
     trn: f?.trn || "",
     zipcode: f?.zipcode || "",
-    phone: f?.phone || "",
-    mobile: f?.mobile || "",
     email: f?.email || "",
     country: f?.country || "",
     state: f?.state || "",
@@ -81,12 +80,14 @@ export default function SupplierPage() {
     entityLabel: "Supplier",
     importEntity: "supplier",
     columns,
-    getAll: () => getAllSuppliers({ direct_only: true }),
+    getAll: () => getAllSuppliers({ direct_only: false }),
     create: createSupplier,
     update: updateSupplier,
     FormComponent: CustomerForm,
     formExtraProps: { formType: "supplier" },
     summaryType: "supplier",
+    summaryFilter: (row, filter) =>
+      filter !== "CREDIT" || (!row.is_auto_created && row.opening_type === "Credit"),
     loadSummary: async () => {
       const res = await getSupplierSummary();
       return getResponseObject(res, {
@@ -96,14 +97,15 @@ export default function SupplierPage() {
       });
     },
     printColumns,
+    expandable: true,
+    renderExpanded: (row) => <PartyExpandedDetails party={row} type="supplier" />,
     buildPayload,
     customSubmit: async ({ mode, formData, selectedRow, reload, reloadSummary, setError, closeDrawer }) => {
-      if (!formData?.ledger_name?.trim()) {
-        setError("Supplier Name is required.");
-        return;
-      }
-      if (!formData?.ledger_code?.trim()) {
-        setError("Ledger Code is required.");
+      if (
+        !formData?.ledger_name?.trim() &&
+        !formData?.phone_number?.trim()
+      ) {
+        setError("Supplier Name or Phone Number is required.");
         return;
       }
       try {
@@ -112,10 +114,8 @@ export default function SupplierPage() {
           await createSupplier(payload);
         } else {
           if (!selectedRow) return;
-          const isCustomerRow =
-            "is_vendor" in selectedRow && !("is_customer" in selectedRow);
-          if (isCustomerRow) {
-            await updateCustomer(selectedRow.id, {
+          if (selectedRow.is_auto_created && selectedRow.source_customer_id) {
+            await updateCustomer(selectedRow.source_customer_id, {
               ...payload,
               is_vendor: payload.is_customer,
             });
@@ -123,18 +123,16 @@ export default function SupplierPage() {
             await updateSupplier(selectedRow.id, payload);
           }
         }
-        reload();
-        reloadSummary?.();
+        await reload();
+        await reloadSummary?.();
         closeDrawer();
-      } catch (error: any) {
-        setError(error?.response?.data?.detail || "Something went wrong");
+      } catch (error: unknown) {
+        setError(apiErrorMessage(error, "Something went wrong"));
       }
     },
     customConfirmStatus: async (row, pendingStatus, reload, reloadSummary) => {
-      const isCustomerRow =
-        "is_vendor" in row && !("is_customer" in row);
-      if (isCustomerRow) {
-        await updateCustomer(row.id, { ...row, status: pendingStatus });
+      if (row.is_auto_created && row.source_customer_id) {
+        await updateCustomer(row.source_customer_id, { status: pendingStatus });
       } else {
         await updateSupplier(row.id, { ...row, status: pendingStatus });
       }

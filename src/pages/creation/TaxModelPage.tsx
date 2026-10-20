@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -25,7 +26,17 @@ import {
   updateTaxModel,
 } from "../../services/creations/taxModelService";
 
-export default function TaxModelPage() {
+interface TaxModelPageProps {
+  pageTitle?: string;
+  breadcrumbLabel?: string;
+  sectionTabs?: ReactNode;
+}
+
+export default function TaxModelPage({
+  pageTitle,
+  breadcrumbLabel,
+  sectionTabs,
+}: TaxModelPageProps = {}) {
   const [taxModels, setTaxModels] = useState<TaxModel[]>([]);
   const [formData, setFormData] = useState<any>(null);
   const [openDrawer, setOpenDrawer] = useState(false);
@@ -144,11 +155,12 @@ export default function TaxModelPage() {
   return (
     <Layout>
       <div className="space-y-3">
-        <Breadcrumb type="tax_model" />
+        <Breadcrumb type="tax_model" label={breadcrumbLabel} />
 
         <MineWhiteBody>
           <BillingHeaderCard
             type="tax_model"
+            title={pageTitle}
             onCreateClick={handleCreate}
             onPrintClick={handlePrintTaxModels}
             onAction={(action) => {
@@ -156,6 +168,8 @@ export default function TaxModelPage() {
               if (action === "import") setImportOpen(true);
             }}
           />
+
+          {sectionTabs}
 
           <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
 

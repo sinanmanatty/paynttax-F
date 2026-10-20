@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { getAllCustomers } from "../../services/creations/customerService";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getAllCustomers, getCustomerById } from "../../services/creations/customerService";
 
 export type CustomerOption = {
   id: number;
@@ -8,10 +8,63 @@ export type CustomerOption = {
   phone: string;
   email: string;
   code?: string;
-  closing_balance?: number;
-  balance_type?: string;
   category?: string;
 };
+
+export type CustomerLedgerBalance = {
+  customerId: number | null;
+  status: "idle" | "loading" | "ready" | "error";
+  amount?: number;
+};
+
+export function customerLedgerBalanceTone(balance: CustomerLedgerBalance): string {
+  if (balance.status !== "ready" || balance.amount === undefined) return "text-slate-600";
+  return balance.amount > 0 ? "text-green-600" : balance.amount < 0 ? "text-red-600" : "text-slate-600";
+}
+
+export function formatCustomerLedgerBalance(balance: CustomerLedgerBalance, currency = ""): string {
+  if (balance.status === "loading") return "Loading balance…";
+  if (balance.status === "error") return "Balance unavailable";
+  if (balance.status !== "ready" || balance.amount === undefined) return "Select customer";
+  if (!currency.trim()) return "Loading currency…";
+  const value = Math.abs(balance.amount).toFixed(2);
+  return `CLOSING BALANCE: ${currency.trim()} ${value}${balance.amount > 0 ? " Dr" : balance.amount < 0 ? " Cr" : ""}`;
+}
+
+export function useCustomerLedgerBalance(customerId: number | null) {
+  const [balance, setBalance] = useState<CustomerLedgerBalance>({ customerId: null, status: "idle" });
+  const requestId = useRef(0);
+  const refresh = useCallback(() => {
+    const currentRequest = ++requestId.current;
+    if (!customerId) {
+      setBalance({ customerId: null, status: "idle" });
+      return;
+    }
+    setBalance({ customerId, status: "loading" });
+    getCustomerById(customerId).then((response) => {
+      if (currentRequest !== requestId.current) return;
+      const amount = response?.data?.current_ledger_balance;
+      if (typeof amount !== "number" || !Number.isFinite(amount)) {
+        setBalance({ customerId, status: "error" });
+        return;
+      }
+      setBalance({ customerId, status: "ready", amount });
+    }).catch(() => {
+      if (currentRequest === requestId.current) setBalance({ customerId, status: "error" });
+    });
+  }, [customerId]);
+
+  useEffect(() => {
+    const scheduled = window.setTimeout(refresh, 0);
+    return () => { window.clearTimeout(scheduled); requestId.current += 1; };
+  }, [refresh]);
+
+  return {
+    balance: balance.customerId === customerId ? balance :
+      { customerId, status: customerId ? "loading" : "idle" } as CustomerLedgerBalance,
+    refresh,
+  };
+}
 
 export function useCustomers() {
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
@@ -21,17 +74,16 @@ export function useCustomers() {
       .then((res) => {
         const raw = res?.data?.data ?? res?.data ?? [];
         setCustomers(
-          raw.map((c: any) => ({
-            id: c.id,
-            name: c.name ?? c.ledger_name ?? c.customer_name ?? `Customer #${c.id}`,
-            trn: c.trn ?? c.trn_no ?? "",
-            phone: c.phone ?? c.mobile ?? c.phone_number ?? "",
-            email: c.email ?? "",
-            code: c.code ?? c.customer_code ?? c.ledger_code ?? undefined,
-            closing_balance:
-              c.closing_balance ?? c.balance ?? c.opening_balance ?? undefined,
-            balance_type: c.balance_type ?? c.opening_type ?? undefined,
-            category: c.category ?? c.group_name ?? c.account_group ?? undefined,
+          raw.map((c: Record<string, unknown>) => ({
+            id: Number(c.id),
+            name: String(c.name ?? c.ledger_name ?? c.customer_name ?? `Customer #${c.id}`),
+            trn: String(c.trn ?? c.trn_no ?? ""),
+            phone: String(c.phone ?? c.mobile ?? c.phone_number ?? ""),
+            email: String(c.email ?? ""),
+            code: c.code ?? c.customer_code ?? c.ledger_code
+              ? String(c.code ?? c.customer_code ?? c.ledger_code) : undefined,
+            category: c.category ?? c.group_name ?? c.account_group
+              ? String(c.category ?? c.group_name ?? c.account_group) : undefined,
           })),
         );
       })

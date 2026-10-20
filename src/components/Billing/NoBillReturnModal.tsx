@@ -11,7 +11,7 @@ import { backdropDismiss } from "../../utils/backdropDismiss";
 interface NoBillReturnModalProps {
   open: boolean;
   onClose: () => void;
-  refundMethod?: "CASH" | "BANK" | "CREDIT_NOTE" | "MULTIPLE";
+  refundMethod?: "CREDIT_NOTE";
   /** Called after a return is successfully created, with its return_no. */
   onCreated?: (returnNo: string) => void;
 }
@@ -38,7 +38,7 @@ const apiErrorDetail = (error: unknown, fallback: string) =>
  * with-bill flow; disposition (inspection) happens separately via the
  * Sales Return report's inspection action (PART 7).
  */
-export default function NoBillReturnModal({ open, onClose, refundMethod = "CASH", onCreated }: NoBillReturnModalProps) {
+export default function NoBillReturnModal({ open, onClose, refundMethod = "CREDIT_NOTE", onCreated }: NoBillReturnModalProps) {
   const [identifier, setIdentifier] = useState("");
   const [searching, setSearching] = useState(false);
   const [creating, setCreating] = useState(false);

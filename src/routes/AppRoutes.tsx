@@ -67,7 +67,6 @@ import PaymentPage from "../pages/accounting/PaymentPage";
 import ReceiptPage from "../pages/accounting/ReceiptPage";
 import JournalPage from "../pages/accounting/JournalPage";
 import PettyCashPage from "../pages/accounting/PettyCashPage";
-import ComboBuilderPage from "../pages/creation/ComboBuilderPage";
 import BankReconciliationPage from "../pages/accounting/BankReconciliationPage";
 
 // ======================================================
@@ -92,15 +91,13 @@ import UsersPage from "../pages/creation/UserPage";
 import CustomerPage from "../pages/creation/CustomerPage";
 import BranchPage from "../pages/creation/BranchPage";
 import SupplierPage from "../pages/creation/SupplierPage";
-import UnitPage from "../pages/creation/UnitPage";
 import BarcodeSeriesPage from "../pages/creation/BarcodeSeriesPage";
-import CreationCategoryPage from "../pages/creation/CategoryPage";
+import UnitsCategoriesPage from "../pages/creation/UnitsCategoriesPage";
+import TaxTaxModelsPage from "../pages/creation/TaxTaxModelsPage";
 import StockAdjustmentTypePage from "../pages/creation/StockAdjustmentTypePage";
 import LedgerPage from "../pages/creation/LedgerPage";
-import TaxModelPage from "../pages/creation/TaxModelPage";
-import TaxPage from "../pages/creation/TaxPage";
 import TaxDetailsPage from "../pages/creation/TaxDetailsPage";
-import OfferCampaignsPage from "../pages/creation/OfferCampaignsPage";
+import OffersCombosPage from "../pages/creation/OffersCombosPage";
 import OfferCampaignDetailsPage from "../pages/creation/OfferCampaignDetailsPage";
 import BankPage from "../pages/creation/BankPage";
 import EmployeePage from "../pages/creation/EmployeePage";
@@ -117,6 +114,7 @@ import AccountGroupsPage from "../pages/creation/AccountGroupPage";
 import PurchaseReportPage from "../pages/reports/PurchaseReport";
 import PurchaseReturnReportPage from "../pages/reports/PurchaseReturnReportPage";
 import SalesReportPage from "../pages/reports/SalesReportPage";
+import OffersReportPage from "../pages/reports/OffersReportPage";
 import ServiceReportPage from "../pages/reports/ServiceReportPage";
 import SalesReturnReportPage from "../pages/reports/SalesReturnReportPage";
 import StockReportPage from "../pages/reports/StockReportPage";
@@ -659,7 +657,16 @@ export default function AppRoutes() {
         path="/creation/combo-builder"
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="BUNDLE">
-            <ComboBuilderPage />
+            <Navigate to="/creation/offers-combos?tab=combos" replace />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/offers-combos"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="OFFERS_COMBOS">
+            <OffersCombosPage />
           </ProtectedRoute>
         }
       />
@@ -698,10 +705,22 @@ export default function AppRoutes() {
       />
 
       <Route
+        path="/creation/units-categories"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="UNITS_CATEGORIES"
+          >
+            <UnitsCategoriesPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
         path="/creation/unit"
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="UNIT">
-            <UnitPage />
+            <Navigate to="/creation/units-categories?tab=units" replace />
           </ProtectedRoute>
         }
       />
@@ -725,7 +744,7 @@ export default function AppRoutes() {
             allowedRoles={["user", "admin"]}
             permission="CATEGORY"
           >
-            <CreationCategoryPage />
+            <Navigate to="/creation/units-categories" replace />
           </ProtectedRoute>
         }
       />
@@ -752,10 +771,19 @@ export default function AppRoutes() {
       />
 
       <Route
+        path="/creation/tax-tax-models"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="TAX_MASTER">
+            <TaxTaxModelsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
         path="/creation/tax-model"
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="TAX_MASTER">
-            <TaxModelPage />
+            <Navigate to="/creation/tax-tax-models" replace />
           </ProtectedRoute>
         }
       />
@@ -764,7 +792,7 @@ export default function AppRoutes() {
         path="/creation/tax"
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="TAX_MASTER">
-            <TaxPage />
+            <Navigate to="/creation/tax-tax-models?tab=tax" replace />
           </ProtectedRoute>
         }
       />
@@ -782,7 +810,7 @@ export default function AppRoutes() {
         path="/creation/offers"
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="OFFER">
-            <OfferCampaignsPage />
+            <Navigate to="/creation/offers-combos" replace />
           </ProtectedRoute>
         }
       />
@@ -910,6 +938,18 @@ export default function AppRoutes() {
             permission="SALES_REPORT"
           >
             <SalesReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/offers-report"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="SALES_REPORT"
+          >
+            <OffersReportPage />
           </ProtectedRoute>
         }
       />

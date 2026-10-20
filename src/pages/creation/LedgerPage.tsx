@@ -226,12 +226,13 @@ export default function LedgerPage() {
         <MineWhiteBody>
           <BillingHeaderCard
             type="ledger"
-            onCreateClick={handleCreateLedger}
-            onPrintClick={handlePrintLedgers}
-            onAction={(action) => {
+             onAction={(action) => {
               if (action === "export") exportTableToExcel(printColumns, filteredData, "ledger");
               if (action === "import") setImportOpen(true);
             }}
+            onCreateClick={handleCreateLedger}
+            onPrintClick={handlePrintLedgers}
+
           />
 
           <SearchAndNavigateRow
@@ -244,7 +245,6 @@ export default function LedgerPage() {
               columns={columns}
               data={filteredData}
               pagination
-              expandable
               actions={{ edit: true, print: true }}
               onActionClick={(type, row) => {
                 if (type === "edit") handleEditLedger(row);

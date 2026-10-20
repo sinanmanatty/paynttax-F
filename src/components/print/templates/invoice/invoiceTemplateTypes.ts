@@ -13,6 +13,9 @@ export type InvoiceItem = {
   price: number;
   tax: number;
   total: number;
+  /** Saved line discount, when authoritative invoice data supplies it. */
+  discountAmount?: number;
+  discountPercent?: number;
   /** Per-component breakdown (e.g. CGST 9% + SGST 9%) when the line's Tax
    *  has Tax Components. When present, templates should show these
    *  instead of a single flat "tax%" figure. Empty/omitted otherwise. */

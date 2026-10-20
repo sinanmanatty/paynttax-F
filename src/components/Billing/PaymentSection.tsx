@@ -16,7 +16,7 @@ import type { PageType } from "../../types/pageTypes";
 
 import { paymentData } from "../../data/Billing/paymentData";
 
-import { PaymentModeModal } from "../payment/MultiplePaymentModal";
+import { PaymentModeModal, type PaymentEntry } from "../payment/MultiplePaymentModal";
 import { PaymentModeSelect } from "../Accounting/VoucherControls";
 import { getPaymentModeLedgers } from "../../services/creations/ledgerService";
 import { getBanks, updateBank } from "../../services/creations/bankService";
@@ -24,14 +24,20 @@ import { getResponseList } from "../../utils/apiResponse";
 
 import { NarrationModal } from "../POS/NarrationModal";
 import { backdropDismiss } from "../../utils/backdropDismiss";
+import { activePaymentModes } from "../../services/billing/paymentModes";
+import { customerLedgerBalanceTone, formatCustomerLedgerBalance, type CustomerLedgerBalance } from "./useCustomers";
 
 interface Props {
   type?: PageType;
   saleTotal: number;
   paymentMethod: string;
   onPaymentMethodChange: (m: string) => void;
-  payments: { id: number; mode: string; amount: number; bank_id?: number | null }[];
-  onPaymentsChange: (p: { id: number; mode: string; amount: number; bank_id?: number | null }[]) => void;
+  payments: { id: number; mode: string; amount: number; bank_id?: number | null; uses_existing_ledger_credit?: boolean }[];
+  onPaymentsChange: (p: { id: number; mode: string; amount: number; bank_id?: number | null; uses_existing_ledger_credit?: boolean }[]) => void;
+  customerBalance?: CustomerLedgerBalance;
+  supplierBalance?: CustomerLedgerBalance;
+  currency?: string;
+  billingPaymentUi?: boolean;
   narration: string;
   onNarrationChange: (n: string) => void;
   // Which specific Bank (by id) this document should settle through when
@@ -81,6 +87,10 @@ export default function PaymentSection({
   onPaymentMethodChange,
   payments,
   onPaymentsChange,
+  customerBalance,
+  supplierBalance,
+  currency = "",
+  billingPaymentUi = false,
   narration,
   onNarrationChange,
   bankId = null,
@@ -103,8 +113,12 @@ export default function PaymentSection({
     setMultipleMode(payments.length > 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadKey]);
+  useEffect(() => { if (payments.length > 1) setMultipleMode(true); }, [payments.length]);
   const [paymentModeOpen, setPaymentModeOpen] = useState(false);
+  const [previewPayments, setPreviewPayments] = useState<PaymentEntry[] | null>(null);
   const [showNarration, setShowNarration] = useState(false);
+  const displayedPayments = billingPaymentUi && paymentModeOpen && previewPayments !== null
+    ? previewPayments : payments;
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
@@ -117,8 +131,9 @@ export default function PaymentSection({
   // resolves to, not a mode of its own. See resolvedBank/eligibleBanks
   // below for how BANK picks which account.
   const paymentModes = useMemo(
-    () => Array.from(new Set([...config.methods, ...paymentLedgerModes])),
-    [config.methods, paymentLedgerModes],
+    () => type === "sales_return" ? ["CREDIT_NOTE"] :
+      activePaymentModes(Array.from(new Set([...config.methods, ...paymentLedgerModes]))),
+    [config.methods, paymentLedgerModes, type],
   );
   const hasBanks = banks.length > 0;
   const eligibleBanks = useMemo(
@@ -250,7 +265,7 @@ export default function PaymentSection({
       {/* PAYMENT METHOD */}
       {/* ===================================== */}
 
-      {config.showPaymentMethod && (
+      {config.showPaymentMethod && type !== "sales_return" && (
         <div className="space-y-3">
           <h3 className="text-sm font-semibold text-gray-700">
             Payment Method
@@ -293,7 +308,10 @@ export default function PaymentSection({
 
               {config.showMultipleMode && multipleMode && (
                 <button
-                  onClick={() => setPaymentModeOpen(true)}
+                  onClick={() => {
+                    if (billingPaymentUi) setPreviewPayments(payments);
+                    setPaymentModeOpen(true);
+                  }}
                   className="
                     flex items-center gap-2
                     px-5 h-9 rounded-lg
@@ -348,7 +366,39 @@ export default function PaymentSection({
                 )}
               </div>
             )}
+
+            {!multipleMode && paymentMethod.trim().toUpperCase() === "CREDIT" && (
+              <div className="w-fit rounded-md bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-[#1f2d5a]" role="status">
+                <span className={type === "purchase" && supplierBalance
+                  ? customerLedgerBalanceTone(supplierBalance)
+                  : customerBalance ? customerLedgerBalanceTone(customerBalance) : "text-slate-600"}>
+                  {type === "purchase"
+                    ? supplierBalance && supplierBalance.customerId
+                      ? formatCustomerLedgerBalance(supplierBalance, currency)
+                      : "Select supplier"
+                    : customerBalance ? formatCustomerLedgerBalance(customerBalance, currency) : "Select customer"}
+                </span>
+                {!billingPaymentUi && type !== "purchase" && <span className="ml-2 text-slate-500">New unpaid CREDIT</span>}
+              </div>
+            )}
           </div>
+        </div>
+      )}
+
+      {multipleMode && displayedPayments.length > 0 && (
+        <div className={billingPaymentUi
+          ? "flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-slate-900"
+          : "flex flex-wrap items-center gap-2 text-xs text-[#1f2d5a]"} aria-label="Payment breakdown">
+          {displayedPayments.map((payment) => (
+            <span key={payment.id} className={billingPaymentUi ? undefined : "rounded-md bg-white px-2 py-1 shadow-sm"}>
+              {billingPaymentUi
+                ? payment.mode.toUpperCase()
+                : type === "purchase" ? payment.mode.toUpperCase()
+                : payment.mode.toUpperCase() === "CREDIT"
+                  ? payment.uses_existing_ledger_credit ? "Existing ledger Cr" : "Unpaid CREDIT"
+                  : payment.mode.toUpperCase()} {currency ? `${currency} ` : ""}{Number(payment.amount).toFixed(2)}
+            </span>
+          ))}
         </div>
       )}
 
@@ -441,16 +491,22 @@ export default function PaymentSection({
 
       <PaymentModeModal
         open={paymentModeOpen}
-        onClose={() => setPaymentModeOpen(false)}
+        onClose={() => { setPreviewPayments(null); setPaymentModeOpen(false); }}
         onDone={(splits) => {
           onPaymentsChange(splits);
+          setPreviewPayments(null);
           setPaymentModeOpen(false);
         }}
+        onPaymentsPreview={billingPaymentUi ? setPreviewPayments : undefined}
         saleTotal={saleTotal}
         paymentModes={paymentModes}
         initialPayments={payments}
         eligibleBanks={eligibleBanks}
         defaultBankId={defaultEligibleBank ? getBankId(defaultEligibleBank) : null}
+        customerBalance={type === "purchase" ? supplierBalance : customerBalance}
+        partyLabel={type === "purchase" ? "supplier" : "customer"}
+        currency={currency}
+        billingPaymentUi={billingPaymentUi}
       />
 
       {bankChooserOpen && (

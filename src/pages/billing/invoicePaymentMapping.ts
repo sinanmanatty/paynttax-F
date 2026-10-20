@@ -4,7 +4,13 @@
 // The saved invoice-level bank (single-mode BANK) and every split's own bank
 // (MULTIPLE) must survive load -> save -> post unchanged: a loaded document
 // never inherits the PaymentSection default (primary) bank.
-export type InvoicePaymentSplit = { id: number; mode: string; amount: number; bank_id?: number | null };
+export type InvoicePaymentSplit = {
+  id: number;
+  mode: string;
+  amount: number;
+  bank_id?: number | null;
+  uses_existing_ledger_credit?: boolean;
+};
 
 type LoadedInvoicePayment = {
   payment_method?: string | null;
@@ -49,6 +55,8 @@ export function buildInvoicePaymentPayload(formState: PaymentFormState) {
       mode: p.mode,
       amount: p.amount,
       bank_id: isBankSplit(p.mode) ? p.bank_id ?? null : null,
+      ...(p.mode.trim().toUpperCase() === "CREDIT" && p.uses_existing_ledger_credit
+        ? { uses_existing_ledger_credit: true } : {}),
     })),
   };
 }

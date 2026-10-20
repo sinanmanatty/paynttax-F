@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 
 import Layout from "../../components/layout/Layout";
@@ -22,7 +23,17 @@ import ImportWizard from "../../components/importExport/ImportWizard";
 
 import { getAllTaxes, createTax, updateTax } from "../../services/creations/taxService";
 
-export default function TaxPage() {
+interface TaxPageProps {
+  pageTitle?: string;
+  breadcrumbLabel?: string;
+  sectionTabs?: ReactNode;
+}
+
+export default function TaxPage({
+  pageTitle,
+  breadcrumbLabel,
+  sectionTabs,
+}: TaxPageProps = {}) {
   const navigate = useNavigate();
   const [taxes, setTaxes] = useState<Tax[]>([]);
   const [formData, setFormData] = useState<any>(null);
@@ -147,11 +158,12 @@ export default function TaxPage() {
   return (
     <Layout>
       <div className="space-y-3">
-        <Breadcrumb type="tax" />
+        <Breadcrumb type="tax" label={breadcrumbLabel} />
 
         <MineWhiteBody>
           <BillingHeaderCard
             type="tax"
+            title={pageTitle}
             onCreateClick={handleCreate}
             onPrintClick={handlePrintTaxes}
             onAction={(action) => {
@@ -159,6 +171,8 @@ export default function TaxPage() {
               if (action === "import") setImportOpen(true);
             }}
           />
+
+          {sectionTabs}
 
           <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
 

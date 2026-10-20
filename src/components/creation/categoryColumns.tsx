@@ -16,11 +16,11 @@ export const categoryColumns: Column<Category>[] = [
   },
 
   {
-    key: "parent",
+    key: "parent_category",
     label: "PARENT CATEGORY",
     render: (row) => (
       <span className="bg-blue-100 text-blue-600 px-2 py-1 rounded text-xs">
-        {row.parent || "--"}
+        {row.parent_category || "--"}
       </span>
     ),
   },

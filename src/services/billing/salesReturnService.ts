@@ -79,6 +79,7 @@ export interface SalesReturnItemResponse extends SalesReturnItemCreate {
 }
 
 export interface SalesReturnCreate {
+    idempotency_key?: string;
     customer_id?: number | null;
     customer_name?: string;
     trn_no?: string;
@@ -91,7 +92,9 @@ export interface SalesReturnCreate {
     stock_location_id?: number | null;
     currency?: string;
     tax_mode?: string;
-    refund_method?: "CASH" | "BANK" | "CREDIT_NOTE" | "MULTIPLE";
+    // Historical settlement codes remain readable; new no-refund returns use CREDIT_NOTE.
+    refund_method?: string;
+    payments?: { mode: string; amount: number; bank_id?: number | null }[];
     discount_amount?: number;
     adjustment_amount?: number;
     reason?: string;
@@ -190,7 +193,7 @@ export const lookupSalesReturnUnitByIdentifier = (identifier: string) =>
 
 export interface NoBillSalesReturnCreate {
     identifier: string;
-    refund_method?: "CASH" | "BANK" | "CREDIT_NOTE" | "MULTIPLE";
+    refund_method?: "CREDIT_NOTE";
     reason?: string;
     narration?: string;
     return_date?: string;

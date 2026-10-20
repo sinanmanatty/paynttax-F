@@ -25,6 +25,9 @@ export interface LoadedSalesReturnSource {
     product_name: string;
     product_code: string | null;
     qty: number;
+    original_qty?: number;
+    returned_qty?: number;
+    remaining_qty?: number;
     unit: string;
     rate: number;
     discount_pct: number;
@@ -75,6 +78,9 @@ export async function loadSalesReturnFromSource(
       product_name: i.product_name,
       product_code: i.product_code ?? null,
       qty: Number(i.qty ?? 0),
+      original_qty: i.original_qty == null ? undefined : Number(i.original_qty),
+      returned_qty: i.returned_qty == null ? undefined : Number(i.returned_qty),
+      remaining_qty: i.remaining_qty == null ? undefined : Number(i.remaining_qty),
       unit: i.unit ?? "Nos",
       rate: Number(i.rate ?? 0),
       discount_pct: Number(i.discount_pct ?? 0),

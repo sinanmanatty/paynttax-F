@@ -13,6 +13,7 @@ export interface Bundle {
   barcode: string;
   price: number;
   is_active: boolean;
+  return_note_available: boolean;
   items: BundleItem[];
 }
 
@@ -23,9 +24,10 @@ export interface BundleItemPayload {
 
 export interface BundleCreatePayload {
   name: string;
-  barcode: string;
+  barcode?: string;
   price?: number;
   is_active?: boolean;
+  return_note_available?: boolean;
   items: BundleItemPayload[];
 }
 

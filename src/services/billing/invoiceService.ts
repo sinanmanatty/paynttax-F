@@ -13,6 +13,10 @@ export interface InvoiceItemTaxComponentCreate {
 }
 
 export interface InvoiceItemCreate {
+  bundle_id?: number;
+  bundle_instance_id?: string;
+  bundle_name?: string;
+  bundle_price?: number;
   /** Editing: the InvoiceItem.id this line was loaded from -- lets the
    *  backend keep a POSTED line's frozen Tax-on-Margin snapshot. */
   invoice_item_id?: number;
@@ -23,6 +27,7 @@ export interface InvoiceItemCreate {
   unit: string;
   rate: number;
   discount_pct: number;
+  server_offer_preview?: boolean;
   tax_id?: number | null;
   tax_pct: number;
   // Per-component tax breakdown (CGST/SGST/IGST/...) when the selected Tax
@@ -42,7 +47,10 @@ export type InvoiceSourceType =
   "sales_order" | "quotation" | "delivery_note" | "proforma" | "kot";
 
 export interface InvoiceCreate {
+  idempotency_key?: string;
   customer_id?: number;
+  declined_offer_campaign_ids?: number[];
+  selected_bundle_ids?: number[];
   customer_name?: string;
   trn_no?: string;
   bank_id?: number;
@@ -65,7 +73,7 @@ export interface InvoiceCreate {
   tax_mode?: string;
   payment_method?: string;
   shift_id?: number;
-  payments?: { mode: string; amount: number; bank_id?: number | null }[];
+  payments?: { mode: string; amount: number; bank_id?: number | null; uses_existing_ledger_credit?: boolean }[];
   discount_amount?: number;
   adjustment_amount?: number;
   narration?: string;
@@ -91,6 +99,14 @@ export interface InvoiceCreate {
 
 export interface InvoiceItemOut {
   id: number;
+  bundle_id?: number;
+  bundle_instance_id?: string;
+  bundle_name?: string;
+  bundle_price?: number;
+  promotion_snapshot?: { auto_inserted?: boolean; is_reward?: boolean; campaign_name?: string;
+    promotion_type?: string; promotions?: Record<string, unknown>[] } | null;
+  components?: InvoiceItemTaxComponentCreate[];
+  offer_campaign_id?: number | null;
   product_id?: number;
   product_name: string;
   product_code?: string;
@@ -121,6 +137,7 @@ export interface InvoiceItemOut {
 }
 
 export interface InvoiceOut {
+  expiryWarnings?: string[];
   id: number;
   admin_id: number;
   invoice_no: string | null;   // null while draft; assigned on post
@@ -156,7 +173,7 @@ export interface InvoiceOut {
   tax_profile_key?: string | null;
   payment_method: string;
   bank_id?: number | null;   // single-mode BANK settlement bank
-  payments?: { mode: string; amount: number; bank_id?: number | null }[];
+  payments?: { mode: string; amount: number; bank_id?: number | null; uses_existing_ledger_credit?: boolean }[];
   sub_total: number;
   tax_amount: number;
   discount_amount: number;

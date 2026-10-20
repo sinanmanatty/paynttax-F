@@ -169,7 +169,7 @@ export default function OfferCampaignDetailsPage() {
         <Breadcrumb
           type="offer_campaign_product"
           label={campaign ? `${campaign.name} — Products` : "Offer Campaign Details"}
-          parent={{ label: "Offers", path: "/creation/offers" }}
+          parent={{ label: "Offers & Combos", path: "/creation/offers-combos" }}
         />
 
         <MineWhiteBody>
@@ -177,7 +177,7 @@ export default function OfferCampaignDetailsPage() {
             <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => navigate("/creation/offers")}
+                onClick={() => navigate("/creation/offers-combos")}
                 className="flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50"
                 title="Back"
               >
@@ -208,9 +208,7 @@ export default function OfferCampaignDetailsPage() {
                 <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-700">
                   {isSelectedProducts ? "Selected Products" : "All Products"}
                 </span>
-                {isSelectedProducts && (
-                  <ActionButton label="Add Product" icon={null} onClick={handleCreate} variant="primary" />
-                )}
+                <ActionButton label="Add Product" icon={null} onClick={handleCreate} variant="primary" />
               </div>
             )}
           </div>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { customerLedgerBalanceTone, formatCustomerLedgerBalance, useCustomerLedgerBalance, type CustomerLedgerBalance } from "./useCustomers";
 
 type Customer = {
   id: number | string;
@@ -8,8 +9,6 @@ type Customer = {
   phone?: string;
   email?: string;
   code?: string;
-  closing_balance?: number;
-  balance_type?: string;
   category?: string;
 };
 
@@ -21,6 +20,8 @@ type Props = {
   onClear: () => void;
   placeholder?: string;
   className?: string;
+  selectedBalance?: CustomerLedgerBalance;
+  currency?: string;
 };
 
 // "Cash Sale" -> no customer_id at all (customer_id is nullable with no
@@ -32,6 +33,15 @@ export const CASH_SALE_CUSTOMER: Customer = {
   name: "Cash Sale",
 };
 
+function CustomerResultBalance({ customerId, currency }: { customerId: number; currency: string }) {
+  const { balance } = useCustomerLedgerBalance(customerId);
+  return (
+    <span className={`mt-1 block text-[11px] font-semibold ${customerLedgerBalanceTone(balance)}`} role="status">
+      {formatCustomerLedgerBalance(balance, currency)}
+    </span>
+  );
+}
+
 export default function CustomerSelect({
   customers,
   value,
@@ -40,6 +50,8 @@ export default function CustomerSelect({
   onClear,
   placeholder = "Type to search",
   className = "",
+  selectedBalance,
+  currency = "",
 }: Props) {
   const [query, setQuery] = useState(displayValue || "");
   const [open, setOpen] = useState(false);
@@ -67,15 +79,6 @@ export default function CustomerSelect({
     inputRef.current?.focus();
   };
 
-  const balanceType = (customer: Customer) => {
-    const rawType = String(customer.balance_type || "").trim().toUpperCase();
-    if (rawType.startsWith("CR") || rawType.startsWith("CREDIT")) return "CR";
-    return "DR";
-  };
-
-  const balanceClass = (customer: Customer) =>
-    balanceType(customer) === "CR" ? "text-red-600" : "text-green-700";
-
   return (
     <div className={`relative ${className}`}>
       <div className="flex h-9 items-center rounded-lg border border-slate-300 bg-white px-3 focus-within:border-[#0146AD] focus-within:ring-1 focus-within:ring-[#0146AD]">
@@ -102,6 +105,12 @@ export default function CustomerSelect({
           </button>
         )}
       </div>
+
+      {value && query === displayValue && selectedBalance && selectedBalance.customerId === Number(value) && (
+        <div className={`mt-1 text-xs font-semibold ${customerLedgerBalanceTone(selectedBalance)}`} role="status">
+          {formatCustomerLedgerBalance(selectedBalance, currency)}
+        </div>
+      )}
 
       {open && (
         <div className="absolute left-0 top-[calc(100%+6px)] z-50 max-h-72 w-full overflow-y-auto rounded-md border border-slate-200 bg-white shadow-[0_10px_24px_rgba(15,23,42,0.16)]">
@@ -149,11 +158,11 @@ export default function CustomerSelect({
                         CODE : {c.code}
                       </span>
                     )}
-                    {c.closing_balance !== undefined && (
-                      <span className={`mt-2 block text-[13px] font-medium ${balanceClass(c)}`}>
-                        CLOSING BALANCE: INR {Math.abs(Number(c.closing_balance || 0)).toFixed(2)} {balanceType(c)}
-                      </span>
-                    )}
+                    {currency && (String(c.id) === String(value) && selectedBalance?.customerId === Number(c.id)
+                      ? <span className={`mt-1 block text-[11px] font-semibold ${customerLedgerBalanceTone(selectedBalance)}`} role="status">
+                          {formatCustomerLedgerBalance(selectedBalance, currency)}
+                        </span>
+                      : <CustomerResultBalance customerId={Number(c.id)} currency={currency} />)}
                   </span>
                   {c.category && (
                     <span className="mt-8 shrink-0 text-[12px] font-medium uppercase italic text-sky-400">

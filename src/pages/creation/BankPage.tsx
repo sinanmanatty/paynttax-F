@@ -16,11 +16,47 @@ const normalizeBank = (bank: any): Bank => ({
   id: bank?.id ?? bank?._id ?? bank?.bank_id,
 });
 
+function BankExpandedDetails({ bank }: { bank: Bank }) {
+  const details = [
+    { label: "Bank Name", value: bank.name },
+    { label: "Bank Local Name", value: bank.local_name },
+    { label: "Account Number", value: bank.account_number },
+    { label: "Account Name", value: bank.account_name },
+    { label: "IBAN Code", value: bank.iban },
+    { label: "SWIFT Code", value: bank.swift },
+    { label: "Branch Name", value: bank.branch_name },
+    { label: "Branch Address", value: bank.branch_address },
+    { label: "Primary Account", value: bank.is_primary ? "Yes" : "No" },
+    { label: "Default in Invoice Print", value: bank.is_default ? "Yes" : "No" },
+  ];
+
+  return (
+    <div className="mx-auto w-[94%] max-w-[1550px] space-y-4 py-2 text-xs">
+      <div>
+        <h3 className="mb-2 text-sm font-semibold text-[#0d254b]">Bank Details</h3>
+        <div className="grid grid-cols-1 gap-x-8 gap-y-1.5 rounded-md border border-slate-300 px-5 py-3 sm:grid-cols-2 xl:grid-cols-3">
+          {details.map(({ label, value }) => (
+            <div
+              key={label}
+              className="grid min-w-0 grid-cols-[132px_minmax(0,1fr)] items-baseline gap-3 leading-5"
+            >
+              <p className="truncate font-semibold text-[#0d254b]">{label}</p>
+              <p className="break-words text-slate-600">{value || "-"}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const config: CreationListPageConfig<Bank> = {
   breadcrumbType: "bank",
   entityLabel: "Bank",
   importEntity: "bank",
   columns: bankColumns,
+  expandable: true,
+  renderExpanded: (bank) => <BankExpandedDetails bank={bank} />,
   getAll: getBanks,
   create: createBank,
   update: updateBank,

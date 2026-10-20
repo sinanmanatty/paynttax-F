@@ -1,6 +1,6 @@
 // src/api/api.ts
 
-import axios from "axios";
+import axios, { type InternalAxiosRequestConfig } from "axios";
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000",
@@ -22,5 +22,77 @@ api.interceptors.request.use(
     return Promise.reject(error);
   },
 );
+
+// Opt-in Billing diagnostics: visit /billing?billingPerf=1 in development.
+// Only endpoint labels and timings are emitted; no URL parameters or payloads.
+type TimedConfig = InternalAxiosRequestConfig & {
+  __billingPerfStart?: number;
+  __billingPerfLabel?: string;
+};
+const billingPerfEnabled = () => import.meta.env.DEV
+  && window.location.pathname === "/billing"
+  && new URLSearchParams(window.location.search).get("billingPerf") === "1";
+if (billingPerfEnabled()) performance.setResourceTimingBufferSize(2000);
+const billingPerfLabel = (url: string) => {
+  const path = new URL(url, window.location.origin).pathname;
+  if (/^\/customer\/\d+$/.test(path)) return "customer detail";
+  return ({
+    "/customer": "customers", "/profile/me": "profile/currency",
+    "/sale/next-no": "invoice number", "/product": "products",
+    "/tax": "taxes", "/tax-components": "tax components",
+  } as Record<string, string>)[path];
+};
+api.interceptors.request.use((config) => {
+  if (config.method?.toUpperCase() !== "GET" || !billingPerfEnabled()) return config;
+  const label = billingPerfLabel(config.url ?? "");
+  if (!label) return config;
+  (config as TimedConfig).__billingPerfStart = performance.now();
+  (config as TimedConfig).__billingPerfLabel = label;
+  config.headers.set("X-Paynttax-Perf", "billing");
+  return config;
+});
+const logBillingTiming = (
+  config: TimedConfig,
+  headers?: Record<string, unknown>,
+  status?: number,
+) => {
+  if (config.__billingPerfStart === undefined) return;
+  const completedAt = performance.now();
+  const requestUrl = new URL(api.getUri(config), window.location.origin).href;
+  const resources = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
+  const requestPath = new URL(requestUrl).pathname;
+  const resource = resources
+    .filter((entry) => entry.name === requestUrl
+      && entry.startTime >= config.__billingPerfStart! - 1
+      && entry.responseEnd <= completedAt)
+    .sort((a, b) => b.responseEnd - a.responseEnd)[0];
+  console.info("[billing-perf]", config.__billingPerfLabel, JSON.stringify({
+    startMs: Math.round(config.__billingPerfStart),
+    httpMs: Math.round(completedAt - config.__billingPerfStart),
+    status: status ?? "network error",
+    serverTiming: headers?.["server-timing"] ?? "unavailable",
+    sqlCount: headers?.["x-sql-count"] ?? "unavailable",
+    requestPath,
+    resourceStartMs: resource ? Math.round(resource.startTime) : "unavailable",
+    resourceDurationMs: resource ? Math.round(resource.duration) : "unavailable",
+    fetchToRequestMs: resource?.requestStart && resource.fetchStart
+      ? Math.round(resource.requestStart - resource.fetchStart) : "unavailable",
+    requestToFirstByteMs: resource?.responseStart && resource.requestStart
+      ? Math.round(resource.responseStart - resource.requestStart) : "unavailable",
+    downloadMs: resource?.responseEnd && resource.responseStart
+      ? Math.round(resource.responseEnd - resource.responseStart) : "unavailable",
+    responseToHandlerMs: resource?.responseEnd
+      ? Math.round(completedAt - resource.responseEnd) : "unavailable",
+  }));
+};
+api.interceptors.response.use((response) => {
+  logBillingTiming(response.config, response.headers, response.status);
+  return response;
+}, (error) => {
+  if (axios.isAxiosError(error) && error.config) {
+    logBillingTiming(error.config, error.response?.headers, error.response?.status);
+  }
+  return Promise.reject(error);
+});
 
 export default api;
