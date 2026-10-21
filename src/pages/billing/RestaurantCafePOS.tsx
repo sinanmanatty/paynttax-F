@@ -79,7 +79,7 @@ import { CustomerModal, NarrationModal } from "../../components/POS/modals";
 import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
 import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
 import { useCartPromotionPreviews } from "../../components/hooks/useCartPromotionPreviews";
-import { previewPrice, setOfferApplied } from "../../services/billing/promotionSelection";
+import { priceCartLines, setOfferApplied } from "../../services/billing/promotionSelection";
 import { kotHasNoActiveItems, kotOpenAmount } from "../../utils/kotOpenAmount";
 import { countUnsentKitchenLines, hasSendableUnsentLines } from "../../utils/kotEligibility";
 
@@ -264,8 +264,9 @@ export default function RestaurantCafePOS() {
     const timer = setTimeout(() => { setDeclinedOfferCampaignIds([]); setSelectedBundleIds([]); }, 0);
     return () => clearTimeout(timer);
   }, [cart.length]);
-  const pricedCart = useMemo(() => cart.map((line) => line.sentToKot ? line : { ...line,
-    ...previewPrice(Number(line.rate || 0), Number(line.discount_pct || 0), offerPreviews[String(line.product_id)]) }), [cart, offerPreviews]);
+  // Combo lines are priced only by the configured combo price; an individual
+  // product offer is never previewed on them (backend applies the same rule).
+  const pricedCart = useMemo(() => priceCartLines(cart, offerPreviews), [cart, offerPreviews]);
   const pricingCart = useMemo(() => [...pricedCart, ...cartPromotionPreviews.filter((offer) => offer.selected && !declinedOfferCampaignIds.includes(offer.campaign_id)).flatMap((offer) => offer.reward_lines || [])], [pricedCart, cartPromotionPreviews, declinedOfferCampaignIds]);
   // POS V2 additional charges are billed on their own (own tax, no share of the
   // header discount -- same as backend settlement), so they are added after the

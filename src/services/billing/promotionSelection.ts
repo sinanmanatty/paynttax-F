@@ -46,3 +46,20 @@ export function previewPrice(rate: number, discountPct: number, preview?: OfferP
     ? { rate: preview.normal_rate, discount_pct: preview.offer_percent || 0, server_offer_preview: true }
     : { rate, discount_pct: discountPct, server_offer_preview: false };
 }
+
+/** Combo parent/component lines: priced by the configured combo selling price,
+ * never by an individual product offer (no double discount). */
+export function isComboLine(line: { bundle_id?: number | null; isComboParent?: boolean; isComboComponent?: boolean }): boolean {
+  return Boolean(line.isComboParent || line.isComboComponent || line.bundle_id != null);
+}
+
+type PriceableLine = {
+  product_id?: number | null; rate?: number | null; discount_pct?: number | null; sentToKot?: boolean;
+  bundle_id?: number | null; isComboParent?: boolean; isComboComponent?: boolean;
+};
+/** Display pricing for unsent standalone lines only. Sent lines keep their
+ * frozen server price; combo lines keep the combo price. */
+export function priceCartLines<T extends PriceableLine>(cart: T[], previews: Record<string, OfferPreview>): T[] {
+  return cart.map((line) => line.sentToKot || isComboLine(line) ? line : { ...line,
+    ...previewPrice(Number(line.rate || 0), Number(line.discount_pct || 0), previews[String(line.product_id)]) });
+}
