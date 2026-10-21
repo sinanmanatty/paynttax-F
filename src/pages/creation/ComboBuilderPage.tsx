@@ -381,14 +381,19 @@ export default function ComboBuilderPage({ sectionTabs }: { sectionTabs?: React.
                 Active (scannable at POS)
               </label>
             </div>
-            <label className="flex h-10 items-center gap-2 text-sm text-[#0d254b]">
-              <input
-                type="checkbox"
-                checked={returnNoteAvailable}
-                onChange={(event) => setReturnNoteAvailable(event.target.checked)}
-              />
-              Return Note Available
-            </label>
+            <div>
+              <label className="flex h-10 items-center gap-2 text-sm text-[#0d254b]">
+                <input
+                  type="checkbox"
+                  checked={returnNoteAvailable}
+                  onChange={(event) => setReturnNoteAvailable(event.target.checked)}
+                />
+                Block Returns for Promotional / Combo Items
+              </label>
+              <p className="text-xs text-gray-500">
+                When checked, items sold under this promotion or combo cannot be returned on a Sales Return. Uncheck to allow returns (other return rules still apply).
+              </p>
+            </div>
           </div>
 
           <div>

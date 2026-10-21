@@ -313,14 +313,19 @@ export default function OfferCampaignForm({
         </p>
       </div>
 
-      <label className="flex items-center gap-2 text-sm text-[#0d254b]">
-        <input
-          type="checkbox"
-          checked={formData.return_note_available}
-          onChange={(event) => setForm((prev) => ({ ...prev, return_note_available: event.target.checked }))}
-        />
-        Return Note Available
-      </label>
+      <div>
+        <label className="flex items-center gap-2 text-sm text-[#0d254b]">
+          <input
+            type="checkbox"
+            checked={formData.return_note_available}
+            onChange={(event) => setForm((prev) => ({ ...prev, return_note_available: event.target.checked }))}
+          />
+          Block Returns for Promotional / Combo Items
+        </label>
+        <p className="mt-1 text-xs text-gray-500">
+          When checked, items sold under this promotion or combo cannot be returned on a Sales Return. Uncheck to allow returns (other return rules still apply).
+        </p>
+      </div>
 
       {formData.promotion_type === "PRICE_DISCOUNT" && <><div className="flex gap-4">
         <div className="w-1/2">
