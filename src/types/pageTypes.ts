@@ -20,6 +20,7 @@ export type PageType =
   | "receipt"
   | "journal"
   | "bank_reconciliation"
+  | "contra"
   | "petty_cash"
   | "combo_builder"
   | "customer"

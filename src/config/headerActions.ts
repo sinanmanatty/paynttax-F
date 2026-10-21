@@ -183,7 +183,7 @@ purchase: [
   section:                CRUD_ACTIONS,
   table:                  CRUD_ACTIONS,
   chair:                  CRUD_ACTIONS,
-  "order-type":           CRUD_ACTIONS,
+  "order-type":           SIMPLE_CREATE,
   kitchen:                CRUD_ACTIONS,
   "preparation-message":  CRUD_ACTIONS,
   purchase_report:        CRUD_ACTIONS,

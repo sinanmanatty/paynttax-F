@@ -42,6 +42,29 @@ type LedgerItemDetail = {
   total?: number;
 };
 
+export const normalizeItemDetail = (item: any): LedgerItemDetail => ({
+  productName: item.productName ?? item.product_name ?? item.itemName ?? item.name ?? "-",
+  productCode: item.productCode ?? item.product_code ?? item.itemCode ?? item.code ?? "",
+  qty: Number(item.qty ?? item.quantity ?? 0),
+  unit: item.unit ?? item.uom ?? "",
+  rate: Number(item.rate ?? item.price ?? item.unit_price ?? 0),
+  amount: Number(item.amount ?? item.subtotal ?? 0),
+  discount: Number(item.discount ?? item.discount_amt ?? item.discount_amount ?? 0),
+  tax: Number(item.tax ?? item.tax_amt ?? item.tax_amount ?? 0),
+  total: Number(item.total ?? item.net_total ?? item.grand_total ?? 0),
+});
+
+export const resolveItemDetails = (row?: LedgerRow | null): LedgerItemDetail[] => {
+  if (!row) return [];
+  const rawItems =
+    row.itemDetails ??
+    (row as any).item_details ??
+    (row as any).items ??
+    (row as any).details;
+  if (!Array.isArray(rawItems) || rawItems.length === 0) return [];
+  return rawItems.map(normalizeItemDetail);
+};
+
 type LedgerOption = {
   id?: number;
   ledger_name?: string;
@@ -124,6 +147,9 @@ export default function LedgerReportPage() {
 
   const initialLedger = query.get("ledger") || routeState?.ledgerName || "";
   const initialBankId = Number(query.get("bank_id")) || undefined;
+  // Exact ledger from a drill-down link (e.g. an unlinked bank ledger in Bank
+  // Book) -- picked by id so same-named ledgers cannot collide.
+  const initialLedgerId = Number(query.get("ledger_id")) || undefined;
   const isBankBookView = query.get("source") === "bank-book";
   const initialFrom =
     formatDateForInput(query.get("from_date") || routeState?.fromDate) ||
@@ -135,7 +161,7 @@ export default function LedgerReportPage() {
   const [fromDate, setFromDate] = useState(initialFrom);
   const [toDate, setToDate] = useState(initialTo);
   const [ledgerName, setLedgerName] = useState(initialLedger);
-  const [ledgerId, setLedgerId] = useState<number | undefined>(undefined);
+  const [ledgerId, setLedgerId] = useState<number | undefined>(initialLedgerId);
   const [searchType, setSearchType] = useState("");
   const [sortBy, setSortBy] = useState("all");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
@@ -266,7 +292,13 @@ export default function LedgerReportPage() {
               : undefined,
         include_pdc: selectedIncludePdc,
       });
-      setRows(Array.isArray(data) ? data : []);
+      const rawRows = Array.isArray(data) ? data : [];
+      setRows(
+        rawRows.map((r: any) => ({
+          ...r,
+          itemDetails: resolveItemDetails(r),
+        })),
+      );
       if (!displayItemDetails) setExpandedItemRows({});
     } catch {
       setRows([]);
@@ -676,7 +708,7 @@ function LedgerStatementRow({
   itemDetailsOpen: boolean;
   onToggleItemDetails: (rowKey: string) => void;
 }) {
-  const itemDetails = row.itemDetails ?? [];
+  const itemDetails = resolveItemDetails(row);
   const canShowItemDetails = displayItemDetails && itemDetails.length > 0;
 
   return (
@@ -691,6 +723,7 @@ function LedgerStatementRow({
                 className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-gray-300 bg-white text-slate-600 hover:bg-blue-50 hover:text-[#0146AD]"
                 title={itemDetailsOpen ? "Hide item details" : "Show item details"}
                 aria-label={itemDetailsOpen ? "Hide item details" : "Show item details"}
+                aria-expanded={itemDetailsOpen}
               >
                 {itemDetailsOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
               </button>
@@ -734,7 +767,7 @@ function LedgerStatementRow({
                 </thead>
                 <tbody>
                   {itemDetails.map((item, itemIndex) => (
-                    <tr key={`${item.productName}-${itemIndex}`} className="border-t border-gray-200">
+                    <tr key={`${item.productName || "item"}-${itemIndex}`} className="border-t border-gray-200">
                       <td className="border-r border-[#edf2f7] px-3 py-2 text-[#0d254b] last:border-r-0">{item.productName || "-"}</td>
                       <td className="border-r border-[#edf2f7] px-3 py-2 text-slate-500 last:border-r-0">{item.productCode || "-"}</td>
                       <td className="border-r border-[#edf2f7] px-3 py-2 text-right text-slate-700 last:border-r-0">{Number(item.qty || 0).toFixed(2)}</td>

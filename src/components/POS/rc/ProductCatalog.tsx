@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Search, LayoutGrid, Grid3x3 } from "lucide-react";
+import { Search, LayoutGrid, Grid3x3, Minus, Plus, UtensilsCrossed, Star, Flame } from "lucide-react";
 import { groupProductsByVariant, isVariantGroup, type VariantGroup } from "../../../utils/productVariants";
 import VariantPickerModal from "../VariantPickerModal";
+import type { Bundle } from "../../../services/inventory/bundleService";
+import type { PopularItem, MenuSection } from "../../../services/billing/restaurantMenuService";
 
 // Same is_inventory_tracked fallback formula used in pos.tsx/ProductGrid --
 // service/non-inventory items never show a stock badge or dim overlay.
@@ -87,15 +89,6 @@ const DENSITY_OPTIONS: { key: Density; label: string; hint: string; colsClass: s
 const VISIBLE_ROWS = 3;
 const GRID_GAP_PX = 4; // gap-1
 
-// Sizes the grid's rows so exactly VISIBLE_ROWS fit the scroll
-// container's actual height with no partial row peeking above the fold --
-// previously the grid just used each card's natural (image+text) height,
-// which rarely divided evenly into the available space, so the 3rd row
-// was cut off mid-card by KeypadBar below instead of either fully showing
-// or fully scrolling. Rows beyond VISIBLE_ROWS reuse the same computed
-// height and still scroll normally (overflow-y-auto on the container is
-// untouched) -- this only fixes the height *each* row gets, not how many
-// rows exist.
 function useFixedRowHeight(containerRef: React.RefObject<HTMLDivElement | null>) {
   const [rowHeight, setRowHeight] = useState<number | null>(null);
 
@@ -107,10 +100,6 @@ function useFixedRowHeight(containerRef: React.RefObject<HTMLDivElement | null>)
       const available = el.clientHeight;
       if (available <= 0) return;
       const height = Math.floor((available - GRID_GAP_PX * (VISIBLE_ROWS - 1)) / VISIBLE_ROWS);
-      // Sanity floor -- on a very short viewport, forcing 3 rows into too
-      // little space would squash cards illegibly. Below that, fall back
-      // to natural (auto) row sizing -- content just scrolls sooner, same
-      // as before this fix, rather than rendering unreadable cards.
       setRowHeight(height >= 84 ? height : null);
     };
 
@@ -125,40 +114,165 @@ function useFixedRowHeight(containerRef: React.RefObject<HTMLDivElement | null>)
 
 type Props = {
   products: any[];
-  categoryId: number | "all";
+  categoryId: number | string;
   onAddItem: (product: any) => void;
+  combos?: Bundle[];
+  onAddCombo?: (bundle: Bundle, qty?: number) => void;
   showImages: boolean;
+  favorites?: number[];
+  onToggleFavorite?: (productId: number) => void;
+  popularItems?: PopularItem[];
+  sections?: MenuSection[];
+  /** Shown instead of "No items found" when the (curated) menu has no products. */
+  emptyMenuMessage?: string | null;
+  /** True while the catalog request is still in flight (shows a loader, not "No items found"). */
+  loading?: boolean;
 };
 
-// Owns its own search box -- separate from TopNav's "Search KOT / Bill"
-// field, which searches existing orders, not the catalog. Matches by
-// product name or product_code (code still searchable even though the
-// card no longer displays it).
-export default function ProductCatalog({ products, categoryId, onAddItem, showImages }: Props) {
+export default function ProductCatalog({
+  products,
+  categoryId,
+  onAddItem,
+  combos = [],
+  onAddCombo,
+  showImages,
+  favorites = [],
+  onToggleFavorite,
+  popularItems = [],
+  sections = [],
+  emptyMenuMessage = null,
+  loading = false,
+}: Props) {
   const [search, setSearch] = useState("");
   const [density, setDensity] = useState<Density>("normal");
   const activeDensity = DENSITY_OPTIONS.find((d) => d.key === density) ?? DENSITY_OPTIONS[1];
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const rowHeight = useFixedRowHeight(scrollContainerRef);
 
-  const filtered = useMemo(() => {
+  const favSet = useMemo(() => new Set(favorites), [favorites]);
+
+  const filteredCombos = useMemo(() => {
     const q = normalize(search);
-    return products.filter((p) => {
+    return combos.filter((b) => {
+      if (!b.is_active) return false;
+      if (!q) return true;
+      return (
+        normalize(b.name).includes(q) ||
+        normalize(b.barcode).includes(q) ||
+        (b.items || []).some((it) => normalize(it.product_name).includes(q))
+      );
+    });
+  }, [combos, search]);
+
+  const isCombosOnly = categoryId === "combos";
+  const isFavoritesOnly = categoryId === "favorites";
+  const isPopularOnly = categoryId === "popular";
+
+  const isSection = typeof categoryId === "string" && categoryId.startsWith("sec-");
+  const selectedSection = useMemo(() => {
+    if (!isSection) return null;
+    const secId = Number(categoryId.replace("sec-", ""));
+    return sections?.find((s) => s.id === secId) || null;
+  }, [isSection, categoryId, sections]);
+
+  const sectionProductOrderMap = useMemo(() => {
+    if (!selectedSection) return null;
+    const map = new Map<number, number>();
+    selectedSection.product_ids.forEach((id, idx) => {
+      map.set(id, idx);
+    });
+    return map;
+  }, [selectedSection]);
+
+  // Normal, Favorites & Custom Sections filter
+  const filtered = useMemo(() => {
+    if (isCombosOnly || isPopularOnly) return [];
+    const q = normalize(search);
+    const matched = products.filter((p) => {
       if (isService(p)) return false;
       if (isUnitTracked(p)) return false;
       if (isBatchTracked(p)) return false;
-      const matchesCategory = categoryId === "all" || p.category_id === categoryId;
-      if (!matchesCategory) return false;
+
+      if (isFavoritesOnly) {
+        if (!favSet.has(p.id)) return false;
+      } else if (selectedSection && sectionProductOrderMap) {
+        if (!sectionProductOrderMap.has(p.id)) return false;
+      } else if (categoryId !== "all") {
+        if (p.category_id !== categoryId) return false;
+      }
+
       if (!q) return true;
       return normalize(p.name).includes(q) || normalize(p.product_code).includes(q);
     });
-  }, [products, categoryId, search]);
 
-  // Distinct-SKU portion sizes (Quarter/Half/Full) share a
-  // variant_group_key -- collapse siblings into one tile + size picker
-  // instead of showing every SKU as its own button. See utils/productVariants.ts.
+    if (selectedSection && sectionProductOrderMap) {
+      matched.sort((a, b) => {
+        const orderA = sectionProductOrderMap.get(a.id) ?? 999999;
+        const orderB = sectionProductOrderMap.get(b.id) ?? 999999;
+        return orderA - orderB;
+      });
+    }
+
+    return matched;
+  }, [
+    products,
+    categoryId,
+    search,
+    isCombosOnly,
+    isFavoritesOnly,
+    isPopularOnly,
+    favSet,
+    selectedSection,
+    sectionProductOrderMap,
+  ]);
+
   const catalogItems = useMemo(() => groupProductsByVariant(filtered), [filtered]);
+
+  // Popular products & combos resolution
+  const popularResolved = useMemo(() => {
+    if (!isPopularOnly) return { popularProds: [], popularCombosList: [] };
+    const q = normalize(search);
+    const prodMap = new Map(products.map((p) => [p.id, p]));
+    const comboMap = new Map(combos.map((c) => [c.id, c]));
+
+    const popularProds: any[] = [];
+    const popularCombosList: Bundle[] = [];
+
+    for (const item of popularItems) {
+      if (item.is_bundle && item.bundle_id) {
+        const combo = comboMap.get(item.bundle_id);
+        if (combo && combo.is_active) {
+          if (
+            !q ||
+            normalize(combo.name).includes(q) ||
+            normalize(combo.barcode).includes(q) ||
+            (combo.items || []).some((it) => normalize(it.product_name).includes(q))
+          ) {
+            popularCombosList.push(combo);
+          }
+        }
+      } else if (!item.is_bundle && item.product_id) {
+        const prod = prodMap.get(item.product_id);
+        if (prod && !isService(prod) && !isUnitTracked(prod) && !isBatchTracked(prod)) {
+          if (!q || normalize(prod.name).includes(q) || normalize(prod.product_code).includes(q)) {
+            popularProds.push({ ...prod, units_sold: item.units_sold });
+          }
+        }
+      }
+    }
+
+    return { popularProds, popularCombosList };
+  }, [isPopularOnly, popularItems, products, combos, search]);
+
   const [pickerGroup, setPickerGroup] = useState<VariantGroup | null>(null);
+
+  const placeholderText = isCombosOnly
+    ? "Search combos by name..."
+    : isFavoritesOnly
+    ? "Search favorites…"
+    : isPopularOnly
+    ? "Search popular items…"
+    : "Search products or combos…";
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden p-2">
@@ -168,70 +282,181 @@ export default function ProductCatalog({ products, categoryId, onAddItem, showIm
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search products by name or code…"
+            placeholder={placeholderText}
             className="h-9 w-full rounded-md border border-[#E0E0E0] bg-white pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-[#0D47A1]"
           />
         </div>
 
-        <div className="flex shrink-0 gap-1 rounded-md border border-[#E0E0E0] bg-white p-1">
-          {DENSITY_OPTIONS.map((option) => {
-            const Icon = option.icon;
-            const active = density === option.key;
-            return (
-              <button
-                key={option.key}
-                type="button"
-                onClick={() => setDensity(option.key)}
-                title={`${option.label} — ${option.hint}`}
-                aria-pressed={active}
-                className={`flex h-11 w-11 items-center justify-center rounded transition ${
-                  active ? "bg-[#0D47A1] text-white" : "text-slate-400 hover:bg-slate-50 active:bg-slate-100"
-                }`}
-              >
-                <Icon size={15} />
-              </button>
-            );
-          })}
-        </div>
+        {!isCombosOnly && (
+          <div className="flex shrink-0 gap-1 rounded-md border border-[#E0E0E0] bg-white p-1">
+            {DENSITY_OPTIONS.map((option) => {
+              const Icon = option.icon;
+              const active = density === option.key;
+              return (
+                <button
+                  key={option.key}
+                  type="button"
+                  onClick={() => setDensity(option.key)}
+                  title={`${option.label} — ${option.hint}`}
+                  aria-pressed={active}
+                  className={`flex h-11 w-11 items-center justify-center rounded transition ${
+                    active ? "bg-[#0D47A1] text-white" : "text-slate-400 hover:bg-slate-50 active:bg-slate-100"
+                  }`}
+                >
+                  <Icon size={15} />
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       <div ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto">
-        {filtered.length === 0 ? (
-          <div className="flex min-h-[360px] items-center justify-center rounded-md border border-dashed border-[#E0E0E0] bg-white text-sm text-slate-400">
-            No items found
+        {/* Combos View */}
+        {isCombosOnly ? (
+          filteredCombos.length === 0 ? (
+            <div className="flex min-h-[360px] flex-col items-center justify-center rounded-md border border-dashed border-[#E0E0E0] bg-white text-sm text-slate-400">
+              <UtensilsCrossed size={32} className="mb-2 text-slate-300" />
+              <span>No active combos found</span>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredCombos.map((combo) => (
+                <ComboCard
+                  key={combo.id}
+                  combo={combo}
+                  onAdd={onAddCombo || (() => undefined)}
+                />
+              ))}
+            </div>
+          )
+        ) : isPopularOnly ? (
+          /* Popular View */
+          popularResolved.popularProds.length === 0 && popularResolved.popularCombosList.length === 0 ? (
+            <div className="flex min-h-[360px] flex-col items-center justify-center rounded-md border border-dashed border-[#E0E0E0] bg-white text-sm text-slate-400">
+              <Flame size={32} className="mb-2 text-rose-300" />
+              <span>{search ? "No matching popular items found" : "No popular items found for the last 30 days"}</span>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {popularResolved.popularCombosList.length > 0 && onAddCombo && (
+                <div>
+                  <div className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-orange-800">
+                    <UtensilsCrossed size={14} className="text-orange-600" />
+                    Popular Combos ({popularResolved.popularCombosList.length})
+                  </div>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {popularResolved.popularCombosList.map((combo) => (
+                      <ComboCard
+                        key={combo.id}
+                        combo={combo}
+                        onAdd={onAddCombo}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {popularResolved.popularProds.length > 0 && (
+                <div>
+                  {popularResolved.popularCombosList.length > 0 && (
+                    <div className="mb-2 mt-4 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-600">
+                      <Flame size={14} className="text-rose-500" />
+                      Popular Products ({popularResolved.popularProds.length})
+                    </div>
+                  )}
+                  <div
+                    className={`grid ${activeDensity.colsClass} gap-1`}
+                    style={rowHeight ? { gridAutoRows: `${rowHeight}px` } : undefined}
+                  >
+                    {popularResolved.popularProds.map((prod) => (
+                      <ProductCard
+                        key={prod.id}
+                        product={prod}
+                        onAdd={onAddItem}
+                        showImage={showImages}
+                        isFavorite={favSet.has(prod.id)}
+                        onToggleFavorite={onToggleFavorite}
+                        unitsSold={prod.units_sold}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )
+        ) : isFavoritesOnly && catalogItems.length === 0 ? (
+          /* Favorites Empty View */
+          <div className="flex min-h-[360px] flex-col items-center justify-center rounded-md border border-dashed border-[#E0E0E0] bg-white text-sm text-slate-400">
+            <Star size={32} className="mb-2 text-amber-300" />
+            <span>{search ? "No matching favorites found" : "No favorites added yet. Click the star on any product to add it."}</span>
           </div>
         ) : (
-          <div
-            className={`grid ${activeDensity.colsClass} gap-1`}
-            style={rowHeight ? { gridAutoRows: `${rowHeight}px` } : undefined}
-          >
-            {catalogItems.map((item) =>
-              isVariantGroup(item) ? (
-                <ProductCard
-                  key={`group-${item.groupKey}`}
-                  product={{
-                    id: `group-${item.groupKey}`,
-                    name: item.displayName,
-                    price: item.fromPrice,
-                    image_url: item.variants[0]?.image_url,
-                    // Group tile is non-inventory (no out-of-stock/low
-                    // styling on the ambiguous collapsed button) UNLESS
-                    // every sibling variant is actually out of stock, in
-                    // which case it's marked tracked+empty so the normal
-                    // ProductCard out-of-stock disable/label kicks in
-                    // (2026-09-08 fix -- was unconditionally non_inventory,
-                    // so a fully-out group still looked orderable).
-                    is_non_inventory: !isGroupOutOfStock(item),
-                    stock: 0,
-                  }}
-                  onAdd={() => setPickerGroup(item)}
-                  showImage={showImages}
-                  priceLabel="From "
-                />
-              ) : (
-                <ProductCard key={item.id} product={item} onAdd={onAddItem} showImage={showImages} />
-              ),
+          /* Standard / Favorites Catalog View */
+          <div className="space-y-3">
+            {/* If searching in All and matching combos exist, show a Combos bar */}
+            {search && filteredCombos.length > 0 && onAddCombo && !isFavoritesOnly && (
+              <div className="rounded-lg border border-orange-200 bg-orange-50/40 p-2.5">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-orange-800">
+                    <UtensilsCrossed size={14} className="text-orange-600" />
+                    Matching Combos ({filteredCombos.length})
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {filteredCombos.map((combo) => (
+                    <ComboCard
+                      key={combo.id}
+                      combo={combo}
+                      onAdd={onAddCombo}
+                    />
+                  ))}
+                </div>
+              </div>
             )}
+
+            {filtered.length === 0 && (!search || filteredCombos.length === 0) ? (
+              <div className="flex min-h-[360px] items-center justify-center rounded-md border border-dashed border-[#E0E0E0] bg-white text-sm text-slate-400">
+                {loading && products.length === 0
+                  ? "Loading menu…"
+                  : emptyMenuMessage && products.length === 0
+                    ? emptyMenuMessage
+                    : "No items found"}
+              </div>
+            ) : filtered.length > 0 ? (
+              <div
+                className={`grid ${activeDensity.colsClass} gap-1`}
+                style={rowHeight ? { gridAutoRows: `${rowHeight}px` } : undefined}
+              >
+                {catalogItems.map((item) =>
+                  isVariantGroup(item) ? (
+                    <ProductCard
+                      key={`group-${item.groupKey}`}
+                      product={{
+                        id: `group-${item.groupKey}`,
+                        name: item.displayName,
+                        price: item.fromPrice,
+                        image_url: item.variants[0]?.image_url,
+                        is_non_inventory: !isGroupOutOfStock(item),
+                        stock: 0,
+                      }}
+                      onAdd={() => setPickerGroup(item)}
+                      showImage={showImages}
+                      priceLabel="From "
+                    />
+                  ) : (
+                    <ProductCard
+                      key={item.id}
+                      product={item}
+                      onAdd={onAddItem}
+                      showImage={showImages}
+                      isFavorite={favSet.has(item.id)}
+                      onToggleFavorite={onToggleFavorite}
+                    />
+                  ),
+                )}
+              </div>
+            ) : null}
           </div>
         )}
       </div>
@@ -247,16 +472,108 @@ export default function ProductCatalog({ products, categoryId, onAddItem, showIm
   );
 }
 
+function ComboCard({
+  combo,
+  onAdd,
+}: {
+  combo: Bundle;
+  onAdd: (b: Bundle, qty: number) => void;
+}) {
+  const [qty, setQty] = useState(1);
+  const items = combo.items || [];
+
+  return (
+    <div className="flex flex-col justify-between rounded-xl border border-orange-200 bg-gradient-to-b from-orange-50/30 to-white p-3 shadow-xs transition hover:border-orange-400 hover:shadow-md">
+      <div>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-extrabold uppercase text-orange-700">
+                Combo
+              </span>
+              <h3 className="truncate text-sm font-bold text-[#081b3f]" title={combo.name}>
+                {combo.name}
+              </h3>
+            </div>
+          </div>
+          <span className="shrink-0 text-sm font-extrabold text-emerald-600">
+            ₹{Number(combo.price || 0).toFixed(2)}
+          </span>
+        </div>
+
+        {/* Included products */}
+        <div className="mt-2 space-y-1">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            Included ({items.length}):
+          </span>
+          <div className="flex flex-wrap gap-1">
+            {items.map((it, idx) => (
+              <span
+                key={idx}
+                className="inline-flex items-center rounded bg-slate-50 border border-slate-200/80 px-1.5 py-0.5 text-[11px] font-medium text-slate-700"
+              >
+                <span className="font-bold text-orange-600 mr-1">{it.qty}×</span>
+                {it.product_name || `Item #${it.product_id}`}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
+        {/* Quantity Selection */}
+        <div className="flex items-center gap-0.5 rounded-md border border-slate-200 bg-white p-0.5">
+          <button
+            type="button"
+            onClick={() => setQty((q) => Math.max(1, q - 1))}
+            className="flex h-7 w-7 items-center justify-center rounded text-slate-600 hover:bg-slate-100 active:bg-slate-200"
+            title="Decrease quantity"
+          >
+            <Minus size={12} />
+          </button>
+          <span className="w-6 text-center text-xs font-bold text-slate-800">{qty}</span>
+          <button
+            type="button"
+            onClick={() => setQty((q) => q + 1)}
+            className="flex h-7 w-7 items-center justify-center rounded text-slate-600 hover:bg-slate-100 active:bg-slate-200"
+            title="Increase quantity"
+          >
+            <Plus size={12} />
+          </button>
+        </div>
+
+        {/* Add Button */}
+        <button
+          type="button"
+          onClick={() => {
+            onAdd(combo, qty);
+            setQty(1);
+          }}
+          className="flex-1 h-8 rounded-md bg-[#0D47A1] px-2.5 text-xs font-bold uppercase tracking-wide text-white transition hover:bg-[#0a3880] active:scale-95 shadow-xs"
+        >
+          Add • ₹{(Number(combo.price || 0) * qty).toFixed(2)}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function ProductCard({
   product,
   onAdd,
   showImage,
   priceLabel = "",
+  isFavorite = false,
+  onToggleFavorite,
+  unitsSold,
 }: {
   product: any;
   onAdd: (p: any) => void;
   showImage: boolean;
   priceLabel?: string;
+  isFavorite?: boolean;
+  onToggleFavorite?: (productId: number) => void;
+  unitsSold?: number;
 }) {
   const [imgOk, setImgOk] = useState(Boolean(product.image_url));
   const stockStatus = getStockStatus(product);
@@ -271,12 +588,38 @@ function ProductCard({
       title={isOut ? `${name} — Out of stock` : `Add ${name} to cart`}
       className={`group relative flex h-full flex-col overflow-hidden rounded-lg border border-[#E0E0E0] bg-white text-left transition hover:-translate-y-0.5 hover:border-[#0D47A1]/40 hover:shadow-md active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D47A1] ${stockLineClass(stockStatus)} ${isOut ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
     >
+      {/* Star button for toggling favorite */}
+      {onToggleFavorite && typeof product.id === "number" && (
+        <span
+          role="button"
+          tabIndex={0}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFavorite(product.id);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.stopPropagation();
+              onToggleFavorite(product.id);
+            }
+          }}
+          title={isFavorite ? "Remove from favorites" : "Add to favorites"}
+          className="absolute top-1.5 right-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-white/85 backdrop-blur-xs shadow-xs hover:bg-white active:scale-90 transition text-slate-400 hover:text-amber-500 cursor-pointer"
+        >
+          <Star
+            size={13}
+            className={isFavorite ? "fill-amber-400 text-amber-500" : "hover:fill-amber-200"}
+          />
+        </span>
+      )}
+
+      {unitsSold !== undefined && unitsSold > 0 && (
+        <span className="absolute top-1.5 left-1.5 z-10 rounded bg-rose-500/90 px-1.5 py-0.5 text-[9px] font-extrabold text-white shadow-xs">
+          {unitsSold} sold
+        </span>
+      )}
+
       {showImage && (
-        // flex-1 (not a fixed h-24) -- stretches to fill whatever row
-        // height the grid gives this card (see useFixedRowHeight above),
-        // shrinking gracefully on a shorter viewport instead of the fixed
-        // image height forcing the card taller than its grid row and
-        // getting clipped.
         <div className="relative min-h-0 w-full flex-1 shrink-0 overflow-hidden bg-slate-100">
           {imgOk && product.image_url ? (
             <img

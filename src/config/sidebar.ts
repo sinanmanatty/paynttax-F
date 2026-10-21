@@ -223,6 +223,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "JOURNAL",
         },
         {
+          name: "Contra",
+          path: "/accounting/contra",
+          permission: "JOURNAL",
+        },
+        {
           name: "Petty Cash",
           path: "/accounting/petty-cash",
           permission: "PETTY_CASH",
@@ -708,6 +713,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "JOURNAL",
         },
         {
+          name: "Contra",
+          path: "/accounting/contra",
+          permission: "JOURNAL",
+        },
+        {
           name: "Petty Cash",
           path: "/accounting/petty-cash",
           permission: "PETTY_CASH",
@@ -721,11 +731,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "Debit Note",
           path: "/inventory/debit-note",
           permission: "DEBIT_NOTE",
-        },
-        {
-          name: "Bank Reconciliation",
-          path: "/accounting/bank-reconciliation",
-          permission: "BANK_RECONCILIATION",
         },
       ],
     },

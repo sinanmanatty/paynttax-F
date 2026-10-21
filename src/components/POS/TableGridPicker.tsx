@@ -14,12 +14,17 @@
 // returned by GET /tables -- just wasn't wired through to this grid or
 // its callers' row-mapping until now). Each table card stays a single
 // button -- no sub-buttons -- so it remains one massive touch target.
+import { kotHasNoActiveItems, kotOpenAmount } from "../../utils/kotOpenAmount";
+import type { LoadStatus } from "../../utils/loadStatus";
+
 export type TableGridRow = {
   id: number;
   name: string;
   floor_name?: string | null;
   section_name?: string | null;
   number_of_chairs?: number | null;
+  // Owning branch (null/undefined == historical unassigned table).
+  branch_id?: number | null;
 };
 
 export type ActiveKot = {
@@ -27,13 +32,22 @@ export type ActiveKot = {
   kot_no?: string;
   table_id: number | null;
   is_cancelled: boolean;
+  merged_into_kot_id?: number | null;
   billing_state: "not_billed" | "partially_billed" | "fully_billed";
   grand_total: number;
+  unbilled_grand_total?: number | null;
+  // Present on the KOT list payload; used to ignore KOTs whose every line is cancelled.
+  items?: Array<{ line_status?: string | null; qty?: number | string | null }>;
 };
 
 export function kotsForTable(activeKots: ActiveKot[], tableId: number) {
   return activeKots.filter(
-    (k) => k.table_id === tableId && !k.is_cancelled && k.billing_state !== "fully_billed",
+    (k) =>
+      k.table_id === tableId &&
+      !k.is_cancelled &&
+      k.merged_into_kot_id == null &&
+      k.billing_state !== "fully_billed" &&
+      !kotHasNoActiveItems(k),
   );
 }
 
@@ -71,6 +85,10 @@ type Props = {
   selectedTableId?: number | null;
   onSelectTable: (table: TableGridRow) => void;
   emptyMessage?: string;
+  // Request lifecycle of `tables`. "No tables" is only shown once the request
+  // succeeded ("ready"); loading and failed requests get their own message.
+  status?: LoadStatus;
+  onRetry?: () => void;
   className?: string;
   // Column breakpoints -- the cashier's OrderModeModal renders this inside
   // a max-w-2xl dialog (2/3/4 cols is already plenty), while the waiter's
@@ -86,6 +104,8 @@ export default function TableGridPicker({
   selectedTableId = null,
   onSelectTable,
   emptyMessage = "No tables configured yet.",
+  status = "ready",
+  onRetry,
   className = "",
   columnsClassName = "grid-cols-2 sm:grid-cols-3 md:grid-cols-4",
 }: Props) {
@@ -108,7 +128,7 @@ export default function TableGridPicker({
             {sectionTables.map((table) => {
               const running = kotsForTable(activeKots, table.id);
               const occupied = running.length > 0;
-              const total = running.reduce((sum, k) => sum + (k.grand_total || 0), 0);
+              const total = running.reduce((sum, k) => sum + kotOpenAmount(k), 0);
               const selected = selectedTableId === table.id;
 
               return (
@@ -162,7 +182,26 @@ export default function TableGridPicker({
           </div>
         </div>
       ))}
-      {tables.length === 0 && (
+      {tables.length === 0 && status === "loading" && (
+        <div role="status" className="p-10 text-center text-slate-400">
+          Loading tables...
+        </div>
+      )}
+      {tables.length === 0 && status === "error" && (
+        <div role="alert" className="p-10 text-center text-red-600">
+          <p>Could not load tables.</p>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="mt-3 h-10 rounded-md border border-red-300 bg-red-50 px-4 text-sm font-bold text-red-700 hover:bg-red-100"
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      )}
+      {tables.length === 0 && status === "ready" && (
         <div className="p-10 text-center text-slate-400">{emptyMessage}</div>
       )}
     </div>

@@ -61,6 +61,8 @@ type Props = {
   // POS-CHARGES-01: when set, Hold is disabled (unsent V2 draft would lose
   // its server-side charges). Undefined = legacy/normal Hold.
   holdUnavailableReason?: string;
+  canCancelKot?: boolean;
+  onCancelKot?: () => void;
 };
 
 // "Card" is the cashier-facing label; backend key stays BANK (same
@@ -104,6 +106,8 @@ export default function ActionControls({
   onPrintDeliverySlip,
   settlementUnavailableReason,
   holdUnavailableReason,
+  canCancelKot = false,
+  onCancelKot,
 }: Props) {
   const settleBlocked = Boolean(settlementUnavailableReason);
   // Waiter/Kitchen Staff structure (2026-09-01): a waiter punches orders
@@ -128,6 +132,25 @@ export default function ActionControls({
 
   return (
     <div className="space-y-2 border-t border-[#E0E0E0] p-2.5">
+      {/* Conditional notices/buttons live ABOVE the payment row: this panel is
+          bottom-anchored under the cart, so anything that appears later (after
+          KOT send, a blocked-settlement notice, Due hint) must grow upward and
+          never push the Cash/Card/Due row or Save/KOT buttons under the cursor. */}
+      {showDeliverySlip && onPrintDeliverySlip && (
+        <button
+          type="button"
+          onClick={onPrintDeliverySlip}
+          className="h-11 w-full rounded-md bg-[#0369A1] text-sm font-bold text-white transition hover:bg-[#035182] active:bg-[#023d61]"
+        >
+          PRINT DELIVERY SLIP
+        </button>
+      )}
+
+      {!isWaiter && !splitMode && paymentMode === "CREDIT" && (
+        <p className="text-[11px] text-amber-700">
+          Billed to customer's account — needs a real customer on the order.
+        </p>
+      )}
       {!isWaiter && (
         <div>
           {!splitMode && (
@@ -172,11 +195,6 @@ export default function ActionControls({
                   ))}
                 </Select>
               )}
-              {paymentMode === "CREDIT" && (
-                <p className="mt-1.5 text-[11px] text-amber-700">
-                  Billed to customer's account — needs a real customer on the order.
-                </p>
-              )}
             </>
           )}
 
@@ -202,16 +220,6 @@ export default function ActionControls({
         </div>
       )}
 
-      {showDeliverySlip && onPrintDeliverySlip && (
-        <button
-          type="button"
-          onClick={onPrintDeliverySlip}
-          className="h-11 w-full rounded-md bg-[#0369A1] text-sm font-bold text-white transition hover:bg-[#035182] active:bg-[#023d61]"
-        >
-          PRINT DELIVERY SLIP
-        </button>
-      )}
-
       {/* Settlement + kitchen, one row (2026-09-04, was 3 stacked rows --
           cost too much vertical space from the cart item list above it).
           Save/Print/EBill first (settlement), then KOT/KOT+Print
@@ -235,7 +243,7 @@ export default function ActionControls({
             title={settlementUnavailableReason}
             onClick={onSettleBill}
             disabled={settleBlocked || !canSettleBill || settling || (splitMode && splitRemaining !== 0)}
-            className="h-11 flex-1 rounded-md bg-[#2E7D32] text-[11px] font-bold uppercase text-white transition hover:bg-[#276b2a] active:bg-[#1f5a22] disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-11 min-w-0 flex-1 rounded-md px-0.5 bg-[#2E7D32] text-[10px] font-bold uppercase sm:text-[11px] text-white transition hover:bg-[#276b2a] active:bg-[#1f5a22] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {settling ? "Saving…" : "Save"}
           </button>
@@ -244,7 +252,7 @@ export default function ActionControls({
             title={settlementUnavailableReason}
             onClick={onSettleBillAndPrint}
             disabled={settleBlocked || !canSettleBill || settling || (splitMode && splitRemaining !== 0)}
-            className="h-11 flex-1 rounded-md bg-[#2E7D32] text-[11px] font-bold uppercase text-white transition hover:bg-[#276b2a] active:bg-[#1f5a22] disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-11 min-w-0 flex-1 rounded-md px-0.5 bg-[#2E7D32] text-[10px] font-bold uppercase sm:text-[11px] text-white transition hover:bg-[#276b2a] active:bg-[#1f5a22] disabled:cursor-not-allowed disabled:opacity-50"
           >
             Print
           </button>
@@ -252,7 +260,7 @@ export default function ActionControls({
             type="button"
             disabled
             title="Email delivery not set up yet -- needs a backend email/PDF endpoint"
-            className="h-11 flex-1 cursor-not-allowed rounded-md bg-slate-100 text-[11px] font-bold uppercase text-slate-400"
+            className="h-11 flex-1 cursor-not-allowed rounded-md bg-slate-100 text-[10px] font-bold uppercase sm:text-[11px] text-slate-400"
           >
             EBill
           </button>
@@ -262,7 +270,7 @@ export default function ActionControls({
                 type="button"
                 onClick={onSendToKot}
                 disabled={!canSendToKot || sending}
-                className="h-11 flex-1 rounded-md bg-[#1565C0] text-[11px] font-bold uppercase text-white transition hover:bg-[#0d4e9e] active:bg-[#0a3d7d] disabled:cursor-not-allowed disabled:opacity-50"
+                className="h-11 min-w-0 flex-1 rounded-md px-0.5 bg-[#1565C0] text-[10px] font-bold uppercase sm:text-[11px] text-white transition hover:bg-[#0d4e9e] active:bg-[#0a3d7d] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {sending ? "Sending…" : "KOT"}
               </button>
@@ -270,7 +278,7 @@ export default function ActionControls({
                 type="button"
                 onClick={onSendToKotAndPrint}
                 disabled={!canSendToKot || sending}
-                className="h-11 flex-1 rounded-md bg-[#1565C0] text-[11px] font-bold uppercase text-white transition hover:bg-[#0d4e9e] active:bg-[#0a3d7d] disabled:cursor-not-allowed disabled:opacity-50"
+                className="h-11 min-w-0 flex-1 rounded-md px-0.5 bg-[#1565C0] text-[10px] font-bold uppercase sm:text-[11px] text-white transition hover:bg-[#0d4e9e] active:bg-[#0a3d7d] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 KOT+Print
               </button>
@@ -309,6 +317,16 @@ export default function ActionControls({
             className="h-11 rounded-md bg-[#DC2626] px-4 text-[11px] font-bold uppercase text-white transition hover:bg-[#c11f1f] active:bg-[#a91b1b]"
           >
             Discard
+          </button>
+        )}
+        {!isWaiter && canCancelKot && onCancelKot && (
+          <button
+            type="button"
+            onClick={onCancelKot}
+            className="h-11 rounded-md border border-red-300 bg-red-50 px-4 text-[11px] font-bold uppercase text-red-700 transition hover:bg-red-100 active:bg-red-200"
+            title="Cancel active kitchen order ticket (requires manager authorization)"
+          >
+            Cancel KOT
           </button>
         )}
       </div>

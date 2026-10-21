@@ -12,7 +12,13 @@ interface OrderTypeFormProps {
 // ORDER_TYPE_SLOTS, which was already rendering a Delivery tab that
 // could never actually be enabled without an Order Type row set to this
 // exact order_mode value existing.
+// Fulfillment modes are Dine In / Takeaway / Delivery. "Online" is kept for
+// aggregator/order-source entries (Zomato, Swiggy, ...): the POS uses Online
+// rows as Aggregator Platform suggestions, so existing rows keep working.
 const orderModes = ["Dine In", "Takeaway", "Delivery", "Online"];
+const ORDER_MODE_LABELS: Record<string, string> = {
+  Online: "Online (order source, e.g. Zomato / Swiggy)",
+};
 
 export default function OrderTypeForm({
   mode = "create",
@@ -70,7 +76,7 @@ export default function OrderTypeForm({
         </div>
 
         <div>
-          <label className="label">Order mode</label>
+          <label className="label">Fulfillment mode</label>
           <Select
             name="order_mode"
             className="input bg-white"
@@ -82,10 +88,13 @@ export default function OrderTypeForm({
             <option value="">Select order mode</option>
             {orderModes.map((mode) => (
               <option key={mode} value={mode}>
-                {mode}
+                {ORDER_MODE_LABELS[mode] ?? mode}
               </option>
             ))}
           </Select>
+          <p className="mt-1 text-xs text-slate-500">
+            Dine In, Takeaway or Delivery for standard orders. Use Online for delivery apps such as Zomato or Swiggy.
+          </p>
         </div>
 
       </div>

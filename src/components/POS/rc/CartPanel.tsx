@@ -1,3 +1,4 @@
+import { Fragment, useMemo } from "react";
 import { Minus, Plus, Trash2, User } from "lucide-react";
 import { useAuthStore } from "../../../store/authStore";
 import type { CartLine, OrderType } from "../../../store/posOrderStore";
@@ -5,6 +6,7 @@ import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../../utils/ma
 import type { OfferPreview, CartPromotionPreview } from "../../../services/billing/offerResolutionService";
 import POSOfferPopover from "../POSOfferPopover";
 import { offersForProduct } from "../../Billing/productOfferMatches";
+import type { LoadStatus } from "../../../utils/loadStatus";
 
 type Props = {
   cart: CartLine[];
@@ -13,6 +15,11 @@ type Props = {
   declinedOfferCampaignIds?: number[];
   onToggleCartPromotion?: (id: number, apply: boolean) => void;
   orderTypes: OrderType[];
+  // Order types load on their own request: while it is pending the tabs show a
+  // loading state, and a failed request shows an error + Retry instead of
+  // looking like "no order types configured".
+  orderTypesStatus?: LoadStatus;
+  onRetryOrderTypes?: () => void;
   activeOrderType: OrderType | null;
   onOrderTypeChange: (orderType: OrderType) => void;
   onUpdateQty: (lineKey: string, delta: number) => void;
@@ -43,19 +50,25 @@ type Props = {
   // useOfferPreviews.ts. Backend remains sole authority at
   // create_kot/create_invoice time.
   offerPreviews?: Record<number, OfferPreview>;
+  additionalChargesSlot?: React.ReactNode;
+  v2Charges?: { id: number; name: string; amount: string; tax_exempt?: boolean; tax_rate?: string | null; status: string }[];
+  canVoidItem?: boolean;
+  onVoidSentItem?: (line: CartLine) => void;
 };
 
 // Same 3-stage vocabulary as KDSPage.tsx / WaiterOrderScreen.tsx
-// (KOTItem.line_status).
+// (KOTItem.line_status), plus cancelled/void state.
 const STATUS_BADGE: Record<string, string> = {
   pending: "bg-slate-200 text-slate-600",
   in_progress: "bg-amber-200 text-amber-800",
   completed: "bg-emerald-200 text-emerald-800",
+  cancelled: "bg-red-100 text-red-700",
 };
 const STATUS_LABEL: Record<string, string> = {
   pending: "PENDING",
   in_progress: "COOKING",
   completed: "READY",
+  cancelled: "VOID",
 };
 
 // Reference design always shows these 4 order-type tabs with fixed colors,
@@ -77,6 +90,8 @@ export default function CartPanel({
   declinedOfferCampaignIds = [],
   onToggleCartPromotion,
   orderTypes,
+  orderTypesStatus = "ready",
+  onRetryOrderTypes,
   activeOrderType,
   onOrderTypeChange,
   onUpdateQty,
@@ -89,17 +104,54 @@ export default function CartPanel({
   onCustomerClick,
   itemStatusById,
   offerPreviews,
+  additionalChargesSlot,
+  v2Charges,
+  canVoidItem = false,
+  onVoidSentItem,
 }: Props) {
   const isWaiter = useAuthStore((state) => state.staffRole === "waiter");
-  const rows = cart.map((line) =>
-    calcPreviewSalesLine(line, "exclusive"),
+
+  const rows = cart.map((line) => calcPreviewSalesLine(line, "exclusive"));
+  // Manual/legacy fee lines (isFeeLine) are shown by the charges slot, not as item rows.
+  const productLines = cart.filter((line) => !line.isFeeLine);
+
+  // POS V2 additional charges: server records on the active order. They are
+  // billed on their own (tax per charge, no share of the header discount --
+  // same rule as the backend settlement), so they are added AFTER the invoice
+  // discount was allocated over the product lines. Never part of `cart`, so
+  // they cannot be counted twice.
+  const chargeLines = useMemo(
+    () =>
+      (v2Charges ?? [])
+        .filter((c) => c.status === "active")
+        .map((c) => ({
+          qty: 1,
+          rate: parseFloat(c.amount) || 0,
+          discount_pct: 0,
+          tax_pct: c.tax_exempt ? 0 : parseFloat(c.tax_rate || "0") || 0,
+        })),
+    [v2Charges],
   );
   // Invoice discount is allocated to the lines before tax (shared rule).
-  const totals = calcPreviewSalesInvoice(pricingCart ?? cart, "exclusive", discountAmount).totals;
+  const productTotals = calcPreviewSalesInvoice(pricingCart ?? cart, "exclusive", discountAmount).totals;
+  const totals = useMemo(() => {
+    if (chargeLines.length === 0) return productTotals;
+    const ch = calcPreviewSalesInvoice(chargeLines, "exclusive", 0).totals;
+    return {
+      ...productTotals,
+      sub_total: productTotals.sub_total + ch.sub_total,
+      tax_amount: productTotals.tax_amount + ch.tax_amount,
+      grand_total: productTotals.grand_total + ch.grand_total,
+    };
+  }, [productTotals, chargeLines]);
 
   return (
-    <aside className="flex min-h-0 w-[640px] flex-1 flex-col border-l border-[#E0E0E0] bg-white">
-      <div className="flex gap-2 border-b border-slate-200 p-2">
+    <aside className="flex min-h-0 w-full flex-1 flex-col border-l border-[#E0E0E0] bg-white lg:w-[640px]">
+      <div
+        className="flex gap-2 border-b border-slate-200 p-2"
+        aria-busy={orderTypesStatus === "loading"}
+        data-testid="order-type-tabs"
+      >
         {ORDER_TYPE_SLOTS.map((slot) => {
           const match = orderTypes.find((ot) => ot.name.toLowerCase().includes(slot.key));
           const isActive = !!match && activeOrderType?.id === match.id;
@@ -109,7 +161,8 @@ export default function CartPanel({
               type="button"
               disabled={!match}
               onClick={() => match && onOrderTypeChange(match)}
-              className={`h-11 flex-1 rounded-md text-xs font-bold tracking-wide transition active:scale-95 ${
+              className={`h-11 min-w-0 flex-1 rounded-md px-1 text-[11px] font-bold tracking-wide transition active:scale-95 sm:text-xs ${
+                orderTypesStatus === "loading" ? "animate-pulse " : ""}${
                 isActive
                   ? `${slot.activeClass} text-white`
                   : match
@@ -122,6 +175,24 @@ export default function CartPanel({
           );
         })}
       </div>
+      {orderTypesStatus === "loading" && (
+        <p role="status" className="border-b border-slate-200 px-3 py-1 text-[11px] text-slate-400">
+          Loading order types...
+        </p>
+      )}
+      {orderTypesStatus === "error" && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-3 py-1.5 text-[11px] text-red-700"
+        >
+          <span>Could not load order types.</span>
+          {onRetryOrderTypes && (
+            <button type="button" onClick={onRetryOrderTypes} className="font-bold underline">
+              Retry
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Customer -- avatar + name, tap to open the picker (search
           existing + "+ New Customer", CustomerModal/CustomerCreationDrawer
@@ -160,97 +231,182 @@ export default function CartPanel({
             </tr>
           </thead>
           <tbody>
-            {cart.map((line, i) => {
-              const row = rows[i];
-              const relevantOffers = offersForProduct(cartPromotionPreviews, Number(line.product_id), line.product_name, Number(line.qty || 0));
+            {productLines.map((line, idx) => {
+              const origIdx = cart.findIndex((l) => l.line_key === line.line_key);
+              const row = rows[origIdx >= 0 ? origIdx : idx];
+              const isComboParent = Boolean(line.isComboParent);
+              const isComboComponent = Boolean(!line.isComboParent && (line.isComboComponent || line.bundle_id != null));
+              const isFirstOfComboGroup =
+                isComboComponent &&
+                Boolean(line.bundle_instance_id) &&
+                productLines.findIndex((l) => l.bundle_instance_id === line.bundle_instance_id) === idx;
+              const comboGroupTotal = isFirstOfComboGroup
+                ? productLines
+                    .filter((l) => l.bundle_instance_id === line.bundle_instance_id)
+                    .reduce((sum, l) => sum + (Number(l.rate || 0) * Number(l.qty || 0)), 0)
+                : 0;
+              // Combo lines are priced by their bundle; product offers never apply to them.
+              const relevantOffers = isComboParent || isComboComponent
+                ? []
+                : offersForProduct(cartPromotionPreviews, Number(line.product_id), line.product_name, Number(line.qty || 0));
+              const preview = !isComboParent && !isComboComponent && line.product_id != null
+                ? offerPreviews?.[line.product_id]
+                : undefined;
               return (
-                <tr key={line.line_key} className="border-b border-slate-100">
-                  <td className="px-4 py-2 text-[#081b3f]">
-                    {line.product_name}
-                    {line.sentToKot && (
-                      <span
-                        className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                          (line.kot_item_id != null && STATUS_BADGE[itemStatusById[line.kot_item_id]]) ||
-                          "bg-slate-100 text-slate-500"
-                        }`}
-                      >
-                        {(line.kot_item_id != null && STATUS_LABEL[itemStatusById[line.kot_item_id]]) || "SENT"}
-                      </span>
-                    )}
-                    {(() => {
-                      const preview = line.product_id != null ? offerPreviews?.[line.product_id] : undefined;
-                      if (!preview?.applies) return null;
-                      const detailParts = [preview.campaign_name || "Offer"];
-                      if (preview.offer_rate != null) {
-                        detailParts.push(
-                          `Normal ${preview.normal_rate.toFixed(2)} to Offer ${preview.offer_rate.toFixed(2)}`,
-                          `Save ${(preview.normal_rate - preview.offer_rate).toFixed(2)}/unit`,
-                        );
-                      }
-                      if (preview.normal_qty > 0) {
-                        detailParts.push(`${preview.eligible_qty} qty offer / ${preview.normal_qty} qty normal`);
-                      }
-                      return (
-                        <span
-                          title={detailParts.join(" — ")}
-                          className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800"
-                        >
-                          OFFER{preview.normal_qty > 0 ? ` ${preview.eligible_qty}/${line.qty}` : ""}
+                <Fragment key={line.line_key}>
+                  {isFirstOfComboGroup && (
+                    <tr className="bg-orange-50/60 border-b border-orange-100">
+                      <td colSpan={4} className="px-4 py-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <div className="flex items-center gap-1.5">
+                            <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-orange-700">
+                              Combo
+                            </span>
+                            <span className="font-bold text-[#081b3f]">{line.bundle_name || "Combo"}</span>
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-500">
+                              SENT
+                            </span>
+                          </div>
+                          <span className="font-bold text-slate-700">
+                            Total: ₹{comboGroupTotal.toFixed(2)}
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+
+                  <tr className="border-b border-slate-100">
+                    <td className="px-4 py-2 text-[#081b3f]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {isComboComponent && (
+                          <span className="text-slate-400 font-mono text-xs pl-2">↳</span>
+                        )}
+                        <span className={`font-medium ${isComboParent ? "font-bold text-[#081b3f]" : isComboComponent ? "text-slate-700 text-xs" : ""}`}>
+                          {line.product_name}
                         </span>
-                      );
-                    })()}
-                    {!line.sentToKot && relevantOffers.length > 0 && (
-                      <span className="ml-1 inline-block align-middle">
-                        <POSOfferPopover
-                          previews={relevantOffers}
-                          declinedCampaignIds={declinedOfferCampaignIds}
-                          onToggle={onToggleCartPromotion || (() => {})}
-                          disabled={isWaiter || !onToggleCartPromotion}
-                        />
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-2 py-2">
-                    <div className="flex items-center justify-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onUpdateQty(line.line_key, -1)}
-                        className="flex h-11 w-11 items-center justify-center rounded border border-slate-300 text-slate-600 transition hover:bg-slate-50 active:bg-slate-100"
-                      >
-                        <Minus size={14} />
-                      </button>
-                      <span className="w-6 text-center font-semibold">{line.qty}</span>
-                      <button
-                        type="button"
-                        onClick={() => onUpdateQty(line.line_key, 1)}
-                        className="flex h-11 w-11 items-center justify-center rounded border border-slate-300 text-slate-600 transition hover:bg-slate-50 active:bg-slate-100"
-                      >
-                        <Plus size={14} />
-                      </button>
-                    </div>
-                  </td>
-                  <td className="px-4 py-2 text-right font-semibold text-[#081b3f]">
-                    ₹{row.total.toFixed(2)}
-                  </td>
-                  <td className="px-2 py-2 text-center">
-                    {/* Remove whole line -- only for items not yet fired to
-                        the kitchen. A sentToKot line can't be silently
-                        dropped from the cart view: it's already on a real
-                        KOT server-side, so hiding it here would desync the
-                        screen from what the kitchen actually has. Cancel
-                        the KOT (KotListPage) to undo a sent item instead. */}
-                    {!line.sentToKot && (
-                      <button
-                        type="button"
-                        onClick={() => onRemoveLine(line.line_key)}
-                        className="flex h-11 w-11 items-center justify-center rounded text-slate-400 transition hover:bg-red-50 hover:text-red-600 active:bg-red-100"
-                        title="Remove item"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    )}
-                  </td>
-                </tr>
+                        {line.isComboParent && (
+                          <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-extrabold uppercase text-orange-700">
+                            Combo
+                          </span>
+                        )}
+                        {line.sentToKot && (
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                              (line.kot_item_id != null && STATUS_BADGE[itemStatusById[line.kot_item_id]]) ||
+                              "bg-slate-100 text-slate-500"
+                            }`}
+                          >
+                            {(line.kot_item_id != null && STATUS_LABEL[itemStatusById[line.kot_item_id]]) || "SENT"}
+                          </span>
+                        )}
+                        {(() => {
+                          if (!preview?.applies) return null;
+                          const detailParts = [preview.campaign_name || "Offer"];
+                          if (preview.offer_rate != null) {
+                            detailParts.push(
+                              `Normal ${preview.normal_rate.toFixed(2)} to Offer ${preview.offer_rate.toFixed(2)}`,
+                              `Save ${(preview.normal_rate - preview.offer_rate).toFixed(2)}/unit`,
+                            );
+                          }
+                          if (preview.normal_qty > 0) {
+                            detailParts.push(`${preview.eligible_qty} qty offer / ${preview.normal_qty} qty normal`);
+                          }
+                          return (
+                            <span
+                              title={detailParts.join(" — ")}
+                              className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800"
+                            >
+                              OFFER{preview.normal_qty > 0 ? ` ${preview.eligible_qty}/${line.qty}` : ""}
+                            </span>
+                          );
+                        })()}
+                        {!line.sentToKot && relevantOffers.length > 0 && (
+                          <span className="ml-1 inline-block align-middle">
+                            <POSOfferPopover
+                              previews={relevantOffers}
+                              declinedCampaignIds={declinedOfferCampaignIds}
+                              onToggle={onToggleCartPromotion || (() => {})}
+                              disabled={isWaiter || !onToggleCartPromotion}
+                            />
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Unsent Combo Included Components Display */}
+                      {line.isComboParent && line.comboComponents && line.comboComponents.length > 0 && (
+                        <div className="mt-1.5 pl-2.5 border-l-2 border-orange-200 space-y-0.5 text-xs text-slate-500">
+                          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Included:</div>
+                          {line.comboComponents.map((comp, cidx) => (
+                            <div key={cidx} className="flex items-center gap-1.5">
+                              <span className="text-orange-600 font-bold">{comp.qty * line.qty}×</span>
+                              <span>{comp.product_name}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-2 py-2">
+                      {!line.sentToKot ? (
+                        <div className="flex items-center justify-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onUpdateQty(line.line_key, -1)}
+                            className="flex h-11 w-11 items-center justify-center rounded border border-slate-300 text-slate-600 transition hover:bg-slate-50 active:bg-slate-100"
+                          >
+                            <Minus size={14} />
+                          </button>
+                          <span className="w-6 text-center font-semibold">{line.qty}</span>
+                          <button
+                            type="button"
+                            onClick={() => onUpdateQty(line.line_key, 1)}
+                            className="flex h-11 w-11 items-center justify-center rounded border border-slate-300 text-slate-600 transition hover:bg-slate-50 active:bg-slate-100"
+                          >
+                            <Plus size={14} />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="text-center font-semibold text-slate-600">
+                          {line.qty} {line.unit || ""}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-2 text-right font-semibold text-[#081b3f]">
+                      <div>₹{row.total.toFixed(2)}</div>
+                      {line.isComboParent && line.qty > 1 && (
+                        <div className="text-[10px] text-slate-400 font-normal">@ ₹{line.rate.toFixed(2)}</div>
+                      )}
+                    </td>
+                    <td className="px-2 py-2 text-center">
+                      {/* Remove whole line -- only for items not yet fired to the kitchen.
+                          A sent line can only be voided through the KOT cancellation control
+                          (canVoidItem), never silently dropped from the cart view. */}
+                      {!line.sentToKot ? (
+                        <button
+                          type="button"
+                          onClick={() => onRemoveLine(line.line_key)}
+                          className="flex h-11 w-11 items-center justify-center rounded text-slate-400 transition hover:bg-red-50 hover:text-red-600 active:bg-red-100"
+                          title="Remove item"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      ) : (
+                        canVoidItem &&
+                        onVoidSentItem &&
+                        line.kot_item_id != null &&
+                        itemStatusById[line.kot_item_id] !== "cancelled" && (
+                          <button
+                            type="button"
+                            onClick={() => onVoidSentItem(line)}
+                            className="flex h-11 w-11 items-center justify-center rounded text-red-500 transition hover:bg-red-50 hover:text-red-700 active:bg-red-100"
+                            title="Void / Cancel this kitchen item"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )
+                      )}
+                    </td>
+                  </tr>
+                </Fragment>
               );
             })}
           </tbody>
@@ -262,6 +418,7 @@ export default function CartPanel({
           <span>Subtotal</span>
           <span>₹{totals.sub_total.toFixed(2)}</span>
         </div>
+
         <div className="flex justify-between text-slate-600">
           <span className="flex items-center gap-2">
             Discount
@@ -282,6 +439,7 @@ export default function CartPanel({
           </span>
           <span>₹{totals.discount_amount.toFixed(2)}</span>
         </div>
+        {additionalChargesSlot}
         <div className="flex justify-between text-slate-600">
           <span>Tax</span>
           <span>₹{totals.tax_amount.toFixed(2)}</span>
@@ -311,3 +469,4 @@ export default function CartPanel({
     </aside>
   );
 }
+

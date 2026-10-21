@@ -48,7 +48,7 @@ import {
 import { getAllPurchases } from "../../services/inventory/purchaseService";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 import { getPrintablePaymentMode } from "../../utils/printBankDetails";
-import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
+import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
 import Select from "../../components/common/Select";
 
 // ─── Map backend ReturnableItem → ProductTable's PresetItem shape ─────────────
@@ -179,6 +179,10 @@ export default function PurchaseReturnPage() {
   const [taxComponents, setTaxComponents] = useState<{ component_name: string; amount: number }[]>([]);
   const [itemsTotal, setItemsTotal] = useState(0); // subTotal + tax, pre discount/adjustment
   const [grandTotal, setGrandTotal] = useState(0); // final total, owned by SummaryCard
+  const [tenantCurrency, setTenantCurrency] = useState("");
+  useEffect(() => {
+    getTenantCurrency().then(setTenantCurrency).catch(() => {});
+  }, []);
 
   const [discountAmount, setDiscountAmount] = useState(0);
   const [adjustmentAmount, setAdjustmentAmount] = useState(0);
@@ -772,6 +776,7 @@ export default function PurchaseReturnPage() {
             sticky
             grandTotal={grandTotal}
             taxAmount={taxAmount}
+            currency={tenantCurrency || ""}
             onTertiary={handleReset}
             onSaveDraft={handleSaveDraftClick}
             saveDraftLoading={saving}

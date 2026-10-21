@@ -251,14 +251,6 @@ export default function CreationListPage<T extends { id: number }>({
     });
   };
 
-  const handlePrintRow = (row: T) => {
-    openPrintForm(config.breadcrumbType as any, {
-      title: config.entityLabel,
-      columns: printColumns,
-      rows: [row],
-    });
-  };
-
   const handleExport = () => {
     exportTableToExcel(printColumns, displayedData, config.breadcrumbType);
   };
@@ -455,13 +447,10 @@ export default function CreationListPage<T extends { id: number }>({
               columns={config.columns}
               data={displayedData}
               pagination
-              expandable={config.expandable}
               fillHeight={config.fillHeight}
-              renderExpanded={config.renderExpanded}
-              actions={{ edit: true, print: true, delete: Boolean(config.remove) }}
+              actions={{ edit: true, delete: Boolean(config.remove) }}
               onActionClick={(type, row) => {
                 if (type === "edit") handleEdit(row);
-                if (type === "print") handlePrintRow(row);
                 if (type === "delete") setDeleteRow(row);
               }}
             />

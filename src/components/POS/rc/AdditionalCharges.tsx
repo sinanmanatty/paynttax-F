@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 
 import {
@@ -12,23 +12,29 @@ import {
   type PosOrderMode,
 } from "../../../services/billing/posOrderService";
 
-// POS-CHARGES-01 -- Additional Charges (payment summary section).
-//
-// Rendered ONLY when the tenant's charges_v2_enabled flag is on. Charges are
-// never cart rows and never added automatically: the cashier picks them
-// (quick suggestions for the current order mode, or "+ Add Charge"). Every
-// row is a server record on the active POS order; amounts shown are the
-// server's strings. Charges may be added while the order is still being
-// prepared: the first add creates a DRAFT order (ensureOrder) that the first
-// KOT round later opens; clearing the screen discards the draft. Tax on charges and the final payable are NOT computed
-// here -- that is settlement work (Batch B), so no combined total is shown.
+export type LegacyCharge = {
+  line_key: string;
+  name: string;
+  amount: number;
+};
+
 type Props = {
-  order: PosOrder | null;
-  orderMode: PosOrderMode;
+  // V2 Props
+  order?: PosOrder | null;
+  orderMode?: PosOrderMode;
+  onChange?: (order: PosOrder) => void;
+  ensureOrder?: () => Promise<PosOrder | null>;
+
+  // Legacy Props
+  legacyMode?: boolean;
+  legacyCharges?: LegacyCharge[];
+  onAddLegacyCharge?: (name: string, amount: number) => void;
+  onUpdateLegacyCharge?: (lineKey: string, amount: number) => void;
+  onRemoveLegacyCharge?: (lineKey: string) => void;
+
+  // Shared
   canManage: boolean;
-  onChange: (order: PosOrder) => void;
-  // Creates (or returns) the draft order on first use.
-  ensureOrder: () => Promise<PosOrder | null>;
+  defaultExpanded?: boolean;
 };
 
 type ApiError = { response?: { status?: number; data?: { detail?: unknown } } };
@@ -51,49 +57,99 @@ const taxText = (t?: PosChargeType) => {
   }`;
 };
 
-export default function AdditionalCharges({ order, orderMode, canManage, onChange, ensureOrder }: Props) {
+type EditTarget = {
+  idOrKey: number | string;
+  name: string;
+  amount: number;
+} | null;
+
+export default function AdditionalCharges({
+  order = null,
+  orderMode: _orderMode = "dine_in",
+  canManage,
+  onChange,
+  ensureOrder,
+  legacyMode = false,
+  legacyCharges = [],
+  onAddLegacyCharge,
+  onUpdateLegacyCharge,
+  onRemoveLegacyCharge,
+  defaultExpanded,
+}: Props) {
   const [types, setTypes] = useState<PosChargeType[]>([]);
   const [busy, setBusy] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [typeId, setTypeId] = useState<number | "">("");
-  const [description, setDescription] = useState("");
+  const [isExpanded, setIsExpanded] = useState(defaultExpanded ?? false);
+
+  // Modal state
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<EditTarget>(null);
+  const [chargeName, setChargeName] = useState("");
   const [amount, setAmount] = useState("");
-  const [editId, setEditId] = useState<number | null>(null);
-  const [editAmount, setEditAmount] = useState("");
+
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (legacyMode) return;
     listPosChargeTypes()
       .then(setTypes)
       .catch(() => setTypes([]));
-  }, []);
+  }, [legacyMode]);
+
+  // Handle Escape key to close modal
+  useEffect(() => {
+    if (!modalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !busy) {
+        closeModal();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [modalOpen, busy]);
+
+  // Lock body scroll and focus first input when modal opens
+  useEffect(() => {
+    if (!modalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const timer = setTimeout(() => {
+      nameInputRef.current?.focus();
+    }, 50);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      clearTimeout(timer);
+    };
+  }, [modalOpen]);
+
+  const otherType = useMemo(
+    () => types.find((t) => t.is_active && t.kind === "other"),
+    [types],
+  );
+  const v2Configured = Boolean(otherType && otherType.configured);
 
   const typeById = useMemo(() => new Map(types.map((t) => [t.id, t])), [types]);
-  const active = (order?.charges ?? []).filter((c) => c.status === "active");
-  const editable = canManage && (!order || order.status === "draft" || order.status === "open");
-  // Server suggestions once the order exists; before that, the same rule
-  // applied to the configured types (display only -- adding is server-side).
-  const suggestions = order
-    ? order.suggested_charges
-    : types
-        .filter(
-          (t) =>
-            t.is_active &&
-            t.configured &&
-            t.kind !== "other" &&
-            (t.suggest_modes ?? []).includes(orderMode) &&
-            Number(t.default_amount) > 0,
-        )
-        .map((t) => ({ charge_type_id: t.id, code: t.code, name: t.name, kind: t.kind, amount: t.default_amount }));
-
-  // Packaging/Delivery once per order; "Other" may repeat (each with its own
-  // description). Only fully configured types can be chosen.
-  const choosable = types.filter(
-    (t) => t.is_active && t.configured && (t.kind === "other" || !active.some((c) => c.charge_type_id === t.id)),
+  const activeV2 = useMemo(
+    () => (order?.charges ?? []).filter((c) => c.status === "active"),
+    [order?.charges],
   );
-  const selected = typeId === "" ? undefined : typeById.get(typeId);
-  const needsDescription = selected?.kind === "other";
 
-  const run = async (fn: (o: PosOrder) => Promise<PosOrder>, done?: () => void) => {
+  const editable = canManage && (legacyMode || !order || order.status === "draft" || order.status === "open");
+
+  const hasCharges = legacyMode ? (legacyCharges && legacyCharges.length > 0) : activeV2.length > 0;
+  const chargeCount = legacyMode ? (legacyCharges?.length ?? 0) : activeV2.length;
+
+  const totalChargesNum = useMemo(() => {
+    if (legacyMode) {
+      return legacyCharges.reduce((sum, c) => sum + (c.amount || 0), 0);
+    }
+    return activeV2.reduce((sum, c) => sum + (parseFloat(c.amount) || 0), 0);
+  }, [legacyMode, legacyCharges, activeV2]);
+
+  const totalChargesStr = `₹${totalChargesNum.toFixed(2)}`;
+
+  const runV2 = async (fn: (o: PosOrder) => Promise<PosOrder>, done?: () => void) => {
+    if (!ensureOrder || !onChange) return;
     setBusy(true);
     let target: PosOrder | null = order;
     try {
@@ -117,196 +173,300 @@ export default function AdditionalCharges({ order, orderMode, canManage, onChang
     }
   };
 
-  const resetForm = () => {
-    setAdding(false);
-    setTypeId("");
-    setDescription("");
+  const openAddModal = () => {
+    setEditTarget(null);
+    setChargeName("");
+    setAmount("");
+    setModalOpen(true);
+  };
+
+  const openEditModal = (idOrKey: number | string, name: string, currentAmount: number) => {
+    setEditTarget({ idOrKey, name, amount: currentAmount });
+    setChargeName(name);
+    setAmount(String(currentAmount));
+    setModalOpen(true);
+  };
+
+  const closeModal = () => {
+    if (busy) return;
+    setModalOpen(false);
+    setEditTarget(null);
+    setChargeName("");
     setAmount("");
   };
 
-  const submitAdd = () => {
-    if (!selected) return toast.error("Choose a charge type");
-    if (needsDescription && !description.trim()) return toast.error("Description is required for Other charges");
-    if (!(Number(amount) > 0)) return toast.error("Enter an amount greater than 0");
-    run((o) => addPosCharge(o.id, selected.id, o.version, amount.trim(), description.trim() || undefined), resetForm);
+  const handleSubmit = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (busy) return;
+
+    const trimmedName = chargeName.trim();
+    if (!trimmedName) {
+      toast.error("Charge Name is required");
+      return;
+    }
+    const numAmount = Number(amount.trim());
+    if (!(numAmount > 0)) {
+      toast.error("Enter an amount greater than 0");
+      return;
+    }
+
+    if (editTarget) {
+      // Editing existing charge
+      if (legacyMode) {
+        onUpdateLegacyCharge?.(String(editTarget.idOrKey), numAmount);
+        setModalOpen(false);
+        setEditTarget(null);
+        return;
+      }
+      runV2(
+        (o) => updatePosCharge(o.id, Number(editTarget.idOrKey), amount.trim(), o.version),
+        () => {
+          setModalOpen(false);
+          setEditTarget(null);
+        },
+      );
+    } else {
+      // Adding new charge
+      if (legacyMode) {
+        onAddLegacyCharge?.(trimmedName, numAmount);
+        setModalOpen(false);
+        setIsExpanded(true);
+        return;
+      }
+
+      if (!otherType || !otherType.configured) {
+        toast.error("An active 'Other' charge type must be configured in POS Settings");
+        return;
+      }
+
+      runV2(
+        (o) => addPosCharge(o.id, otherType.id, o.version, amount.trim(), trimmedName),
+        () => {
+          setModalOpen(false);
+          setIsExpanded(true);
+        },
+      );
+    }
+  };
+
+  const handleRemove = (idOrKey: number | string) => {
+    if (legacyMode) {
+      onRemoveLegacyCharge?.(String(idOrKey));
+      return;
+    }
+    runV2((o) => voidPosCharge(o.id, Number(idOrKey), o.version, "removed at POS"));
   };
 
   return (
-    <div className="border-t border-slate-200 px-3 py-2 text-sm" data-testid="additional-charges">
-      <div className="mb-1 flex items-center justify-between">
-        <span className="font-semibold text-slate-700">
-          Additional Charges
-          {order?.status === "draft" && (
-            <span className="ml-1 text-[10px] font-normal text-slate-400">(draft — not sent to kitchen)</span>
+    <div className="text-sm" data-testid="additional-charges">
+      {/* Compact single row in billing summary */}
+      <div className="flex items-center justify-between text-slate-600">
+        <span className="flex items-center gap-1.5">
+          <span>Additional Charges</span>
+          {hasCharges && (
+            <button
+              type="button"
+              onClick={() => setIsExpanded((prev) => !prev)}
+              className="flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-700 transition hover:bg-slate-200"
+              title={isExpanded ? "Hide charges" : "View charges"}
+              aria-label={isExpanded ? "Collapse charges list" : "Expand charges list"}
+              aria-expanded={isExpanded}
+            >
+              <span>({chargeCount})</span>
+              <span className="text-[9px] text-slate-500">{isExpanded ? "▲" : "▼"}</span>
+            </button>
+          )}
+          {!legacyMode && order?.status === "draft" && (
+            <span className="text-[10px] text-slate-400">(draft)</span>
+          )}
+          {editable && (
+            <button
+              type="button"
+              disabled={busy || (!legacyMode && types.length > 0 && !v2Configured)}
+              onClick={openAddModal}
+              className="rounded border border-blue-600 px-2 py-0.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              + Add
+            </button>
           )}
         </span>
-        {editable && !adding && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => setAdding(true)}
-            className="rounded border border-blue-600 px-2 py-0.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
-          >
-            + Add Charge
-          </button>
-        )}
+        <span className="tabular-nums font-medium text-slate-800">{totalChargesStr}</span>
       </div>
 
-      {/* Quick suggestions for the current order mode -- never billed until clicked. */}
-      {editable && suggestions.length > 0 && (
-        <div className="mb-1 flex flex-wrap gap-1">
-          {suggestions.map((sgt) => (
-            <button
-              key={sgt.charge_type_id}
-              type="button"
-              disabled={busy}
-              onClick={() => run((o) => addPosCharge(o.id, sgt.charge_type_id, o.version))}
-              className="rounded-full border border-dashed border-slate-400 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50"
-              title="Suggested for this order type -- click to add"
-            >
-              + {sgt.name} {sgt.amount}
-            </button>
-          ))}
+      {!legacyMode && types.length > 0 && !v2Configured && (
+        <div className="my-1 rounded border border-amber-300 bg-amber-50 p-1.5 text-xs text-amber-800" role="alert">
+          Additional charges require an active &quot;Other&quot; charge type configured with tax and revenue ledger. Please configure it in POS Settings.
         </div>
       )}
 
-      {active.length === 0 && <div className="text-xs text-slate-400">No charges added</div>}
-      {active.map((c) => (
-        <div key={c.id} className="flex items-center justify-between gap-2 py-0.5">
-          <span className="min-w-0">
-            <span className="block truncate">
-              {c.name}
-              {c.description ? ` — ${c.description}` : ""}
-            </span>
-            <span className="block text-[11px] text-slate-400">{taxText(typeById.get(c.charge_type_id))}</span>
-          </span>
-          {editId === c.id ? (
-            <span className="flex items-center gap-1">
-              <input
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={editAmount}
-                onChange={(e) => setEditAmount(e.target.value)}
-                className="w-20 rounded border px-1 py-0.5 text-right"
-                aria-label="Charge amount"
-              />
+      {/* Compact list of individual charges when count is clicked / expanded */}
+      {hasCharges && isExpanded && (
+        <div className="mt-1 space-y-1 rounded border border-slate-200 bg-slate-50/70 p-2 text-xs">
+          {legacyMode &&
+            legacyCharges.map((c) => (
+              <div key={c.line_key} className="flex items-center justify-between gap-2 py-0.5">
+                <span className="min-w-0 truncate font-medium text-slate-800">{c.name}</span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className="tabular-nums font-medium text-slate-800">
+                    ₹{c.amount.toFixed(2)}
+                  </span>
+                  {editable && (
+                    <>
+                      <button
+                        type="button"
+                        className="text-xs font-medium text-blue-600 hover:underline"
+                        onClick={() => openEditModal(c.line_key, c.name, c.amount)}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="text-xs font-medium text-red-600 hover:underline"
+                        onClick={() => handleRemove(c.line_key)}
+                      >
+                        Remove
+                      </button>
+                    </>
+                  )}
+                </span>
+              </div>
+            ))}
+
+          {!legacyMode &&
+            activeV2.map((c) => (
+              <div key={c.id} className="flex items-center justify-between gap-2 py-0.5">
+                <span className="min-w-0">
+                  <span className="block truncate font-medium text-slate-800">
+                    {c.description || c.name}
+                  </span>
+                  <span className="block text-[10px] text-slate-400">
+                    {taxText(typeById.get(c.charge_type_id))}
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className="tabular-nums font-medium text-slate-800">
+                    ₹{Number(c.amount).toFixed(2)}
+                  </span>
+                  {editable && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className="text-xs font-medium text-blue-600 hover:underline"
+                        onClick={() =>
+                          openEditModal(
+                            c.id,
+                            c.description || c.name,
+                            parseFloat(c.amount) || 0,
+                          )
+                        }
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className="text-xs font-medium text-red-600 hover:underline"
+                        onClick={() => handleRemove(c.id)}
+                      >
+                        Remove
+                      </button>
+                    </>
+                  )}
+                </span>
+              </div>
+            ))}
+        </div>
+      )}
+
+      {/* Add / Edit Additional Charge Modal */}
+      {modalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="additional-charge-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !busy) closeModal();
+          }}
+        >
+          <div className="w-full max-w-md mx-4 rounded-lg bg-white shadow-xl overflow-hidden">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b border-gray-200 px-5 py-3.5">
+              <h2 id="additional-charge-modal-title" className="text-sm font-bold text-gray-800">
+                {editTarget ? "Edit Additional Charge" : "Add Additional Charge"}
+              </h2>
               <button
                 type="button"
-                disabled={busy || !(Number(editAmount) > 0)}
-                className="text-xs font-semibold text-blue-700"
-                onClick={() =>
-                  run((o) => updatePosCharge(o.id, c.id, editAmount.trim(), o.version), () => setEditId(null))
-                }
+                onClick={closeModal}
+                disabled={busy}
+                className="flex h-6 w-6 items-center justify-center rounded-full text-gray-400 transition hover:text-gray-600 disabled:opacity-50"
+                aria-label="Close modal"
               >
-                Save
+                ✕
               </button>
-              <button type="button" className="text-xs text-slate-500" onClick={() => setEditId(null)}>
-                Cancel
-              </button>
-            </span>
-          ) : (
-            <span className="flex shrink-0 items-center gap-2">
-              <span className="tabular-nums">{c.amount}</span>
-              {editable && (
-                <>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className="text-xs text-blue-600"
-                    onClick={() => {
-                      setEditId(c.id);
-                      setEditAmount(c.amount);
-                    }}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className="text-xs text-red-600"
-                    onClick={() => run((o) => voidPosCharge(o.id, c.id, o.version, "removed at POS"))}
-                  >
-                    Remove
-                  </button>
-                </>
-              )}
-            </span>
-          )}
-        </div>
-      ))}
+            </div>
 
-      {editable && adding && (
-        <div className="mt-1 space-y-1 rounded border border-slate-200 bg-slate-50 p-2">
-          <label className="block text-xs text-slate-600">
-            Charge Type
-            <select
-              className="mt-0.5 w-full rounded border px-1 py-0.5"
-              value={typeId}
-              onChange={(e) => {
-                const id = e.target.value === "" ? "" : Number(e.target.value);
-                setTypeId(id);
-                const t = id === "" ? undefined : typeById.get(id);
-                setAmount(t && Number(t.default_amount) > 0 ? t.default_amount : "");
-              }}
-            >
-              <option value="">Select…</option>
-              {choosable.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-xs text-slate-600">
-            Description{needsDescription ? " (required)" : " (optional)"}
-            <input
-              type="text"
-              maxLength={200}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="mt-0.5 w-full rounded border px-1 py-0.5"
-            />
-          </label>
-          <label className="block text-xs text-slate-600">
-            Amount
-            <input
-              type="number"
-              min="0.01"
-              step="0.01"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              className="mt-0.5 w-full rounded border px-1 py-0.5 text-right"
-            />
-          </label>
-          <div className="text-xs text-slate-600">
-            Tax: <span className="text-slate-800">{selected ? taxText(selected) : "—"}</span>
-            <span className="block text-[11px] text-slate-400">From the charge type's configuration; not editable here.</span>
-          </div>
-          <div className="flex justify-end gap-2 pt-1">
-            <button type="button" className="text-xs text-slate-600" onClick={resetForm}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={busy || !selected}
-              onClick={submitAdd}
-              className="rounded bg-blue-600 px-3 py-0.5 text-xs font-semibold text-white disabled:opacity-50"
-            >
-              Add
-            </button>
-          </div>
-        </div>
-      )}
+            {/* Modal Form */}
+            <form onSubmit={handleSubmit} className="p-5">
+              <div className="space-y-3.5">
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold text-[#081b3f]">Charge Name</span>
+                  <input
+                    ref={nameInputRef}
+                    type="text"
+                    maxLength={100}
+                    placeholder="e.g. Service Charge, Delivery Fee"
+                    value={chargeName}
+                    onChange={(e) => setChargeName(e.target.value)}
+                    disabled={busy}
+                    className="h-9 w-full rounded-md border border-slate-300 px-3 text-sm text-[#081b3f] outline-none transition focus:border-[#0146AD] focus:ring-1 focus:ring-[#0146AD] disabled:bg-slate-50"
+                    autoFocus
+                  />
+                </label>
 
-      <div className="mt-1 flex justify-between font-medium">
-        <span>Charges (before tax)</span>
-        <span className="tabular-nums">{order?.charges_total ?? "0.00"}</span>
-      </div>
-      {active.length > 0 && !order?.settlement_available && (
-        <div className="mt-0.5 text-[11px] text-amber-700">
-          Tax on charges and the final payable are calculated at settlement. Settling orders with additional charges
-          isn't available yet.
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold text-[#081b3f]">Amount (₹)</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min="0.01"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    disabled={busy}
+                    className="h-9 w-full rounded-md border border-slate-300 px-3 text-sm text-[#081b3f] outline-none transition focus:border-[#0146AD] focus:ring-1 focus:ring-[#0146AD] disabled:bg-slate-50"
+                  />
+                </label>
+
+                {!legacyMode && otherType && (
+                  <div className="rounded bg-slate-50 p-2 text-xs text-slate-500">
+                    Tax: <span className="font-medium text-slate-700">{taxText(otherType)}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Footer */}
+              <div className="-mx-5 -mb-5 mt-5 flex justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-5 py-3 rounded-b-lg">
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  disabled={busy}
+                  className="h-9 rounded-md border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy || !chargeName.trim() || !(Number(amount) > 0)}
+                  className="h-9 rounded-md bg-[#0146AD] px-6 text-sm font-bold text-white transition hover:bg-[#003f98] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {busy ? "Saving..." : editTarget ? "Save Changes" : "Add Charge"}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

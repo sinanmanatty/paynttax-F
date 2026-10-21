@@ -201,7 +201,13 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
   // the fetch resolving) — every other settings change, including ones
   // that land before the fetch resolves, now saves immediately like any
   // other edit.
-  const isInitialMount = useRef(true);
+  // Identity of the settings object the provider mounted with. A boolean
+  // "first run" flag is NOT safe here: React StrictMode (dev) runs the mount
+  // effect twice with the same state, so the flag was already false on the
+  // second run and a PUT of default/localStorage settings fired ~600ms after
+  // every app load -- and could overwrite saved backend settings when the
+  // GET was slower than the debounce. Comparing identity is idempotent.
+  const seededSettings = useRef<PrintSettings | null>(null);
   const justHydrated = useRef(false);
   // Debounces the actual network PUT — every keystroke/slider-drag in the
   // Designer (font size, X/Y position, module width, margins, etc.) calls
@@ -304,8 +310,10 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
 
     // Skip the save that fires purely from this component mounting (settings
     // state seeded from localStorage/defaults — nothing changed yet).
-    if (isInitialMount.current) {
-      isInitialMount.current = false;
+    if (seededSettings.current === null) {
+      seededSettings.current = settings;
+    }
+    if (settings === seededSettings.current) {
       return;
     }
 

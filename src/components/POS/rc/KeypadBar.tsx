@@ -39,7 +39,7 @@ export default function KeypadBar({
   disabled,
 }: Props) {
   return (
-    <div className="flex shrink-0 items-stretch gap-3 border-t border-[#E0E0E0] bg-white p-3">
+    <div className="hidden shrink-0 items-stretch gap-3 border-t border-[#E0E0E0] bg-white p-3 lg:flex">
       <div className="flex w-28 shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-[#E0E0E0] bg-slate-50 px-2 py-1 text-center">
         <span className="text-[11px] font-extrabold uppercase tracking-wide text-[#0D47A1]">
           Pending

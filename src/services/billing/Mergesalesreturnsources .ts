@@ -68,7 +68,8 @@ export async function loadSalesReturnFromSource(
     branch_id: data.branch_id ?? null,
     branch_name: data.branch_name ?? "",
     stock_location_id: data.stock_location_id ?? null,
-    currency: data.currency ?? "INR",
+    // Never force a currency here: blank lets the page fall back to the tenant currency / backend resolver.
+    currency: data.currency ?? "",
     tax_mode: data.tax_mode ?? "exclusive",
     source_type: data.source_type,
     source_id: data.source_id,

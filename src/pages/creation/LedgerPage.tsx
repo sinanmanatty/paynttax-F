@@ -118,14 +118,6 @@ export default function LedgerPage() {
     });
   };
 
-  const handlePrintSingleLedger = (ledger: Ledger) => {
-    openPrintForm("ledger", {
-      title: "Ledger",
-      columns: printColumns,
-      rows: [ledger],
-    });
-  };
-
   const handleCreateLedger = () => {
     setDrawerMode("create");
     setSelectedLedger(null);
@@ -245,10 +237,9 @@ export default function LedgerPage() {
               columns={columns}
               data={filteredData}
               pagination
-              actions={{ edit: true, print: true }}
+              actions={{ edit: true }}
               onActionClick={(type, row) => {
                 if (type === "edit") handleEditLedger(row);
-                if (type === "print") handlePrintSingleLedger(row);
               }}
             />
           </div>

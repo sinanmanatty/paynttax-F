@@ -54,9 +54,16 @@ export default function BankBookReportPage() {
     onActionClick: (type, row) => {
       if (type !== "view") return;
       const params = new URLSearchParams();
-      params.set("ledger", row.ledger);
-      const bankId = Number(row.bankId);
-      if (Number.isFinite(bankId)) params.set("bank_id", String(bankId));
+      if (row.isUnlinked) {
+        // Bank-group ledger with no Bank Master: drill down by LEDGER ID (two
+        // ledgers can share a name) and never send a bank_id.
+        params.set("ledger", row.ledgerName ?? row.ledger);
+        if (row.ledgerId != null) params.set("ledger_id", String(row.ledgerId));
+      } else {
+        params.set("ledger", row.ledger);
+        const bankId = Number(row.bankId);
+        if (Number.isFinite(bankId)) params.set("bank_id", String(bankId));
+      }
       if (activeFilters?.fromDate) params.set("from_date", activeFilters.fromDate);
       if (activeFilters?.toDate) params.set("to_date", activeFilters.toDate);
       params.set("source", "bank-book");

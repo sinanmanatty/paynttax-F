@@ -50,6 +50,7 @@ import TablePage from "../pages/billing/kot-masters/TablePage";
 import KitchenPage from "../pages/billing/kot-masters/KitchenPage";
 import OrderTypePage from "../pages/billing/kot-masters/OrderTypePage";
 import PreparationMessagePage from "../pages/billing/kot-masters/PreparationMessagePage";
+import RestaurantMenuConfigPage from "../pages/billing/kot-masters/RestaurantMenuConfigPage";
 
 // ======================================================
 // LEDGER
@@ -68,6 +69,7 @@ import ReceiptPage from "../pages/accounting/ReceiptPage";
 import JournalPage from "../pages/accounting/JournalPage";
 import PettyCashPage from "../pages/accounting/PettyCashPage";
 import BankReconciliationPage from "../pages/accounting/BankReconciliationPage";
+import ContraVoucherPage from "../pages/accounting/ContraVoucherPage";
 
 // ======================================================
 // INVENTORY
@@ -454,6 +456,15 @@ export default function AppRoutes() {
         }
       />
 
+      <Route
+        path="/kot-masters/menu"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="KOT_MASTERS" requiresCategory={["RESTAURANT", "CAFE"]}>
+            <RestaurantMenuConfigPage />
+          </ProtectedRoute>
+        }
+      />
+
       {/* ── Old /billing/kot* URLs (pre-rename) — redirect, don't 404 on
           stale bookmarks/links. ── */}
       <Route path="/billing/kot/:kotId" element={<KotDetailRedirect />} />
@@ -632,9 +643,18 @@ export default function AppRoutes() {
       />
 
       <Route
+        path="/accounting/contra"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="JOURNAL">
+            <ContraVoucherPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
         path="/accounting/bank-reconciliation"
         element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="BANK_RECONCILIATION">
+          <ProtectedRoute allowedRoles={["admin"]} permission="BANK_RECONCILIATION">
             <BankReconciliationPage />
           </ProtectedRoute>
         }

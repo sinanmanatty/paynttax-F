@@ -30,6 +30,7 @@ export type KotPrintItem = {
   specification?: string | null;
   preparation_note?: string | null;
   preparation_message?: string | null;
+  bundle_name?: string | null;
 };
 
 export type KotPrintData = {
@@ -156,6 +157,9 @@ function buildEscPosLines(kot: KotPrintData): string {
       const qtyText = `${formatQty(item.qty)}${item.unit ? item.unit : ""}`;
       const nameText = `${index + 1}. ${item.product_name || "Item"}`;
       lines.push(BOLD_ON, padRight(nameText, CHAR_WIDTH - qtyText.length) + qtyText, BOLD_OFF, "\n");
+      if (item.bundle_name) {
+        lines.push(`   [Combo: ${item.bundle_name}]\n`);
+      }
       const note = getItemNote(item);
       if (note) lines.push(`   Note: ${note}\n`);
     });

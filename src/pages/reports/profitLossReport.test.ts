@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  buildCsvRows,
+  buildPrintRows,
+  computePnLFigures,
+  type PnLData,
+} from "./profitLossReport";
+
+// Known example from the October 2026 audit.
+const base = (over: Partial<PnLData> = {}): PnLData => ({
+  period: { from: "2026-01-01", to: "2026-10-20" },
+  revenue: { grossSales: 62827.5, salesReturns: 56214.5, netRevenue: 6613 },
+  tradingAccount: {
+    openingStock: 0,
+    purchases: 200740,
+    purchaseReturns: 29795,
+    netPurchase: 170945,
+    closingStock: 119885.71,
+    total: 170945,
+  },
+  costOfGoodsSold: 51059.29,
+  grossProfit: -44446.29,
+  grossMarginPct: 0,
+  operatingExpenses: 14000,
+  otherIncome: 2085.71,
+  netProfit: -56360.58,
+  ...over,
+});
+
+const amountOf = (rows: Record<string, string>[], name: string) =>
+  rows.find((r) => r.particulars === name)?.amount;
+const csvCell = (rows: string[][], label: string) => rows.find((r) => r[0] === label)?.[1];
+
+describe("P&L Other Income", () => {
+  it("both columns reconcile to 58446.29 for the audit example", () => {
+    const f = computePnLFigures(base());
+    expect(f.leftTotal).toBe(58446.29); // 44446.29 + 14000
+    expect(f.rightTotal).toBe(58446.29); // 2085.71 + 56360.58
+    expect(f.finalTotal).toBe(58446.29);
+    expect(f.netProfit).toBe(-56360.58); // backend value preserved
+  });
+
+  it("keeps the backend netProfit; derives it (incl. other income) only when missing", () => {
+    expect(computePnLFigures(base({ netProfit: -1 })).netProfit).toBe(-1);
+    expect(computePnLFigures(base({ netProfit: null })).netProfit).toBeCloseTo(-56360.58, 2);
+  });
+
+  it("zero / missing other income leaves the old totals unchanged", () => {
+    for (const otherIncome of [0, null, undefined]) {
+      const f = computePnLFigures(base({ otherIncome, netProfit: -58446.29 }));
+      expect(f.leftTotal).toBe(58446.29);
+      expect(f.rightTotal).toBe(58446.29);
+    }
+  });
+
+  it("net-debit (negative) other income sits on the expense side and still balances", () => {
+    const f = computePnLFigures(base({ otherIncome: -500, netProfit: -58946.29 }));
+    expect(f.leftTotal).toBe(58946.29); // 44446.29 + 14000 + 500
+    expect(f.rightTotal).toBe(58946.29); // net loss only
+  });
+
+  it("balances with a gross profit and a net profit", () => {
+    const f = computePnLFigures(
+      base({ grossProfit: 10000, operatingExpenses: 3000, otherIncome: 500, netProfit: 7500 }),
+    );
+    expect(f.leftTotal).toBe(10500); // 3000 + net profit 7500
+    expect(f.rightTotal).toBe(10500); // 10000 + 500
+  });
+
+  it("print output includes Other Income before Net Profit", () => {
+    const rows = buildPrintRows(base(), computePnLFigures(base()));
+    const names = rows.map((r) => r.particulars);
+    expect(amountOf(rows, "Other Income")).toMatch(/2,?085\.71/);
+    expect(names.indexOf("Other Income")).toBeGreaterThan(names.indexOf("Operating Expenses"));
+    expect(names.indexOf("Other Income")).toBeLessThan(names.indexOf("Net Profit"));
+  });
+
+  it("print output omits Other Income when zero", () => {
+    const d = base({ otherIncome: 0, netProfit: -58446.29 });
+    expect(amountOf(buildPrintRows(d, computePnLFigures(d)), "Other Income")).toBeUndefined();
+  });
+
+  it("CSV export includes Other Income under Indirect Income", () => {
+    const rows = buildCsvRows(base(), computePnLFigures(base()), "2026-01-01", "2026-10-20");
+    const labels = rows.map((r) => r[0]);
+    expect(labels).toContain("Indirect Income");
+    expect(csvCell(rows, "Other Income")).toMatch(/2,?085\.71/);
+    expect(csvCell(rows, "Net Loss")).toMatch(/56,?360\.58/);
+  });
+
+  it("CSV labels a negative other income as net debit with its absolute value", () => {
+    const d = base({ otherIncome: -500, netProfit: -58946.29 });
+    const rows = buildCsvRows(d, computePnLFigures(d), "", "");
+    expect(csvCell(rows, "Other Income (net debit)")).toMatch(/500\.00/);
+  });
+});

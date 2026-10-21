@@ -6,6 +6,7 @@ import {
   StaleOrderError,
   V2_OWNERSHIP_UNRESOLVED,
   V2_SETTLEMENT_UNAVAILABLE,
+  withKnownKot,
 } from "./posChargesGuards";
 
 const base = { chargesV2: true, hasPosOrder: false, activeKotIds: [1], hasUnsentLines: false, kots: [{ id: 1 }], kotsLoaded: true };
@@ -75,5 +76,68 @@ describe("createGuardedOrder (draft creation racing a reset)", () => {
     await expect(p).rejects.toBeInstanceOf(StaleOrderError);
     expect(adopt).not.toHaveBeenCalled();
     expect(discardStale).toHaveBeenCalledWith({ id: 7, version: 1 });
+  });
+});
+
+describe("settlementBlockedReason (v2SettlementSupported)", () => {
+  it("allows V2-linked KOTs and attached order when supported", () => {
+    expect(
+      settlementBlockedReason({
+        ...base,
+        v2SettlementSupported: true,
+        hasPosOrder: true,
+        kots: [{ id: 1, pos_order_id: 9 }],
+      }),
+    ).toBeUndefined();
+  });
+
+  it("allows fresh order / cafe pay-first when supported", () => {
+    expect(
+      settlementBlockedReason({
+        ...base,
+        v2SettlementSupported: true,
+        activeKotIds: [],
+        hasUnsentLines: true,
+      }),
+    ).toBeUndefined();
+  });
+
+  it("still blocks when KOT list is not loaded or KOT is missing", () => {
+    expect(
+      settlementBlockedReason({
+        ...base,
+        v2SettlementSupported: true,
+        kotsLoaded: false,
+      }),
+    ).toBe(V2_OWNERSHIP_UNRESOLVED);
+
+    expect(
+      settlementBlockedReason({
+        ...base,
+        v2SettlementSupported: true,
+        kots: [],
+      }),
+    ).toBe(V2_OWNERSHIP_UNRESOLVED);
+  });
+});
+
+describe("withKnownKot (no transient ownership block right after Send to KOT)", () => {
+  it("a just-created KOT missing from the polled list clears the unresolved block once added", () => {
+    const polled = [{ id: 1, pos_order_id: 9 }];
+    const args = { ...base, v2SettlementSupported: true, activeKotIds: [1, 2], kots: polled };
+    expect(settlementBlockedReason(args)).toBe(V2_OWNERSHIP_UNRESOLVED);
+    const merged = withKnownKot(polled, { id: 2, pos_order_id: 9 });
+    expect(settlementBlockedReason({ ...args, kots: merged })).toBeUndefined();
+  });
+
+  it("does not add a duplicate or mutate the original list, and keeps the guard for unknown KOTs", () => {
+    const polled: { id: number; pos_order_id?: number }[] = [{ id: 1, pos_order_id: 9 }];
+    expect(withKnownKot(polled, { id: 1, pos_order_id: 9 })).toBe(polled);
+    expect(withKnownKot(polled, null)).toBe(polled);
+    expect(withKnownKot(polled, { id: 3 })).toHaveLength(2);
+    expect(polled).toHaveLength(1);
+    expect(
+      settlementBlockedReason({ ...base, v2SettlementSupported: true, activeKotIds: [1, 7], kots: withKnownKot(polled, { id: 3 }) }),
+    ).toBe(V2_OWNERSHIP_UNRESOLVED);
   });
 });

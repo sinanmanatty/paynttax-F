@@ -38,6 +38,7 @@ import {
   serialResetForProduct,
 } from "./stockAdjustmentSerial";
 import { usePrintModal } from "../../context/PrintModalContext";
+import { getTenantCurrency } from "../../utils/printCompanyProfile";
 
 import {
   getNextAdjustmentNo,
@@ -144,6 +145,10 @@ export default function StockAdjustmentPage() {
   const [successOpen, setSuccessOpen] = useState(false);
   const [savedAdjustmentNo, setSavedAdjustmentNo] = useState("");
   const printAfterSaveRef = useRef(false);
+  const [tenantCurrency, setTenantCurrency] = useState("");
+  useEffect(() => {
+    getTenantCurrency().then(setTenantCurrency).catch(() => {});
+  }, []);
 
   const loadTypes = () =>
     getStockAdjustmentTypes()
@@ -837,6 +842,7 @@ export default function StockAdjustmentPage() {
           <ActionFooter
             sticky
             grandTotal={grandTotal}
+            currency={tenantCurrency || ""}
             primaryLabel="Save"
             secondaryLabel="Save & Print"
             tertiaryLabel="Reset"

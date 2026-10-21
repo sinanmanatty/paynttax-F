@@ -116,7 +116,9 @@ export default function BankReconciliationPage() {
   const allRows = data?.rows ?? [];
 
   const visibleRows = useMemo(() => {
-    let rows = includeReconciled ? allRows : allRows.filter((row) => !row.is_reconciled);
+    let rows = includeReconciled
+      ? allRows
+      : allRows.filter((row) => !row.is_reconciled && !row.is_cancelled_pair);
 
     const search = searchText.trim().toLowerCase();
     if (search) {
@@ -141,7 +143,7 @@ export default function BankReconciliationPage() {
   }, [allRows, includeReconciled, searchText, searchType, sortBy, sortOrder]);
 
   const notReflected = useMemo(() => {
-    const unreconciled = allRows.filter((row) => !row.is_reconciled);
+    const unreconciled = allRows.filter((row) => !row.is_reconciled && !row.is_cancelled_pair);
     return {
       debit: unreconciled.reduce((sum, row) => sum + Number(row.debit || 0), 0),
       credit: unreconciled.reduce((sum, row) => sum + Number(row.credit || 0), 0),

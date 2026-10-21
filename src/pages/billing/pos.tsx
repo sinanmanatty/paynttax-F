@@ -73,6 +73,7 @@ import { useCartPromotionPreviews } from "../../components/hooks/useCartPromotio
 import type { OfferPreview } from "../../services/billing/offerResolutionService";
 import Select from "../../components/common/Select";
 import { backdropDismiss } from "../../utils/backdropDismiss";
+import { resolveBatchPrice } from "../../utils/batchPricing";
 
 const normalizeText = (value: any) =>
   String(value || "")
@@ -923,7 +924,14 @@ export default function POS() {
     batchNo?: string,
     expiryDate?: string | null,
     batchCost?: number | null,
+    batchRates?: {
+      tax_excl_rate?: number | null;
+      tax_incl_rate?: number | null;
+      msp?: number | null;
+      [key: string]: any;
+    } | null,
   ) => {
+    const pricing = resolveBatchPrice(batchRates, product, "exclusive");
     const lineKey = makeLineKey(product.id, batchId);
     const exist = cart.find((item) => item.line_key === lineKey);
 
@@ -941,11 +949,16 @@ export default function POS() {
       {
         ...product,
         qty: 1,
+        price: pricing.price,
+        rate: pricing.rate,
         batch_id: batchId,
         batch_no: batchNo,
         // Tax-on-Margin preview only: lot cost wins over product cost,
         // same priority as the backend (marginTaxService.py).
         batch_cost: Number(batchCost) || 0,
+        batch_tax_excl_rate: batchRates?.tax_excl_rate,
+        batch_tax_incl_rate: batchRates?.tax_incl_rate,
+        batch_msp: pricing.effectiveMsp,
         expiry_date: expiryDate ?? null,
         line_key: lineKey,
       },
@@ -993,7 +1006,7 @@ export default function POS() {
       }
       if (resolution.action === "auto") {
         const batch = resolution.batches[0];
-        commitAddToCart(product, batch.id, batch.batch_no, batch.expiry_date, batch.purchase_cost);
+        commitAddToCart(product, batch.id, batch.batch_no, batch.expiry_date, batch.purchase_cost, batch);
         return;
       }
       if (resolution.action === "block") {
@@ -1262,6 +1275,7 @@ export default function POS() {
           batch.batch_no,
           batch.expiry_date,
           batch.purchase_cost,
+          batch,
         );
         return;
       }
@@ -1377,7 +1391,8 @@ export default function POS() {
           const merged = {
             ...item,
             ...updatedItem,
-            price: Number(updatedItem.price || 0),
+            price: Number(updatedItem.price || updatedItem.rate || 0),
+            rate: Number(updatedItem.price || updatedItem.rate || 0),
             qty: Number(updatedItem.qty || 0),
             discount_pct: Number(updatedItem.discount_pct || 0),
             unit: updatedItem.unit || item.unit || "Nos",
@@ -1958,6 +1973,7 @@ export default function POS() {
                 batch.batch_no,
                 batch.expiry_date,
                 batch.purchase_cost,
+                batch,
               );
             }
             setBatchPromptProduct(null);
@@ -2164,9 +2180,12 @@ function CartItemEditModal({
 
   const handleDone = () => {
     if (!item) return;
+    const editedPrice = Number(form.price || 0);
+
     onDone({
       ...item,
-      price: Number(form.price || 0),
+      price: editedPrice,
+      rate: editedPrice,
       qty: Number(form.qty || 0),
       unit: form.unit || "Nos",
       discount_pct: Number(form.discountPct || 0),

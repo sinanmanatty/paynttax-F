@@ -147,7 +147,6 @@ export default function OfferCampaignsPage({ sectionTabs }: { sectionTabs?: Reac
                 canView: !campaign.promotion_type || campaign.promotion_type === "PRICE_DISCOUNT",
               }))}
               pagination
-              expandable
               actions={{ edit: true, view: true }}
               onActionClick={(type, row) => {
                 if (type === "edit") handleEdit(row);

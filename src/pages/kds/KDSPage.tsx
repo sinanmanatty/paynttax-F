@@ -17,6 +17,7 @@
 // as the print-settings pages in this codebase.
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { useUiClickSound } from "../../hooks/useUiClickSound";
+import { useAuthStore } from "../../store/authStore";
 import {
   getKitchenQueue,
   updateKotItemStatus,
@@ -47,6 +48,27 @@ function cx(...parts: Array<string | false | null | undefined>): string {
 
 type LineStatus = "pending" | "in_progress" | "completed" | "cancelled";
 
+export type CancellationAlertItem = {
+  item_id?: number;
+  product_name: string;
+  qty: number;
+  unit: string;
+};
+
+export type CancellationAlert = {
+  id: number;
+  kot_id: number;
+  kot_no: string;
+  event_type: "full_kot" | "item";
+  table_name: string;
+  order_type: string | null;
+  items: CancellationAlertItem[];
+  reason: string;
+  actor_id: number | null;
+  actor_name: string;
+  created_at: string | null;
+};
+
 type KOTItem = {
   id: number;
   product_name: string;
@@ -55,6 +77,7 @@ type KOTItem = {
   specification: string | null;
   line_status: string;
   kitchen_id: number | null;
+  bundle_name?: string | null;
 };
 
 type KOT = {
@@ -91,6 +114,15 @@ const GRID_CLASS: Record<Layout, string> = {
 const LAYOUT_STORAGE_KEY = "kds:layout";
 const DEFAULT_THRESHOLDS = { caution_minutes: 5, critical_minutes: 10 };
 
+function getKdsTenantBranchScope(): string {
+  try {
+    const user = JSON.parse(localStorage.getItem("user") || "null");
+    return `${user?.admin_id ?? user?.id ?? "none"}:${user?.branch_id ?? "none"}`;
+  } catch {
+    return "none:none";
+  }
+}
+
 function loadStoredLayout(): Layout {
   try {
     const v = localStorage.getItem(LAYOUT_STORAGE_KEY);
@@ -124,6 +156,10 @@ function formatElapsed(ms: number): string {
 }
 
 export default function KDSPage() {
+  const role = useAuthStore((state) => state.role);
+  const userId = useAuthStore((state) => state.userId);
+  const assignedKitchenId = useAuthStore((state) => state.assignedKitchenId);
+  const acknowledgmentKey = `kds:acknowledged_cancellations:${getKdsTenantBranchScope()}:${role}:${userId}:${assignedKitchenId}`;
   const [kots, setKots] = useState<KOT[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -145,12 +181,64 @@ export default function KDSPage() {
   const { playNewOrder, playClick } = useUiClickSound();
   const knownIdsRef = useRef<Set<number> | null>(null);
 
+  const [cancellationAlerts, setCancellationAlerts] = useState<CancellationAlert[]>([]);
+  const acknowledgedIdsRef = useRef<Set<number>>(new Set());
+  const knownCancellationIdsRef = useRef<Set<number> | null>(null);
+  const pollInFlightRef = useRef(false);
+
+  useEffect(() => {
+    acknowledgedIdsRef.current = new Set();
+    knownCancellationIdsRef.current = null;
+    setCancellationAlerts([]);
+    try {
+      const stored = sessionStorage.getItem(acknowledgmentKey);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          acknowledgedIdsRef.current = new Set(parsed);
+        }
+      }
+    } catch {}
+  }, [acknowledgmentKey]);
+
+  const acknowledgeAlert = (id: number) => {
+    acknowledgedIdsRef.current.add(id);
+    try {
+      sessionStorage.setItem(
+        acknowledgmentKey,
+        JSON.stringify(Array.from(acknowledgedIdsRef.current)),
+      );
+    } catch {}
+    setCancellationAlerts((prev) => prev.filter((a) => a.id !== id));
+  };
+
   const load = useCallback(async () => {
+    if (pollInFlightRef.current) return;
+    pollInFlightRef.current = true;
     try {
       const res = await getKitchenQueue();
       const data: KOT[] = res.data?.data ?? [];
       setKots(data);
       setError(null);
+
+      // Handle cancellation alerts
+      const incomingCancellations: CancellationAlert[] = res.data?.cancellations ?? [];
+      const unack = incomingCancellations.filter(
+        (c) => !acknowledgedIdsRef.current.has(c.id),
+      );
+      setCancellationAlerts(unack);
+
+      // Edge-triggered chime for newly received cancellations
+      const currentCancelIds = new Set(unack.map((c) => c.id));
+      if (knownCancellationIdsRef.current) {
+        let hasNewCancel = false;
+        currentCancelIds.forEach((id) => {
+          if (!knownCancellationIdsRef.current!.has(id)) hasNewCancel = true;
+        });
+        if (hasNewCancel) playNewOrder();
+      }
+      if (!knownCancellationIdsRef.current) knownCancellationIdsRef.current = new Set();
+      currentCancelIds.forEach((id) => knownCancellationIdsRef.current!.add(id));
 
       // New-order chime -- edge-triggered on ids not seen on the previous
       // poll. Skipped on the very first load (knownIdsRef starts null) so
@@ -167,6 +255,7 @@ export default function KDSPage() {
     } catch (err: any) {
       setError(formatApiError(err, "Failed to load kitchen queue"));
     } finally {
+      pollInFlightRef.current = false;
       setLoading(false);
     }
   }, [playNewOrder]);
@@ -438,6 +527,46 @@ export default function KDSPage() {
         <div className="mb-4 rounded bg-red-900/60 px-4 py-2 text-sm">{error}</div>
       )}
 
+      {cancellationAlerts.length > 0 && (
+        <div className="mb-4 space-y-3">
+          {cancellationAlerts.map((alert) => (
+            <div
+              key={alert.id}
+              className="flex flex-wrap items-center justify-between gap-4 rounded-lg border-2 border-red-500 bg-red-950/80 p-4 text-white shadow-lg animate-pulse"
+            >
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded bg-red-600 px-2 py-0.5 text-xs font-black uppercase tracking-wider text-white">
+                    {alert.event_type === "full_kot" ? "KOT CANCELLED" : "ITEM VOIDED"}
+                  </span>
+                  <span className="font-bold text-base text-red-100">{alert.kot_no}</span>
+                  <span className="text-xs text-red-200">
+                    ({alert.table_name || alert.order_type || "Order"})
+                  </span>
+                </div>
+                <div className="text-sm font-semibold text-white">
+                  {alert.items
+                    .map((i) => `${i.qty} ${i.unit || "Nos"} \u00d7 ${i.product_name}`)
+                    .join(", ")}
+                </div>
+                <div className="text-xs text-red-200">
+                  <span className="font-medium text-red-100">Reason:</span> {alert.reason} &bull;{" "}
+                  <span className="font-medium text-red-100">By:</span> {alert.actor_name}
+                  {alert.created_at && ` at ${new Date(alert.created_at).toLocaleTimeString()}`}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => acknowledgeAlert(alert.id)}
+                className="shrink-0 rounded bg-red-600 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white transition hover:bg-red-500 active:scale-95 shadow"
+              >
+                Acknowledge
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       {kots.length === 0 ? (
         <div className="p-10 text-center text-neutral-400">Queue empty — nothing to prep.</div>
       ) : (
@@ -514,6 +643,11 @@ export default function KDSPage() {
                           <div className={cx("text-sm font-medium", isReady && "text-neutral-400 line-through")}>
                             {formatItemLine(item)}
                           </div>
+                          {item.bundle_name && (
+                            <div className="text-xs font-semibold text-orange-400">
+                              [Combo: {item.bundle_name}]
+                            </div>
+                          )}
                           {item.specification && (
                             <div className={cx("text-xs", isReady ? "text-neutral-500 line-through" : "text-amber-300")}>
                               {item.specification}

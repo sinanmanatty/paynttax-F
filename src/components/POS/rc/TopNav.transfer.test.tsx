@@ -1,0 +1,29 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+import TopNav from "./TopNav";
+
+afterEach(cleanup);
+
+const base = {
+  search: "", onSearchChange: vi.fn(), onNewOrder: vi.fn(), onReprintKot: vi.fn(), onOpenItem: vi.fn(),
+  showImages: true, onToggleShowImages: vi.fn(), activeOrders: [], onResumeOrder: vi.fn(),
+  shiftStatus: "open" as const, onOpenShiftManager: vi.fn(),
+};
+const mount = (extra: Record<string, unknown> = {}) =>
+  render(<MemoryRouter><TopNav {...base} {...(extra as object)} /></MemoryRouter>);
+
+describe("TopNav transfer entry", () => {
+  it("gate disabled / not permitted: there is no Transfer button and the rest of the bar is unchanged", () => {
+    mount();
+    expect(screen.queryByRole("button", { name: "Transfer Table" })).toBeNull();
+    expect(screen.getByText("New Order")).toBeTruthy();
+  });
+  it("enabled: shows the button and opens the transfer flow", () => {
+    const open = vi.fn();
+    mount({ onTransferTable: open });
+    fireEvent.click(screen.getByRole("button", { name: "Transfer Table" }));
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+});

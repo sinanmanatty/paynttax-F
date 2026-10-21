@@ -5,6 +5,7 @@ import type { TableOption } from "./NewOrderModal";
 import TableGridPicker, { type ActiveKot } from "../TableGridPicker";
 import Select from "../../common/Select";
 import { backdropDismiss } from "../../../utils/backdropDismiss";
+import type { LoadStatus } from "../../../utils/loadStatus";
 
 export type CustomerOption = {
   id: number;
@@ -79,6 +80,8 @@ type Props = {
   // that gets confusing in practice, the honest fix is a dedicated
   // "Aggregator Platforms" master instead of piggybacking on Order Type.
   orderTypes: OrderTypeOption[];
+  tablesStatus?: LoadStatus;
+  onRetryTables?: () => void;
   // Today's running KOTs (any table, any mode) -- used only to color the
   // Dine In table grid red/green with a live count+total, same data
   // WaiterTableGrid.tsx's own grid uses. Empty array is fine (every table
@@ -230,7 +233,7 @@ function AggregatorPlatformCombobox({
   );
 }
 
-export default function OrderModeModal({ open, mode, tables, customers, orderTypes, activeKots, drivers, initial, onConfirm, onClose, onTokenNumberChange }: Props) {
+export default function OrderModeModal({ open, mode, tables, customers, orderTypes, tablesStatus = "ready", onRetryTables, activeKots, drivers, initial, onConfirm, onClose, onTokenNumberChange }: Props) {
   const [form, setForm] = useState<OrderModePayload>(initial);
   const [tokenLoading, setTokenLoading] = useState(false);
 
@@ -416,6 +419,8 @@ export default function OrderModeModal({ open, mode, tables, customers, orderTyp
                       setForm((prev) => ({ ...prev, tableId: table.id, tableName: table.name }))
                     }
                     emptyMessage="No tables in this section."
+                    status={tablesStatus}
+                    onRetry={onRetryTables}
                   />
                 </div>
               </div>

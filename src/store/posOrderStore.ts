@@ -8,14 +8,19 @@ import { create } from "zustand";
 export type KotResponseItem = {
   id: number;
   product_id: number | null;
+  product_name?: string;
+  product_code?: string | null;
   rate: number;
   qty: number;
-  discount_pct?: number | null;
-  product_name?: string;
-  product_code?: string;
   unit?: string;
   tax_pct?: number;
+  discount_pct?: number | null;
   kitchen_id?: number | null;
+  // Snapshot stored on the KOT line at creation (false = direct-service).
+  requires_kitchen?: boolean;
+  bundle_id?: number | null;
+  bundle_name?: string | null;
+  bundle_instance_id?: string | null;
 };
 
 // Restaurant/Cafe unified POS order state -- see project memory
@@ -37,6 +42,13 @@ export type OrderType = {
   // tab slot by name the same way CartPanel.tsx already keyword-matches
   // Dine In/Takeaway/Online. Added to the union so TS knows about it too.
   order_mode: "Dine In" | "Takeaway" | "Delivery" | "Online";
+};
+
+export type ComboComponentLine = {
+  product_id: number;
+  product_name: string;
+  qty: number;
+  unit?: string;
 };
 
 export type CartLine = {
@@ -67,12 +79,22 @@ export type CartLine = {
   // ignored on a normal product line -- the server always derives that
   // line's kitchen routing from the Product master instead.
   kitchen_id?: number | null;
+  // Direct-service snapshot (false = never on a kitchen ticket). Stamped from
+  // the product on add and from the KOT line on send/resume; undefined = legacy.
+  requires_kitchen?: boolean;
   // Auto-managed Packaging/Delivery charge line (see setFeeLine below) --
   // added/removed by mode switching, never hand-edited in the cart grid,
   // and always excluded from the KOT payload (buildKotItems in
   // RestaurantCafePOS.tsx filters on this) since the kitchen has no use
   // for a packaging-charge line. Still billed normally on Settle Bill.
   isFeeLine?: boolean;
+  // Combo identity fields:
+  bundle_id?: number;
+  bundle_name?: string;
+  bundle_instance_id?: string;
+  isComboParent?: boolean;
+  isComboComponent?: boolean;
+  comboComponents?: ComboComponentLine[];
 };
 
 export type OrderMeta = {
@@ -166,7 +188,18 @@ interface PosOrderState {
     unit_name?: string;
     price?: number;
     tax_pct?: number;
+    // false = direct-service product (no kitchen preparation)
+    requires_kitchen?: boolean;
   }) => void;
+  addCombo: (
+    bundle: {
+      id: number;
+      name: string;
+      price: number;
+      items?: Array<{ product_id: number; product_name?: string | null; qty: number }>;
+    },
+    qty?: number,
+  ) => void;
   updateQty: (lineKey: string, delta: number) => void;
   setQty: (lineKey: string, qty: number) => void;
   removeLine: (lineKey: string) => void;
@@ -177,6 +210,10 @@ interface PosOrderState {
   // idempotent, so switching modes back and forth adjusts the existing
   // line instead of piling up duplicates). rate <= 0 or null removes it.
   setFeeLine: (kind: "packaging" | "delivery", label: string, rate: number | null) => void;
+  // Manual custom additional charges (Option A: Legacy mode).
+  addManualCharge: (name: string, amount: number) => void;
+  updateManualCharge: (lineKey: string, amount: number) => void;
+  removeManualCharge: (lineKey: string) => void;
   // `kotItems` is the raw items[] array from createKot()'s response --
   // server-authoritative rate/qty/discount_pct per KOT item, straight
   // from the DB row the backend just created (see KotResponseItem). Not
@@ -274,6 +311,53 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
             tax_pct: Number(product.tax_pct) || 0,
             discount_pct: 0,
             sentToKot: false,
+            requires_kitchen: product.requires_kitchen === false ? false : undefined,
+          },
+        ],
+      };
+    });
+  },
+
+  addCombo: (bundle, addQty = 1) => {
+    const qty = Math.max(1, Number(addQty) || 1);
+    const bundleInstanceId = `client_bundle_${bundle.id}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    set((state) => {
+      const existing = state.cart.find(
+        (line) => line.bundle_id === bundle.id && line.isComboParent && !line.sentToKot,
+      );
+      if (existing) {
+        return {
+          cart: state.cart.map((line) =>
+            line.line_key === existing.line_key
+              ? { ...line, qty: line.qty + qty }
+              : line,
+          ),
+        };
+      }
+      return {
+        cart: [
+          ...state.cart,
+          {
+            line_key: `combo::${bundle.id}::${Date.now()}::${state.cart.length}`,
+            product_id: undefined,
+            product_name: bundle.name,
+            product_code: undefined,
+            qty,
+            unit: "Combo",
+            rate: Number(bundle.price) || 0,
+            tax_pct: 0,
+            discount_pct: 0,
+            sentToKot: false,
+            isComboParent: true,
+            bundle_id: bundle.id,
+            bundle_name: bundle.name,
+            bundle_instance_id: bundleInstanceId,
+            comboComponents: (bundle.items || []).map((bi) => ({
+              product_id: bi.product_id,
+              product_name: bi.product_name || `Item #${bi.product_id}`,
+              qty: Number(bi.qty) || 1,
+              unit: "Nos",
+            })),
           },
         ],
       };
@@ -334,6 +418,47 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
     });
   },
 
+  addManualCharge: (name, amount) => {
+    const trimmed = (name || "").trim();
+    if (!trimmed || !(Number(amount) > 0)) return;
+    const lineKey = `charge::${Date.now()}::${Math.random().toString(36).slice(2, 7)}`;
+    set((state) => ({
+      cart: [
+        ...state.cart,
+        {
+          line_key: lineKey,
+          product_id: undefined,
+          product_name: trimmed,
+          product_code: undefined,
+          qty: 1,
+          unit: "Nos",
+          rate: Math.round(Number(amount) * 100) / 100,
+          tax_pct: 0,
+          discount_pct: 0,
+          sentToKot: false,
+          isFeeLine: true,
+        },
+      ],
+    }));
+  },
+
+  updateManualCharge: (lineKey, amount) => {
+    if (!(Number(amount) > 0)) return;
+    set((state) => ({
+      cart: state.cart.map((line) =>
+        line.line_key === lineKey
+          ? { ...line, rate: Math.round(Number(amount) * 100) / 100 }
+          : line,
+      ),
+    }));
+  },
+
+  removeManualCharge: (lineKey) => {
+    set((state) => ({
+      cart: state.cart.filter((line) => line.line_key !== lineKey),
+    }));
+  },
+
   markCartSentToKot: (kotId, kotNo, kotItems = []) => {
     set((state) => {
       // Only the lines that were actually unsent get flipped/stamped here
@@ -342,9 +467,15 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
       // whatever this call's response happens to contain for that
       // product_id.
       const nextCart: typeof state.cart = [];
+      const consumedKotItems = new Set<(typeof kotItems)[number]>();
       for (const line of state.cart) {
         if (line.sentToKot) {
           nextCart.push(line);
+          continue;
+        }
+
+        if (line.isComboParent) {
+          // Unsent combo parent line is fulfilled by the server's expanded items below.
           continue;
         }
 
@@ -357,7 +488,27 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
           continue;
         }
 
-        const matches = kotItems.filter((item) => item.product_id === line.product_id);
+        // Only match against normal products (items without a bundle_id).
+        // Each server item is CONSUMED by at most one cart line: the cart can
+        // hold several unsent lines of the same product (addItem does not
+        // merge repeat clicks), and matching every line against every
+        // same-product server item multiplied them (2 lines x 2 items = 4
+        // lines, double the total). A line takes server items in order until
+        // its own qty is covered -- one item normally, several when the
+        // backend split the line (offers).
+        const matches: typeof kotItems = [];
+        let covered = 0;
+        while (covered < Number(line.qty) - 1e-9) {
+          const idx = kotItems.findIndex(
+            (item) => item.product_id === line.product_id && !item.bundle_id && !consumedKotItems.has(item),
+          );
+          if (idx === -1) break;
+          const item = kotItems[idx];
+          consumedKotItems.add(item);
+          matches.push(item);
+          covered += Number(item.qty) || 0;
+          if (!(Number(item.qty) > 0)) break;
+        }
 
         if (matches.length === 0) {
           // Shouldn't happen for a real product line, but never silently
@@ -368,32 +519,21 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
 
         if (matches.length === 1) {
           // Common case, no split: sync rate/discount_pct/kot_item_id
-          // from the single server-authoritative KOT item. This is the
-          // fix -- the cart used to keep whatever rate the client
-          // submitted (e.g. normal rate) even when the backend actually
-          // resolved and billed an Offer rate; now it reflects the real
-          // KOTItem row, never recomputed here.
+          // from the single server-authoritative KOT item.
           const m = matches[0];
           nextCart.push({
             ...line,
             sentToKot: true,
             kot_item_id: m.id,
             rate: m.rate,
+            requires_kitchen: m.requires_kitchen ?? line.requires_kitchen,
             discount_pct: m.discount_pct ?? line.discount_pct,
           });
           continue;
         }
 
         // Split: the backend divided this one requested line into
-        // multiple authoritative KOT items -- e.g. an Offer's per-
-        // customer cap only partially covered the requested qty, so the
-        // eligible portion was billed at the offer rate and the rest at
-        // normal rate (services/billing/offerResolutionService.py::
-        // apply_offer_pricing_to_items). One CartLine's single `rate`
-        // field can't represent two different prices for the same
-        // product, so this line becomes one cart line per real KOT item
-        // the server actually created, each carrying its own kot_item_id/
-        // rate/qty untouched from the response.
+        // multiple authoritative KOT items
         matches.forEach((m, i) => {
           nextCart.push({
             ...line,
@@ -401,19 +541,43 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
             sentToKot: true,
             kot_item_id: m.id,
             rate: m.rate,
+            requires_kitchen: m.requires_kitchen ?? line.requires_kitchen,
             qty: m.qty,
             discount_pct: m.discount_pct ?? 0,
           });
         });
       }
 
+      // Add all combo items returned by the server for this KOT
+      const comboItems = kotItems.filter((item) => item.bundle_id != null);
+      for (const ci of comboItems) {
+        nextCart.push({
+          line_key: `kot::${kotId}::${ci.id}::${ci.bundle_instance_id || ci.bundle_id}`,
+          product_id: ci.product_id ?? undefined,
+          product_name: ci.product_name || "Combo Item",
+          product_code: ci.product_code ?? undefined,
+          qty: ci.qty,
+          unit: ci.unit || "Nos",
+          rate: ci.rate,
+          tax_pct: ci.tax_pct || 0,
+          discount_pct: ci.discount_pct ?? 0,
+          sentToKot: true,
+          kot_item_id: ci.id,
+          kitchen_id: ci.kitchen_id ?? null,
+          requires_kitchen: ci.requires_kitchen,
+          bundle_id: ci.bundle_id ?? undefined,
+          bundle_name: ci.bundle_name ?? undefined,
+          bundle_instance_id: ci.bundle_instance_id ?? undefined,
+          isComboComponent: true,
+        });
+      }
       // Generated rewards have no original cart line. Keep every real KOT
       // item so settlement includes its quantity and frozen server price.
       const represented = new Set(nextCart.map((line) => line.kot_item_id));
       for (const item of kotItems) {
         if (represented.has(item.id)) continue;
         nextCart.push({ line_key: `kot::${kotId}::${item.id}`, product_id: item.product_id ?? undefined,
-          product_name: item.product_name || "Reward", product_code: item.product_code,
+          product_name: item.product_name || "Reward", product_code: item.product_code ?? undefined,
           qty: item.qty, unit: item.unit || "Nos", rate: item.rate, discount_pct: item.discount_pct ?? 0,
           tax_pct: item.tax_pct || 0, kitchen_id: item.kitchen_id, sentToKot: true, kot_item_id: item.id });
       }
@@ -429,6 +593,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
   },
 
   resumeKot: (kot, orderType) => {
+    if (kot?.is_cancelled) return;
     const meta = (kot?.order_meta_json ?? {}) as Record<string, unknown>;
     const items = (kot?.items ?? [])
       .map((item: any) => {
@@ -436,7 +601,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
         const billedQty = Number(item.billed_qty || 0);
         return { item, remaining: Math.max(qty - billedQty, 0) };
       })
-      .filter(({ remaining }: { remaining: number }) => remaining > 0)
+      .filter(({ item, remaining }: { item: any; remaining: number }) => remaining > 0 && item.line_status !== "cancelled")
       .map(
         ({ item, remaining }: { item: any; remaining: number }, idx: number): CartLine => ({
           line_key: `kot::${kot.id}::${item.id}::${idx}`,
@@ -451,6 +616,11 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
           sentToKot: true,
           kot_item_id: item.id,
           kitchen_id: item.kitchen_id ?? null,
+          requires_kitchen: item.requires_kitchen,
+          bundle_id: item.bundle_id ?? undefined,
+          bundle_name: item.bundle_name ?? undefined,
+          bundle_instance_id: item.bundle_instance_id ?? undefined,
+          isComboComponent: Boolean(item.bundle_id),
         }),
       );
 
@@ -484,22 +654,29 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
   },
 
   resumeTableKots: (kots, orderType) => {
-    if (!kots || kots.length === 0) return;
-    const primary = kots[0];
+    const seenKotIds = new Set<number>();
+    const activeKots = (kots || []).filter((k: any) => {
+      if (k.id == null || k.is_cancelled || k.merged_into_kot_id != null || k.billing_state === "fully_billed") return false;
+      if (seenKotIds.has(k.id)) return false;
+      seenKotIds.add(k.id);
+      return true;
+    });
+    if (activeKots.length === 0) return;
+    const primary = activeKots[0];
     const meta = (primary?.order_meta_json ?? {}) as Record<string, unknown>;
 
     // Same per-item remaining-qty mapping resumeKot uses, just run once
     // per kot and concatenated -- line_key is already prefixed with the
     // owning kot's id (kot::<kotId>::<itemId>::<idx>) so two rounds' keys
     // never collide even though idx restarts at 0 each round.
-    const items: CartLine[] = kots.flatMap((kot: any) =>
+    const items: CartLine[] = activeKots.flatMap((kot: any) =>
       (kot?.items ?? [])
         .map((item: any) => {
           const qty = Number(item.qty || 0);
           const billedQty = Number(item.billed_qty || 0);
           return { item, remaining: Math.max(qty - billedQty, 0) };
         })
-        .filter(({ remaining }: { remaining: number }) => remaining > 0)
+        .filter(({ item, remaining }: { item: any; remaining: number }) => remaining > 0 && item.line_status !== "cancelled")
         .map(
           ({ item, remaining }: { item: any; remaining: number }, idx: number): CartLine => ({
             line_key: `kot::${kot.id}::${item.id}::${idx}`,
@@ -514,6 +691,11 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
             sentToKot: true,
             kot_item_id: item.id,
             kitchen_id: item.kitchen_id ?? null,
+            requires_kitchen: item.requires_kitchen,
+            bundle_id: item.bundle_id ?? undefined,
+            bundle_name: item.bundle_name ?? undefined,
+            bundle_instance_id: item.bundle_instance_id ?? undefined,
+            isComboComponent: Boolean(item.bundle_id),
           }),
         ),
     );
@@ -530,8 +712,8 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
         customerId: primary?.customer_id ?? null,
         customerName: primary?.customer_name ?? null,
         orderType,
-        activeKotIds: kots.map((k: any) => k.id).filter((id) => id != null),
-        activeKotNos: kots.map((k: any) => k.kot_no).filter(Boolean),
+        activeKotIds: activeKots.map((k: any) => k.id),
+        activeKotNos: activeKots.map((k: any) => k.kot_no).filter(Boolean),
         discountAmount: 0,
         coverCount: (meta.cover_count as number) ?? null,
         customerPhone: (meta.customer_phone as string) || primary?.phone || "",

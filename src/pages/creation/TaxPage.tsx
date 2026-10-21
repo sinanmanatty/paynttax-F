@@ -90,14 +90,6 @@ export default function TaxPage({
     });
   };
 
-  const handlePrintSingle = (tax: Tax) => {
-    openPrintForm("tax", {
-      title: "Tax",
-      columns: printColumns,
-      rows: [tax],
-    });
-  };
-
   const handleCreate = () => {
     setDrawerMode("create");
     setSelectedTax(null);
@@ -181,11 +173,9 @@ export default function TaxPage({
               columns={columns}
               data={filteredData}
               pagination
-              expandable
-              actions={{ edit: true, print: true, view: true }}
+              actions={{ edit: true, view: true }}
               onActionClick={(type, row) => {
                 if (type === "edit") handleEdit(row);
-                if (type === "print") handlePrintSingle(row);
                 if (type === "view") navigate(`/creation/tax/${row.id}`);
               }}
             />

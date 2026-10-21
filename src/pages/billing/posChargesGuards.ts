@@ -24,6 +24,8 @@ export function holdBlockedReason(chargesV2: boolean, order: { status: string } 
 // A KOT that is missing from the list, or the list not being loaded yet, is
 // "ownership unresolved" and blocks Save/Print. The backend 409 stays the
 // hard guard either way.
+// When v2SettlementSupported is true, V2 settlement (/pos-orders/{id}/settle)
+// is available and allowed.
 export function settlementBlockedReason(args: {
   chargesV2: boolean;
   hasPosOrder: boolean;
@@ -31,9 +33,18 @@ export function settlementBlockedReason(args: {
   hasUnsentLines: boolean;
   kots: KotLink[];
   kotsLoaded: boolean;
+  v2SettlementSupported?: boolean;
 }): string | undefined {
-  const { chargesV2, hasPosOrder, activeKotIds, hasUnsentLines, kots, kotsLoaded } = args;
+  const { chargesV2, hasPosOrder, activeKotIds, hasUnsentLines, kots, kotsLoaded, v2SettlementSupported = false } = args;
   if (!chargesV2) return undefined;
+  if (v2SettlementSupported) {
+    if (activeKotIds.length > 0 && !kotsLoaded) return V2_OWNERSHIP_UNRESOLVED;
+    for (const id of activeKotIds) {
+      const k = kots.find((x) => x.id === id);
+      if (!k) return V2_OWNERSHIP_UNRESOLVED;
+    }
+    return undefined;
+  }
   if (hasPosOrder || activeKotIds.length === 0 || hasUnsentLines) return V2_SETTLEMENT_UNAVAILABLE;
   if (!kotsLoaded) return V2_OWNERSHIP_UNRESOLVED;
   for (const id of activeKotIds) {
@@ -42,6 +53,16 @@ export function settlementBlockedReason(args: {
     if (k.pos_order_id) return V2_SETTLEMENT_UNAVAILABLE;
   }
   return undefined;
+}
+
+// A KOT this screen has just created is known to belong to the open order
+// (the create response carries its pos_order_id), so it can join the loaded
+// KOT list immediately instead of leaving Save/Print blocked as "ownership
+// unresolved" until the next poll. Never mutates the list; an id already
+// present keeps the server copy.
+export function withKnownKot<T extends { id: number }>(list: T[], kot: T | null | undefined): T[] {
+  if (!kot || kot.id == null) return list;
+  return list.some((k) => k.id === kot.id) ? list : [...list, kot];
 }
 
 export class StaleOrderError extends Error {

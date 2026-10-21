@@ -1,34 +1,94 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Printer } from "lucide-react";
+import { ArrowLeft, Printer, XCircle, History } from "lucide-react";
 import toast from "react-hot-toast";
 
 import Layout from "../../../components/layout/Layout";
-import { getKotById } from "../../../services/creations/kotMasterService";
+import {
+  getKotById,
+  cancelKot,
+  updateKotItemStatus,
+  getKotAuditLog,
+} from "../../../services/creations/kotMasterService";
 import { printKotTicket } from "../../../utils/kotPrint";
+import { useAuthStore } from "../../../store/authStore";
+import { hasPermission } from "../../../utils/permissionAliases";
+import KotCancellationModal from "../../../components/POS/rc/KotCancellationModal";
 
 export default function KotDetailPage() {
   const navigate = useNavigate();
   const { kotId } = useParams();
 
   const [kot, setKot] = useState<any>(null);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (!kotId) return;
+  // Authorization check for KOT_MASTERS
+  const role = useAuthStore((s) => s.role);
+  const staffRole = useAuthStore((s) => s.staffRole);
+  const permissions = useAuthStore((s) => s.permissions);
+  const canManage =
+    (role === "admin" || (role === "user" && (staffRole === "admin" || staffRole === null))) &&
+    hasPermission(permissions, "KOT_MASTERS");
 
+  // Cancellation modal state
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState<
+    | { type: "kot" }
+    | { type: "item"; item: any }
+    | null
+  >(null);
+  const [cancelLoading, setCancelLoading] = useState(false);
+
+  const loadData = useCallback(() => {
+    if (!kotId) return;
     setLoading(true);
 
-    getKotById(Number(kotId))
-      .then((res) => {
-        setKot(res?.data?.data ?? null);
-      })
-      .catch((error) => {
-        toast.error(error?.response?.data?.detail || "Failed to load KOT");
-        setKot(null);
+    Promise.allSettled([
+      getKotById(Number(kotId)),
+      getKotAuditLog(Number(kotId)),
+    ])
+      .then(([kotRes, auditRes]) => {
+        if (kotRes.status === "fulfilled") {
+          setKot(kotRes.value?.data?.data ?? null);
+        } else {
+          toast.error("Failed to load KOT");
+          setKot(null);
+        }
+
+        if (auditRes.status === "fulfilled") {
+          setAuditLogs(auditRes.value?.data?.data ?? []);
+        } else {
+          setAuditLogs([]);
+        }
       })
       .finally(() => setLoading(false));
   }, [kotId]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleConfirmCancel = async (reason: string) => {
+    if (!cancelTarget || !kot) return;
+    setCancelLoading(true);
+    try {
+      if (cancelTarget.type === "kot") {
+        await cancelKot(kot.id, { reason });
+        toast.success(`KOT ${kot.kot_no} cancelled successfully`);
+      } else if (cancelTarget.type === "item") {
+        await updateKotItemStatus(kot.id, cancelTarget.item.id, "cancelled", { reason });
+        toast.success(`Item "${cancelTarget.item.product_name}" voided successfully`);
+      }
+      setCancelModalOpen(false);
+      setCancelTarget(null);
+      loadData();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || err?.message || "Cancellation failed");
+    } finally {
+      setCancelLoading(false);
+    }
+  };
 
   const tableText = kot
     ? [kot.floor_name, kot.section_name, kot.table_name || kot.table_no]
@@ -70,6 +130,21 @@ export default function KotDetailPage() {
                 >
                   <Printer size={16} />
                   Print KOT
+                </button>
+              )}
+
+              {canManage && kot && !kot.is_cancelled && kot.billing_state !== "fully_billed" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCancelTarget({ type: "kot" });
+                    setCancelModalOpen(true);
+                  }}
+                  className="flex h-9 items-center gap-2 rounded-md border border-red-300 bg-red-50 px-4 text-sm font-semibold text-red-700 hover:bg-red-100"
+                  title="Cancel this KOT (Requires Manager Authorization)"
+                >
+                  <XCircle size={16} />
+                  Cancel KOT
                 </button>
               )}
 
@@ -164,7 +239,7 @@ export default function KotDetailPage() {
 
               {/* Items */}
               <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full min-w-[560px] text-sm">
+                <table className="w-full min-w-[640px] text-sm">
                   <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
                     <tr>
                       <th className="px-4 py-3">Item</th>
@@ -172,6 +247,8 @@ export default function KotDetailPage() {
                       <th className="px-4 py-3 text-right">Rate</th>
                       <th className="px-4 py-3 text-right">Tax</th>
                       <th className="px-4 py-3 text-right">Total</th>
+                      <th className="px-4 py-3 text-center">Status</th>
+                      <th className="px-4 py-3 text-center">Action</th>
                     </tr>
                   </thead>
 
@@ -179,7 +256,7 @@ export default function KotDetailPage() {
                     {(kot.items || []).length === 0 ? (
                       <tr>
                         <td
-                          colSpan={5}
+                          colSpan={7}
                           className="px-4 py-6 text-center text-slate-400"
                         >
                           No items found
@@ -192,7 +269,16 @@ export default function KotDetailPage() {
                           className="border-t border-slate-100"
                         >
                           <td className="px-4 py-3 font-medium text-slate-800">
-                            <div>{item.product_name || "Item"}</div>
+                            <div className="flex items-center gap-2">
+                              <span className={item.line_status === "cancelled" ? "line-through text-slate-400" : ""}>
+                                {item.product_name || "Item"}
+                              </span>
+                              {item.bundle_name && (
+                                <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-700">
+                                  Combo: {item.bundle_name}
+                                </span>
+                              )}
+                            </div>
 
                             {item.product_code && (
                               <div className="mt-1 text-xs font-normal text-slate-400">
@@ -216,6 +302,40 @@ export default function KotDetailPage() {
                           <td className="px-4 py-3 text-right font-semibold">
                             {Number(item.total || 0).toFixed(2)}
                           </td>
+
+                          <td className="px-4 py-3 text-center">
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase ${
+                                item.line_status === "cancelled"
+                                  ? "bg-red-100 text-red-700"
+                                  : item.line_status === "completed"
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : item.line_status === "in_progress"
+                                  ? "bg-amber-100 text-amber-800"
+                                  : "bg-slate-100 text-slate-600"
+                              }`}
+                            >
+                              {item.line_status === "cancelled" ? "VOID" : item.line_status || "PENDING"}
+                            </span>
+                          </td>
+
+                          <td className="px-4 py-3 text-center">
+                            {canManage && !kot.is_cancelled && item.line_status !== "cancelled" && (Number(item.billed_qty || 0) === 0) ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCancelTarget({ type: "item", item });
+                                  setCancelModalOpen(true);
+                                }}
+                                className="rounded border border-red-200 px-2 py-0.5 text-xs font-semibold text-red-600 hover:bg-red-50 hover:text-red-700"
+                                title="Void this item (Requires Manager Authorization)"
+                              >
+                                Void
+                              </button>
+                            ) : (
+                              <span className="text-xs text-slate-400">-</span>
+                            )}
+                          </td>
                         </tr>
                       ))
                     )}
@@ -231,9 +351,81 @@ export default function KotDetailPage() {
                   {kot.narration}
                 </div>
               )}
+
+              {/* Audit Trail Section */}
+              <div className="mt-6 rounded-xl border border-slate-200 bg-white p-4">
+                <div className="mb-3 flex items-center gap-2 text-sm font-bold uppercase text-slate-700">
+                  <History size={16} />
+                  <span>KOT Audit & Lifecycle Trail</span>
+                </div>
+                {auditLogs.length === 0 ? (
+                  <p className="text-xs text-slate-400">No audit logs recorded for this ticket.</p>
+                ) : (
+                  <div className="overflow-x-auto rounded border border-slate-100">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 text-slate-500 uppercase">
+                        <tr>
+                          <th className="px-3 py-2">Action</th>
+                          <th className="px-3 py-2">Actor</th>
+                          <th className="px-3 py-2">Transition / Target</th>
+                          <th className="px-3 py-2">Reason</th>
+                          <th className="px-3 py-2 text-right">Timestamp</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {auditLogs.map((log) => (
+                          <tr key={log.id} className="hover:bg-slate-50">
+                            <td className="px-3 py-2 font-semibold uppercase text-slate-700">
+                              {log.action}
+                            </td>
+                            <td className="px-3 py-2 text-slate-600">
+                              {log.actor_id ? `User #${log.actor_id}` : "System"}
+                            </td>
+                            <td className="px-3 py-2 text-slate-600">
+                              {log.from_status || log.to_status ? (
+                                <span>{log.from_status || "none"} → {log.to_status || "none"}</span>
+                              ) : log.action === "table_transfer" && (log.meta?.from_table_name || log.meta?.to_table_name) ? (
+                                <span>Table: {log.meta.from_table_name || `#${log.meta.from_table_id}`} → {log.meta.to_table_name || `#${log.meta.to_table_id}`}</span>
+                              ) : log.meta?.product_name ? (
+                                <span>Item: {log.meta.product_name}</span>
+                              ) : log.meta?.status_at_cancel ? (
+                                <span>Status was {log.meta.status_at_cancel}</span>
+                              ) : "-"}
+                            </td>
+                            <td className="px-3 py-2 font-medium text-red-600">
+                              {log.meta?.reason || "-"}
+                            </td>
+                            <td className="px-3 py-2 text-right text-slate-400">
+                              {log.created_at ? formatDate(log.created_at) : "-"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </section>
+
+        {/* Cancellation Modal */}
+        <KotCancellationModal
+          open={cancelModalOpen}
+          onClose={() => {
+            setCancelModalOpen(false);
+            setCancelTarget(null);
+          }}
+          title={cancelTarget?.type === "item" ? "Void KOT Item" : "Cancel KOT Ticket"}
+          targetDescription={
+            cancelTarget?.type === "item"
+              ? `${cancelTarget.item.qty}x ${cancelTarget.item.product_name}`
+              : kot?.kot_no || "KOT"
+          }
+          isItemVoid={cancelTarget?.type === "item"}
+          onConfirm={handleConfirmCancel}
+          confirmLoading={cancelLoading}
+        />
       </div>
     </Layout>
   );

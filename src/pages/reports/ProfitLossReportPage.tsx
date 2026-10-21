@@ -7,26 +7,14 @@ import { getProfitAndLoss, getReportErrorMessage } from "../../services/reports/
 import { useLanguage } from "../../i18n";
 import { todayLocalDate } from "../../utils/localDate";
 import { usePrintModal } from "../../context/PrintModalContext";
-
-type PnLData = {
-  period: { from?: string; to?: string };
-  revenue: { grossSales: number; salesReturns: number; netRevenue: number };
-  tradingAccount?: {
-    openingStock: number;
-    purchases: number;
-    purchaseReturns: number;
-    netPurchase: number;
-    closingStock: number;
-    total: number;
-  };
-  costOfGoodsSold: number;
-  grossProfit: number;
-  grossMarginPct: number;
-  operatingExpenses: number | null;
-  operatingExpensesNote?: string;
-  netProfit: number | null;
-  netProfitNote?: string;
-};
+import {
+  buildCsvRows,
+  buildPrintRows,
+  computePnLFigures,
+  fmt,
+  hasOtherIncome,
+  type PnLData,
+} from "./profitLossReport";
 
 type AccountRowProps = {
   label: string;
@@ -41,14 +29,6 @@ type AccountRowProps = {
 const today = new Date();
 const defaultFrom = `${today.getFullYear()}-01-01`;
 const defaultTo = todayLocalDate();
-
-const normalizeAmount = (value: number) => (Math.abs(value) < 0.005 ? 0 : value);
-
-const fmt = (n: number | null | undefined) =>
-  normalizeAmount(n ?? 0).toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 
 function AccountRow({ label, value, bold = false, underline = false, action = false, ledgerName, onLedgerOpen }: AccountRowProps) {
   const { t } = useLanguage();
@@ -108,6 +88,7 @@ export default function ProfitLossReportPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fromDate, setFromDate] = useState(defaultFrom);
   const [toDate, setToDate] = useState(defaultTo);
+  const figures = computePnLFigures(data);
 
   // Route printing through the shared pipeline (ReportPrintForm) instead of a
   // bare window.print() so Print Settings apply consistently. Amounts are
@@ -115,52 +96,7 @@ export default function ProfitLossReportPage() {
   const handlePrint = () => {
     if (!data) return;
 
-    const acct = data.tradingAccount;
-    const rows: Record<string, string>[] = [
-      { particulars: "Revenue — Gross Sales", amount: fmt(data.revenue.grossSales) },
-      {
-        particulars: "Less: Sales Returns",
-        amount: fmt(Math.abs(data.revenue.salesReturns)),
-      },
-      { particulars: "Net Revenue", amount: fmt(data.revenue.netRevenue) },
-    ];
-
-    if (acct) {
-      rows.push(
-        { particulars: "Trading Account — Opening Stock", amount: fmt(acct.openingStock) },
-        { particulars: "Trading Account — Purchases", amount: fmt(acct.purchases) },
-        {
-          particulars: "Trading Account — Less: Purchase Returns",
-          amount: fmt(Math.abs(acct.purchaseReturns)),
-        },
-        { particulars: "Trading Account — Net Purchase", amount: fmt(acct.netPurchase) },
-        {
-          particulars: "Trading Account — Less: Closing Stock",
-          amount: fmt(-Math.abs(acct.closingStock)),
-        },
-        { particulars: "Trading Account — Total", amount: fmt(acct.total) },
-      );
-    }
-
-    rows.push(
-      { particulars: "Cost of Goods Sold", amount: fmt(data.costOfGoodsSold) },
-      { particulars: "Gross Profit", amount: fmt(data.grossProfit) },
-      {
-        particulars: "Gross Margin %",
-        amount: `${normalizeAmount(data.grossMarginPct).toLocaleString(undefined, {
-          maximumFractionDigits: 2,
-        })}%`,
-      },
-    );
-
-    if (data.operatingExpenses != null) {
-      rows.push({
-        particulars: "Operating Expenses",
-        amount: fmt(data.operatingExpenses),
-      });
-    }
-
-    rows.push({ particulars: "Net Profit", amount: fmt(netProfit) });
+    const rows = buildPrintRows(data, figures);
 
     openPrintForm("report", {
       title: "Profit & Loss",
@@ -170,7 +106,7 @@ export default function ProfitLossReportPage() {
         { key: "amount", label: "Amount", align: "right" },
       ],
       rows,
-      totals: { amount: fmt(netProfit) },
+      totals: { amount: fmt(figures.netProfit) },
     });
   };
 
@@ -195,9 +131,7 @@ export default function ProfitLossReportPage() {
   }, []);
 
   const account = data?.tradingAccount;
-  const grossProfit = data?.grossProfit ?? 0;
-  const operatingExpenses = data?.operatingExpenses ?? 0;
-  const netProfit = data?.netProfit ?? grossProfit - operatingExpenses;
+  const { grossProfit, operatingExpenses, otherIncome, netProfit, finalTotal } = figures;
 
   const tradingTotal = useMemo(() => {
     const leftTotal =
@@ -211,11 +145,6 @@ export default function ProfitLossReportPage() {
     return Math.max(account?.total ?? 0, leftTotal, rightTotal);
   }, [account, data, grossProfit]);
 
-  const finalTotal = Math.max(
-    Math.max(-grossProfit, 0) + operatingExpenses + Math.max(netProfit, 0),
-    Math.max(grossProfit, 0) + Math.max(-netProfit, 0),
-  );
-
   const openLedgerReport = (ledgerName: string) => {
     const params = new URLSearchParams();
     params.set("ledger", ledgerName);
@@ -228,27 +157,7 @@ export default function ProfitLossReportPage() {
   const exportReport = () => {
     if (!data) return;
 
-    const rows = [
-      ["Profit & Loss Account"],
-      ["From", fromDate || "Start", "To", toDate || "Today"],
-      [],
-      ["Direct Expense", ""],
-      ["Opening Stock", fmt(account?.openingStock)],
-      ["Purchase", fmt(account?.purchases)],
-      ["(-) Purchase Return", fmt(account ? Math.abs(account.purchaseReturns) : 0)],
-      ["Net Purchase", fmt(account?.netPurchase ?? data.costOfGoodsSold)],
-      ["Gross Profit c/d", fmt(Math.max(grossProfit, 0))],
-      ["Direct Income", ""],
-      ["Sale", fmt(data.revenue.grossSales)],
-      ["(-) Sale Return", fmt(Math.abs(data.revenue.salesReturns))],
-      ["Net Sale", fmt(data.revenue.netRevenue)],
-      ["Closing Stock", fmt(account?.closingStock)],
-      ["Gross Loss b/d", fmt(Math.max(-grossProfit, 0))],
-      ["Gross Profit b/d", fmt(Math.max(grossProfit, 0))],
-      ["Operating Expenses", fmt(operatingExpenses)],
-      ["Net Loss", fmt(Math.max(-netProfit, 0))],
-      ["Net Profit", fmt(Math.max(netProfit, 0))],
-    ];
+    const rows = buildCsvRows(data, figures, fromDate, toDate);
 
     const csv = rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
@@ -358,6 +267,9 @@ export default function ProfitLossReportPage() {
                         {grossProfit < 0 && <AccountRow label="Gross Loss b/d" value={Math.abs(grossProfit)} bold />}
                         <AccountRow label="INDIRECT EXPENSE" underline />
                         {operatingExpenses > 0 && <AccountRow label="Operating Expenses" value={operatingExpenses} />}
+                        {otherIncome < 0 && hasOtherIncome(otherIncome) && (
+                          <AccountRow label="Other Income (net debit)" value={Math.abs(otherIncome)} />
+                        )}
                         {netProfit >= 0 ? (
                           <AccountRow label="Net Profit" value={netProfit} bold />
                         ) : null}
@@ -380,6 +292,9 @@ export default function ProfitLossReportPage() {
                       <div className="mt-10">
                         {grossProfit >= 0 && <AccountRow label="Gross Profit b/d" value={grossProfit} bold />}
                         <AccountRow label="INDIRECT INCOME" underline />
+                        {otherIncome > 0 && hasOtherIncome(otherIncome) && (
+                          <AccountRow label="Other Income" value={otherIncome} />
+                        )}
                         {netProfit < 0 && <AccountRow label="Net Loss" value={Math.abs(netProfit)} bold />}
                         <TotalBox value={finalTotal} />
                       </div>

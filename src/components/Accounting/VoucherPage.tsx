@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowLeft,
   Building2,
   ChevronDown,
   ImageIcon,
@@ -46,7 +47,7 @@ import type { Ledger } from "../../types/creationTable";
 import { getResponseList, getResponseObject } from "../../utils/apiResponse";
 import { useAuthStore } from "../../store/authStore";
 import { usePrintModal } from "../../context/PrintModalContext";
-import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
+import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
 import Select from "../common/Select";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import {
@@ -110,7 +111,7 @@ const GENERATED_SETTLEMENT_ROW_ID = 2;
 
 export type VoucherPageConfig = {
   /** "payment" | "receipt" | "journal" | "debit_note" | "credit_note" */
-  voucherType: "payment" | "receipt" | "journal" | "debit_note" | "credit_note";
+  voucherType: "payment" | "receipt" | "journal" | "debit_note" | "credit_note" | "contra";
   /** Breadcrumb type -- must be a valid PageType for the Breadcrumb component */
   breadcrumbType: PageType;
   /** Page header title */
@@ -149,13 +150,31 @@ export type VoucherPageConfig = {
    * When provided, VoucherPage calls this instead of createAccountingVoucher.
    * Use for debit_note and credit_note which have different API shapes.
    */
+  /**
+   * Contra only: supplies the selectable ledgers (Cash/Bank only) instead of
+   * the full ledger master.
+   */
+  ledgersFn?: () => Promise<any>;
+  /** Contra only: account group forced onto ledgers created from this page. */
+  newLedgerGroup?: string;
+  /** Contra only: extra row-level validation; return an error message or null. */
+  validateRows?: (
+    rows: { type: "Debit" | "Credit"; ledgerId: number | null; debitAmount: number; creditAmount: number }[],
+  ) => string | null;
+  /** Shows a Remove Row action next to rows (Contra). */
+  allowRemoveRow?: boolean;
+  /** Called after a successful save (e.g. refresh a history list). */
+  onSaved?: () => void;
+  /** Rendered below the voucher card (e.g. voucher history). */
+  afterForm?: React.ReactNode;
   saveFn?: (payload: {
     voucher_date?: string;
-    currency: string;
+    currency?: string;
     exchange_rate: number;
     ref_inv_no?: string;
     narration?: string;
     payment_mode?: string;
+    employee?: string;
     source_type?: "sales_return" | "purchase_return";
     source_id?: number;
     lines: {
@@ -178,6 +197,10 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const currentUser = useAuthStore((s) => s.user);
   const currentUserId = useAuthStore((s) => s.userId);
+  // Contra shares this Journal layout but is restricted to Cash/Bank ledgers and
+  // keeps the Journal fields. Payment Mode / attachments are UI-only for Contra
+  // (not stored by the Contra API); cheque detail fields are not shown.
+  const isContra = config.voucherType === "contra";
 
   // Backend is the sole authority on voucher numbers (VoucherNumberService).
   // "" here means "not generated yet" — shown as a placeholder until either
@@ -191,7 +214,33 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   // billingPage.tsx's savedInvoiceNo/successOpen.
   const [successOpen, setSuccessOpen] = useState(false);
   const [savedVoucherNo, setSavedVoucherNo] = useState("");
-  const currency = "Indian Rupee";
+  const [tenantCurrency, setTenantCurrency] = useState("INR");
+  useEffect(() => {
+    let mounted = true;
+    getTenantCurrency()
+      .then((cur) => {
+        if (mounted && cur) {
+          setTenantCurrency(cur);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const CURRENCY_DISPLAY_NAMES: Record<string, string> = {
+    INR: "Indian Rupee",
+    AED: "UAE Dirham",
+    SAR: "Saudi Riyal",
+    USD: "US Dollar",
+    GBP: "British Pound",
+    QAR: "Qatari Riyal",
+    OMR: "Omani Rial",
+    KWD: "Kuwaiti Dinar",
+    BHD: "Bahraini Dinar",
+  };
+  const currencyDisplay = CURRENCY_DISPLAY_NAMES[tenantCurrency] || tenantCurrency;
   const [ledgers, setLedgers] = useState<Ledger[]>([]);
   const [refNo, setRefNo] = useState("");
   const [narration, setNarration] = useState("");
@@ -200,7 +249,9 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   const [availableReturns, setAvailableReturns] = useState<{ id: number; label: string }[]>([]);
   const [selectedReturnId, setSelectedReturnId] = useState<number | null>(null);
   const [paymentMode, setPaymentMode] = useState("CASH");
-  const [paymentModeOptions, setPaymentModeOptions] = useState<string[]>([]);
+  // Seeded with the built-ins so the dropdown is never empty while the ledger list
+  // (which adds "List in Payment Mode" ledgers) is still loading.
+  const [paymentModeOptions, setPaymentModeOptions] = useState<string[]>(["CASH", "BANK", "CHEQUE"]);
   const [banks, setBanks] = useState<BankOption[]>([]);
   const [bankChooserOpen, setBankChooserOpen] = useState(false);
   // Bank picked for THIS voucher only (BANK / CHEQUE). null = the default
@@ -263,7 +314,9 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   const resolverLedgers = useMemo(() => {
     const byId = new Map<number, SettlementLedger>();
     [...settlementLedgers, ...ledgers].forEach((ledger) => {
-      if (ledger?.id != null) byId.set(ledger.id, ledger as unknown as SettlementLedger);
+      // Merge (not replace): the Contra ledger list is a slimmer shape without bank_id, and
+      // must not wipe the bank link the full ledger master already provided.
+      if (ledger?.id != null) byId.set(ledger.id, { ...byId.get(ledger.id), ...(ledger as unknown as SettlementLedger) });
     });
     return Array.from(byId.values());
   }, [ledgers, settlementLedgers]);
@@ -402,7 +455,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   }, [autoSettlementRowId, settlement.ledgerId, settlement.ledgerName]);
 
   useEffect(() => {
-    getAllLedgers()
+    (config.ledgersFn ?? getAllLedgers)()
       .then((res) => setLedgers(getResponseList<Ledger>(res)))
       .catch(() => setLedgers([]))
       .finally(() => setLedgersLoaded(true));
@@ -506,6 +559,8 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     ]);
   };
 
+  const removeRow = (id: number) => setRows((prev) => (prev.length > 1 ? prev.filter((r) => r.id !== id) : prev));
+
   const openLedgerDrawer = () => { setLedgerFormData(null); setShowLedgerDrawer(true); };
   const closeLedgerDrawer = () => { setShowLedgerDrawer(false); setLedgerFormData(null); };
 
@@ -519,6 +574,8 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
         ...ledgerFormData,
         ledger_code: ledgerFormData.ledger_code || `LED-${Date.now()}`,
         is_general: true,
+        // Contra: only Cash ledgers can be created here (banks come from Bank master).
+        ...(config.newLedgerGroup ? { account_group: config.newLedgerGroup } : {}),
       });
       const createdLedger = getResponseObject<Ledger | null>(response, null);
       if (createdLedger) {
@@ -558,7 +615,9 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
       voucher_date: moreInfo.date ? `${moreInfo.date}T00:00:00` : null,
       series: moreInfo.series || null,
       employee: moreInfo.employee || null,
-      currency,
+      // currency intentionally omitted (CUR-12): the backend resolves and
+      // validates the tenant accounting currency for manual vouchers; the
+      // "Indian Rupee" display label above is not a transmittable ISO code.
       ref_no: refNo || null,
       narration: narration || null,
       payment_mode: paymentMode || null,
@@ -613,9 +672,11 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
         ? "Receipt Voucher"
         : config.voucherType === "journal"
           ? "Journal Voucher"
-          : config.voucherType === "debit_note"
-            ? "Debit Note"
-            : "Credit Note";
+          : config.voucherType === "contra"
+            ? "Contra Voucher"
+            : config.voucherType === "debit_note"
+              ? "Debit Note"
+              : "Credit Note";
 
   // Print a voucher through the shared pipeline. Ledger lines render as the
   // item table; documentTitle carries the voucher kind. Passing data overrides
@@ -685,6 +746,26 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
         return null;
       }
     }
+    if (isContra && isBankChoiceMode(paymentMode)) {
+      // Payment Mode is not stored for Contra; but a BANK/CHEQUE choice must still
+      // match a bank account actually used in the entries -- never a silent
+      // primary-bank substitution.
+      if (settlement.error || settlement.ledgerId == null) {
+        toast.error(settlement.error || `Select an eligible bank for ${paymentMode} payment mode`);
+        return null;
+      }
+      if (!payload.lines.some((line) => line.ledger_id === settlement.ledgerId)) {
+        toast.error(
+          `Selected bank (${settlement.ledgerName}) is not one of the accounts in this contra. Choose the matching bank, or change the payment mode.`,
+        );
+        return null;
+      }
+    }
+    const rowError = config.validateRows?.(rows);
+    if (rowError) {
+      toast.error(rowError);
+      return null;
+    }
     if (!payload.lines.length) {
       toast.error("Please choose a ledger and enter an amount");
       return null;
@@ -702,11 +783,14 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
         // Note types (debit_note / credit_note) use a different API shape
         const notePayload = {
           voucher_date: moreInfo.date ? `${moreInfo.date}T00:00:00` : undefined,
-          currency,
+          // Credit and Debit Note currency is resolved server-side (company base
+          // currency / source document currency); the display label above is not
+          // an ISO code, so no currency is transmitted for either note type.
           exchange_rate: 1,
           ref_inv_no: refNo || undefined,
           narration: narration || undefined,
           payment_mode: paymentMode || undefined,
+          ...(isContra ? { employee: moreInfo.employee || undefined } : {}),
           // 2026-08-24: omit both when "Standalone" is selected (or no
           // returnLinking config at all) — backend requires both-or-neither.
           ...(config.returnLinking && selectedReturnId
@@ -751,6 +835,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
         setSuccessOpen(true);
       }
       resetForm();
+      config.onSaved?.();
       return voucherNoBeforeReset || null;
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || err?.message || "Failed to save voucher");
@@ -812,11 +897,23 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
         <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
           {/* HEADER */}
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 px-4 py-4">
-            <div>
-              <h2 className="text-lg font-bold uppercase text-[#102c57]">
-                {config.title}
-              </h2>
-              <p className="text-sm text-slate-500">{config.subtitle}</p>
+            <div className="flex items-start gap-3">
+              {isContra && (
+                <button
+                  type="button"
+                  onClick={() => navigate(-1)}
+                  aria-label="Back"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-[#0146AD] text-white hover:bg-[#003f98]"
+                >
+                  <ArrowLeft size={20} />
+                </button>
+              )}
+              <div>
+                <h2 className="text-lg font-bold uppercase text-[#102c57]">
+                  {config.title}
+                </h2>
+                <p className="text-sm text-slate-500">{config.subtitle}</p>
+              </div>
             </div>
 
             <div className="flex flex-col gap-2">
@@ -890,10 +987,11 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                 className="flex w-45 flex-col items-start"
               >
                 <div className="flex h-10 w-full items-center justify-between rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-400">
-                  <span>{currency}</span>
+                  <span>{currencyDisplay}</span>
                   <ChevronDown size={16} className="text-slate-400" />
                 </div>
                 <ExchangeRateAction
+                  currency={tenantCurrency}
                   onClick={() => showVoucherWarning("You cannot change the exchange rate of your base currency.")}
                 />
               </div>
@@ -974,6 +1072,15 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                       </td>
 
                       <td className="border border-slate-200 px-2 py-2 text-center">
+                        {config.allowRemoveRow && rows.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeRow(row.id)}
+                            className="mr-2 rounded-md border border-red-300 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50"
+                          >
+                            Remove
+                          </button>
+                        )}
                         {rowIndex === rows.length - 1 && (
                           <button
                             type="button"
@@ -1047,7 +1154,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                 </VoucherSectionField>
               )}
 
-              <div className={`grid gap-4 ${paymentMode === "CHEQUE" ? "xl:grid-cols-[390px_minmax(360px,1fr)_380px_auto]" : "xl:grid-cols-[390px]"}`}>
+              <div className={`grid gap-4 ${paymentMode === "CHEQUE" && !isContra ? "xl:grid-cols-[390px_minmax(360px,1fr)_380px_auto]" : "xl:grid-cols-[390px]"}`}>
                 <VoucherSectionField label="Payment Mode">
                   <PaymentModeSelect
                     value={paymentMode}
@@ -1097,7 +1204,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                   )}
                 </VoucherSectionField>
 
-                {paymentMode === "CHEQUE" && (
+                {paymentMode === "CHEQUE" && !isContra && (
                   <>
                     <VoucherSectionField label="Cheque Number">
                       <input
@@ -1187,6 +1294,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
           <ActionFooter
             sticky
             grandTotal={grandTotal}
+            currency={tenantCurrency}
             currencyPosition="after"
             tertiaryLabel="Back"
             tertiaryVariant="outline"
@@ -1196,6 +1304,8 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
             onPrimary={handleSave}
           />
         </div>
+
+        {config.afterForm}
 
         <MoreVoucherInfoDrawer
           open={showMoreInfo}
@@ -1209,10 +1319,16 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
         <RightDrawer
           open={showLedgerDrawer}
           onClose={closeLedgerDrawer}
-          title="Create Ledger"
+          title={isContra ? "Create Cash Ledger" : "Create Ledger"}
           submitLabel="CREATE"
           onSubmit={handleCreateLedger}
         >
+          {isContra && (
+            <p className="mb-3 rounded-md bg-blue-50 px-3 py-2 text-xs text-[#0146AD]">
+              Contra vouchers allow only Cash and Bank accounts. A ledger created here is saved under
+              Cash-in-hand; add bank accounts from the Bank master.
+            </p>
+          )}
           <LedgerForm mode="create" initialData={null} setFormData={setLedgerFormData} />
         </RightDrawer>
 

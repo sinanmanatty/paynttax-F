@@ -86,14 +86,6 @@ export default function TaxModelPage({
     });
   };
 
-  const handlePrintSingle = (taxModel: TaxModel) => {
-    openPrintForm("tax_model", {
-      title: "Tax Model",
-      columns: printColumns,
-      rows: [taxModel],
-    });
-  };
-
   const handleCreate = () => {
     setDrawerMode("create");
     setSelectedTaxModel(null);
@@ -178,11 +170,9 @@ export default function TaxModelPage({
               columns={columns}
               data={filteredData}
               pagination
-              expandable
-              actions={{ edit: true, print: true }}
+              actions={{ edit: true }}
               onActionClick={(type, row) => {
                 if (type === "edit") handleEdit(row);
-                if (type === "print") handlePrintSingle(row);
               }}
             />
           </div>

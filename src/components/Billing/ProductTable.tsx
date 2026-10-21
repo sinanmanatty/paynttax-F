@@ -44,6 +44,7 @@ import type { Batch } from "../../services/inventory/batchService";
 import { getBatchByBarcode, resolveBatchForSale } from "../../services/inventory/batchService";
 import { getBundleByBarcode } from "../../services/inventory/bundleService";
 import { prepareBundleComponents } from "../../services/inventory/bundleCart";
+import { resolveBatchPrice } from "../../utils/batchPricing";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { useAuthStore } from "../../store/authStore";
 import { offerPreviewKey } from "../../services/billing/promotionSelection";
@@ -880,11 +881,22 @@ export default function ProductTable({
   const handleBatchPicked = (batch: Batch) => {
     if (batchRowIdx === null) return;
     setRows((prev) =>
-      prev.map((r, i) =>
-        i === batchRowIdx
-          ? calcRowWithComponents({ ...r, batch_id: batch.id, batch_no: batch.batch_no, batch_cost: Number((batch as any).purchase_cost) || 0 })
-          : r,
-      ),
+      prev.map((r, i) => {
+        if (i !== batchRowIdx) return r;
+        const nextRow: Row = {
+          ...r,
+          batch_id: batch.id,
+          batch_no: batch.batch_no,
+          batch_cost: Number((batch as any).purchase_cost) || 0,
+        };
+        if (type === "billing") {
+          const pricing = resolveBatchPrice(batch, r as any, taxMode);
+          if (pricing.isBatchRate) {
+            nextRow.rate = pricing.rate;
+          }
+        }
+        return calcRowWithComponents(nextRow, taxMode);
+      }),
     );
     closeBatchFlow();
   };

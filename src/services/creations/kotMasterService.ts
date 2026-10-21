@@ -95,15 +95,19 @@ export const getNextKotNo = () => api.get("/kot/next-no");
 // Server-atomic, resets daily -- see KotRepository.get_next_takeaway_token.
 export const getNextTakeawayToken = () => api.get("/kot/next-takeaway-token");
 export const createKot = (data: any) => api.post("/kot", data);
-export const cancelKot = (id: number) => api.put(`/kot/${id}/cancel`);
+export const cancelKot = (id: number, data?: { reason?: string }) =>
+  api.put(`/kot/${id}/cancel`, data ?? {});
 export const updateKotStatus = (id: number, status: string) =>
   api.put(`/kot/${id}/status`, { status });
 export const updateKotItemStatus = (
   kotId: number,
   itemId: number,
   status: string,
-) => api.put(`/kot/${kotId}/items/${itemId}/status`, { status });
+  data?: { reason?: string },
+) => api.put(`/kot/${kotId}/items/${itemId}/status`, { status, ...(data ?? {}) });
+export const getKotAuditLog = (kotId: number) => api.get(`/kot/${kotId}/audit-log`);
 export const getKitchenQueue = () => api.get("/kot/kitchen-queue");
+export const getKitchenCancellations = () => api.get("/kot/kitchen-queue/cancellations");
 export const setKotHold = (kotId: number, held: boolean) =>
   api.put(`/kot/${kotId}/hold`, { held });
 export const getRecentCompletedKitchenItems = (minutes = 30, limit = 50) =>

@@ -96,3 +96,32 @@ export const discardPosOrder = async (id: number, expected_version: number) =>
   unwrap<PosOrder>(await api.post(`/pos-orders/${id}/discard`, { expected_version }));
 
 export const listPosChargeTypes = async () => unwrap<PosChargeType[]>(await api.get("/pos-charge-types"));
+
+export type PosOrderSettle = {
+  expected_version?: number;
+  customer_id?: number | null;
+  customer_name?: string | null;
+  payment_method?: string | null;
+  bank_id?: number | null;
+  payments?: { mode: string; amount: number; bank_id?: number | null }[] | null;
+  discount_amount?: number | null;
+  adjustment_amount?: number | null;
+  tax_mode?: string | null;
+  narration?: string | null;
+  order_meta_json?: Record<string, unknown> | null;
+  source_ids?: number[] | null;
+  items?: Record<string, unknown>[] | null;
+  kot_items?: { id: number; billed_qty: number }[] | null;
+  shift_id?: number | null;
+  phone?: string | null;
+  employee_id?: number | null;
+  invoice?: Record<string, unknown> | null;
+};
+
+export type PosOrderSettleResult = {
+  order: PosOrder;
+  invoice: any;
+};
+
+export const settlePosOrder = async (id: number, data: PosOrderSettle) =>
+  unwrap<PosOrderSettleResult>(await api.post(`/pos-orders/${id}/settle`, data));

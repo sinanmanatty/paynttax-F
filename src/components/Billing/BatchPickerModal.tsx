@@ -174,11 +174,18 @@ export default function BatchPickerModal({
                         )}
                       </p>
                     </div>
-                    <span
-                      className={`text-xs font-semibold ${batch.quantity > 0 ? "text-green-600" : "text-red-500"}`}
-                    >
-                      {batch.quantity} in stock
-                    </span>
+                    <div className="text-right">
+                      <span
+                        className={`text-xs font-semibold ${batch.quantity > 0 ? "text-green-600" : "text-red-500"}`}
+                      >
+                        {batch.quantity} in stock
+                      </span>
+                      {Number(batch.tax_excl_rate || batch.tax_incl_rate || 0) > 0 && (
+                        <p className="text-xs font-semibold text-[#0146AD]">
+                          Rate: {Number(batch.tax_excl_rate || batch.tax_incl_rate).toFixed(2)}
+                        </p>
+                      )}
+                    </div>
                   </button>
                 );
               })}

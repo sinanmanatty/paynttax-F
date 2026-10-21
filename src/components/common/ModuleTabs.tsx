@@ -87,6 +87,11 @@ const kotTabs: ModuleTab[] = [
     path: "/kot-masters/preparation-message",
     permission: "KOT_MASTERS",
   },
+  {
+    name: "Restaurant Menu",
+    path: "/kot-masters/menu",
+    permission: "KOT_MASTERS",
+  },
 ];
 
 export default function ModuleTabs({

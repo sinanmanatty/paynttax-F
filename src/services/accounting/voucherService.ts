@@ -77,6 +77,9 @@ export type BankLedgerOption = {
 };
 
 export type BankReconciliationRow = {
+  // Unreconciled line of a cancelled voucher / its offsetting reversal: kept
+  // for history and book balance, never an actionable outstanding item.
+  is_cancelled_pair?: boolean;
   id: number;
   date: string | null;
   voucher_no: string;
@@ -112,3 +115,44 @@ export const setLineReconciliation = (
   lineId: number,
   data: { cleared_date: string | null; is_reconciled: boolean },
 ) => api.patch(`/accounting/bank-reconciliation/lines/${lineId}`, data);
+
+// ── Contra voucher (Cash/Bank transfer) + manual voucher cancellation ─────
+export type ContraLedgerOption = {
+  id: number;
+  ledger_name: string;
+  ledger_code?: string;
+  status?: string;
+  kind: "cash" | "bank";
+};
+
+export type ContraLinePayload = {
+  ledger_id: number;
+  entry_type: "Debit" | "Credit";
+  // Decimal strings (max 2dp) -- never floats.
+  debit_amount: string;
+  credit_amount: string;
+  narration?: string | null;
+};
+
+// Either `lines` (Journal-style, balanced) or the original two-account form.
+export type ContraVoucherPayload = {
+  voucher_date?: string | null;
+  employee?: string | null;
+  lines?: ContraLinePayload[];
+  from_ledger_id?: number;
+  to_ledger_id?: number;
+  amount?: string;
+  ref_no?: string | null;
+  narration?: string | null;
+  // One key per submission attempt: a retry of the same attempt returns the
+  // already-saved voucher instead of posting a second transfer.
+  idempotency_key?: string;
+};
+
+export const getContraLedgers = () => api.get("/accounting/contra/ledgers");
+
+export const createContraVoucher = (payload: ContraVoucherPayload) =>
+  api.post("/accounting/contra", payload);
+
+export const cancelAccountingVoucher = (voucherId: number) =>
+  api.post(`/accounting/vouchers/${voucherId}/cancel`);

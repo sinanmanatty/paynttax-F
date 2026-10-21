@@ -42,7 +42,10 @@ vi.mock("../../store/authStore", () => ({
   useAuthStore: (selector: any) => selector({ user: "tester", userId: 1 }),
 }));
 vi.mock("../../context/PrintModalContext", () => ({ usePrintModal: () => ({ openPrintForm: vi.fn() }) }));
-vi.mock("../../utils/printCompanyProfile", () => ({ createBasePrintSnapshot: vi.fn(async () => ({})) }));
+vi.mock("../../utils/printCompanyProfile", () => ({
+  createBasePrintSnapshot: vi.fn(async () => ({})),
+  getTenantCurrency: vi.fn(async () => "INR"),
+}));
 vi.mock("../../services/creations/employeeService", () => ({ getEmployees: vi.fn(async () => ({ data: [] })) }));
 vi.mock("../../services/creations/ledgerService", () => ({
   getAllLedgers: mocks.getAllLedgers,

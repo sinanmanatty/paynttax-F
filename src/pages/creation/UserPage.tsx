@@ -2,7 +2,6 @@ import { formatDateTimeInTenantTz } from "../../utils/timezoneFormat";
 import CreationListPage from "../../components/creation/CreationListPage";
 import UserForm from "../../components/creation/UserForm";
 import { userColumns } from "../../components/creation/userColumns";
-import RolesSummary from "../../components/superAdmin/RolesSummary";
 import {
   getAllUsers,
   createUser,
@@ -57,20 +56,6 @@ const config: CreationListPageConfig<User> = {
         },
       ],
     })),
-  renderExpanded: (row) => (
-    <div>
-      <div className="grid grid-cols-2 gap-4 rounded-md border border-gray-300 p-2 text-xs xl:grid-cols-4">
-        {row.info?.map((item: any, index: number) => (
-          <div key={index}>
-            <p className="text-gray-400">{item.label}</p>
-            <p className="font-medium">{item.value}</p>
-          </div>
-        ))}
-      </div>
-
-      <RolesSummary selectedRoles={row.roles || []} />
-    </div>
-  ),
   // buildPayload unused — customSubmit handles everything
   buildPayload: () => ({}),
   customSubmit: async ({ mode, formData, selectedRow, reload, setError, closeDrawer }) => {

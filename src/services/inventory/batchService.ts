@@ -75,6 +75,9 @@ export interface BatchByBarcodeResponse {
   isExpired: boolean;
   /** Lot cost -- Tax-on-Margin preview only (backend re-resolves on save). */
   purchase_cost?: number;
+  tax_excl_rate?: number;
+  tax_incl_rate?: number;
+  msp?: number;
 }
 
 // Batch-barcode scan lookup — a scanned code that identifies one exact

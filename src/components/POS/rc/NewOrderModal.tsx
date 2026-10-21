@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import type { ActiveRole } from "../../../store/posOrderStore";
 import TableGridPicker, { type ActiveKot } from "../TableGridPicker";
+import type { LoadStatus } from "../../../utils/loadStatus";
 
 export type TableOption = {
   id: number;
@@ -9,6 +10,7 @@ export type TableOption = {
   floor_name?: string | null;
   section_name?: string | null;
   number_of_chairs?: number | null;
+  branch_id?: number | null;
 };
 
 export type NewOrderPayload = {
@@ -37,6 +39,8 @@ type Props = {
   // total) here too instead of this modal not knowing which tables are
   // free. Empty array is fine (every table just renders Available).
   activeKots: ActiveKot[];
+  tablesStatus?: LoadStatus;
+  onRetryTables?: () => void;
   onConfirm: (payload: NewOrderPayload) => void;
   onClose: () => void;
 };
@@ -50,7 +54,7 @@ type Props = {
 // card instantly starts the order (no separate Confirm step). Cafe: no
 // table to tap, so it keeps one field (Token #/Buzzer #) and one button,
 // since there's nothing to hook an "instant" action off of there.
-export default function NewOrderModal({ open, activeRole, tables, activeKots, onConfirm, onClose }: Props) {
+export default function NewOrderModal({ open, activeRole, tables, activeKots, tablesStatus = "ready", onRetryTables, onConfirm, onClose }: Props) {
   const [tokenNumber, setTokenNumber] = useState("");
 
   // Reset fresh every time the modal opens -- this starts a new order, not
@@ -107,14 +111,16 @@ export default function NewOrderModal({ open, activeRole, tables, activeKots, on
       {/* Main -- the entire rest of the screen is the table grid (no old
           Section/Table <Select> pair, no Waiter/Customer bar -- deleted).
           Tapping a card instantly starts the order. */}
-      <div className="flex-1 overflow-y-auto p-6">
+      <div className="flex-1 overflow-y-auto p-3 sm:p-6">
         {isRestaurant ? (
           <TableGridPicker
             tables={tables}
             activeKots={activeKots}
             onSelectTable={handleSelectTable}
-            columnsClassName="grid-cols-4 md:grid-cols-6 lg:grid-cols-8"
+            columnsClassName="grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8"
             emptyMessage="No tables configured yet."
+            status={tablesStatus}
+            onRetry={onRetryTables}
           />
         ) : (
           <div className="mx-auto mt-10 max-w-md rounded-lg border border-[#E0E0E0] bg-white p-6 text-center">

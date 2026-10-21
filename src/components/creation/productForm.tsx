@@ -163,6 +163,7 @@ export interface ProductFormPayload {
   is_tax_on_margin: boolean;  // ✅ new
   show_in_kot: boolean;
   kitchen_id: number | null;
+  requires_kitchen: boolean;
   sale_tax_percent: number;
   purchase_tax_percent: number;
   default_purchase_tax_id: number | null;
@@ -236,6 +237,7 @@ export const DEFAULT = {
   is_tax_on_margin: false,
   show_in_kot: true, // shown in the KOT (kitchen) grid by default
   kitchen_id: "", // which station preps this item — see kot_kitchens
+  requires_kitchen: true, // false = direct-service (bottled water etc.): no kitchen, no KDS/ticket
   sale_tax_percent: "0",  // ✅ changed from sale_tax_id
   purchase_tax_percent: "0", // ✅ changed from purchase_tax_id
   default_purchase_tax_id: "",
@@ -794,6 +796,7 @@ export default function ProductForm({
         show_in_kot:
           initialData.show_in_kot ?? (initialData.item_type !== "service"),
         kitchen_id: String(initialData.kitchen_id ?? ""),
+        requires_kitchen: initialData.requires_kitchen !== false,
         sale_tax_percent: String(initialData.sale_tax_percent ?? 0), // ✅
         purchase_tax_percent: String(initialData.purchase_tax_percent ?? 0), // ✅
         default_purchase_tax_id: String(initialData.default_purchase_tax_id ?? ""),
@@ -945,6 +948,7 @@ export default function ProductForm({
       is_tax_on_margin: guardedIsTaxOnMargin,
       show_in_kot: form.show_in_kot,
       kitchen_id: form.kitchen_id ? Number(form.kitchen_id) : null,
+      requires_kitchen: form.requires_kitchen,
       sale_tax_percent: parseFloat(form.sale_tax_percent) || 0, // ✅
       purchase_tax_percent: parseFloat(form.purchase_tax_percent) || 0, // ✅
       default_purchase_tax_id: form.default_purchase_tax_id ? Number(form.default_purchase_tax_id) : null,
@@ -2094,6 +2098,23 @@ export default function ProductForm({
               </span>
             </div>
 
+            {/* Requires Kitchen Preparation — OFF = direct-service item (bottled
+                water, packaged drinks): sellable through Restaurant/Cafe POS with
+                no kitchen assignment, never shown on KDS or kitchen tickets, still
+                billed and stock-posted. Independent of Show in KOT. */}
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                name="requires_kitchen"
+                checked={form.requires_kitchen}
+                onChange={handleChange}
+              />
+              <span>Requires Kitchen Preparation</span>
+              <span className="text-xs text-gray-400">
+                (turn off for ready-to-serve items; no kitchen station needed)
+              </span>
+            </div>
+
             {/* Kitchen Station — which kot_kitchens row preps this item.
                 Snapshot-copied onto KOTItem.kitchen_id at KOT creation, read by
                 a kitchen_staff user's /kds queue (repository/billing/
@@ -2103,7 +2124,7 @@ export default function ProductForm({
                 Restricted to staff_role==admin -- cashier/waiter have ITEM
                 permission on this form too but should not be reassigning
                 kitchen routing. */}
-            {isAdminStaff && (
+            {isAdminStaff && form.requires_kitchen && (
               <div>
                 <label className="label">Kitchen Station</label>
                 <Select

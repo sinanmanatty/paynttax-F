@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ClipboardList, Home, Printer, PlusCircle, Search, Settings, UtensilsCrossed, Maximize, Minimize, Wallet } from "lucide-react";
+import { ArrowLeftRight, ClipboardList, Home, Printer, PlusCircle, Search, Settings, UtensilsCrossed, Maximize, Minimize, Wallet } from "lucide-react";
 import { useAuthStore } from "../../../store/authStore";
 import { useLanguage } from "../../../i18n";
 
@@ -20,11 +20,20 @@ export type ActiveOrderRow = {
   billing_state: "not_billed" | "partially_billed" | "fully_billed";
 };
 
+export type SearchResultRow = { id: number; kot_no: string; detail: string };
+
 type Props = {
   search: string;
   onSearchChange: (value: string) => void;
+  // Matches among today's open KOTs (computed by the caller from data it has
+  // already loaded). When omitted the box is a plain input with no dropdown.
+  searchResults?: SearchResultRow[];
+  onSelectSearchResult?: (id: number) => void;
 
   onNewOrder: () => void;
+  // Only passed when the BACKEND reports multi-KOT table transfer enabled and
+  // the caller may manage; absent == the button does not exist.
+  onTransferTable?: () => void;
   onReprintKot: () => void;
   onOpenItem: () => void;
 
@@ -87,7 +96,10 @@ const PLACEHOLDER_OPTIONS = [
 export default function TopNav({
   search,
   onSearchChange,
+  searchResults,
+  onSelectSearchResult,
   onNewOrder,
+  onTransferTable,
   onReprintKot,
   onOpenItem,
   showImages,
@@ -143,8 +155,8 @@ export default function TopNav({
 
 
   return (
-    <header className="flex items-center gap-2.5 border-b border-slate-200 bg-[#0D47A1] px-4 py-3 text-white">
-      <span className="mr-1 shrink-0 text-xl font-extrabold tracking-tight">PAYNTAX POS</span>
+    <header className="relative flex flex-wrap items-center gap-2 border-b border-slate-200 bg-[#0D47A1] px-2 py-2 text-white sm:gap-2.5 sm:px-4 sm:py-3">
+      <span className="mr-1 hidden shrink-0 text-xl font-extrabold tracking-tight md:inline">PAYNTAX POS</span>
 
       <button type="button" onClick={goHome} title="Home" className={iconGhostButton}>
         <Home size={16} />
@@ -156,19 +168,49 @@ export default function TopNav({
         <HotkeyBadge>F1</HotkeyBadge>
       </button>
 
-      <div className="relative w-64 shrink-0">
+      {onTransferTable && (
+        <button type="button" onClick={onTransferTable} title="Transfer Table" aria-label="Transfer Table" className={iconGhostButton}>
+          <ArrowLeftRight size={16} />
+        </button>
+      )}
+
+      <div className="relative order-last w-full shrink-0 md:order-none md:w-64">
         <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
         <input
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Search KOT / Bill"
+          placeholder="Search open KOT (today)"
+          aria-label="Search open KOT"
           className="h-9 w-full rounded-lg border border-transparent bg-white pl-9 pr-3.5 text-sm font-medium text-[#081b3f] placeholder:text-slate-400 outline-none focus:border-white/60"
         />
+        {onSelectSearchResult && search.trim() !== "" && (
+          <ul
+            data-testid="kot-search-results"
+            className="absolute start-0 top-full z-30 mt-1 max-h-72 w-full overflow-auto rounded-md border border-slate-200 bg-white text-start text-sm text-[#081b3f] shadow-lg"
+          >
+            {(searchResults ?? []).length === 0 ? (
+              <li className="px-3 py-2 text-slate-500">No matching open KOT today</li>
+            ) : (
+              (searchResults ?? []).map((r) => (
+                <li key={r.id}>
+                  <button
+                    type="button"
+                    className="block w-full px-3 py-2 text-start hover:bg-slate-100"
+                    onClick={() => onSelectSearchResult(r.id)}
+                  >
+                    <span className="font-semibold">{r.kot_no}</span>
+                    {r.detail && <span className="ms-2 text-xs text-slate-500">{r.detail}</span>}
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>
+        )}
       </div>
 
-      <div className="flex-1" />
+      <div className="hidden flex-1 md:block" />
 
-      <div className="relative shrink-0">
+      <div className="shrink-0 sm:relative">
         <button
           type="button"
           onClick={() => setOrdersOpen((o) => !o)}
@@ -177,7 +219,7 @@ export default function TopNav({
           className={`${activeOrdersButton} relative`}
         >
           <ClipboardList size={15} />
-          Active Orders
+          <span className="hidden sm:inline">Active Orders</span>
           {activeOrders.length > 0 && (
             <span className="absolute -top-1.5 -end-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-400 px-1 text-[11px] font-extrabold text-[#081b3f]">
               {activeOrders.length}
@@ -186,7 +228,7 @@ export default function TopNav({
         </button>
 
         {ordersOpen && (
-          <div className="absolute start-0 top-full z-30 mt-2 w-80 overflow-hidden rounded-md border border-slate-200 bg-white text-start text-[#081b3f] shadow-lg">
+          <div className="absolute inset-x-2 top-full z-30 mt-2 overflow-hidden sm:inset-x-auto sm:start-0 sm:w-80 rounded-md border border-slate-200 bg-white text-start text-[#081b3f] shadow-lg">
             <div className="border-b border-slate-100 px-4 py-2.5">
               <p className="text-sm font-bold">Active Orders</p>
               <p className="text-[11px] text-slate-500">Takeaway / Delivery / Online tickets not yet billed</p>
@@ -261,7 +303,7 @@ export default function TopNav({
         {isFullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
       </button>
 
-      <div className="relative shrink-0">
+      <div className="shrink-0 sm:relative">
         <button
           type="button"
           onClick={() => setSettingsOpen((o) => !o)}
@@ -273,7 +315,7 @@ export default function TopNav({
         </button>
 
         {settingsOpen && (
-          <div className="absolute end-0 top-full z-30 mt-2 w-64 overflow-hidden rounded-md border border-slate-200 bg-white text-start text-[#081b3f] shadow-lg">
+          <div className="absolute end-2 top-full z-30 mt-2 w-64 overflow-hidden sm:end-0 rounded-md border border-slate-200 bg-white text-start text-[#081b3f] shadow-lg">
             <div className="border-b border-slate-100 px-4 py-2.5">
               <p className="text-sm font-bold">POS Options</p>
             </div>

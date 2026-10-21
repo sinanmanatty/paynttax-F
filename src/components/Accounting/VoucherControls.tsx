@@ -200,17 +200,18 @@ export function LedgerSelect({ value, ledgers, onChange }: LedgerSelectProps) {
 }
 
 type ExchangeRateActionProps = {
+  currency?: string;
   onClick: () => void;
 };
 
-export function ExchangeRateAction({ onClick }: ExchangeRateActionProps) {
+export function ExchangeRateAction({ currency = "INR", onClick }: ExchangeRateActionProps) {
   return (
     <button
       type="button"
       onClick={onClick}
       className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-[#0146AD] hover:text-[#003f98]"
     >
-      <span>Exchange Rate (1 INR)</span>
+      <span>Exchange Rate (1 {currency})</span>
       <Pencil size={14} />
     </button>
   );
