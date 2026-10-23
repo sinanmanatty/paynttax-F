@@ -247,6 +247,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           path: "/accounting/bank-reconciliation",
           permission: "BANK_RECONCILIATION",
         },
+        {
+          name: "Periodic Close",
+          path: "/accounting/periodic-close",
+          permission: "JOURNAL",
+        },
       ],
     },
 
