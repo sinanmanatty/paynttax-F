@@ -40,6 +40,13 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
         <div className="border border-gray-300 p-3">
           <h3 className="font-bold">Invoice Details</h3>
           <p>Payment Mode: {props.paymentMode}</p>
+          {Array.isArray(props.payments) && props.payments.length > 1 && (
+            <div className="text-xs text-slate-600 pl-2">
+              {props.payments.map((p, i) => (
+                <span key={i} className="mr-3">{p.mode}: {props.currencySymbol} {Number(p.amount || 0).toFixed(2)}</span>
+              ))}
+            </div>
+          )}
           <p>Salesman: {props.salesman}</p>
           {taxProfile.key === "uae" && <p>Place of Supply: UAE</p>}
         </div>

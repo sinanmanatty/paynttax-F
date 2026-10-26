@@ -43,12 +43,22 @@ export async function buildSavedInvoicePrintSnapshot(
     // then the current company profile country (base.country) as the
     // fallback for drafts/legacy rows that never got one stamped.
     country: full.tax_profile_key || full.tax_country || base.country,
+    currency: full.currency || base.currencySymbol,
+    currencySymbol: full.currency || base.currencySymbol,
     customerName: full.customer_name || "Cash Sale",
     customerPhone: full.phone || "",
     customerAddress: "",
     paymentMode,
+    payments:
+      full.payments && full.payments.length
+        ? full.payments
+        : full.payment_method
+          ? [{ mode: full.payment_method, amount: full.grand_total }]
+          : undefined,
     bankDetails: resolvePrintBankDetails(banks, paymentMode, full.bank_id),
     salesman: "",
+    documentStatus: full.status,
+    narration: full.narration || "",
     items: (full.items || []).map((item) => ({
       name: item.product_name || "Item",
       description: "",

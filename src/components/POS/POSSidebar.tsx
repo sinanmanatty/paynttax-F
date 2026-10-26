@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, RotateCw, Search, ShoppingCart, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Printer, RotateCw, Search, ShoppingCart, X } from "lucide-react";
 import CartItemCard from "./CartItemCard";
 import type { OfferPreview } from "../../services/billing/offerResolutionService";
 import type { CartPromotionPreview } from "../../services/billing/offerResolutionService";
@@ -44,6 +44,7 @@ interface Props {
   onPrevInvoice?: () => void;
   onNextInvoice?: () => void;
   onExitBrowse?: () => void;
+  onReprint?: () => void;
   invoiceSearch?: string;
   onInvoiceSearchChange?: (value: string) => void;
   onInvoiceSearchSubmit?: () => void;
@@ -89,6 +90,7 @@ export default function POSSidebar({
   onPrevInvoice,
   onNextInvoice,
   onExitBrowse,
+  onReprint,
   invoiceSearch = "",
   onInvoiceSearchChange,
   onInvoiceSearchSubmit,
@@ -326,15 +328,26 @@ export default function POSSidebar({
 
         <div className="grid grid-cols-[1.5fr_1fr_.85fr_1fr] gap-3 px-1 pb-1">
           <div className="relative">
-            <button
-              type="button"
-              onClick={onPayClick}
-              disabled={isBrowsing}
-              title={isBrowsing ? "Exit invoice view (New Sale) to pay" : undefined}
-              className="h-11 w-full rounded-md bg-emerald-600 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Pay
-            </button>
+            {isBrowsing ? (
+              <button
+                type="button"
+                onClick={onReprint}
+                className="h-11 w-full rounded-md bg-[#0146AD] text-sm font-bold text-white transition hover:bg-[#003f98] inline-flex items-center justify-center gap-1.5"
+              >
+                <Printer size={16} />
+                Reprint
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onPayClick}
+                disabled={isBrowsing}
+                title={isBrowsing ? "Exit invoice view (New Sale) to pay" : undefined}
+                className="h-11 w-full rounded-md bg-emerald-600 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Pay
+              </button>
+            )}
           </div>
 
           <button

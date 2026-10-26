@@ -42,6 +42,13 @@ export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
 
           <InfoCard title="Payment">
             <p>Mode: {props.paymentMode}</p>
+            {Array.isArray(props.payments) && props.payments.length > 1 && (
+              <div className="text-xs text-slate-600 pl-2">
+                {props.payments.map((p, i) => (
+                  <span key={i} className="mr-3">{p.mode}: {props.currencySymbol} {Number(p.amount || 0).toFixed(2)}</span>
+                ))}
+              </div>
+            )}
             <p>Salesman: {props.salesman}</p>
             <p>Due: {props.dueDate}</p>
           </InfoCard>

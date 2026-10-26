@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import {
   ArrowLeft,
   BarChart3,
+  History,
   Home,
   LayoutGrid,
   Maximize2,
@@ -19,6 +20,12 @@ import ItemForm from "../../components/creation/productForm";
 import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
 import EmployeeCreationDrawer from "../../components/POS/EmployeeCreationDrawer";
 import QuickPaymentModal from "../../components/POS/QuickPaymentModal";
+import InvoiceHistoryModal from "../../components/POS/InvoiceHistoryModal";
+import PrinterTypeDialog from "../../components/print/PrinterTypeDialog";
+import type { PrintMode } from "../../context/PrintSettingsContext";
+import { usePrintModal } from "../../context/PrintModalContext";
+import { usePrintableBanks } from "../../utils/printBankDetails";
+import { buildSavedInvoicePrintSnapshot } from "../../utils/savedInvoicePrint";
 
 import POSHeader from "../../components/POS/POSHeader";
 import ProductGrid from "../../components/POS/ProductGrid";
@@ -205,6 +212,12 @@ export default function POS() {
   // only (see POSSidebar isBrowsing — Pay/Hold disabled there, POS has no
   // update-invoice path so re-paying would silently duplicate the sale).
   const [posInvoices, setPosInvoices] = useState<InvoiceOut[]>([]);
+  const [allRecentInvoices, setAllRecentInvoices] = useState<InvoiceOut[]>([]);
+  const [showInvoiceHistory, setShowInvoiceHistory] = useState(false);
+  const [reprintTarget, setReprintTarget] = useState<InvoiceOut | null>(null);
+  const [browsingInvoiceFull, setBrowsingInvoiceFull] = useState<InvoiceOut | null>(null);
+  const { openPrintForm } = usePrintModal();
+  const banks = usePrintableBanks();
   const [nextInvoiceNo, setNextInvoiceNo] = useState<string>("");
   const [browsingInvoiceId, setBrowsingInvoiceId] = useState<number | null>(
     null,
@@ -586,7 +599,8 @@ export default function POS() {
       .then((res) => {
         const raw = res?.data?.data;
         const list = Array.isArray(raw) ? raw : [];
-        // Previous/Next + search only cycle today's invoices -- an older
+        setAllRecentInvoices(list);
+        // Previous/Next steps through today's invoices -- an older
         // invoice_date sits outside a cashier's current till session.
         const today = todayLocalDate();
         const todays = list.filter(
@@ -594,7 +608,10 @@ export default function POS() {
         );
         setPosInvoices(todays.sort((a, b) => a.id - b.id));
       })
-      .catch(() => setPosInvoices([]));
+      .catch(() => {
+        setAllRecentInvoices([]);
+        setPosInvoices([]);
+      });
   }, []);
 
   // Live "next invoice no" for the sidebar header when not browsing a
@@ -1564,6 +1581,7 @@ export default function POS() {
       setSelectedEmployee(null);
       setCartUndoStack([]);
       setCartRedoStack([]);
+      setBrowsingInvoiceFull(full);
       setBrowsingInvoiceId(full.id);
       setBrowsingInvoiceMeta({
         invoice_no: full.invoice_no || "",
@@ -1584,6 +1602,7 @@ export default function POS() {
     setSelectedEmployee(null);
     setCartUndoStack([]);
     setCartRedoStack([]);
+    setBrowsingInvoiceFull(null);
     setBrowsingInvoiceId(null);
     setBrowsingInvoiceMeta(null);
     setInvoiceSearch("");
@@ -1624,15 +1643,46 @@ export default function POS() {
     if (!q) return;
     const match =
       posInvoices.find((inv) => (inv.invoice_no || "").toLowerCase() === q) ||
+      allRecentInvoices.find((inv) => (inv.invoice_no || "").toLowerCase() === q) ||
       posInvoices.find((inv) =>
+        (inv.invoice_no || "").toLowerCase().includes(q),
+      ) ||
+      allRecentInvoices.find((inv) =>
         (inv.invoice_no || "").toLowerCase().includes(q),
       );
     if (!match) {
-      toast.error(`No invoice found for "${invoiceSearch}" today`);
+      toast.error(`No invoice found for "${invoiceSearch}" in recent records`);
       return;
     }
     loadInvoiceIntoBrowse(match.id);
     setInvoiceSearch("");
+  };
+
+  const handleReprintBrowsedInvoice = async () => {
+    if (!browsingInvoiceId) return;
+    let full = browsingInvoiceFull;
+    if (!full || full.id !== browsingInvoiceId) {
+      try {
+        const res = await getInvoiceById(browsingInvoiceId);
+        full = res?.data?.data;
+      } catch {
+        toast.error("Failed to load invoice for reprint");
+        return;
+      }
+    }
+    if (full) {
+      setReprintTarget(full);
+    }
+  };
+
+  const handleExecuteReprint = async (mode: PrintMode) => {
+    const full = reprintTarget;
+    setReprintTarget(null);
+    if (!full) return;
+    openPrintForm("invoice", {
+      ...(await buildSavedInvoicePrintSnapshot(full, banks)),
+      _printMode: mode,
+    });
   };
 
   // Dropdown-suggestion pick (merged invoice-no + search field in
@@ -1729,6 +1779,7 @@ export default function POS() {
     onPrevInvoice: handlePrevInvoice,
     onNextInvoice: handleNextInvoice,
     onExitBrowse: exitInvoiceBrowse,
+    onReprint: handleReprintBrowsedInvoice,
     invoiceSearch,
     onInvoiceSearchChange: setInvoiceSearch,
     onInvoiceSearchSubmit: handleInvoiceSearchSubmit,
@@ -1752,6 +1803,7 @@ export default function POS() {
     gridLayout,
     onSelectLayout: setGridLayout,
     onQuickPayment: () => setShowQuickPayment(true),
+    onInvoiceHistory: () => setShowInvoiceHistory(true),
   };
   const stackedActionRailProps = {
     ...actionRailProps,
@@ -1761,6 +1813,7 @@ export default function POS() {
     onSalesReport: closeMenuAnd(actionRailProps.onSalesReport),
     onSalesReturnReport: closeMenuAnd(actionRailProps.onSalesReturnReport),
     onQuickPayment: closeMenuAnd(actionRailProps.onQuickPayment),
+    onInvoiceHistory: closeMenuAnd(actionRailProps.onInvoiceHistory),
   };
 
   return (
@@ -2084,6 +2137,17 @@ export default function POS() {
           onClose={() => setShowQuickPayment(false)}
         />
 
+        <InvoiceHistoryModal
+          open={showInvoiceHistory}
+          onClose={() => setShowInvoiceHistory(false)}
+        />
+
+        <PrinterTypeDialog
+          open={Boolean(reprintTarget)}
+          onClose={() => setReprintTarget(null)}
+          onSelect={handleExecuteReprint}
+        />
+
         <CartItemEditModal
           item={editingCartItem}
           offerPreview={editingCartItem?.id ? offerPreviews[editingCartItem.id] : undefined}
@@ -2373,6 +2437,7 @@ function POSActionRail({
   gridLayout,
   onSelectLayout,
   onQuickPayment,
+  onInvoiceHistory,
 }: {
   onHome: () => void;
   onResetCart: () => void;
@@ -2383,6 +2448,7 @@ function POSActionRail({
   gridLayout: "compact" | "normal" | "large";
   onSelectLayout: (layout: "compact" | "normal" | "large") => void;
   onQuickPayment: () => void;
+  onInvoiceHistory: () => void;
 }) {
   const [layoutOpen, setLayoutOpen] = useState(false);
   const [hoveredAction, setHoveredAction] = useState<string | null>(null);
@@ -2407,6 +2473,7 @@ function POSActionRail({
       onClick: onSalesReturnReport,
     },
     { label: "Quick Payment", icon: Wallet, onClick: onQuickPayment },
+    { label: "Invoice History", icon: History, onClick: onInvoiceHistory },
     {
       label: "Select Layout",
       icon: LayoutGrid,

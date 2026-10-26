@@ -27,7 +27,14 @@ describe("buildSavedInvoicePrintSnapshot", () => {
     invoice_date: "2026-09-29T12:00:00Z",
     customer_name: "",
     phone: "",
-    payment_method: "CASH",
+    payment_method: "MULTIPLE",
+    payments: [
+      { mode: "CASH", amount: 154 },
+      { mode: "CARD", amount: 200 },
+    ],
+    currency: "AED",
+    status: "posted",
+    narration: "Test POS Sale",
     sub_total: 300,
     tax_amount: 54,
     discount_amount: 0,
@@ -49,5 +56,10 @@ describe("buildSavedInvoicePrintSnapshot", () => {
     expect(snap.total).toBe(354);
     expect(snap.items[0]).toMatchObject({ name: "Pen", qty: 2, price: 150, taxableAmount: 300, taxAmount: 54 });
     expect(snap.country).toBe("India"); // falls back to company profile country
+    expect(snap.currencySymbol).toBe("AED"); // preserves saved invoice currency
+    expect(snap.paymentMode).toBe("MULTIPLE");
+    expect(snap.payments).toHaveLength(2);
+    expect(snap.documentStatus).toBe("posted");
+    expect(snap.narration).toBe("Test POS Sale");
   });
 });

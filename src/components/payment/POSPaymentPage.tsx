@@ -22,6 +22,8 @@ import { usePrintModal } from "../../context/PrintModalContext";
 import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 import { getPrintablePaymentMode, resolvePrintBankDetails } from "../../utils/printBankDetails";
 import { backdropDismiss } from "../../utils/backdropDismiss";
+import PrinterTypeDialog from "../print/PrinterTypeDialog";
+import type { PrintMode } from "../../context/PrintSettingsContext";
 
 type Props = {
   total: number;
@@ -140,6 +142,7 @@ export default function POSPaymentPage({
   const narration = "";
   const [multiMode, setMultiMode] = useState(false);
   const { openPrintForm } = usePrintModal();
+  const [savedInvoiceToPrint, setSavedInvoiceToPrint] = useState<any | null>(null);
 
   const [selectedPaymentMode, setSelectedPaymentMode] = useState<SinglePaymentMode>("Cash");
   const [payments, setPayments] = useState<PaymentEntry[]>([
@@ -456,9 +459,20 @@ export default function POSPaymentPage({
   // same PrintPopupForm/invoice-template pipeline as every other invoice
   // in the app, instead of a raw window.print() of the payment screen
   // (which used to print the tile/keypad UI itself, not a real receipt).
-  const buildPosPrintSnapshot = async (savedInvoice?: any) => {
+  const buildPosPrintSnapshot = async (savedInvoice?: any, mode?: PrintMode) => {
+    const rawPayments =
+      savedInvoice?.payments && savedInvoice.payments.length
+        ? savedInvoice.payments
+        : multiMode
+          ? payments
+          : [{ mode: selectedPaymentMode, amount: grandTotal }];
     const paymentMode = getPrintablePaymentMode(
-      { payments, payment_method: multiMode ? "MULTIPLE" : selectedPaymentMode },
+      {
+        payments: rawPayments,
+        payment_method:
+          savedInvoice?.payment_method ||
+          (multiMode ? "MULTIPLE" : selectedPaymentMode),
+      },
       "CASH",
     );
     const base = await createBasePrintSnapshot({
@@ -468,28 +482,17 @@ export default function POSPaymentPage({
     });
     return {
       ...base,
-      // Once an invoice exists (this is always called with the just-
-      // created/saved invoice for a real print), print from ITS OWN
-      // stamped tax snapshot -- same rule as every reprint path (see
-      // billingPage.tsx/InvoiceHistoryModal.tsx) -- rather than the live
-      // company profile, which only happens to agree with it at the
-      // instant of creation and stops being a safe assumption the moment
-      // any other code path also relies on "prints immediately" to skip
-      // this override.
       country: savedInvoice?.tax_profile_key || savedInvoice?.tax_country || base.country,
+      currency: savedInvoice?.currency || base.currencySymbol,
+      currencySymbol: savedInvoice?.currency || base.currencySymbol,
       customerName:
         customer?.name ?? customer?.customer_name ?? customer?.ledger_name ?? customerName,
       customerPhone: customer?.phone ?? customer?.mobile ?? customer?.phone_number ?? "",
       customerAddress: "",
       paymentMode,
+      payments: rawPayments,
       bankDetails: resolvePrintBankDetails(banks, paymentMode, savedInvoice?.bank_id ?? bankId),
       salesman: employee?.name ?? employee?.employee_name ?? "",
-      // Prefer the saved invoice's own lines: after create_invoice() every
-      // line carries backend-calculated taxable_base/tax_amt (margin or
-      // not -- see repository/billing/invoiceRepository.py::_serialize).
-      // Fall back to a client-side cart preview only if no saved line is
-      // available yet (this call site always passes savedInvoice today,
-      // but keep this safe rather than assuming that forever).
       items: (savedInvoice?.items?.length ? savedInvoice.items : cart).map((item: any) => {
         const hasSaved = item.taxable_base !== undefined || item.tax_amt !== undefined;
         const preview = hasSaved
@@ -515,11 +518,19 @@ export default function POSPaymentPage({
       total: savedInvoice?.grand_total ?? grandTotal,
       amountInWords: "",
       terms: "",
-      // POS receipts always print thermal — independent of the global
-      // Print Settings printMode (A4/regular is the app-wide default),
-      // since a POS till only has a thermal printer attached.
-      _printMode: "thermal",
+      narration: savedInvoice?.narration || "",
+      documentStatus: savedInvoice?.status,
+      ...(mode ? { _printMode: mode } : {}),
     };
+  };
+
+  const handlePrintSelected = async (mode: PrintMode) => {
+    const inv = savedInvoiceToPrint;
+    setSavedInvoiceToPrint(null);
+    if (inv) {
+      openPrintForm("invoice", await buildPosPrintSnapshot(inv, mode));
+    }
+    onSaved?.();
   };
 
   const handleSave = async (printAfterSave = false) => {
@@ -671,9 +682,10 @@ export default function POSPaymentPage({
       const response = await createInvoice(buildPayload());
       const savedInvoice = response?.data?.data;
       if (printAfterSave) {
-        openPrintForm("invoice", await buildPosPrintSnapshot(savedInvoice));
+        setSavedInvoiceToPrint(savedInvoice);
+      } else {
+        onSaved?.();
       }
-      onSaved?.();
     } catch (error: any) {
       const message =
         error?.response?.data?.detail ||
@@ -933,6 +945,15 @@ export default function POSPaymentPage({
           </div>
         </div>
       )}
+
+      <PrinterTypeDialog
+        open={Boolean(savedInvoiceToPrint)}
+        onClose={() => {
+          setSavedInvoiceToPrint(null);
+          onSaved?.();
+        }}
+        onSelect={handlePrintSelected}
+      />
     </div>
   );
 }

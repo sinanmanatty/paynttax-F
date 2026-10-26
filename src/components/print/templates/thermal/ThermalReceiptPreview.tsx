@@ -194,10 +194,22 @@ export default function ThermalReceiptPreview({
           )}
 
           {settings.thermalShowPaymode && (
-            <div className="flex justify-between gap-2">
-              <span className="text-[7px] text-slate-500 shrink-0">{translate("PAYMODE")}:</span>
-              <span className="break-words text-right">{printData?.paymentMode || "DETAILS.PAYMODE"}</span>
-            </div>
+            <>
+              <div className="flex justify-between gap-2">
+                <span className="text-[7px] text-slate-500 shrink-0">{translate("PAYMODE")}:</span>
+                <span className="break-words text-right">{printData?.paymentMode || "DETAILS.PAYMODE"}</span>
+              </div>
+              {Array.isArray(printData?.payments) && printData.payments.length > 1 && (
+                <div className="pl-2 space-y-0.5 text-[7px] text-slate-600">
+                  {printData.payments.map((p, idx) => (
+                    <div key={idx} className="flex justify-between">
+                      <span>{p.mode}:</span>
+                      <span>{formatMoney(p.amount, currency)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
           )}
 
           {currency && (

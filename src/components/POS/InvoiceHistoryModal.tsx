@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { History as HistoryIcon } from "lucide-react";
+import { History as HistoryIcon, Printer } from "lucide-react";
+import PrinterTypeDialog from "../print/PrinterTypeDialog";
+import type { PrintMode } from "../../context/PrintSettingsContext";
 import toast from "react-hot-toast";
 
 import { getAllInvoices, getInvoiceById, type InvoiceOut } from "../../services/billing/invoiceService";
@@ -27,6 +29,7 @@ export default function InvoiceHistoryModal({ open, onClose }: InvoiceHistoryMod
   const [loadingId, setLoadingId] = useState<number | null>(null);
   const banks = usePrintableBanks();
   const { openPrintForm } = usePrintModal();
+  const [printTarget, setPrintTarget] = useState<InvoiceOut | null>(null);
 
   // Lock body scroll while open (matches DraftsModal / CustomerModal).
   useEffect(() => {
@@ -65,18 +68,27 @@ export default function InvoiceHistoryModal({ open, onClose }: InvoiceHistoryMod
   // from the saved invoice's own items/customer/totals — not the POS cart,
   // which is unrelated once an invoice is already posted. Re-fetches by id
   // instead of trusting the list row, since the list is a lighter summary.
-  const handleView = async (invoice: InvoiceOut) => {
+  const handlePrintRow = async (invoice: InvoiceOut) => {
     setLoadingId(invoice.id);
     try {
       const res = await getInvoiceById(invoice.id);
       const full: InvoiceOut = res?.data?.data || invoice;
-      openPrintForm("invoice", await buildSavedInvoicePrintSnapshot(full, banks));
-      onClose();
+      setPrintTarget(full);
     } catch {
       toast.error("Failed to load invoice");
     } finally {
       setLoadingId(null);
     }
+  };
+
+  const handleExecutePrint = async (mode: PrintMode) => {
+    const full = printTarget;
+    setPrintTarget(null);
+    if (!full) return;
+    openPrintForm("invoice", {
+      ...(await buildSavedInvoicePrintSnapshot(full, banks)),
+      _printMode: mode,
+    });
   };
 
   if (!open) return null;
@@ -145,11 +157,12 @@ export default function InvoiceHistoryModal({ open, onClose }: InvoiceHistoryMod
                     <td className="p-2.5">
                       <div className="flex items-center justify-center">
                         <button
-                          onClick={() => handleView(invoice)}
+                          onClick={() => handlePrintRow(invoice)}
                           disabled={loadingId === invoice.id}
-                          className="px-3 h-7 rounded-md bg-[#0146AD] text-white text-xs font-medium hover:bg-[#003f98] transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                          className="px-3 h-7 rounded-md bg-[#0146AD] text-white text-xs font-medium hover:bg-[#003f98] transition-colors disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center gap-1.5"
                         >
-                          {loadingId === invoice.id ? "Loading..." : "View"}
+                          <Printer size={13} />
+                          {loadingId === invoice.id ? "Loading..." : "Print"}
                         </button>
                       </div>
                     </td>
@@ -160,6 +173,11 @@ export default function InvoiceHistoryModal({ open, onClose }: InvoiceHistoryMod
           )}
         </div>
       </div>
+      <PrinterTypeDialog
+        open={Boolean(printTarget)}
+        onClose={() => setPrintTarget(null)}
+        onSelect={handleExecutePrint}
+      />
     </div>
   );
 }

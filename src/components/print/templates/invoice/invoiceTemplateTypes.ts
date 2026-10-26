@@ -68,6 +68,8 @@ export type InvoiceTemplateProps = {
    *  cancelled banner on any template / print mode. */
   documentStatus?: string;
   paymentMode: string;
+  payments?: Array<{ mode: string; amount: number; bank_id?: number | null }>;
+  narration?: string;
   bankDetails?: {
     bankName?: string;
     accountName?: string;

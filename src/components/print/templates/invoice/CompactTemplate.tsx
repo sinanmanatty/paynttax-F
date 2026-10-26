@@ -43,6 +43,13 @@ export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
             <p>
               <b>Payment:</b> {props.paymentMode}
             </p>
+            {Array.isArray(props.payments) && props.payments.length > 1 && (
+              <div className="text-[11px] text-slate-600 pl-2">
+                {props.payments.map((p, i) => (
+                  <span key={i} className="mr-2">{p.mode}: {props.currencySymbol} {Number(p.amount || 0).toFixed(2)}</span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
