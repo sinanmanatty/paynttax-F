@@ -29,11 +29,17 @@ export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
 
           <div className="p-2">
             <p>
-              <b>Invoice:</b> {props.invoiceNo}
+              <b>{props.numberLabel ?? "Invoice"}:</b> {props.invoiceNo}
             </p>
             <p>
               <b>Date:</b> {props.invoiceDate}
             </p>
+            {props.referenceNo && (
+              <p>
+                <b>{props.referenceLabel ?? "Reference"}:</b> {props.referenceNo}
+                {props.referenceDate ? ` (${props.referenceDate})` : ""}
+              </p>
+            )}
             <p>
               <b>Payment:</b> {props.paymentMode}
             </p>

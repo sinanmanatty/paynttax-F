@@ -154,11 +154,23 @@ export default function ThermalReceiptPreview({
 
         <div className="mt-6 space-y-2">
           <div className="flex justify-between gap-2">
-            <span className="text-[7px] text-slate-500 shrink-0">{translate("INVOICE NO")}:</span>
+            <span className="text-[7px] text-slate-500 shrink-0">{translate(printData?.numberLabel ? printData.numberLabel.toUpperCase() : "INVOICE NO")}:</span>
             <span className="font-bold break-words text-right">
               {printData?.invoiceNo || "DETAILS.INVOICENO"}
             </span>
           </div>
+
+          {printData?.referenceNo && (
+            <div className="flex justify-between gap-2">
+              <span className="text-[7px] text-slate-500 shrink-0">
+                {translate((printData.referenceLabel ?? "Reference").toUpperCase())}:
+              </span>
+              <span className="break-words text-right">
+                {printData.referenceNo}
+                {printData.referenceDate ? ` (${printData.referenceDate})` : ""}
+              </span>
+            </div>
+          )}
 
           <div className="flex justify-between gap-2">
             <span className="text-[7px] text-slate-500 shrink-0">{translate("DATE")}:</span>

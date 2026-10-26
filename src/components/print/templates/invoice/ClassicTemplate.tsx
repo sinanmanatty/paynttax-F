@@ -17,8 +17,14 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
 
         <div className="text-right">
           <h2 className="text-2xl font-bold text-blue-700">{props.documentTitle ?? "TAX INVOICE"}</h2>
-          <p>Invoice No: {props.invoiceNo}</p>
+          <p>{props.numberLabel ?? "Invoice No"}: {props.invoiceNo}</p>
           <p>Date: {props.invoiceDate}</p>
+          {props.referenceNo && (
+            <p>
+              {props.referenceLabel ?? "Reference"}: {props.referenceNo}
+              {props.referenceDate ? ` (${props.referenceDate})` : ""}
+            </p>
+          )}
           <p>Due Date: {props.dueDate}</p>
         </div>
       </div>

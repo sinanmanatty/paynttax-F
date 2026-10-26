@@ -50,6 +50,7 @@ import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseO
 import { getPrintablePaymentMode } from "../../utils/printBankDetails";
 import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
 import Select from "../../components/common/Select";
+import ReturnHistory from "../../components/Billing/ReturnHistory";
 
 // ─── Map backend ReturnableItem → ProductTable's PresetItem shape ─────────────
 
@@ -456,8 +457,13 @@ export default function PurchaseReturnPage() {
       invoiceDate: formState.return_date || "",
       dueDate: formState.return_date || "",
     });
+    const originalPurchaseNo = String(formState.purchase_no || "").trim();
     return {
       ...base,
+      numberLabel: "Return No",
+      ...(originalPurchaseNo
+        ? { referenceLabel: "Original Purchase", referenceNo: originalPurchaseNo }
+        : {}),
       // Party slot is the supplier here, not a customer — see
       // PurchaseOrderPage.tsx buildPrintSnapshot for why the template prop
       // is still named customerName/customerAddress.
@@ -476,7 +482,7 @@ export default function PurchaseReturnPage() {
       })),
       subtotal: subTotal,
       taxAmount,
-      discount: 0,
+      discount: discountAmount, // saved header discount; total already net of it
       total: grandTotal,
       amountInWords: "",
       terms: "",
@@ -824,6 +830,7 @@ export default function PurchaseReturnPage() {
           navigate("/inventory/purchase-return");
         }}
       />
+      <ReturnHistory kind="purchase" refreshKey={savedReturnNo ? 1 : 0} />
       {unsavedNavigationWarning}
     </Layout>
   );

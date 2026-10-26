@@ -55,6 +55,18 @@ export type InvoiceTemplateProps = {
   invoiceNo: string;
   invoiceDate: string;
   dueDate: string;
+  /** Label for the document number (default "Invoice No"). Return / note
+   *  documents pass e.g. "Return No" so their own number is not presented
+   *  as an invoice number. */
+  numberLabel?: string;
+  /** Original document this one refers to (a return's source invoice /
+   *  purchase). Shown only when referenceNo is set. */
+  referenceLabel?: string;
+  referenceNo?: string;
+  referenceDate?: string;
+  /** Saved document status. "CANCELLED" makes PrintRenderer stamp a
+   *  cancelled banner on any template / print mode. */
+  documentStatus?: string;
   paymentMode: string;
   bankDetails?: {
     bankName?: string;

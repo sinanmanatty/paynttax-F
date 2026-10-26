@@ -15,6 +15,7 @@ import { useTableFilter } from "../hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { useLanguage } from "../../i18n";
 import PrinterTypeDialog from "../print/PrinterTypeDialog";
+import { returnReprintFields } from "../../utils/returnReprint";
 import type { PrintMode } from "../../context/PrintSettingsContext";
 import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 
@@ -93,7 +94,7 @@ function fieldValue(row: any, labels: string[]) {
   return found?.value;
 }
 
-async function buildInvoicePrintData(row: any, printType: string) {
+export async function buildInvoicePrintData(row: any, printType: string) {
   const details = Array.isArray(row?.details) ? row.details : [];
   const invoiceNo =
     row.invoiceNo ||
@@ -176,6 +177,9 @@ async function buildInvoicePrintData(row: any, printType: string) {
     total: numberValue(row.netAmount ?? fieldValue(row, ["Net Amount", "Grand Total"])),
     amountInWords: "",
     terms: "",
+    // Return documents: own number/date, original-invoice reference, saved
+    // gross/currency/status (no-op for every other document type).
+    ...returnReprintFields(row, printType),
   };
 }
 

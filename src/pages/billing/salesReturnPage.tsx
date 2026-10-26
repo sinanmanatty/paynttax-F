@@ -59,6 +59,7 @@ import {
   usePrintableBanks,
 } from "../../utils/printBankDetails";
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
+import ReturnHistory from "../../components/Billing/ReturnHistory";
 import { taxRegistrationLabel, taxRegistrationPlaceholder } from "../../utils/taxLabels";
 
 const Field = BillingField;
@@ -538,17 +539,27 @@ export default function SalesReturnPage() {
   // form gets cleared post-save.
   const buildPrintSnapshot = async (returnNo: string) => {
     const base = await createBasePrintSnapshot({
-      documentTitle: "Sale Return",
+      documentTitle: "Sales Return",
       invoiceNo: returnNo,
       invoiceDate: returnDate,
       dueDate: returnDate,
     });
+    // Original document this return was created from (when linked).
+    const sourceNo = String(formState.source_no || "").trim();
 
     const items = getItemsRef.current ? getItemsRef.current() : [];
     const validItems = items.filter((i) => i.product_id && i.product_id !== 0);
 
     return {
       ...base,
+      numberLabel: "Return No",
+      ...(sourceNo
+        ? {
+            referenceLabel:
+              formState.source_type === "delivery_note" ? "Original Delivery Note" : "Original Invoice",
+            referenceNo: sourceNo,
+          }
+        : {}),
       customerName: formState.customer_name || "",
       customerPhone: formState.phone || "",
       customerAddress: "",
@@ -953,6 +964,7 @@ export default function SalesReturnPage() {
         successMessage={`✓ Sales Return ${savedReturnNo} created successfully!`}
         successDuration={3000}
         onSuccessClose={() => { setSuccessOpen(false); navigate("/billing/return"); }} />
+      <ReturnHistory kind="sales" refreshKey={savedReturnNo ? 1 : 0} />
       {unsavedNavigationWarning}
     </Layout>
   );

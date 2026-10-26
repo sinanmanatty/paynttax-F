@@ -47,6 +47,7 @@ import type { Ledger } from "../../types/creationTable";
 import { getResponseList, getResponseObject } from "../../utils/apiResponse";
 import { useAuthStore } from "../../store/authStore";
 import { usePrintModal } from "../../context/PrintModalContext";
+import { NOTE_PRINT_TYPE } from "../../utils/noteReprint";
 import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
 import Select from "../common/Select";
 import { backdropDismiss } from "../../utils/backdropDismiss";
@@ -707,9 +708,29 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
       dueDate: dateToPrint,
     });
 
-    openPrintForm("invoice", {
+    // Credit / Debit Notes print as their document family (Sales Return /
+    // Purchase Return) with their own number label and supplier/customer
+    // party label, same as the saved-note reprint in NoteVoucherHistory.
+    const noteKind =
+      config.voucherType === "credit_note" ? "credit" : config.voucherType === "debit_note" ? "debit" : null;
+    openPrintForm(noteKind ? NOTE_PRINT_TYPE[noteKind] : "invoice", {
       ...base,
-      customerName: "",
+      ...(noteKind
+        ? {
+            numberLabel: `${voucherPrintTitle} No`,
+            partyLabel: noteKind === "debit" ? ("Supplier" as const) : ("Customer" as const),
+            ...(refNo ? { referenceLabel: "Reference", referenceNo: refNo } : {}),
+          }
+        : {}),
+      // Notes: the party ledger (Credit side of a Credit Note, Debit side of a
+      // Debit Note), same rule as the saved-note reprint.
+      customerName: noteKind
+        ? rowsToPrint
+            .filter((row) => row.type === (noteKind === "credit" ? "Credit" : "Debit"))
+            .map((row) => row.ledgerName)
+            .filter(Boolean)
+            .join(", ")
+        : "",
       customerPhone: "",
       customerAddress: "",
       paymentMode: data?.paymentMode || paymentMode || "CASH",

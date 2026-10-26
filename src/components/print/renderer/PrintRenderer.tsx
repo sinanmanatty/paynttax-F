@@ -146,7 +146,7 @@ const defaultTitles: Record<string, string> = {
   stock: "Stock List",
 };
 
-export default function PrintRenderer({
+function PrintRendererInner({
   printType,
   printData: rawPrintData,
   onReady,
@@ -465,5 +465,32 @@ export default function PrintRenderer({
     <div className="p-6 text-sm text-black">
       No print form found for: {printType}
     </div>
+  );
+}
+
+const isCancelledStatus = (value: unknown) =>
+  typeof value === "string" && value.trim().toUpperCase() === "CANCELLED";
+
+// A reprinted cancelled document must never look like a live one. Done here
+// (not inside each template) so it applies to every regular template,
+// thermal, dot matrix and custom designer output.
+export default function PrintRenderer(props: PrintRendererProps) {
+  const cancelled =
+    Boolean(props.printType) &&
+    invoicePrintTypes.includes(props.printType as string) &&
+    isCancelledStatus(props.printData?.documentStatus);
+
+  return (
+    <>
+      {cancelled && (
+        <div
+          data-testid="cancelled-banner"
+          className="mx-auto my-2 w-full border-2 border-red-600 py-1 text-center text-[14px] font-extrabold tracking-widest text-red-600"
+        >
+          CANCELLED
+        </div>
+      )}
+      <PrintRendererInner {...props} />
+    </>
   );
 }

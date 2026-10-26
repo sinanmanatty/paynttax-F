@@ -17,8 +17,17 @@ export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
 
           <div className="text-right">
             <h2 className="text-2xl font-bold">{props.documentTitle ?? "INVOICE"}</h2>
-            <p>{props.invoiceNo}</p>
+            <p>
+              {props.numberLabel ? `${props.numberLabel}: ` : ""}
+              {props.invoiceNo}
+            </p>
             <p>{props.invoiceDate}</p>
+            {props.referenceNo && (
+              <p>
+                {props.referenceLabel ?? "Reference"}: {props.referenceNo}
+                {props.referenceDate ? ` (${props.referenceDate})` : ""}
+              </p>
+            )}
           </div>
         </div>
       </div>

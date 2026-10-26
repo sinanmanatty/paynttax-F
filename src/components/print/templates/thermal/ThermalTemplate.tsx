@@ -12,9 +12,18 @@ export default function ThermalTemplate(props: InvoiceTemplateProps) {
       <p>{printTaxNumberLabel(props.country)}: {props.trn}</p>
 
       <div className="my-3 border-y border-dashed border-black py-2">
-        <h2 className="font-bold">TAX INVOICE</h2>
-        <p>{props.invoiceNo}</p>
+        <h2 className="font-bold">{props.documentTitle ?? "TAX INVOICE"}</h2>
+        <p>
+          {props.numberLabel ? `${props.numberLabel}: ` : ""}
+          {props.invoiceNo}
+        </p>
         <p>{props.invoiceDate}</p>
+        {props.referenceNo && (
+          <p>
+            {props.referenceLabel ?? "Reference"}: {props.referenceNo}
+            {props.referenceDate ? ` (${props.referenceDate})` : ""}
+          </p>
+        )}
       </div>
 
       <div className="text-left">
