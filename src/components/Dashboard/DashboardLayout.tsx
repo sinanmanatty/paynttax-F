@@ -41,6 +41,7 @@ import DashboardActions from "./DashboardActions";
 import DashboardOverview from "./DashboardOverview";
 import DashboardTable from "./DashboardTable";
 import StatsCards from "./StatsCards";
+import DashboardShortcutsRow from "./DashboardShortcutsRow";
 import { type DashboardRoleConfig } from "../../config/dashboardConfig";
 import { hasPermission } from "../../utils/permissionAliases";
 import {
@@ -52,6 +53,10 @@ import {
   type DashboardTrendRange,
   type UserDashboardData,
 } from "../../services/dashboardService";
+import {
+  getPurchaseReturnReport,
+  getSalesReturnReport,
+} from "../../services/reports/reportsService";
 
 type Props = {
   config: DashboardRoleConfig;
@@ -102,6 +107,123 @@ function compactMoney(value: number | undefined) {
   return String(amount);
 }
 
+function getRangeDateBounds(range: DashboardTrendRange) {
+  const now = new Date();
+  const format = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  };
+  const toDate = format(now);
+
+  if (range === "today") {
+    return { fromDate: toDate, toDate };
+  }
+  if (range === "week") {
+    const d = new Date(now);
+    d.setDate(d.getDate() - 6);
+    return { fromDate: format(d), toDate };
+  }
+  if (range === "month") {
+    const d = new Date(now);
+    d.setDate(d.getDate() - 29);
+    return { fromDate: format(d), toDate };
+  }
+  // year: 365 days ago
+  const d = new Date(now);
+  d.setFullYear(d.getFullYear() - 1);
+  return { fromDate: format(d), toDate };
+}
+
+interface EnrichedTrendPoint extends DashboardTrendPoint {
+  grossPurchase?: number;
+  purchaseReturn?: number;
+  netPurchase?: number;
+  grossSales?: number;
+  salesReturn?: number;
+  netSales?: number;
+}
+
+function mergePointsWithReturns(
+  points: DashboardTrendPoint[],
+  returns: any[],
+  range: DashboardTrendRange,
+  type: "purchase" | "sales"
+): EnrichedTrendPoint[] {
+  const returnTotalsByBucket: Record<string, number> = {};
+
+  for (const r of returns) {
+    const rawDate = type === "purchase" ? r.purchaseReturnDate : r.salesReturnDate;
+    const amount = Number(r.netAmount ?? r.netValue ?? 0);
+    if (!rawDate || isNaN(amount) || amount <= 0) continue;
+
+    if (range === "year") {
+      const bucket = String(rawDate).slice(0, 7);
+      returnTotalsByBucket[bucket] = (returnTotalsByBucket[bucket] || 0) + amount;
+    } else if (range === "today") {
+      let bucket = "today";
+      if (r.createdTime && r.createdTime !== "-") {
+        const match = String(r.createdTime).match(/(\d+):(\d+)\s*(AM|PM)/i);
+        if (match) {
+          let hour = parseInt(match[1], 10);
+          const isPm = match[3].toUpperCase() === "PM";
+          if (isPm && hour < 12) hour += 12;
+          if (!isPm && hour === 12) hour = 0;
+          bucket = `hour-${hour}`;
+        }
+      }
+      returnTotalsByBucket[bucket] = (returnTotalsByBucket[bucket] || 0) + amount;
+    } else {
+      const bucket = String(rawDate).slice(0, 10);
+      returnTotalsByBucket[bucket] = (returnTotalsByBucket[bucket] || 0) + amount;
+    }
+  }
+
+  const hasHourlyBuckets = Object.keys(returnTotalsByBucket).some((k) => k.startsWith("hour-"));
+  const fallbackTodayTotal = returnTotalsByBucket["today"] || 0;
+
+  return points.map((p, idx) => {
+    let returnAmount = 0;
+    if (range === "year") {
+      const bucket = (p.date || "").slice(0, 7);
+      returnAmount = returnTotalsByBucket[bucket] || 0;
+    } else if (range === "today") {
+      if (hasHourlyBuckets) {
+        const hour = new Date(p.date).getUTCHours();
+        returnAmount = returnTotalsByBucket[`hour-${hour}`] || 0;
+      } else if (idx === points.length - 1) {
+        returnAmount = fallbackTodayTotal;
+      }
+    } else {
+      const bucket = (p.date || "").slice(0, 10);
+      returnAmount = returnTotalsByBucket[bucket] || 0;
+    }
+
+    if (type === "purchase") {
+      const gross = Number(p.purchase || 0);
+      const returns = Math.round(returnAmount * 100) / 100;
+      const net = Math.max(0, Math.round((gross - returns) * 100) / 100);
+      return {
+        ...p,
+        grossPurchase: gross,
+        purchaseReturn: returns,
+        netPurchase: net,
+      };
+    } else {
+      const gross = Number(p.sales || 0);
+      const returns = Math.round(returnAmount * 100) / 100;
+      const net = Math.max(0, Math.round((gross - returns) * 100) / 100);
+      return {
+        ...p,
+        grossSales: gross,
+        salesReturn: returns,
+        netSales: net,
+      };
+    }
+  });
+}
+
 export default function DashboardLayout({
   config,
   onAction,
@@ -113,6 +235,7 @@ export default function DashboardLayout({
 
   const permissionMap: Record<string, string> = {
     POS: "POS",
+    Sales: "BILLING",
     Billing: "BILLING",
     Purchase: "PURCHASE",
     "Sales Return": "SALES_RETURN",
@@ -171,7 +294,7 @@ export default function DashboardLayout({
 
 function UserOperationsDashboard({
   hideActions,
-  actions,
+  actions: _actions,
   onAction,
 }: {
   hideActions: boolean;
@@ -331,43 +454,9 @@ function UserOperationsDashboard({
 
   return (
     <div className="min-h-[calc(100vh-96px)] bg-slate-50 px-1 py-2">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-slate-950">{t("My Dashboard")}</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Your daily billing work, personal activity, and permitted shortcuts.
-          </p>
-        </div>
-
-        {!hideActions && (
-          <div className="flex flex-wrap gap-2">
-            {actions.map((item: any) => {
-              const title = typeof item === "string" ? item : item.title;
-              const Icon = typeof item === "string" ? null : item.icon;
-              // POS is the primary action for a Restaurant/Cafe tenant --
-              // staff live in Kitchen/POS all shift, so it gets a bigger,
-              // distinctly-colored button instead of blending into the
-              // same-size Billing/Purchase/etc pill row.
-              const isPos = title === "POS";
-              return (
-                <button
-                  key={title}
-                  type="button"
-                  onClick={() => onAction?.(title)}
-                  className={
-                    isPos
-                      ? "inline-flex h-12 items-center gap-2 rounded-md bg-emerald-600 px-5 text-base font-bold text-white shadow-md hover:bg-emerald-700"
-                      : "inline-flex h-9 items-center gap-2 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white shadow-sm hover:bg-[#003f98]"
-                  }
-                >
-                  {Icon && <Icon size={isPos ? 20 : 15} />}
-                  {title}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      {!hideActions && (
+        <DashboardShortcutsRow onAction={onAction} />
+      )}
 
       {error && (
         <div className="mb-3 rounded-md border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -560,7 +649,7 @@ function UserOperationsDashboard({
 function AdminOperationsDashboard({
   hideActions,
   hideChart,
-  actions,
+  actions: _actions,
   onAction,
 }: {
   hideActions: boolean;
@@ -586,10 +675,19 @@ function AdminOperationsDashboard({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [trendRange, setTrendRange] = useState<DashboardTrendRange>("week");
-  const [trendData, setTrendData] = useState<DashboardTrendPoint[] | null>(null);
-  const [trendLoading, setTrendLoading] = useState(false);
-  const [trendError, setTrendError] = useState<string | null>(null);
+  const trendCache = useRef<Partial<Record<DashboardTrendRange, DashboardTrendPoint[]>>>({});
+
+  const [purchaseRange, setPurchaseRange] = useState<DashboardTrendRange>("week");
+  const [salesRange, setSalesRange] = useState<DashboardTrendRange>("week");
+
+  const [purchaseTrendData, setPurchaseTrendData] = useState<EnrichedTrendPoint[] | null>(null);
+  const [salesTrendData, setSalesTrendData] = useState<EnrichedTrendPoint[] | null>(null);
+
+  const [purchaseTrendLoading, setPurchaseTrendLoading] = useState(false);
+  const [salesTrendLoading, setSalesTrendLoading] = useState(false);
+
+  const [purchaseTrendError, setPurchaseTrendError] = useState<string | null>(null);
+  const [salesTrendError, setSalesTrendError] = useState<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -600,10 +698,39 @@ function AdminOperationsDashboard({
       .then((res) => {
         if (!mounted) return;
         setData(res.data.data);
-        // Seed the trend chart from the initial full-dashboard fetch (which
-        // is always "week") so switching ranges later doesn't need a refetch
-        // of everything just to show the first chart.
-        setTrendData(res.data.data.salesTrend);
+        if (res.data.data.salesTrend) {
+          trendCache.current["week"] = res.data.data.salesTrend;
+          const { fromDate, toDate } = getRangeDateBounds("week");
+          getPurchaseReturnReport({ from_date: fromDate, to_date: toDate })
+            .catch(() => [])
+            .then((rows) => {
+              if (mounted) {
+                setPurchaseTrendData(
+                  mergePointsWithReturns(
+                    res.data.data.salesTrend,
+                    Array.isArray(rows) ? rows : [],
+                    "week",
+                    "purchase"
+                  )
+                );
+              }
+            });
+
+          getSalesReturnReport({ from_date: fromDate, to_date: toDate })
+            .catch(() => [])
+            .then((rows) => {
+              if (mounted) {
+                setSalesTrendData(
+                  mergePointsWithReturns(
+                    res.data.data.salesTrend,
+                    Array.isArray(rows) ? rows : [],
+                    "week",
+                    "sales"
+                  )
+                );
+              }
+            });
+        }
       })
       .catch(() => {
         if (!mounted) return;
@@ -618,38 +745,131 @@ function AdminOperationsDashboard({
     };
   }, []);
 
-  // Re-fetch only the trend chart when the range changes. Skips the very
-  // first run — the initial "week" data already arrived with the main
-  // dashboard fetch above, so this effect only fires on actual user changes.
-  const trendMounted = useRef(false);
+  const purchaseRangeMounted = useRef(false);
   useEffect(() => {
-    if (!trendMounted.current) {
-      trendMounted.current = true;
+    if (!purchaseRangeMounted.current) {
+      purchaseRangeMounted.current = true;
       return;
     }
 
     let mounted = true;
-    setTrendLoading(true);
-    setTrendError(null);
+    setPurchaseTrendLoading(true);
+    setPurchaseTrendError(null);
 
-    getDashboardTrend(trendRange)
-      .then((res) => {
-        if (!mounted) return;
-        setTrendData(res.data.data.trend);
-      })
-      .catch(() => {
-        if (!mounted) return;
-        setTrendError("Couldn't load this range. Try again.");
-      })
-      .finally(() => {
-        if (mounted) setTrendLoading(false);
-      });
+    const load = async () => {
+      try {
+        let points = trendCache.current[purchaseRange];
+        if (!points) {
+          const res = await getDashboardTrend(purchaseRange);
+          points = res.data.data.trend || [];
+          trendCache.current[purchaseRange] = points;
+        }
+        const { fromDate, toDate } = getRangeDateBounds(purchaseRange);
+        let returnRows: any[] = [];
+        try {
+          returnRows = await getPurchaseReturnReport({ from_date: fromDate, to_date: toDate });
+        } catch {
+          returnRows = [];
+        }
+        if (mounted) {
+          setPurchaseTrendData(
+            mergePointsWithReturns(
+              points,
+              Array.isArray(returnRows) ? returnRows : [],
+              purchaseRange,
+              "purchase"
+            )
+          );
+        }
+      } catch {
+        if (mounted) {
+          setPurchaseTrendError("Couldn't load purchase trend. Try again.");
+        }
+      } finally {
+        if (mounted) {
+          setPurchaseTrendLoading(false);
+        }
+      }
+    };
+
+    load();
 
     return () => {
       mounted = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trendRange]);
+  }, [purchaseRange]);
+
+  const salesRangeMounted = useRef(false);
+  useEffect(() => {
+    if (!salesRangeMounted.current) {
+      salesRangeMounted.current = true;
+      return;
+    }
+
+    let mounted = true;
+    setSalesTrendLoading(true);
+    setSalesTrendError(null);
+
+    const load = async () => {
+      try {
+        let points = trendCache.current[salesRange];
+        if (!points) {
+          const res = await getDashboardTrend(salesRange);
+          points = res.data.data.trend || [];
+          trendCache.current[salesRange] = points;
+        }
+        const { fromDate, toDate } = getRangeDateBounds(salesRange);
+        let returnRows: any[] = [];
+        try {
+          returnRows = await getSalesReturnReport({ from_date: fromDate, to_date: toDate });
+        } catch {
+          returnRows = [];
+        }
+        if (mounted) {
+          setSalesTrendData(
+            mergePointsWithReturns(
+              points,
+              Array.isArray(returnRows) ? returnRows : [],
+              salesRange,
+              "sales"
+            )
+          );
+        }
+      } catch {
+        if (mounted) {
+          setSalesTrendError("Couldn't load sales trend. Try again.");
+        }
+      } finally {
+        if (mounted) {
+          setSalesTrendLoading(false);
+        }
+      }
+    };
+
+    load();
+
+    return () => {
+      mounted = false;
+    };
+  }, [salesRange]);
+
+  const purchaseTotals = (purchaseTrendData || []).reduce(
+    (acc, p) => ({
+      gross: acc.gross + (p.grossPurchase || 0),
+      returns: acc.returns + (p.purchaseReturn || 0),
+      net: acc.net + (p.netPurchase || 0),
+    }),
+    { gross: 0, returns: 0, net: 0 }
+  );
+
+  const salesTotals = (salesTrendData || []).reduce(
+    (acc, p) => ({
+      gross: acc.gross + (p.grossSales || 0),
+      returns: acc.returns + (p.salesReturn || 0),
+      net: acc.net + (p.netSales || 0),
+    }),
+    { gross: 0, returns: 0, net: 0 }
+  );
 
   const kpis = data
     ? [
@@ -744,41 +964,9 @@ function AdminOperationsDashboard({
 
   return (
     <div className="min-h-[calc(100vh-96px)] bg-slate-50 px-1 py-2">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-slate-950">{t("Operations Dashboard")}</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Today&apos;s billing, stock, and cash flow, live from your data.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          {!hideActions && (
-            <div className="flex flex-wrap gap-2">
-              {actions.slice(0, 5).map((item: any) => {
-                const title = typeof item === "string" ? item : item.title;
-                const Icon = typeof item === "string" ? null : item.icon;
-                const isPos = title === "POS";
-                return (
-                  <button
-                    key={title}
-                    type="button"
-                    onClick={() => onAction?.(title)}
-                    className={
-                      isPos
-                        ? "inline-flex h-12 items-center gap-2 rounded-md bg-emerald-600 px-5 text-base font-bold text-white shadow-md hover:bg-emerald-700"
-                        : "inline-flex h-9 items-center gap-2 rounded-md bg-[#0146AD] px-3 text-sm font-semibold text-white shadow-sm hover:bg-[#003f98]"
-                    }
-                  >
-                    {Icon && <Icon size={isPos ? 20 : 15} />}
-                    {title}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
+      {!hideActions && (
+        <DashboardShortcutsRow onAction={onAction} />
+      )}
 
       {error && (
         <div className="mb-3 rounded-md border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -821,59 +1009,77 @@ function AdminOperationsDashboard({
       </div>
 
       {!hideChart && (
-        <div className="mt-3">
-          <section className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-base font-semibold text-slate-950">{t("Sales vs Purchase")}</h2>
-                <p className="text-xs text-slate-500">{trendRangeDescriptions[trendRange]}</p>
+        <div className="mt-3 grid gap-3 lg:grid-cols-2">
+          {/* Chart 1: Purchase Overview */}
+          <section className="flex flex-col justify-between rounded-md border border-slate-200 bg-white p-4 shadow-sm">
+            <div>
+              <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-950">{t("Purchase Overview")}</h2>
+                  <p className="text-xs text-slate-500">{trendRangeDescriptions[purchaseRange]}</p>
+                </div>
+
+                <div className="flex gap-1 rounded-md border border-slate-200 bg-slate-50 p-1">
+                  {trendRangeOptions.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => setPurchaseRange(option.value)}
+                      className={`rounded px-3 py-1 text-xs font-semibold transition-colors ${
+                        purchaseRange === option.value
+                          ? "bg-[#0146AD] text-white shadow-sm"
+                          : "text-slate-500 hover:bg-white hover:text-slate-700"
+                      }`}
+                    >
+                      {t(option.label)}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <div className="flex gap-1 rounded-md border border-slate-200 bg-slate-50 p-1">
-                {trendRangeOptions.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() => setTrendRange(option.value)}
-                    className={`rounded px-3 py-1 text-xs font-semibold transition-colors ${
-                      trendRange === option.value
-                        ? "bg-[#0146AD] text-white shadow-sm"
-                        : "text-slate-500 hover:bg-white hover:text-slate-700"
-                    }`}
-                  >
-                    {t(option.label)}
-                  </button>
-                ))}
+              {/* Purchase Summary Metrics */}
+              <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2.5 py-1 font-medium text-blue-700">
+                  <span className="h-2 w-2 rounded-full bg-[#2563EB]" />
+                  Gross: {money(purchaseTotals.gross)}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-rose-50 px-2.5 py-1 font-medium text-rose-700">
+                  <span className="h-2 w-2 rounded-full bg-[#E11D48]" />
+                  Returns: {money(purchaseTotals.returns)}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 font-semibold text-slate-800">
+                  Net: {money(purchaseTotals.net)}
+                </span>
               </div>
             </div>
 
-            {trendError && (
+            {purchaseTrendError && (
               <p className="mb-3 rounded-md border border-red-100 bg-red-50 px-3 py-2 text-xs text-red-700">
-                {trendError}
+                {purchaseTrendError}
               </p>
             )}
 
-            {loading || trendLoading ? (
+            {loading || purchaseTrendLoading ? (
               <div className="h-65 animate-pulse rounded-md border border-slate-100 bg-slate-50" />
-            ) : trendData && trendData.length > 0 ? (
+            ) : purchaseTrendData && purchaseTrendData.length > 0 ? (
               <div className="h-65">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={trendData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                  <AreaChart data={purchaseTrendData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
                     <defs>
-                      <linearGradient id="salesGradient" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#0146AD" stopOpacity={0.35} />
-                        <stop offset="95%" stopColor="#0146AD" stopOpacity={0} />
+                      <linearGradient id="grossPurchaseGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#2563EB" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
                       </linearGradient>
-                      <linearGradient id="purchaseGradient" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#F59E0B" stopOpacity={0.3} />
-                        <stop offset="95%" stopColor="#F59E0B" stopOpacity={0} />
+                      <linearGradient id="purchaseReturnGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#E11D48" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#E11D48" stopOpacity={0} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid stroke={chartColors.grid} strokeDasharray="4 4" vertical={false} />
                     <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: chartColors.axisTick, fontSize: 12 }} />
                     <YAxis axisLine={false} tickLine={false} tickFormatter={compactMoney} tick={{ fill: chartColors.axisTickMuted, fontSize: 12 }} />
                     <Tooltip
-                      formatter={(value: any) => money(Number(value))}
+                      formatter={(value: any, name: any) => [money(Number(value)), name]}
                       contentStyle={{
                         borderRadius: 8,
                         background: chartColors.tooltipBg,
@@ -881,18 +1087,139 @@ function AdminOperationsDashboard({
                         color: chartColors.tooltipText,
                         boxShadow: "0 8px 20px rgba(15, 23, 42, 0.08)",
                       }}
-                      labelStyle={{ color: chartColors.tooltipText }}
+                      labelStyle={{ color: chartColors.tooltipText, fontWeight: 600 }}
                       itemStyle={{ color: chartColors.tooltipText }}
                     />
                     <Legend wrapperStyle={{ fontSize: 12, color: chartColors.legendText }} />
-                    <Area type="monotone" dataKey="sales" name="Sales" stroke="#0146AD" strokeWidth={2} fill="url(#salesGradient)" />
-                    <Area type="monotone" dataKey="purchase" name="Purchase" stroke="#F59E0B" strokeWidth={2} fill="url(#purchaseGradient)" />
+                    <Area
+                      type="monotone"
+                      dataKey="grossPurchase"
+                      name="Gross Purchases"
+                      stroke="#2563EB"
+                      strokeWidth={2}
+                      fill="url(#grossPurchaseGradient)"
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="purchaseReturn"
+                      name="Purchase Returns"
+                      stroke="#E11D48"
+                      strokeWidth={2}
+                      fill="url(#purchaseReturnGradient)"
+                    />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
             ) : (
               <p className="flex h-65 items-center justify-center rounded-md border border-slate-100 text-sm text-slate-400">
-                No sales or purchase activity in this period.
+                No purchase activity in this period.
+              </p>
+            )}
+          </section>
+
+          {/* Chart 2: Sales Overview */}
+          <section className="flex flex-col justify-between rounded-md border border-slate-200 bg-white p-4 shadow-sm">
+            <div>
+              <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-950">{t("Sales Overview")}</h2>
+                  <p className="text-xs text-slate-500">{trendRangeDescriptions[salesRange]}</p>
+                </div>
+
+                <div className="flex gap-1 rounded-md border border-slate-200 bg-slate-50 p-1">
+                  {trendRangeOptions.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => setSalesRange(option.value)}
+                      className={`rounded px-3 py-1 text-xs font-semibold transition-colors ${
+                        salesRange === option.value
+                          ? "bg-[#0146AD] text-white shadow-sm"
+                          : "text-slate-500 hover:bg-white hover:text-slate-700"
+                      }`}
+                    >
+                      {t(option.label)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Sales Summary Metrics */}
+              <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700">
+                  <span className="h-2 w-2 rounded-full bg-[#059669]" />
+                  Gross: {money(salesTotals.gross)}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-orange-50 px-2.5 py-1 font-medium text-orange-700">
+                  <span className="h-2 w-2 rounded-full bg-[#EA580C]" />
+                  Returns: {money(salesTotals.returns)}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 font-semibold text-slate-800">
+                  Net: {money(salesTotals.net)}
+                </span>
+              </div>
+            </div>
+
+            {salesTrendError && (
+              <p className="mb-3 rounded-md border border-red-100 bg-red-50 px-3 py-2 text-xs text-red-700">
+                {salesTrendError}
+              </p>
+            )}
+
+            {loading || salesTrendLoading ? (
+              <div className="h-65 animate-pulse rounded-md border border-slate-100 bg-slate-50" />
+            ) : salesTrendData && salesTrendData.length > 0 ? (
+              <div className="h-65">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={salesTrendData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="grossSalesGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#059669" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#059669" stopOpacity={0} />
+                      </linearGradient>
+                      <linearGradient id="salesReturnGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#EA580C" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#EA580C" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid stroke={chartColors.grid} strokeDasharray="4 4" vertical={false} />
+                    <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: chartColors.axisTick, fontSize: 12 }} />
+                    <YAxis axisLine={false} tickLine={false} tickFormatter={compactMoney} tick={{ fill: chartColors.axisTickMuted, fontSize: 12 }} />
+                    <Tooltip
+                      formatter={(value: any, name: any) => [money(Number(value)), name]}
+                      contentStyle={{
+                        borderRadius: 8,
+                        background: chartColors.tooltipBg,
+                        border: `1px solid ${chartColors.tooltipBorder}`,
+                        color: chartColors.tooltipText,
+                        boxShadow: "0 8px 20px rgba(15, 23, 42, 0.08)",
+                      }}
+                      labelStyle={{ color: chartColors.tooltipText, fontWeight: 600 }}
+                      itemStyle={{ color: chartColors.tooltipText }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: 12, color: chartColors.legendText }} />
+                    <Area
+                      type="monotone"
+                      dataKey="grossSales"
+                      name="Gross Sales"
+                      stroke="#059669"
+                      strokeWidth={2}
+                      fill="url(#grossSalesGradient)"
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="salesReturn"
+                      name="Sales Returns"
+                      stroke="#EA580C"
+                      strokeWidth={2}
+                      fill="url(#salesReturnGradient)"
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <p className="flex h-65 items-center justify-center rounded-md border border-slate-100 text-sm text-slate-400">
+                No sales activity in this period.
               </p>
             )}
           </section>

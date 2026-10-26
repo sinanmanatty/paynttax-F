@@ -42,7 +42,7 @@ export type CreationListPageConfig<T extends { id: number }> = {
    * Preparation Message) set this, to 'kot' -- see
    * project_kot_masters_module_tabs_2026_09_09.md.
    */
-  moduleTabsType?: "kot";
+  moduleTabsType?: "kot" | "creation" | "none";
   /**
    * Entity key in services/import_export/entity_registry.py (backend) —
    * enables the Import button/wizard for this page. Omit to leave Import
@@ -403,7 +403,9 @@ export default function CreationListPage<T extends { id: number }>({
           type={config.breadcrumbType as any}
           label={config.breadcrumbLabel}
         />
-        {config.moduleTabsType && <ModuleTabs type={config.moduleTabsType} />}
+        {config.moduleTabsType !== "none" && (
+          <ModuleTabs type={config.moduleTabsType ?? "creation"} />
+        )}
 
         <MineWhiteBody>
           <BillingHeaderCard

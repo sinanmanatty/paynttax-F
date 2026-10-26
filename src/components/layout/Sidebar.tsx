@@ -29,7 +29,12 @@ function menuPathIsActive(
   item: { path: string; children?: MenuChild[] },
   pathname: string,
 ): boolean {
-  if (item.path !== "#" && item.path === pathname) return true;
+  if (item.path !== "#") {
+    if (item.path === pathname) return true;
+    if (item.path !== "/" && pathname.startsWith(item.path + "/")) return true;
+  }
+  if (item.path === "/creation/tax-tax-models" && pathname.startsWith("/creation/tax")) return true;
+  if (item.path === "/creation/offers-combos" && (pathname.startsWith("/creation/offers") || pathname.startsWith("/creation/combo"))) return true;
   return item.children?.some((child) => menuPathIsActive(child, pathname)) ?? false;
 }
 
@@ -321,26 +326,61 @@ const ExpandedMenu = ({ menu, location, pendingRequestCount, onNavigate }: Expan
       {menu.map((item) => {
         const isActive = menuPathIsActive(item, location.pathname);
         const l1Open = openL1 === item.name;
+        const targetPath = item.path && item.path !== "#" ? item.path : null;
         return (
           <div key={item.name}>
             {item.children ? (
-              <div
-                onClick={() => {
-                  setOpenL1(l1Open ? null : item.name);
-                  setOpenL2(null);
-                }}
-                className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-gray-100"
-              >
-                <div className="flex items-center border-[#0146AD] justify-center text-[#0146AD]">
-                  <item.icon size={20} />
-                </div>
-                <span className={`flex-1 text-sm font-bold ${isActive ? "text-[#0146AD]" : "text-gray-500"}`}>
-                  {t(item.name)}
-                </span>
-                <ChevronRight
-                  size={14}
-                  className={`text-gray-400 transition-transform rtl:rotate-180 ${l1Open ? "rotate-90 rtl:rotate-90" : ""}`}
-                />
+              <div className="flex items-center gap-1 px-3 py-2 hover:bg-gray-100 transition-colors">
+                {targetPath ? (
+                  <Link
+                    to={targetPath}
+                    onClick={onNavigate}
+                    className="flex flex-1 items-center gap-3"
+                  >
+                    <div className="relative flex items-center border-[#0146AD] justify-center text-[#0146AD]">
+                      <item.icon size={20} />
+                      {item.name === "Requests" && (
+                        <RequestBadge count={pendingRequestCount} />
+                      )}
+                    </div>
+                    <span className={`flex-1 text-sm font-bold ${isActive ? "text-[#0146AD]" : "text-gray-500"}`}>
+                      {t(item.name)}
+                    </span>
+                  </Link>
+                ) : (
+                  <div
+                    onClick={() => {
+                      setOpenL1(l1Open ? null : item.name);
+                      setOpenL2(null);
+                    }}
+                    className="flex flex-1 items-center gap-3 cursor-pointer"
+                  >
+                    <div className="relative flex items-center border-[#0146AD] justify-center text-[#0146AD]">
+                      <item.icon size={20} />
+                      {item.name === "Requests" && (
+                        <RequestBadge count={pendingRequestCount} />
+                      )}
+                    </div>
+                    <span className={`flex-1 text-sm font-bold ${isActive ? "text-[#0146AD]" : "text-gray-500"}`}>
+                      {t(item.name)}
+                    </span>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  aria-label={`Toggle ${item.name} submenu`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setOpenL1(l1Open ? null : item.name);
+                    setOpenL2(null);
+                  }}
+                  className="p-1.5 text-gray-400 hover:text-gray-600 rounded transition-colors"
+                >
+                  <ChevronRight
+                    size={14}
+                    className={`transition-transform rtl:rotate-180 ${l1Open ? "rotate-90 rtl:rotate-90" : ""}`}
+                  />
+                </button>
               </div>
             ) : (
               <Link
@@ -604,6 +644,7 @@ const Sidebar = () => {
         {compact ? (
           menu.map((item) => {
             const isActive = menuPathIsActive(item, location.pathname);
+            const targetPath = item.path && item.path !== "#" ? item.path : null;
             return (
               <div
                 key={item.name}
@@ -614,21 +655,11 @@ const Sidebar = () => {
                 onMouseLeave={handleSidebarItemLeave}
                 className="relative"
               >
-                {item.children ? (
-                  <div className="flex flex-col items-center justify-center py-3 cursor-pointer hover:bg-gray-100">
-                    <div
-                      className={`flex items-center justify-center w-9 h-9 rounded-full border border-[#0146AD] ${isActive ? "bg-[#0146AD] text-white" : "text-[#0146AD]"}`}
-                    >
-                      <item.icon size={20} />
-                    </div>
-                    <span className="text-[10px] mt-1 font-bold text-gray-700 text-center">
-                      {t(item.name)}
-                    </span>
-                  </div>
-                ) : (
+                {targetPath ? (
                   <Link
-                    to={item.path}
-                    className="flex flex-col items-center justify-center py-1.5 hover:bg-gray-100"
+                    to={targetPath}
+                    onClick={closePopup}
+                    className="flex flex-col items-center justify-center py-2.5 hover:bg-gray-100 transition-colors"
                   >
                     <div
                       className={`relative flex items-center justify-center w-9 h-9 rounded-full border border-[#0146AD] ${isActive ? "bg-[#0146AD] text-white" : "text-[#0146AD]"}`}
@@ -638,10 +669,24 @@ const Sidebar = () => {
                         <RequestBadge count={pendingRequestCount} />
                       )}
                     </div>
-                    <span className="text-[10px] font-bold mt-1 text-gray-700 text-center">
+                    <span className="text-[10px] mt-1 font-bold text-gray-700 text-center">
                       {t(item.name)}
                     </span>
                   </Link>
+                ) : (
+                  <div className="flex flex-col items-center justify-center py-2.5 cursor-pointer hover:bg-gray-100 transition-colors">
+                    <div
+                      className={`relative flex items-center justify-center w-9 h-9 rounded-full border border-[#0146AD] ${isActive ? "bg-[#0146AD] text-white" : "text-[#0146AD]"}`}
+                    >
+                      <item.icon size={20} />
+                      {item.name === "Requests" && (
+                        <RequestBadge count={pendingRequestCount} />
+                      )}
+                    </div>
+                    <span className="text-[10px] mt-1 font-bold text-gray-700 text-center">
+                      {t(item.name)}
+                    </span>
+                  </div>
                 )}
 
                 {hoveredL1 === item.name && item.children && hoveredAnchor && (

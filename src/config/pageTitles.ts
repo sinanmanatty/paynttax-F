@@ -88,5 +88,6 @@ export const pageTitles: Record<string, string> = {
   A_plan: "Plans",
   Admin_Requests: "Admins Requests",
 
+  dashboard_shortcuts: "Dashboard Shortcuts",
   settings: "Settings",
 };

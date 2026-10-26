@@ -147,6 +147,7 @@ import KotReportPage from "../pages/reports/KotReportPage";
 // ======================================================
 
 import SettingsPage from "../pages/settings/settingsPage";
+import DashboardShortcutsPage from "../pages/settings/DashboardShortcutsPage";
 
 // ======================================================
 // SUPER ADMIN
@@ -1254,6 +1255,18 @@ export default function AppRoutes() {
             permission="SETTINGS"
           >
             <SettingsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings/dashboard-shortcuts"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="DASHBOARD"
+          >
+            <DashboardShortcutsPage />
           </ProtectedRoute>
         }
       />

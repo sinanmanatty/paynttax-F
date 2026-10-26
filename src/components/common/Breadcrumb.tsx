@@ -90,10 +90,10 @@ const pageNames: Partial<Record<PageType, string>> = {
 };
 
 const getModuleName = (pathname: string) => {
-  if (pathname.startsWith("/inventory")) return "Inventory";
+  if (pathname.startsWith("/inventory")) return "Purchase";
   if (pathname.startsWith("/accounting")) return "Accounting";
-  if (pathname.startsWith("/creation")) return "Creation";
-  if (pathname.startsWith("/billing")) return "Billing";
+  if (pathname.startsWith("/creation")) return "Inventory";
+  if (pathname.startsWith("/billing")) return "Sales";
   if (pathname.startsWith("/report/")) return "Reports";
   if (pathname.startsWith("/settings")) return "Settings";
 

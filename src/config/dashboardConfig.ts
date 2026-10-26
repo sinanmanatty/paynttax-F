@@ -41,7 +41,7 @@ export const dashboardConfig: Record<Role, DashboardRoleConfig> = {
   user: {
     actions: [
       { title: "POS", icon: ShoppingCart },
-      { title: "Billing", icon: Receipt },
+      { title: "Sales", icon: Receipt },
       { title: "Purchase", icon: Package },
       { title: "Sales Return", icon: RotateCcw },
       { title: "Purchase Return", icon: Undo2 },
@@ -82,7 +82,7 @@ export const dashboardConfig: Record<Role, DashboardRoleConfig> = {
   admin: {
     actions: [
       { title: "POS", icon: ShoppingCart },
-      { title: "Billing", icon: Receipt },
+      { title: "Sales", icon: Receipt },
       { title: "Purchase", icon: Package },
       { title: "Sales Return", icon: RotateCcw },
       { title: "Purchase Return", icon: Undo2 },

@@ -21,3 +21,13 @@ export function getTenantTimezone(): string | null {
   const tz = readUser()?.timezone;
   return typeof tz === "string" && tz.trim() ? tz : null;
 }
+
+/**
+ * Identifier for the tenant / company (admin_id for staff users, or id for admin).
+ */
+export function getTenantId(): string | number | null {
+  const user = readUser();
+  if (!user) return null;
+  const tid = user.admin_id ?? user.company_id ?? user.id;
+  return typeof tid === "number" || typeof tid === "string" ? tid : null;
+}

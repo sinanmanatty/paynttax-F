@@ -4,12 +4,12 @@ import {
   BarChart3,
   Settings,
   FileText,
-  PlusSquare,
   Package,
   Building2,
   Ticket,
   WalletCards,
   UtensilsCrossed,
+  ShoppingCart,
 } from "lucide-react";
 
 import type { SidebarItem } from "../types/sidebar";
@@ -106,12 +106,12 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
     },
 
     // ======================================================
-    // BILLING  (USER ALL ACTIVITIES)
+    // SALES  (USER ALL ACTIVITIES)
     // ======================================================
     {
-      name: "Billing",
+      name: "Sales",
       icon: FileText,
-      path: "#",
+      path: "/billing",
       permission: "BILLING",
       children: [
         { name: "POS", path: "/billing/pos", permission: "POS" },
@@ -159,12 +159,12 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
     },
 
     // ======================================================
-    // INVENTORY  (USER ALL ACTIVITIES)
+    // PURCHASE  (USER ALL ACTIVITIES)
     // ======================================================
     {
-      name: "Inventory",
-      icon: Package,
-      path: "#",
+      name: "Purchase",
+      icon: ShoppingCart,
+      path: "/inventory/purchase",
       permission: "INVENTORY",
       children: [
         { name: "Item", path: "/inventory/add-product", permission: "ITEM" },
@@ -256,12 +256,12 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
     },
 
     // ======================================================
-    // CREATION  (USER ALL ACTIVITIES)
+    // INVENTORY  (USER ALL ACTIVITIES)
     // ======================================================
     {
-      name: "Creation",
-      icon: PlusSquare,
-      path: "#",
+      name: "Inventory",
+      icon: Package,
+      path: "/creation/customer",
       permission: "CREATION",
       children: [
         { name: "Users", path: "/creation/users", permission: "USERS" },
@@ -547,6 +547,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           path: "/admin/settings/security",
           permission: "SECURITY",
         },
+        {
+          name: "Dashboard Shortcuts",
+          path: "/settings/dashboard-shortcuts",
+          permission: "DASHBOARD",
+        },
         { name: "Print", path: "/settings/print", permission: "SETTINGS" },
         {
           name: "Barcode Designer",
@@ -607,9 +612,9 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
     },
 
     {
-      name: "Billing",
+      name: "Sales",
       icon: FileText,
-      path: "#",
+      path: "/billing",
       permission: "BILLING",
       children: [
         { name: "POS", path: "/billing/pos", permission: "POS" },
@@ -657,9 +662,9 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
     },
 
     {
-      name: "Inventory",
-      icon: Package,
-      path: "#",
+      name: "Purchase",
+      icon: ShoppingCart,
+      path: "/inventory/purchase",
       permission: "INVENTORY",
       children: [
         { name: "Item", path: "/inventory/add-product", permission: "ITEM" },
@@ -741,9 +746,9 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
     },
 
     {
-      name: "Creation",
-      icon: PlusSquare, // or any icon you use
-      path: "#",
+      name: "Inventory",
+      icon: Package,
+      path: "/creation/customer",
       permission: "CREATION",
       children: [
         {
@@ -998,6 +1003,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       path: "#",
       permission: "SETTINGS",
       children: [
+        {
+          name: "Dashboard Shortcuts",
+          path: "/settings/dashboard-shortcuts",
+          permission: "DASHBOARD",
+        },
         { name: "Print", path: "/settings/print", permission: "SETTINGS" },
         {
           name: "Barcode Designer",

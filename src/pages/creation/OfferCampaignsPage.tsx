@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
+import ModuleTabs from "../../components/common/ModuleTabs";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
@@ -132,6 +133,7 @@ export default function OfferCampaignsPage({ sectionTabs }: { sectionTabs?: Reac
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="offer_campaign" />
+        <ModuleTabs type="creation" />
 
         <MineWhiteBody>
           {sectionTabs}

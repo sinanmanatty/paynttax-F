@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
+import ModuleTabs from "../../components/common/ModuleTabs";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
@@ -148,6 +149,7 @@ export default function TaxModelPage({
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="tax_model" label={breadcrumbLabel} />
+        <ModuleTabs type="creation" />
 
         <MineWhiteBody>
           <BillingHeaderCard

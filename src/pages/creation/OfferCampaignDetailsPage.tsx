@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
+import ModuleTabs from "../../components/common/ModuleTabs";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
 import NormalTable from "../../components/Billing/NormalTable";
@@ -171,6 +172,7 @@ export default function OfferCampaignDetailsPage() {
           label={campaign ? `${campaign.name} — Products` : "Offer Campaign Details"}
           parent={{ label: "Offers & Combos", path: "/creation/offers-combos" }}
         />
+        <ModuleTabs type="creation" />
 
         <MineWhiteBody>
           <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4">

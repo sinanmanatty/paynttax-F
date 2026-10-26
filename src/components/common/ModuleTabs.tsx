@@ -76,6 +76,58 @@ const inventoryTabs: ModuleTab[] = [
   },
 ];
 
+const creationTabs: ModuleTab[] = [
+  { name: "Customer", path: "/creation/customer", permission: "CUSTOMER" },
+  { name: "Supplier", path: "/creation/supplier", permission: "SUPPLIER" },
+  {
+    name: "Units & Categories",
+    path: "/creation/units-categories",
+    permission: "UNITS_CATEGORIES",
+  },
+  {
+    name: "Barcode Series",
+    path: "/creation/barcode-series",
+    permission: "BARCODE_SERIES",
+  },
+  {
+    name: "Offers & Combos",
+    path: "/creation/offers-combos",
+    permission: "OFFERS_COMBOS",
+  },
+  { name: "Ledger", path: "/creation/ledger", permission: "LEDGER" },
+  {
+    name: "Tax & Tax Models",
+    path: "/creation/tax-tax-models",
+    permission: "TAX_MASTER",
+  },
+  { name: "Bank", path: "/creation/bank", permission: "BANK" },
+  { name: "Branch", path: "/creation/branch", permission: "BRANCH" },
+  { name: "Users", path: "/creation/users", permission: "USERS" },
+  { name: "Employee", path: "/creation/employee", permission: "EMPLOYEE" },
+  { name: "Vehicle", path: "/creation/vehicle", permission: "VEHICLE" },
+  {
+    name: "Stock Location",
+    path: "/creation/stock-location",
+    permission: "STOCK_LOCATION",
+  },
+  {
+    name: "Stock Adjustment Type",
+    path: "/creation/stock-adjustment-type",
+    permission: "STOCK_ADJUSTMENT_TYPE",
+  },
+  { name: "Counter", path: "/creation/counter", permission: "COUNTRIES" },
+  {
+    name: "Departments",
+    path: "/creation/departments",
+    permission: "DEPARTMENTS",
+  },
+  {
+    name: "Account Groups",
+    path: "/creation/account-groups",
+    permission: "ACCOUNT_GROUPS",
+  },
+];
+
 const kotTabs: ModuleTab[] = [
   { name: "Order Type", path: "/kot-masters/order-type", permission: "KOT_MASTERS" },
   { name: "Kitchen Master", path: "/kot-masters/kitchens", permission: "KOT_MASTERS" },
@@ -104,7 +156,13 @@ export default function ModuleTabs({
   const businessCategory = useAuthStore((state) => state.businessCategory);
 
   const tabs =
-    type === "inventory" ? inventoryTabs : type === "kot" ? kotTabs : billingTabs;
+    type === "inventory"
+      ? inventoryTabs
+      : type === "kot"
+        ? kotTabs
+        : type === "creation"
+          ? creationTabs
+          : billingTabs;
 
   const filteredTabs = tabs.filter((tab) => {
     if (
@@ -116,20 +174,27 @@ export default function ModuleTabs({
     return permissions?.includes("ALL") || hasPermission(permissions, tab.permission);
   });
 
+  const isTabActive = (tabPath: string): boolean => {
+    if (location.pathname === tabPath) return true;
+    if (tabPath === "/creation/tax-tax-models" && location.pathname.startsWith("/creation/tax")) return true;
+    if (tabPath === "/creation/offers-combos" && (location.pathname.startsWith("/creation/offers") || location.pathname.startsWith("/creation/combo"))) return true;
+    return false;
+  };
+
   return (
     <div className="overflow-x-auto border-b border-gray-300">
       <div className="flex w-max min-w-full gap-6 whitespace-nowrap text-sm">
         {filteredTabs.map((tab, i) => {
-          const isActive = location.pathname === tab.path;
+          const isActive = isTabActive(tab.path);
 
           return (
             <Link
               key={i}
               to={tab.path}
-              className={`pb-2 cursor-pointer ${
+              className={`pb-2 cursor-pointer transition-colors ${
                 isActive
-                  ? "border-b-2 border-[#0146AD] text-[#0146AD]"
-                  : "text-gray-500"
+                  ? "border-b-2 border-[#0146AD] text-[#0146AD] font-semibold"
+                  : "text-gray-500 hover:text-gray-700"
               }`}
             >
               {tab.name}

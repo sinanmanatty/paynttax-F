@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 
 const routeMap: Record<string, string> = {
   POS: "/billing/pos",
+  Sales: "/billing",
   Billing: "/billing",
   Purchase: "/inventory/purchase",
   "Sales Return": "/billing/return",

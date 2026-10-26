@@ -3,6 +3,7 @@ import { Plus, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
+import ModuleTabs from "../../components/common/ModuleTabs";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
@@ -276,6 +277,7 @@ export default function ComboBuilderPage({ sectionTabs }: { sectionTabs?: React.
     <Layout>
       <div className="space-y-3">
         <Breadcrumb type="combo_builder" />
+        <ModuleTabs type="creation" />
 
         <MineWhiteBody>
           {sectionTabs}
