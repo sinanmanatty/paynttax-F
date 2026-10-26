@@ -21,7 +21,7 @@ export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
         <div className="mt-3 grid grid-cols-2 border border-black">
           <div className="border-r border-black p-2">
             <p>
-              <b>Customer:</b> {props.customerName}
+              <b>{props.partyLabel === "Supplier" ? "Supplier:" : "Customer:"}</b> {props.customerName}
             </p>
             <p>{props.customerAddress}</p>
             <p>{props.customerPhone}</p>

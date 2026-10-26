@@ -34,7 +34,7 @@ export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
 
       <div className="p-8">
         <div className="grid grid-cols-2 gap-4">
-          <InfoCard title="Bill To">
+          <InfoCard title={props.partyLabel === "Supplier" ? "Supplier" : "Bill To"}>
             <p>{props.customerName}</p>
             <p>{props.customerAddress}</p>
             <p>{props.customerPhone}</p>

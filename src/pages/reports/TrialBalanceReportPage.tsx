@@ -100,7 +100,7 @@ export default function TrialBalanceReportPage() {
         { key: "closing", label: "Closing", align: "right" },
       ],
       rows: [
-        ...flattenForPrint(data.groups),
+        ...flattenForPrint(data.groups || []),
         { account: "Total", debit: data.totalDebit, credit: data.totalCredit },
         ...(Math.abs(diff) >= 0.01
           ? [
@@ -148,7 +148,7 @@ export default function TrialBalanceReportPage() {
   );
 
   const flatLedgers = useMemo(
-    () => (data ? flattenLedgers(data.groups) : []),
+    () => (data?.groups && Array.isArray(data.groups) ? flattenLedgers(data.groups) : []),
     [data],
   );
 
@@ -183,7 +183,7 @@ export default function TrialBalanceReportPage() {
         }
       });
     };
-    walk(data.groups, 0);
+    walk(data.groups || [], 0);
     if (showDifferenceRow) {
       rows.push(["Difference In Opening Balance", "", "", "", fmt(data!.difference)]);
     }
@@ -363,7 +363,7 @@ export default function TrialBalanceReportPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {data.groups.length === 0 && (
+                      {(!data.groups || data.groups.length === 0) && (
                         <tr>
                           <td colSpan={6} className="px-4 py-10 text-center text-sm text-gray-400">
                             {t("No ledger activity in this period.")}
@@ -399,7 +399,7 @@ export default function TrialBalanceReportPage() {
                               </td>
                             </tr>
                           ))
-                        : renderTreeRows(data.groups, 0)}
+                        : renderTreeRows(data.groups || [], 0)}
 
                       {showDifferenceRow && (
                         <tr className="border-b border-gray-100 text-sm">

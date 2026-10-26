@@ -1241,6 +1241,14 @@ export default function AppRoutes() {
           </ProtectedRoute>
         }
       />
+      <Route
+        path="/report/trial-balance"
+        element={<Navigate to="/report/trial-balance-report" replace />}
+      />
+      <Route
+        path="/trial-balance"
+        element={<Navigate to="/report/trial-balance-report" replace />}
+      />
 
 
 

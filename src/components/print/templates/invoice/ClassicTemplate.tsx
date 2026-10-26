@@ -31,7 +31,7 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
 
       <div className="mt-5 grid grid-cols-2 gap-4">
         <div className="border border-gray-300 p-3">
-          <h3 className="font-bold">Bill To</h3>
+          <h3 className="font-bold">{props.partyLabel === "Supplier" ? "Supplier" : "Bill To"}</h3>
           <p>{props.customerName}</p>
           <p>{props.customerAddress}</p>
           <p>{props.customerPhone}</p>
@@ -115,7 +115,13 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
       </div>
 
       <div className="mt-10 flex justify-between text-center">
-        <Signature label="Customer Signature" />
+        <Signature
+          label={
+            props.partyLabel === "Supplier"
+              ? "Supplier Signature"
+              : "Customer Signature"
+          }
+        />
         <Signature label="Authorized Signature" />
       </div>
     </div>
