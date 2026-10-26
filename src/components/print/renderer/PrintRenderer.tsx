@@ -22,6 +22,7 @@ import CompactTemplate from "../templates/invoice/CompactTemplate";
 import ThermalReceiptPreview from "../templates/thermal/ThermalReceiptPreview";
 import DotMatrixPrintPreview from "../templates/dotMatrix/DotMatrixPrintPreview";
 import DesignerCanvas from "../templateDesigner/DesignerCanvas";
+import AccountingVoucherPrintTemplate from "../templates/voucher/AccountingVoucherPrintTemplate";
 import { normalizeDesignerSettings } from "../templateDesigner/templateDesignerConfig";
 import {
   getPrintTemplate,
@@ -81,6 +82,7 @@ const invoicePrintTypes = [
   "delivery_note",
   "proforma_invoice",
   "service_invoice",
+  "voucher",
 ];
 
 // Maps each print type to the category name used in ChooseTemplatePage.
@@ -95,6 +97,7 @@ const PRINT_TYPE_TO_CATEGORY: Record<string, string> = {
   delivery_note:    "Delivery Note",
   proforma_invoice: "Proforma Invoice",
   service_invoice:  "Service",
+  voucher:          "Voucher",
 };
 
 const PRINT_TYPE_TO_API_TYPE: Record<string, string> = {
@@ -108,6 +111,7 @@ const PRINT_TYPE_TO_API_TYPE: Record<string, string> = {
   delivery_note: "delivery_note",
   proforma_invoice: "proforma_invoice",
   service_invoice: "service_invoice",
+  voucher: "voucher",
 };
 
 const defaultColumns: MasterPrintColumn[] = [
@@ -438,6 +442,14 @@ function PrintRendererInner({
       );
     }
 
+    const isVoucher =
+      printType === "voucher" ||
+      Boolean(printData?.isVoucher);
+
+    if (isVoucher && effectivePrintMode === "regular") {
+      return <AccountingVoucherPrintTemplate {...printData} />;
+    }
+
     if (activeTemplate === "classic_bank_details") {
       return <ClassicTemplate {...printData} />;
     }
@@ -468,26 +480,36 @@ function PrintRendererInner({
   );
 }
 
-const isCancelledStatus = (value: unknown) =>
-  typeof value === "string" && value.trim().toUpperCase() === "CANCELLED";
+const isCancelledOrReversed = (
+  value: unknown,
+): "CANCELLED" | "REVERSED" | null => {
+  if (typeof value !== "string") return null;
+  const v = value.trim().toUpperCase();
+  if (v === "REVERSED") return "REVERSED";
+  if (v === "CANCELLED") return "CANCELLED";
+  return null;
+};
 
-// A reprinted cancelled document must never look like a live one. Done here
+// A reprinted cancelled or reversed document must never look like a live one. Done here
 // (not inside each template) so it applies to every regular template,
 // thermal, dot matrix and custom designer output.
 export default function PrintRenderer(props: PrintRendererProps) {
-  const cancelled =
+  const isDoc =
     Boolean(props.printType) &&
-    invoicePrintTypes.includes(props.printType as string) &&
-    isCancelledStatus(props.printData?.documentStatus);
+    invoicePrintTypes.includes(props.printType as string);
+
+  const bannerText = isDoc
+    ? isCancelledOrReversed(props.printData?.documentStatus)
+    : null;
 
   return (
     <>
-      {cancelled && (
+      {bannerText && (
         <div
           data-testid="cancelled-banner"
           className="mx-auto my-2 w-full border-2 border-red-600 py-1 text-center text-[14px] font-extrabold tracking-widest text-red-600"
         >
-          CANCELLED
+          {bannerText}
         </div>
       )}
       <PrintRendererInner {...props} />

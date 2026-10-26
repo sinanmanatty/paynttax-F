@@ -1,6 +1,7 @@
 import api from "../../api/api";
 
 export type AccountingVoucherLinePayload = {
+  id?: number;
   ledger_id: number;
   ledger_name: string;
   entry_type: "Debit" | "Credit";
@@ -42,11 +43,20 @@ export const createAccountingVoucher = (payload: AccountingVoucherPayload) =>
 // like "Sales Invoice", not restricted to receipt/payment).
 export type AccountingVoucherRecord = {
   id: number;
+  admin_id?: number;
   voucher_no: string;
   voucher_type: string;
   voucher_date: string | null;
   series?: string | null;
+  employee?: string | null;
+  currency?: string | null;
+  ref_no?: string | null;
   narration?: string | null;
+  payment_mode?: string | null;
+  bank_id?: number | null;
+  cheque_number?: string | null;
+  cheque_date?: string | null;
+  pdc_cheque?: boolean;
   debit_total: number;
   credit_total: number;
   grand_total: number;

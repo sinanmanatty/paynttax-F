@@ -711,45 +711,124 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     // Credit / Debit Notes print as their document family (Sales Return /
     // Purchase Return) with their own number label and supplier/customer
     // party label, same as the saved-note reprint in NoteVoucherHistory.
+    const isPayment = config.voucherType === "payment";
+    const isReceipt = config.voucherType === "receipt";
+    const isContra = config.voucherType === "contra";
+    const isJournal = config.voucherType === "journal";
+    const isDebitNote = config.voucherType === "debit_note";
+    const isCreditNote = config.voucherType === "credit_note";
     const noteKind =
-      config.voucherType === "credit_note" ? "credit" : config.voucherType === "debit_note" ? "debit" : null;
-    openPrintForm(noteKind ? NOTE_PRINT_TYPE[noteKind] : "invoice", {
+      isCreditNote ? "credit" : isDebitNote ? "debit" : null;
+
+    const ledgerEntries = rowsToPrint.map((row) => ({
+      id: row.id,
+      ledgerId: row.ledgerId,
+      ledgerName: row.ledgerName || "-",
+      entryType: row.type,
+      debitAmount: row.type === "Debit" ? Number(row.debitAmount || 0) : 0,
+      creditAmount: row.type === "Credit" ? Number(row.creditAmount || 0) : 0,
+      narration: row.narration || null,
+    }));
+
+    const debitLines = ledgerEntries.filter((l) => l.entryType === "Debit");
+    const creditLines = ledgerEntries.filter((l) => l.entryType === "Credit");
+
+    const partyLabel =
+      isDebitNote || isPayment
+        ? ("Supplier" as const)
+        : isCreditNote || isReceipt
+          ? ("Customer" as const)
+          : undefined;
+
+    const partyName =
+      isCreditNote || isReceipt
+        ? creditLines.map((r) => r.ledgerName).filter(Boolean).join(", ")
+        : isDebitNote || isPayment
+          ? debitLines.map((r) => r.ledgerName).filter(Boolean).join(", ")
+          : "";
+
+    const payingAccount = isPayment
+      ? creditLines.map((r) => r.ledgerName).filter(Boolean).join(", ")
+      : undefined;
+    const receivingAccount = isReceipt
+      ? debitLines.map((r) => r.ledgerName).filter(Boolean).join(", ")
+      : undefined;
+    const sourceAccount = isContra
+      ? creditLines.map((r) => r.ledgerName).filter(Boolean).join(", ")
+      : undefined;
+    const destinationAccount = isContra
+      ? debitLines.map((r) => r.ledgerName).filter(Boolean).join(", ")
+      : undefined;
+
+    const totalDebit = debitLines.reduce((sum, l) => sum + l.debitAmount, 0);
+    const totalCredit = creditLines.reduce((sum, l) => sum + l.creditAmount, 0);
+
+    // Journal & Contra do not default to Payment: CASH
+    const activePaymentMode =
+      data?.paymentMode ||
+      (isJournal || isContra ? "" : paymentMode || "");
+
+    const references = [
+      refNo,
+      activePaymentMode === "CHEQUE" && chequeNumber
+        ? `Cheque #${chequeNumber}${chequeDate ? ` (${chequeDate})` : ""}`
+        : null,
+    ]
+      .map((val) => String(val ?? "").trim())
+      .filter(Boolean);
+
+    const currentBank = banks.find((b) => (b.id ?? b.bank_id) === settlement.bankId);
+    const bankDetails = currentBank
+      ? {
+          bankName: currentBank.name || "",
+          accountName: currentBank.account_name || "",
+          accountNumber: currentBank.account_number || "",
+          iban: (currentBank as any).iban || "",
+          swift: (currentBank as any).swift || "",
+          branch: currentBank.branch_name || "",
+        }
+      : null;
+
+    openPrintForm(noteKind ? NOTE_PRINT_TYPE[noteKind] : "voucher", {
       ...base,
-      ...(noteKind
-        ? {
-            numberLabel: `${voucherPrintTitle} No`,
-            partyLabel: noteKind === "debit" ? ("Supplier" as const) : ("Customer" as const),
-            ...(refNo ? { referenceLabel: "Reference", referenceNo: refNo } : {}),
-          }
-        : {}),
-      // Notes: the party ledger (Credit side of a Credit Note, Debit side of a
-      // Debit Note), same rule as the saved-note reprint.
-      customerName: noteKind
-        ? rowsToPrint
-            .filter((row) => row.type === (noteKind === "credit" ? "Credit" : "Debit"))
-            .map((row) => row.ledgerName)
-            .filter(Boolean)
-            .join(", ")
-        : "",
+      isVoucher: !noteKind,
+      voucherType: config.voucherType,
+      numberLabel: `${voucherPrintTitle} No`,
+      ...(partyLabel ? { partyLabel } : {}),
+      customerName: partyName,
       customerPhone: "",
       customerAddress: "",
-      paymentMode: data?.paymentMode || paymentMode || "CASH",
+      ...(receivingAccount ? { receivingAccount } : {}),
+      ...(payingAccount ? { payingAccount } : {}),
+      ...(sourceAccount ? { sourceAccount } : {}),
+      ...(destinationAccount ? { destinationAccount } : {}),
+      ...(references.length
+        ? { referenceLabel: "Reference", referenceNo: references.join(" / ") }
+        : {}),
+      paymentMode: activePaymentMode,
       salesman: data?.employee ?? moreInfo.employee ?? "",
-      items: rowsToPrint.map((row) => ({
-        name: row.ledgerName || "-",
-        description: row.narration || "",
-        qty: 1,
-        price: row.debitAmount || row.creditAmount || 0,
-        tax: 0,
-        total: row.debitAmount || row.creditAmount || 0,
-      })),
+      ledgerEntries,
+      totalDebit,
+      totalCredit,
+      items: ledgerEntries.map((row) => {
+        const side = row.entryType === "Debit" ? "Dr" : "Cr";
+        const amount = row.debitAmount || row.creditAmount;
+        return {
+          name: row.ledgerName || "-",
+          description: row.narration ? `${side} - ${row.narration}` : side,
+          qty: 1,
+          price: amount,
+          tax: 0,
+          total: amount,
+        };
+      }),
       subtotal: totalToPrint,
       taxAmount: 0,
       discount: 0,
       total: totalToPrint,
       amountInWords: "",
       terms: data?.narration ?? narration ?? "",
-      bankDetails: null,
+      bankDetails,
     });
   };
 

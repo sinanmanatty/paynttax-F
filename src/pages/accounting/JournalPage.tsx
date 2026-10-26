@@ -1,6 +1,8 @@
+import { useMemo, useState } from "react";
 import VoucherPage, { type VoucherPageConfig } from "../../components/Accounting/VoucherPage";
+import AccountingVoucherHistory from "../../components/Accounting/AccountingVoucherHistory";
 
-const config: VoucherPageConfig = {
+const baseConfig: VoucherPageConfig = {
   voucherType: "journal",
   breadcrumbType: "journal",
   title: "Journal",
@@ -12,5 +14,14 @@ const config: VoucherPageConfig = {
 };
 
 export default function JournalPage() {
+  const [refreshKey, setRefreshKey] = useState(0);
+  const config = useMemo<VoucherPageConfig>(
+    () => ({
+      ...baseConfig,
+      onSaved: () => setRefreshKey((k) => k + 1),
+      afterForm: <AccountingVoucherHistory voucherType="journal" refreshKey={refreshKey} />,
+    }),
+    [refreshKey],
+  );
   return <VoucherPage config={config} />;
 }

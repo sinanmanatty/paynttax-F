@@ -37,6 +37,7 @@ export type PrintType =
   | "delivery_note"
   | "proforma_invoice"
   | "service_invoice"
+  | "voucher"
   | "stock"
   | "kot"
   | "floor"
