@@ -8,6 +8,10 @@ export type PurchaseRow = {
   date: string;
   total: string;
   vat: string;
+  // Header-level discount and rounding/adjustment: grand = total + vat - discount + adjustment.
+  // Exposed so the footer visibly reconciles (a lone adjustment used to look like an unexplained difference).
+  discount: string;
+  adjustment: string;
   grand: string;
   status: string;
   canEdit?: boolean;
@@ -67,6 +71,20 @@ export const purchaseColumns: Column<PurchaseRow>[] = [
   {
     key: "vat",
     label: "VAT",
+    align: "right",
+    renderTotal: (total) => `INR ${total.toFixed(2)}`,
+  },
+
+  {
+    key: "discount",
+    label: "DISCOUNT",
+    align: "right",
+    renderTotal: (total) => `INR ${total.toFixed(2)}`,
+  },
+
+  {
+    key: "adjustment",
+    label: "ADJUSTMENT",
     align: "right",
     renderTotal: (total) => `INR ${total.toFixed(2)}`,
   },

@@ -19,6 +19,7 @@ import {
 import ReportExpandedDetails from "../reports/ReportExpandedDetails";
 import { useLanguage } from "../../i18n";
 import TouchButton from "../common/TouchButton";
+import { computeColumnTotals } from "../../utils/tableTotals";
 
 export type Column<T> = {
   key: keyof T | string;
@@ -72,6 +73,8 @@ type Props<T> = {
   showActions?: boolean;
   showTotal?: boolean;
   totalKeys?: (keyof T)[];
+  /** Rows for which this returns true are left out of the footer totals (still listed). */
+  excludeFromTotals?: (row: T) => boolean;
   pagination?: boolean;
   fillHeight?: boolean;
   onActionClick?: (type: string, row: any) => void;
@@ -93,6 +96,7 @@ export default function NormalTable<T extends object>({
   showActions = true,
   showTotal = false,
   totalKeys = [],
+  excludeFromTotals,
   pagination = false,
   fillHeight = true,
   onActionClick,
@@ -128,19 +132,10 @@ export default function NormalTable<T extends object>({
 
   const totalPages = Math.max(1, Math.ceil(safeData.length / limit));
 
-  const parseAmount = (val: any) =>
-    Number(String(val).replace(/[^0-9.-]/g, "") || 0);
-
-  const totals: Record<string, number> = {};
-
-  if (showTotal && totalKeys) {
-    totalKeys.forEach((key) => {
-      totals[key as string] = safeData.reduce(
-        (sum, row: any) => sum + (row.isSummary ? 0 : parseAmount(row[key])),
-        0,
-      );
-    });
-  }
+  const totals: Record<string, number> =
+    showTotal && totalKeys
+      ? computeColumnTotals(safeData, totalKeys, excludeFromTotals)
+      : {};
 
   const getRowKey = (row: T, index: number) => {
     const rowWithId = row as { id?: string | number; _id?: string | number };

@@ -1,0 +1,72 @@
+import type { InvoiceOut } from "../services/billing/invoiceService";
+import { createBasePrintSnapshot } from "./printCompanyProfile";
+import {
+  getPrintablePaymentMode,
+  resolvePrintBankDetails,
+} from "./printBankDetails";
+
+type PrintableBanks = Parameters<typeof resolvePrintBankDetails>[0];
+
+/** Local yyyy-mm-dd for a saved API timestamp -- never the raw ISO/UTC string. */
+export function printableDate(value?: string | null): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Print snapshot for a SAVED sales invoice, shared by every reprint entry
+ * point (Transaction Report row print, Invoice History modal). Built from the
+ * saved invoice's own items/customer/totals -- same shape the "invoice"
+ * print pipeline (PrintModalContext -> PrintRenderer) already consumes.
+ */
+export async function buildSavedInvoicePrintSnapshot(
+  full: InvoiceOut,
+  banks: PrintableBanks,
+) {
+  const paymentMode = getPrintablePaymentMode(full, "CASH");
+  const base = await createBasePrintSnapshot({
+    documentTitle: "Invoice",
+    invoiceNo: full.invoice_no || "",
+    invoiceDate: printableDate(full.invoice_date),
+  });
+
+  return {
+    ...base,
+    // Historical tax-country resolution (utils/taxLabels.ts::
+    // resolvePrintTaxProfile order): this SAVED invoice's own immutable
+    // tax_profile_key first (falls back to raw tax_country for legacy rows),
+    // then the current company profile country (base.country) as the
+    // fallback for drafts/legacy rows that never got one stamped.
+    country: full.tax_profile_key || full.tax_country || base.country,
+    customerName: full.customer_name || "Cash Sale",
+    customerPhone: full.phone || "",
+    customerAddress: "",
+    paymentMode,
+    bankDetails: resolvePrintBankDetails(banks, paymentMode, full.bank_id),
+    salesman: "",
+    items: (full.items || []).map((item) => ({
+      name: item.product_name || "Item",
+      description: "",
+      qty: Number(item.qty || 0),
+      price: Number(item.rate || 0),
+      tax: Number(item.tax_pct || 0),
+      total: Number(item.total ?? item.amount ?? 0),
+      components: [],
+      // Saved taxable_base/tax_amt come back for every line (margin or not)
+      // -- forward them always, never re-derive.
+      taxableAmount: Number(item.taxable_base ?? 0),
+      taxAmount: Number(item.tax_amt ?? 0),
+    })),
+    subtotal: full.sub_total,
+    taxAmount: full.tax_amount,
+    discount: full.discount_amount,
+    total: full.grand_total,
+    amountInWords: "",
+    terms: "",
+  };
+}

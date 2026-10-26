@@ -130,7 +130,9 @@ export default function ThermalReceiptPreview({
 
           {settings.thermalShowCustomer && (
             <div className="grid grid-cols-[80px_1fr] gap-2">
-              <span className="text-[7px]">{translate("CUSTOMER")}:</span>
+              <span className="text-[7px]">
+                {translate(printData?.partyLabel === "Supplier" ? "SUPPLIER" : "CUSTOMER")}:
+              </span>
               <span>{printData?.customerName || "DETAILS.CUSTOMERNAME"}</span>
             </div>
           )}

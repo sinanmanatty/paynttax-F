@@ -48,6 +48,10 @@ export type InvoiceTemplateProps = {
   customerName: string;
   customerAddress: string;
   customerPhone: string;
+  /** Label for the party slot on party-labelled layouts (thermal receipt).
+   *  Purchase documents put the supplier in the customerName slot; omit for
+   *  sales documents (renders "Customer"). */
+  partyLabel?: "Customer" | "Supplier";
   invoiceNo: string;
   invoiceDate: string;
   dueDate: string;

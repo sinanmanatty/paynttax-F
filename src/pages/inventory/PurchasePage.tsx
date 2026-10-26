@@ -592,6 +592,7 @@ export default function PurchasePage() {
       // is still named customerName/customerAddress.
       customerName: formState.supplier_name || "",
       customerPhone: formState.phone || "",
+      partyLabel: "Supplier" as const,
       paymentMode: getPrintablePaymentMode(formState, "CREDIT"),
       salesman: formState.employee_name || "",
       items: getValidItems().map((i) => ({

@@ -9,6 +9,11 @@ import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
 import NormalTable from "../../components/Billing/NormalTable";
 import { usePrintModal } from "../../context/PrintModalContext";
+import PrinterTypeDialog from "../../components/print/PrinterTypeDialog";
+import { usePrintableBanks } from "../../utils/printBankDetails";
+import { buildSavedInvoicePrintSnapshot } from "../../utils/savedInvoicePrint";
+import { getInvoiceById, type InvoiceOut } from "../../services/billing/invoiceService";
+import toast from "react-hot-toast";
 
 import { transactionColumns } from "../../components/columns/TransactionColumns";
 import {
@@ -163,6 +168,11 @@ function mapTransaction(transaction: TransactionOut) {
 
 export default function TransactionHistoryPage() {
   const { openPrintForm } = usePrintModal();
+  const banks = usePrintableBanks();
+  // Row whose saved invoice is being reprinted (opens the printer-type
+  // chooser; the invoice is re-fetched by id so the print uses the saved
+  // document, not the lighter report row).
+  const [printRow, setPrintRow] = useState<any | null>(null);
   const [searchParams] = useSearchParams();
   const [transactions, setTransactions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -214,6 +224,23 @@ export default function TransactionHistoryPage() {
       key: column.key as string,
       label: column.label as string,
     }));
+
+  const handleSavedInvoicePrint = async (printMode: "regular" | "thermal") => {
+    const invoiceId = Number(printRow?._raw?.id);
+    setPrintRow(null);
+    if (!invoiceId) return;
+    try {
+      const res = await getInvoiceById(invoiceId);
+      const full: InvoiceOut | undefined = res?.data?.data;
+      if (!full) throw new Error("missing invoice");
+      openPrintForm("invoice", {
+        ...(await buildSavedInvoicePrintSnapshot(full, banks)),
+        _printMode: printMode,
+      });
+    } catch {
+      toast.error("Failed to load invoice");
+    }
+  };
 
   const handlePrintReport = () => {
     openPrintForm("report", {
@@ -318,15 +345,24 @@ export default function TransactionHistoryPage() {
                 expandable
                 pagination
                 actions={{
-                  print: false,
+                  print: true,
                   edit: false,
                   delete: false,
+                }}
+                onActionClick={(type, row) => {
+                  if (type === "print") setPrintRow(row);
                 }}
               />
             )}
           </div>
         </div>
       </div>
+
+      <PrinterTypeDialog
+        open={Boolean(printRow)}
+        onClose={() => setPrintRow(null)}
+        onSelect={handleSavedInvoicePrint}
+      />
     </Layout>
   );
 }

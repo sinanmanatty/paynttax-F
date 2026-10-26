@@ -69,6 +69,7 @@ export interface PurchaseItemOut {
   product_id: number;
   product_name: string;
   product_code?: string;
+  specification?: string | null;
   qty: number;
   unit: string;
   rate: number;

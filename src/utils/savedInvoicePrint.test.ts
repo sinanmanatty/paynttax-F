@@ -1,0 +1,53 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("./printCompanyProfile", () => ({
+  createBasePrintSnapshot: async (b: Record<string, unknown>) => ({
+    ...b,
+    companyName: "Acme",
+    country: "India",
+    currencySymbol: "INR",
+  }),
+}));
+
+import { buildSavedInvoicePrintSnapshot, printableDate } from "./savedInvoicePrint";
+
+describe("printableDate", () => {
+  it("never leaks the raw ISO/UTC timestamp", () => {
+    // midday UTC keeps the local calendar day stable across time zones
+    expect(printableDate("2026-09-30T12:00:00.958191Z")).toBe("2026-09-30");
+    expect(printableDate(undefined)).toBe("");
+    expect(printableDate("not-a-date")).toBe("not-a-date");
+  });
+});
+
+describe("buildSavedInvoicePrintSnapshot", () => {
+  const full: any = {
+    id: 7,
+    invoice_no: "INV-0064",
+    invoice_date: "2026-09-29T12:00:00Z",
+    customer_name: "",
+    phone: "",
+    payment_method: "CASH",
+    sub_total: 300,
+    tax_amount: 54,
+    discount_amount: 0,
+    grand_total: 354,
+    tax_profile_key: "",
+    tax_country: "",
+    items: [
+      { product_name: "Pen", qty: 2, rate: 150, tax_pct: 18, amount: 300, total: 354, tax_amt: 54, taxable_base: 300 },
+    ],
+  };
+
+  it("builds the saved invoice snapshot with the saved totals and a clean date", async () => {
+    const snap: any = await buildSavedInvoicePrintSnapshot(full, [] as any);
+    expect(snap.invoiceNo).toBe("INV-0064");
+    expect(snap.invoiceDate).toBe("2026-09-29");
+    expect(snap.customerName).toBe("Cash Sale");
+    expect(snap.subtotal).toBe(300);
+    expect(snap.taxAmount).toBe(54);
+    expect(snap.total).toBe(354);
+    expect(snap.items[0]).toMatchObject({ name: "Pen", qty: 2, price: 150, taxableAmount: 300, taxAmount: 54 });
+    expect(snap.country).toBe("India"); // falls back to company profile country
+  });
+});

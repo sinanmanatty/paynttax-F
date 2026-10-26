@@ -93,6 +93,8 @@ function mapPurchase(
     date: fmtDate(p.purchase_date || p.created_at),
     total: fmtMoney(p.sub_total, currency),
     vat: fmtMoney(p.tax_amount, currency),
+    discount: fmtMoney(p.discount_amount ?? 0, currency),
+    adjustment: fmtMoney(p.adjustment_amount ?? 0, currency),
     grand: fmtMoney(p.grand_total, currency),
     status: (p.status || "completed").toUpperCase(),
     canEdit: p.can_edit !== false,
@@ -150,7 +152,9 @@ function mapPurchase(
 // openPrintForm("purchase", ...) call so reprints render through the exact
 // same Purchase Invoice print flow a fresh purchase uses. ──────────────────
 async function buildReprintSnapshot(purchase: PurchaseOut) {
-  const invoiceDate = purchase.purchase_date || purchase.created_at;
+  // Same yyyy-mm-dd shape the create flow (PurchasePage) puts in
+  // invoiceDate -- never the raw ISO/UTC timestamp from the API.
+  const invoiceDate = isoDate(purchase.purchase_date || purchase.created_at);
   const base = await createBasePrintSnapshot({
     documentTitle: "Purchase Invoice",
     invoiceNo: purchase.purchase_no,
@@ -165,6 +169,7 @@ async function buildReprintSnapshot(purchase: PurchaseOut) {
     // customerName/customerAddress for both sales and purchase documents).
     customerName: purchase.supplier_name || "",
     customerPhone: purchase.phone || "",
+    partyLabel: "Supplier" as const,
     paymentMode: getPrintablePaymentMode(
       { payment_method: purchase.payment_method },
       "CREDIT",
@@ -172,7 +177,9 @@ async function buildReprintSnapshot(purchase: PurchaseOut) {
     salesman: "",
     items: purchase.items.map((item) => ({
       name: item.product_name,
-      description: item.product_code || "",
+      // Same source as the create flow (PurchasePage: specification);
+      // product code is only a last-resort fallback.
+      description: item.specification || item.product_code || "",
       qty: item.qty,
       price: item.rate,
       tax: item.tax_pct,
@@ -305,7 +312,10 @@ export default function PurchaseHistoryPage() {
                 expandable
                 pagination={true}
                 showTotal
-                totalKeys={["total", "vat", "grand"]}
+                totalKeys={["total", "vat", "discount", "adjustment", "grand"]}
+                // Cancelled purchases have no financial effect: keep them
+                // listed but out of the footer totals.
+                excludeFromTotals={(row) => row.status === "CANCELLED"}
                 actions={{
                   print: true,
                   edit: false,
