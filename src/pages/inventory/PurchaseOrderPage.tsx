@@ -10,6 +10,8 @@ import ModuleTabs from "../../components/common/ModuleTabs";
 import ProductTable from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
+import DocumentHistory from "../../components/Billing/DocumentHistory";
+import { formPrintExtras } from "../../utils/savedDocumentPrint";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import BillingField from "../../components/Billing/BillingField";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
@@ -335,6 +337,7 @@ export default function PurchaseOrderPage() {
     });
     return {
       ...base,
+      ...formPrintExtras("purchase_order", formState, base.currencySymbol),
       // Party slot here is the supplier, not a customer — template prop is
       // still "customerName"/"customerAddress" because the invoice-shaped
       // print pipeline is shared across both sales and purchase documents
@@ -564,6 +567,7 @@ export default function PurchaseOrderPage() {
           navigate("/inventory/purchase-order");
         }}
       />
+      <DocumentHistory kind="purchase_order" refreshKey={savedOrderNo ? 1 : 0} />
       {unsavedNavigationWarning}
     </Layout>
   );

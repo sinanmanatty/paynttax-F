@@ -20,6 +20,8 @@ import ProductTable, {
 } from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
+import DocumentHistory from "../../components/Billing/DocumentHistory";
+import { formPrintExtras } from "../../utils/savedDocumentPrint";
 import ActionFooter from "../../components/Billing/ActionFooter";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
@@ -545,6 +547,7 @@ export default function DeliveryNotePage() {
     });
     return {
       ...base,
+      ...formPrintExtras("delivery_note", formState, base.currencySymbol),
       customerName: formState.customer_name || "",
       customerPhone: formState.phone || "",
       // See billingPage.tsx buildPrintSnapshot — no real customer-address
@@ -566,7 +569,7 @@ export default function DeliveryNotePage() {
         })),
       subtotal: subTotal,
       taxAmount,
-      discount: 0,
+      discount: discountAmount,
       total: grandTotal,
       amountInWords: "",
       terms: "",
@@ -785,6 +788,7 @@ export default function DeliveryNotePage() {
           navigate("/billing/delivery");
         }}
       />
+      <DocumentHistory kind="delivery_note" refreshKey={savedNoteNo ? 1 : 0} />
       {unsavedNavigationWarning}
     </Layout>
   );

@@ -17,6 +17,8 @@ import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDra
 import ProductTable, { type InitialItem } from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
+import DocumentHistory from "../../components/Billing/DocumentHistory";
+import { buildSavedDocumentPrintSnapshot, formPrintExtras } from "../../utils/savedDocumentPrint";
 import ActionFooter from "../../components/Billing/ActionFooter";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
@@ -74,6 +76,7 @@ async function buildPrintData(data: {
   });
   return {
     ...base,
+    ...formPrintExtras("proforma_invoice", data.formState, base.currencySymbol),
     customerName: data.formState.customer_name || "",
     customerPhone: data.formState.phone || "",
     // See billingPage.tsx buildPrintSnapshot — no real customer-address
@@ -491,12 +494,19 @@ export default function ProformaInvoicePage() {
         toast.success(`Draft ${proformaNo || ""} saved`);
       } else if (shouldPrint) {
         printAfterSaveRef.current = false;
-        openPrintForm("proforma_invoice", {
-          ...printSnapshot,
-          ...(savedData ?? {}),
-          paymentMode: savedData?.payment_method || printSnapshot?.paymentMode,
-          bankDetails: printSnapshot?.bankDetails ?? null,
-        });
+        // Print the saved record through the saved-document builder. The raw
+        // API response must not be spread over the print data: its item lines
+        // (product_name/rate) would replace the template-shaped lines.
+        openPrintForm(
+          "proforma_invoice",
+          savedData?.items?.length && printSnapshot
+            ? {
+                ...buildSavedDocumentPrintSnapshot("proforma_invoice", savedData, printSnapshot),
+                paymentMode: savedData.payment_method || printSnapshot.paymentMode,
+                bankDetails: printSnapshot.bankDetails ?? null,
+              }
+            : printSnapshot,
+        );
       } else {
         setSavedProformaNo(proformaNo);
         setSuccessOpen(true);
@@ -719,6 +729,7 @@ export default function ProformaInvoicePage() {
         onLoad={handleLoadDraft}
         onDelete={(id) => deleteDraftProforma(id).then(() => {})}
       />
+      <DocumentHistory kind="proforma_invoice" refreshKey={savedProformaNo ? 1 : 0} />
       {unsavedNavigationWarning}
     </Layout>
   );

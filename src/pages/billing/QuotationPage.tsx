@@ -18,6 +18,8 @@ import BillingBasicInfoFields from "../../components/Billing/BillingBasicInfoFie
 import ProductTable, { type InitialItem } from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
+import DocumentHistory from "../../components/Billing/DocumentHistory";
+import { formPrintExtras } from "../../utils/savedDocumentPrint";
 import ActionFooter from "../../components/Billing/ActionFooter";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
@@ -471,6 +473,7 @@ export default function QuotationPage() {
     });
     return {
       ...base,
+      ...formPrintExtras("quotation", formState, base.currencySymbol),
       customerName: formState.customer_name || "",
       customerPhone: formState.phone || "",
       // See billingPage.tsx buildPrintSnapshot — no real customer-address
@@ -492,7 +495,7 @@ export default function QuotationPage() {
         })),
       subtotal: subTotal,
       taxAmount,
-      discount: 0,
+      discount: discountAmount,
       total: grandTotal,
       amountInWords: "",
       terms: "",
@@ -692,6 +695,7 @@ export default function QuotationPage() {
         open={itemDrawerOpen}
         onClose={() => setItemDrawerOpen(false)}
       />
+      <DocumentHistory kind="quotation" refreshKey={savedQuotationNo ? 1 : 0} />
       {unsavedNavigationWarning}
     </Layout>
   );
