@@ -21,6 +21,10 @@ import ModernTemplate from "../../../components/print/templates/invoice/ModernTe
 import CompactTemplate from "../../../components/print/templates/invoice/CompactTemplate";
 import ThermalTemplate from "../../../components/print/templates/thermal/ThermalTemplate";
 import { invoiceData } from "../../../components/print/templates/invoice/invoiceTemplateData";
+import {
+  BUILT_IN_TEMPLATE_NAMES,
+  resolveRegularTemplate,
+} from "../../../utils/printTemplateResolution";
 import DesignerCanvas from "../../../components/print/templateDesigner/DesignerCanvas";
 import type { DesignerSettings } from "../../../components/print/templateDesigner/designerTypes";
 import { normalizeDesignerSettings } from "../../../components/print/templateDesigner/templateDesignerConfig";
@@ -86,37 +90,37 @@ const templates: {
 }[] = [
   {
     id: "classic",
-    name: "Template 1",
+    name: BUILT_IN_TEMPLATE_NAMES.classic,
     component: <ClassicTemplate {...invoiceData} />,
   },
   {
     id: "modern",
-    name: "Template 2",
+    name: BUILT_IN_TEMPLATE_NAMES.modern,
     component: <ModernTemplate {...invoiceData} />,
   },
   {
     id: "compact",
-    name: "Template 3",
+    name: BUILT_IN_TEMPLATE_NAMES.compact,
     component: <CompactTemplate {...invoiceData} />,
   },
   {
     id: "thermal",
-    name: "Template 4",
+    name: BUILT_IN_TEMPLATE_NAMES.thermal,
     component: <ThermalTemplate {...invoiceData} />,
   },
   {
     id: "classic_bank_details",
-    name: "Template 5",
+    name: BUILT_IN_TEMPLATE_NAMES.classic_bank_details,
     component: <ClassicTemplate {...invoiceDataWithBankDetails} />,
   },
   {
     id: "modern_bank_details",
-    name: "Template 6",
+    name: BUILT_IN_TEMPLATE_NAMES.modern_bank_details,
     component: <ModernTemplate {...invoiceDataWithBankDetails} />,
   },
   {
     id: "compact_bank_details",
-    name: "Template 7",
+    name: BUILT_IN_TEMPLATE_NAMES.compact_bank_details,
     component: <CompactTemplate {...invoiceDataWithBankDetails} />,
   },
 ];
@@ -530,14 +534,16 @@ export default function ChooseTemplatePage() {
                 dir="ltr"
               >
                 {templates.map((template) => {
-                  const activeCatTemplate =
-                    settings.categoryTemplates?.[activeCategory];
+                  // Same resolver PrintRenderer prints with, so the badge
+                  // always shows the template that will really be used
+                  // (including the built-in Classic fallback).
+                  const effectiveTemplate = resolveRegularTemplate(
+                    settings,
+                    activeCategory,
+                  ).template;
                   const selected =
                     selectedCustomTemplateId === null &&
-                    (activeCatTemplate
-                      ? activeCatTemplate === template.id
-                      : activeCategory === "Invoice" &&
-                        settings.invoiceTemplate === template.id);
+                    effectiveTemplate === template.id;
 
                   return (
                     <button

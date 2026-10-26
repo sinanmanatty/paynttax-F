@@ -10,6 +10,7 @@ import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow"
 import NormalTable from "../../components/Billing/NormalTable";
 import { usePrintModal } from "../../context/PrintModalContext";
 import PrinterTypeDialog from "../../components/print/PrinterTypeDialog";
+import type { PrintMode } from "../../context/PrintSettingsContext";
 import { usePrintableBanks } from "../../utils/printBankDetails";
 import { buildSavedInvoicePrintSnapshot } from "../../utils/savedInvoicePrint";
 import { getInvoiceById, type InvoiceOut } from "../../services/billing/invoiceService";
@@ -225,7 +226,7 @@ export default function TransactionHistoryPage() {
       label: column.label as string,
     }));
 
-  const handleSavedInvoicePrint = async (printMode: "regular" | "thermal") => {
+  const handleSavedInvoicePrint = async (printMode: PrintMode) => {
     const invoiceId = Number(printRow?._raw?.id);
     setPrintRow(null);
     if (!invoiceId) return;

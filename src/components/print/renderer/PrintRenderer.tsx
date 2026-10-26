@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { usePrintSettings } from "../../../context/PrintSettingsContext";
+import { resolveRegularTemplate } from "../../../utils/printTemplateResolution";
+import { withDefaultPartyLabel } from "../../../utils/printPartyLabel";
 
 import MasterPrintForm, {
   type MasterPrintColumn,
@@ -146,10 +148,16 @@ const defaultTitles: Record<string, string> = {
 
 export default function PrintRenderer({
   printType,
-  printData,
+  printData: rawPrintData,
   onReady,
 }: PrintRendererProps) {
   const { settings } = usePrintSettings();
+  // Purchase-side documents carry the supplier in the customer slot; default
+  // the party label so every purchase print path says SUPPLIER.
+  const printData = useMemo(
+    () => withDefaultPartyLabel(printType, rawPrintData),
+    [printType, rawPrintData],
+  );
   const selectedPrintMode =
     typeof printData === "object" &&
     printData !== null &&
@@ -162,30 +170,19 @@ export default function PrintRenderer({
   const [templateLoading, setTemplateLoading] = useState(true);
 
   const category = printType ? PRINT_TYPE_TO_CATEGORY[printType] ?? "Invoice" : "Invoice";
-  const resolvedTemplate = useMemo(() => {
-    if (!printType) return "classic";
-
-    const categoryPick = settings.categoryTemplates?.[category];
-    if (categoryPick) return categoryPick;
-
-    // settings.selectedTemplate/invoiceTemplate are legacy global fields
-    // only ever written by the "Invoice" category's picker (see
-    // chooseTemplatePage.tsx) — falling back to them for any OTHER
-    // category here would resurrect the cross-category leak: whatever was
-    // last picked for e.g. "Sale Return" showing up on a Sales invoice
-    // print that never had its own category pick.
-    if (category === "Invoice") {
-      return settings.selectedTemplate ?? settings.invoiceTemplate ?? "classic";
-    }
-
-    return "classic";
-  }, [
-    category,
-    printType,
-    settings.categoryTemplates,
-    settings.invoiceTemplate,
-    settings.selectedTemplate,
-  ]);
+  const { template: resolvedTemplate, hasLocalSelection } = useMemo(
+    () =>
+      printType
+        ? resolveRegularTemplate(settings, category)
+        : { template: "classic", hasLocalSelection: false },
+    [
+      category,
+      printType,
+      settings.categoryTemplates,
+      settings.invoiceTemplate,
+      settings.selectedTemplate,
+    ],
+  );
 
   useEffect(() => {
     if (!printType || !invoicePrintTypes.includes(printType)) {
@@ -271,9 +268,7 @@ export default function PrintRenderer({
     // still writing it). Checking it unconditionally here would make every
     // OTHER category skip its own is_default backend lookup whenever ANY
     // Invoice template had ever been picked.
-    const hasLocalTemplateSelection =
-      Boolean(settings.categoryTemplates?.[category]) ||
-      (category === "Invoice" && Boolean(settings.selectedTemplate));
+    const hasLocalTemplateSelection = hasLocalSelection;
 
     if (!customTemplateId && hasLocalTemplateSelection) {
       setBackendTemplate(null);
@@ -309,6 +304,7 @@ export default function PrintRenderer({
   }, [
     category,
     effectivePrintMode,
+    hasLocalSelection,
     printType,
     resolvedTemplate,
     settings.categoryTemplates,

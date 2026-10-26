@@ -8,6 +8,7 @@ import Layout from "../../components/layout/Layout";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
 import NormalTable from "../../components/Billing/NormalTable";
 import PrinterTypeDialog from "../../components/print/PrinterTypeDialog";
+import type { PrintMode } from "../../context/PrintSettingsContext";
 
 import {
   purchaseColumns,
@@ -252,7 +253,7 @@ export default function PurchaseHistoryPage() {
   // ── Table filter (column search) ──────────────────────────────────────────
   const { filteredData, applyFilter } = useTableFilter(purchases);
 
-  const handleSelectedPrint = async (printMode: "regular" | "thermal") => {
+  const handleSelectedPrint = async (printMode: PrintMode) => {
     if (!printRow?._raw) {
       setPrintRow(null);
       return;

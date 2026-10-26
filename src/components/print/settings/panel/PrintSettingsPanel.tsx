@@ -7,6 +7,8 @@ import {
 } from "../../../../context/PrintSettingsContext";
 
 import PrintModeCard from "../cards/PrintModeCard";
+import PrintSettingsCard from "../cards/PrintSettingsCard";
+import CompactSettingToggle from "../cards/CompactSettingToggle";
 import RegularPrintSettings from "../regular/RegularPrintSettings";
 import ThermalPrintSettings from "../thermal/ThermalPrintSettings";
 import DotMatrixPrintSettings from "../dotMatrix/DotMatrixPrintSettings";
@@ -121,6 +123,28 @@ export default function PrintSettingsPanel() {
           />
         ))}
       </div>
+
+      <PrintSettingsCard
+        title="Printer Selection"
+        description="Applies to Print buttons on report and history rows"
+      >
+        <div className="flex items-center justify-between gap-4 py-1.5">
+          <div>
+            <div className="text-[13px] font-medium text-slate-700">
+              Ask printer type before printing
+            </div>
+            <div className="text-[12px] text-slate-400">
+              Off: print directly with the default mode above
+            </div>
+          </div>
+          <CompactSettingToggle
+            checked={settings.askPrinterType !== false}
+            onChange={() =>
+              updateSetting("askPrinterType", settings.askPrinterType === false)
+            }
+          />
+        </div>
+      </PrintSettingsCard>
 
       {/* 3. Active-type section heading + 4/5. grouped configuration
           cards for the selected mode. */}

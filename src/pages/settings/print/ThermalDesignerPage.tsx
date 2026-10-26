@@ -34,6 +34,8 @@ import {
   updatePrintTemplate,
 } from "../../../services/printSettingsService";
 import { useLanguage } from "../../../i18n";
+import ThermalReceiptPreview from "../../../components/print/templates/thermal/ThermalReceiptPreview";
+import { useSamplePrintDocument } from "../../../utils/printSampleData";
 import {
   usePrintSettings,
   type SelectedPrintTemplate,
@@ -460,6 +462,7 @@ export default function ThermalDesignerPage() {
   const { settings: printSettings, updateSetting: updatePrintSetting } =
     usePrintSettings();
   const [searchParams] = useSearchParams();
+  const sampleDocument = useSamplePrintDocument();
   const editingTemplateId = Number(searchParams.get("templateId"));
   const isEditingTemplate =
     Number.isFinite(editingTemplateId) && editingTemplateId > 0;
@@ -1205,6 +1208,23 @@ export default function ThermalDesignerPage() {
             {receiptDimensionLabel} {t("Receipt")}
           </div>
 
+          {mode === "preview" ? (
+            // Preview renders through the SAME component real printing uses
+            // (ThermalReceiptPreview + custom template), bound to clearly
+            // labelled sample data - not the raw field keys.
+            <div
+              className="mx-auto w-fit origin-top"
+              style={{ transform: `scale(${zoom / 100})` }}
+            >
+              <ThermalReceiptPreview
+                printData={sampleDocument}
+                customTemplate={template}
+              />
+              <p className="mt-2 text-center text-[11px] text-slate-500">
+                {t("Sample data - not a real document")}
+              </p>
+            </div>
+          ) : (
           <div
             className="mx-auto origin-top"
             style={{
@@ -1352,6 +1372,7 @@ export default function ThermalDesignerPage() {
               })}
             </div>
           </div>
+          )}
         </main>
 
         <aside className="hidden flex-col overflow-auto border-l border-gray-200 bg-white lg:flex">

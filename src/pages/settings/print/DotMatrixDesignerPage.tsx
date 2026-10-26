@@ -20,6 +20,8 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import DotMatrixPrintPreview from "../../../components/print/templates/dotMatrix/DotMatrixPrintPreview";
+import { useSamplePrintDocument } from "../../../utils/printSampleData";
 import {
   createPrintTemplate,
   getPrintTemplate,
@@ -285,6 +287,7 @@ function PropertyGroup({
 
 export default function DotMatrixDesignerPage() {
   const navigate = useNavigate();
+  const sampleDocument = useSamplePrintDocument();
   const { settings: printSettings, updateSetting: updatePrintSetting } =
     usePrintSettings();
   const [searchParams] = useSearchParams();
@@ -1409,30 +1412,15 @@ export default function DotMatrixDesignerPage() {
               </button>
             </div>
 
-            <div
-              className="relative mx-auto border border-slate-200"
-              style={{
-                width: `${pageSettings.paperWidth * 28}px`,
-                height: `${pageSettings.paperHeight * 28}px`,
-                backgroundColor: pageSettings.backgroundColor,
-                fontSize: `${pageSettings.fontPt}px`,
-              }}
-            >
-              {designerFields.map((field) => (
-                <span
-                  key={field.id}
-                  className="absolute px-1 text-slate-700"
-                  style={{
-                    left: `${field.x}%`,
-                    top: `${field.y}%`,
-                    width: `${field.width}px`,
-                    textAlign: field.align || "left",
-                  }}
-                >
-                  {field.label}
-                </span>
-              ))}
-            </div>
+            {/* Same component real dot-matrix printing uses, bound to clearly
+                labelled sample data instead of the raw field labels. */}
+            <DotMatrixPrintPreview
+              printData={sampleDocument}
+              customTemplate={{ pageSettings, designerFields, templateOptions }}
+            />
+            <p className="mt-3 text-center text-xs text-slate-500">
+              Sample data - not a real document
+            </p>
           </div>
         </div>
       )}

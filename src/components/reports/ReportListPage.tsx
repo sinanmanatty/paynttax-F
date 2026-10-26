@@ -15,6 +15,7 @@ import { useTableFilter } from "../hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { useLanguage } from "../../i18n";
 import PrinterTypeDialog from "../print/PrinterTypeDialog";
+import type { PrintMode } from "../../context/PrintSettingsContext";
 import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 
 export type ReportPageConfig = {
@@ -264,7 +265,7 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
     URL.revokeObjectURL(url);
   };
 
-  const handleSelectedPrint = async (printMode: "regular" | "thermal") => {
+  const handleSelectedPrint = async (printMode: PrintMode) => {
     if (!printRow) return;
     const documentPrintType = reportPrintTypes[config.breadcrumbType];
 

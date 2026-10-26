@@ -462,6 +462,7 @@ export default function PurchaseReturnPage() {
       // PurchaseOrderPage.tsx buildPrintSnapshot for why the template prop
       // is still named customerName/customerAddress.
       customerName: formState.supplier_name || "",
+      partyLabel: "Supplier" as const,
       customerPhone: formState.phone || "",
       paymentMode: getPrintablePaymentMode(formState, "CREDIT"),
       salesman: "",

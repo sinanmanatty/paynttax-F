@@ -341,6 +341,7 @@ export default function PurchaseOrderPage() {
       // (see invoiceTemplateTypes.ts, one party-name slot regardless of
       // direction). Do not swap in customer-side fields here.
       customerName: formState.supplier_name || "",
+      partyLabel: "Supplier" as const,
       customerPhone: formState.phone || "",
       // No real supplier-address field exists in this form's payload —
       // was previously the supplier's registration number mislabeled as

@@ -58,6 +58,9 @@ export type ThermalItemLayout = "single_line" | "two_line";
 
 type PrintSettings = {
   printMode: PrintMode;
+  // true (default): report/history print buttons show the A4/Thermal/Dot
+  // Matrix chooser. false: they print straight away with printMode.
+  askPrinterType: boolean;
   posPaperType: string;
   paperSize: PaperSize;
   invoiceTemplate: InvoiceTemplate;
@@ -131,6 +134,7 @@ type PrintSettingsContextType = {
 
 const defaultSettings: PrintSettings = {
   printMode: "regular",
+  askPrinterType: true,
   posPaperType: "Thermal",
   paperSize: "A4",
   invoiceTemplate: "classic",
