@@ -3,8 +3,10 @@ import { useEffect, useState } from "react";
 import { usePrintModal } from "../../../context/PrintModalContext";
 import { usePrintSettings } from "../../../context/PrintSettingsContext";
 import PrintRenderer from "../renderer/PrintRenderer";
+import { dotMatrixPageSize } from "../../../utils/dotMatrixGeometry";
 import {
   REGULAR_DOCUMENT_ISOLATION_CSS,
+  isDotMatrixDocumentPrint,
   isRegularDocumentPrint,
   regularPageSize,
   type RegularLayoutKind,
@@ -17,6 +19,12 @@ export default function PrintPopupForm() {
   // Set by PrintRenderer once it knows whether a custom designer layout is
   // the active template (it can only be known after the template loads).
   const [layoutKind, setLayoutKind] = useState<RegularLayoutKind>("standard");
+  // Saved dot-matrix template page settings (paper size), reported by
+  // PrintRenderer once the template has loaded.
+  const [dotMatrixPage, setDotMatrixPage] = useState<{
+    paperWidth?: unknown;
+    paperHeight?: unknown;
+  } | null>(null);
   const selectedPrintMode =
     typeof printData === "object" &&
     printData !== null &&
@@ -57,6 +65,9 @@ export default function PrintPopupForm() {
   if (!isOpen) return null;
 
   const isRegularDocument = isRegularDocumentPrint(printType, effectivePrintMode);
+  // The app shell must not add height behind either document flow.
+  const isolatesAppShell =
+    isRegularDocument || isDotMatrixDocumentPrint(printType, effectivePrintMode);
 
   // D1 fix: barcode prints previously fell through to the generic A4
   // branch below regardless of the Designer's configured label size —
@@ -73,7 +84,7 @@ export default function PrintPopupForm() {
     : effectivePrintMode === "thermal"
       ? `${settings.thermalReceiptWidth} auto`
       : effectivePrintMode === "dot_matrix"
-        ? "24.2cm 28cm"
+        ? dotMatrixPageSize(dotMatrixPage)
         : isRegularDocument
           ? regularPageSize(printType, settings.paperSize, layoutKind)
           : "A4 portrait";
@@ -127,7 +138,7 @@ export default function PrintPopupForm() {
             background: white !important;
           }
 
-          ${isRegularDocument ? REGULAR_DOCUMENT_ISOLATION_CSS : ""}
+          ${isolatesAppShell ? REGULAR_DOCUMENT_ISOLATION_CSS : ""}
 
           table {
             page-break-inside: auto;
@@ -162,6 +173,7 @@ export default function PrintPopupForm() {
         printData={printData}
         onReady={() => setPrintReady(true)}
         onLayoutKind={setLayoutKind}
+        onDotMatrixPage={setDotMatrixPage}
       />
       </div>
     </>

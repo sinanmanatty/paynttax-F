@@ -20,6 +20,10 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import {
+  DOT_MATRIX_DESIGNER_PX_PER_CM,
+  designerPxAtZoom,
+} from "../../../utils/dotMatrixGeometry";
 import DotMatrixPrintPreview from "../../../components/print/templates/dotMatrix/DotMatrixPrintPreview";
 import { useSamplePrintDocument } from "../../../utils/printSampleData";
 import {
@@ -884,7 +888,7 @@ export default function DotMatrixDesignerPage() {
                 </span>
                 <div className="grid grid-cols-2 gap-2">
                   <StackedInput
-                    label="X (mm)"
+                    label="X (px)"
                     type="number"
                     value={String(pageSettings.offsetX)}
                     onChange={(value) =>
@@ -895,7 +899,7 @@ export default function DotMatrixDesignerPage() {
                     }
                   />
                   <StackedInput
-                    label="Y (mm)"
+                    label="Y (px)"
                     type="number"
                     value={String(pageSettings.offsetY)}
                     onChange={(value) =>
@@ -906,6 +910,10 @@ export default function DotMatrixDesignerPage() {
                     }
                   />
                 </div>
+                <p className="mt-1 text-[10px] leading-snug text-slate-400">
+                  Designer pixels, not millimetres: {DOT_MATRIX_DESIGNER_PX_PER_CM}{" "}
+                  px = 1 cm on paper. Saved values are unchanged.
+                </p>
               </div>
             </PropertyGroup>
 
@@ -986,7 +994,7 @@ export default function DotMatrixDesignerPage() {
 
             <PropertyGroup title="Size">
               <StackedInput
-                label="Width"
+                label="Width (px)"
                 type="number"
                 value={String(selectedField.width)}
                 onChange={(value) =>
@@ -1258,15 +1266,15 @@ export default function DotMatrixDesignerPage() {
             onPointerUp={() => setDragState(null)}
             onPointerLeave={() => setDragState(null)}
             style={{
-              width: `${pageSettings.paperWidth * 36 * (zoom / 100)}px`,
-              height: `${pageSettings.paperHeight * 36 * (zoom / 100)}px`,
+              width: `${pageSettings.paperWidth * DOT_MATRIX_DESIGNER_PX_PER_CM * (zoom / 100)}px`,
+              height: `${pageSettings.paperHeight * DOT_MATRIX_DESIGNER_PX_PER_CM * (zoom / 100)}px`,
               minWidth: "720px",
               fontSize: `${pageSettings.fontPt}px`,
-              transform: `translate(${pageSettings.offsetX}px, ${pageSettings.offsetY}px)`,
+              transform: `translate(${designerPxAtZoom(pageSettings.offsetX, zoom)}px, ${designerPxAtZoom(pageSettings.offsetY, zoom)}px)`,
               backgroundImage: gridEnabled
                 ? "linear-gradient(#e9eef5 1px, transparent 1px), linear-gradient(90deg, #e9eef5 1px, transparent 1px)"
                 : "none",
-              backgroundSize: `${36 * (zoom / 100)}px ${36 * (zoom / 100)}px`,
+              backgroundSize: `${DOT_MATRIX_DESIGNER_PX_PER_CM * (zoom / 100)}px ${DOT_MATRIX_DESIGNER_PX_PER_CM * (zoom / 100)}px`,
               backgroundColor: pageSettings.backgroundColor,
             }}
           >
@@ -1308,7 +1316,7 @@ export default function DotMatrixDesignerPage() {
                   style={{
                     left: `${field.x}%`,
                     top: `${field.y}%`,
-                    width: `${field.width}px`,
+                    width: `${designerPxAtZoom(field.width, zoom)}px`,
                     textAlign: field.align || "left",
                   }}
                 >

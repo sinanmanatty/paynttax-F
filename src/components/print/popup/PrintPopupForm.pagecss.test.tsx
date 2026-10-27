@@ -1,11 +1,13 @@
 // @page / isolation CSS emitted by PrintPopupForm per print flow.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useEffect } from "react";
 import { cleanup, render } from "@testing-library/react";
 
 const state = vi.hoisted(() => ({
   printType: "purchase" as string,
   printData: {} as Record<string, unknown>,
   settings: {} as Record<string, unknown>,
+  dotPage: null as Record<string, unknown> | null,
 }));
 
 vi.mock("../../../context/PrintModalContext", () => ({
@@ -19,7 +21,15 @@ vi.mock("../../../context/PrintModalContext", () => ({
 vi.mock("../../../context/PrintSettingsContext", () => ({
   usePrintSettings: () => ({ settings: state.settings, saveStatus: "loading" }),
 }));
-vi.mock("../renderer/PrintRenderer", () => ({ default: () => null }));
+vi.mock("../renderer/PrintRenderer", () => ({
+  // Stands in for the template load: reports the saved dot-matrix page settings.
+  default: ({ onDotMatrixPage }: { onDotMatrixPage?: (p: Record<string, unknown> | null) => void }) => {
+    useEffect(() => {
+      onDotMatrixPage?.(state.dotPage);
+    }, [onDotMatrixPage]);
+    return null;
+  },
+}));
 
 import PrintPopupForm from "./PrintPopupForm";
 
@@ -30,6 +40,7 @@ const ISOLATION = "#root > *:not(#print-area)";
 beforeEach(() => {
   state.printType = "purchase";
   state.printData = {};
+  state.dotPage = null;
   state.settings = { printMode: "regular", paperSize: "A4", thermalReceiptWidth: "80mm" };
 });
 afterEach(cleanup);
@@ -69,11 +80,10 @@ describe("PrintPopupForm @page", () => {
     expect(css()).not.toContain(ISOLATION);
   });
 
-  it("dot-matrix page rule unchanged and not isolated", () => {
+  it("dot-matrix page rule unchanged by paperSize", () => {
     state.settings = { ...state.settings, printMode: "dot_matrix", paperSize: "A5" };
     render(<PrintPopupForm />);
     expect(pageRule()).toBe("24.2cm 28cm");
-    expect(css()).not.toContain(ISOLATION);
   });
 
   it("snapshot _printMode overrides settings (thermal snapshot ignores paperSize)", () => {
@@ -89,5 +99,63 @@ describe("PrintPopupForm @page", () => {
     render(<PrintPopupForm />);
     expect(pageRule()).toBe("A4 portrait");
     expect(css()).not.toContain(ISOLATION);
+  });
+});
+
+describe("PrintPopupForm dot-matrix paper size", () => {
+  beforeEach(() => {
+    state.settings = { printMode: "dot_matrix", paperSize: "A4" };
+  });
+
+  it("no saved template: default 24.2cm x 28cm", () => {
+    render(<PrintPopupForm />);
+    expect(pageRule()).toBe("24.2cm 28cm");
+  });
+
+  it("uses the saved template's paperWidth / paperHeight", () => {
+    state.dotPage = { paperWidth: 21, paperHeight: 29.7 };
+    render(<PrintPopupForm />);
+    expect(pageRule()).toBe("21cm 29.7cm");
+  });
+
+  it("invalid or missing dimensions fall back per dimension", () => {
+    for (const [page, expected] of [
+      [{ paperWidth: 0, paperHeight: 0 }, "24.2cm 28cm"],
+      [{ paperWidth: -3, paperHeight: "abc" }, "24.2cm 28cm"],
+      [{ paperWidth: 500, paperHeight: 30 }, "24.2cm 30cm"],
+      [{ paperHeight: 12 }, "24.2cm 12cm"],
+      [{}, "24.2cm 28cm"],
+    ] as const) {
+      state.dotPage = page as Record<string, unknown>;
+      render(<PrintPopupForm />);
+      expect(pageRule()).toBe(expected);
+      cleanup();
+    }
+  });
+
+  it("dot-matrix documents reuse the shared app-shell isolation; paper and margin unchanged", () => {
+    state.dotPage = { paperWidth: 21, paperHeight: 29.7 };
+    render(<PrintPopupForm />);
+    expect(css()).toContain(ISOLATION);
+    expect(pageRule()).toBe("21cm 29.7cm");
+    expect(css()).toMatch(/margin:\s*0;/);
+    // only the one shared rule: no second isolation implementation
+    expect(css().split(ISOLATION).length - 1).toBe(1);
+    cleanup();
+    // non-document dot-matrix output stays un-isolated
+    state.printType = "sales_report";
+    render(<PrintPopupForm />);
+    expect(css()).not.toContain(ISOLATION);
+  });
+
+  it("a saved dot-matrix page never leaks into thermal or A4 printing", () => {
+    state.dotPage = { paperWidth: 21, paperHeight: 29.7 };
+    state.settings = { printMode: "thermal", thermalReceiptWidth: "80mm" };
+    render(<PrintPopupForm />);
+    expect(pageRule()).toBe("80mm auto");
+    cleanup();
+    state.settings = { printMode: "regular", paperSize: "A4" };
+    render(<PrintPopupForm />);
+    expect(pageRule()).toBe("A4 portrait");
   });
 });

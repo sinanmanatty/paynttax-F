@@ -40,6 +40,11 @@ type PrintRendererProps = {
   /** Reports whether a custom Template Designer layout is the active regular
    *  template, so the print popup can pick the page orientation. */
   onLayoutKind?: (kind: "standard" | "designer") => void;
+  /** Dot-matrix mode: the saved template's page settings (paper size), or
+   *  null when no custom dot-matrix template is active. */
+  onDotMatrixPage?: (
+    page: { paperWidth?: unknown; paperHeight?: unknown } | null,
+  ) => void;
 };
 
 const masterPrintTypes = [
@@ -160,6 +165,7 @@ function PrintRendererInner({
   printData: rawPrintData,
   onReady,
   onLayoutKind,
+  onDotMatrixPage,
 }: PrintRendererProps) {
   const { settings } = usePrintSettings();
   // Purchase-side documents carry the supplier in the customer slot; default
@@ -342,9 +348,15 @@ function PrintRendererInner({
   useEffect(() => {
     if (!templateLoading) {
       onLayoutKind?.(usesDesignerLayout ? "designer" : "standard");
+      onDotMatrixPage?.(
+        effectivePrintMode === "dot_matrix"
+          ? ((backendTemplate?.settings as { pageSettings?: { paperWidth?: unknown; paperHeight?: unknown } } | undefined)
+              ?.pageSettings ?? null)
+          : null,
+      );
       onReady?.();
     }
-  }, [onReady, onLayoutKind, usesDesignerLayout, templateLoading, printType, printData, backendTemplate]);
+  }, [onReady, onLayoutKind, onDotMatrixPage, effectivePrintMode, usesDesignerLayout, templateLoading, printType, printData, backendTemplate]);
 
   if (!printType) return null;
 

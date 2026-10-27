@@ -1,6 +1,11 @@
 import type { InvoiceItem, InvoiceTemplateProps } from "../invoice/invoiceTemplateTypes";
 import { formatMoney } from "../invoice/invoiceTemplateTypes";
 import { printTaxNumberLabel } from "../../../../utils/taxLabels";
+import {
+  designerPxToCss,
+  paperCm,
+  resolveDotMatrixPaper,
+} from "../../../../utils/dotMatrixGeometry";
 
 type DotField = {
   id: string;
@@ -57,16 +62,21 @@ export default function DotMatrixPrintPreview({
       ? customTemplate.designerFields
       : defaultFields;
 
+  const paper = resolveDotMatrixPaper(pageSettings);
+
   return (
-    <div className="flex justify-center bg-[#f4f7fb] p-6">
+    <div className="flex justify-center bg-[#f4f7fb] p-6 print:block print:bg-white print:p-0">
+      {/* The page box is the paper itself in cm, so the saved x / y percents
+          land where the Designer showed them; field widths and the print
+          offset are Designer px converted with the Designer's scale. */}
       <div
-        className="relative bg-white font-mono text-black shadow-sm"
+        className="relative bg-white font-mono text-black shadow-sm print:shadow-none"
         style={{
-          width: `${(pageSettings.paperWidth || 24.2) * 36}px`,
-          minHeight: `${(pageSettings.paperHeight || 28) * 36}px`,
+          width: paperCm(paper.width),
+          height: paperCm(paper.height),
           fontSize: `${pageSettings.fontPt || 11}px`,
           backgroundColor: pageSettings.backgroundColor || "#ffffff",
-          transform: `translate(${pageSettings.offsetX || 0}px, ${pageSettings.offsetY || 0}px)`,
+          transform: `translate(${designerPxToCss(pageSettings.offsetX || 0)}, ${designerPxToCss(pageSettings.offsetY || 0)})`,
         }}
       >
         {fields.map((field) => {
@@ -88,7 +98,7 @@ export default function DotMatrixPrintPreview({
               style={{
                 left: `${field.x}%`,
                 top: `${field.y}%`,
-                width: `${field.width}px`,
+                width: designerPxToCss(field.width),
                 textAlign: field.align || "left",
               }}
             >
@@ -116,7 +126,7 @@ function ItemField({
       style={{
         left: `${field.x}%`,
         top: `${field.y}%`,
-        width: `${field.width}px`,
+        width: designerPxToCss(field.width),
         textAlign: field.align || "left",
       }}
     >

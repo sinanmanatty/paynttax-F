@@ -62,6 +62,19 @@ export function isRegularDocumentPrint(
   );
 }
 
+/** Dot-matrix print of an invoice-pipeline document (PrintRenderer sends the
+ *  same document types to DotMatrixPrintPreview when the mode is dot_matrix). */
+export function isDotMatrixDocumentPrint(
+  printType: string | null | undefined,
+  printMode: string | null | undefined,
+): boolean {
+  return (
+    printMode === "dot_matrix" &&
+    !!printType &&
+    REGULAR_DOCUMENT_PRINT_TYPES.has(printType)
+  );
+}
+
 export function resolveRegularOrientation(
   printType: string | null | undefined,
   layout: RegularLayoutKind = "standard",
@@ -82,7 +95,8 @@ export function regularPageSize(
   return `${PAPER_CSS_KEYWORD[resolveRegularPaper(paperSize)]} ${resolveRegularOrientation(printType, layout)}`;
 }
 
-// Print isolation. `visibility: hidden` (used by the shared print CSS) hides
+// Print isolation (shared by the regular A4 and dot-matrix document flows;
+// thermal, barcode, reports and master lists do not use it). `visibility: hidden` (used by the shared print CSS) hides
 // the app but keeps its layout box, so a tall page behind the print (e.g. the
 // Purchase form) still adds blank sheets. The app shell is every direct child
 // of #root except the print area, so it is removed from layout for this flow
