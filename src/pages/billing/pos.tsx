@@ -73,6 +73,7 @@ import {
   type InvoiceOut,
 } from "../../services/billing/invoiceService";
 import { todayLocalDate } from "../../utils/localDate";
+import { blockEditWhileBrowsing, createBrowseStash, type ActiveSaleSnapshot } from "./posBrowseStash";
 import { round4 } from "../../utils/taxCalculation";
 import { calcPreviewSalesLine, registerMarginProducts } from "../../utils/marginPreview";
 import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
@@ -258,6 +259,7 @@ export default function POS() {
     }
   }, [cart.length]);
   const toggleCartPromotion = (campaignId: number, apply: boolean) => {
+    if (blockEdit()) return;
     setDeclinedOfferCampaignIds((ids) => setOfferApplied(ids, campaignId, apply));
     if (campaignId < 0) setSelectedBundleIds((ids) => apply
       ? [...new Set([...ids, -campaignId])] : ids.filter((id) => id !== -campaignId));
@@ -310,6 +312,36 @@ export default function POS() {
     pricelist: "Default",
     storeLocation: "INSTORE",
   });
+
+  // Saved-invoice browse keeps the cashier's unfinished sale aside and hands
+  // it back on New Sale / Next past the newest invoice (see posBrowseStash).
+  // activeSaleRef always mirrors the latest render so an async invoice load
+  // captures the sale as it is when the load finishes.
+  const browseStashRef = useRef(createBrowseStash());
+  const activeSaleRef = useRef<ActiveSaleSnapshot>({
+    cart,
+    customer: selectedCustomer,
+    employee: selectedEmployee,
+    salesInfo,
+    declinedOfferCampaignIds,
+    selectedBundleIds,
+  });
+  activeSaleRef.current = {
+    cart,
+    customer: selectedCustomer,
+    employee: selectedEmployee,
+    salesInfo,
+    declinedOfferCampaignIds,
+    selectedBundleIds,
+  };
+  // Saved-invoice browse is read-only: refuse every cart / party / offer
+  // edit while a saved invoice is mirrored into the cart. Checked against
+  // the stash (set/cleared synchronously) so async scan/add paths and
+  // listeners can never act on a stale "not browsing" closure.
+  const blockEdit = () =>
+    blockEditWhileBrowsing(browseStashRef.current, (message) =>
+      toast.error(message, { id: "pos-browse-read-only" }),
+    );
 
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -900,6 +932,8 @@ export default function POS() {
   }, [categoryOptions, selectedCategory]);
 
   const commitCartChange = (nextCart: any[]) => {
+    // Backstop: every cart edit funnels through here.
+    if (blockEdit()) return;
     const previousCart = latestCart.current;
     setCartUndoStack((prev) => [...prev, previousCart]);
     setCartRedoStack([]);
@@ -908,6 +942,7 @@ export default function POS() {
   };
 
   const resetCart = () => {
+    if (blockEdit()) return;
     if (cart.length === 0) return;
     commitCartChange([]);
   };
@@ -988,6 +1023,7 @@ export default function POS() {
   // picker and let the cashier choose. Products with requires_batch=false
   // and no batches at all skip straight through unaffected (action="none").
   const addToCart = async (product: any) => {
+    if (blockEdit()) return;
     const blockReason = getUnsellableReason(product);
     if (blockReason) {
       toast.error(blockReason);
@@ -1180,6 +1216,7 @@ export default function POS() {
   };
 
   const handleBundleCard = async (bundle: Bundle) => {
+    if (blockEdit()) return;
     try {
       // Revalidate active status and tenant scope through the existing scan API.
       const response = await getBundleByBarcode(bundle.barcode);
@@ -1218,6 +1255,7 @@ export default function POS() {
   const handleScan = async (rawValue: string) => {
     const value = rawValue.trim();
     if (!value) return;
+    if (blockEdit()) return;
 
     const localProduct = productsForPos.find(
       (p: any) => p.barcode && String(p.barcode) === value,
@@ -1313,6 +1351,7 @@ export default function POS() {
   // product id — see makeLineKey above. Targets exactly one cart line even
   // when the same product appears on multiple lines for different batches.
   const updateQty = (lineKey: string, type: string) => {
+    if (blockEdit()) return;
     const item = cart.find((i) => i.line_key === lineKey);
 
     // Phase 3D -- a tracked line's qty is always the selection count, so
@@ -1374,6 +1413,7 @@ export default function POS() {
   // selection (Select is disabled at 0), so unit_ids here is never []
   // when this runs.
   const handleUnitSelectionSaved = (unitIds: number[]) => {
+    if (blockEdit()) return;
     if (!unitSelectTarget) return;
     const lineKey = makeLineKey(unitSelectTarget.id);
     const exist = cart.find((item) => item.line_key === lineKey);
@@ -1401,6 +1441,7 @@ export default function POS() {
   };
 
   const updateCartItem = (updatedItem: any) => {
+    if (blockEdit()) return;
     commitCartChange(
       cart
         .map((item) => {
@@ -1483,6 +1524,12 @@ export default function POS() {
   };
 
   const handleRecallHold = async (hold: HoldItem) => {
+    // Recalling into the read-only saved-invoice view would drop the held
+    // sale on New Sale (the hold is removed from storage on recall).
+    if (browsingInvoiceId != null) {
+      toast.error("Click New Sale to leave the saved invoice before recalling a held sale.");
+      return;
+    }
     const productIds = new Set(
       productsForPos.map((product: any) => Number(product.id)),
     );
@@ -1572,6 +1619,14 @@ export default function POS() {
       const full: InvoiceOut | undefined = res?.data?.data;
       if (!full) throw new Error("not found");
 
+      // First saved-invoice load of this browse session: keep the active
+      // sale aside instead of overwriting it. Later Previous/Next/search
+      // loads leave that stashed sale untouched.
+      const active = activeSaleRef.current;
+      if (browseStashRef.current.enter(active) && active.cart.length > 0) {
+        toast("Current sale kept aside. Click New Sale to return to it.", { icon: "ℹ️" });
+      }
+
       setCart(mapInvoiceToCart(full));
       setSelectedCustomer(
         full.customer_name
@@ -1597,9 +1652,20 @@ export default function POS() {
   // Back to a normal fresh-sale draft — same blank-cart state as
   // resetCart(), plus clearing browse tracking.
   const exitInvoiceBrowse = () => {
-    setCart([]);
-    setSelectedCustomer(null);
-    setSelectedEmployee(null);
+    // Hand back the sale that was active before browsing started (empty
+    // when browsing began from a blank draft).
+    const saved = browseStashRef.current.exit();
+    const restoredCart = saved?.cart ?? [];
+    latestCart.current = restoredCart;
+    setCart(restoredCart);
+    setSelectedCustomer(saved?.customer ?? null);
+    setSelectedEmployee(saved?.employee ?? null);
+    if (saved) {
+      setSalesInfo(saved.salesInfo);
+      setDeclinedOfferCampaignIds(saved.declinedOfferCampaignIds);
+      setSelectedBundleIds(saved.selectedBundleIds);
+      if (restoredCart.length > 0) toast.success("Unfinished sale restored");
+    }
     setCartUndoStack([]);
     setCartRedoStack([]);
     setBrowsingInvoiceFull(null);
@@ -1698,6 +1764,7 @@ export default function POS() {
   };
 
   const handleSelectEmployee = (employee: any | null) => {
+    if (blockEdit()) return;
     setSelectedEmployee(employee);
     setSalesInfo((prev) => ({
       ...prev,
@@ -1727,7 +1794,10 @@ export default function POS() {
     cart: pricedCart,
     total: grandTotal,
     updateQty,
-    onEditItem: (item: (typeof cart)[number]) => setEditingCartItem(cart.find((line) => line.line_key === item.line_key) || item),
+    onEditItem: (item: (typeof cart)[number]) => {
+      if (blockEdit()) return;
+      setEditingCartItem(cart.find((line) => line.line_key === item.line_key) || item);
+    },
     offerPreviews,
     cartPromotionPreviews,
     rewardDisplayLines,
@@ -1735,9 +1805,18 @@ export default function POS() {
     onToggleCartPromotion: toggleCartPromotion,
     selectedCustomer,
     selectedEmployee,
-    onCustomerClick: () => setShowCustomer(true),
-    onEmployeeClick: () => setShowEmployee(true),
-    onMoreInfoClick: () => setShowSalesInfo(true),
+    onCustomerClick: () => {
+      if (blockEdit()) return;
+      setShowCustomer(true);
+    },
+    onEmployeeClick: () => {
+      if (blockEdit()) return;
+      setShowEmployee(true);
+    },
+    onMoreInfoClick: () => {
+      if (blockEdit()) return;
+      setShowSalesInfo(true);
+    },
     onHoldClick: () => {
       if (browsingInvoiceId != null) return;
       setShowHoldInvoice(true);

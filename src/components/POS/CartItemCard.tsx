@@ -12,10 +12,12 @@ type Props = {
   cartPromotionPreviews?: CartPromotionPreview[];
   declinedOfferCampaignIds?: number[];
   onToggleCartPromotion?: (campaignId: number, apply: boolean) => void;
+  /** Saved-invoice browse: show the line only, no qty/edit/remove controls. */
+  readOnly?: boolean;
 };
 
 export default function CartItemCard({ item, index, updateQty, onEdit,
-  cartPromotionPreviews = [], declinedOfferCampaignIds = [], onToggleCartPromotion }: Props) {
+  cartPromotionPreviews = [], declinedOfferCampaignIds = [], onToggleCartPromotion, readOnly = false }: Props) {
   const name = item.name || item.product_name || "Item";
   const relevantOffers = offersForProduct(cartPromotionPreviews, Number(item.id || item.product_id), name, Number(item.qty || 0));
   const qty = Number(item.qty || 0);
@@ -63,6 +65,11 @@ export default function CartItemCard({ item, index, updateQty, onEdit,
         </div>
       </div>
 
+      {readOnly ? (
+        <div className="mt-3 text-xs text-slate-500">
+          Qty <span className="font-bold text-[#081b3f]">{qty}</span>
+        </div>
+      ) : (
       <div className="mt-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <button
@@ -106,6 +113,7 @@ export default function CartItemCard({ item, index, updateQty, onEdit,
           </button>
         </div>
       </div>
+      )}
     </div>
   );
 }

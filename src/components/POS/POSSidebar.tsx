@@ -5,6 +5,7 @@ import type { OfferPreview } from "../../services/billing/offerResolutionService
 import type { CartPromotionPreview } from "../../services/billing/offerResolutionService";
 import { POSRewardCard, type RewardPreviewDisplay } from "../Billing/PromotionRewardPreview";
 import { offerPreviewKey } from "../../services/billing/promotionSelection";
+import { formatDisplayDate } from "../../utils/localDate";
 
 interface Props {
   cart: any[];
@@ -113,7 +114,8 @@ export default function POSSidebar({
   }, [invoiceSearch, invoiceOptions]);
   const customerName = selectedCustomer?.name || "Cash Sale";
   const invoiceDate =
-    invoiceDateProp || new Date().toLocaleDateString("en-GB").replace(/\//g, "-");
+    (invoiceDateProp ? formatDisplayDate(invoiceDateProp) : "") ||
+    new Date().toLocaleDateString("en-GB").replace(/\//g, "-");
 
   return (
     <aside
@@ -261,7 +263,8 @@ export default function POSSidebar({
             <button
               type="button"
               onClick={onCustomerClick}
-              className="h-9 rounded-md bg-[#0146AD] px-5 text-sm font-bold text-white transition hover:bg-[#003f98]"
+              disabled={isBrowsing}
+              className="h-9 rounded-md bg-[#0146AD] px-5 text-sm font-bold text-white transition hover:bg-[#003f98] disabled:cursor-not-allowed disabled:opacity-50"
             >
               Customer
             </button>
@@ -269,7 +272,8 @@ export default function POSSidebar({
             <button
               type="button"
               onClick={onEmployeeClick}
-              className="h-9 rounded-md bg-[#0146AD] px-5 text-sm font-bold text-white transition hover:bg-[#003f98]"
+              disabled={isBrowsing}
+              className="h-9 rounded-md bg-[#0146AD] px-5 text-sm font-bold text-white transition hover:bg-[#003f98] disabled:cursor-not-allowed disabled:opacity-50"
               title={selectedEmployee?.name || "Employee"}
             >
               Employee
@@ -278,7 +282,8 @@ export default function POSSidebar({
             <button
               type="button"
               onClick={onMoreInfoClick}
-              className="ml-auto h-9 rounded-md bg-[#0146AD] px-5 text-sm font-bold text-white transition hover:bg-[#003f98]"
+              disabled={isBrowsing}
+              className="ml-auto h-9 rounded-md bg-[#0146AD] px-5 text-sm font-bold text-white transition hover:bg-[#003f98] disabled:cursor-not-allowed disabled:opacity-50"
             >
               More Info
             </button>
@@ -308,7 +313,8 @@ export default function POSSidebar({
                 offerPreview={offerPreviews?.[offerPreviewKey(item.id, item.bundle_id, item.bundle_instance_id)]}
                 cartPromotionPreviews={isBrowsing ? [] : cartPromotionPreviews}
                 declinedOfferCampaignIds={declinedOfferCampaignIds}
-                onToggleCartPromotion={onToggleCartPromotion}
+                onToggleCartPromotion={isBrowsing ? undefined : onToggleCartPromotion}
+                readOnly={isBrowsing}
               />
             ))
           )}

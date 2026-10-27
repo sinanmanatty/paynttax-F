@@ -36,3 +36,19 @@ export function startOfNextLocalDay(date: Date = new Date()): Date {
   d.setDate(d.getDate() + 1);
   return d;
 }
+
+// Readable DD-MM-YYYY for display only (same shape as the POS sidebar date).
+// A business date stored as a midnight value ("2026-09-18" or
+// "2026-09-18T00:00:00Z") is a calendar date: shown as that day with no
+// timezone shift. A real timestamp ("...T09:59:15.19Z") is shown as the
+// browser-local day. Unparseable input is returned unchanged.
+export function formatDisplayDate(value?: string | null): string {
+  if (!value) return "";
+  const text = String(value);
+  const calendar = /^(\d{4})-(\d{2})-(\d{2})(?:T00:00(?::00(?:\.0+)?)?(?:Z|[+-]00:?00)?)?$/.exec(text);
+  if (calendar) return `${calendar[3]}-${calendar[2]}-${calendar[1]}`;
+  const date = new Date(text);
+  if (Number.isNaN(date.getTime())) return text;
+  const [y, m, d] = toLocalDateInput(date).split("-");
+  return `${d}-${m}-${y}`;
+}

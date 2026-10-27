@@ -88,6 +88,24 @@ describe("InvoiceHistoryModal", () => {
     expect(screen.getByText("John Doe")).toBeTruthy();
   });
 
+  it("shows invoice dates as readable DD-MM-YYYY, never the raw ISO string", async () => {
+    getAllInvoices.mockResolvedValueOnce({
+      data: {
+        data: [
+          { ...sampleInvoices[0], invoice_date: "2026-09-29T00:00:00Z" },
+          { ...sampleInvoices[1], invoice_date: "2026-10-26" },
+        ],
+      },
+    });
+
+    render(<InvoiceHistoryModal open={true} onClose={() => {}} />);
+
+    await screen.findByText("POS-00101");
+    expect(screen.getByText("29-09-2026")).toBeTruthy();
+    expect(screen.getByText("26-10-2026")).toBeTruthy();
+    expect(screen.queryByText("2026-09-29T00:00:00Z")).toBeNull();
+  });
+
   it("filters invoices instantly via search input", async () => {
     getAllInvoices.mockResolvedValueOnce({ data: { data: sampleInvoices } });
 
