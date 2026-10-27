@@ -3,6 +3,7 @@ import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney, formatTaxCellLines } from "./invoiceTemplateTypes";
 import { RestaurantOrderRows, RestaurantItemNotes } from "./restaurantBillBlocks";
 import { printTaxNumberLabel } from "../../../../utils/taxLabels";
+import { showDiscountRow, showTaxRow } from "../../../../utils/printSummaryRows";
 import { dueDateRow } from "../../../../utils/printDocumentFields";
 
 export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
@@ -86,25 +87,25 @@ export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
           </thead>
 
           <tbody>
-            {(props.items ?? []).map((item) => (
-              <tr key={item.name} className="border-b border-black">
-                <td className="px-1 py-1">
+            {(props.items ?? []).map((item, index) => (
+              <tr key={index} className="border-b border-black break-inside-avoid">
+                <td className="break-words px-1 py-1 align-top">
                   {item.name}
-                  <div className="text-[10px]">{item.description}</div>
+                  <div className="text-[11px] text-gray-700">{item.description}</div>
                   <RestaurantItemNotes item={item} currency={currency} />
                 </td>
-                <td className="px-1 py-1 text-right">
+                <td className="px-1 py-1 text-right align-top whitespace-nowrap">
                   {item.qty}
                 </td>
-                <td className="px-1 py-1 text-right">
+                <td className="px-1 py-1 text-right align-top whitespace-nowrap">
                   {formatMoney(item.price, currency)}
                 </td>
-                <td className="px-1 py-1 text-right">
+                <td className="px-1 py-1 text-right align-top whitespace-nowrap">
                   {formatTaxCellLines(item).map((line) => (
                     <div key={line}>{line}</div>
                   ))}
                 </td>
-                <td className="px-1 py-1 text-right">
+                <td className="px-1 py-1 text-right align-top whitespace-nowrap">
                   {formatMoney(item.total, currency)}
                 </td>
               </tr>
@@ -112,7 +113,7 @@ export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
           </tbody>
         </table>
 
-        <div className="mt-3 grid grid-cols-2 gap-3">
+        <div className="mt-3 grid grid-cols-2 gap-3 break-inside-avoid">
           {props.amountInWords && (
             <div className="border border-black p-2">
               <b>Amount In Words</b>
@@ -122,8 +123,12 @@ export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
 
           <div className="border border-black p-2">
             <Line label="Subtotal" value={props.subtotal} currency={currency} />
-            <Line label="Discount" value={props.discount} currency={currency} />
-            <Line label="Tax" value={props.taxAmount} currency={currency} />
+            {showDiscountRow(props) && (
+              <Line label="Discount" value={props.discount} currency={currency} />
+            )}
+            {showTaxRow(props) && (
+              <Line label="Tax" value={props.taxAmount} currency={currency} />
+            )}
             {Number(props.adjustment) !== 0 && props.adjustment !== undefined && (
               <Line label="Adjustment" value={props.adjustment} currency={currency} />
             )}
@@ -135,7 +140,7 @@ export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
         </div>
 
         {props.terms && (
-          <p className="mt-3 border-b border-black pb-1">{props.terms}</p>
+          <p className="mt-3 border-b border-black pb-1 text-[11px] break-inside-avoid">{props.terms}</p>
         )}
       </div>
     </div>
@@ -184,7 +189,7 @@ function Line({
   return (
     <div className="flex justify-between">
       <span>{label}</span>
-      <span>{formatMoney(value, currency)}</span>
+      <span className="whitespace-nowrap">{formatMoney(value, currency)}</span>
     </div>
   );
 }

@@ -3,6 +3,7 @@ import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney, formatTaxCellLines } from "./invoiceTemplateTypes";
 import { RestaurantOrderRows, RestaurantItemNotes } from "./restaurantBillBlocks";
 import { getTaxProfile, printTaxNumberLabel } from "../../../../utils/taxLabels";
+import { showDiscountRow, showTaxRow } from "../../../../utils/printSummaryRows";
 import { dueDateRow } from "../../../../utils/printDocumentFields";
 
 export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
@@ -13,14 +14,14 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
     <div className="invoice-print-root min-h-[760px] print:min-h-0 w-full bg-white p-8 text-[12px] text-black">
       <div className="flex justify-between border-b border-gray-400 pb-4">
         <div>
-          <h1 className="text-2xl font-bold">{props.companyName}</h1>
+          <h1 className="text-3xl font-bold leading-tight">{props.companyName}</h1>
           <p>{props.companyAddress}</p>
           <p>{props.companyPhone}</p>
           <p>{printTaxNumberLabel(props.country)}: {props.trn}</p>
         </div>
 
         <div className="text-right">
-          <h2 className="text-2xl font-bold text-blue-700">{props.documentTitle ?? "TAX INVOICE"}</h2>
+          <h2 className="text-xl font-bold uppercase tracking-wide text-blue-700">{props.documentTitle ?? "TAX INVOICE"}</h2>
           <p>{props.numberLabel ?? "Invoice No"}: {props.invoiceNo}</p>
           <p>Date: {props.invoiceDate}</p>
           {props.referenceNo && (
@@ -77,23 +78,23 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
         </thead>
 
         <tbody>
-          {(props.items ?? []).map((item) => (
-            <tr key={item.name} className="border-b border-gray-200">
-              <td className="px-2 py-2">{item.name}</td>
-              <td className="px-2 py-2">
+          {(props.items ?? []).map((item, index) => (
+            <tr key={index} className="border-b border-gray-200 break-inside-avoid">
+              <td className="break-words px-2 py-2 align-top">{item.name}</td>
+              <td className="break-words px-2 py-2 align-top">
                 {item.description}
                 <RestaurantItemNotes item={item} currency={currency} />
               </td>
-              <td className="px-2 py-2 text-right">{item.qty}</td>
-              <td className="px-2 py-2 text-right">
+              <td className="px-2 py-2 text-right align-top whitespace-nowrap">{item.qty}</td>
+              <td className="px-2 py-2 text-right align-top whitespace-nowrap">
                 {formatMoney(item.price, currency)}
               </td>
-              <td className="px-2 py-2 text-right">
+              <td className="px-2 py-2 text-right align-top whitespace-nowrap">
                 {formatTaxCellLines(item).map((line) => (
                   <div key={line}>{line}</div>
                 ))}
               </td>
-              <td className="px-2 py-2 text-right">
+              <td className="px-2 py-2 text-right align-top whitespace-nowrap">
                 {formatMoney(item.total, currency)}
               </td>
             </tr>
@@ -101,7 +102,7 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
         </tbody>
       </table>
 
-      <div className="mt-5 flex justify-between gap-6">
+      <div className="mt-4 flex justify-between gap-6 break-inside-avoid">
         <div className="w-1/2">
           {props.amountInWords && (
             <>
@@ -120,10 +121,14 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
           )}
         </div>
 
-        <div className="w-72 space-y-2">
+        <div className="w-72 space-y-1">
           <Summary label="Subtotal" value={props.subtotal} currency={currency} />
-          <Summary label="Discount" value={props.discount} currency={currency} />
-          <Summary label="Tax" value={props.taxAmount} currency={currency} />
+          {showDiscountRow(props) && (
+            <Summary label="Discount" value={props.discount} currency={currency} />
+          )}
+          {showTaxRow(props) && (
+            <Summary label="Tax" value={props.taxAmount} currency={currency} />
+          )}
           {Number(props.adjustment) !== 0 && props.adjustment !== undefined && (
             <Summary label="Adjustment" value={props.adjustment} currency={currency} />
           )}
@@ -135,7 +140,7 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
         </div>
       </div>
 
-      <div className="mt-10 flex justify-between text-center">
+      <div className="mt-8 flex justify-between text-center break-inside-avoid">
         <Signature
           label={
             props.partyLabel === "Supplier"
@@ -192,7 +197,7 @@ function Summary({
   return (
     <div className="flex justify-between border-b py-1">
       <span>{label}</span>
-      <span>{formatMoney(value, currency)}</span>
+      <span className="whitespace-nowrap">{formatMoney(value, currency)}</span>
     </div>
   );
 }

@@ -3,6 +3,7 @@ import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney, formatTaxCellLines } from "./invoiceTemplateTypes";
 import { RestaurantOrderRows, RestaurantItemNotes } from "./restaurantBillBlocks";
 import { printTaxNumberLabel } from "../../../../utils/taxLabels";
+import { showDiscountRow, showTaxRow } from "../../../../utils/printSummaryRows";
 import { dueDateRow } from "../../../../utils/printDocumentFields";
 
 export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
@@ -80,23 +81,23 @@ export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
           </thead>
 
           <tbody>
-            {(props.items ?? []).map((item) => (
-              <tr key={item.name} className="border-b">
-                <td className="px-3 py-3">
+            {(props.items ?? []).map((item, index) => (
+              <tr key={index} className="border-b break-inside-avoid">
+                <td className="break-words px-3 py-3 align-top">
                   <div className="font-semibold">{item.name}</div>
                   <div className="text-slate-500">{item.description}</div>
                   <RestaurantItemNotes item={item} currency={currency} />
                 </td>
-                <td className="px-3 py-3 text-right">{item.qty}</td>
-                <td className="px-3 py-3 text-right">
+                <td className="px-3 py-3 text-right align-top whitespace-nowrap">{item.qty}</td>
+                <td className="px-3 py-3 text-right align-top whitespace-nowrap">
                   {formatMoney(item.price, currency)}
                 </td>
-                <td className="px-3 py-3 text-right">
+                <td className="px-3 py-3 text-right align-top whitespace-nowrap">
                   {formatTaxCellLines(item).map((line) => (
                     <div key={line}>{line}</div>
                   ))}
                 </td>
-                <td className="px-3 py-3 text-right font-semibold">
+                <td className="px-3 py-3 text-right align-top whitespace-nowrap font-semibold">
                   {formatMoney(item.total, currency)}
                 </td>
               </tr>
@@ -104,11 +105,15 @@ export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
           </tbody>
         </table>
 
-        <div className="mt-6 flex justify-end">
+        <div className="mt-6 flex justify-end break-inside-avoid">
           <div className="w-80 rounded-xl bg-slate-50 p-5">
             <Line label="Subtotal" value={props.subtotal} currency={currency} />
-            <Line label="Discount" value={props.discount} currency={currency} />
-            <Line label="Tax" value={props.taxAmount} currency={currency} />
+            {showDiscountRow(props) && (
+              <Line label="Discount" value={props.discount} currency={currency} />
+            )}
+            {showTaxRow(props) && (
+              <Line label="Tax" value={props.taxAmount} currency={currency} />
+            )}
             {Number(props.adjustment) !== 0 && props.adjustment !== undefined && (
               <Line label="Adjustment" value={props.adjustment} currency={currency} />
             )}
@@ -120,7 +125,7 @@ export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
         </div>
 
         {props.terms && (
-          <div className="mt-8 rounded-xl bg-blue-50 p-4">
+          <div className="mt-6 rounded-xl bg-blue-50 p-4 break-inside-avoid">
             <h3 className="font-bold">Terms</h3>
             <p>{props.terms}</p>
           </div>
@@ -185,7 +190,7 @@ function Line({
   return (
     <div className="flex justify-between py-1">
       <span>{label}</span>
-      <span>{formatMoney(value, currency)}</span>
+      <span className="whitespace-nowrap">{formatMoney(value, currency)}</span>
     </div>
   );
 }
