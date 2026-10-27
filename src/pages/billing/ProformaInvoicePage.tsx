@@ -18,7 +18,8 @@ import ProductTable, { type InitialItem } from "../../components/Billing/Product
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import DocumentHistory from "../../components/Billing/DocumentHistory";
-import { buildSavedDocumentPrintSnapshot, formPrintExtras } from "../../utils/savedDocumentPrint";
+import { withPartyIdentity } from "../../utils/printPartyIdentity";
+import { buildSavedDocumentPrintSnapshotWithParty, formPrintExtras } from "../../utils/savedDocumentPrint";
 import ActionFooter from "../../components/Billing/ActionFooter";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
@@ -74,7 +75,7 @@ async function buildPrintData(data: {
     invoiceDate: data.proformaDate,
     dueDate: data.proformaDate,
   });
-  return {
+  const snapshot = {
     ...base,
     ...formPrintExtras("proforma_invoice", data.formState, base.currencySymbol),
     customerName: data.formState.customer_name || "",
@@ -83,6 +84,7 @@ async function buildPrintData(data: {
     // field exists in this document's payload, was previously the
     // customer's own TRN mislabeled as address.
     customerAddress: "",
+    customerTaxId: data.formState.trn_no || "",
     paymentMode: data.paymentMode,
     bankDetails: data.bankDetails,
     salesman: "",
@@ -104,6 +106,7 @@ async function buildPrintData(data: {
     amountInWords: "",
     terms: "Proforma Invoice – Not a tax invoice",
   };
+  return withPartyIdentity(snapshot, "customer", Number(data.formState.customer_id) || null);
 }
 
 // ─── Proforma Customer Form ───────────────────────────────────────────────────
@@ -501,7 +504,7 @@ export default function ProformaInvoicePage() {
           "proforma_invoice",
           savedData?.items?.length && printSnapshot
             ? {
-                ...buildSavedDocumentPrintSnapshot("proforma_invoice", savedData, printSnapshot),
+                ...(await buildSavedDocumentPrintSnapshotWithParty("proforma_invoice", savedData, printSnapshot)),
                 paymentMode: savedData.payment_method || printSnapshot.paymentMode,
                 bankDetails: printSnapshot.bankDetails ?? null,
               }

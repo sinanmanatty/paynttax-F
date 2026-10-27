@@ -4,6 +4,7 @@ import { formatMoney } from "../invoice/invoiceTemplateTypes";
 import { translate, useLanguage } from "../../../../i18n";
 import { getTaxProfile, printTaxNumberLabel } from "../../../../utils/taxLabels";
 import { hasFinancialBreakdown } from "../../../../utils/printTotalLabel";
+import { thermalFooterText } from "../../../../utils/printDocumentFields";
 
 export function formatAmount(
   amount: number | null | undefined,
@@ -127,6 +128,13 @@ export default function ThermalReceiptPreview({
   const documentTitleText =
     printData?.documentTitle?.trim() ||
     (isPreview ? "SIMPLIFIED TAX INVOICE" : "");
+
+  // Footer follows the document type (sales: configured text; purchase: none;
+  // quotation/orders: the document's own terms). Previews keep the setting.
+  const footerText = thermalFooterText(
+    printData,
+    typeof settings.thermalFooterText === "string" ? settings.thermalFooterText : "",
+  );
 
   const showQty = settings.thermalShowQty;
   const showRate = settings.thermalShowRate;
@@ -497,9 +505,9 @@ export default function ThermalReceiptPreview({
           </div>
         )}
 
-        {!settings.hideThermalFooter && (
+        {!settings.hideThermalFooter && footerText && (
           <div className="mt-8 text-center text-[6px] font-semibold text-slate-500">
-            {settings.thermalFooterText.toUpperCase()}
+            {footerText.toUpperCase()}
           </div>
         )}
       </div>

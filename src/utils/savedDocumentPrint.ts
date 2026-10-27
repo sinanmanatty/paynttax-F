@@ -5,6 +5,7 @@
 // totals, stored currency and status. Nothing is recalculated.
 import type { PrintCompanyProfile } from "./printCompanyProfile";
 import { printableDate } from "./savedInvoicePrint";
+import { withPartyIdentity } from "./printPartyIdentity";
 
 export type DocumentKind =
   | "sales_order"
@@ -98,6 +99,9 @@ export function buildSavedDocumentPrintSnapshot(kind: DocumentKind, doc: SavedDo
     partyLabel: cfg.party === "supplier" ? ("Supplier" as const) : ("Customer" as const),
     customerName: documentPartyName(kind, doc),
     customerPhone: doc.phone || "",
+    // Customer documents persist the party's tax id (trn_no); purchase orders
+    // persist none. Address is never stored on a document.
+    customerTaxId: cfg.party === "customer" ? String(doc.trn_no ?? "").trim() : "",
     customerAddress: "",
     paymentMode: doc.payment_method || "",
     salesman: "",
@@ -119,6 +123,19 @@ export function buildSavedDocumentPrintSnapshot(kind: DocumentKind, doc: SavedDo
     terms: kind === "proforma_invoice" ? "Proforma Invoice – Not a tax invoice" : doc.narration || doc.comment || "",
     bankDetails: null,
   };
+}
+
+/** Saved-document snapshot plus the party's address / missing tax id from the
+ *  tenant-scoped party master (persisted values are never overridden). */
+export async function buildSavedDocumentPrintSnapshotWithParty(
+  kind: DocumentKind,
+  doc: SavedDocument,
+  base: Base,
+) {
+  const snapshot = buildSavedDocumentPrintSnapshot(kind, doc, base);
+  return DOCUMENT_CONFIG[kind].party === "supplier"
+    ? withPartyIdentity(snapshot, "supplier", doc.supplier_id)
+    : withPartyIdentity(snapshot, "customer", doc.customer_id);
 }
 
 /**

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { withPartyIdentity } from "../../utils/printPartyIdentity";
 import { useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { apiErrorMessage } from "../../utils/apiError";
@@ -450,7 +451,7 @@ export default function PurchaseReturnPage() {
     setConfirmOpen(true);
   };
 
-  const buildPrintSnapshot = async (returnNo: string) => {
+  const buildPrintSnapshotBase = async (returnNo: string) => {
     const base = await createBasePrintSnapshot({
       documentTitle: "Purchase Return",
       invoiceNo: returnNo,
@@ -488,6 +489,15 @@ export default function PurchaseReturnPage() {
       terms: "",
     };
   };
+
+  const buildPrintSnapshot = async (
+    ...args: Parameters<typeof buildPrintSnapshotBase>
+  ) =>
+    withPartyIdentity(
+      await buildPrintSnapshotBase(...args),
+      "supplier",
+      Number(formState.supplier_id) || null,
+    );
 
   // Single save path shared by Save, Save & Print and Save Draft — the only
   // difference between a draft and a posted Purchase Return is the `status`

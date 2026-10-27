@@ -1,5 +1,6 @@
 import type { InvoiceOut } from "../services/billing/invoiceService";
 import { createBasePrintSnapshot } from "./printCompanyProfile";
+import { withPartyIdentity } from "./printPartyIdentity";
 import {
   getPrintablePaymentMode,
   resolvePrintBankDetails,
@@ -24,7 +25,7 @@ export function printableDate(value?: string | null): string {
  * saved invoice's own items/customer/totals -- same shape the "invoice"
  * print pipeline (PrintModalContext -> PrintRenderer) already consumes.
  */
-export async function buildSavedInvoicePrintSnapshot(
+export async function buildSavedInvoicePrintSnapshotWithoutParty(
   full: InvoiceOut,
   banks: PrintableBanks,
 ) {
@@ -47,6 +48,10 @@ export async function buildSavedInvoicePrintSnapshot(
     currencySymbol: full.currency || base.currencySymbol,
     customerName: full.customer_name || "Cash Sale",
     customerPhone: full.phone || "",
+    // The customer's GSTIN/TRN as persisted on the invoice itself (not the
+    // company's `trn`). The address is not stored on the invoice and is
+    // filled from the tenant-scoped customer master below.
+    customerTaxId: full.trn_no || "",
     customerAddress: "",
     paymentMode,
     payments:
@@ -79,4 +84,18 @@ export async function buildSavedInvoicePrintSnapshot(
     amountInWords: "",
     terms: "",
   };
+}
+
+/** Saved-invoice snapshot plus the customer's address / missing tax id from
+ *  the tenant-scoped customer master (persisted values are never replaced).
+ *  Restaurant bills use the ...WithoutParty form (no party lookup). */
+export async function buildSavedInvoicePrintSnapshot(
+  full: InvoiceOut,
+  banks: PrintableBanks,
+) {
+  return withPartyIdentity(
+    await buildSavedInvoicePrintSnapshotWithoutParty(full, banks),
+    "customer",
+    full.customer_id,
+  );
 }

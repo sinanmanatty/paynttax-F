@@ -5,6 +5,7 @@
 // saved value.
 import { createBasePrintSnapshot } from "./printCompanyProfile";
 import { getPrintablePaymentMode } from "./printBankDetails";
+import { withPartyIdentity } from "./printPartyIdentity";
 import type { PurchaseOut } from "../services/inventory/purchaseService";
 
 function localDate(date: Date) {
@@ -22,7 +23,10 @@ export function purchasePrintDate(value?: string) {
   return localDate(date);
 }
 
-export async function buildSavedPurchasePrintSnapshot(purchase: PurchaseOut) {
+export async function buildSavedPurchasePrintSnapshot(
+  purchase: PurchaseOut,
+  options: { resolveParty?: boolean } = {},
+) {
   const invoiceDate = purchasePrintDate(purchase.purchase_date || purchase.created_at);
   const base = await createBasePrintSnapshot({
     documentTitle: "Purchase Invoice",
@@ -31,12 +35,17 @@ export async function buildSavedPurchasePrintSnapshot(purchase: PurchaseOut) {
     dueDate: invoiceDate,
   });
 
-  return {
+  const snapshot = {
     ...base,
     // Party slot is the supplier here, not a customer (template prop names
     // stay customerName/customerAddress for sales and purchase documents).
     customerName: purchase.supplier_name || "",
     customerPhone: purchase.phone || "",
+    // The SUPPLIER's tax id (never the purchasing company's `trn`, which
+    // stays the company's own). Purchases persist no supplier tax id/address,
+    // so both are filled from the tenant-scoped supplier master below.
+    customerAddress: "",
+    customerTaxId: "",
     partyLabel: "Supplier" as const,
     paymentMode: getPrintablePaymentMode(
       { payment_method: purchase.payment_method },
@@ -63,6 +72,10 @@ export async function buildSavedPurchasePrintSnapshot(purchase: PurchaseOut) {
     amountInWords: "",
     terms: purchase.narration || "",
   };
+
+  return options.resolveParty === false
+    ? snapshot
+    : withPartyIdentity(snapshot, "supplier", purchase.supplier_id);
 }
 
 /** The create/update purchase API wraps the saved purchase as

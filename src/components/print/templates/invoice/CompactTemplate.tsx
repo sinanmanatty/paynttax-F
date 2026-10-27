@@ -3,9 +3,11 @@ import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney, formatTaxCellLines } from "./invoiceTemplateTypes";
 import { RestaurantOrderRows, RestaurantItemNotes } from "./restaurantBillBlocks";
 import { printTaxNumberLabel } from "../../../../utils/taxLabels";
+import { dueDateRow } from "../../../../utils/printDocumentFields";
 
 export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
   const currency = props.currencySymbol;
+  const due = props.dueDateLabel === undefined ? null : dueDateRow(props);
   return (
     <div className="invoice-print-root min-h-[760px] print:min-h-0 w-full bg-white p-6 text-[11px] text-black">
       <div className="border border-black p-4">
@@ -25,8 +27,11 @@ export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
             <p>
               <b>{props.partyLabel === "Supplier" ? "Supplier:" : "Customer:"}</b> {props.customerName}
             </p>
-            <p>{props.customerAddress}</p>
-            <p>{props.customerPhone}</p>
+            {props.customerAddress && <p>{props.customerAddress}</p>}
+            {props.customerPhone && <p>{props.customerPhone}</p>}
+            {props.customerTaxId && (
+              <p>{printTaxNumberLabel(props.country)}: {props.customerTaxId}</p>
+            )}
           </div>
 
           <div className="p-2">
@@ -42,9 +47,16 @@ export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
                 {props.referenceDate ? ` (${props.referenceDate})` : ""}
               </p>
             )}
-            <p>
-              <b>Payment:</b> {props.paymentMode}
-            </p>
+            {props.paymentMode && (
+              <p>
+                <b>Payment:</b> {props.paymentMode}
+              </p>
+            )}
+            {due && (
+              <p>
+                <b>{due.label}:</b> {due.value}
+              </p>
+            )}
             {Array.isArray(props.payments) && props.payments.length > 1 && (
               <div className="text-[11px] text-slate-600 pl-2">
                 {props.payments.map((p, i) => (

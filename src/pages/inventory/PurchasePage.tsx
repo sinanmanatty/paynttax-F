@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { withPartyIdentity } from "../../utils/printPartyIdentity";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import toast from "react-hot-toast";
@@ -579,7 +580,7 @@ export default function PurchasePage() {
     setConfirmOpen(true);
   };
 
-  const buildPrintSnapshot = async (no: string) => {
+  const buildPrintSnapshotBase = async (no: string) => {
     const base = await createBasePrintSnapshot({
       documentTitle: "Purchase Invoice",
       invoiceNo: no,
@@ -613,6 +614,15 @@ export default function PurchasePage() {
       terms: formState.narration || "",
     };
   };
+
+  const buildPrintSnapshot = async (
+    ...args: Parameters<typeof buildPrintSnapshotBase>
+  ) =>
+    withPartyIdentity(
+      await buildPrintSnapshotBase(...args),
+      "supplier",
+      Number(formState.supplier_id) || null,
+    );
 
   // Save & Print prefers the PERSISTED purchase returned by the save call
   // (same builder as history reprint), so the printed discount, adjustment,

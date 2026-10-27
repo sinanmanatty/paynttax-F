@@ -4,6 +4,7 @@
 // stored line amounts, stored totals, stored status. Nothing is recalculated.
 import type { PrintCompanyProfile } from "./printCompanyProfile";
 import { printableDate } from "./savedInvoicePrint";
+import { withPartyIdentity } from "./printPartyIdentity";
 
 export type ReturnKind = "sales" | "purchase";
 
@@ -17,6 +18,9 @@ export type SavedReturn = {
   customer_name?: string | null;
   supplier_name?: string | null;
   phone?: string | null;
+  trn_no?: string | null;
+  customer_id?: number | null;
+  supplier_id?: number | null;
   source_type?: string | null;
   source_no?: string | null;
   receipt_no?: string | null;
@@ -72,6 +76,9 @@ export function buildSavedReturnPrintSnapshot(kind: ReturnKind, ret: SavedReturn
     partyLabel: isSales ? ("Customer" as const) : ("Supplier" as const),
     customerName: returnPartyName(kind, ret),
     customerPhone: ret.phone || "",
+    // Sales returns persist the customer's tax id (trn_no); purchase returns
+    // persist none (filled from the supplier master by the ...WithParty form).
+    customerTaxId: isSales ? String(ret.trn_no ?? "").trim() : "",
     customerAddress: "",
     paymentMode: "",
     salesman: "",
@@ -100,4 +107,17 @@ export function buildSavedReturnPrintSnapshot(kind: ReturnKind, ret: SavedReturn
     terms: ret.narration || "",
     bankDetails: null,
   };
+}
+
+/** Saved-return snapshot plus the party's address / missing tax id from the
+ *  tenant-scoped party master (persisted values are never overridden). */
+export async function buildSavedReturnPrintSnapshotWithParty(
+  kind: ReturnKind,
+  ret: SavedReturn,
+  base: Base,
+) {
+  const snapshot = buildSavedReturnPrintSnapshot(kind, ret, base);
+  return kind === "sales"
+    ? withPartyIdentity(snapshot, "customer", ret.customer_id)
+    : withPartyIdentity(snapshot, "supplier", ret.supplier_id);
 }

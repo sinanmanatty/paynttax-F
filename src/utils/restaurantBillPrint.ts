@@ -1,8 +1,8 @@
 import type { InvoiceOut } from "../services/billing/invoiceService";
-import { buildSavedInvoicePrintSnapshot } from "./savedInvoicePrint";
+import { buildSavedInvoicePrintSnapshotWithoutParty } from "./savedInvoicePrint";
 import { getKotById } from "../services/creations/kotMasterService";
 
-type PrintableBanks = Parameters<typeof buildSavedInvoicePrintSnapshot>[1];
+type PrintableBanks = Parameters<typeof buildSavedInvoicePrintSnapshotWithoutParty>[1];
 
 /** Saved invoice as returned by /sale: InvoiceOut plus the order-mode blob. */
 export type RestaurantInvoice = InvoiceOut & {
@@ -100,7 +100,7 @@ export async function buildRestaurantBillPrintSnapshot(
   banks: PrintableBanks,
   live?: RestaurantLiveMeta,
 ) {
-  const base = await buildSavedInvoicePrintSnapshot(full, banks);
+  const base = await buildSavedInvoicePrintSnapshotWithoutParty(full, banks);
   const needsKot = !live?.tableName || !full.order_meta_json;
   const kots = needsKot ? await loadSourceKots(full) : [];
   const kotMeta = kots.map((k) => k.order_meta_json).find((m) => m && Object.keys(m).length > 0) ?? null;

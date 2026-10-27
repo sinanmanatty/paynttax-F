@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { withPartyIdentity } from "../../utils/printPartyIdentity";
 import { useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { ChevronDown, ChevronUp, Printer } from "lucide-react";
@@ -324,7 +325,7 @@ export default function PurchaseOrderPage() {
   };
 
   // Build the invoice-shaped snapshot for the shared print pipeline.
-  const buildPrintSnapshot = async () => {
+  const buildPrintSnapshotBase = async () => {
     const items = (getItemsRef.current ? getItemsRef.current() : []).filter(
       (item) => item.product_id && item.product_id !== 0,
     );
@@ -370,6 +371,15 @@ export default function PurchaseOrderPage() {
       terms: formState.narration || "",
     };
   };
+
+  const buildPrintSnapshot = async (
+    ...args: Parameters<typeof buildPrintSnapshotBase>
+  ) =>
+    withPartyIdentity(
+      await buildPrintSnapshotBase(...args),
+      "supplier",
+      Number(formState.supplier_id) || null,
+    );
 
   const openPurchaseOrderPrint = async () => {
     openPrintForm("purchase_order", await buildPrintSnapshot());

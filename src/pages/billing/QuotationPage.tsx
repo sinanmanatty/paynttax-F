@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { withPartyIdentity } from "../../utils/printPartyIdentity";
 import { useNavigate } from "react-router-dom";
 import { usePrintModal } from "../../context/PrintModalContext";
 import toast from "react-hot-toast";
@@ -462,7 +463,7 @@ export default function QuotationPage() {
     performSave("draft", false);
   };
 
-  const buildPrintSnapshot = async () => {
+  const buildPrintSnapshotBase = async () => {
     const items = getItemsRef.current ? getItemsRef.current() : [];
     const paymentMode = getPrintablePaymentMode(formState, "CASH");
     const base = await createBasePrintSnapshot({
@@ -480,6 +481,7 @@ export default function QuotationPage() {
       // field exists in this document's payload, was previously the
       // customer's own TRN mislabeled as address.
       customerAddress: "",
+      customerTaxId: formState.trn_no || "",
       paymentMode,
       bankDetails: resolvePrintBankDetails(banks, paymentMode),
       salesman: formState.employee_name || "",
@@ -501,6 +503,15 @@ export default function QuotationPage() {
       terms: "",
     };
   };
+
+  const buildPrintSnapshot = async (
+    ...args: Parameters<typeof buildPrintSnapshotBase>
+  ) =>
+    withPartyIdentity(
+      await buildPrintSnapshotBase(...args),
+      "customer",
+      Number(formState.customer_id) || null,
+    );
 
   const handleReset = () => {
     setFormState({});

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { withPartyIdentity } from "../../utils/printPartyIdentity";
 import { todayLocalDate } from "../../utils/localDate";
 import { useAuthStore } from "../../store/authStore";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -1164,7 +1165,7 @@ export default function BillingPage() {
     performSave("draft", false);
   };
 
-  const buildPrintSnapshot = async (saved?: InvoiceOut) => {
+  const buildPrintSnapshotBase = async (saved?: InvoiceOut) => {
     const authoritative = saved || historicalInvoice;
     if (authoritative) {
       const base = await createBasePrintSnapshot({ documentTitle: "Invoice",
@@ -1174,7 +1175,8 @@ export default function BillingPage() {
         ? banks.filter((bank) => "id" in bank && Number(bank.id) === authoritative.bank_id)
         : banks;
       return { ...base, ...fields, country: fields.country || base.country,
-        customerAddress: "", salesman: "", amountInWords: "", terms: "",
+        customerAddress: "", customerTaxId: authoritative.trn_no || "",
+        salesman: "", amountInWords: "", terms: "",
         bankDetails: fields.paymentMode === "CUSTOMER_CREDIT" ? null
           : resolvePrintBankDetails(savedBanks, fields.paymentMode) };
     }
@@ -1205,6 +1207,7 @@ export default function BillingPage() {
       // one. Left blank rather than faked until an actual address source
       // is wired into the invoice form/schema.
       customerAddress: "",
+      customerTaxId: formState.trn_no || "",
       paymentMode,
       bankDetails: resolvePrintBankDetails(banks, paymentMode, formState.bank_id),
       salesman: formState.employee_name || "",
@@ -1234,6 +1237,15 @@ export default function BillingPage() {
       terms: "",
     };
   };
+
+  const buildPrintSnapshot = async (
+    ...args: Parameters<typeof buildPrintSnapshotBase>
+  ) =>
+    withPartyIdentity(
+      await buildPrintSnapshotBase(...args),
+      "customer",
+      Number(formState.customer_id) || null,
+    );
 
   const handleReset = () => {
     setFormState({});

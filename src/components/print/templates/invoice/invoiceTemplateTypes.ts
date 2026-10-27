@@ -53,6 +53,10 @@ export type InvoiceTemplateProps = {
   customerName: string;
   customerAddress: string;
   customerPhone: string;
+  /** The PARTY's own GSTIN/TRN (customer on sales documents, supplier on
+   *  purchase documents). Distinct from `trn`, which is always the printing
+   *  company's own tax number. Rendered only when non-empty. */
+  customerTaxId?: string;
   /** Label for the party slot on party-labelled layouts (thermal receipt).
    *  Purchase documents put the supplier in the customerName slot; omit for
    *  sales documents (renders "Customer"). */
@@ -60,6 +64,15 @@ export type InvoiceTemplateProps = {
   invoiceNo: string;
   invoiceDate: string;
   dueDate: string;
+  /** Heading of the document-details box (set per print type by
+   *  PrintRenderer; defaults to "Invoice Details"). */
+  detailsTitle?: string;
+  /** Thermal footer content for this document type (see
+   *  utils/printDocumentFields.ts). Undefined keeps the configured footer. */
+  footerMode?: "configured" | "terms" | "none";
+  /** Label for `dueDate` ("Due Date" / "Expected Delivery"), or null when no
+   *  such date applies to the document. Undefined keeps the legacy row. */
+  dueDateLabel?: string | null;
   /** Label for the document number (default "Invoice No"). Return / note
    *  documents pass e.g. "Return No" so their own number is not presented
    *  as an invoice number. */

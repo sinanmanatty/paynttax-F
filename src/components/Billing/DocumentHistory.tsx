@@ -8,7 +8,7 @@ import type { PrintMode } from "../../context/PrintSettingsContext";
 import { getResponseList, getResponseObject } from "../../utils/apiResponse";
 import { fetchCompanyProfile } from "../../utils/printCompanyProfile";
 import {
-  buildSavedDocumentPrintSnapshot,
+  buildSavedDocumentPrintSnapshotWithParty,
   DOCUMENT_CONFIG,
   documentDate,
   documentNumber,
@@ -72,7 +72,7 @@ export default function DocumentHistory({ kind, refreshKey = 0 }: { kind: Docume
         return;
       }
       const profile = await fetchCompanyProfile();
-      openPrintForm(kind, { ...buildSavedDocumentPrintSnapshot(kind, saved, profile), _printMode: printMode });
+      openPrintForm(kind, { ...(await buildSavedDocumentPrintSnapshotWithParty(kind, saved, profile)), _printMode: printMode });
     } catch {
       toast.error("Failed to prepare print");
     }

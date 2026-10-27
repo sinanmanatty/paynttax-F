@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { withPartyIdentity } from "../../utils/printPartyIdentity";
 import { useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useAuthStore } from "../../store/authStore";
@@ -537,7 +538,7 @@ export default function SalesReturnPage() {
   // PurchaseReturn.tsx's buildPrintSnapshot: build the invoice-shaped
   // payload from formState + createBasePrintSnapshot, captured before the
   // form gets cleared post-save.
-  const buildPrintSnapshot = async (returnNo: string) => {
+  const buildPrintSnapshotBase = async (returnNo: string) => {
     const base = await createBasePrintSnapshot({
       documentTitle: "Sales Return",
       invoiceNo: returnNo,
@@ -563,6 +564,7 @@ export default function SalesReturnPage() {
       customerName: formState.customer_name || "",
       customerPhone: formState.phone || "",
       customerAddress: "",
+      customerTaxId: formState.trn_no || "",
       paymentMode: historicalReturn.current ? getPrintablePaymentMode(formState, "CASH") : "CREDIT_NOTE",
       salesman: "",
       // ProductTable's calcRow() already computes taxable_base/tax_amt for
@@ -590,6 +592,15 @@ export default function SalesReturnPage() {
       terms: "",
     };
   };
+
+  const buildPrintSnapshot = async (
+    ...args: Parameters<typeof buildPrintSnapshotBase>
+  ) =>
+    withPartyIdentity(
+      await buildPrintSnapshotBase(...args),
+      "customer",
+      Number(formState.customer_id) || null,
+    );
 
   // Single save path shared by Save, Save & Print and Save Draft — the only
   // difference between a draft and a posted Sales Return is the `status`

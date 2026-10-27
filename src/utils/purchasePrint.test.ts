@@ -2,6 +2,15 @@
 // from this, so the financial summary comes only from persisted values.
 import { describe, expect, it, vi } from "vitest";
 
+// Party master lookups are covered in partyIdentityPrint.test.ts; keep these
+// builder tests offline.
+vi.mock("../services/creations/supplierService", () => ({
+  getSupplierById: vi.fn(async () => ({ data: { data: {} } })),
+}));
+vi.mock("../services/creations/customerService", () => ({
+  getCustomerById: vi.fn(async () => ({ data: {} })),
+}));
+
 vi.mock("./printCompanyProfile", () => ({
   createBasePrintSnapshot: async (over: Record<string, unknown>) => ({
     companyName: "Acme",

@@ -3,10 +3,12 @@ import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney, formatTaxCellLines } from "./invoiceTemplateTypes";
 import { RestaurantOrderRows, RestaurantItemNotes } from "./restaurantBillBlocks";
 import { getTaxProfile, printTaxNumberLabel } from "../../../../utils/taxLabels";
+import { dueDateRow } from "../../../../utils/printDocumentFields";
 
 export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
   const currency = props.currencySymbol;
   const taxProfile = getTaxProfile(props.country);
+  const due = dueDateRow(props);
   return (
     <div className="invoice-print-root min-h-[760px] print:min-h-0 w-full bg-white p-8 text-[12px] text-black">
       <div className="flex justify-between border-b border-gray-400 pb-4">
@@ -27,7 +29,7 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
               {props.referenceDate ? ` (${props.referenceDate})` : ""}
             </p>
           )}
-          <p>Due Date: {props.dueDate}</p>
+          {due && <p>{due.label}: {due.value}</p>}
         </div>
       </div>
 
@@ -35,13 +37,16 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
         <div className="border border-gray-300 p-3">
           <h3 className="font-bold">{props.partyLabel === "Supplier" ? "Supplier" : "Bill To"}</h3>
           <p>{props.customerName}</p>
-          <p>{props.customerAddress}</p>
-          <p>{props.customerPhone}</p>
+          {props.customerAddress && <p>{props.customerAddress}</p>}
+          {props.customerPhone && <p>{props.customerPhone}</p>}
+          {props.customerTaxId && (
+            <p>{printTaxNumberLabel(props.country)}: {props.customerTaxId}</p>
+          )}
         </div>
 
         <div className="border border-gray-300 p-3">
-          <h3 className="font-bold">Invoice Details</h3>
-          <p>Payment Mode: {props.paymentMode}</p>
+          <h3 className="font-bold">{props.detailsTitle ?? "Invoice Details"}</h3>
+          {props.paymentMode && <p>Payment Mode: {props.paymentMode}</p>}
           {Array.isArray(props.payments) && props.payments.length > 1 && (
             <div className="text-xs text-slate-600 pl-2">
               {props.payments.map((p, i) => (
@@ -49,7 +54,7 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
               ))}
             </div>
           )}
-          <p>Salesman: {props.salesman}</p>
+          {props.salesman && <p>Salesman: {props.salesman}</p>}
           <RestaurantOrderRows {...props} />
           {taxProfile.key === "uae" && <p>Place of Supply: UAE</p>}
         </div>

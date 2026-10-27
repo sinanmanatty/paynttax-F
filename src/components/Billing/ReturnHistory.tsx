@@ -8,7 +8,7 @@ import type { PrintMode } from "../../context/PrintSettingsContext";
 import { getResponseList, getResponseObject } from "../../utils/apiResponse";
 import { fetchCompanyProfile } from "../../utils/printCompanyProfile";
 import {
-  buildSavedReturnPrintSnapshot,
+  buildSavedReturnPrintSnapshotWithParty,
   RETURN_PRINT_TYPE,
   returnPartyName,
   type ReturnKind,
@@ -82,7 +82,7 @@ export default function ReturnHistory({ kind, refreshKey = 0 }: { kind: ReturnKi
       }
       const profile = await fetchCompanyProfile();
       openPrintForm(RETURN_PRINT_TYPE[kind], {
-        ...buildSavedReturnPrintSnapshot(kind, saved, profile),
+        ...(await buildSavedReturnPrintSnapshotWithParty(kind, saved, profile)),
         _printMode: printMode,
       });
     } catch {
