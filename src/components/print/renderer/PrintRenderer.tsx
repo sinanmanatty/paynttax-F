@@ -36,6 +36,9 @@ type PrintRendererProps = {
   printType: string | null;
   printData: any;
   onReady?: () => void;
+  /** Reports whether a custom Template Designer layout is the active regular
+   *  template, so the print popup can pick the page orientation. */
+  onLayoutKind?: (kind: "standard" | "designer") => void;
 };
 
 const masterPrintTypes = [
@@ -155,6 +158,7 @@ function PrintRendererInner({
   printType,
   printData: rawPrintData,
   onReady,
+  onLayoutKind,
 }: PrintRendererProps) {
   const { settings } = usePrintSettings();
   // Purchase-side documents carry the supplier in the customer slot; default
@@ -316,11 +320,26 @@ function PrintRendererInner({
     settings.selectedTemplate,
   ]);
 
+  // Mirrors the DesignerCanvas branch further down: a custom designer layout
+  // is rendered only for regular-mode invoice-pipeline documents.
+  const designerKey = backendTemplate
+    ? `custom:${backendTemplate.id}`
+    : resolvedTemplate;
+  const usesDesignerLayout =
+    effectivePrintMode === "regular" &&
+    !!printType &&
+    invoicePrintTypes.includes(printType) &&
+    typeof designerKey === "string" &&
+    designerKey.startsWith("custom:") &&
+    !designerKey.startsWith("custom:thermal:") &&
+    Boolean(backendTemplate?.settings ?? settings.designerSettings);
+
   useEffect(() => {
     if (!templateLoading) {
+      onLayoutKind?.(usesDesignerLayout ? "designer" : "standard");
       onReady?.();
     }
-  }, [onReady, templateLoading, printType, printData, backendTemplate]);
+  }, [onReady, onLayoutKind, usesDesignerLayout, templateLoading, printType, printData, backendTemplate]);
 
   if (!printType) return null;
 

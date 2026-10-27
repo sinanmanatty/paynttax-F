@@ -3,11 +3,20 @@ import { useEffect, useState } from "react";
 import { usePrintModal } from "../../../context/PrintModalContext";
 import { usePrintSettings } from "../../../context/PrintSettingsContext";
 import PrintRenderer from "../renderer/PrintRenderer";
+import {
+  REGULAR_DOCUMENT_ISOLATION_CSS,
+  isRegularDocumentPrint,
+  regularPageSize,
+  type RegularLayoutKind,
+} from "../../../utils/printPage";
 
 export default function PrintPopupForm() {
   const { isOpen, printType, printData, closePrintForm } = usePrintModal();
   const { settings, saveStatus } = usePrintSettings();
   const [printReady, setPrintReady] = useState(false);
+  // Set by PrintRenderer once it knows whether a custom designer layout is
+  // the active template (it can only be known after the template loads).
+  const [layoutKind, setLayoutKind] = useState<RegularLayoutKind>("standard");
   const selectedPrintMode =
     typeof printData === "object" &&
     printData !== null &&
@@ -47,19 +56,7 @@ export default function PrintPopupForm() {
 
   if (!isOpen) return null;
 
-  const isInvoiceStylePrint =
-    printType &&
-    [
-      "invoice",
-      "purchase",
-      "sales_return",
-      "purchase_return",
-      "quotation",
-      "sales_order",
-      "purchase_order",
-      "delivery_note",
-      "proforma_invoice",
-    ].includes(printType);
+  const isRegularDocument = isRegularDocumentPrint(printType, effectivePrintMode);
 
   // D1 fix: barcode prints previously fell through to the generic A4
   // branch below regardless of the Designer's configured label size —
@@ -77,8 +74,8 @@ export default function PrintPopupForm() {
       ? `${settings.thermalReceiptWidth} auto`
       : effectivePrintMode === "dot_matrix"
         ? "24.2cm 28cm"
-        : isInvoiceStylePrint
-          ? "A4 landscape"
+        : isRegularDocument
+          ? regularPageSize(printType, settings.paperSize, layoutKind)
           : "A4 portrait";
 
   const pageMargin = isBarcodePrint
@@ -130,6 +127,8 @@ export default function PrintPopupForm() {
             background: white !important;
           }
 
+          ${isRegularDocument ? REGULAR_DOCUMENT_ISOLATION_CSS : ""}
+
           table {
             page-break-inside: auto;
           }
@@ -162,6 +161,7 @@ export default function PrintPopupForm() {
         printType={printType}
         printData={printData}
         onReady={() => setPrintReady(true)}
+        onLayoutKind={setLayoutKind}
       />
       </div>
     </>
