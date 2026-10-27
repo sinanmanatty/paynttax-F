@@ -8,13 +8,29 @@ import {
   type DotMatrixTemplate,
 } from "../../../context/PrintSettingsContext";
 import {
-  getPrintSettings,
   getPrintTemplates,
   savePrintSettings,
   setDefaultPrintTemplate,
   type PrintTemplateRecord,
 } from "../../../services/printSettingsService";
-import { resolveModeTemplate } from "../../../utils/printTemplateResolution";
+import {
+  hasDocumentSpecificModeType,
+  resolveModeTemplate,
+} from "../../../utils/printTemplateResolution";
+
+// Backend print_type values, as shown on a document-specific default badge.
+const DOCUMENT_TYPE_LABELS: Record<string, string> = {
+  sales_invoice: "Sales Invoice",
+  purchase_invoice: "Purchase Invoice",
+  quotation: "Quotation",
+  sales_order: "Sales Order",
+  purchase_order: "Purchase Order",
+  delivery_note: "Delivery Note",
+  proforma_invoice: "Proforma Invoice",
+  service_invoice: "Service Invoice",
+  sales_return: "Sales Return",
+  purchase_return: "Purchase Return",
+};
 
 const templates: Array<{ id: DotMatrixTemplate; name: string }> = [
   { id: "dot_matrix_1", name: "Template 1" },
@@ -50,13 +66,15 @@ export default function ChooseDotMatrixTemplatePage() {
   const [customTemplates, setCustomTemplates] = useState<PrintTemplateRecord[]>(
     [],
   );
-  const [selectedCustomTemplateId, setSelectedCustomTemplateId] = useState<
-    number | null
-  >(null);
-
-  const [selectedTemplate, setSelectedTemplate] = useState(() => {
-    return localStorage.getItem("dotMatrixTemplate") || "dot_matrix_1";
-  });
+  // What "Selected" means here: the SHARED dot-matrix pick (modeTemplates
+  // slot, or a legacy dot-matrix key in selectedTemplate) - the template
+  // every document prints with unless it has its own default. Exactly one
+  // card (custom or preset) can carry it. A backend is_default is a separate,
+  // document-specific scope and is shown as its own badge, never as the
+  // shared selection. Read-only: nothing here writes on load.
+  const sharedPick = resolveModeTemplate(settings, "dot_matrix");
+  const sharedCustomId = sharedPick.kind === "custom" ? sharedPick.id : null;
+  const sharedPresetId = sharedPick.kind === "builtin" ? sharedPick.key : null;
 
   useEffect(() => {
     getPrintTemplates({
@@ -65,39 +83,9 @@ export default function ChooseDotMatrixTemplatePage() {
     })
       .then((response) => {
         setCustomTemplates(response.data.data);
-
-        const defaultTemplate = response.data.data.find(
-          (template) => template.is_default,
-        );
-
-        if (defaultTemplate) {
-          setSelectedCustomTemplateId(defaultTemplate.id);
-        }
       })
       .catch(() => {
         setCustomTemplates([]);
-      });
-
-    getPrintSettings()
-      .then((response) => {
-        const record = response.data.data;
-        const saved = record?.regular_settings?.global_settings as
-          | { modeTemplates?: unknown }
-          | undefined;
-        const picked = resolveModeTemplate(
-          {
-            modeTemplates: saved?.modeTemplates,
-            selectedTemplate: record?.selected_template,
-          },
-          "dot_matrix",
-        );
-
-        if (picked.kind === "custom") {
-          setSelectedCustomTemplateId(picked.id);
-        }
-      })
-      .catch(() => {
-        // Selection remains usable locally.
       });
   }, []);
 
@@ -115,8 +103,6 @@ export default function ChooseDotMatrixTemplatePage() {
   }, [location.state]);
 
   const selectTemplate = (templateId: DotMatrixTemplate) => {
-    setSelectedCustomTemplateId(null);
-    setSelectedTemplate(templateId);
     localStorage.setItem("dotMatrixTemplate", templateId);
     updateSetting("modeTemplates", {
       ...settings.modeTemplates,
@@ -131,7 +117,6 @@ export default function ChooseDotMatrixTemplatePage() {
   };
 
   const selectCustomTemplate = (template: PrintTemplateRecord) => {
-    setSelectedCustomTemplateId(template.id);
     const selectedTemplate = `custom:dot_matrix:${template.id}` as const;
     localStorage.setItem("dotMatrixTemplate", selectedTemplate);
     updateSetting("modeTemplates", {
@@ -170,6 +155,15 @@ export default function ChooseDotMatrixTemplatePage() {
         <div className="min-h-[calc(100vh-120px)] rounded-2xl bg-white p-6 shadow-sm">
           <h1 className="text-xl font-bold text-[#061b44]">Choose Template</h1>
 
+          <p
+            data-testid="dot-matrix-shared-summary"
+            className="mt-3 text-sm text-slate-600"
+          >
+            {sharedPick.kind === "custom" || sharedPick.kind === "builtin"
+              ? "Selected template is shared: every document prints with it unless that document has its own dot-matrix default."
+              : "No shared dot-matrix template is selected. Documents without their own dot-matrix default print with the built-in layout."}
+          </p>
+
           {customTemplates.length > 0 && (
             <>
               <h2 className="mt-12 text-lg font-bold text-[#006bd6]">
@@ -178,7 +172,21 @@ export default function ChooseDotMatrixTemplatePage() {
 
               <div className="mt-7 flex flex-wrap gap-5">
                 {customTemplates.map((template) => {
-                  const active = selectedCustomTemplateId === template.id;
+                  const active = sharedCustomId === template.id;
+                  // Shown only where the default really applies at print
+                  // time: a default of the shared type (sales_invoice) is
+                  // used only while no shared template is selected.
+                  const defaultApplies =
+                    template.is_default &&
+                    (sharedPick.kind === "none" ||
+                      hasDocumentSpecificModeType(
+                        template.print_type,
+                        "dot_matrix",
+                      ));
+                  const defaultScope = defaultApplies
+                    ? DOCUMENT_TYPE_LABELS[template.print_type] ??
+                      template.print_type
+                    : null;
 
                   return (
                     <div
@@ -214,6 +222,27 @@ export default function ChooseDotMatrixTemplatePage() {
                           {template.template_name}
                         </div>
                       </button>
+
+                      {(active || defaultScope) && (
+                        <div className="pointer-events-none absolute left-3 top-3 flex flex-col items-start gap-1">
+                          {active && (
+                            <span
+                              data-testid={`shared-badge-${template.id}`}
+                              className="rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white"
+                            >
+                              Selected · all documents
+                            </span>
+                          )}
+                          {defaultScope && (
+                            <span
+                              data-testid={`default-badge-${template.id}`}
+                              className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800"
+                            >
+                              Default for {defaultScope} only
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -227,12 +256,14 @@ export default function ChooseDotMatrixTemplatePage() {
 
           <div className="mt-7 flex flex-wrap gap-5">
             {templates.map((template) => {
-              const active = selectedTemplate === template.id;
+              const active = sharedPresetId === template.id;
 
               return (
                 <button
                   key={template.id}
                   type="button"
+                  data-testid={`preset-${template.id}`}
+                  aria-pressed={active}
                   onClick={() => selectTemplate(template.id)}
                   className={`h-[255px] w-[270px] rounded-lg border bg-white text-left shadow-md transition ${
                     active
@@ -248,6 +279,11 @@ export default function ChooseDotMatrixTemplatePage() {
                     <div className="text-center text-lg font-bold text-gray-500">
                       {template.name}
                     </div>
+                    {active && (
+                      <div className="text-center text-[11px] font-semibold uppercase text-blue-600">
+                        Selected · all documents
+                      </div>
+                    )}
                   </div>
                 </button>
               );

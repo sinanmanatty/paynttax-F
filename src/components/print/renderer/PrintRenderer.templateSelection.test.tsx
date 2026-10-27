@@ -304,3 +304,39 @@ describe("document-specific defaults within the same mode", () => {
     await waitFor(() => expect(p).toHaveBeenCalledWith({ paperWidth: 80, paperHeight: 50 }));
   });
 });
+
+describe("browser finding: sales-invoice default only, no shared pick", () => {
+  const page = (w: number) => ({ pageSettings: { paperWidth: w, paperHeight: 280 } });
+  const salesDefault = record({ id: 14, print_type: "sales_invoice", is_default: true, settings: page(242) });
+  const byType = ({ print_type }: { print_type: string }) =>
+    Promise.resolve({ data: { data: print_type === "sales_invoice" ? [salesDefault] : [] } });
+
+  it("Sales Invoice uses its default #14", async () => {
+    use({ selectedTemplate: "custom:7", modeTemplates: {} });
+    mList.mockImplementation(byType);
+    const p = vi.fn();
+    render(<PrintRenderer printType="invoice" printData={dm} onDotMatrixPage={p} />);
+    await waitFor(() => expect(p).toHaveBeenCalledWith({ paperWidth: 242, paperHeight: 280 }));
+  });
+
+  it("Purchase Invoice does not borrow it: built-in, no notice, only its own type looked up", async () => {
+    use({ selectedTemplate: "custom:7", modeTemplates: {} });
+    mList.mockImplementation(byType);
+    const p = vi.fn();
+    render(<PrintRenderer printType="purchase" printData={dm} onDotMatrixPage={p} />);
+    await waitFor(() => expect(p).toHaveBeenCalledWith(null));
+    expect(mList).toHaveBeenCalledTimes(1);
+    expect(mList).toHaveBeenCalledWith({ print_type: "purchase_invoice", print_mode: "dot_matrix" });
+    expect(mGet).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("template-fallback-notice")).toBeNull();
+  });
+
+  it("once #14 is explicitly shared, Purchase Invoice reuses it", async () => {
+    use({ modeTemplates: { dot_matrix: "custom:dot_matrix:14" } });
+    mList.mockImplementation(byType);
+    mGet.mockResolvedValue({ data: { data: salesDefault } });
+    const p = vi.fn();
+    render(<PrintRenderer printType="purchase" printData={dm} onDotMatrixPage={p} />);
+    await waitFor(() => expect(p).toHaveBeenCalledWith({ paperWidth: 242, paperHeight: 280 }));
+  });
+});
