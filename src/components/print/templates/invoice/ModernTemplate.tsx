@@ -1,3 +1,4 @@
+import { finalTotalLabel } from "../../../../utils/printTotalLabel";
 import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney, formatTaxCellLines } from "./invoiceTemplateTypes";
 import { RestaurantOrderRows, RestaurantItemNotes } from "./restaurantBillBlocks";
@@ -103,8 +104,11 @@ export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
             <Line label="Subtotal" value={props.subtotal} currency={currency} />
             <Line label="Discount" value={props.discount} currency={currency} />
             <Line label="Tax" value={props.taxAmount} currency={currency} />
+            {Number(props.adjustment) !== 0 && props.adjustment !== undefined && (
+              <Line label="Adjustment" value={props.adjustment} currency={currency} />
+            )}
             <div className="mt-3 flex justify-between border-t pt-3 text-xl font-bold">
-              <span>Total</span>
+              <span>{finalTotalLabel(props)}</span>
               <span>{formatMoney(props.total, currency)}</span>
             </div>
           </div>

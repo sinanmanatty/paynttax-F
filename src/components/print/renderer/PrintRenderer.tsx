@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { usePrintSettings } from "../../../context/PrintSettingsContext";
 import { resolveRegularTemplate } from "../../../utils/printTemplateResolution";
 import { withDefaultPartyLabel } from "../../../utils/printPartyLabel";
+import { withDefaultTotalLabel } from "../../../utils/printTotalLabel";
 
 import MasterPrintForm, {
   type MasterPrintColumn,
@@ -159,7 +160,7 @@ function PrintRendererInner({
   // Purchase-side documents carry the supplier in the customer slot; default
   // the party label so every purchase print path says SUPPLIER.
   const printData = useMemo(
-    () => withDefaultPartyLabel(printType, rawPrintData),
+    () => withDefaultTotalLabel(printType, withDefaultPartyLabel(printType, rawPrintData)),
     [printType, rawPrintData],
   );
   const selectedPrintMode =

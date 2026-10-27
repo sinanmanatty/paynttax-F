@@ -44,6 +44,7 @@ import {
 } from "../../services/inventory/purchaseService";
 import { getPrintablePaymentMode } from "../../utils/printBankDetails";
 import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
+import { buildSavedPurchasePrintSnapshot, unwrapSavedPurchase } from "../../utils/purchasePrint";
 
 // ─── Info Cell ────────────────────────────────────────────────────────────────
 
@@ -605,10 +606,30 @@ export default function PurchasePage() {
       })),
       subtotal: subTotal,
       taxAmount,
-      discount: 0,
+      discount: discountAmount,
+      adjustment: adjustmentAmount,
       total: grandTotal,
       amountInWords: "",
-      terms: "",
+      terms: formState.narration || "",
+    };
+  };
+
+  // Save & Print prefers the PERSISTED purchase returned by the save call
+  // (same builder as history reprint), so the printed discount, adjustment,
+  // line totals and grand total are exactly what was saved. Fields that only
+  // exist on the form (employee, document date) keep their previous source.
+  const buildSavedPrintSnapshot = async (
+    response: unknown,
+    fallback: Awaited<ReturnType<typeof buildPrintSnapshot>> | null,
+  ) => {
+    const saved = unwrapSavedPurchase(response);
+    if (!saved) return fallback;
+    const snapshot = await buildSavedPurchasePrintSnapshot(saved);
+    return {
+      ...snapshot,
+      invoiceDate: purchaseDate,
+      dueDate: purchaseDate,
+      salesman: formState.employee_name || "",
     };
   };
 
@@ -662,11 +683,9 @@ export default function PurchasePage() {
         items: validItems,
       };
 
-      if (editingPurchaseId) {
-        await updatePurchase(editingPurchaseId, payload);
-      } else {
-        await createPurchase(payload);
-      }
+      const saveResponse = editingPurchaseId
+        ? await updatePurchase(editingPurchaseId, payload)
+        : await createPurchase(payload);
 
       const savedNo = purchaseNo;
       setSavedPurchaseNo(savedNo);
@@ -675,7 +694,10 @@ export default function PurchasePage() {
         toast.success(`Draft ${savedNo} saved`);
       } else if (shouldPrint) {
         printAfterSaveRef.current = false;
-        openPrintForm("purchase", printSnapshot);
+        openPrintForm(
+          "purchase",
+          await buildSavedPrintSnapshot(saveResponse, printSnapshot),
+        );
       } else {
         setSuccessOpen(true);
       }

@@ -94,7 +94,17 @@ export type InvoiceTemplateProps = {
   subtotal: number;
   taxAmount: number;
   discount: number;
+  /** Persisted header adjustment / round-off, added to the total
+   *  (grand = lines - discount + adjustment). Signed; rendered only when
+   *  non-zero, so documents without one print exactly as before. */
+  adjustment?: number;
   total: number;
+  /** Final-amount label for the document (e.g. "Credit Amount"). Optional;
+   *  templates fall back to their neutral default. */
+  totalLabel?: string;
+  /** Purchase Invoice: the final row reads "Grand Total" when a financial
+   *  breakdown exists and "Total" otherwise. Set from the print type. */
+  grandTotalLabel?: boolean;
   amountInWords: string;
   terms: string;
   /** Optional override for the document title shown in the template header.

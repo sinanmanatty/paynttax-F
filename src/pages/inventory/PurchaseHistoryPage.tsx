@@ -21,8 +21,7 @@ import {
 import { getProducts } from "../../services/creations/productService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
-import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
-import { getPrintablePaymentMode } from "../../utils/printBankDetails";
+import { buildSavedPurchasePrintSnapshot } from "../../utils/purchasePrint";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -146,54 +145,8 @@ function mapPurchase(
   };
 }
 
-// ─── Reprint: build the same "purchase" print-snapshot shape the create
-// page's buildPrintSnapshot() produces (see PurchasePage.tsx), but sourced
-// from a persisted PurchaseOut instead of live form state. Reuses the same
-// createBasePrintSnapshot/getPrintablePaymentMode helpers and the same
-// openPrintForm("purchase", ...) call so reprints render through the exact
-// same Purchase Invoice print flow a fresh purchase uses. ──────────────────
-async function buildReprintSnapshot(purchase: PurchaseOut) {
-  // Same yyyy-mm-dd shape the create flow (PurchasePage) puts in
-  // invoiceDate -- never the raw ISO/UTC timestamp from the API.
-  const invoiceDate = isoDate(purchase.purchase_date || purchase.created_at);
-  const base = await createBasePrintSnapshot({
-    documentTitle: "Purchase Invoice",
-    invoiceNo: purchase.purchase_no,
-    invoiceDate,
-    dueDate: invoiceDate,
-  });
-
-  return {
-    ...base,
-    // Party slot is the supplier here, not a customer — same convention
-    // PurchasePage.tsx's buildPrintSnapshot uses (template prop names stay
-    // customerName/customerAddress for both sales and purchase documents).
-    customerName: purchase.supplier_name || "",
-    customerPhone: purchase.phone || "",
-    partyLabel: "Supplier" as const,
-    paymentMode: getPrintablePaymentMode(
-      { payment_method: purchase.payment_method },
-      "CREDIT",
-    ),
-    salesman: "",
-    items: purchase.items.map((item) => ({
-      name: item.product_name,
-      // Same source as the create flow (PurchasePage: specification);
-      // product code is only a last-resort fallback.
-      description: item.specification || item.product_code || "",
-      qty: item.qty,
-      price: item.rate,
-      tax: item.tax_pct,
-      total: item.amount,
-    })),
-    subtotal: purchase.sub_total,
-    taxAmount: purchase.tax_amount,
-    discount: purchase.discount_amount,
-    total: purchase.grand_total,
-    amountInWords: "",
-    terms: purchase.narration || "",
-  };
-}
+// Reprints use the shared saved-purchase snapshot builder (utils/purchasePrint.ts),
+// the same one Save & Print uses, so both show identical financial summaries.
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
@@ -260,7 +213,7 @@ export default function PurchaseHistoryPage() {
     }
 
     openPrintForm("purchase", {
-      ...(await buildReprintSnapshot(printRow._raw as PurchaseOut)),
+      ...(await buildSavedPurchasePrintSnapshot(printRow._raw as PurchaseOut)),
       _printMode: printMode,
     });
     setPrintRow(null);

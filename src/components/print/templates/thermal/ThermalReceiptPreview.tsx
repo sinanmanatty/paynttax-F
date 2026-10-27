@@ -3,6 +3,7 @@ import type { InvoiceTemplateProps } from "../invoice/invoiceTemplateTypes";
 import { formatMoney } from "../invoice/invoiceTemplateTypes";
 import { translate, useLanguage } from "../../../../i18n";
 import { getTaxProfile, printTaxNumberLabel } from "../../../../utils/taxLabels";
+import { hasFinancialBreakdown } from "../../../../utils/printTotalLabel";
 
 export function formatAmount(
   amount: number | null | undefined,
@@ -111,6 +112,17 @@ export default function ThermalReceiptPreview({
     : isPreview
       ? "COMPANYDETAILS.TAXNO"
       : "";
+  // Document-specific final label (supplied by the snapshot builder); empty
+  // keeps the legacy "NET AMOUNT" (breakdown) / "TOTAL" (single total).
+  const totalLabelText =
+    typeof printData?.totalLabel === "string"
+      ? printData.totalLabel.trim().toUpperCase()
+      : "";
+  // One prominent total ONLY when the persisted values show no component at
+  // all: no tax, discount or adjustment, and subtotal equals total. Any
+  // component (or any unexplained difference) keeps the full breakdown.
+  // Preview (no print data) always keeps the full designer layout.
+  const showSingleTotal = !!printData && !hasFinancialBreakdown(printData);
   // No legal-document default for real prints: use the snapshot title or omit.
   const documentTitleText =
     printData?.documentTitle?.trim() ||
@@ -408,6 +420,16 @@ export default function ThermalReceiptPreview({
         </div>
 
         <div className="border-t-2 border-slate-700 pt-3">
+          {showSingleTotal ? (
+            <div className="flex justify-between items-baseline gap-2">
+              <span className="font-bold break-words">
+                {translate(totalLabelText || "TOTAL")}:
+              </span>
+              <span className="shrink-0 text-right font-bold whitespace-nowrap">
+                {formatMoney(printData?.total, currency)}
+              </span>
+            </div>
+          ) : (
           <div className="space-y-2">
             <div className="flex justify-between items-baseline gap-2">
               <span className="font-semibold break-words">{translate("GROSS TOTAL")}:</span>
@@ -442,13 +464,23 @@ export default function ThermalReceiptPreview({
                 </div>
               )}
 
+            {Number(printData?.adjustment) !== 0 && printData?.adjustment !== undefined && (
+              <div className="flex justify-between items-baseline gap-2">
+                <span className="break-words">{translate("ADJUSTMENT")}:</span>
+                <span className="shrink-0 text-right whitespace-nowrap">
+                  {formatMoney(printData.adjustment, currency)}
+                </span>
+              </div>
+            )}
+
             <div className="flex justify-between items-baseline gap-2 border-t border-dotted border-slate-400 pt-2">
-              <span className="font-bold break-words">{translate("NET AMOUNT")}:</span>
+              <span className="font-bold break-words">{translate(totalLabelText || (printData?.grandTotalLabel ? "GRAND TOTAL" : "NET AMOUNT"))}:</span>
               <span className="shrink-0 text-right font-bold whitespace-nowrap">
                 {printData ? formatMoney(printData.total, currency) : "DETAILS.NETAMOUNT"}
               </span>
             </div>
           </div>
+          )}
         </div>
 
         {settings.thermalShowQrCode && (

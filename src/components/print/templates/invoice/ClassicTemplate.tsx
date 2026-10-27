@@ -1,3 +1,4 @@
+import { finalTotalLabel } from "../../../../utils/printTotalLabel";
 import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney, formatTaxCellLines } from "./invoiceTemplateTypes";
 import { RestaurantOrderRows, RestaurantItemNotes } from "./restaurantBillBlocks";
@@ -118,9 +119,12 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
           <Summary label="Subtotal" value={props.subtotal} currency={currency} />
           <Summary label="Discount" value={props.discount} currency={currency} />
           <Summary label="Tax" value={props.taxAmount} currency={currency} />
+          {Number(props.adjustment) !== 0 && props.adjustment !== undefined && (
+            <Summary label="Adjustment" value={props.adjustment} currency={currency} />
+          )}
 
           <div className="flex justify-between bg-blue-700 px-3 py-2 text-lg font-bold text-white">
-            <span>Total</span>
+            <span>{finalTotalLabel(props)}</span>
             <span>{formatMoney(props.total, currency)}</span>
           </div>
         </div>

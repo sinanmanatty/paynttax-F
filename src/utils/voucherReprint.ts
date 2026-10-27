@@ -158,6 +158,14 @@ export function buildSavedVoucherPrintSnapshot(
     // Stored currency takes precedence over tenant profile currency
     currencySymbol: voucher.currency || base.currencySymbol,
     documentTitle: title,
+    // Receipt / payment only; journal and contra have no single "amount"
+    // (they carry separate debit / credit totals), so they keep the neutral
+    // default.
+    ...(kind === "receipt"
+      ? { totalLabel: "Amount Received" }
+      : kind === "payment"
+        ? { totalLabel: "Amount Paid" }
+        : {}),
     numberLabel: `${title} No`,
     invoiceNo: voucher.voucher_no,
     invoiceDate: date,
