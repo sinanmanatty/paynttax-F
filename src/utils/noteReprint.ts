@@ -75,6 +75,7 @@ export function buildSavedNotePrintSnapshot(
     // The note's own stored currency wins over the tenant's current one.
     currencySymbol: note.currency || base.currencySymbol,
     documentTitle: noteTitle(kind),
+    isLedgerDocument: true,
     totalLabel: kind === "credit" ? "Credit Amount" : "Debit Amount",
     numberLabel: `${noteTitle(kind)} No`,
     invoiceNo: note.voucher_no,

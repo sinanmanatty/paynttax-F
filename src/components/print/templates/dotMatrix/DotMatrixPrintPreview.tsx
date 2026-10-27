@@ -1,5 +1,6 @@
 import type { InvoiceItem, InvoiceTemplateProps } from "../invoice/invoiceTemplateTypes";
 import { formatMoney } from "../invoice/invoiceTemplateTypes";
+import { resolveDocumentField } from "../../../../utils/dotMatrixFields";
 import { printTaxNumberLabel } from "../../../../utils/taxLabels";
 import {
   designerPxToCss,
@@ -182,7 +183,9 @@ function resolveFieldValue(
     case "grand-total":
       return formatMoney(printData.total, currency);
     default:
-      return field.label;
+      // E2 optional document fields (blank when the snapshot has no value);
+      // any other unknown id keeps the legacy behaviour of printing its label.
+      return resolveDocumentField(field.id, printData, currency) ?? field.label;
   }
 }
 

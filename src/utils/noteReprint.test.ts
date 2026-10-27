@@ -62,6 +62,7 @@ describe("saved note reprint snapshot", () => {
       grand_total: 50,
     };
     const s = buildSavedNotePrintSnapshot("debit", debit, base);
+    expect((s as { isLedgerDocument?: boolean }).isLedgerDocument).toBe(true);
     expect(s).toMatchObject({ documentTitle: "Debit Note", partyLabel: "Supplier", customerName: "Kerala Tech", total: 50, documentStatus: "cancelled" });
     expect(s.referenceNo).toBeUndefined();
     expect(NOTE_PRINT_TYPE).toEqual({ credit: "sales_return", debit: "purchase_return" });

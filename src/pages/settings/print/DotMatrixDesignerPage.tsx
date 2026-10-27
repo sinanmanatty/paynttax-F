@@ -26,6 +26,8 @@ import {
 } from "../../../utils/dotMatrixGeometry";
 import DotMatrixPrintPreview from "../../../components/print/templates/dotMatrix/DotMatrixPrintPreview";
 import { useSamplePrintDocument } from "../../../utils/printSampleData";
+import { DOT_MATRIX_DOCUMENT_FIELDS } from "../../../utils/dotMatrixFields";
+import { fieldWidthAdvisory } from "../../../utils/dotMatrixFieldWidth";
 import {
   createPrintTemplate,
   getPrintTemplate,
@@ -552,6 +554,34 @@ export default function DotMatrixDesignerPage() {
     setSelectedFieldId(option.id);
   };
 
+  const handleAddDocumentField = (fieldId: string) => {
+    const option = DOT_MATRIX_DOCUMENT_FIELDS.find((o) => o.id === fieldId);
+    if (!option) return;
+
+    // One placement per document field; reselecting just selects it.
+    const existing = designerFields.find((field) => field.id === option.id);
+    if (existing) {
+      setSelectedFieldId(existing.id);
+      return;
+    }
+
+    const placedCount = designerFields.filter((field) =>
+      DOT_MATRIX_DOCUMENT_FIELDS.some((o) => o.id === field.id),
+    ).length;
+
+    const nextField: DotField = {
+      id: option.id,
+      label: option.label,
+      x: 8,
+      y: 12 + (placedCount % 5) * 3,
+      width: option.width,
+      align: option.align,
+    };
+
+    setDesignerFields((prev) => [...prev, nextField]);
+    setSelectedFieldId(option.id);
+  };
+
   const handleAddRepeater = () => {
     const id = `repeater-${Date.now()}`;
 
@@ -751,6 +781,24 @@ export default function DotMatrixDesignerPage() {
             + Letterhead field
           </option>
           {LETTERHEAD_FIELD_OPTIONS.map((option) => (
+            <option key={option.id} value={option.id}>
+              {titleCase(option.label)}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="border-b border-gray-100 px-3 py-2">
+        <select
+          value=""
+          onChange={(event) => handleAddDocumentField(event.target.value)}
+          className="h-8 w-full rounded-md border border-gray-200 bg-white px-2 text-[11px] font-semibold text-slate-600 outline-none hover:bg-slate-50"
+          title="Add an optional document field; it prints blank when the document has no value"
+        >
+          <option value="" disabled>
+            + Document field
+          </option>
+          {DOT_MATRIX_DOCUMENT_FIELDS.map((option) => (
             <option key={option.id} value={option.id}>
               {titleCase(option.label)}
             </option>
@@ -1004,6 +1052,23 @@ export default function DotMatrixDesignerPage() {
                   )
                 }
               />
+              {(() => {
+                // Advisory only: never resizes, never blocks Save.
+                const advisory = fieldWidthAdvisory(
+                  selectedField.id,
+                  Number(selectedField.width),
+                  Number(pageSettings.fontPt) || 11,
+                );
+                return advisory ? (
+                  <p
+                    role="note"
+                    data-testid="width-advisory"
+                    className="mt-1 text-[10px] leading-snug text-amber-600"
+                  >
+                    {advisory.message}
+                  </p>
+                ) : null;
+              })()}
             </PropertyGroup>
 
             <PropertyGroup title="Typography">

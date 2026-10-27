@@ -124,6 +124,11 @@ export type InvoiceTemplateProps = {
    *  Defaults to the template's built-in title (e.g. "TAX INVOICE").
    *  Pass "Proforma Invoice" when printing a proforma. */
   documentTitle?: string;
+  /** Snapshot is a ledger-line document (voucher / credit or debit note),
+   *  not a taxed item invoice. Dot-matrix fields that only make sense for
+   *  item invoices (tax amount) stay blank for these. */
+  isLedgerDocument?: boolean;
+  isVoucher?: boolean;
 };
 
 export const formatMoney = (
