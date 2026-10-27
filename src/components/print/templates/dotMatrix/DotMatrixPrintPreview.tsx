@@ -1,6 +1,10 @@
 import type { InvoiceItem, InvoiceTemplateProps } from "../invoice/invoiceTemplateTypes";
 import { formatMoney } from "../invoice/invoiceTemplateTypes";
 import { resolveDocumentField } from "../../../../utils/dotMatrixFields";
+import {
+  isDotMatrixItemField,
+  planDotMatrixPages,
+} from "../../../../utils/dotMatrixPagination";
 import { printTaxNumberLabel } from "../../../../utils/taxLabels";
 import {
   designerPxToCss,
@@ -64,50 +68,94 @@ export default function DotMatrixPrintPreview({
       : defaultFields;
 
   const paper = resolveDotMatrixPaper(pageSettings);
+  const items = printData.items || [];
+  const fontPx = pageSettings.fontPt || 11;
+  const ledger = Boolean(
+    (printData as { isVoucher?: boolean; isLedgerDocument?: boolean }).isVoucher ||
+      (printData as { isLedgerDocument?: boolean }).isLedgerDocument,
+  );
+
+  // E3: split long item lists over identical sheets. When the rows fit (or
+  // the layout cannot be paginated) this is a single sheet, exactly as before.
+  const plan = planDotMatrixPages({
+    fields,
+    itemCount: items.length,
+    paperHeightCm: pageSettings.paperHeight,
+    fontPx,
+    ledgerDocument: ledger,
+  });
+  const pageCount = plan.pageCount;
+  const capacity = plan.status === "paged" ? plan.capacity : items.length;
 
   return (
-    <div className="flex justify-center bg-[#f4f7fb] p-6 print:block print:bg-white print:p-0">
-      {/* The page box is the paper itself in cm, so the saved x / y percents
-          land where the Designer showed them; field widths and the print
-          offset are Designer px converted with the Designer's scale. */}
-      <div
-        className="relative bg-white font-mono text-black shadow-sm print:shadow-none"
-        style={{
-          width: paperCm(paper.width),
-          height: paperCm(paper.height),
-          fontSize: `${pageSettings.fontPt || 11}px`,
-          backgroundColor: pageSettings.backgroundColor || "#ffffff",
-          transform: `translate(${designerPxToCss(pageSettings.offsetX || 0)}, ${designerPxToCss(pageSettings.offsetY || 0)})`,
-        }}
-      >
-        {fields.map((field) => {
-          if (isItemField(field.id)) {
-            return (
-              <ItemField
-                key={field.id}
-                field={field}
-                items={printData.items || []}
-                currency={printData.currencySymbol}
-              />
-            );
-          }
+    <div
+      className={
+        pageCount > 1
+          ? "flex flex-col items-center gap-6 bg-[#f4f7fb] p-6 print:block print:bg-white print:p-0"
+          : "flex justify-center bg-[#f4f7fb] p-6 print:block print:bg-white print:p-0"
+      }
+      data-pagination={plan.status}
+      data-page-count={pageCount}
+    >
+      {Array.from({ length: pageCount }, (_, pageIndex) => {
+        const isLast = pageIndex === pageCount - 1;
+        const start = pageIndex * capacity;
+        const pageItems = pageCount > 1 ? items.slice(start, start + capacity) : items;
+        const pageFields =
+          plan.status === "paged" && !isLast
+            ? fields.filter((f) => !plan.footerFieldIds.has(f.id))
+            : fields;
 
-          return (
-            <span
-              key={field.id}
-              className="absolute whitespace-pre-wrap px-1"
-              style={{
-                left: `${field.x}%`,
-                top: `${field.y}%`,
-                width: designerPxToCss(field.width),
-                textAlign: field.align || "left",
-              }}
-            >
-              {resolveFieldValue(field, printData, printData.currencySymbol)}
-            </span>
-          );
-        })}
-      </div>
+        return (
+          // The page box is the paper itself in cm, so the saved x / y
+          // percents land where the Designer showed them; field widths and
+          // the print offset are Designer px converted with the Designer's
+          // scale. Every sheet is a full page box (break after all but last).
+          <div
+            key={pageIndex}
+            data-dot-matrix-page={pageIndex + 1}
+            className="relative bg-white font-mono text-black shadow-sm print:shadow-none"
+            style={{
+              width: paperCm(paper.width),
+              height: paperCm(paper.height),
+              fontSize: `${fontPx}px`,
+              backgroundColor: pageSettings.backgroundColor || "#ffffff",
+              transform: `translate(${designerPxToCss(pageSettings.offsetX || 0)}, ${designerPxToCss(pageSettings.offsetY || 0)})`,
+              ...(isLast ? {} : { breakAfter: "page", pageBreakAfter: "always" }),
+              ...(pageCount > 1 ? { breakInside: "avoid", overflow: "hidden" } : {}),
+            }}
+          >
+            {pageFields.map((field) => {
+              if (isDotMatrixItemField(field.id)) {
+                return (
+                  <ItemField
+                    key={field.id}
+                    field={field}
+                    items={pageItems}
+                    startIndex={pageCount > 1 ? start : 0}
+                    currency={printData.currencySymbol}
+                  />
+                );
+              }
+
+              return (
+                <span
+                  key={field.id}
+                  className="absolute whitespace-pre-wrap px-1"
+                  style={{
+                    left: `${field.x}%`,
+                    top: `${field.y}%`,
+                    width: designerPxToCss(field.width),
+                    textAlign: field.align || "left",
+                  }}
+                >
+                  {resolveFieldValue(field, printData, printData.currencySymbol)}
+                </span>
+              );
+            })}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -115,10 +163,13 @@ export default function DotMatrixPrintPreview({
 function ItemField({
   field,
   items,
+  startIndex = 0,
   currency,
 }: {
   field: DotField;
   items: InvoiceItem[];
+  /** Index of items[0] in the whole document, so numbering stays continuous. */
+  startIndex?: number;
   currency?: string;
 }) {
   return (
@@ -133,15 +184,11 @@ function ItemField({
     >
       {items.map((item, index) => (
         <div key={`${item.name}-${index}`} className="min-h-[18px] truncate">
-          {resolveItemField(field.id, item, index, currency)}
+          {resolveItemField(field.id, item, startIndex + index, currency)}
         </div>
       ))}
     </div>
   );
-}
-
-function isItemField(fieldId: string) {
-  return ["sl", "description", "qty", "rate", "amount"].includes(fieldId);
 }
 
 function resolveFieldValue(
