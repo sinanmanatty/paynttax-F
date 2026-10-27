@@ -14,6 +14,7 @@ import {
   setDefaultPrintTemplate,
   type PrintTemplateRecord,
 } from "../../../services/printSettingsService";
+import { resolveModeTemplate } from "../../../utils/printTemplateResolution";
 
 const templates: Array<{ id: DotMatrixTemplate; name: string }> = [
   { id: "dot_matrix_1", name: "Template 1" },
@@ -44,7 +45,7 @@ type DotMatrixTemplateState = {
 export default function ChooseDotMatrixTemplatePage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { updateSetting } = usePrintSettings();
+  const { settings, updateSetting } = usePrintSettings();
   const [toast, setToast] = useState<string | null>(null);
   const [customTemplates, setCustomTemplates] = useState<PrintTemplateRecord[]>(
     [],
@@ -79,14 +80,20 @@ export default function ChooseDotMatrixTemplatePage() {
 
     getPrintSettings()
       .then((response) => {
-        const selected = response.data.data?.selected_template;
+        const record = response.data.data;
+        const saved = record?.regular_settings?.global_settings as
+          | { modeTemplates?: unknown }
+          | undefined;
+        const picked = resolveModeTemplate(
+          {
+            modeTemplates: saved?.modeTemplates,
+            selectedTemplate: record?.selected_template,
+          },
+          "dot_matrix",
+        );
 
-        if (!selected?.startsWith("custom:dot_matrix:")) return;
-
-        const templateId = Number(selected.replace("custom:dot_matrix:", ""));
-
-        if (Number.isFinite(templateId)) {
-          setSelectedCustomTemplateId(templateId);
+        if (picked.kind === "custom") {
+          setSelectedCustomTemplateId(picked.id);
         }
       })
       .catch(() => {
@@ -111,11 +118,13 @@ export default function ChooseDotMatrixTemplatePage() {
     setSelectedCustomTemplateId(null);
     setSelectedTemplate(templateId);
     localStorage.setItem("dotMatrixTemplate", templateId);
-    updateSetting("selectedTemplate", templateId);
+    updateSetting("modeTemplates", {
+      ...settings.modeTemplates,
+      dot_matrix: templateId,
+    });
 
     savePrintSettings({
       print_mode: "dot_matrix",
-      selected_template: templateId,
     }).catch(() => {
       // Local selection remains visible.
     });
@@ -125,7 +134,10 @@ export default function ChooseDotMatrixTemplatePage() {
     setSelectedCustomTemplateId(template.id);
     const selectedTemplate = `custom:dot_matrix:${template.id}` as const;
     localStorage.setItem("dotMatrixTemplate", selectedTemplate);
-    updateSetting("selectedTemplate", selectedTemplate);
+    updateSetting("modeTemplates", {
+      ...settings.modeTemplates,
+      dot_matrix: selectedTemplate,
+    });
 
     setDefaultPrintTemplate(template.id).catch(() => {
       // Visual selection should still respond immediately.
@@ -133,7 +145,6 @@ export default function ChooseDotMatrixTemplatePage() {
 
     savePrintSettings({
       print_mode: "dot_matrix",
-      selected_template: selectedTemplate,
       dot_matrix_settings: {
         dot_matrix_designer: template.settings,
       },

@@ -1,7 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { usePrintSettings } from "../../../context/PrintSettingsContext";
-import { resolveRegularTemplate } from "../../../utils/printTemplateResolution";
+import {
+  hasDocumentSpecificModeType,
+  modeDefaultPrintTypes,
+  resolveModeTemplate,
+  resolveRegularTemplate,
+} from "../../../utils/printTemplateResolution";
 import { withDefaultPartyLabel } from "../../../utils/printPartyLabel";
 import { withDefaultTotalLabel } from "../../../utils/printTotalLabel";
 import { withDocumentFields } from "../../../utils/printDocumentFields";
@@ -45,7 +50,13 @@ type PrintRendererProps = {
   onDotMatrixPage?: (
     page: { paperWidth?: unknown; paperHeight?: unknown } | null,
   ) => void;
+  /** Non-null when the saved template could not be used and the built-in
+   *  fallback was printed instead. */
+  onTemplateIssue?: (issue: string | null) => void;
 };
+
+const TEMPLATE_UNAVAILABLE_NOTICE =
+  "The selected print template is unavailable. A built-in template was used instead.";
 
 const masterPrintTypes = [
   "bank",
@@ -166,6 +177,7 @@ function PrintRendererInner({
   onReady,
   onLayoutKind,
   onDotMatrixPage,
+  onTemplateIssue,
 }: PrintRendererProps) {
   const { settings } = usePrintSettings();
   // Purchase-side documents carry the supplier in the customer slot; default
@@ -188,6 +200,7 @@ function PrintRendererInner({
   const [backendTemplate, setBackendTemplate] =
     useState<PrintTemplateRecord | null>(null);
   const [templateLoading, setTemplateLoading] = useState(true);
+  const [templateIssue, setTemplateIssue] = useState<string | null>(null);
 
   const category = printType ? PRINT_TYPE_TO_CATEGORY[printType] ?? "Invoice" : "Invoice";
   const { template: resolvedTemplate, hasLocalSelection } = useMemo(
@@ -204,73 +217,135 @@ function PrintRendererInner({
     ],
   );
 
+  // Loads the custom template (if any) this print should use.
+  //
+  // Priority, regular (A4):
+  //   1. category pick (legacy Invoice selectedTemplate interpreted)
+  //   2. backend is_default for this document type + regular
+  //   3. built-in template
+  // Priority, thermal / dot-matrix:
+  //   1. backend is_default for THIS document's own print_type + mode, when
+  //      that type is document-specific (not the shared "receipt" /
+  //      dot-matrix "sales_invoice" type the choosers save under)
+  //   2. shared mode pick: modeTemplates slot (legacy selectedTemplate
+  //      interpreted) - one template reused across documents
+  //   3. backend is_default for the document type / shared mode type
+  //   4. built-in template
+  // A saved custom pick that is missing, deleted, from another tenant, of
+  // the wrong mode or unloadable NEVER falls through to unrelated designer
+  // settings or another mode's template: it renders the built-in template
+  // and reports a non-blocking notice. The stored selection is not edited.
   useEffect(() => {
     if (!printType || !invoicePrintTypes.includes(printType)) {
       setBackendTemplate(null);
       setTemplateLoading(false);
+      setTemplateIssue(null);
       return;
     }
 
     let mounted = true;
-    const selectedTemplate =
-      typeof settings.selectedTemplate === "string"
-        ? settings.selectedTemplate
-        : "";
+    const apiPrintType = PRINT_TYPE_TO_API_TYPE[printType] ?? "sales_invoice";
 
-    if (effectivePrintMode === "thermal") {
-      const customThermalTemplateId = selectedTemplate.startsWith(
-        "custom:thermal:",
-      )
-        ? Number(selectedTemplate.replace("custom:thermal:", ""))
-        : null;
+    const finish = (
+      template: PrintTemplateRecord | null,
+      issue: string | null,
+    ) => {
+      if (!mounted) return;
+      setBackendTemplate(template);
+      setTemplateIssue(issue);
+      setTemplateLoading(false);
+    };
 
-      if (!customThermalTemplateId) {
-        setBackendTemplate(null);
-        setTemplateLoading(false);
-        return;
-      }
-
+    // Loads a saved custom template by id and checks it can serve this mode.
+    const loadSelected = (
+      id: number,
+      mode: "regular" | "thermal" | "dot_matrix",
+    ) => {
       setTemplateLoading(true);
-      getPrintTemplate(customThermalTemplateId)
+      getPrintTemplate(id)
         .then((response) => {
-          if (mounted) setBackendTemplate(response.data.data);
+          const template = response.data.data;
+          if (
+            !template ||
+            template.print_mode !== mode ||
+            template.is_active === false
+          ) {
+            finish(null, TEMPLATE_UNAVAILABLE_NOTICE);
+            return;
+          }
+          finish(template, null);
         })
-        .catch(() => {
-          if (mounted) setBackendTemplate(null);
-        })
-        .finally(() => {
-          if (mounted) setTemplateLoading(false);
-        });
+        .catch(() => finish(null, TEMPLATE_UNAVAILABLE_NOTICE));
+    };
 
-      return () => {
-        mounted = false;
+    const loadDefault = (
+      mode: "regular" | "thermal" | "dot_matrix",
+      types: string[],
+    ) => {
+      setTemplateLoading(true);
+      const tryType = (index: number): Promise<PrintTemplateRecord | null> => {
+        if (index >= types.length) return Promise.resolve(null);
+        return getPrintTemplates({ print_type: types[index], print_mode: mode })
+          .then(
+            (response) =>
+              response.data.data.find(
+                (template) =>
+                  template.is_default &&
+                  template.is_active !== false &&
+                  template.print_mode === mode,
+              ) ?? null,
+          )
+          .then((found) => found ?? tryType(index + 1));
       };
-    }
+      tryType(0)
+        // A missing default (or unreadable list) is not an error: the
+        // built-in template is the intended fallback and nothing was
+        // explicitly selected, so no notice.
+        .then((template) => finish(template, null))
+        .catch(() => finish(null, null));
+    };
 
-    if (effectivePrintMode === "dot_matrix") {
-      const customDotMatrixTemplateId = selectedTemplate.startsWith(
-        "custom:dot_matrix:",
-      )
-        ? Number(selectedTemplate.replace("custom:dot_matrix:", ""))
-        : null;
+    if (effectivePrintMode === "thermal" || effectivePrintMode === "dot_matrix") {
+      const mode = effectivePrintMode;
+      const picked = resolveModeTemplate(settings, mode);
 
-      if (!customDotMatrixTemplateId) {
-        setBackendTemplate(null);
-        setTemplateLoading(false);
-        return;
+      const applySharedPick = () => {
+        if (picked.kind === "custom") {
+          loadSelected(picked.id, mode);
+        } else if (picked.kind === "builtin") {
+          finish(null, null);
+        } else if (picked.kind === "invalid") {
+          finish(null, TEMPLATE_UNAVAILABLE_NOTICE);
+        } else {
+          loadDefault(mode, modeDefaultPrintTypes(apiPrintType, mode));
+        }
+      };
+
+      if (picked.kind === "none" || !hasDocumentSpecificModeType(apiPrintType, mode)) {
+        applySharedPick();
+      } else {
+        // A shared pick exists: a default assigned to this document's own
+        // type still wins. Only the document's own type is consulted -
+        // another document's default is never borrowed.
+        setTemplateLoading(true);
+        getPrintTemplates({ print_type: apiPrintType, print_mode: mode })
+          .then(
+            (response) =>
+              response.data.data.find(
+                (template) =>
+                  template.is_default &&
+                  template.is_active !== false &&
+                  template.print_mode === mode &&
+                  template.print_type === apiPrintType,
+              ) ?? null,
+          )
+          .catch(() => null)
+          .then((documentDefault) => {
+            if (!mounted) return;
+            if (documentDefault) finish(documentDefault, null);
+            else applySharedPick();
+          });
       }
-
-      setTemplateLoading(true);
-      getPrintTemplate(customDotMatrixTemplateId)
-        .then((response) => {
-          if (mounted) setBackendTemplate(response.data.data);
-        })
-        .catch(() => {
-          if (mounted) setBackendTemplate(null);
-        })
-        .finally(() => {
-          if (mounted) setTemplateLoading(false);
-        });
 
       return () => {
         mounted = false;
@@ -279,44 +354,18 @@ function PrintRendererInner({
 
     const customTemplateId =
       typeof resolvedTemplate === "string" &&
-      resolvedTemplate.startsWith("custom:") &&
-      !resolvedTemplate.startsWith("custom:thermal:")
+      /^custom:\d+$/.test(resolvedTemplate)
         ? Number(resolvedTemplate.replace("custom:", ""))
         : null;
-    // Same category-scoping as resolvedTemplate above: settings.selectedTemplate
-    // only legitimately applies when category === "Invoice" (the one thing
-    // still writing it). Checking it unconditionally here would make every
-    // OTHER category skip its own is_default backend lookup whenever ANY
-    // Invoice template had ever been picked.
-    const hasLocalTemplateSelection = hasLocalSelection;
 
-    if (!customTemplateId && hasLocalTemplateSelection) {
-      setBackendTemplate(null);
-      setTemplateLoading(false);
-      return;
+    if (customTemplateId) {
+      loadSelected(customTemplateId, "regular");
+    } else if (hasLocalSelection) {
+      // Built-in template picked explicitly: no backend lookup.
+      finish(null, null);
+    } else {
+      loadDefault("regular", [apiPrintType]);
     }
-
-    const loadTemplate = customTemplateId
-      ? getPrintTemplate(customTemplateId).then((response) => response.data.data)
-      : getPrintTemplates({
-          print_type: PRINT_TYPE_TO_API_TYPE[printType] ?? "sales_invoice",
-          print_mode: "regular",
-        }).then(
-          (response) =>
-            response.data.data.find((template) => template.is_default) ?? null,
-        );
-
-    setTemplateLoading(true);
-    loadTemplate
-      .then((template) => {
-        if (mounted) setBackendTemplate(template);
-      })
-      .catch(() => {
-        if (mounted) setBackendTemplate(null);
-      })
-      .finally(() => {
-        if (mounted) setTemplateLoading(false);
-      });
 
     return () => {
       mounted = false;
@@ -329,7 +378,12 @@ function PrintRendererInner({
     resolvedTemplate,
     settings.categoryTemplates,
     settings.selectedTemplate,
+    settings.modeTemplates,
   ]);
+
+  useEffect(() => {
+    onTemplateIssue?.(templateIssue);
+  }, [onTemplateIssue, templateIssue]);
 
   // Mirrors the DesignerCanvas branch further down: a custom designer layout
   // is rendered only for regular-mode invoice-pipeline documents.
@@ -343,7 +397,7 @@ function PrintRendererInner({
     typeof designerKey === "string" &&
     designerKey.startsWith("custom:") &&
     !designerKey.startsWith("custom:thermal:") &&
-    Boolean(backendTemplate?.settings ?? settings.designerSettings);
+    Boolean(backendTemplate?.settings);
 
   useEffect(() => {
     if (!templateLoading) {
@@ -419,10 +473,16 @@ function PrintRendererInner({
     const backendCustomTemplateKey = backendTemplate
       ? (`custom:${backendTemplate.id}` as const)
       : null;
-    const activeTemplate = backendCustomTemplateKey ?? resolvedTemplate;
-    const activeDesignerSettings =
-      backendTemplate?.settings ??
-      settings.designerSettings;
+    // A saved custom pick that could not be loaded renders the built-in
+    // classic template; the global designerSettings belong to whichever
+    // template was last designed and must not stand in for it.
+    const activeTemplate =
+      backendCustomTemplateKey ??
+      (typeof resolvedTemplate === "string" &&
+      resolvedTemplate.startsWith("custom:")
+        ? "classic"
+        : resolvedTemplate);
+    const activeDesignerSettings = backendTemplate?.settings;
 
     if (
       typeof activeTemplate === "string" &&
@@ -531,6 +591,15 @@ const isCancelledOrReversed = (
 // (not inside each template) so it applies to every regular template,
 // thermal, dot matrix and custom designer output.
 export default function PrintRenderer(props: PrintRendererProps) {
+  const { onTemplateIssue } = props;
+  const [templateIssue, setTemplateIssue] = useState<string | null>(null);
+  const handleTemplateIssue = useCallback(
+    (issue: string | null) => {
+      setTemplateIssue(issue);
+      onTemplateIssue?.(issue);
+    },
+    [onTemplateIssue],
+  );
   const isDoc =
     Boolean(props.printType) &&
     invoicePrintTypes.includes(props.printType as string);
@@ -549,7 +618,17 @@ export default function PrintRenderer(props: PrintRendererProps) {
           {bannerText}
         </div>
       )}
-      <PrintRendererInner {...props} />
+      {templateIssue && (
+        // Screen-only: never part of the printed page.
+        <div
+          role="status"
+          data-testid="template-fallback-notice"
+          className="print:hidden mx-auto my-2 w-full rounded border border-amber-400 bg-amber-50 px-3 py-1 text-center text-[12px] text-amber-800"
+        >
+          {templateIssue}
+        </div>
+      )}
+      <PrintRendererInner {...props} onTemplateIssue={handleTemplateIssue} />
     </>
   );
 }

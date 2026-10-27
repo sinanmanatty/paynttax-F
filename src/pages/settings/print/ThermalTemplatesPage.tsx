@@ -14,6 +14,7 @@ import {
   setDefaultPrintTemplate,
   type PrintTemplateRecord,
 } from "../../../services/printSettingsService";
+import { resolveModeTemplate } from "../../../utils/printTemplateResolution";
 
 type ThermalElement = {
   id: string;
@@ -82,16 +83,20 @@ export default function ThermalTemplatesPage() {
 
     getPrintSettings()
       .then((response) => {
-        const selectedTemplate = response.data.data?.selected_template;
-
-        if (!selectedTemplate?.startsWith("custom:thermal:")) return;
-
-        const templateId = Number(
-          selectedTemplate.replace("custom:thermal:", ""),
+        const record = response.data.data;
+        const saved = record?.regular_settings?.global_settings as
+          | { modeTemplates?: unknown }
+          | undefined;
+        const picked = resolveModeTemplate(
+          {
+            modeTemplates: saved?.modeTemplates,
+            selectedTemplate: record?.selected_template,
+          },
+          "thermal",
         );
 
-        if (Number.isFinite(templateId)) {
-          setSelectedCustomTemplateId(templateId);
+        if (picked.kind === "custom") {
+          setSelectedCustomTemplateId(picked.id);
         }
       })
       .catch(() => {
@@ -122,11 +127,15 @@ export default function ThermalTemplatesPage() {
   const handleBuiltInTemplateSelect = (templateId: ThermalTemplate) => {
     setSelectedCustomTemplateId(null);
     updateSetting("thermalTemplate", templateId);
-    updateSetting("selectedTemplate", templateId);
+    // Own thermal slot: the shared selectedTemplate (regular Invoice pick)
+    // and the dot-matrix pick stay untouched.
+    updateSetting("modeTemplates", {
+      ...settings.modeTemplates,
+      thermal: templateId,
+    });
 
     savePrintSettings({
       print_mode: "thermal",
-      selected_template: templateId,
     }).catch(() => {
       // Context/local storage still keeps the visible selection.
     });
@@ -135,7 +144,10 @@ export default function ThermalTemplatesPage() {
   const handleCustomTemplateSelect = (template: PrintTemplateRecord) => {
     setSelectedCustomTemplateId(template.id);
     const selectedTemplate = `custom:thermal:${template.id}` as const;
-    updateSetting("selectedTemplate", selectedTemplate);
+    updateSetting("modeTemplates", {
+      ...settings.modeTemplates,
+      thermal: selectedTemplate,
+    });
 
     setDefaultPrintTemplate(template.id).catch(() => {
       // The visible selection should still respond immediately.
@@ -143,7 +155,6 @@ export default function ThermalTemplatesPage() {
 
     savePrintSettings({
       print_mode: "thermal",
-      selected_template: selectedTemplate,
     }).catch(() => {
       // Local selection remains visible even if backend is offline.
     });

@@ -696,16 +696,19 @@ export default function ThermalDesignerPage() {
           `custom:thermal:${templateResponse.data.data.id}` as SelectedPrintTemplate;
 
         updatePrintSetting("printMode", "thermal");
-        updatePrintSetting("selectedTemplate", selectedTemplate);
+        const modeTemplates = {
+          ...printSettings.modeTemplates,
+          thermal: selectedTemplate,
+        };
+        updatePrintSetting("modeTemplates", modeTemplates);
 
         return savePrintSettings({
           print_mode: "thermal",
-          selected_template: selectedTemplate,
           regular_settings: {
             global_settings: {
               ...printSettings,
               printMode: "thermal",
-              selectedTemplate,
+              modeTemplates,
             } as unknown as Record<string, unknown>,
           },
         });

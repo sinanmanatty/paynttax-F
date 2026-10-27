@@ -458,11 +458,14 @@ export default function DotMatrixDesignerPage() {
 
         localStorage.setItem("dotMatrixTemplate", selectedTemplate as string);
         updatePrintSetting("printMode", "dot_matrix");
-        updatePrintSetting("selectedTemplate", selectedTemplate);
+        const modeTemplates = {
+          ...printSettings.modeTemplates,
+          dot_matrix: selectedTemplate,
+        };
+        updatePrintSetting("modeTemplates", modeTemplates);
 
         return savePrintSettings({
           print_mode: "dot_matrix",
-          selected_template: selectedTemplate,
           dot_matrix_settings: {
             dot_matrix_designer: templateState as unknown as Record<
               string,
@@ -473,7 +476,7 @@ export default function DotMatrixDesignerPage() {
             global_settings: {
               ...printSettings,
               printMode: "dot_matrix",
-              selectedTemplate,
+              modeTemplates,
             } as unknown as Record<string, unknown>,
           },
         });

@@ -19,6 +19,10 @@ import {
   normalizeBarcodeSettings,
 } from "../components/print/settings/barcode/barcodeDesignerTypes";
 import { fetchCompanyProfile } from "../utils/printCompanyProfile";
+import {
+  deriveModeTemplates,
+  type ModeTemplates,
+} from "../utils/printTemplateResolution";
 
 export type PrintMode = "regular" | "thermal" | "dot_matrix";
 export type PaperSize = "A4" | "A5" | "Letter" | "80mm" | "58mm";
@@ -65,6 +69,10 @@ type PrintSettings = {
   paperSize: PaperSize;
   invoiceTemplate: InvoiceTemplate;
   selectedTemplate: SelectedPrintTemplate;
+  // Independent thermal / dot-matrix picks. Before this existed they were
+  // written into selectedTemplate, so picking one overwrote the others. A
+  // legacy mode pick still in selectedTemplate is copied here on load.
+  modeTemplates: ModeTemplates;
   designerSettings: Partial<DesignerSettings> | null;
   // Per-document-category template selection (keyed by category name from ChooseTemplatePage).
   // A value of `null` is an explicit tombstone — see handleClearCategoryTemplate
@@ -139,6 +147,7 @@ const defaultSettings: PrintSettings = {
   paperSize: "A4",
   invoiceTemplate: "classic",
   selectedTemplate: null,
+  modeTemplates: {},
   designerSettings: null,
   categoryTemplates: {},
   thermalTemplate: "thermal_template_1",
@@ -283,6 +292,15 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
             (settingsRecord.selected_template as SelectedPrintTemplate) ??
             (savedSettings?.selectedTemplate as SelectedPrintTemplate | undefined) ??
             prev.selectedTemplate,
+          // Legacy interpretation only (in memory): a thermal / dot-matrix
+          // pick that still lives in the shared selectedTemplate column is
+          // mirrored into its own slot. Nothing is written back on load.
+          modeTemplates: deriveModeTemplates(
+            savedSettings?.modeTemplates ?? prev.modeTemplates,
+            (settingsRecord.selected_template as SelectedPrintTemplate) ??
+              (savedSettings?.selectedTemplate as SelectedPrintTemplate | undefined) ??
+              prev.selectedTemplate,
+          ),
           designerSettings:
             (settingsRecord.designer_settings as Partial<DesignerSettings> | null) ??
             (savedSettings?.designerSettings as Partial<DesignerSettings> | undefined) ??
