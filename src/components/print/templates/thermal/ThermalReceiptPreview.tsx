@@ -5,6 +5,10 @@ import { translate, useLanguage } from "../../../../i18n";
 import { getTaxProfile, printTaxNumberLabel } from "../../../../utils/taxLabels";
 import { hasFinancialBreakdown } from "../../../../utils/printTotalLabel";
 import { thermalFooterText } from "../../../../utils/printDocumentFields";
+import {
+  isLegacyThermalTaxPlaceholder,
+  taxSummaryLabel,
+} from "../../../../utils/printTaxSummaryLabel";
 
 export function formatAmount(
   amount: number | null | undefined,
@@ -870,7 +874,16 @@ function resolveThermalBinding(
       return formatMoney(printData.total, currency);
     case "details.paymentMode":
       return printData.paymentMode || "-";
+    case "details.taxLabel":
+      return taxSummaryLabel(printData);
     default:
+      // Layouts saved before details.taxLabel existed carry a fixed
+      // "VAT (15%):" placeholder. Only that exact untouched text is replaced
+      // at print time (the saved template is not changed); any wording the
+      // user typed themselves prints as authored.
+      if (isLegacyThermalTaxPlaceholder(element)) {
+        return taxSummaryLabel(printData);
+      }
       return element.label;
   }
 }

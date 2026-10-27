@@ -289,7 +289,10 @@ const defaultTemplate: ThermalTemplateState = {
     {
       id: "vat-label",
       type: "text",
-      label: "VAT (15%):",
+      // Bound, not fixed text: prints the tenant's tax name and the
+      // document's rate (only when single), e.g. "GST (18%):".
+      label: "DETAILS.TAXLABEL",
+      binding: "details.taxLabel",
       x: 0.25,
       y: 20.25,
       width: 2.5,
