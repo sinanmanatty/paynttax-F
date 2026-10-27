@@ -1,5 +1,6 @@
 import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney, formatTaxCellLines } from "./invoiceTemplateTypes";
+import { RestaurantOrderRows, RestaurantItemNotes } from "./restaurantBillBlocks";
 import { printTaxNumberLabel } from "../../../../utils/taxLabels";
 
 export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
@@ -50,6 +51,7 @@ export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
                 ))}
               </div>
             )}
+            <RestaurantOrderRows {...props} />
           </div>
         </div>
 
@@ -76,6 +78,7 @@ export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
                 <td className="px-1 py-1">
                   {item.name}
                   <div className="text-[10px]">{item.description}</div>
+                  <RestaurantItemNotes item={item} currency={currency} />
                 </td>
                 <td className="px-1 py-1 text-right">
                   {item.qty}

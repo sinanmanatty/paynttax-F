@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeftRight, ClipboardList, Home, Printer, PlusCircle, Search, Settings, UtensilsCrossed, Maximize, Minimize, Wallet } from "lucide-react";
+import { ArrowLeftRight, ClipboardList, Home, Printer, Receipt, PlusCircle, Search, Settings, UtensilsCrossed, Maximize, Minimize, Wallet } from "lucide-react";
 import { useAuthStore } from "../../../store/authStore";
 import { useLanguage } from "../../../i18n";
 
@@ -35,6 +35,8 @@ type Props = {
   // the caller may manage; absent == the button does not exist.
   onTransferTable?: () => void;
   onReprintKot: () => void;
+  // Saved-bill reprint (Batch 4B). Optional: the button only exists when passed.
+  onOpenBillHistory?: () => void;
   onOpenItem: () => void;
 
   showImages: boolean;
@@ -101,6 +103,7 @@ export default function TopNav({
   onNewOrder,
   onTransferTable,
   onReprintKot,
+  onOpenBillHistory,
   onOpenItem,
   showImages,
   onToggleShowImages,
@@ -293,6 +296,12 @@ export default function TopNav({
       <button type="button" onClick={onReprintKot} title="Reprint KOT (F3)" className={iconGhostButton}>
         <Printer size={16} />
       </button>
+
+      {onOpenBillHistory && (
+        <button type="button" onClick={onOpenBillHistory} title="Reprint Bill" aria-label="Reprint Bill" className={iconGhostButton}>
+          <Receipt size={16} />
+        </button>
+      )}
 
       <button
         type="button"

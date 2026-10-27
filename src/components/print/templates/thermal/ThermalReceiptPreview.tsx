@@ -177,6 +177,34 @@ export default function ThermalReceiptPreview({
             <span className="break-words text-right">{printData?.invoiceDate || "DETAILS.SALEDATE"}</span>
           </div>
 
+          {printData?.orderTypeLabel && (
+            <div className="flex justify-between gap-2">
+              <span className="text-[7px] text-slate-500 shrink-0">{translate("ORDER TYPE")}:</span>
+              <span className="font-bold break-words text-right">{printData.orderTypeLabel}</span>
+            </div>
+          )}
+
+          {printData?.tableName && (
+            <div className="flex justify-between gap-2">
+              <span className="text-[7px] text-slate-500 shrink-0">{translate("TABLE")}:</span>
+              <span className="break-words text-right">{printData.tableName}</span>
+            </div>
+          )}
+
+          {printData?.tokenNumber && (
+            <div className="flex justify-between gap-2">
+              <span className="text-[7px] text-slate-500 shrink-0">{translate("TOKEN")}:</span>
+              <span className="break-words text-right">{printData.tokenNumber}</span>
+            </div>
+          )}
+
+          {printData?.deliveryAddress && (
+            <div className="flex justify-between gap-2">
+              <span className="text-[7px] text-slate-500 shrink-0">{translate("ADDRESS")}:</span>
+              <span className="break-words text-right">{printData.deliveryAddress}</span>
+            </div>
+          )}
+
           {settings.thermalShowCustomer && (
             <div className="flex justify-between gap-2">
               <span className="text-[7px] text-slate-500 shrink-0">
@@ -258,6 +286,7 @@ export default function ThermalReceiptPreview({
                             {item.description}
                           </div>
                         )}
+                        <RestaurantLineNotes item={item} currency={currency} />
                         <div className="text-[7.5px] text-slate-600 mt-1">
                           {showQty && showRate ? (
                             `${item.qty ?? 0} × ${formatAmount(item.price, currency)}`
@@ -308,6 +337,7 @@ export default function ThermalReceiptPreview({
                             {item.description}
                           </div>
                         )}
+                        <RestaurantLineNotes item={item} currency={currency} />
                       </td>
                       {showQty && (
                         <td className="py-1 px-1 text-right align-top whitespace-nowrap">
@@ -395,6 +425,33 @@ export default function ThermalReceiptPreview({
         )}
       </div>
     </div>
+  );
+}
+
+/** Combo membership + persisted line discount under an item name. Renders
+ *  nothing for ordinary (retail) lines, so existing receipts are unchanged. */
+function RestaurantLineNotes({
+  item,
+  currency,
+}: {
+  item: InvoiceTemplateProps["items"][number];
+  currency?: string;
+}) {
+  const discount = Number(item.discountAmount ?? 0);
+  if (!item.comboName && !(discount > 0)) return null;
+  return (
+    <>
+      {item.comboName && (
+        <div className="text-[7px] text-slate-500 break-words">
+          {translate("Combo")}: {item.comboName}
+        </div>
+      )}
+      {discount > 0 && (
+        <div className="text-[7px] text-slate-500">
+          {translate("Disc")}: -{formatAmount(discount, currency)}
+        </div>
+      )}
+    </>
   );
 }
 

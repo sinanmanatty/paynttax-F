@@ -14,6 +14,12 @@ import { formatDisplayDate } from "../../utils/localDate";
 interface InvoiceHistoryModalProps {
   open: boolean;
   onClose: () => void;
+  /** Snapshot builder for the reprint. Defaults to the retail saved-invoice
+   *  snapshot; Restaurant POS passes its bill builder. */
+  buildSnapshot?: typeof buildSavedInvoicePrintSnapshot;
+  /** Optional list filter (Restaurant POS shows restaurant bills only).
+   *  Omitted = every invoice, i.e. the unchanged retail behaviour. */
+  invoiceFilter?: (invoice: InvoiceOut) => boolean;
 }
 
 // Backend's /sale list endpoint has no search param yet (limit/offset
@@ -23,7 +29,12 @@ interface InvoiceHistoryModalProps {
 // browser, but every invoice a cashier is realistically looking for today.
 const RECENT_INVOICE_LIMIT = 200;
 
-export default function InvoiceHistoryModal({ open, onClose }: InvoiceHistoryModalProps) {
+export default function InvoiceHistoryModal({
+  open,
+  onClose,
+  buildSnapshot = buildSavedInvoicePrintSnapshot,
+  invoiceFilter,
+}: InvoiceHistoryModalProps) {
   const [invoices, setInvoices] = useState<InvoiceOut[]>([]);
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
@@ -56,13 +67,14 @@ export default function InvoiceHistoryModal({ open, onClose }: InvoiceHistoryMod
   // Instant client-side filter — no round trip per keystroke.
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return invoices;
-    return invoices.filter(
+    const pool = invoiceFilter ? invoices.filter(invoiceFilter) : invoices;
+    if (!q) return pool;
+    return pool.filter(
       (invoice) =>
         (invoice.invoice_no || "").toLowerCase().includes(q) ||
         (invoice.customer_name || "").toLowerCase().includes(q),
     );
-  }, [query, invoices]);
+  }, [query, invoices, invoiceFilter]);
 
   // "Show the data" = the same invoice template every other document in the
   // app prints through (PrintModalContext/PrintPopupForm), built straight
@@ -87,7 +99,7 @@ export default function InvoiceHistoryModal({ open, onClose }: InvoiceHistoryMod
     setPrintTarget(null);
     if (!full) return;
     openPrintForm("invoice", {
-      ...(await buildSavedInvoicePrintSnapshot(full, banks)),
+      ...(await buildSnapshot(full, banks)),
       _printMode: mode,
     });
   };

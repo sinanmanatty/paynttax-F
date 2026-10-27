@@ -63,11 +63,19 @@ import {
   withKnownKot,
 } from "./posChargesGuards";
 import AdditionalCharges from "../../components/POS/rc/AdditionalCharges";
-import { createInvoice, type InvoiceCreate, type InvoiceItemCreate } from "../../services/billing/invoiceService";
+import { createInvoice, getInvoiceById, type InvoiceCreate, type InvoiceItemCreate } from "../../services/billing/invoiceService";
 import { getCurrentShift, type ShiftDetail } from "../../services/billing/shiftService";
 import { usePrintModal } from "../../context/PrintModalContext";
-import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
-import { getPrintablePaymentMode, resolvePrintBankDetails } from "../../utils/printBankDetails";
+import { getTenantCurrency } from "../../utils/printCompanyProfile";
+import PrinterTypeDialog from "../../components/print/PrinterTypeDialog";
+import InvoiceHistoryModal from "../../components/POS/InvoiceHistoryModal";
+import type { PrintMode } from "../../context/PrintSettingsContext";
+import {
+  buildRestaurantBillPrintSnapshot,
+  isRestaurantInvoice,
+  type RestaurantInvoice,
+  type RestaurantLiveMeta,
+} from "../../utils/restaurantBillPrint";
 import { printKotTicket, printDeliverySlip } from "../../utils/kotPrint";
 import { kotErrorMessage } from "../../utils/kotErrorMessage";
 import { buildKitchenTicketItems, buildKitchenTicketItemsFromKot, buildKotReprintItems } from "../../utils/kotTicketLines";
@@ -1335,6 +1343,31 @@ export default function RestaurantCafePOS() {
 
   const { openPrintForm } = usePrintModal();
 
+  // Customer bill print (Batch 4B). Settle & Print parks the PERSISTED invoice
+  // here until the cashier picks a printer type (PrinterTypeDialog honours the
+  // tenant's "ask printer type" setting). Printing is read-only: it never
+  // calls an invoice/payment/stock/KOT write.
+  const [billToPrint, setBillToPrint] = useState<{ invoice: RestaurantInvoice; live: RestaurantLiveMeta } | null>(null);
+  const [billHistoryOpen, setBillHistoryOpen] = useState(false);
+
+  const handlePrintBill = useCallback(
+    async (mode: PrintMode) => {
+      const target = billToPrint;
+      setBillToPrint(null);
+      if (!target) return;
+      try {
+        openPrintForm("invoice", {
+          ...(await buildRestaurantBillPrintSnapshot(target.invoice, banks, target.live)),
+          _printMode: mode,
+        });
+      } catch (err) {
+        console.error(err);
+        toast.error("Invoice saved, but the print preview failed to load");
+      }
+    },
+    [billToPrint, banks, openPrintForm],
+  );
+
   const handleSettleBill = useCallback(async (printAfter = false) => {
     if (!canSettleBill || settling) return;
     if (v2SettlementBlockedRef.current) {
@@ -1542,52 +1575,30 @@ export default function RestaurantCafePOS() {
       // template the admin picked in Settings -> Print) -- built from the
       // cart/orderMeta this settle just billed, snapshotted before
       // resetOrder() below wipes both.
-      if (printAfter) {
-        const printPaymentMode = getPrintablePaymentMode(
-          { payment_method: paymentMode, payments: splitMode ? splitPayments : [] },
-          paymentMode,
-        );
-        createBasePrintSnapshot({
-          documentTitle: "Invoice",
-          invoiceNo: invoice?.invoice_no || "",
-          invoiceDate: invoice?.invoice_date || new Date().toISOString(),
-        })
-          .then((base) =>
-            openPrintForm("invoice", {
-              ...base,
-              // Once an invoice exists, print from ITS OWN stamped tax
-              // snapshot, not the live company profile (see
-              // POSPaymentPage.tsx's buildPosPrintSnapshot for the same
-              // fix/reasoning) -- `invoice` here is this settle's own
-              // just-created/posted response.
-              country: invoice?.tax_profile_key || invoice?.tax_country || base.country,
-              customerName: orderMeta.customerName || "Cash Sale",
-              customerPhone: orderMeta.customerPhone || "",
-              customerAddress: orderMeta.deliveryAddress || "",
-              paymentMode: printPaymentMode,
-              bankDetails: resolvePrintBankDetails(banks, printPaymentMode, invoice?.bank_id ?? bankId),
-              salesman: orderMeta.waiterName || "",
-              items: (invoice?.items ?? cart).map((l: any) => ({
-                name: l.product_name || l.name,
-                description: "",
-                qty: l.qty,
-                price: l.rate ?? l.price,
-                tax: l.tax_pct ?? l.tax,
-                total: (l.qty ?? 1) * (l.rate ?? l.price ?? 0),
-                components: [],
-              })),
-              subtotal: invoice?.sub_total ?? cartSubtotal,
-              taxAmount: invoice?.tax_amount ?? 0,
-              discount: invoice?.discount_amount ?? (orderMeta.discountAmount || 0),
-              total: invoice?.grand_total ?? cartGrandTotal,
-              amountInWords: "",
-              terms: "",
-            }),
-          )
-          .catch((err) => {
-            console.error(err);
-            toast.error("Invoice saved, but the print preview failed to load");
-          });
+      if (printAfter && invoice) {
+        // The bill prints from the invoice the server just persisted -- re-read
+        // by id so amounts, payments and lines are the saved ones (falls back
+        // to the settle response). Order mode / table are screen-only (not
+        // stored on the invoice), so capture them before the order resets.
+        let saved: RestaurantInvoice = invoice;
+        if (invoice.id != null) {
+          try {
+            const res = await getInvoiceById(invoice.id);
+            saved = res?.data?.data ?? invoice;
+          } catch {
+            /* keep the settle response */
+          }
+        }
+        setBillToPrint({
+          invoice: saved,
+          live: {
+            orderMode: orderMeta.orderType?.order_mode ?? null,
+            tableName: orderMeta.tableName ?? null,
+            tokenNumber: orderMeta.tokenNumber || null,
+            coverCount: orderMeta.coverCount ?? null,
+            deliveryAddress: orderMeta.deliveryAddress || null,
+          },
+        });
       }
 
       resetOrder();
@@ -1628,7 +1639,6 @@ export default function RestaurantCafePOS() {
     splitMode,
     splitAmounts,
     cartGrandTotal,
-    openPrintForm,
     currentShift,
     loadCurrentShift,
     chargesV2,
@@ -1977,6 +1987,7 @@ export default function RestaurantCafePOS() {
         onNewOrder={handleNewOrder}
         onTransferTable={canTransferTables ? handleOpenTransfer : undefined}
         onReprintKot={handleReprintKot}
+        onOpenBillHistory={() => setBillHistoryOpen(true)}
         onOpenItem={() => setOpenItemModalOpen(true)}
         showImages={showImages}
         onToggleShowImages={() => setShowImages((v) => !v)}
@@ -2245,6 +2256,19 @@ export default function RestaurantCafePOS() {
           />
         </div>
       </div>
+
+      <PrinterTypeDialog
+        open={Boolean(billToPrint)}
+        onClose={() => setBillToPrint(null)}
+        onSelect={handlePrintBill}
+      />
+
+      <InvoiceHistoryModal
+        open={billHistoryOpen}
+        onClose={() => setBillHistoryOpen(false)}
+        buildSnapshot={buildRestaurantBillPrintSnapshot}
+        invoiceFilter={isRestaurantInvoice}
+      />
 
       <KotCancellationModal
         open={cancellationModalOpen}

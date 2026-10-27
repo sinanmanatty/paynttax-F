@@ -1,5 +1,6 @@
 import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney, formatTaxCellLines } from "./invoiceTemplateTypes";
+import { RestaurantOrderRows, RestaurantItemNotes } from "./restaurantBillBlocks";
 import { printTaxNumberLabel } from "../../../../utils/taxLabels";
 
 export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
@@ -50,6 +51,7 @@ export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
               </div>
             )}
             <p>Salesman: {props.salesman}</p>
+            <RestaurantOrderRows {...props} />
             <p>Due: {props.dueDate}</p>
           </InfoCard>
         </div>
@@ -77,6 +79,7 @@ export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
                 <td className="px-3 py-3">
                   <div className="font-semibold">{item.name}</div>
                   <div className="text-slate-500">{item.description}</div>
+                  <RestaurantItemNotes item={item} currency={currency} />
                 </td>
                 <td className="px-3 py-3 text-right">{item.qty}</td>
                 <td className="px-3 py-3 text-right">

@@ -1,5 +1,6 @@
 import type { InvoiceTemplateProps } from "./invoiceTemplateTypes";
 import { formatMoney, formatTaxCellLines } from "./invoiceTemplateTypes";
+import { RestaurantOrderRows, RestaurantItemNotes } from "./restaurantBillBlocks";
 import { getTaxProfile, printTaxNumberLabel } from "../../../../utils/taxLabels";
 
 export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
@@ -48,6 +49,7 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
             </div>
           )}
           <p>Salesman: {props.salesman}</p>
+          <RestaurantOrderRows {...props} />
           {taxProfile.key === "uae" && <p>Place of Supply: UAE</p>}
         </div>
       </div>
@@ -72,7 +74,10 @@ export default function ClassicTemplate(props: Partial<InvoiceTemplateProps>) {
           {(props.items ?? []).map((item) => (
             <tr key={item.name} className="border-b border-gray-200">
               <td className="px-2 py-2">{item.name}</td>
-              <td className="px-2 py-2">{item.description}</td>
+              <td className="px-2 py-2">
+                {item.description}
+                <RestaurantItemNotes item={item} currency={currency} />
+              </td>
               <td className="px-2 py-2 text-right">{item.qty}</td>
               <td className="px-2 py-2 text-right">
                 {formatMoney(item.price, currency)}

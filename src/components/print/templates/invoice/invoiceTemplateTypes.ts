@@ -26,6 +26,11 @@ export type InvoiceItem = {
    *  false effective rate). Omitted for normal lines. */
   taxableAmount?: number;
   taxAmount?: number;
+  /** Restaurant bill: line is an additional charge (packaging/delivery/other),
+   *  i.e. a persisted product-less invoice line. */
+  isCharge?: boolean;
+  /** Restaurant bill: combo this line belongs to (persisted bundle_name). */
+  comboName?: string;
 };
 
 export type InvoiceTemplateProps = {
@@ -70,6 +75,12 @@ export type InvoiceTemplateProps = {
   paymentMode: string;
   payments?: Array<{ mode: string; amount: number; bank_id?: number | null }>;
   narration?: string;
+  /** Restaurant bill header rows -- all optional, rendered only when set. */
+  orderTypeLabel?: string;
+  tableName?: string;
+  tokenNumber?: string;
+  coverCount?: number;
+  deliveryAddress?: string;
   bankDetails?: {
     bankName?: string;
     accountName?: string;
