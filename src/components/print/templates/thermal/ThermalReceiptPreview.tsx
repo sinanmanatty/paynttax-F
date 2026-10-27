@@ -184,6 +184,13 @@ export default function ThermalReceiptPreview({
             </div>
           )}
 
+          {printData?.orderTypeLabel === "Dine In" && Number(printData?.coverCount) > 0 && (
+            <div className="flex justify-between gap-2">
+              <span className="text-[7px] text-slate-500 shrink-0">{translate("COVERS")}:</span>
+              <span className="break-words text-right">{printData.coverCount}</span>
+            </div>
+          )}
+
           {printData?.tableName && (
             <div className="flex justify-between gap-2">
               <span className="text-[7px] text-slate-500 shrink-0">{translate("TABLE")}:</span>
@@ -214,7 +221,9 @@ export default function ThermalReceiptPreview({
             </div>
           )}
 
-          {settings.thermalShowCustomerPhone && (
+          {/* Designer preview (no printData) keeps its sample placeholder; a
+              real print hides the row when there is no phone -- never the key. */}
+          {settings.thermalShowCustomerPhone && (isPreview || Boolean(printData?.customerPhone?.trim())) && (
             <div className="flex justify-between gap-2">
               <span className="text-[7px] text-slate-500 shrink-0">{translate("PHONE")}:</span>
               <span className="break-words text-right">{printData?.customerPhone || "DETAILS.CUSTOMERPHONE"}</span>

@@ -9,6 +9,7 @@ export function RestaurantOrderRows(props: Partial<InvoiceTemplateProps>) {
     <>
       <p>Order Type: {props.orderTypeLabel}</p>
       {props.tableName && <p>Table: {props.tableName}</p>}
+      {props.orderTypeLabel === "Dine In" && Number(props.coverCount) > 0 && <p>Covers: {props.coverCount}</p>}
       {props.tokenNumber && <p>Token: {props.tokenNumber}</p>}
     </>
   );

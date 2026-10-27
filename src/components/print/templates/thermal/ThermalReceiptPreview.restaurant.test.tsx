@@ -92,6 +92,42 @@ describe("thermal restaurant bill", () => {
     expect(del.container.textContent).not.toContain("TABLE:");
   });
 
+  it("phone row: shown when valid, hidden (never the key) when missing", () => {
+    const withPhone = render(<ThermalReceiptPreview printData={base} />);
+    expect(withPhone.container.textContent).toContain("PHONE:");
+    expect(withPhone.container.textContent).toContain("9000000001");
+    withPhone.unmount();
+
+    for (const customerPhone of ["", "   ", undefined]) {
+      const r = render(<ThermalReceiptPreview printData={{ ...base, customerPhone }} />);
+      expect(r.container.textContent).not.toContain("PHONE:");
+      expect(r.container.textContent).not.toContain("DETAILS.CUSTOMERPHONE");
+      r.unmount();
+    }
+
+    // designer preview (no data) keeps its sample placeholder
+    const preview = render(<ThermalReceiptPreview />);
+    expect(preview.container.textContent).toContain("DETAILS.CUSTOMERPHONE");
+  });
+
+  it("covers: dine-in with positive count only", () => {
+    const dine = render(
+      <ThermalReceiptPreview printData={{ ...base, orderTypeLabel: "Dine In", coverCount: 3 }} />,
+    );
+    expect(dine.container.textContent).toContain("COVERS:");
+    dine.unmount();
+    for (const extra of [
+      { orderTypeLabel: "Dine In", coverCount: 0 },
+      { orderTypeLabel: "Dine In" },
+      { orderTypeLabel: "Takeaway", coverCount: 3 },
+      { orderTypeLabel: "Delivery", coverCount: 3 },
+    ]) {
+      const r = render(<ThermalReceiptPreview printData={{ ...base, ...extra }} />);
+      expect(r.container.textContent).not.toContain("COVERS:");
+      r.unmount();
+    }
+  });
+
   it("retail snapshot renders no restaurant rows", () => {
     const { container } = render(
       <ThermalReceiptPreview

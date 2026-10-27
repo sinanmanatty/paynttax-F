@@ -40,6 +40,8 @@ const restaurant: InvoiceTemplateProps = {
   ],
 };
 
+const dineWithCovers: InvoiceTemplateProps = { ...restaurant, coverCount: 4 };
+
 const templates = { Classic: ClassicTemplate, Compact: CompactTemplate, Modern: ModernTemplate };
 
 describe("A4 restaurant rows", () => {
@@ -51,6 +53,17 @@ describe("A4 restaurant rows", () => {
       expect(t).toContain("Table: T4");
       expect(t).toContain("Combo: Lunch Combo");
       expect(t).toContain("Discount: -INR 10.00");
+    });
+
+    it(`${name}: covers only for dine-in with a positive count`, () => {
+      const yes = render(<Tpl {...dineWithCovers} />);
+      expect(yes.container.textContent).toContain("Covers: 4");
+      yes.unmount();
+      for (const extra of [{ coverCount: 0 }, { orderTypeLabel: "Takeaway" }, { orderTypeLabel: "Delivery" }]) {
+        const r = render(<Tpl {...dineWithCovers} {...extra} />);
+        expect(r.container.textContent).not.toContain("Covers:");
+        r.unmount();
+      }
     });
 
     it(`${name}: retail snapshot unchanged`, () => {
