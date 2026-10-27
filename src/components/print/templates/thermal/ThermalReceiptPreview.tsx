@@ -82,6 +82,40 @@ export default function ThermalReceiptPreview({
 
   const paddingClass = is58mm ? "px-2.5 py-4" : "px-3.5 py-4";
 
+  // Real receipts never show designer placeholder tokens: a missing company
+  // field is omitted. Tokens are kept only for the designer preview
+  // (no printData).
+  const companyNameText =
+    printData?.companyName?.trim() ||
+    (isPreview ? "COMPANYDETAILS.COMPANYNAME" : "");
+  const customHeaderText =
+    typeof settings.thermalHeaderText === "string"
+      ? settings.thermalHeaderText.trim()
+      : "";
+  // Custom header text is a subtitle; drop it when it repeats the company name.
+  const headerSubtitle = isPreview
+    ? customHeaderText || "COMPANYDETAILS.COMPANYLOCALNAME"
+    : customHeaderText &&
+        customHeaderText.toLowerCase() !==
+          (printData?.companyName?.trim() || "").toLowerCase()
+      ? customHeaderText
+      : "";
+  const companyAddressText =
+    printData?.companyAddress?.trim() ||
+    (isPreview ? "COMPANYDETAILS.ADDRESS" : "");
+  const companyPhoneText =
+    printData?.companyPhone?.trim() ||
+    (isPreview ? "COMPANYDETAILS.PHONENO" : "");
+  const companyTaxText = printData?.trn
+    ? `${printTaxNumberLabel(printData.country)}: ${printData.trn}`
+    : isPreview
+      ? "COMPANYDETAILS.TAXNO"
+      : "";
+  // No legal-document default for real prints: use the snapshot title or omit.
+  const documentTitleText =
+    printData?.documentTitle?.trim() ||
+    (isPreview ? "SIMPLIFIED TAX INVOICE" : "");
+
   const showQty = settings.thermalShowQty;
   const showRate = settings.thermalShowRate;
 
@@ -118,39 +152,43 @@ export default function ThermalReceiptPreview({
               </div>
             )}
 
-            <h1 className="text-[12px] font-bold leading-tight">
-              {printData?.companyName || "COMPANYDETAILS.COMPANYNAME"}
-            </h1>
+            {companyNameText && (
+              <h1 className="text-[12px] font-bold leading-tight">
+                {companyNameText}
+              </h1>
+            )}
 
-            <h2 className="mt-1 text-[10px] font-bold leading-tight">
-              {settings.thermalHeaderText ||
-                printData?.companyName ||
-                (isPreview ? "COMPANYDETAILS.COMPANYLOCALNAME" : "")}
-            </h2>
+            {headerSubtitle && (
+              <h2 className="mt-1 text-[10px] font-bold leading-tight">
+                {headerSubtitle}
+              </h2>
+            )}
 
-            <p className="mt-4 text-[7px] font-semibold text-slate-500">
-              {printData?.companyAddress || "COMPANYDETAILS.ADDRESS"}
-            </p>
-
-            <p className="mt-1 text-[7px] font-semibold text-slate-500">
-              {printData?.companyPhone || "COMPANYDETAILS.PHONENO"}
-            </p>
-
-            {settings.thermalShowTax && (
-              <p className="mt-3 text-[8px] font-bold">
-                {printData?.trn ? `${printTaxNumberLabel(printData.country)}: ${printData.trn}` : "COMPANYDETAILS.TAXNO"}
+            {companyAddressText && (
+              <p className="mt-4 text-[7px] font-semibold text-slate-500">
+                {companyAddressText}
               </p>
+            )}
+
+            {companyPhoneText && (
+              <p className="mt-1 text-[7px] font-semibold text-slate-500">
+                {companyPhoneText}
+              </p>
+            )}
+
+            {settings.thermalShowTax && companyTaxText && (
+              <p className="mt-3 text-[8px] font-bold">{companyTaxText}</p>
             )}
           </div>
         )}
 
         <div className="my-4 border-t-2 border-slate-700" />
 
-        <div className="text-center">
-          <h3 className="text-[8px] font-bold">
-            {printData?.documentTitle || "SIMPLIFIED TAX INVOICE"}
-          </h3>
-        </div>
+        {documentTitleText && (
+          <div className="text-center">
+            <h3 className="text-[8px] font-bold">{documentTitleText}</h3>
+          </div>
+        )}
 
         <div className="mt-6 space-y-2">
           <div className="flex justify-between gap-2">
