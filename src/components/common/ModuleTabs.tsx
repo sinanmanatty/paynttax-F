@@ -2,7 +2,7 @@
 import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
 import { Link, useLocation } from "react-router-dom";
-import { purchaseSubmenuItems } from "../../config/sidebar";
+import { purchaseSubmenuItems, inventorySubmenuItems } from "../../config/sidebar";
 
 type ModuleTab = {
   name: string;
@@ -51,57 +51,12 @@ const inventoryTabs: ModuleTab[] = purchaseSubmenuItems.map((item) => ({
   requiresCategory: item.requiresCategory,
 }));
 
-const creationTabs: ModuleTab[] = [
-  { name: "Customer", path: "/creation/customer", permission: "CUSTOMER" },
-  { name: "Supplier", path: "/creation/supplier", permission: "SUPPLIER" },
-  {
-    name: "Units & Categories",
-    path: "/creation/units-categories",
-    permission: "UNITS_CATEGORIES",
-  },
-  {
-    name: "Barcode Series",
-    path: "/creation/barcode-series",
-    permission: "BARCODE_SERIES",
-  },
-  {
-    name: "Offers & Combos",
-    path: "/creation/offers-combos",
-    permission: "OFFERS_COMBOS",
-  },
-  { name: "Ledger", path: "/creation/ledger", permission: "LEDGER" },
-  {
-    name: "Tax & Tax Models",
-    path: "/creation/tax-tax-models",
-    permission: "TAX_MASTER",
-  },
-  { name: "Bank", path: "/creation/bank", permission: "BANK" },
-  { name: "Branch", path: "/creation/branch", permission: "BRANCH" },
-  { name: "Users", path: "/creation/users", permission: "USERS" },
-  { name: "Employee", path: "/creation/employee", permission: "EMPLOYEE" },
-  { name: "Vehicle", path: "/creation/vehicle", permission: "VEHICLE" },
-  {
-    name: "Stock Location",
-    path: "/creation/stock-location",
-    permission: "STOCK_LOCATION",
-  },
-  {
-    name: "Stock Adjustment Type",
-    path: "/creation/stock-adjustment-type",
-    permission: "STOCK_ADJUSTMENT_TYPE",
-  },
-  { name: "Counter", path: "/creation/counter", permission: "COUNTRIES" },
-  {
-    name: "Departments",
-    path: "/creation/departments",
-    permission: "DEPARTMENTS",
-  },
-  {
-    name: "Account Groups",
-    path: "/creation/account-groups",
-    permission: "ACCOUNT_GROUPS",
-  },
-];
+const creationTabs: ModuleTab[] = inventorySubmenuItems.map((item) => ({
+  name: item.name,
+  path: item.path,
+  permission: item.permission ?? "CREATION",
+  requiresCategory: item.requiresCategory,
+}));
 
 const kotTabs: ModuleTab[] = [
   { name: "Order Type", path: "/kot-masters/order-type", permission: "KOT_MASTERS" },

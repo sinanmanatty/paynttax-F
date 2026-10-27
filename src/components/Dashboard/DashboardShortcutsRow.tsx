@@ -46,7 +46,6 @@ import {
   LayoutGrid,
   Printer,
   Scan,
-  Plus,
 } from "lucide-react";
 import {
   useDashboardShortcuts,
@@ -142,17 +141,6 @@ export default function DashboardShortcutsRow({
           </button>
         );
       })}
-
-      {/* Add Page Button */}
-      <button
-        type="button"
-        onClick={() => navigate("/settings/dashboard-shortcuts")}
-        className="inline-flex h-[38px] items-center gap-1.5 rounded-lg border-2 border-dashed border-[#0146AD] bg-white px-3.5 text-xs font-semibold text-[#0146AD] shadow-xs transition-all duration-150 hover:bg-blue-50/80 active:scale-[0.98]"
-        aria-label="+ Add Page"
-      >
-        <Plus size={16} className="shrink-0" />
-        <span className="whitespace-nowrap">+ Add Page</span>
-      </button>
     </div>
   );
 }

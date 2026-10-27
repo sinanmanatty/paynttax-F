@@ -7,6 +7,7 @@ import { useAuthStore } from "../store/authStore";
 import Sidebar from "../components/layout/Sidebar";
 import ModuleTabs from "../components/common/ModuleTabs";
 import DashboardLayout from "../components/Dashboard/DashboardLayout";
+import SettingsPage from "../pages/settings/settingsPage";
 import { dashboardConfig } from "../config/dashboardConfig";
 
 beforeEach(() => {
@@ -138,15 +139,25 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
       expect(inventoryItem?.permission).toBe("CREATION");
 
       const childNames = inventoryItem?.children?.map((c) => c.name);
-      expect(childNames).toContain("Customer");
-      expect(childNames).toContain("Supplier");
-      expect(childNames).toContain("Units & Categories");
-      expect(childNames).toContain("Barcode Series");
-      expect(childNames).toContain("Offers & Combos");
-      expect(childNames).toContain("Ledger");
-      expect(childNames).toContain("Tax & Tax Models");
-      expect(childNames).toContain("Branch");
-      expect(childNames).toContain("Users");
+      expect(childNames).toEqual([
+        "Customer",
+        "Supplier",
+        "Units & Categories",
+        "Barcode Series",
+        "Offers & Combos",
+        "Ledger",
+        "Tax & Tax Models",
+        "Bank",
+        "Branch",
+        "Users",
+        "Employee",
+        "Vehicle",
+        "Stock Location",
+        "Stock Adjustment Type",
+        "Counter",
+        "Departments",
+        "Account Groups",
+      ]);
     });
 
     it("preserves Accounting, Report, and Settings unchanged", () => {
@@ -178,22 +189,57 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
   });
 
   describe("TASK 2 — Inventory Horizontal Navbar (ModuleTabs)", () => {
-    it("renders all permitted creation tabs for type='creation'", () => {
+    it("renders all permitted creation tabs in exact canonical order for type='creation'", () => {
       render(
         <MemoryRouter initialEntries={["/creation/customer"]}>
           <ModuleTabs type="creation" />
         </MemoryRouter>,
       );
 
-      expect(screen.getByRole("link", { name: "Customer" })).toBeDefined();
-      expect(screen.getByRole("link", { name: "Supplier" })).toBeDefined();
-      expect(screen.getByRole("link", { name: "Units & Categories" })).toBeDefined();
-      expect(screen.getByRole("link", { name: "Barcode Series" })).toBeDefined();
-      expect(screen.getByRole("link", { name: "Offers & Combos" })).toBeDefined();
-      expect(screen.getByRole("link", { name: "Ledger" })).toBeDefined();
-      expect(screen.getByRole("link", { name: "Tax & Tax Models" })).toBeDefined();
-      expect(screen.getByRole("link", { name: "Users" })).toBeDefined();
-      expect(screen.getByRole("link", { name: "Branch" })).toBeDefined();
+      const links = screen.getAllByRole("link");
+      const tabNames = links
+        .map((l) => l.textContent?.trim())
+        .filter((name) =>
+          [
+            "Customer",
+            "Supplier",
+            "Units & Categories",
+            "Barcode Series",
+            "Offers & Combos",
+            "Ledger",
+            "Tax & Tax Models",
+            "Bank",
+            "Branch",
+            "Users",
+            "Employee",
+            "Vehicle",
+            "Stock Location",
+            "Stock Adjustment Type",
+            "Counter",
+            "Departments",
+            "Account Groups",
+          ].includes(name || ""),
+        );
+
+      expect(tabNames).toEqual([
+        "Customer",
+        "Supplier",
+        "Units & Categories",
+        "Barcode Series",
+        "Offers & Combos",
+        "Ledger",
+        "Tax & Tax Models",
+        "Bank",
+        "Branch",
+        "Users",
+        "Employee",
+        "Vehicle",
+        "Stock Location",
+        "Stock Adjustment Type",
+        "Counter",
+        "Departments",
+        "Account Groups",
+      ]);
     });
 
     it("renders purchase horizontal tabs in exact order: Purchase, Return, Order, Report, Item, Stock, Stock Adjustment", () => {
@@ -245,7 +291,7 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
   });
 
   describe("TASK 3 — Dashboard Shortcuts & Charts Redesign", () => {
-    it("renders larger shortcut buttons with green POS, blue others, and '+ Add Page' in default order", () => {
+    it("renders larger shortcut buttons with green POS and blue others in default order without '+ Add Page'", () => {
       const onAction = vi.fn();
       render(
         <MemoryRouter initialEntries={["/dashboard"]}>
@@ -259,8 +305,8 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
         screen.queryByText("Today's billing, stock, and cash flow, live from your data."),
       ).toBeNull();
 
-      // Verify all buttons in default order:
-      // Purchase, Purchase Return, Sales, Sales Return, POS, Users, + Add Page
+      // Verify all buttons in default order without '+ Add Page':
+      // Purchase, Purchase Return, Sales, Sales Return, POS, Users
       const buttons = screen.getAllByRole("button");
       const shortcutLabels = buttons
         .map((b) => b.textContent?.trim())
@@ -283,29 +329,40 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
         "Sales Return",
         "POS",
         "Users",
-        "+ Add Page",
       ]);
+
+      // Confirm '+ Add Page' button is removed from the dashboard shortcut row
+      expect(screen.queryByRole("button", { name: /Add Page/i })).toBeNull();
 
       const posBtn = screen.getByRole("button", { name: "POS" });
       const salesBtn = screen.getByRole("button", { name: "Sales" });
       const purchaseBtn = screen.getByRole("button", { name: "Purchase" });
-      const addPageBtn = screen.getByRole("button", { name: /Add Page/i });
 
-      // Check height: shortcuts 52px, Add Page compact 36-38px
+      // Check height: shortcuts 52px
       expect(posBtn.className).toContain("h-[52px]");
       expect(salesBtn.className).toContain("h-[52px]");
       expect(purchaseBtn.className).toContain("h-[52px]");
-      expect(addPageBtn.className).toContain("h-[38px]");
 
-      // Check colors: POS green, others blue, Add Page outlined blue
+      // Check colors: POS green, others blue
       expect(posBtn.className).toContain("bg-emerald-600");
       expect(salesBtn.className).toContain("bg-[#0146AD]");
       expect(purchaseBtn.className).toContain("bg-[#0146AD]");
-      expect(addPageBtn.className).toContain("border-[#0146AD]");
 
       // Verify onAction trigger
       fireEvent.click(salesBtn);
       expect(onAction).toHaveBeenCalledWith("Sales");
+    });
+
+    it("provides Dashboard Shortcuts management action under Settings", () => {
+      render(
+        <MemoryRouter initialEntries={["/SettingsPage"]}>
+          <SettingsPage />
+        </MemoryRouter>,
+      );
+
+      expect(screen.getByRole("heading", { name: /Dashboard Shortcuts/i })).toBeDefined();
+      const manageLink = screen.getByRole("link", { name: /Manage Shortcuts/i });
+      expect(manageLink.getAttribute("href")).toBe("/settings/dashboard-shortcuts");
     });
 
     it("renders separate Purchase Overview and Sales Overview charts side by side", () => {

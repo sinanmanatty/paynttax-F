@@ -56,6 +56,70 @@ export const purchaseSubmenuItems: SidebarItem[] = [
   },
 ];
 
+export const inventorySubmenuItems: SidebarItem[] = [
+  {
+    name: "Customer",
+    path: "/creation/customer",
+    permission: "CUSTOMER",
+  },
+  {
+    name: "Supplier",
+    path: "/creation/supplier",
+    permission: "SUPPLIER",
+  },
+  {
+    name: "Units & Categories",
+    path: "/creation/units-categories",
+    permission: "UNITS_CATEGORIES",
+  },
+  {
+    name: "Barcode Series",
+    path: "/creation/barcode-series",
+    permission: "BARCODE_SERIES",
+  },
+  {
+    name: "Offers & Combos",
+    path: "/creation/offers-combos",
+    permission: "OFFERS_COMBOS",
+  },
+  { name: "Ledger", path: "/creation/ledger", permission: "LEDGER" },
+  {
+    name: "Tax & Tax Models",
+    path: "/creation/tax-tax-models",
+    permission: "TAX_MASTER",
+  },
+  { name: "Bank", path: "/creation/bank", permission: "BANK" },
+  { name: "Branch", path: "/creation/branch", permission: "BRANCH" },
+  { name: "Users", path: "/creation/users", permission: "USERS" },
+  {
+    name: "Employee",
+    path: "/creation/employee",
+    permission: "EMPLOYEE",
+  },
+  { name: "Vehicle", path: "/creation/vehicle", permission: "VEHICLE" },
+  {
+    name: "Stock Location",
+    path: "/creation/stock-location",
+    permission: "STOCK_LOCATION",
+  },
+  {
+    name: "Stock Adjustment Type",
+    path: "/creation/stock-adjustment-type",
+    permission: "STOCK_ADJUSTMENT_TYPE",
+  },
+  { name: "Counter", path: "/creation/counter", permission: "COUNTRIES" },
+  {
+    name: "Departments",
+    path: "/creation/departments",
+    permission: "DEPARTMENTS",
+  },
+  {
+    name: "Account Groups",
+    path: "/creation/account-groups",
+    permission: "ACCOUNT_GROUPS",
+  },
+];
+
 export const sidebarConfig: Record<string, SidebarItem[]> = {
   administrator: [
     { name: "Dashboard", icon: LayoutDashboard, path: "/dashboard" },
@@ -275,69 +339,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       icon: Package,
       path: "/creation/customer",
       permission: "CREATION",
-      children: [
-        { name: "Users", path: "/creation/users", permission: "USERS" },
-        { name: "Branch", path: "/creation/branch", permission: "BRANCH" },
-        {
-          name: "Customer",
-          path: "/creation/customer",
-          permission: "CUSTOMER",
-        },
-        {
-          name: "Supplier",
-          path: "/creation/supplier",
-          permission: "SUPPLIER",
-        },
-        {
-          name: "Units & Categories",
-          path: "/creation/units-categories",
-          permission: "UNITS_CATEGORIES",
-        },
-        {
-          name: "Barcode Series",
-          path: "/creation/barcode-series",
-          permission: "BARCODE_SERIES",
-        },
-        {
-          name: "Offers & Combos",
-          path: "/creation/offers-combos",
-          permission: "OFFERS_COMBOS",
-        },
-        { name: "Ledger", path: "/creation/ledger", permission: "LEDGER" },
-        {
-          name: "Tax & Tax Models",
-          path: "/creation/tax-tax-models",
-          permission: "TAX_MASTER",
-        },
-        { name: "Bank", path: "/creation/bank", permission: "BANK" },
-        {
-          name: "Employee",
-          path: "/creation/employee",
-          permission: "EMPLOYEE",
-        },
-        { name: "Vehicle", path: "/creation/vehicle", permission: "VEHICLE" },
-        {
-          name: "Stock Location",
-          path: "/creation/stock-location",
-          permission: "STOCK_LOCATION",
-        },
-        {
-          name: "Stock Adjustment Type",
-          path: "/creation/stock-adjustment-type",
-          permission: "STOCK_ADJUSTMENT_TYPE",
-        },
-        { name: "Counter", path: "/creation/counter", permission: "COUNTRIES" },
-        {
-          name: "Departments",
-          path: "/creation/departments",
-          permission: "DEPARTMENTS",
-        },
-        {
-          name: "Account Groups",
-          path: "/creation/account-groups",
-          permission: "ACCOUNT_GROUPS",
-        },
-      ],
+      children: inventorySubmenuItems,
     },
 
     // ======================================================
@@ -732,71 +734,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       icon: Package,
       path: "/creation/customer",
       permission: "CREATION",
-      children: [
-        {
-          name: "Customer",
-          path: "/creation/customer",
-          permission: "CUSTOMER",
-        },
-        {
-          name: "Supplier",
-          path: "/creation/supplier",
-          permission: "SUPPLIER",
-        },
-        {
-          name: "Units & Categories",
-          path: "/creation/units-categories",
-          permission: "UNITS_CATEGORIES",
-        },
-        {
-          name: "Barcode Series",
-          path: "/creation/barcode-series",
-          permission: "BARCODE_SERIES",
-        },
-        {
-          name: "Offers & Combos",
-          path: "/creation/offers-combos",
-          permission: "OFFERS_COMBOS",
-        },
-        { name: "Ledger", path: "/creation/ledger", permission: "LEDGER" },
-        {
-          name: "Tax & Tax Models",
-          path: "/creation/tax-tax-models",
-          permission: "TAX_MASTER",
-        },
-        { name: "Bank", path: "/creation/bank", permission: "BANK" },
-        {
-          name: "Employee",
-          path: "/creation/employee",
-          permission: "EMPLOYEE",
-        },
-        { name: "Vehicle", path: "/creation/vehicle", permission: "VEHICLE" },
-        {
-          name: "Stock Location",
-          path: "/creation/stock-location",
-          permission: "STOCK_LOCATION",
-        },
-        {
-          name: "Stock Adjustment Type",
-          path: "/creation/stock-adjustment-type",
-          permission: "STOCK_ADJUSTMENT_TYPE",
-        },
-        {
-          name: "Counter",
-          path: "/creation/counter",
-          permission: "COUNTRIES",
-        },
-        {
-          name: "Departments",
-          path: "/creation/departments",
-          permission: "DEPARTMENTS",
-        },
-        {
-          name: "Account Groups",
-          path: "/creation/account-groups",
-          permission: "ACCOUNT_GROUPS",
-        },
-      ],
+      children: inventorySubmenuItems,
     },
     {
       name: "Report",
