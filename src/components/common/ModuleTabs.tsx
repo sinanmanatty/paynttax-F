@@ -2,6 +2,7 @@
 import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
 import { Link, useLocation } from "react-router-dom";
+import { purchaseSubmenuItems } from "../../config/sidebar";
 
 type ModuleTab = {
   name: string;
@@ -43,38 +44,12 @@ const billingTabs: ModuleTab[] = [
   { name: "Ledger Fund", path: "/billing/ledger", permission: "LEDGER_FUND" },
 ];
 
-const inventoryTabs: ModuleTab[] = [
-  { name: "Item", path: "/inventory/add-product", permission: "ITEM" },
-  { name: "Stock", path: "/inventory/stock", permission: "STOCK" },
-  { name: "Inventory Units", path: "/inventory/units", permission: "STOCK", requiresCategory: ["HYPERMARKET"] },
-  {
-    name: "Serialized Transfers",
-    path: "/inventory/unit-transfers",
-    permission: "STOCK",
-    requiresCategory: ["HYPERMARKET"],
-  },
-  {
-    name: "Stock Adjustment",
-    path: "/inventory/stock-adjustment",
-    permission: "STOCK_ADJUSTMENT",
-  },
-  { name: "Purchase", path: "/inventory/purchase", permission: "PURCHASE" },
-  {
-    name: "Purchase Return",
-    path: "/inventory/purchase-return",
-    permission: "PURCHASE_RETURN",
-  },
-  {
-    name: "Purchase Order",
-    path: "/inventory/purchase-order",
-    permission: "PURCHASE_ORDER",
-  },
-  {
-    name: "Purchase Report",
-    path: "/inventory/purchase-report",
-    permission: "PURCHASE_REPORT",
-  },
-];
+const inventoryTabs: ModuleTab[] = purchaseSubmenuItems.map((item) => ({
+  name: item.name,
+  path: item.path,
+  permission: item.permission ?? "INVENTORY",
+  requiresCategory: item.requiresCategory,
+}));
 
 const creationTabs: ModuleTab[] = [
   { name: "Customer", path: "/creation/customer", permission: "CUSTOMER" },

@@ -14,6 +14,48 @@ import {
 
 import type { SidebarItem } from "../types/sidebar";
 
+export const purchaseSubmenuItems: SidebarItem[] = [
+  {
+    name: "Purchase",
+    path: "/inventory/purchase",
+    permission: "PURCHASE",
+  },
+  {
+    name: "Purchase Return",
+    path: "/inventory/purchase-return",
+    permission: "PURCHASE_RETURN",
+  },
+  {
+    name: "Purchase Order",
+    path: "/inventory/purchase-order",
+    permission: "PURCHASE_ORDER",
+  },
+  {
+    name: "Purchase Report",
+    path: "/inventory/purchase-report",
+    permission: "PURCHASE_REPORT",
+  },
+  { name: "Item", path: "/inventory/add-product", permission: "ITEM" },
+  { name: "Stock", path: "/inventory/stock", permission: "STOCK" },
+  {
+    name: "Inventory Units",
+    path: "/inventory/units",
+    permission: "STOCK",
+    requiresCategory: ["HYPERMARKET"],
+  },
+  {
+    name: "Serialized Transfers",
+    path: "/inventory/unit-transfers",
+    permission: "STOCK",
+    requiresCategory: ["HYPERMARKET"],
+  },
+  {
+    name: "Stock Adjustment",
+    path: "/inventory/stock-adjustment",
+    permission: "STOCK_ADJUSTMENT",
+  },
+];
+
 export const sidebarConfig: Record<string, SidebarItem[]> = {
   administrator: [
     { name: "Dashboard", icon: LayoutDashboard, path: "/dashboard" },
@@ -166,37 +208,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       icon: ShoppingCart,
       path: "/inventory/purchase",
       permission: "INVENTORY",
-      children: [
-        { name: "Item", path: "/inventory/add-product", permission: "ITEM" },
-        { name: "Stock", path: "/inventory/stock", permission: "STOCK" },
-        { name: "Inventory Units", path: "/inventory/units", permission: "STOCK", requiresCategory: ["HYPERMARKET"] },
-        { name: "Serialized Transfers", path: "/inventory/unit-transfers", permission: "STOCK", requiresCategory: ["HYPERMARKET"] },
-        {
-          name: "Stock Adjustment",
-          path: "/inventory/stock-adjustment",
-          permission: "STOCK_ADJUSTMENT",
-        },
-        {
-          name: "Purchase",
-          path: "/inventory/purchase",
-          permission: "PURCHASE",
-        },
-        {
-          name: "Purchase Return",
-          path: "/inventory/purchase-return",
-          permission: "PURCHASE_RETURN",
-        },
-        {
-          name: "Purchase Order",
-          path: "/inventory/purchase-order",
-          permission: "PURCHASE_ORDER",
-        },
-        {
-          name: "Purchase Report",
-          path: "/inventory/purchase-report",
-          permission: "PURCHASE_REPORT",
-        },
-      ],
+      children: purchaseSubmenuItems,
     },
 
     // ======================================================
@@ -666,37 +678,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       icon: ShoppingCart,
       path: "/inventory/purchase",
       permission: "INVENTORY",
-      children: [
-        { name: "Item", path: "/inventory/add-product", permission: "ITEM" },
-        { name: "Stock", path: "/inventory/stock", permission: "STOCK" },
-        { name: "Inventory Units", path: "/inventory/units", permission: "STOCK", requiresCategory: ["HYPERMARKET"] },
-        { name: "Serialized Transfers", path: "/inventory/unit-transfers", permission: "STOCK", requiresCategory: ["HYPERMARKET"] },
-        {
-          name: "Stock Adjustment",
-          path: "/inventory/stock-adjustment",
-          permission: "STOCK_ADJUSTMENT",
-        },
-        {
-          name: "Purchase",
-          path: "/inventory/purchase",
-          permission: "PURCHASE",
-        },
-        {
-          name: "Purchase Return",
-          path: "/inventory/purchase-return",
-          permission: "PURCHASE_RETURN",
-        },
-        {
-          name: "Purchase Order",
-          path: "/inventory/purchase-order",
-          permission: "PURCHASE_ORDER",
-        },
-        {
-          name: "Purchase Report",
-          path: "/inventory/purchase-report",
-          permission: "PURCHASE_REPORT",
-        },
-      ],
+      children: purchaseSubmenuItems,
     },
 
     // ======================================================

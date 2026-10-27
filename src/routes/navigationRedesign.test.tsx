@@ -100,7 +100,7 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
       expect(childNames).toContain("Ledger Fund");
     });
 
-    it("has Purchase top-level item with path /inventory/purchase and all old inventory children", () => {
+    it("has Purchase top-level item with path /inventory/purchase and all children in exact order", () => {
       const adminItems = sidebarConfig["admin"];
       const purchaseItem = adminItems.find((i) => i.name === "Purchase");
       expect(purchaseItem).toBeDefined();
@@ -108,13 +108,26 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
       expect(purchaseItem?.permission).toBe("INVENTORY");
 
       const childNames = purchaseItem?.children?.map((c) => c.name);
-      expect(childNames).toContain("Item");
-      expect(childNames).toContain("Stock");
-      expect(childNames).toContain("Stock Adjustment");
-      expect(childNames).toContain("Purchase");
-      expect(childNames).toContain("Purchase Return");
-      expect(childNames).toContain("Purchase Order");
-      expect(childNames).toContain("Purchase Report");
+      const coreChildNames = childNames?.filter((name) =>
+        [
+          "Purchase",
+          "Purchase Return",
+          "Purchase Order",
+          "Purchase Report",
+          "Item",
+          "Stock",
+          "Stock Adjustment",
+        ].includes(name),
+      );
+      expect(coreChildNames).toEqual([
+        "Purchase",
+        "Purchase Return",
+        "Purchase Order",
+        "Purchase Report",
+        "Item",
+        "Stock",
+        "Stock Adjustment",
+      ]);
     });
 
     it("has Inventory top-level item moved from Creation pointing to /creation/customer", () => {
@@ -183,6 +196,39 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
       expect(screen.getByRole("link", { name: "Branch" })).toBeDefined();
     });
 
+    it("renders purchase horizontal tabs in exact order: Purchase, Return, Order, Report, Item, Stock, Stock Adjustment", () => {
+      render(
+        <MemoryRouter initialEntries={["/inventory/purchase"]}>
+          <ModuleTabs type="inventory" />
+        </MemoryRouter>,
+      );
+
+      const links = screen.getAllByRole("link");
+      const tabNames = links
+        .map((l) => l.textContent?.trim())
+        .filter((name) =>
+          [
+            "Purchase",
+            "Purchase Return",
+            "Purchase Order",
+            "Purchase Report",
+            "Item",
+            "Stock",
+            "Stock Adjustment",
+          ].includes(name || ""),
+        );
+
+      expect(tabNames).toEqual([
+        "Purchase",
+        "Purchase Return",
+        "Purchase Order",
+        "Purchase Report",
+        "Item",
+        "Stock",
+        "Stock Adjustment",
+      ]);
+    });
+
     it("highlights the active tab with primary blue border class", () => {
       render(
         <MemoryRouter initialEntries={["/creation/supplier"]}>
@@ -245,11 +291,11 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
       const purchaseBtn = screen.getByRole("button", { name: "Purchase" });
       const addPageBtn = screen.getByRole("button", { name: /Add Page/i });
 
-      // Check height approx 52-56px
+      // Check height: shortcuts 52px, Add Page compact 36-38px
       expect(posBtn.className).toContain("h-[52px]");
       expect(salesBtn.className).toContain("h-[52px]");
       expect(purchaseBtn.className).toContain("h-[52px]");
-      expect(addPageBtn.className).toContain("h-[52px]");
+      expect(addPageBtn.className).toContain("h-[38px]");
 
       // Check colors: POS green, others blue, Add Page outlined blue
       expect(posBtn.className).toContain("bg-emerald-600");
