@@ -305,22 +305,29 @@ function PrintRendererInner({
         .catch(() => finish(null, null));
     };
 
-    if (effectivePrintMode === "thermal" && apiPrintType === "service_invoice") {
+    if (
+      (effectivePrintMode === "thermal" || effectivePrintMode === "dot_matrix") &&
+      apiPrintType === "service_invoice"
+    ) {
       // Service Invoice thermal uses only a template saved for
       // service_invoice itself. The shared receipt pick / "receipt" default
       // is a sales-receipt design with no discount, scope, salesman or due
       // date fields, so its totals would not reconcile here: without a
       // Service-specific default the built-in layout prints instead. The
-      // shared template is neither read for this print nor modified.
+      // shared template is neither read for this print nor modified. The
+      // same applies to dot matrix: the shared sales stationery layout is not
+      // borrowed; without a Service default the fixed-width text invoice
+      // prints (DotMatrixPrintPreview).
+      const serviceMode = effectivePrintMode;
       setTemplateLoading(true);
-      getPrintTemplates({ print_type: apiPrintType, print_mode: "thermal" })
+      getPrintTemplates({ print_type: apiPrintType, print_mode: serviceMode })
         .then(
           (response) =>
             response.data.data.find(
               (template) =>
                 template.is_default &&
                 template.is_active !== false &&
-                template.print_mode === "thermal" &&
+                template.print_mode === serviceMode &&
                 template.print_type === apiPrintType,
             ) ?? null,
         )

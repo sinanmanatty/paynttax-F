@@ -11,6 +11,7 @@ import {
   paperCm,
   resolveDotMatrixPaper,
 } from "../../../../utils/dotMatrixGeometry";
+import { buildServiceInvoiceDotMatrixLines } from "../../../../utils/serviceInvoiceDotMatrixText";
 
 type DotField = {
   id: string;
@@ -61,6 +62,12 @@ export default function DotMatrixPrintPreview({
   printData,
   customTemplate,
 }: Props) {
+  // A saved template always wins. Without one, a document that asks for it
+  // (saved Service Invoice) prints the fixed-width text invoice.
+  if (!customTemplate && printData.dotMatrixTextLayout) {
+    return <DotMatrixTextInvoice printData={printData} />;
+  }
+
   const pageSettings = customTemplate?.pageSettings || {};
   const fields =
     customTemplate?.designerFields && customTemplate.designerFields.length > 0
@@ -156,6 +163,30 @@ export default function DotMatrixPrintPreview({
           </div>
         );
       })}
+    </div>
+  );
+}
+
+// 80 columns of 12pt Courier = 20.3cm, inside the default 24.2cm form with a
+// ~1.9cm left margin; 1/6in line pitch (6 lines per inch), the dot-matrix
+// standard. The box grows with the content and breaks across sheets.
+function DotMatrixTextInvoice({ printData }: { printData: Partial<InvoiceTemplateProps> }) {
+  const paper = resolveDotMatrixPaper(null);
+  const lines = buildServiceInvoiceDotMatrixLines(printData);
+  return (
+    <div className="flex justify-center bg-[#f4f7fb] p-6 print:block print:bg-white print:p-0" data-dot-matrix-text="true">
+      <div
+        data-dot-matrix-page={1}
+        className="bg-white text-black shadow-sm print:shadow-none"
+        style={{ width: paperCm(paper.width), minHeight: paperCm(paper.height), padding: "1cm 1.9cm" }}
+      >
+        <pre
+          className="m-0 whitespace-pre"
+          style={{ fontFamily: '"Courier New", Courier, monospace', fontSize: "12pt", lineHeight: "0.4233cm" }}
+        >
+          {lines.join("\n")}
+        </pre>
+      </div>
     </div>
   );
 }

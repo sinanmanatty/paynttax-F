@@ -141,6 +141,11 @@ export type InvoiceTemplateProps = {
   /** Persisted tax split totals (e.g. CGST 9% / SGST 9%) printed under the
    *  tax row (built-in thermal). Only given when they add up to taxAmount. */
   taxBreakdown?: Array<{ label: string; amount: number }>;
+  /** Dot matrix without a saved template for this document: print the
+   *  fixed-width text invoice (utils/serviceInvoiceDotMatrixText.ts) instead
+   *  of the generic stationery positions. Set only by the saved Service
+   *  Invoice snapshot. */
+  dotMatrixTextLayout?: boolean;
 };
 
 export const formatMoney = (

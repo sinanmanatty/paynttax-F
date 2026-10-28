@@ -1,11 +1,12 @@
-// Service Invoice thermal never borrows the shared sales receipt template:
-// only a service_invoice default is used, otherwise the built-in layout.
-// Sales Invoice thermal selection is unchanged.
+// Service Invoice thermal / dot matrix never borrow the shared sales
+// template: only a service_invoice default is used, otherwise the built-in
+// (thermal) or fixed-width text (dot matrix) layout. Sales selection is
+// unchanged.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, waitFor } from "@testing-library/react";
 
 const settings = new Proxy(
-  { printMode: "regular", categoryTemplates: {}, selectedTemplate: null, modeTemplates: { thermal: "custom:thermal:12" },
+  { printMode: "regular", categoryTemplates: {}, selectedTemplate: null, modeTemplates: { thermal: "custom:thermal:12", dot_matrix: "custom:dot_matrix:14" },
     invoiceTemplate: "classic", designerSettings: null, thermalReceiptWidth: "80mm", thermalFontSize: "normal" } as Record<string, unknown>,
   { get: (t, k: string) => (k in t ? t[k] : true) },
 );
@@ -62,5 +63,39 @@ describe("Service Invoice thermal template selection", () => {
     const { findByText } = render(<PrintRenderer printType="invoice" printData={{ ...doc, documentTitle: "Tax Invoice" }} />);
     expect(await findByText("SIMPLIFIED TAX INVOICE")).toBeTruthy();
     expect(mGet).toHaveBeenCalledWith(12);
+  });
+});
+
+const stationery = {
+  id: 14, admin_id: 1, template_name: "its a sample", print_type: "sales_invoice", print_mode: "dot_matrix",
+  selected_template: "dot_matrix_custom", is_default: true, is_active: true,
+  settings: { pageSettings: { paperWidth: 24.2, paperHeight: 28 }, designerFields: [{ id: "customer", label: "CUSTOMER NAME", x: 24, y: 28, width: 130 }] },
+};
+const dmDoc = { ...doc, _printMode: "dot_matrix", dotMatrixTextLayout: true };
+
+describe("Service Invoice dot-matrix template selection", () => {
+  it("ignores the shared sales stationery pick and prints the text invoice", async () => {
+    mGet.mockResolvedValue({ data: { data: stationery } });
+    mList.mockResolvedValue({ data: { data: [stationery] } });
+    const onPage = vi.fn();
+    const { container } = render(<PrintRenderer printType="service_invoice" printData={dmDoc} onDotMatrixPage={onPage} />);
+    await waitFor(() => expect(onPage).toHaveBeenCalledWith(null));            // default paper, not the sales form's
+    expect(mGet).not.toHaveBeenCalled();
+    expect(mList).toHaveBeenCalledWith({ print_type: "service_invoice", print_mode: "dot_matrix" });
+    expect(container.querySelector("pre")?.textContent).toContain("SERVICE INVOICE");
+  });
+
+  it("a dot-matrix default saved for service_invoice is used", async () => {
+    mList.mockResolvedValue({ data: { data: [{ ...stationery, id: 40, print_type: "service_invoice",
+      settings: { ...stationery.settings, designerFields: [{ id: "invoice", label: "INVOICE NO", x: 5, y: 5, width: 90 }] } }] } });
+    const { container } = render(<PrintRenderer printType="service_invoice" printData={dmDoc} />);
+    await waitFor(() => expect(container.textContent).toContain("SRV-0002"));
+    expect(container.querySelector("pre")).toBeNull();
+  });
+
+  it("Sales Invoice dot matrix still uses the shared pick", async () => {
+    mGet.mockResolvedValue({ data: { data: stationery } });
+    render(<PrintRenderer printType="invoice" printData={{ ...doc, _printMode: "dot_matrix", documentTitle: "Tax Invoice" }} />);
+    await waitFor(() => expect(mGet).toHaveBeenCalledWith(14));
   });
 });

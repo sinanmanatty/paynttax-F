@@ -136,6 +136,7 @@ export function withServiceThermalDetails<
   return {
     ...snapshot,
     thermalShowAll: true,
+    dotMatrixTextLayout: true,
     extraDetailRows: [
       { label: printTaxNumberLabel(snapshot.country), value: snapshot.customerTaxId || "" },
       { label: "Salesman", value: snapshot.salesman || "" },
