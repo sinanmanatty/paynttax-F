@@ -35,6 +35,7 @@ export interface ServiceInvoiceCreate {
   phone?: string;
   email?: string;
   employee_id?: number;
+  credit_period?: number;
   currency?: string;
   tax_mode: "exclusive" | "inclusive";
   payment_method: string;

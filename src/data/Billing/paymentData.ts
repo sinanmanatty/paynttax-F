@@ -33,7 +33,8 @@ export const paymentData: Partial<Record<PageType, PaymentSectionConfig>> = {
     methods: defaultMethods,
     showPaymentMethod: true,
     showMultipleMode: true,
-    showAttachment: true,
+    // Hidden: Service Invoice has no attachment storage, so uploads were lost on save.
+    showAttachment: false,
     showNarration: true,
   },
 

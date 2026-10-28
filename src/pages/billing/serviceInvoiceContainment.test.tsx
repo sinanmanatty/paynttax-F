@@ -34,7 +34,11 @@ vi.mock("../../components/Billing/BillingHeaderCard", () => ({
 vi.mock("../../components/Billing/CustomerCreationDrawer", () => ({ default: () => null }));
 vi.mock("../../components/Billing/CreateItemDrawer", () => ({ default: () => null }));
 vi.mock("../../components/Billing/TaxModeToggle", () => ({ default: () => null }));
-vi.mock("../../components/Billing/useCustomers", () => ({ useCustomers: () => ({ customers: [], reloadCustomers: vi.fn() }) }));
+vi.mock("../../components/Billing/useCustomers", () => ({
+  useCustomers: () => ({ customers: [], reloadCustomers: vi.fn() }),
+  useCustomerLedgerBalance: () => ({ balance: { customerId: null, status: "idle" }, refresh: vi.fn() }),
+}));
+vi.mock("../../components/Billing/MoreSalesInfoDrawer", () => ({ default: () => null }));
 
 vi.mock("../../components/Billing/CustomerSelect", () => ({
   default: (p: { onChange: (c: unknown) => void }) => (
@@ -51,9 +55,14 @@ vi.mock("../../components/Billing/ProductTable", () => ({
     return null;
   },
 }));
-let paymentProps: Record<string, unknown> = {};
+type PaymentSectionProps = {
+  onPaymentMethodChange: (method: string) => void;
+  onBankIdChange: (id: number | null) => void;
+  onPaymentsChange: (payments: { id: number; mode: string; amount: number; bank_id?: number | null }[]) => void;
+};
+let paymentProps = {} as PaymentSectionProps;
 vi.mock("../../components/Billing/PaymentSection", () => ({
-  default: (props: Record<string, unknown>) => { paymentProps = props; return null; },
+  default: (props: PaymentSectionProps) => { paymentProps = props; return null; },
 }));
 let grandTotalToReport = 118;
 let summaryProps: Record<string, unknown> & {
@@ -176,7 +185,7 @@ describe("Save switched on: real server save", () => {
   it("the invoice discount is sent and also reduces the taxable amount in the grid", async () => {
     await renderPage(true);
     pickCustomer();
-    act(() => { summaryProps.onDiscountChange(0, 30); });
+    act(() => { summaryProps.onDiscountChange?.(0, 30); });
     expect(tableProps.headerDiscount).toBe(30);                                // ProductTable applies it before tax
     createServiceInvoice.mockResolvedValue({ data: { data: savedInvoice() } });
     await clickSave();
@@ -335,9 +344,10 @@ describe("Save switched on: real server save", () => {
     expect(getServiceInvoiceById).toHaveBeenCalledWith(41);
   });
 
-  it("unsupported header actions are hidden instead of faking behaviour", async () => {
+  it("unsupported header actions are hidden instead of faking behaviour; More Info is connected", async () => {
     await renderPage(true);
-    expect(header.hiddenActions).toEqual(expect.arrayContaining(["create_invoice_from", "more_info", "settings"]));
+    expect(header.hiddenActions).toEqual(expect.arrayContaining(["create_invoice_from", "settings"]));
+    expect(header.hiddenActions).not.toContain("more_info");
   });
 
   it("Reset clears the form and drops the old attempt key", async () => {
@@ -348,7 +358,7 @@ describe("Save switched on: real server save", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));
     expect(summaryProps.discountAmount).toBe(0);
     pickCustomer();
-    act(() => { summaryProps.onGrandTotalChange(118); });        // the remounted grid re-reports its totals
+    act(() => { summaryProps.onGrandTotalChange?.(118); });        // the remounted grid re-reports its totals
     createServiceInvoice.mockResolvedValueOnce({ data: { data: savedInvoice() } });
     await clickSave();
     expect(createServiceInvoice.mock.calls[1][0].idempotency_key).not.toBe(createServiceInvoice.mock.calls[0][0].idempotency_key);

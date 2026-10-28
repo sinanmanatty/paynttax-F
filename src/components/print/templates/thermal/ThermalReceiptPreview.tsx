@@ -76,6 +76,12 @@ export default function ThermalReceiptPreview({
     );
   }
 
+  // Documents that must print every row (Service Invoice) override the
+  // display toggles below; for every other receipt this is false.
+  const showAll = Boolean(printData?.thermalShowAll);
+  const extraDetailRows = (printData?.extraDetailRows || []).filter((row) => row.value?.trim());
+  const taxBreakdown = printData?.taxBreakdown || [];
+
   const is58mm = settings.thermalReceiptWidth === "58mm";
   const widthClass = is58mm ? "w-[220px]" : "w-[280px]";
 
@@ -165,9 +171,11 @@ export default function ThermalReceiptPreview({
   return (
     <div className="flex justify-center bg-[#f4f7fb] p-5">
       <div
-        className={`${widthClass} ${fontClass} ${paddingClass} min-h-[760px] bg-white text-[#0f172a] shadow-sm`}
+        className={`${widthClass} ${fontClass} ${paddingClass} ${showAll ? "" : "min-h-[760px]"} bg-white text-[#0f172a] shadow-sm`}
       >
-        {!settings.hideThermalHeader && (
+        {/* A Service Invoice is a tax invoice: the supplier name and tax
+            number always print, even when the tenant hides the header. */}
+        {(!settings.hideThermalHeader || showAll) && (
           <div className="text-center">
             {settings.thermalShowLogo && (
               <div className="mx-auto mb-2 flex h-12 w-16 flex-col items-center justify-center border border-slate-200 bg-slate-50 text-[7px] text-slate-400">
@@ -200,7 +208,7 @@ export default function ThermalReceiptPreview({
               </p>
             )}
 
-            {settings.thermalShowTax && companyTaxText && (
+            {(settings.thermalShowTax || showAll) && companyTaxText && (
               <p className="mt-3 text-[8px] font-bold">{companyTaxText}</p>
             )}
           </div>
@@ -210,7 +218,7 @@ export default function ThermalReceiptPreview({
 
         {documentTitleText && (
           <div className="text-center">
-            <h3 className="text-[8px] font-bold">{documentTitleText}</h3>
+            <h3 className={`text-[8px] font-bold ${showAll ? "uppercase" : ""}`}>{documentTitleText}</h3>
           </div>
         )}
 
@@ -274,7 +282,7 @@ export default function ThermalReceiptPreview({
             </div>
           )}
 
-          {settings.thermalShowCustomer && (
+          {(settings.thermalShowCustomer || showAll) && (
             <div className="flex justify-between gap-2">
               <span className="text-[7px] text-slate-500 shrink-0">
                 {translate(printData?.partyLabel === "Supplier" ? "SUPPLIER" : "CUSTOMER")}:
@@ -292,7 +300,7 @@ export default function ThermalReceiptPreview({
             </div>
           )}
 
-          {settings.thermalShowPaymode && (
+          {(settings.thermalShowPaymode || showAll) && (
             <>
               <div className="flex justify-between gap-2">
                 <span className="text-[7px] text-slate-500 shrink-0">{translate("PAYMODE")}:</span>
@@ -310,6 +318,13 @@ export default function ThermalReceiptPreview({
               )}
             </>
           )}
+
+          {extraDetailRows.map((row) => (
+            <div key={row.label} className="flex justify-between gap-2">
+              <span className="text-[7px] text-slate-500 shrink-0">{translate(row.label.toUpperCase())}:</span>
+              <span className="break-words text-right">{row.value}</span>
+            </div>
+          ))}
 
           {currency && (
             <div className="flex justify-between gap-2">
@@ -352,7 +367,7 @@ export default function ThermalReceiptPreview({
                     <tr key={`${item.name}-${index}`} className="border-b border-dotted border-slate-300">
                       <td className="py-1.5 pr-1 text-left align-top">
                         <div className="font-medium break-words leading-tight">{item.name || "-"}</div>
-                        {settings.thermalShowItemDescription && item.description && (
+                        {(settings.thermalShowItemDescription || showAll) && item.description && (
                           <div className="text-[7px] text-slate-500 break-words mt-0.5">
                             {item.description}
                           </div>
@@ -403,7 +418,7 @@ export default function ThermalReceiptPreview({
                     <tr key={`${item.name}-${index}`} className="border-b border-dotted border-slate-300">
                       <td className="py-1 pr-1 text-left align-top break-words">
                         <span className="font-medium break-words">{item.name || "-"}</span>
-                        {settings.thermalShowItemDescription && item.description && (
+                        {(settings.thermalShowItemDescription || showAll) && item.description && (
                           <div className="text-[7px] text-slate-500 break-words">
                             {item.description}
                           </div>
@@ -450,7 +465,7 @@ export default function ThermalReceiptPreview({
               </span>
             </div>
 
-            {settings.thermalShowTax &&
+            {(settings.thermalShowTax || showAll) &&
               // Was hardcoding "(15%)" in the label regardless of the actual
               // applied rate — wrong for anything but a flat single-rate 15%
               // sale (UAE VAT is 5%, plus zero-rated/mixed-rate lines are
@@ -466,7 +481,14 @@ export default function ThermalReceiptPreview({
                 </div>
               )}
 
-            {settings.thermalShowDiscount &&
+            {(settings.thermalShowTax || showAll) && taxBreakdown.map((row) => (
+              <div key={row.label} className="flex justify-between items-baseline gap-2 pl-2 text-[7.5px] text-slate-600">
+                <span className="break-words">{row.label}:</span>
+                <span className="shrink-0 text-right whitespace-nowrap">{formatMoney(row.amount, currency)}</span>
+              </div>
+            ))}
+
+            {(settings.thermalShowDiscount || showAll) &&
               (isPreview || Number(printData?.discount) > 0) && (
                 <div className="flex justify-between items-baseline gap-2">
                   <span className="break-words">{translate("DISCOUNT")}:</span>

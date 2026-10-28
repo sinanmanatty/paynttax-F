@@ -16,7 +16,8 @@ import ActionFooter from "../../components/Billing/ActionFooter";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import { inputCls, readOnlyCls } from "../../components/Billing/billingStyles";
-import { useCustomers } from "../../components/Billing/useCustomers";
+import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
+import { useCustomers, useCustomerLedgerBalance } from "../../components/Billing/useCustomers";
 import { todayLocalDate } from "../../utils/localDate";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { useUnsavedNavigationWarning } from "../../hooks/useUnsavedNavigationWarning";
@@ -60,6 +61,33 @@ export const NUMBER_UNAVAILABLE = "—";
 
 type ServiceLine = ServiceFormItem & { specification?: string };
 
+type ServicePaymentRow = {
+  id: number;
+  mode: string;
+  amount: number;
+  bank_id?: number | null;
+  uses_existing_ledger_credit?: boolean;
+};
+
+// The fields the page reads by name are typed; the index signature keeps the
+// generic `h(key, value)` setter and the shared More Info drawer working.
+type ServiceFormState = {
+  currency?: string;
+  tax_mode?: "exclusive" | "inclusive";
+  payment_method?: string;
+  bank_id?: number | null;
+  payments?: ServicePaymentRow[];
+  narration?: string;
+  customer_id?: number | string;
+  customer_name?: string;
+  trn_no?: string;
+  phone?: string;
+  email?: string;
+  employee_id?: number | string;
+  employee_name?: string;
+  [key: string]: unknown;
+};
+
 const Field = BillingField;
 
 function hasMeaningfulServiceValue(formState: Record<string, unknown>) {
@@ -102,7 +130,7 @@ export default function ServiceInvoicePage() {
   const [lastSaved, setLastSaved] = useState<ServiceInvoiceOut | null>(null);
   const [paymentLoadKey, setPaymentLoadKey] = useState(0);
   const [invoiceDate, setInvoiceDate] = useState(todayLocalDate());
-  const [formState, setFormState] = useState<Record<string, unknown>>({
+  const [formState, setFormState] = useState<ServiceFormState>({
     currency: "",
     tax_mode: "exclusive",
     payment_method: "CREDIT",
@@ -128,6 +156,7 @@ export default function ServiceInvoicePage() {
   const [adjustmentAmount, setAdjustmentAmount] = useState(0);
   const [saving, setSaving] = useState(false);
   const [customerDrawerOpen, setCustomerDrawerOpen] = useState(false);
+  const [moreInfoOpen, setMoreInfoOpen] = useState(false);
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
   const hasUnsavedChanges =
     hasMeaningfulServiceValue(formState) ||
@@ -201,6 +230,12 @@ export default function ServiceInvoicePage() {
 
   const h = (key: string, value: unknown) =>
     setFormState((prev) => ({ ...prev, [key]: value }));
+
+  // Same backend-sourced customer closing balance the Sales Invoice shows
+  // (GET /customer/{id}.current_ledger_balance). Keyed on the selected
+  // customer, so switching, clearing or Reset never shows a stale figure.
+  const selectedCustomerId = Number(formState.customer_id || 0) || null;
+  const { balance: customerBalance } = useCustomerLedgerBalance(selectedCustomerId);
 
   const handleCustomerChange = (customer: {
     id?: number | string;
@@ -342,7 +377,7 @@ export default function ServiceInvoicePage() {
       );
     }
     clearForm();
-    setServiceNo(saved.invoice_no);
+    setServiceNo(saved.invoice_no ?? NUMBER_UNAVAILABLE);   // confirmed non-null above
     showingSavedNoRef.current = true;
     try {
       if (shouldPrint) await printSaved(saved);
@@ -394,9 +429,13 @@ export default function ServiceInvoicePage() {
               />
             }
             onPrintClick={handleHeaderPrint}
-            // Not connected for Service Invoice: hidden instead of showing a
-            // button that only pops a placeholder message.
-            hiddenActions={["create_invoice_from", "more_info", "settings"]}
+            // More Info opens the shared drawer (Employee is saved with the
+            // invoice). Create Invoice From and Settings are not connected
+            // for Service Invoice: hidden, not placeholder buttons.
+            hiddenActions={["create_invoice_from", "settings"]}
+            onAction={(action) => {
+              if (action === "more_info") setMoreInfoOpen(true);
+            }}
           />
 
           <div className="grid grid-cols-1 gap-4 border-t border-gray-200 px-4 pb-4 pt-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -492,6 +531,9 @@ export default function ServiceInvoicePage() {
                 <PaymentSection
                   type="service_invoice"
                   saleTotal={grandTotal}
+                  customerBalance={customerBalance}
+                  currency={String(formState.currency || "")}
+                  billingPaymentUi
                   loadKey={paymentLoadKey}
                   paymentMethod={formState.payment_method || "CREDIT"}
                   onPaymentMethodChange={(method) => h("payment_method", method)}
@@ -544,6 +586,16 @@ export default function ServiceInvoicePage() {
           />
         </div>
 
+        <MoreSalesInfoDrawer
+          open={moreInfoOpen}
+          onClose={() => setMoreInfoOpen(false)}
+          title="More Service Info"
+          variant="service_invoice"
+          date={invoiceDate}
+          onDateChange={setInvoiceDate}
+          formState={formState}
+          onFormChange={h}
+        />
         <CustomerCreationDrawer
           open={customerDrawerOpen}
           onClose={() => setCustomerDrawerOpen(false)}

@@ -34,6 +34,12 @@ const clean = (value: unknown): string | undefined => {
   return text ? text : undefined;
 };
 
+const creditPeriod = (value: unknown): number | undefined => {
+  if (value === "" || value === null || value === undefined) return undefined;
+  const days = Math.trunc(Number(value));
+  return Number.isFinite(days) && days >= 0 ? days : undefined;
+};
+
 export function isValidServiceItem(item: ServiceFormItem): boolean {
   return Number(item.product_id || 0) !== 0 && Number(item.qty || 0) > 0;
 }
@@ -94,6 +100,10 @@ export function buildServiceInvoicePayload(input: {
     trn_no: clean(formState.trn_no),
     phone: clean(formState.phone),
     email: clean(formState.email),
+    // More Info > Employee. Omitted for "Default" (no employee chosen).
+    employee_id: Number(formState.employee_id) > 0 ? Number(formState.employee_id) : undefined,
+    // More Info > Credit Period (days). Omitted when blank.
+    credit_period: creditPeriod(formState.credit_period),
     currency: clean(formState.currency),
     tax_mode: formState.tax_mode === "inclusive" ? "inclusive" : "exclusive",
     ...payment,
@@ -108,7 +118,7 @@ export function buildServiceInvoicePayload(input: {
  *  schemas/billing/serviceInvoiceSchema.py; pinned by the payload test). */
 export const SERVICE_INVOICE_REQUEST_FIELDS = [
   "idempotency_key", "invoice_date", "customer_id", "customer_name", "trn_no", "phone", "email",
-  "employee_id", "currency", "tax_mode", "payment_method", "bank_id", "payments",
+  "employee_id", "credit_period", "currency", "tax_mode", "payment_method", "bank_id", "payments",
   "discount_amount", "adjustment_amount", "narration", "items",
 ] as const;
 export const SERVICE_INVOICE_ITEM_FIELDS = [

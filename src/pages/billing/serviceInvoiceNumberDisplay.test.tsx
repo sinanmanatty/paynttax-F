@@ -27,7 +27,10 @@ vi.mock("../../components/Billing/BillingHeaderCard", () => ({
 vi.mock("../../components/Billing/CustomerCreationDrawer", () => ({ default: () => null }));
 vi.mock("../../components/Billing/CreateItemDrawer", () => ({ default: () => null }));
 vi.mock("../../components/Billing/TaxModeToggle", () => ({ default: () => null }));
-vi.mock("../../components/Billing/useCustomers", () => ({ useCustomers: () => ({ customers: [], reloadCustomers: vi.fn() }) }));
+vi.mock("../../components/Billing/useCustomers", () => ({
+  useCustomers: () => ({ customers: [], reloadCustomers: vi.fn() }),
+  useCustomerLedgerBalance: () => ({ balance: { customerId: null, status: "idle" }, refresh: vi.fn() }),
+}));
 
 vi.mock("../../components/Billing/CustomerSelect", () => ({
   default: (p: { onChange: (c: unknown) => void }) => (

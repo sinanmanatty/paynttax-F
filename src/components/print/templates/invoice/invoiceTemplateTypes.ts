@@ -129,6 +129,18 @@ export type InvoiceTemplateProps = {
    *  item invoices (tax amount) stay blank for these. */
   isLedgerDocument?: boolean;
   isVoucher?: boolean;
+  /** Built-in thermal layout: this document must print every row it has
+   *  (item descriptions, discount, payment splits, tax) whatever the
+   *  tenant's thermal display toggles, so the printed totals reconcile.
+   *  Set only by the saved Service Invoice snapshot; absent everywhere else,
+   *  so other receipts print exactly as before. */
+  thermalShowAll?: boolean;
+  /** Extra label/value rows under the document details (built-in thermal),
+   *  e.g. customer GSTIN, salesman, credit period, due date. */
+  extraDetailRows?: Array<{ label: string; value: string }>;
+  /** Persisted tax split totals (e.g. CGST 9% / SGST 9%) printed under the
+   *  tax row (built-in thermal). Only given when they add up to taxAmount. */
+  taxBreakdown?: Array<{ label: string; amount: number }>;
 };
 
 export const formatMoney = (

@@ -16,8 +16,17 @@ type Props = {
   onDateChange: (date: string) => void;
   formState: Record<string, any>;
   onFormChange: (key: string, value: any) => void;
-  variant?: "sale" | "sales_return" | "quotation" | "proforma_invoice" | "sales_order" | "delivery_note" | "purchase_return" | "purchase" | "purchase_order" | "stock_adjustment_create";
+  variant?: "sale" | "sales_return" | "quotation" | "proforma_invoice" | "sales_order" | "delivery_note" | "purchase_return" | "purchase" | "purchase_order" | "stock_adjustment_create" | "service_invoice";
   disableEmployeeBranch?: boolean;
+};
+
+// Service Invoice API accepts 0-3650 days; the input never holds a value outside it.
+const MAX_CREDIT_PERIOD_DAYS = 3650;
+const clampCreditPeriod = (raw: string): string => {
+  if (raw === "") return "";
+  const days = Math.trunc(Number(raw));
+  if (!Number.isFinite(days)) return "";
+  return String(Math.min(MAX_CREDIT_PERIOD_DAYS, Math.max(0, days)));
 };
 
 const inputClass =
@@ -47,6 +56,8 @@ export default function MoreSalesInfoDrawer({
   const [stockLocations, setStockLocations] = useState<Option[]>([]);
   const currentUserId = useAuthStore((s) => s.userId);
 
+  const isService = variant === "service_invoice";
+
   useEffect(() => {
     if (!open) return;
 
@@ -62,6 +73,9 @@ export default function MoreSalesInfoDrawer({
       })
       .catch(() => setEmployees([]));
 
+    // A Service Invoice has no stock location (no stock moves).
+    if (isService) return;
+
     getStockLocations()
       .then((response) => {
         const rows = response?.data?.data ?? response?.data ?? [];
@@ -73,7 +87,7 @@ export default function MoreSalesInfoDrawer({
         );
       })
       .catch(() => setStockLocations([]));
-  }, [open]);
+  }, [open, isService]);
 
   const isSalesReturn   = variant === "sales_return";
   const isQuotation     = variant === "quotation";
@@ -85,7 +99,9 @@ export default function MoreSalesInfoDrawer({
   const isPurchaseOrder = variant === "purchase_order";
   const isStockAdjustment = variant === "stock_adjustment_create";
 
-  const defaultSeries = isSalesReturn
+  const defaultSeries = isService
+    ? "BL-SERVICE"
+    : isSalesReturn
     ? "BL SALE RETURN"
     : isQuotation
       ? "QT-Series"
@@ -135,9 +151,9 @@ export default function MoreSalesInfoDrawer({
         </DrawerField>
 
         <DrawerField label="Series">
-          {defaultSeries === "BL-SALE" ? (
-            // Sales Invoice series is assigned by the backend numbering
-            // service when the invoice is posted -- display only.
+          {defaultSeries === "BL-SALE" || isService ? (
+            // Sales / Service Invoice series is assigned by the backend
+            // numbering service when the invoice is posted -- display only.
             <input value={formState.series || defaultSeries} readOnly disabled className={inputClass} />
           ) : (
             <Select value={formState.series || defaultSeries} onChange={(e) => onFormChange("series", e.target.value)} className={inputClass}>
@@ -171,16 +187,31 @@ export default function MoreSalesInfoDrawer({
           </Select>
         </DrawerField>
 
-        {!isSalesReturn && !isQuotation && !isProforma && !isSalesOrder && !isDeliveryNote && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && !isStockAdjustment && (
+        {(isService || (!isSalesReturn && !isQuotation && !isProforma && !isSalesOrder && !isDeliveryNote && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && !isStockAdjustment)) && (
           <DrawerField label="Credit Period (Days)">
             <div className="grid grid-cols-[1fr_100px] items-center gap-3">
-              <input type="number" min="0" value={formState.credit_period || ""} onChange={(e) => onFormChange("credit_period", e.target.value)} placeholder="Credit Period (Days)" className={inputClass} />
+              <input
+                type="number"
+                min="0"
+                max={isService ? MAX_CREDIT_PERIOD_DAYS : undefined}
+                value={formState.credit_period || ""}
+                onChange={(e) => onFormChange("credit_period", isService ? clampCreditPeriod(e.target.value) : e.target.value)}
+                placeholder="Credit Period (Days)"
+                className={inputClass}
+              />
               <span className="font-semibold text-[#24395d]">{dueDate}</span>
             </div>
           </DrawerField>
         )}
 
-        {!isQuotation && !isProforma && (
+        {isService && (
+          // A Service Invoice moves no stock: shown for parity with Sales, never editable.
+          <DrawerField label="Stock Location">
+            <input value="IN Store" readOnly disabled className={inputClass} />
+          </DrawerField>
+        )}
+
+        {!isService && !isQuotation && !isProforma && (
           <DrawerField label="Stock Location">
             <Select
               value={formState.stock_location_id || ""}
@@ -194,7 +225,7 @@ export default function MoreSalesInfoDrawer({
           </DrawerField>
         )}
 
-        {!isQuotation && !isProforma && !isSalesOrder && !isDeliveryNote && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && !isStockAdjustment && (
+        {!isService && !isQuotation && !isProforma && !isSalesOrder && !isDeliveryNote && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && !isStockAdjustment && (
           <DrawerField label={isSalesReturn ? "Sale Return Ledger" : "Sales Ledger"}>
             <Select value={formState.sales_ledger || (isSalesReturn ? "SALE RETURN" : "SALE")} onChange={(e) => onFormChange("sales_ledger", e.target.value)} className={inputClass}>
               <option value={isSalesReturn ? "SALE RETURN" : "SALE"}>
@@ -212,7 +243,13 @@ export default function MoreSalesInfoDrawer({
           </DrawerField>
         )}
 
-        {!isSalesReturn && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && !isStockAdjustment && (
+        {isService && (
+          <DrawerField label="Pricelist">
+            <input value="Default" readOnly disabled className={inputClass} />
+          </DrawerField>
+        )}
+
+        {!isService && !isSalesReturn && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && !isStockAdjustment && (
           <DrawerField label="Pricelist">
             <Select value={formState.pricelist || "Default"} onChange={(e) => onFormChange("pricelist", e.target.value)} className={inputClass}>
               <option value="Default">Default</option>
