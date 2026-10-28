@@ -17,7 +17,6 @@ import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDra
 import ProductTable, { type InitialItem } from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
-import DocumentHistory from "../../components/Billing/DocumentHistory";
 import { withPartyIdentity } from "../../utils/printPartyIdentity";
 import { buildSavedDocumentPrintSnapshotWithParty, formPrintExtras } from "../../utils/savedDocumentPrint";
 import ActionFooter from "../../components/Billing/ActionFooter";
@@ -732,7 +731,6 @@ export default function ProformaInvoicePage() {
         onLoad={handleLoadDraft}
         onDelete={(id) => deleteDraftProforma(id).then(() => {})}
       />
-      <DocumentHistory kind="proforma_invoice" refreshKey={savedProformaNo ? 1 : 0} />
       {unsavedNavigationWarning}
     </Layout>
   );

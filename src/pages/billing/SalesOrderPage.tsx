@@ -21,7 +21,6 @@ import ProductTable, {
 } from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
-import DocumentHistory from "../../components/Billing/DocumentHistory";
 import { formPrintExtras } from "../../utils/savedDocumentPrint";
 import ActionFooter from "../../components/Billing/ActionFooter";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
@@ -816,7 +815,6 @@ export default function SalesOrderPage() {
           navigate("/billing/order");
         }}
       />
-      <DocumentHistory kind="sales_order" refreshKey={savedOrderNo ? 1 : 0} />
       {unsavedNavigationWarning}
     </Layout>
   );
