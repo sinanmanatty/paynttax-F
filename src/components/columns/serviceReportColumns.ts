@@ -5,8 +5,10 @@ export type ServiceReportRow = {
   invoiceNo: string;
   invoiceDate: string;
   customerName: string;
+  services: string;
   payMode: string;
-  netValue: number;
+  paymentStatus: string;
+  taxableValue: number;
   taxAmount: number;
   netAmount: number;
 };
@@ -15,8 +17,10 @@ export const serviceReportColumns: Column<ServiceReportRow>[] = [
   { key: "invoiceNo", label: "Invoice No" },
   { key: "invoiceDate", label: "Invoice Date" },
   { key: "customerName", label: "Customer Name" },
+  { key: "services", label: "Services" },
   { key: "payMode", label: "Pay Mode" },
-  { key: "netValue", label: "Net Value" },
+  { key: "paymentStatus", label: "Payment Status" },
+  { key: "taxableValue", label: "Taxable Value" },
   { key: "taxAmount", label: "Tax Amount" },
   { key: "netAmount", label: "Net Amount" },
 ];

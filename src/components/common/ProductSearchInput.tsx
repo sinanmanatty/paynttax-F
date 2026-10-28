@@ -32,7 +32,13 @@ interface Props {
   onSelect: (product: Product) => void;
   forPurchase?: boolean;
   onBarcode?: (code: string) => Promise<void>;
+  /** Service Invoice: offer only service / non-inventory items -- the same
+   *  rule the backend enforces (stockRepository.is_inventory_tracked). */
+  serviceOnly?: boolean;
 }
+
+export const isServiceOrNonInventoryProduct = (p: Pick<Product, "item_type" | "is_non_inventory">) =>
+  (p.item_type || "product").toLowerCase() === "service" || p.is_non_inventory === true;
 
 // ── Shared product cache (module-level — one per browser tab, not per
 // component instance) ───────────────────────────────────────────────────────
@@ -105,6 +111,7 @@ export default function ProductSearchInput({
   onSelect,
   forPurchase = false,
   onBarcode,
+  serviceOnly = false,
 }: Props) {
   const businessCategory = useAuthStore((state) => state.businessCategory);
   const canUseElectronics = businessCategory === "HYPERMARKET";
@@ -168,6 +175,7 @@ export default function ProductSearchInput({
     setFiltered(
       products
         .filter((p) => (forPurchase ? true : !isRawMaterial(p)))
+        .filter((p) => !serviceOnly || isServiceOrNonInventoryProduct(p))
         .filter((p) => canUseElectronics || !isSerialized(p))
         .filter(
           (p) => {
@@ -182,7 +190,7 @@ export default function ProductSearchInput({
         )
         .slice(0, 10),
     );
-  }, [search, products, forPurchase, canUseElectronics]);
+  }, [search, products, forPurchase, canUseElectronics, serviceOnly]);
 
   // ── Calculate dropdown position from input element ────────────────────────
   const updateDropPos = () => {

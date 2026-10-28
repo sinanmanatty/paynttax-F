@@ -1,13 +1,26 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
 
 import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
 import {
   serviceReportColumns,
   type ServiceReportRow,
 } from "../../components/columns/serviceReportColumns";
+import {
+  getAllServiceInvoices,
+  getServiceInvoiceById,
+  type ServiceInvoiceOut,
+} from "../../services/billing/serviceInvoiceService";
+import { buildSavedServiceInvoicePrintSnapshot } from "../../utils/savedServiceInvoicePrint";
+import { usePrintableBanks } from "../../utils/printBankDetails";
+import { apiErrorMessage } from "../../utils/apiError";
+import { buildServiceReportRows } from "./serviceReportRows";
 
-const STORAGE_KEY = "paynttax.serviceInvoices";
+// SI-0 hid the old browser-stored invoices (one key shared by every tenant on
+// the browser, no tenant id on the rows). SI-2 reads ONLY the tenant- and
+// branch-scoped server list (GET /service-invoice). The legacy browser data
+// is left untouched for possible recovery and is never read here.
 
 const localDate = (date: Date) => {
   const year = date.getFullYear();
@@ -16,109 +29,100 @@ const localDate = (date: Date) => {
   return `${year}-${month}-${day}`;
 };
 
-const displayDate = (value: string) => {
-  if (!value) return "";
-  const [year, month, day] = value.split("T")[0].split("-");
-  return year && month && day ? `${day}-${month}-${year}` : value;
-};
-
-const isoDate = (value: string) => {
-  if (!value) return "";
-  const [year, month, day] = value.split("T")[0].split("-");
-  return year && month && day ? `${year}-${month}-${day}` : value;
-};
-
-const readServiceInvoices = () => {
-  try {
-    const rows = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    return Array.isArray(rows) ? rows : [];
-  } catch {
-    return [];
-  }
-};
-
-const buildRows = (): ServiceReportRow[] =>
-  readServiceInvoices().map((invoice: any) => ({
-    id: Number(invoice.id || 0),
-    invoiceNo: String(invoice.invoice_no || "-"),
-    invoiceDate: displayDate(String(invoice.invoice_date || "")),
-    customerName: String(invoice.customer_name || "-"),
-    payMode: String(invoice.payment_method || "-").toUpperCase(),
-    netValue: Number(invoice.sub_total || 0),
-    taxAmount: Number(invoice.tax_amount || 0),
-    netAmount: Number(invoice.grand_total || 0),
-    info: [
-      { label: "Invoice No", value: String(invoice.invoice_no || "-") },
-      { label: "Invoice Date", value: displayDate(String(invoice.invoice_date || "")) },
-      { label: "Customer Name", value: String(invoice.customer_name || "-") },
-      { label: "TRN No", value: String(invoice.trn_no || "-") },
-      { label: "Phone Number", value: String(invoice.phone || "-") },
-      { label: "Email", value: String(invoice.email || "-") },
-      { label: "Payment Mode", value: String(invoice.payment_method || "-").toUpperCase() },
-      { label: "Net Value", value: `${Number(invoice.sub_total || 0).toFixed(2)} INR` },
-      { label: "Tax Amount", value: `${Number(invoice.tax_amount || 0).toFixed(2)} INR` },
-      { label: "Net Amount", value: `${Number(invoice.grand_total || 0).toFixed(2)} INR` },
-    ],
-    details: (invoice.items || []).map((item: any, index: number) => ({
-      slNo: index + 1,
-      itemCode: item.product_code || "-",
-      itemName: item.product_name || "-",
-      scope: item.scope || item.specification || "-",
-      qty: Number(item.qty || 0),
-      rate: Number(item.rate || 0).toFixed(2),
-      tax: `${Number(item.tax_pct || 0).toFixed(2)}%`,
-      taxAmount: Number(item.tax_amt || 0).toFixed(2),
-      netAmount: Number(item.total || 0).toFixed(2),
-    })),
-  })) as ServiceReportRow[];
-
-const filterRowsByDate = (
-  rows: ServiceReportRow[],
-  filters?: { fromDate?: string; toDate?: string } | null,
-) => {
-  const from = filters?.fromDate || "";
-  const to = filters?.toDate || "";
-  if (!from && !to) return rows;
-
-  return rows.filter((row) => {
-    const date = isoDate(row.invoiceDate.split("-").reverse().join("-"));
-    if (from && date < from) return false;
-    if (to && date > to) return false;
-    return true;
-  });
-};
+type Filters = { fromDate?: string; toDate?: string } | null | undefined;
 
 export default function ServiceReportPage() {
   const navigate = useNavigate();
+  const banks = usePrintableBanks();
   const today = localDate(new Date());
   const [initialFilters] = useState(() => ({ fromDate: today, toDate: today }));
   const [data, setData] = useState<ServiceReportRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // Only the latest request may write state (a slow older filter must not
+  // overwrite a newer one).
+  const requestId = useRef(0);
 
-  const loadServiceReport = (filters?: { fromDate?: string; toDate?: string } | null) => {
-    setData(filterRowsByDate(buildRows(), filters));
-  };
+  const loadServiceReport = useCallback((filters?: Filters) => {
+    const id = ++requestId.current;
+    setLoading(true);
+    setErrorMessage(null);
+    getAllServiceInvoices({
+      from_date: filters?.fromDate || undefined,
+      to_date: filters?.toDate || undefined,
+    })
+      .then((invoices) => {
+        if (id === requestId.current) setData(buildServiceReportRows(invoices));
+      })
+      .catch((error) => {
+        if (id !== requestId.current) return;
+        setData([]);
+        setErrorMessage(apiErrorMessage(error, "Failed to load the Service Report"));
+      })
+      .finally(() => {
+        if (id === requestId.current) setLoading(false);
+      });
+  }, []);
 
   useEffect(() => {
-    loadServiceReport(initialFilters);
+    let ignore = false;
+    const id = ++requestId.current;
+    getAllServiceInvoices({
+      from_date: initialFilters?.fromDate || undefined,
+      to_date: initialFilters?.toDate || undefined,
+    })
+      .then((invoices) => {
+        if (!ignore && id === requestId.current) {
+          setData(buildServiceReportRows(invoices));
+          setLoading(false);
+        }
+      })
+      .catch((error) => {
+        if (!ignore && id === requestId.current) {
+          setData([]);
+          setErrorMessage(apiErrorMessage(error, "Failed to load the Service Report"));
+          setLoading(false);
+        }
+      });
+    return () => {
+      ignore = true;
+    };
   }, [initialFilters]);
+
+  // Reprint from the persisted invoice (re-read from the server), never from
+  // the table row's formatted strings.
+  const buildPrintData = async (row: ServiceReportRow) => {
+    try {
+      const res = await getServiceInvoiceById(row.id);
+      return await buildSavedServiceInvoicePrintSnapshot(res.data?.data as ServiceInvoiceOut, banks);
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "Could not load the saved invoice for printing"));
+      throw error;
+    }
+  };
 
   const config: ReportPageConfig = {
     breadcrumbType: "service_report",
     title: "Service Report",
-    subtitle: "Keep track of the Service invoices",
+    subtitle: "Saved service invoices",
     subtitleSingle: "Selected service invoice",
     columns: serviceReportColumns,
     data,
+    loading,
+    loadingMessage: "Loading service invoices...",
+    errorMessage,
+    emptyMessage: "No service invoices found for the selected dates.",
     dateKey: "invoiceDate",
     dateColumnKey: "invoiceDate",
-    amountKeys: ["netValue", "taxAmount", "netAmount"],
-    totalKeys: ["netValue", "taxAmount", "netAmount"],
+    amountKeys: ["taxableValue", "taxAmount", "netAmount"],
+    totalKeys: ["taxableValue", "taxAmount", "netAmount"],
     initialFilters,
     serverDateFilter: true,
     onFilterChange: loadServiceReport,
     createRoute: "/billing/service",
     expandable: true,
     actions: { print: true },
+    buildPrintData,
     onActionClick: (type) => {
       if (type === "create") navigate("/billing/service");
     },

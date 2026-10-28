@@ -111,7 +111,7 @@ export default function SummaryCard({
   // precision (backend money2, ROUND_HALF_UP) and payments must equal it
   // exactly -- round the same way here. Other documents keep 4dp.
   const toPayable = (v: number) =>
-    type === "billing" || type === "sales_return" ? round2(v) : v;
+    type === "billing" || type === "sales_return" || type === "service_invoice" ? round2(v) : v;
   const grandTotal = toPayable(
     itemsTotal - discountAmount + adjustmentAmount - offerAdjustment,
   );

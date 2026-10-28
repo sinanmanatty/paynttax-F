@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 
 import Layout from "../../components/layout/Layout";
@@ -20,30 +20,49 @@ import { useCustomers } from "../../components/Billing/useCustomers";
 import { todayLocalDate } from "../../utils/localDate";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { useUnsavedNavigationWarning } from "../../hooks/useUnsavedNavigationWarning";
-import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
+import { getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
+import { getTenantId } from "../../utils/tenant";
 import { taxRegistrationLabel, taxRegistrationPlaceholder } from "../../utils/taxLabels";
+import { apiErrorMessage } from "../../utils/apiError";
+import { usePrintableBanks } from "../../utils/printBankDetails";
+import { isServiceInvoiceSaveEnabled } from "../../config/serviceInvoiceFlag";
+import {
+  createServiceInvoice,
+  getNextServiceInvoiceNo,
+  getServiceInvoiceById,
+  type ServiceInvoiceCreate,
+  type ServiceInvoiceOut,
+} from "../../services/billing/serviceInvoiceService";
+import { buildSavedServiceInvoicePrintSnapshot } from "../../utils/savedServiceInvoicePrint";
+import {
+  attemptFor,
+  buildServiceInvoicePayload,
+  serviceInvoiceErrorText,
+  validateServiceInvoiceForm,
+  type ServiceFormItem,
+  type SubmissionAttempt,
+} from "./serviceInvoicePayload";
 
-const STORAGE_KEY = "paynttax.serviceInvoices";
-const COUNTER_KEY = "paynttax.serviceInvoiceCounter";
+// SI-0 containment (2026-10-28) removed the old browser-only save: it wrote
+// to one localStorage key shared by every tenant on the browser, with no
+// server record, no accounting and no GST. SI-2 saves through the server
+// (POST /service-invoice) instead. Anything already in the old browser keys
+// ("paynttax.serviceInvoices" / "paynttax.serviceInvoiceCounter") is left
+// untouched for possible recovery: this page neither reads, writes nor
+// migrates it, and never derives an invoice number from it.
+//
+// Saving is behind a release switch (config/serviceInvoiceFlag.ts) that is
+// off until the migration has been applied and the browser checklist passed.
+const SAVE_DISABLED_MESSAGE =
+  "Service Invoice saving is temporarily disabled until server-side saving and accounting are available.";
+export const NUMBER_LOADING = "Loading...";
+export const NUMBER_UNAVAILABLE = "—";
 
-type ServiceLine = {
-  product_id?: number;
-  product_name?: string;
-  product_code?: string;
-  qty?: number;
-  unit?: string;
-  rate?: number;
-  discount_pct?: number;
-  tax_pct?: number;
-  scope?: string;
-  specification?: string;
-};
-
-const nextServiceNo = () => String(Number(localStorage.getItem(COUNTER_KEY) || "0") + 1);
+type ServiceLine = ServiceFormItem & { specification?: string };
 
 const Field = BillingField;
 
-function hasMeaningfulServiceValue(formState: Record<string, any>) {
+function hasMeaningfulServiceValue(formState: Record<string, unknown>) {
   return Object.entries(formState).some(([key, value]) => {
     // Currency is no longer user-editable here (see the tenant-currency
     // effect below) -- it always holds the tenant default, so its value
@@ -69,16 +88,29 @@ export default function ServiceInvoicePage() {
   const companyTaxProfile = usePrintCompanyProfile();
   const { openPrintForm } = usePrintModal();
   const getItemsRef = useRef<(() => ServiceLine[]) | null>(null);
+  const saveEnabled = isServiceInvoiceSaveEnabled();
+  const banks = usePrintableBanks();
+  // One key per logical save attempt (see serviceInvoicePayload.attemptFor).
+  const attemptRef = useRef<SubmissionAttempt | null>(null);
+  const inFlightRef = useRef(false);
+  const loadGeneration = useRef(0);
+  const showingSavedNoRef = useRef(false);
 
-  const [serviceNo, setServiceNo] = useState(nextServiceNo);
+  // Advisory preview of the next server number; the real one is assigned
+  // (and locked) by the server on save and shown from its response.
+  const [serviceNo, setServiceNo] = useState(NUMBER_LOADING);
+  const [lastSaved, setLastSaved] = useState<ServiceInvoiceOut | null>(null);
+  const [paymentLoadKey, setPaymentLoadKey] = useState(0);
   const [invoiceDate, setInvoiceDate] = useState(todayLocalDate());
-  const [formState, setFormState] = useState<Record<string, any>>({
+  const [formState, setFormState] = useState<Record<string, unknown>>({
     currency: "",
     tax_mode: "exclusive",
     payment_method: "CREDIT",
     payments: [],
   });
   const [subTotal, setSubTotal] = useState(0);
+  const [taxableTotal, setTaxableTotal] = useState(0);
+  const [taxComponents, setTaxComponents] = useState<{ component_name: string; amount: number }[]>([]);
   const [taxAmount, setTaxAmount] = useState(0);
   // Real single tax rate across active taxable rows (from
   // ProductTable.onTaxRateChange) -- "multiple" when 2+ distinct
@@ -123,10 +155,65 @@ export default function ServiceInvoicePage() {
     });
   }, [formState.currency]);
 
-  const h = (key: string, value: any) =>
+  const loadNextNo = useCallback(() => {
+    const generation = ++loadGeneration.current;
+    const requestTenant = getTenantId();
+    setServiceNo(NUMBER_LOADING);
+
+    Promise.resolve(getNextServiceInvoiceNo())
+      .then((res) => {
+        if (generation !== loadGeneration.current) return;
+        if (getTenantId() !== requestTenant) return;
+        const no = res?.data?.data?.invoice_no;
+        setServiceNo(typeof no === "string" && no.trim() ? no.trim() : NUMBER_UNAVAILABLE);
+      })
+      .catch(() => {
+        if (generation !== loadGeneration.current) return;
+        if (getTenantId() !== requestTenant) return;
+        setServiceNo(NUMBER_UNAVAILABLE);
+      });
+  }, []);
+
+  const currentTenant = getTenantId();
+
+  useEffect(() => {
+    let ignore = false;
+    const generation = ++loadGeneration.current;
+    const requestTenant = currentTenant;
+
+    Promise.resolve(getNextServiceInvoiceNo())
+      .then((res) => {
+        if (!ignore && generation === loadGeneration.current && getTenantId() === requestTenant) {
+          const no = res?.data?.data?.invoice_no;
+          setServiceNo(typeof no === "string" && no.trim() ? no.trim() : NUMBER_UNAVAILABLE);
+        }
+      })
+      .catch(() => {
+        if (!ignore && generation === loadGeneration.current && getTenantId() === requestTenant) {
+          setServiceNo(NUMBER_UNAVAILABLE);
+        }
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [currentTenant]);
+
+  const h = (key: string, value: unknown) =>
     setFormState((prev) => ({ ...prev, [key]: value }));
 
-  const handleCustomerChange = (customer: any) => {
+  const handleCustomerChange = (customer: {
+    id?: number | string;
+    name?: string;
+    trn?: string;
+    phone?: string;
+    email?: string;
+    [key: string]: unknown;
+  }) => {
+    if (showingSavedNoRef.current) {
+      showingSavedNoRef.current = false;
+      loadNextNo();
+    }
     setFormState((prev) => ({
       ...prev,
       customer_id: customer.id,
@@ -137,10 +224,11 @@ export default function ServiceInvoicePage() {
     }));
   };
 
-  const resetPage = () => {
-    setServiceNo(nextServiceNo());
+  const clearForm = useCallback(() => {
+    attemptRef.current = null;
     setInvoiceDate(todayLocalDate());
     setTableResetKey((k) => k + 1);
+    setPaymentLoadKey((k) => k + 1);
     setFormState({
       currency: "",
       tax_mode: "exclusive",
@@ -148,121 +236,138 @@ export default function ServiceInvoicePage() {
       payments: [],
     });
     setSubTotal(0);
+    setTaxableTotal(0);
+    setTaxComponents([]);
     setTaxAmount(0);
     setItemsTotal(0);
     setGrandTotal(0);
     setDiscountAmount(0);
     setAdjustmentAmount(0);
-  };
+  }, []);
 
-  const validItems = () => {
-    const items = getItemsRef.current ? getItemsRef.current() : [];
-    return items.filter(
-      (item) =>
-        Number(item.product_id || 0) !== 0 &&
-        Number(item.qty || 0) > 0,
-    );
+  const resetPage = useCallback(() => {
+    // Reset starts a new logical invoice: the old attempt's key is dropped
+    // and the next available number is fetched again.
+    showingSavedNoRef.current = false;
+    clearForm();
+    loadNextNo();
+  }, [clearForm, loadNextNo]);
+
+  const currentItems = (): ServiceLine[] => (getItemsRef.current ? getItemsRef.current() : []);
+
+  // Print always comes from persisted server data, never from the form.
+  const printSaved = async (saved: ServiceInvoiceOut) => {
+    openPrintForm("service_invoice", await buildSavedServiceInvoicePrintSnapshot(saved, banks));
   };
 
   const persistServiceInvoice = async (shouldPrint = false) => {
-    if (!formState.customer_id) {
-      toast.error("Please select a Customer");
+    if (!saveEnabled) {
+      // Never report success or send anything to the server.
+      toast.error(SAVE_DISABLED_MESSAGE, { id: "service-invoice-save-disabled" });
+      return;
+    }
+    if (inFlightRef.current) return; // repeated click while a save is running
+
+    const items = currentItems();
+    const problem = validateServiceInvoiceForm({
+      customerId: formState.customer_id,
+      items,
+      payments: formState.payments,
+      grandTotal,
+    });
+    if (problem) {
+      toast.error(problem);
       return;
     }
 
-    const items = validItems();
-    if (items.length === 0) {
-      toast.error("Please add at least one service");
-      return;
-    }
-
-    const splits = formState.payments || [];
-    if (splits.length > 0) {
-      const paid = splits.reduce((sum: number, payment: any) => sum + Number(payment.amount || 0), 0);
-      if (Math.abs(paid - grandTotal) > 0.01) {
-        toast.error(`Split payments (${paid.toFixed(2)}) must equal Grand Total (${grandTotal.toFixed(2)})`);
-        return;
-      }
-    }
-
-    setSaving(true);
+    let draft: Omit<ServiceInvoiceCreate, "idempotency_key">;
     try {
-      const invoice = {
-        id: Date.now(),
-        invoice_no: serviceNo,
-        invoice_date: invoiceDate,
-        customer_id: formState.customer_id,
-        customer_name: formState.customer_name,
-        trn_no: formState.trn_no,
-        phone: formState.phone,
-        email: formState.email,
-        // Not a backend call (Service Invoice is localStorage-only), but
-        // keep the same no-fake-INR rule as every other document create
-        // path -- omit rather than force INR if the tenant-currency effect
-        // above hasn't resolved yet.
-        currency: formState.currency || undefined,
-        tax_mode: formState.tax_mode || "exclusive",
-        payment_method: splits.length > 1 ? "MULTIPLE" : formState.payment_method || "CREDIT",
-        payments: splits,
-        sub_total: subTotal,
-        tax_amount: taxAmount,
-        discount_amount: discountAmount,
-        adjustment_amount: adjustmentAmount,
-        grand_total: grandTotal,
-        narration: formState.narration || "",
+      const full = buildServiceInvoicePayload({
+        idempotencyKey: "pending",
+        formState,
+        invoiceDate,
         items,
-        status: "saved",
-        created_at: new Date().toISOString(),
-      };
+        discountAmount,
+        adjustmentAmount,
+      });
+      const rest = { ...full } as Partial<ServiceInvoiceCreate>;
+      delete rest.idempotency_key;
+      draft = rest as Omit<ServiceInvoiceCreate, "idempotency_key">;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Invalid payment details");
+      return;
+    }
 
-      const existing = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-      localStorage.setItem(STORAGE_KEY, JSON.stringify([invoice, ...existing]));
-      localStorage.setItem(COUNTER_KEY, serviceNo);
-      toast.success("Service invoice saved");
-
-      if (shouldPrint) {
-        // Field shape here previously didn't match InvoiceTemplateProps at
-        // all (trnNo/phone/email instead of customerAddress/customerPhone/
-        // trn/companyName, raw ServiceLine[] instead of mapped
-        // {name,description,qty,price,tax,total}) — was silently rendering
-        // blank/undefined in every template. Aligned to the same shape the
-        // other 8 print builders use.
-        const base = await createBasePrintSnapshot({
-          documentTitle: "Service Invoice",
-          invoiceNo: serviceNo,
-          invoiceDate,
-          dueDate: invoiceDate,
-        });
-        openPrintForm("service_invoice", {
-          ...base,
-          customerName: formState.customer_name || "",
-          customerPhone: formState.phone || "",
-          // No real customer-address field exists here either — see
-          // billingPage.tsx buildPrintSnapshot.
-          customerAddress: "",
-          paymentMode: invoice.payment_method,
-          items: items.map((item) => ({
-            name: item.product_name || "",
-            description: item.specification || item.scope || "",
-            qty: item.qty || 0,
-            price: item.rate || 0,
-            tax: item.tax_pct || 0,
-            total: (item.qty || 0) * (item.rate || 0),
-          })),
-          subtotal: subTotal,
-          taxAmount,
-          discount: discountAmount,
-          total: grandTotal,
-          amountInWords: "",
-          terms: formState.narration || "",
+    inFlightRef.current = true;
+    setSaving(true);
+    let saved: ServiceInvoiceOut | null = null;
+    try {
+      const attempt = attemptFor(attemptRef.current, draft, () => crypto.randomUUID());
+      attemptRef.current = attempt;
+      const response = await createServiceInvoice({ ...draft, idempotency_key: attempt.key });
+      const body = response.data?.data as ServiceInvoiceOut | undefined;
+      // Success is shown only for a confirmed, numbered, posted invoice.
+      if (!body?.id || !body.invoice_no || !["posted", "paid"].includes(body.status)) {
+        throw new Error("The server response did not confirm a posted Service Invoice.");
+      }
+      saved = body;
+    } catch (error: unknown) {
+      // The attempt (and its key) is kept: retrying the same details cannot
+      // create a second invoice.
+      const hasResponse = Boolean((error as { response?: unknown })?.response);
+      if (!hasResponse) {
+        toast.error(
+          "Could not confirm the save (no response from the server). Nothing was printed. " +
+            "Retry with the same details - it will not create a duplicate - or check Service Report.",
+          { duration: 9000 },
+        );
+      } else {
+        toast.error(serviceInvoiceErrorText(apiErrorMessage(error, "Failed to save service invoice")), {
+          duration: 9000,
         });
       }
-
-      resetPage();
-    } catch {
-      toast.error("Failed to save service invoice");
-    } finally {
+      inFlightRef.current = false;
       setSaving(false);
+      return;
+    }
+
+    attemptRef.current = null;
+    setLastSaved(saved);
+    toast.success(`Service invoice ${saved.invoice_no} saved`);
+    if (Math.abs(Number(saved.grand_total) - grandTotal) > 0.01) {
+      toast(
+        `Saved total ${Number(saved.grand_total).toFixed(2)} differs from the on-screen total ` +
+          `${grandTotal.toFixed(2)}. The saved (server) amounts are authoritative.`,
+        { duration: 9000 },
+      );
+    }
+    clearForm();
+    setServiceNo(saved.invoice_no);
+    showingSavedNoRef.current = true;
+    try {
+      if (shouldPrint) await printSaved(saved);
+    } catch {
+      toast.error(`Invoice ${saved.invoice_no} is saved, but printing failed. Use Print to try again.`);
+    } finally {
+      inFlightRef.current = false;
+      setSaving(false);
+    }
+  };
+
+  // Header Print: reprint the invoice just saved on this page, re-read from
+  // the server. Past invoices are reprinted from Service Report.
+  const handleHeaderPrint = async () => {
+    if (!lastSaved) {
+      toast.error("Nothing to print yet. Save the invoice first, or reprint a past invoice from Service Report.", {
+        id: "service-invoice-nothing-to-print",
+      });
+      return;
+    }
+    try {
+      const res = await getServiceInvoiceById(lastSaved.id);
+      await printSaved(res.data?.data as ServiceInvoiceOut);
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "Could not load the saved invoice for printing"));
     }
   };
 
@@ -288,11 +393,10 @@ export default function ServiceInvoicePage() {
                 onFormChange={h}
               />
             }
-            onAction={(action) => {
-              if (action === "print") persistServiceInvoice(true);
-              if (action === "more_info") toast("More info fields can be added here when required");
-              if (action === "create_invoice_from") toast("Source selection is not connected yet");
-            }}
+            onPrintClick={handleHeaderPrint}
+            // Not connected for Service Invoice: hidden instead of showing a
+            // button that only pops a placeholder message.
+            hiddenActions={["create_invoice_from", "more_info", "settings"]}
           />
 
           <div className="grid grid-cols-1 gap-4 border-t border-gray-200 px-4 pb-4 pt-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -368,7 +472,10 @@ export default function ServiceInvoicePage() {
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}
+              onTaxableChange={setTaxableTotal}
+              onTaxComponentsChange={setTaxComponents}
               onTaxRateChange={setTaxRate}
+              headerDiscount={discountAmount}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               createItemLabel="Add New Item/Service"
               toolbarRight={
@@ -385,8 +492,11 @@ export default function ServiceInvoicePage() {
                 <PaymentSection
                   type="service_invoice"
                   saleTotal={grandTotal}
+                  loadKey={paymentLoadKey}
                   paymentMethod={formState.payment_method || "CREDIT"}
                   onPaymentMethodChange={(method) => h("payment_method", method)}
+                  bankId={formState.bank_id ?? null}
+                  onBankIdChange={(id) => h("bank_id", id)}
                   payments={formState.payments || []}
                   onPaymentsChange={(payments) => h("payments", payments)}
                   narration={formState.narration || ""}
@@ -398,7 +508,9 @@ export default function ServiceInvoicePage() {
                 <SummaryCard
                   type="service_invoice"
                   subTotal={subTotal}
+                  taxableAmount={taxableTotal}
                   taxAmount={taxAmount}
+                  taxComponents={taxComponents.map((c) => ({ component_name: c.component_name, amount: c.amount }))}
                   itemsTotal={itemsTotal}
                   taxMode={formState.tax_mode || "exclusive"}
                   country={companyTaxProfile.country}
@@ -413,8 +525,15 @@ export default function ServiceInvoicePage() {
             </div>
           </div>
 
+          {!saveEnabled && (
+            <p role="status" className="mx-4 mb-16 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              {SAVE_DISABLED_MESSAGE}
+            </p>
+          )}
+
           <ActionFooter
             sticky
+            actionsDisabled={!saveEnabled}
             grandTotal={grandTotal}
             taxAmount={taxAmount}
             currency={formState.currency || ""}

@@ -51,6 +51,9 @@ export type ReportPageConfig = {
   actions?: TableActions;
   onActionClick?: (type: string, row: any) => void;
   onFilterChange?: (filters: any) => void;
+  /** Builds the print snapshot for one row from persisted data (e.g. a
+   *  server re-read). When absent the row's own formatted values are used. */
+  buildPrintData?: (row: any) => Promise<Record<string, unknown>>;
   initialFilters?: { fromDate?: string; toDate?: string };
   serverDateFilter?: boolean;
   /** Optional extra filter UI rendered alongside the built-in date filter. */
@@ -274,10 +277,17 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
     const documentPrintType = reportPrintTypes[config.breadcrumbType];
 
     if (documentPrintType) {
-      openPrintForm(documentPrintType, {
-        ...(await buildInvoicePrintData(printRow, documentPrintType)),
-        _printMode: printMode,
-      });
+      let snapshot: Record<string, unknown>;
+      try {
+        snapshot = config.buildPrintData
+          ? await config.buildPrintData(printRow)
+          : await buildInvoicePrintData(printRow, documentPrintType);
+      } catch (error) {
+        // buildPrintData reports its own error; never open a print of nothing.
+        if (config.buildPrintData) { setPrintRow(null); return; }
+        throw error;
+      }
+      openPrintForm(documentPrintType, { ...snapshot, _printMode: printMode });
       setPrintRow(null);
       return;
     }

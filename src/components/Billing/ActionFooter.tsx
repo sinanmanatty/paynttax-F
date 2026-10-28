@@ -13,6 +13,9 @@ type ActionFooterProps = {
   tertiaryVariant?: "dark" | "outline";
   saveDraftLabel?: string;
   primaryLoading?: boolean;
+  // Disables Save and Save & Print without the "Saving..." label (e.g. a
+  // document type whose save path is switched off). Reset stays usable.
+  actionsDisabled?: boolean;
   saveDraftLoading?: boolean;
   sticky?: boolean;
   onPrimary: () => void;
@@ -34,6 +37,7 @@ export default function ActionFooter({
   tertiaryVariant = "dark",
   saveDraftLabel = "Save Draft",
   primaryLoading = false,
+  actionsDisabled = false,
   saveDraftLoading = false,
   sticky = false,
   onPrimary,
@@ -121,7 +125,7 @@ export default function ActionFooter({
               // guard at all, unlike primary/draft, so a rapid double-click
               // (or click Save & Print then Save) could fire two save
               // requests before either completed.
-              disabled={primaryLoading}
+              disabled={primaryLoading || actionsDisabled}
               className="h-9 min-w-[132px] rounded-lg border border-blue-600 bg-white px-4 text-sm font-medium text-blue-600 transition-colors hover:bg-blue-50 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {secondaryLabel}
@@ -131,7 +135,7 @@ export default function ActionFooter({
           <button
             type="button"
             onClick={onPrimary}
-            disabled={primaryLoading}
+            disabled={primaryLoading || actionsDisabled}
             className="h-9 min-w-[96px] rounded-lg bg-blue-600 px-5 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
           >
             {primaryLoading ? "Saving..." : primaryLabel}

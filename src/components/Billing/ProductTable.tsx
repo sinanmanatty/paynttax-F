@@ -1117,7 +1117,7 @@ export default function ProductTable({
   // as Sales Invoice.
   const headerAlloc = useMemo(() => {
     if (historicalInvoice) return null;
-    const hd = (type === "billing" || type === "sales_return") && !isPresetMode
+    const hd = (type === "billing" || type === "sales_return" || type === "service_invoice") && !isPresetMode
       ? Number(headerDiscount) || 0 : 0;
     if (hd <= 0 || promotionRows.length === 0) return null;
 
@@ -1851,6 +1851,7 @@ export default function ProductTable({
                               value={String(val)}
                               forPurchase={forPurchase}
                               onBarcode={type === "billing" && !isPresetMode ? handleBarcodeScanned : undefined}
+                              serviceOnly={type === "service_invoice"}
                               onSelect={(product) =>
                                 handleProductSelect(rowIdx, product)
                               }
