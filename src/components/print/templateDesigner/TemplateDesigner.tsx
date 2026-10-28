@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import hotToast from "react-hot-toast";
 import { LayoutList, Minus, Plus, Scan, SlidersHorizontal, X } from "lucide-react";
 
 import DesignerToolbar from "./DesignerToolbar";
@@ -80,8 +81,30 @@ export default function TemplateDesigner() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { t } = useLanguage();
-  const { settings: printSettings, updateSetting: updatePrintSetting } =
-    usePrintSettings();
+  const {
+    settings: printSettings,
+    updateSetting: updatePrintSetting,
+    settingsReady: printSettingsReady,
+    tenantKey: printTenantKey,
+    retrySettingsLoad,
+    saveStatus: printSaveStatus,
+  } = usePrintSettings();
+  // handleSave PUTs the full global_settings blob itself, after awaiting the
+  // template create/update. Read the print settings at that moment, not
+  // from the click-time closure, and only if they are still the loaded
+  // settings of the tenant that clicked Save.
+  const printSettingsGate = useRef({
+    ready: printSettingsReady,
+    tenant: printTenantKey,
+    settings: printSettings,
+  });
+  useEffect(() => {
+    printSettingsGate.current = {
+      ready: printSettingsReady,
+      tenant: printTenantKey,
+      settings: printSettings,
+    };
+  }, [printSettingsReady, printTenantKey, printSettings]);
   const hydrated = useRef(false);
   const templateIdParam = searchParams.get("templateId");
   const categoryParam = searchParams.get("category");
@@ -129,6 +152,9 @@ export default function TemplateDesigner() {
   const [saveStatus, setSaveStatus] = useState<
     "idle" | "saving" | "saved" | "error"
   >("idle");
+  // Reset is saved through PrintSettingsProvider (see handleReset). While
+  // true, the toolbar shows the provider's save status for that save.
+  const [showingResetSave, setShowingResetSave] = useState(false);
   const [loadedTemplate, setLoadedTemplate] =
     useState<PrintTemplateRecord | null>(null);
 
@@ -206,7 +232,23 @@ export default function TemplateDesigner() {
   };
 
   const handleSave = () => {
+    setShowingResetSave(false);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+
+    // The settings PUT below sends every global setting. Until the tenant's
+    // settings have loaded (or after the load failed) they are only
+    // cache/defaults, and the backend's merge would overwrite the saved
+    // ones with them. Refuse; the design stays in the editor and draft.
+    if (!printSettingsReady || !printTenantKey) {
+      retrySettingsLoad();
+      setSaveStatus("error");
+      hotToast.error(
+        t("Print settings are not loaded yet. Your design is kept; please try saving again."),
+        { id: "template-designer-settings-not-loaded" },
+      );
+      return;
+    }
+    const savingTenant = printTenantKey;
     setSaveStatus("saving");
 
     const templatePayload = {
@@ -228,6 +270,14 @@ export default function TemplateDesigner() {
 
     saveTemplate
       .then((templateResponse) => {
+        // Tenant changed (logout / other login) or settings reloading while
+        // the template request was in flight: a PUT now would carry another
+        // session's state or unloaded defaults. Stop before writing.
+        const gate = printSettingsGate.current;
+        if (!gate.ready || gate.tenant !== savingTenant) {
+          throw new Error("Print settings changed tenant or are not loaded");
+        }
+        const currentPrintSettings = gate.settings;
         const templateId = templateResponse.data.data.id;
         const selectedTemplate = `custom:${templateId}` as SelectedPrintTemplate;
         const templateCategory = resolveCategory(
@@ -235,7 +285,7 @@ export default function TemplateDesigner() {
           templateResponse.data.data.print_type,
         );
         const categoryTemplates = {
-          ...printSettings.categoryTemplates,
+          ...currentPrintSettings.categoryTemplates,
           [templateCategory]: selectedTemplate,
         };
 
@@ -249,7 +299,7 @@ export default function TemplateDesigner() {
           designer_settings: settings as unknown as Record<string, unknown>,
           regular_settings: {
             global_settings: {
-              ...printSettings,
+              ...currentPrintSettings,
               printMode: "regular",
               selectedTemplate,
               designerSettings: settings,
@@ -282,23 +332,25 @@ export default function TemplateDesigner() {
     setActiveSection("general");
 
     if (hydrated.current) {
-      setSaveStatus("saving");
-      savePrintSettings({
-        print_mode: "regular",
-        designer_settings: defaultDesignerSettings as unknown as Record<
-          string,
-          unknown
-        >,
-      })
-        .then(() => {
-          setSaveStatus("saved");
-          window.setTimeout(() => setSaveStatus("idle"), 2000);
-        })
-        .catch(() => {
-          setSaveStatus("error");
-        });
+      // Previously a direct PUT of { print_mode, designer_settings } that
+      // left the provider's copy untouched, so its next autosave (or one
+      // already pending) wrote the old designerSettings / printMode back.
+      // Updating the provider instead keeps both sides in step: its
+      // debounced save folds any pending autosave into one PUT carrying
+      // the reset values, and it only saves once this tenant's settings
+      // have loaded (held and replayed otherwise). A failed PUT leaves the
+      // reset in the provider's state, so the next save retries it.
+      updatePrintSetting("printMode", "regular");
+      updatePrintSetting("designerSettings", defaultDesignerSettings);
+      setShowingResetSave(true);
     }
   };
+
+  const toolbarSaveStatus: typeof saveStatus = showingResetSave
+    ? printSaveStatus === "saved" || printSaveStatus === "error" || printSaveStatus === "idle"
+      ? printSaveStatus
+      : "saving"
+    : saveStatus;
 
   const categoryLabel =
     CATEGORY_DISPLAY_LABEL[resolveCategory(categoryParam, resolvePrintType(categoryParam))] ||
@@ -310,7 +362,7 @@ export default function TemplateDesigner() {
         categoryLabel={categoryLabel}
         onReset={handleReset}
         onSave={handleSave}
-        saveStatus={saveStatus}
+        saveStatus={toolbarSaveStatus}
       />
 
       <div className="grid h-[calc(100vh-60px)] grid-cols-1 overflow-hidden lg:grid-cols-[212px_minmax(0,1fr)_336px]">

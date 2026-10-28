@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -23,6 +24,14 @@ import {
   deriveModeTemplates,
   type ModeTemplates,
 } from "../utils/printTemplateResolution";
+import { useAuthStore } from "../store/authStore";
+import {
+  clearPrintTenantCache,
+  readCachedPrintSettings,
+  removeLegacyPrintSettings,
+  resolvePrintTenantKey,
+  writeCachedPrintSettings,
+} from "../utils/printSettingsCache";
 
 export type PrintMode = "regular" | "thermal" | "dot_matrix";
 export type PaperSize = "A4" | "A5" | "Letter" | "80mm" | "58mm";
@@ -138,6 +147,14 @@ type PrintSettingsContextType = {
     key: K,
     value: PrintSettings[K],
   ) => void;
+  // True only once `settings` are the current tenant's backend settings
+  // (plus local edits). Code that PUTs settings itself, outside the
+  // provider's save path, must not do so while this is false.
+  settingsReady: boolean;
+  // Tenant the current `settings` belong to (null when logged out).
+  tenantKey: string | null;
+  // Retries a failed load; no-op while loading or once loaded.
+  retrySettingsLoad: () => void;
 };
 
 const defaultSettings: PrintSettings = {
@@ -193,6 +210,119 @@ const defaultSettings: PrintSettings = {
   thermalShowPaymode: false,
 };
 
+// Edits made before the tenant's settings have been loaded from the
+// backend (GET in flight, or failed and awaiting retry). They are held back
+// from saving -- the local state is only cache/defaults, so a PUT would
+// overwrite the tenant's real settings -- and replayed on top of the
+// loaded settings once a GET succeeds.
+//
+// Plain-object settings are recorded as leaf-level patches, not whole
+// values: callers build them from the pre-load value (e.g. the barcode
+// panel's `{ ...designer, fields: { ...designer.fields, [key]: ... } }`,
+// with `designer` re-normalized every render), so replaying the whole
+// object would overwrite sibling keys the backend has. Leaves are compared
+// by value, so re-created but unchanged nested objects are not edits.
+// designerSettings is the exception: it only ever receives a whole
+// template (pick, designer save, or null), so it is replaced as a unit.
+type PatchOp =
+  | { path: string[]; op: "set"; value: unknown }
+  | { path: string[]; op: "unset" };
+type PendingEdit =
+  | { kind: "replace"; value: unknown }
+  | { kind: "patch"; ops: PatchOp[] };
+type PendingEdits = {
+  tenant: string;
+  edits: Partial<Record<keyof PrintSettings, PendingEdit>>;
+};
+
+const REPLACE_AS_UNIT: ReadonlySet<keyof PrintSettings> = new Set([
+  "designerSettings",
+]);
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => deepEqual(v, b[i]));
+  }
+  if (isPlainObject(a) && isPlainObject(b)) {
+    const ka = Object.keys(a);
+    const kb = Object.keys(b);
+    return ka.length === kb.length && ka.every((k) => k in b && deepEqual(a[k], b[k]));
+  }
+  return false;
+}
+
+function diffOps(before: unknown, after: unknown, path: string[], out: PatchOp[]) {
+  if (isPlainObject(before) && isPlainObject(after)) {
+    for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      if (!(k in after)) out.push({ path: [...path, k], op: "unset" });
+      else if (!(k in before)) out.push({ path: [...path, k], op: "set", value: after[k] });
+      else diffOps(before[k], after[k], [...path, k], out);
+    }
+  } else if (!deepEqual(before, after)) {
+    // Leaf, array, or type change: the new value is the edit.
+    out.push({ path, op: "set", value: after });
+  }
+}
+
+const isPrefix = (prefix: string[], path: string[]) =>
+  prefix.length <= path.length && prefix.every((p, i) => p === path[i]);
+
+function recordPendingEdit(
+  key: keyof PrintSettings,
+  previous: PendingEdit | undefined,
+  before: unknown,
+  after: unknown,
+): PendingEdit {
+  if (
+    REPLACE_AS_UNIT.has(key) ||
+    previous?.kind === "replace" ||
+    !isPlainObject(before) ||
+    !isPlainObject(after)
+  ) {
+    return { kind: "replace", value: after };
+  }
+  const fresh: PatchOp[] = [];
+  diffOps(before, after, [], fresh);
+  // A newer op on a path supersedes older ops on that path or below it.
+  // Recomputing from the same prev yields the same ops, so StrictMode's
+  // double-invoked updater records the edit idempotently.
+  let ops = previous?.kind === "patch" ? previous.ops : [];
+  for (const op of fresh) {
+    ops = [...ops.filter((o) => !isPrefix(op.path, o.path)), op];
+  }
+  return { kind: "patch", ops };
+}
+
+function applyPatch(base: unknown, ops: PatchOp[]): Record<string, unknown> {
+  const root: Record<string, unknown> = isPlainObject(base) ? { ...base } : {};
+  for (const op of ops) {
+    let node = root;
+    for (const seg of op.path.slice(0, -1)) {
+      node[seg] = isPlainObject(node[seg]) ? { ...(node[seg] as Record<string, unknown>) } : {};
+      node = node[seg] as Record<string, unknown>;
+    }
+    const leaf = op.path[op.path.length - 1];
+    if (op.op === "unset") delete node[leaf];
+    else node[leaf] = op.value;
+  }
+  return root;
+}
+
+function applyPendingEdits(
+  loaded: PrintSettings,
+  edits: PendingEdits["edits"],
+): PrintSettings {
+  const next: Record<string, unknown> = { ...loaded };
+  for (const [key, edit] of Object.entries(edits) as [string, PendingEdit][]) {
+    next[key] = edit.kind === "replace" ? edit.value : applyPatch(next[key], edit.ops);
+  }
+  return next as PrintSettings;
+}
+
 const PrintSettingsContext = createContext<
   PrintSettingsContextType | undefined
 >(undefined);
@@ -230,22 +360,83 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
   // Separate timer: just resets the "saved" status pill back to "idle" a
   // couple seconds after a successful save.
   const saveStatusTimer = useRef<number | undefined>(undefined);
+  // "done" only once the current tenant's settings came from the backend
+  // (or the backend confirmed it has none). No PUT may fire before that:
+  // until then the state is only cache/defaults. "failed" means the last
+  // GET failed; the next edit retries it.
+  const loadState = useRef<"loading" | "failed" | "done">("loading");
+  // Bumped on every load start and tenant change; a GET answer whose
+  // generation is no longer current is ignored.
+  const loadGeneration = useRef(0);
+  // Render-visible mirror of loadState === "done", for consumers.
+  const [settingsReady, setSettingsReady] = useState(false);
+  const pendingEdits = useRef<PendingEdits | null>(null);
+
+  // Print settings belong to one tenant. The provider sits above the
+  // router and outlives login/logout, so it follows the authenticated
+  // tenant: a change (logout, or a different tenant logging in) resets the
+  // state, drops the departing tenant's browser cache and fetches again.
+  const authRole = useAuthStore((state) => state.role);
+  const authUserId = useAuthStore((state) => state.userId);
+  const authUser = useAuthStore((state) => state.user);
+  const tenantKey = useMemo(
+    () => resolvePrintTenantKey(authRole),
+    // userId / user are listed so a re-login re-reads the login payload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [authRole, authUserId, authUser],
+  );
+  const activeTenant = useRef<string | null>(tenantKey);
+  const initialSettingsFor = (key: string | null): PrintSettings => {
+    const cached = readCachedPrintSettings<PrintSettings>(key);
+    return cached ? { ...defaultSettings, ...cached } : defaultSettings;
+  };
 
   const [settings, setSettings] = useState<PrintSettings>(() => {
-    const saved = localStorage.getItem("printSettings");
-
-    if (!saved) return defaultSettings;
-
-    return {
-      ...defaultSettings,
-      ...JSON.parse(saved),
-    };
+    // The old unscoped cache cannot be attributed to a tenant: discard it.
+    removeLegacyPrintSettings();
+    return initialSettingsFor(tenantKey);
   });
   const [saveStatus, setSaveStatus] =
     useState<PrintSettingsContextType["saveStatus"]>("loading");
 
-  useEffect(() => {
-    let mounted = true;
+  // Loads `tenant`'s settings from the backend. Used for the initial load
+  // and for retries after a failed one. Only one load runs at a time; an
+  // answer for a superseded generation or another tenant is ignored, so it
+  // can never touch the current tenant's state, status or cache.
+  // Only refs and stable state setters are used, so it is stable.
+  const loadTenantSettings = useCallback((tenant: string) => {
+    const generation = ++loadGeneration.current;
+    loadState.current = "loading";
+    setSettingsReady(false);
+    setSaveStatus("loading");
+    const isCurrent = () =>
+      generation === loadGeneration.current && activeTenant.current === tenant;
+    const heldEdits = () =>
+      pendingEdits.current?.tenant === tenant ? pendingEdits.current.edits : null;
+
+    // Marks the load finished and replays edits held while the settings
+    // were not yet loaded on top of them. Replayed edits are a user change,
+    // so they are saved; a load with no held edits is not.
+    const finishLoad = (
+      hydrate: ((prev: PrintSettings) => PrintSettings) | null,
+    ) => {
+      loadState.current = "done";
+      setSettingsReady(true);
+      const held = heldEdits();
+      pendingEdits.current = null;
+      setSaveStatus("idle");
+      if (held && Object.keys(held).length > 0) {
+        justHydrated.current = false;
+        setSettings((prev) =>
+          applyPendingEdits(hydrate ? hydrate(prev) : prev, held),
+        );
+      } else if (hydrate) {
+        // The fetch mirroring backend data into state -- not a user edit.
+        // Marked so the save effect skips echoing it to the backend.
+        justHydrated.current = true;
+        setSettings(hydrate);
+      }
+    };
 
     Promise.all([getPrintSettings(), fetchCompanyProfile()])
       .then(([response, companyProfile]) => {
@@ -254,14 +445,14 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
           | Record<string, unknown>
           | undefined;
 
-        if (!mounted || !settingsRecord) return;
+        if (!isCurrent()) return;
+        if (!settingsRecord) {
+          // No row yet for this tenant: defaults are its real settings.
+          finishLoad(null);
+          return;
+        }
 
-        // This setSettings() call is the fetch mirroring backend data
-        // into state — not a user edit. Mark it so the save effect below
-        // skips echoing it straight back to the backend.
-        justHydrated.current = true;
-
-        setSettings((prev) => ({
+        finishLoad((prev) => ({
           ...prev,
           ...(savedSettings || {}),
           // thermalShowBarcode -> thermalShowPaymode compatibility: older
@@ -316,19 +507,55 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
         }));
       })
       .catch(() => {
-        // Local storage remains the offline/dev fallback.
-      })
-      .finally(() => {
-        setSaveStatus("idle");
+        // The tenant's real settings are unknown. Saving stays blocked
+        // (local storage remains only a display fallback); edits are kept in
+        // local state and in pendingEdits, and the next edit retries the
+        // GET. Unsaved edits are surfaced as "error".
+        if (!isCurrent()) return;
+        loadState.current = "failed";
+        const held = heldEdits();
+        setSaveStatus(held && Object.keys(held).length > 0 ? "error" : "idle");
       });
-
-    return () => {
-      mounted = false;
-    };
   }, []);
 
   useEffect(() => {
-    localStorage.setItem("printSettings", JSON.stringify(settings));
+    if (activeTenant.current !== tenantKey) {
+      // Logout or tenant switch. Drop any pending save (it would land under
+      // the new session), forget the departing tenant's cache, and restart
+      // from this tenant's own cache or the defaults. Seeded, so the reset
+      // itself is never saved.
+      window.clearTimeout(saveDebounceTimer.current);
+      window.clearTimeout(saveStatusTimer.current);
+      clearPrintTenantCache(activeTenant.current);
+      activeTenant.current = tenantKey;
+      const reset = initialSettingsFor(tenantKey);
+      seededSettings.current = reset;
+      justHydrated.current = false;
+      setSettings(reset);
+    }
+    // Edits held for another tenant's load never carry over.
+    if (pendingEdits.current?.tenant !== tenantKey) pendingEdits.current = null;
+
+    if (!tenantKey) {
+      // Logged out (or a platform role): nothing to load for a tenant.
+      loadGeneration.current += 1;
+      loadState.current = "done";
+      setSettingsReady(false);
+      setSaveStatus("idle");
+      return;
+    }
+
+    loadTenantSettings(tenantKey);
+
+    return () => {
+      // Superseded (tenant change / unmount): ignore this load's answer.
+      loadGeneration.current += 1;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenantKey]);
+
+  useEffect(() => {
+    writeCachedPrintSettings(activeTenant.current, settings);
 
     // Skip the save that fires purely from this component mounting (settings
     // state seeded from localStorage/defaults — nothing changed yet).
@@ -352,6 +579,15 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
     // real user edit and saves regardless of whether the initial fetch has
     // resolved yet. Previously these were dropped if made before hydration
     // finished; see the comment on the refs above.
+    // No authenticated tenant: there is no print_settings row to write to.
+    if (!activeTenant.current) return;
+    // Settings not loaded (GET in flight or failed): local state is only
+    // cache/defaults, so a PUT now would overwrite the tenant's saved
+    // settings. The edit is held in pendingEdits and saved once a
+    // successful load has merged it (see finishLoad).
+    if (loadState.current !== "done") return;
+    const savingTenant = activeTenant.current;
+
     setSaveStatus("saving");
     window.clearTimeout(saveDebounceTimer.current);
     window.clearTimeout(saveStatusTimer.current);
@@ -384,13 +620,18 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
           >,
         },
       })
+        // The PUT already carries the session that made the edit; once the
+        // tenant has changed, its outcome must not touch the new tenant's
+        // status (e.g. flip a "loading" provider to "saved").
         .then(() => {
+          if (activeTenant.current !== savingTenant) return;
           setSaveStatus("saved");
           saveStatusTimer.current = window.setTimeout(() => {
             setSaveStatus("idle");
           }, 2000);
         })
         .catch(() => {
+          if (activeTenant.current !== savingTenant) return;
           setSaveStatus("error");
         });
     }, 600);
@@ -400,23 +641,49 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
     };
   }, [settings]);
 
-  const updateSetting = <K extends keyof PrintSettings>(
+  const updateSetting = useCallback(<K extends keyof PrintSettings>(
     key: K,
     value: PrintSettings[K],
   ) => {
-    setSettings((prev) => ({
-      ...prev,
-      [key]: value,
-    }));
-  };
+    setSettings((prev) => {
+      const tenant = activeTenant.current;
+      if (tenant && loadState.current !== "done") {
+        // Pure for a given prev, so StrictMode's double invocation records
+        // the same edit twice harmlessly.
+        const held =
+          pendingEdits.current?.tenant === tenant
+            ? pendingEdits.current
+            : { tenant, edits: {} };
+        held.edits[key] = recordPendingEdit(key, held.edits[key], prev[key], value);
+        pendingEdits.current = held;
+      }
+      return { ...prev, [key]: value };
+    });
+    // The last load failed: retry it before anything can be saved. While a
+    // load is in flight no second one starts, so repeated failures cannot
+    // pile up requests.
+    const tenant = activeTenant.current;
+    if (tenant && loadState.current === "failed") loadTenantSettings(tenant);
+  }, [loadTenantSettings]);
+
+  const retrySettingsLoad = useCallback(() => {
+    const tenant = activeTenant.current;
+    if (tenant && loadState.current === "failed") loadTenantSettings(tenant);
+  }, [loadTenantSettings]);
 
   const value = useMemo(
     () => ({
       settings,
       saveStatus,
       updateSetting,
+      // Ready only for the tenant whose load finished: during the render
+      // that switches tenants, settingsReady may still be true from the
+      // previous tenant, so it is also tied to the tenant being rendered.
+      settingsReady: settingsReady && activeTenant.current === tenantKey,
+      tenantKey,
+      retrySettingsLoad,
     }),
-    [settings, saveStatus],
+    [settings, saveStatus, updateSetting, settingsReady, tenantKey, retrySettingsLoad],
   );
 
   return (

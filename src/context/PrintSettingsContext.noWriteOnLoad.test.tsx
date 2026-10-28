@@ -12,6 +12,7 @@ vi.mock("../utils/printCompanyProfile", () => ({
 
 import { getPrintSettings, savePrintSettings } from "../services/printSettingsService";
 import { PrintSettingsProvider, usePrintSettings } from "./PrintSettingsContext";
+import { useAuthStore } from "../store/authStore";
 
 let update: ReturnType<typeof usePrintSettings>["updateSetting"];
 function Probe() {
@@ -30,6 +31,9 @@ const mount = () =>
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
+  // TM2: print settings load and save only for an authenticated tenant.
+  localStorage.setItem("user", JSON.stringify({ id: 10 }));
+  useAuthStore.setState({ role: "admin", userId: 10, user: "admin@a" });
   (savePrintSettings as ReturnType<typeof vi.fn>).mockClear();
 });
 afterEach(() => {
