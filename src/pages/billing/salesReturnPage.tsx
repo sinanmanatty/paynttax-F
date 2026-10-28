@@ -60,7 +60,6 @@ import {
   usePrintableBanks,
 } from "../../utils/printBankDetails";
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
-import ReturnHistory from "../../components/Billing/ReturnHistory";
 import { taxRegistrationLabel, taxRegistrationPlaceholder } from "../../utils/taxLabels";
 
 const Field = BillingField;
@@ -327,6 +326,7 @@ export default function SalesReturnPage() {
     pageName: "Sales Return",
     prefillItems,
     totals: [subTotal, taxAmount, itemsTotal, grandTotal, discountAmount, adjustmentAmount],
+    defaultValues: { refund_method: "CREDIT_NOTE" },
   });
 
   // ── Load next return number ─────────────────────────────────────────────
@@ -975,7 +975,6 @@ export default function SalesReturnPage() {
         successMessage={`✓ Sales Return ${savedReturnNo} created successfully!`}
         successDuration={3000}
         onSuccessClose={() => { setSuccessOpen(false); navigate("/billing/return"); }} />
-      <ReturnHistory kind="sales" refreshKey={savedReturnNo ? 1 : 0} />
       {unsavedNavigationWarning}
     </Layout>
   );
