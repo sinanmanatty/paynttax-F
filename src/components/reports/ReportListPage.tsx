@@ -18,6 +18,7 @@ import PrinterTypeDialog from "../print/PrinterTypeDialog";
 import { returnReprintFields } from "../../utils/returnReprint";
 import type { PrintMode } from "../../context/PrintSettingsContext";
 import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
+import { computeColumnTotals } from "../../utils/tableTotals";
 
 export type ReportPageConfig = {
   /** Used for Breadcrumb and BillingHeaderCard type */
@@ -44,6 +45,10 @@ export type ReportPageConfig = {
   numberKeys?: string[];
   /** Column keys shown in the NormalTable totals row and computed for print */
   totalKeys?: string[];
+  /** Rows for which this returns true are left out of footer and print totals (still listed). */
+  excludeFromTotals?: (row: any) => boolean;
+  /** Custom total computation returning custom display strings/values for print totals */
+  computeCustomTotals?: (rows: any[]) => Record<string, number | string>;
   /** Navigates to this route when create button is clicked */
   createRoute?: string;
   expandable?: boolean;
@@ -57,7 +62,7 @@ export type ReportPageConfig = {
   initialFilters?: { fromDate?: string; toDate?: string };
   serverDateFilter?: boolean;
   /** Optional extra filter UI rendered alongside the built-in date filter. */
-  filtersSlot?: ReactNode;
+  filtersSlot?: ReactNode | ((rows: any[]) => ReactNode);
   pagination?: boolean;
   loading?: boolean;
   loadingMessage?: string;
@@ -230,14 +235,10 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
       };
     });
 
-  const totals =
-    totalKeys.length > 0
-      ? Object.fromEntries(
-          totalKeys.map((key) => [
-            key,
-            filteredData.reduce((sum, row) => sum + (row.isSummary ? 0 : Number(row[key] || 0)), 0),
-          ]),
-        )
+  const totals = config.computeCustomTotals
+    ? config.computeCustomTotals(filteredData)
+    : totalKeys.length > 0
+      ? computeColumnTotals(filteredData, totalKeys, config.excludeFromTotals)
       : undefined;
 
   const handlePrintReport = () => {
@@ -340,7 +341,13 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
               }}
             />
 
-            {config.filtersSlot ? <div className="px-4 pt-3">{config.filtersSlot}</div> : null}
+            {config.filtersSlot ? (
+              <div className="px-4 pt-3">
+                {typeof config.filtersSlot === "function"
+                  ? config.filtersSlot(filteredData)
+                  : config.filtersSlot}
+              </div>
+            ) : null}
 
             <div className="flex min-h-0 w-full flex-1 p-4">
               <div className="relative min-h-[260px] w-full">
@@ -374,6 +381,7 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
                     }}
                     showTotal={totalKeys.length > 0}
                     totalKeys={totalKeys.length > 0 ? totalKeys : undefined}
+                    excludeFromTotals={config.excludeFromTotals}
                   />
                 )}
                 {config.footer && (

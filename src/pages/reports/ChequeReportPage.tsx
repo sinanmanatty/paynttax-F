@@ -12,6 +12,8 @@ import {
   getPdcReport,
   getReportErrorMessage,
 } from "../../services/reports/reportsService";
+import { computeDirectionTotals } from "../../utils/tableTotals";
+import { getTenantCurrency } from "../../utils/printCompanyProfile";
 
 type ChequeReportKind = "cheque-register" | "pdc";
 
@@ -28,14 +30,15 @@ const formatMoney = (value: unknown) =>
     maximumFractionDigits: 2,
   });
 
-const buildInfo = (row: any) => [
+const buildInfo = (row: any, currency: string = "INR") => [
   { label: "Cheque No", value: row.chequeNo || "-" },
   { label: "Cheque Date", value: row.chequeDate || "-" },
   { label: "Party Name", value: row.partyName || "-" },
   { label: "Bank", value: row.bankName || "-" },
   { label: "Type", value: row.type || "-" },
-  { label: "Amount", value: `${formatMoney(row.amount)} INR` },
+  { label: "Amount", value: `${formatMoney(row.amount)} ${currency}` },
   { label: "Status", value: row.status || "-" },
+  { label: "Cleared Date", value: row.clearedDate || "-" },
   { label: "Due In", value: row.dueIn || "-" },
   { label: "Voucher No", value: row.voucherNo || "-" },
   { label: "Voucher Date", value: row.voucherDate || "-" },
@@ -61,23 +64,43 @@ const buildDetails = (row: any) =>
     narration: line.narration || "-",
   }));
 
-const mapRows = (rows: any[]) =>
+const mapRows = (rows: any[], currency: string = "INR") =>
   rows.map((row) => ({
     ...row,
-    info: buildInfo(row),
+    info: buildInfo(row, currency),
     details: buildDetails(row),
   }));
 
 export default function ChequeReportPage({ kind }: { kind: ChequeReportKind }) {
+  const isPdc = kind === "pdc";
   const today = localDate(new Date());
-  const [initialFilters] = useState(() => ({ fromDate: today, toDate: today }));
+  const futureDate = () => {
+    const d = new Date();
+    d.setDate(d.getDate() + 90);
+    return localDate(d);
+  };
+  const [initialFilters] = useState(() => ({
+    fromDate: today,
+    toDate: isPdc ? futureDate() : today,
+  }));
+  const [currency, setCurrency] = useState("INR");
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const isPdc = kind === "pdc";
+  useEffect(() => {
+    let mounted = true;
+    getTenantCurrency()
+      .then((curr) => {
+        if (mounted && curr) setCurrency(curr);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
-  const loadReport = (filters?: { fromDate?: string; toDate?: string } | null) => {
+  const loadReport = (filters?: { fromDate?: string; toDate?: string } | null, currSymbol?: string) => {
     setErrorMessage(null);
     setLoading(true);
     const loader = isPdc ? getPdcReport : getChequeRegisterReport;
@@ -85,7 +108,7 @@ export default function ChequeReportPage({ kind }: { kind: ChequeReportKind }) {
       from_date: filters?.fromDate || undefined,
       to_date: filters?.toDate || undefined,
     })
-      .then((rows) => setData(mapRows(rows || [])))
+      .then((rows) => setData(mapRows(rows || [], currSymbol || currency)))
       .catch((error) => {
         setData([]);
         setErrorMessage(
@@ -99,8 +122,34 @@ export default function ChequeReportPage({ kind }: { kind: ChequeReportKind }) {
   };
 
   useEffect(() => {
-    loadReport(initialFilters);
+    loadReport(initialFilters, currency);
   }, [initialFilters, isPdc]);
+
+  useEffect(() => {
+    setData((prev) => mapRows(prev, currency));
+  }, [currency]);
+
+  const renderSummaryCards = (rows: any[]) => {
+    const dirTotals = computeDirectionTotals(
+      rows,
+      (row: any) =>
+        row.status === "Cancelled" ||
+        row.status === "reversed" ||
+        row.isCancelled === true,
+    );
+    return (
+      <div className="flex flex-wrap items-center gap-4 py-1">
+        <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs shadow-sm">
+          <span className="font-semibold text-emerald-800">Total Received:</span>
+          <span className="font-bold text-emerald-900">{formatMoney(dirTotals.totalReceived)} {currency}</span>
+        </div>
+        <div className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs shadow-sm">
+          <span className="font-semibold text-blue-800">Total Issued:</span>
+          <span className="font-bold text-blue-900">{formatMoney(dirTotals.totalIssued)} {currency}</span>
+        </div>
+      </div>
+    );
+  };
 
   const config: ReportPageConfig = {
     breadcrumbType: isPdc ? "pdc_report" : "cheque_register_report",
@@ -115,6 +164,23 @@ export default function ChequeReportPage({ kind }: { kind: ChequeReportKind }) {
     dateColumnKey: "chequeDate",
     amountKeys: ["amount"],
     totalKeys: ["amount"],
+    excludeFromTotals: (row: any) =>
+      row.status === "Cancelled" ||
+      row.status === "reversed" ||
+      row.isCancelled === true,
+    filtersSlot: renderSummaryCards,
+    computeCustomTotals: (rows: any[]) => {
+      const dirTotals = computeDirectionTotals(
+        rows,
+        (row: any) =>
+          row.status === "Cancelled" ||
+          row.status === "reversed" ||
+          row.isCancelled === true,
+      );
+      return {
+        amount: `Rec: ${formatMoney(dirTotals.totalReceived)} | Iss: ${formatMoney(dirTotals.totalIssued)}`,
+      };
+    },
     expandable: true,
     actions: { print: true },
     initialFilters,

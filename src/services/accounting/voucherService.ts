@@ -102,6 +102,8 @@ export type BankReconciliationRow = {
   is_reconciled: boolean;
   reconciled_by?: string | null;
   reconciled_at?: string | null;
+  cheque_number?: string | null;
+  cheque_date?: string | null;
 };
 
 export type BankReconciliationData = {

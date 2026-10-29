@@ -22,3 +22,34 @@ export function computeColumnTotals<T extends object>(
   });
   return totals;
 }
+
+export interface DirectionTotals {
+  totalReceived: number;
+  totalIssued: number;
+}
+
+export function computeDirectionTotals<T extends object>(
+  rows: T[],
+  excludeRow?: (row: T) => boolean,
+  amountKey: string = "amount",
+  typeKey: string = "type",
+): DirectionTotals {
+  let totalReceived = 0;
+  let totalIssued = 0;
+
+  for (const row of rows) {
+    if ((row as any).isSummary || excludeRow?.(row)) continue;
+    const amount = parseTableAmount((row as any)[amountKey]);
+    const rawType = String((row as any)[typeKey] || "").trim().toLowerCase();
+    if (rawType === "received" || rawType === "receipt") {
+      totalReceived += amount;
+    } else if (rawType === "issued" || rawType === "payment") {
+      totalIssued += amount;
+    }
+  }
+
+  return {
+    totalReceived: Math.round(totalReceived * 100) / 100,
+    totalIssued: Math.round(totalIssued * 100) / 100,
+  };
+}

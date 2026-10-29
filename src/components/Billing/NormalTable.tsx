@@ -28,7 +28,7 @@ export type Column<T> = {
   /** CSS width (e.g. "20%", "160px") — used with `fixedLayout` to keep columns evenly distributed. */
   width?: string;
   /** Custom renderer for this column's cell in the totals row (showTotal). Falls back to the raw `.toLocaleString()` behavior when omitted. */
-  renderTotal?: (total: number) => React.ReactNode;
+  renderTotal?: (total: number, rows?: T[]) => React.ReactNode;
   /** Text alignment for both the header cell and body cells (default: left). */
   align?: "left" | "center" | "right";
   /** Progressive disclosure: omit this column entirely from the mobile card
@@ -468,7 +468,7 @@ export default function NormalTable<T extends object>({
                     return (
                       <td key={key} className={`td ${alignClass(col.align)}`}>
                         {col.renderTotal
-                          ? col.renderTotal(totals[key] ?? 0)
+                          ? col.renderTotal(totals[key] ?? 0, safeData)
                           : totals[key]?.toLocaleString()}
                       </td>
                     );

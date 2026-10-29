@@ -243,6 +243,8 @@ export default function BankReconciliationPage() {
         { key: "date", label: "Date" },
         { key: "voucher_no", label: "Voucher No" },
         { key: "voucher_type", label: "Voucher Type" },
+        { key: "cheque_number", label: "Cheque No" },
+        { key: "cheque_date", label: "Cheque Date" },
         { key: "ledger_name", label: "Ledger Name" },
         { key: "debit", label: "Debit" },
         { key: "credit", label: "Credit" },
@@ -262,6 +264,8 @@ export default function BankReconciliationPage() {
         { key: "date", label: "Date", align: "left", format: "date" },
         { key: "voucher_no", label: "Voucher No", align: "left", format: "text" },
         { key: "voucher_type", label: "Voucher Type", align: "left", format: "text" },
+        { key: "cheque_number", label: "Cheque No", align: "left", format: "text" },
+        { key: "cheque_date", label: "Cheque Date", align: "left", format: "date" },
         { key: "ledger_name", label: "Ledger Name", align: "left", format: "text" },
         { key: "debit", label: "Debit", align: "right", format: "currency" },
         { key: "credit", label: "Credit", align: "right", format: "currency" },
@@ -437,6 +441,8 @@ export default function BankReconciliationPage() {
                       <th className={thClass}>Date</th>
                       <th className={thClass}>Voucher No</th>
                       <th className={thClass}>Voucher Type</th>
+                      <th className={thClass}>Cheque No</th>
+                      <th className={thClass}>Cheque Date</th>
                       <th className={thClass}>Ledger Name</th>
                       <th className={`${thClass} text-right`}>Debit</th>
                       <th className={`${thClass} text-right`}>Credit</th>
@@ -448,7 +454,7 @@ export default function BankReconciliationPage() {
                     {data ? (
                       <>
                         <tr className="border-b border-gray-300 bg-gray-100 font-semibold">
-                          <td className="px-3 py-2" colSpan={3} />
+                          <td className="px-3 py-2" colSpan={5} />
                           <td className="px-3 py-2 text-[#0d254b]">Opening Balance</td>
                           <td className="px-3 py-2 text-right text-[#0d254b]" colSpan={2}>
                             {money(data.opening_balance.amount)} {data.opening_balance.side}
@@ -457,7 +463,7 @@ export default function BankReconciliationPage() {
                         </tr>
                         {pagedRows.length === 0 && (
                           <tr className="border-b border-gray-300">
-                            <td colSpan={8} className="py-8 text-center text-sm text-slate-400">
+                            <td colSpan={10} className="py-8 text-center text-sm text-slate-400">
                               No transactions found in this date range.
                             </td>
                           </tr>
@@ -467,6 +473,8 @@ export default function BankReconciliationPage() {
                             <td className={tdClass}>{row.date ? row.date.slice(0, 10) : "-"}</td>
                             <td className={tdClass}>{row.voucher_no || "-"}</td>
                             <td className={tdClass}>{row.voucher_type || "-"}</td>
+                            <td className={tdClass}>{row.cheque_number || "-"}</td>
+                            <td className={tdClass}>{row.cheque_date || "-"}</td>
                             <td className={tdClass}>
                               {row.ledger_name || "-"}
                               {displayNarration && row.narration && (
