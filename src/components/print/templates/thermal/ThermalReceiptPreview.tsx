@@ -27,7 +27,7 @@ type Props = {
   customTemplate?: ThermalTemplateState | null;
 };
 
-type ThermalElement = {
+export type ThermalElement = {
   id: string;
   type: "text" | "image" | "line" | "table" | "qr";
   label: string;
@@ -104,13 +104,15 @@ export default function ThermalReceiptPreview({
     typeof settings.thermalHeaderText === "string"
       ? settings.thermalHeaderText.trim()
       : "";
-  // Custom header text is a subtitle; drop it when it repeats the company name.
+  const localName = (printData?.companyLocalName || "").trim();
+  const companyName = (printData?.companyName || "").trim();
+  const subtitleCandidate = customHeaderText || localName;
+  // Custom header text or local company name is a subtitle; drop it when it repeats the company name.
   const headerSubtitle = isPreview
-    ? customHeaderText || "COMPANYDETAILS.COMPANYLOCALNAME"
-    : customHeaderText &&
-        customHeaderText.toLowerCase() !==
-          (printData?.companyName?.trim() || "").toLowerCase()
-      ? customHeaderText
+    ? subtitleCandidate || "COMPANYDETAILS.COMPANYLOCALNAME"
+    : subtitleCandidate &&
+        subtitleCandidate.toLowerCase() !== companyName.toLowerCase()
+      ? subtitleCandidate
       : "";
   const companyAddressText =
     printData?.companyAddress?.trim() ||
@@ -568,6 +570,117 @@ function RestaurantLineNotes({
   );
 }
 
+export function prepareThermalElements(
+  elements: ThermalElement[],
+  printData: Partial<InvoiceTemplateProps>,
+): ThermalElement[] {
+  const safeElements = Array.isArray(elements) ? elements : [];
+  const discountAmount = Number(printData.discount ?? 0);
+  const hasDiscount = discountAmount > 0;
+
+  if (!hasDiscount) {
+    return safeElements;
+  }
+
+  const hasExplicitDiscount = safeElements.some(
+    (el) =>
+      el.binding === "details.discount" ||
+      el.binding === "details.discountAmount" ||
+      el.binding === "discount",
+  );
+
+  if (hasExplicitDiscount) {
+    return safeElements;
+  }
+
+  // Anchor element identification:
+  // In standard receipts, summary order is Gross -> Discount -> Tax -> Net.
+  // 1. If Gross exists, insert discount after Gross.
+  // 2. Otherwise if Tax exists, insert discount before Tax.
+  // 3. Otherwise if Net exists, insert discount before Net.
+  const grossElem = safeElements.find(
+    (el) => el.binding === "details.grossAmount" || el.id === "gross",
+  );
+  const taxElem = safeElements.find(
+    (el) =>
+      el.binding === "details.taxAmount" ||
+      el.id === "tax" ||
+      el.id === "vat",
+  );
+  const netElem = safeElements.find(
+    (el) => el.binding === "details.netAmount" || el.id === "net",
+  );
+
+  const anchorElem = grossElem || taxElem || netElem;
+  if (!anchorElem) {
+    return safeElements;
+  }
+
+  const isGrossAnchor = anchorElem === grossElem;
+
+  // Determine line spacing (dy) based on layout density of existing summary elements
+  let rowSpacing = 0.9;
+  const elementsBelow = safeElements.filter((el) => el.y > anchorElem.y + 0.05);
+  if (elementsBelow.length > 0) {
+    const minBelowY = Math.min(...elementsBelow.map((el) => el.y));
+    const gap = minBelowY - anchorElem.y;
+    if (gap >= 0.4 && gap <= 2.5) {
+      rowSpacing = gap;
+    }
+  }
+
+  const insertY = isGrossAnchor
+    ? Number((anchorElem.y + rowSpacing).toFixed(3))
+    : Number(anchorElem.y.toFixed(3));
+  const shiftThreshold = isGrossAnchor ? anchorElem.y + 0.05 : anchorElem.y - 0.05;
+
+  // Find reference label element on the same row (or corresponding label id) for styling & alignment
+  const labelElem = safeElements.find(
+    (el) =>
+      (isGrossAnchor && (el.id === "gross-label" || el.binding === "details.grossLabel")) ||
+      (!isGrossAnchor && taxElem && (el.id === "tax-label" || el.binding === "details.taxLabel")) ||
+      (Math.abs(el.y - anchorElem.y) < 0.05 && (el.x || 0) < (anchorElem.x || 0)),
+  );
+
+  const injectedLabel: ThermalElement = {
+    id: "auto-injected-discount-label",
+    type: "text",
+    label: "Discount:",
+    binding: "details.discountLabel",
+    x: labelElem?.x ?? 0.5,
+    y: insertY,
+    width: labelElem?.width,
+    fontSize: labelElem?.fontSize ?? anchorElem.fontSize ?? 9,
+    bold: labelElem?.bold ?? false,
+    align: labelElem?.align ?? "left",
+  };
+
+  const injectedValue: ThermalElement = {
+    id: "auto-injected-discount",
+    type: "text",
+    label: "DETAILS.DISCOUNT",
+    binding: "details.discount",
+    x: anchorElem.x,
+    y: insertY,
+    width: anchorElem.width ?? 3.0,
+    fontSize: anchorElem.fontSize ?? 9,
+    bold: anchorElem.bold ?? false,
+    align: anchorElem.align ?? "right",
+  };
+
+  const shiftedElements = safeElements.map((el) => {
+    if (el.y > shiftThreshold) {
+      return {
+        ...el,
+        y: Number((el.y + rowSpacing).toFixed(3)),
+      };
+    }
+    return el;
+  });
+
+  return [...shiftedElements, injectedLabel, injectedValue];
+}
+
 function CustomThermalReceipt({
   template,
   printData,
@@ -578,7 +691,9 @@ function CustomThermalReceipt({
   receiptWidth?: "58mm" | "80mm";
 }) {
   const scale = 34;
-  const safeElements = Array.isArray(template.elements) ? template.elements : [];
+  const rawElements = Array.isArray(template.elements) ? template.elements : [];
+  const safeElements = prepareThermalElements(rawElements, printData);
+  const currency = printData.currencySymbol || (printData as { currency?: string }).currency;
 
   // Determine target paper width in cm (58mm is 5.8cm, 80mm is 8.0cm)
   const targetWidthCm =
@@ -597,6 +712,12 @@ function CustomThermalReceipt({
     }),
   );
 
+  // Compute maximum vertical extent so paper fits shifted elements
+  const maxContentY = Math.max(
+    template.heightCm || 28,
+    ...safeElements.map((el) => (el.y || 0) + (el.height || 1)),
+  );
+
   // Scale coordinates horizontally if template elements exceed the target paper width
   const hScale = maxContentX > targetWidthCm ? targetWidthCm / maxContentX : 1;
 
@@ -606,7 +727,7 @@ function CustomThermalReceipt({
         className="relative bg-white text-black shadow-sm overflow-hidden"
         style={{
           width: `${targetWidthCm * scale}px`,
-          minHeight: `${(template.heightCm || 28) * scale}px`,
+          minHeight: `${maxContentY * scale}px`,
         }}
       >
         {safeElements.map((element) => {
@@ -631,7 +752,7 @@ function CustomThermalReceipt({
                 element={element}
                 items={printData.items || []}
                 scale={scale}
-                currency={printData.currencySymbol}
+                currency={currency}
                 hScale={hScale}
                 is58mm={is58mm}
               />
@@ -653,6 +774,11 @@ function CustomThermalReceipt({
                 {element.type === "qr" ? translate("QR") : translate(element.label)}
               </div>
             );
+          }
+
+          const resolved = resolveThermalBinding(element, printData, currency);
+          if (!resolved || !resolved.trim()) {
+            return null;
           }
 
           const isRight = element.align === "right";
@@ -677,7 +803,7 @@ function CustomThermalReceipt({
                 textAlign: element.align || "left",
               }}
             >
-              {translate(resolveThermalBinding(element, printData, printData.currencySymbol))}
+              {translate(resolved)}
             </div>
           );
         })}
@@ -864,16 +990,20 @@ function CustomThermalTable({
   );
 }
 
-function resolveThermalBinding(
+export function resolveThermalBinding(
   element: ThermalElement,
   printData: Partial<InvoiceTemplateProps>,
   currency?: string,
 ) {
+  const hasDiscount = Number(printData.discount ?? 0) > 0;
   switch (element.binding) {
     case "companyDetails.companyName":
       return printData.companyName || "-";
-    case "companyDetails.companyLocalName":
-      return printData.companyName || "-";
+    case "companyDetails.companyLocalName": {
+      const local = (printData.companyLocalName || "").trim();
+      const english = (printData.companyName || "").trim();
+      return local && local.toLowerCase() !== english.toLowerCase() ? local : "";
+    }
     case "companyDetails.address":
       return printData.companyAddress || "-";
     case "companyDetails.phoneNo":
@@ -890,6 +1020,13 @@ function resolveThermalBinding(
       return printData.customerPhone || "-";
     case "details.grossAmount":
       return formatMoney(printData.subtotal, currency);
+    case "details.discount":
+    case "details.discountAmount":
+    case "discount":
+      return hasDiscount ? formatMoney(printData.discount, currency) : "";
+    case "details.discountLabel":
+    case "discountLabel":
+      return hasDiscount ? "Discount:" : "";
     case "details.taxAmount":
       return formatMoney(printData.taxAmount, currency);
     case "details.netAmount":
@@ -905,6 +1042,14 @@ function resolveThermalBinding(
       // user typed themselves prints as authored.
       if (isLegacyThermalTaxPlaceholder(element)) {
         return taxSummaryLabel(printData);
+      }
+      if (
+        !hasDiscount &&
+        (element.id === "discount-label" ||
+          element.id === "dis-label" ||
+          (element.label && element.label.trim().toLowerCase() === "discount:"))
+      ) {
+        return "";
       }
       return element.label;
   }
@@ -930,6 +1075,12 @@ function resolveItemBinding(
     case "total":
     case "amount":
       return formatAmount(item.total, currency);
+    case "discount":
+    case "discountAmount":
+      return Number(item.discountAmount ?? 0) > 0 ? formatAmount(item.discountAmount, currency) : "-";
+    case "discountPct":
+    case "discountPercent":
+      return Number(item.discountPercent ?? 0) > 0 ? `${item.discountPercent}%` : "-";
     default:
       return String(item[binding as keyof typeof item] ?? "-");
   }

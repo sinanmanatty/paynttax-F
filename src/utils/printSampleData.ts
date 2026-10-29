@@ -16,6 +16,7 @@ export function buildSamplePrintDocument(
 ): InvoiceTemplateProps {
   return {
     companyName: profile.companyName || "Sample Company",
+    companyLocalName: profile.companyLocalName || "",
     companyAddress: profile.companyAddress || "123 Sample Street, Sample City",
     companyPhone: profile.companyPhone || "+00 000 000 0000",
     trn: profile.trn || "SAMPLE-TAX-0001",

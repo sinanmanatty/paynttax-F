@@ -119,6 +119,85 @@ describe("ThermalReceiptPreview duplicate header text", () => {
     expect(t).toContain("Acme Traders");
     expect(t).toContain("Wholesale Division");
   });
+
+  it("prints company name once when companyLocalName is missing or identical", () => {
+    const { container: c1 } = render(
+      <ThermalReceiptPreview printData={{ ...full, companyLocalName: "" }} />,
+    );
+    expect(count(c1.textContent || "", "Acme Traders")).toBe(1);
+
+    const { container: c2 } = render(
+      <ThermalReceiptPreview printData={{ ...full, companyLocalName: "Acme Traders" }} />,
+    );
+    expect(count(c2.textContent || "", "Acme Traders")).toBe(1);
+
+    const { container: c3 } = render(
+      <ThermalReceiptPreview printData={{ ...full, companyLocalName: "  acme traders  " }} />,
+    );
+    expect(count((c3.textContent || "").toLowerCase(), "acme traders")).toBe(1);
+  });
+
+  it("renders distinct local company name in built-in header", () => {
+    const { container } = render(
+      <ThermalReceiptPreview
+        printData={{ ...full, companyLocalName: "شركة أكمي للتجارة" }}
+      />,
+    );
+    const t = container.textContent || "";
+    expect(t).toContain("Acme Traders");
+    expect(t).toContain("شركة أكمي للتجارة");
+  });
+
+  it("custom template with companyLocalName binding prints company name once without distinct local name", () => {
+    const customTemplate = {
+      name: "super",
+      widthCm: 8,
+      heightCm: 28,
+      elements: [
+        {
+          id: "company-name",
+          type: "text" as const,
+          label: "Company Name",
+          binding: "companyDetails.companyName",
+          x: 0.5,
+          y: 1.5,
+        },
+        {
+          id: "company-local",
+          type: "text" as const,
+          label: "Company Local Name",
+          binding: "companyDetails.companyLocalName",
+          x: 0.5,
+          y: 2.2,
+        },
+      ],
+    };
+
+    // Case 1: companyLocalName not provided
+    const { container: c1 } = render(
+      <ThermalReceiptPreview printData={full} customTemplate={customTemplate} />,
+    );
+    expect(count(c1.textContent || "", "Acme Traders")).toBe(1);
+
+    // Case 2: companyLocalName identical to companyName
+    const { container: c2 } = render(
+      <ThermalReceiptPreview
+        printData={{ ...full, companyLocalName: "Acme Traders" }}
+        customTemplate={customTemplate}
+      />,
+    );
+    expect(count(c2.textContent || "", "Acme Traders")).toBe(1);
+
+    // Case 3: companyLocalName distinct
+    const { container: c3 } = render(
+      <ThermalReceiptPreview
+        printData={{ ...full, companyLocalName: "شركة أكمي" }}
+        customTemplate={customTemplate}
+      />,
+    );
+    expect(count(c3.textContent || "", "Acme Traders")).toBe(1);
+    expect(c3.textContent).toContain("شركة أكمي");
+  });
 });
 
 describe("ThermalReceiptPreview document title", () => {

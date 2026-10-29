@@ -71,6 +71,8 @@ export async function buildSavedInvoicePrintSnapshotWithoutParty(
       price: Number(item.rate || 0),
       tax: Number(item.tax_pct || 0),
       total: Number(item.total ?? item.amount ?? 0),
+      discountAmount: Number(item.discount_amt ?? 0),
+      discountPercent: Number(item.discount_pct ?? 0),
       components: [],
       // Saved taxable_base/tax_amt come back for every line (margin or not)
       // -- forward them always, never re-derive.

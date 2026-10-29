@@ -35,6 +35,7 @@ export type InvoiceItem = {
 
 export type InvoiceTemplateProps = {
   companyName: string;
+  companyLocalName?: string;
   companyAddress: string;
   companyPhone: string;
   trn: string;
