@@ -1,10 +1,8 @@
-import { useMemo, useState } from "react";
 import VoucherPage, { type VoucherPageConfig } from "../../components/Accounting/VoucherPage";
-import NoteVoucherHistory from "../../components/Accounting/NoteVoucherHistory";
 import { createDebitNote, getNextVoucherNo } from "../../services/inventory/debitNoteService";
 import { getAllPurchaseReturns } from "../../services/inventory/purchaseReturnService";
 
-const baseConfig: VoucherPageConfig = {
+const config: VoucherPageConfig = {
   voucherType: "debit_note",
   breadcrumbType: "debit_note",
   title: "Debit Note",
@@ -13,7 +11,7 @@ const baseConfig: VoucherPageConfig = {
   seriesOptions: ["DN-Series"],
   initialRowType: "Debit",
   grandTotalSource: "debit",
-  moduleTabs: "inventory",
+  moduleTabs: "accounting",
   nextVoucherNoFn: () =>
     getNextVoucherNo().then((res) => res.data?.data?.voucher_no ?? ""),
   saveFn: (payload) =>
@@ -28,16 +26,5 @@ const baseConfig: VoucherPageConfig = {
 };
 
 export default function DebitNotePage() {
-  // History list sits under the form; refreshed after each save so a new
-  // note can be reprinted immediately.
-  const [refreshKey, setRefreshKey] = useState(0);
-  const config = useMemo<VoucherPageConfig>(
-    () => ({
-      ...baseConfig,
-      onSaved: () => setRefreshKey((key) => key + 1),
-      afterForm: <NoteVoucherHistory kind="debit" refreshKey={refreshKey} />,
-    }),
-    [refreshKey],
-  );
   return <VoucherPage config={config} />;
 }

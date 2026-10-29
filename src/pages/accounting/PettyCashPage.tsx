@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import toast from "react-hot-toast";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
+import ModuleTabs from "../../components/common/ModuleTabs";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import CommonModal from "../../components/POS/CommonModal";
 import { getAllLedgers } from "../../services/creations/ledgerService";
@@ -139,6 +140,7 @@ export default function PettyCashPage() {
     <Layout>
       <div className="flex min-h-[calc(100vh-96px)] flex-col space-y-3">
         <Breadcrumb type="petty_cash" />
+        <ModuleTabs type="accounting" />
         <MineWhiteBody>
           <div className="flex min-h-[calc(100vh-112px)] flex-col">
             <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">

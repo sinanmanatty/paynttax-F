@@ -1,14 +1,16 @@
 // components/common/ModuleTabs.tsx
+import { useLayoutEffect, useRef } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
-import { Link, useLocation } from "react-router-dom";
-import { purchaseSubmenuItems, inventorySubmenuItems } from "../../config/sidebar";
+import { inventorySubmenuItems, purchaseSubmenuItems } from "../../config/sidebar";
 
 type ModuleTab = {
   name: string;
   path: string;
   permission: string;
   requiresCategory?: string[];
+  allowedRoles?: string[];
 };
 
 // Visible label/order only — every `path`/`permission` below is untouched,
@@ -51,12 +53,35 @@ const inventoryTabs: ModuleTab[] = purchaseSubmenuItems.map((item) => ({
   requiresCategory: item.requiresCategory,
 }));
 
+// Shared single source of ordering for Creation pages (Customer/Supplier first per AG-UX-02)
 const creationTabs: ModuleTab[] = inventorySubmenuItems.map((item) => ({
   name: item.name,
   path: item.path,
   permission: item.permission ?? "CREATION",
   requiresCategory: item.requiresCategory,
 }));
+
+// Accounting module header tabs per AG-UX-02 preferred order
+const accountingTabs: ModuleTab[] = [
+  { name: "Payment", path: "/accounting/payment", permission: "PAYMENT" },
+  { name: "Receipt", path: "/accounting/receipt", permission: "RECEIPT" },
+  { name: "Journal", path: "/accounting/journal", permission: "JOURNAL" },
+  { name: "Contra", path: "/accounting/contra", permission: "JOURNAL" },
+  { name: "Petty Cash", path: "/accounting/petty-cash", permission: "PETTY_CASH" },
+  { name: "Credit Note", path: "/billing/credit-note", permission: "CREDIT_NOTE" },
+  { name: "Debit Note", path: "/inventory/debit-note", permission: "DEBIT_NOTE" },
+  {
+    name: "Bank Reconciliation",
+    path: "/accounting/bank-reconciliation",
+    permission: "BANK_RECONCILIATION",
+    allowedRoles: ["admin"],
+  },
+  {
+    name: "Periodic Close",
+    path: "/accounting/periodic-close",
+    permission: "JOURNAL",
+  },
+];
 
 const kotTabs: ModuleTab[] = [
   { name: "Order Type", path: "/kot-masters/order-type", permission: "KOT_MASTERS" },
@@ -79,11 +104,15 @@ const kotTabs: ModuleTab[] = [
 export default function ModuleTabs({
   type = "billing",
 }: {
-  type?: "billing" | "inventory" | "creation" | "kot";
+  type?: "billing" | "inventory" | "creation" | "kot" | "accounting";
 }) {
   const location = useLocation();
   const permissions = useAuthStore((state) => state.permissions);
   const businessCategory = useAuthStore((state) => state.businessCategory);
+  const role = useAuthStore((state) => state.role);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const activeTabRef = useRef<HTMLAnchorElement>(null);
 
   const tabs =
     type === "inventory"
@@ -92,13 +121,18 @@ export default function ModuleTabs({
         ? kotTabs
         : type === "creation"
           ? creationTabs
-          : billingTabs;
+          : type === "accounting"
+            ? accountingTabs
+            : billingTabs;
 
   const filteredTabs = tabs.filter((tab) => {
     if (
       tab.requiresCategory &&
       !tab.requiresCategory.includes(businessCategory || "")
     ) {
+      return false;
+    }
+    if (tab.allowedRoles && (!role || !tab.allowedRoles.includes(role))) {
       return false;
     }
     return permissions?.includes("ALL") || hasPermission(permissions, tab.permission);
@@ -108,11 +142,51 @@ export default function ModuleTabs({
     if (location.pathname === tabPath) return true;
     if (tabPath === "/creation/tax-tax-models" && location.pathname.startsWith("/creation/tax")) return true;
     if (tabPath === "/creation/offers-combos" && (location.pathname.startsWith("/creation/offers") || location.pathname.startsWith("/creation/combo"))) return true;
+    if (tabPath === "/creation/units-categories" && (location.pathname === "/creation/unit" || location.pathname === "/creation/category")) return true;
+    if (tabPath === "/inventory/add-product" && location.pathname.startsWith("/inventory/add-product")) return true;
     return false;
   };
 
+  // Immediate positioning of active tab in the horizontal navigation container ONLY (no smooth animation on initial render)
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    const activeTab = activeTabRef.current;
+    if (!container || !activeTab) return;
+
+    const tabOffsetLeft = activeTab.offsetLeft;
+    const tabWidth = activeTab.clientWidth;
+    const containerWidth = container.clientWidth;
+    const currentScrollLeft = container.scrollLeft;
+
+    // If the active tab is already visible within the container viewport, avoid moving the scroll position
+    const isVisible =
+      tabOffsetLeft >= currentScrollLeft &&
+      tabOffsetLeft + tabWidth <= currentScrollLeft + containerWidth;
+
+    if (isVisible) return;
+
+    const targetScrollLeft = Math.max(
+      0,
+      tabOffsetLeft - (containerWidth - tabWidth) / 2,
+    );
+
+    // Immediate initial positioning adjustment rather than a visible smooth animation
+    if (typeof container.scrollTo === "function") {
+      container.scrollTo({
+        left: targetScrollLeft,
+        behavior: "instant" as ScrollBehavior,
+      });
+    } else {
+      container.scrollLeft = targetScrollLeft;
+    }
+  }, [location.pathname]);
+
   return (
-    <div className="overflow-x-auto border-b border-gray-300">
+    <div
+      ref={containerRef}
+      className="overflow-x-auto border-b border-gray-300"
+      role="tablist"
+    >
       <div className="flex w-max min-w-full gap-6 whitespace-nowrap text-sm">
         {filteredTabs.map((tab, i) => {
           const isActive = isTabActive(tab.path);
@@ -120,6 +194,7 @@ export default function ModuleTabs({
           return (
             <Link
               key={i}
+              ref={isActive ? activeTabRef : undefined}
               to={tab.path}
               className={`pb-2 cursor-pointer transition-colors ${
                 isActive

@@ -1,6 +1,5 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import VoucherPage, { type VoucherPageConfig } from "../../components/Accounting/VoucherPage";
-import AccountingVoucherHistory from "../../components/Accounting/AccountingVoucherHistory";
 import {
   createContraVoucher,
   getContraLedgers,
@@ -16,7 +15,6 @@ const newKey = () =>
 // searchable ledger select, totals, Back / Save & Print / Save -- restricted to
 // Cash/Bank ledgers. The backend re-validates every rule.
 export default function ContraVoucherPage() {
-  const [refreshKey, setRefreshKey] = useState(0);
   // Idempotency key per submission attempt: reused while the payload is
   // unchanged (a retry after a timeout cannot double-post), renewed on any
   // edit, cleared after a successful save.
@@ -69,9 +67,7 @@ export default function ContraVoucherPage() {
       attempt.current = { sig: "", key: "" };
       return res;
     },
-    onSaved: () => setRefreshKey((k) => k + 1),
-    afterForm: <AccountingVoucherHistory voucherType="contra" refreshKey={refreshKey} />,
-  }), [refreshKey]);
+  }), []);
 
   return <VoucherPage config={config} />;
 }

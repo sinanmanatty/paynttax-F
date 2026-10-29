@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import Breadcrumb from "../../components/common/Breadcrumb";
 import { NEUTRAL_FALLBACK_CURRENCY } from "../../utils/currencyFromCountry";
@@ -11,7 +11,7 @@ import PrinterTypeDialog from "../../components/print/PrinterTypeDialog";
 import type { PrintMode } from "../../context/PrintSettingsContext";
 
 import {
-  purchaseColumns,
+  buildPurchaseColumns,
   type PurchaseRow,
 } from "../../components/columns/purchaseColumns";
 import {
@@ -22,6 +22,8 @@ import { getProducts } from "../../services/creations/productService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { buildSavedPurchasePrintSnapshot } from "../../utils/purchasePrint";
+import { usePrintCompanyProfile } from "../../utils/printCompanyProfile";
+import { getTaxProfile } from "../../utils/taxLabels";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -219,7 +221,15 @@ export default function PurchaseHistoryPage() {
     setPrintRow(null);
   };
 
-  const filterColumns = purchaseColumns
+  const companyProfile = usePrintCompanyProfile();
+  const taxProfile = getTaxProfile(companyProfile.country);
+  const currency = companyProfile.currencySymbol || NEUTRAL_FALLBACK_CURRENCY;
+  const columns = useMemo(
+    () => buildPurchaseColumns(taxProfile.taxLabel, currency),
+    [taxProfile.taxLabel, currency],
+  );
+
+  const filterColumns = columns
     .filter((col) => col.key && col.label)
     .map((col) => ({
       key: col.key as string,
@@ -261,7 +271,7 @@ export default function PurchaseHistoryPage() {
               </div>
             ) : (
               <NormalTable
-                columns={purchaseColumns}
+                columns={columns}
                 data={filteredData}
                 expandable
                 pagination={true}

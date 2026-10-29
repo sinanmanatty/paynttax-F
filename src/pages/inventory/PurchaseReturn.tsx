@@ -51,7 +51,6 @@ import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseO
 import { getPrintablePaymentMode } from "../../utils/printBankDetails";
 import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
 import Select from "../../components/common/Select";
-import ReturnHistory from "../../components/Billing/ReturnHistory";
 
 // ─── Map backend ReturnableItem → ProductTable's PresetItem shape ─────────────
 
@@ -840,7 +839,6 @@ export default function PurchaseReturnPage() {
           navigate("/inventory/purchase-return");
         }}
       />
-      <ReturnHistory kind="purchase" refreshKey={savedReturnNo ? 1 : 0} />
       {unsavedNavigationWarning}
     </Layout>
   );

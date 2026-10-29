@@ -23,6 +23,7 @@ import RightDrawer from "../common/RightDrawer";
 import DeleteConfirmPopup from "../common/DeleteConfirmPopup";
 import ActionFooter from "../Billing/ActionFooter";
 import { todayLocalDate } from "../../utils/localDate";
+import { useUnsavedNavigationWarning } from "../../hooks/useUnsavedNavigationWarning";
 import LedgerForm from "../creation/LedgerForm";
 import MoreVoucherInfoDrawer, { type MoreVoucherInfo } from "./MoreVoucherInfoDrawer";
 import {
@@ -127,8 +128,8 @@ export type VoucherPageConfig = {
   initialRowType: "Debit" | "Credit";
   /** grandTotal is debitTotal (Payment) or creditTotal (Receipt) */
   grandTotalSource: "debit" | "credit";
-  /** If set, renders a ModuleTabs bar below the breadcrumb (e.g. "billing" | "inventory") */
-  moduleTabs?: "billing" | "inventory" | "creation";
+  /** If set, renders a ModuleTabs bar below the breadcrumb (e.g. "billing" | "inventory" | "accounting") */
+  moduleTabs?: "billing" | "inventory" | "creation" | "accounting";
   /** If provided, called on mount to fetch the real next voucher number from the backend */
   nextVoucherNoFn?: () => Promise<string>;
   /**
@@ -987,12 +988,37 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     if (size < 1024 * 1024) return `${(size / 1024).toFixed(2)}kb`;
     return `${(size / (1024 * 1024)).toFixed(2)}mb`;
   };
+
+  const effectiveModuleTabs =
+    config.moduleTabs ??
+    (["payment", "receipt", "journal", "contra"].includes(config.voucherType)
+      ? "accounting"
+      : undefined);
+
+  const isDirty = useMemo(() => {
+    if (successOpen) return false;
+    const hasRowData = rows.some(
+      (r) =>
+        r.ledgerId != null ||
+        Number(r.debitAmount || 0) > 0 ||
+        Number(r.creditAmount || 0) > 0 ||
+        Boolean(r.narration?.trim()),
+    );
+    const hasHeaderData = Boolean(refNo.trim()) || Boolean(narration.trim());
+    return hasRowData || hasHeaderData;
+  }, [rows, refNo, narration, successOpen]);
+
+  const unsavedNavigationWarning = useUnsavedNavigationWarning(
+    isDirty,
+    config.title || "this voucher",
+  );
+
   return (
     <Layout>
       <div className="space-y-2">
         <Breadcrumb type={config.breadcrumbType} />
 
-        {config.moduleTabs && <ModuleTabs type={config.moduleTabs} />}
+        {effectiveModuleTabs && <ModuleTabs type={effectiveModuleTabs} />}
 
         <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
           {/* HEADER */}
@@ -1540,6 +1566,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
           successDuration={4000}
           onSuccessClose={() => setSuccessOpen(false)}
         />
+        {unsavedNavigationWarning}
       </div>
     </Layout>
   );

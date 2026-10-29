@@ -26,9 +26,11 @@ type MenuItem = {
 };
 
 function menuPathIsActive(
-  item: { path: string; children?: MenuChild[] },
+  item: { name?: string; path: string; children?: MenuChild[] },
   pathname: string,
 ): boolean {
+  if (pathname === "/billing/credit-note" && (item.name === "Sales" || item.path === "/billing")) return false;
+  if (pathname === "/inventory/debit-note" && (item.name === "Purchase" || item.path === "/inventory/purchase")) return false;
   if (item.path !== "#") {
     if (item.path === pathname) return true;
     if (item.path !== "/" && pathname.startsWith(item.path + "/")) return true;

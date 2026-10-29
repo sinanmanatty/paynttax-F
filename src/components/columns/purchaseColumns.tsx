@@ -25,96 +25,103 @@ export type PurchaseRow = {
   _raw?: any;
 };
 
-export const purchaseColumns: Column<PurchaseRow>[] = [
-  {
-    key: "invoice",
-    label: "INVOICE NO",
-    // Plain text, not styled as a link: there is no per-row detail route
-    // to navigate to (the row's own expand chevron already opens the
-    // Purchase Info/Details panel), and a blue "looks clickable" span that
-    // does nothing on click was a confirmed QA bug.
-    render: (row) => (
-      <span className="font-medium text-slate-700">{row.invoice}</span>
-    ),
-  },
+export function buildPurchaseColumns(
+  taxLabel = "VAT",
+  currency = "INR",
+): Column<PurchaseRow>[] {
+  return [
+    {
+      key: "invoice",
+      label: "INVOICE NO",
+      // Plain text, not styled as a link: there is no per-row detail route
+      // to navigate to (the row's own expand chevron already opens the
+      // Purchase Info/Details panel), and a blue "looks clickable" span that
+      // does nothing on click was a confirmed QA bug.
+      render: (row) => (
+        <span className="font-medium text-slate-700">{row.invoice}</span>
+      ),
+    },
 
-  {
-    key: "date",
-    label: "DATE & TIME",
-    render: (row) => <span className="text-gray-500">{row.date}</span>,
-  },
+    {
+      key: "date",
+      label: "DATE & TIME",
+      render: (row) => <span className="text-gray-500">{row.date}</span>,
+    },
 
-  {
-    key: "supplier",
-    label: "SUPPLIER",
-    render: (row) => <span className="font-medium">{row.supplier}</span>,
-  },
+    {
+      key: "supplier",
+      label: "SUPPLIER",
+      render: (row) => <span className="font-medium">{row.supplier}</span>,
+    },
 
-  {
-    key: "method",
-    label: "METHOD",
-    align: "center",
-    render: () => (
-      <div className="flex justify-center">
-        <CreditCard className="w-4 h-4 text-gray-500" />
-      </div>
-    ),
-  },
+    {
+      key: "method",
+      label: "METHOD",
+      align: "center",
+      render: () => (
+        <div className="flex justify-center">
+          <CreditCard className="w-4 h-4 text-gray-500" />
+        </div>
+      ),
+    },
 
-  {
-    key: "total",
-    label: "TOTAL",
-    align: "right",
-    renderTotal: (total) => `INR ${total.toFixed(2)}`,
-  },
+    {
+      key: "total",
+      label: "TOTAL",
+      align: "right",
+      renderTotal: (total) => `${currency} ${total.toFixed(2)}`,
+    },
 
-  {
-    key: "vat",
-    label: "VAT",
-    align: "right",
-    renderTotal: (total) => `INR ${total.toFixed(2)}`,
-  },
+    {
+      key: "vat",
+      label: taxLabel,
+      align: "right",
+      renderTotal: (total) => `${currency} ${total.toFixed(2)}`,
+    },
 
-  {
-    key: "discount",
-    label: "DISCOUNT",
-    align: "right",
-    renderTotal: (total) => `INR ${total.toFixed(2)}`,
-  },
+    {
+      key: "discount",
+      label: "DISCOUNT",
+      align: "right",
+      renderTotal: (total) => `${currency} ${total.toFixed(2)}`,
+    },
 
-  {
-    key: "adjustment",
-    label: "ADJUSTMENT",
-    align: "right",
-    renderTotal: (total) => `INR ${total.toFixed(2)}`,
-  },
+    {
+      key: "adjustment",
+      label: "ADJUSTMENT",
+      align: "right",
+      renderTotal: (total) => `${currency} ${total.toFixed(2)}`,
+    },
 
-  {
-    key: "grand",
-    label: "GRAND TOTAL",
-    align: "right",
-    render: (row) => <span className="font-semibold">{row.grand}</span>,
-    renderTotal: (total) => (
-      <span className="font-semibold">INR {total.toFixed(2)}</span>
-    ),
-  },
+    {
+      key: "grand",
+      label: "GRAND TOTAL",
+      align: "right",
+      render: (row) => <span className="font-semibold">{row.grand}</span>,
+      renderTotal: (total) => (
+        <span className="font-semibold">{currency} {total.toFixed(2)}</span>
+      ),
+    },
 
-  {
-    key: "status",
-    label: "STATUS",
-    align: "center",
-    render: (row) => (
-      <span
-        className={
-          row.status === "PAID"
-            ? "px-2 py-1 rounded text-xs bg-green-100 text-green-600"
-            : row.status === "PENDING"
-              ? "px-2 py-1 rounded text-xs bg-orange-100 text-orange-600"
-              : "px-2 py-1 rounded text-xs bg-gray-200 text-gray-600"
-        }
-      >
-        {row.status}
-      </span>
-    ),
-  },
-];
+    {
+      key: "status",
+      label: "STATUS",
+      align: "center",
+      render: (row) => (
+        <span
+          className={
+            row.status === "PAID"
+              ? "px-2 py-1 rounded text-xs bg-green-100 text-green-600"
+              : row.status === "PENDING"
+                ? "px-2 py-1 rounded text-xs bg-orange-100 text-orange-600"
+                : "px-2 py-1 rounded text-xs bg-gray-200 text-gray-600"
+          }
+        >
+          {row.status}
+        </span>
+      ),
+    },
+  ];
+}
+
+export const purchaseColumns: Column<PurchaseRow>[] = buildPurchaseColumns("VAT", "INR");

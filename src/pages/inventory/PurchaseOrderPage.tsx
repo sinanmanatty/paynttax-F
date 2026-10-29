@@ -11,7 +11,6 @@ import ModuleTabs from "../../components/common/ModuleTabs";
 import ProductTable from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
-import DocumentHistory from "../../components/Billing/DocumentHistory";
 import { formPrintExtras } from "../../utils/savedDocumentPrint";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import BillingField from "../../components/Billing/BillingField";
@@ -577,7 +576,6 @@ export default function PurchaseOrderPage() {
           navigate("/inventory/purchase-order");
         }}
       />
-      <DocumentHistory kind="purchase_order" refreshKey={savedOrderNo ? 1 : 0} />
       {unsavedNavigationWarning}
     </Layout>
   );

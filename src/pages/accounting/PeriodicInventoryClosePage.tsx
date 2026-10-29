@@ -13,6 +13,7 @@ import {
 import toast from "react-hot-toast";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
+import ModuleTabs from "../../components/common/ModuleTabs";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import { useAuthStore } from "../../store/authStore";
 import {
@@ -137,6 +138,7 @@ export default function PeriodicInventoryClosePage() {
   return (
     <Layout>
       <Breadcrumb type="journal" label="Periodic Inventory Close" />
+      <ModuleTabs type="accounting" />
 
       <MineWhiteBody>
         {/* Header */}

@@ -3,6 +3,7 @@ import { Download, Filter, Printer } from "lucide-react";
 import toast from "react-hot-toast";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
+import ModuleTabs from "../../components/common/ModuleTabs";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { exportTableToExcel } from "../../utils/exportToExcel";
@@ -274,6 +275,7 @@ export default function BankReconciliationPage() {
     <Layout>
       <div className="flex min-h-[calc(100vh-96px)] flex-col space-y-3">
         <Breadcrumb type="bank_reconciliation" />
+        <ModuleTabs type="accounting" />
         <MineWhiteBody>
           <div className="flex min-h-[calc(100vh-112px)] flex-col">
             <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">

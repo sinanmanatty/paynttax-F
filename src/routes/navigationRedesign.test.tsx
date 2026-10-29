@@ -142,21 +142,22 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
       expect(childNames).toEqual([
         "Customer",
         "Supplier",
-        "Units & Categories",
-        "Barcode Series",
-        "Offers & Combos",
-        "Ledger",
-        "Tax & Tax Models",
-        "Bank",
         "Branch",
         "Users",
         "Employee",
+        "Departments",
         "Vehicle",
+        "Counter",
+        "Ledger",
+        "Account Groups",
+        "Bank",
+        "Tax & Tax Models",
+        "Units & Categories",
+        "Products",
+        "Barcode Series",
         "Stock Location",
         "Stock Adjustment Type",
-        "Counter",
-        "Departments",
-        "Account Groups",
+        "Offers & Combos",
       ]);
     });
 
@@ -203,46 +204,48 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
           [
             "Customer",
             "Supplier",
-            "Units & Categories",
-            "Barcode Series",
-            "Offers & Combos",
-            "Ledger",
-            "Tax & Tax Models",
-            "Bank",
             "Branch",
             "Users",
             "Employee",
+            "Departments",
             "Vehicle",
+            "Counter",
+            "Ledger",
+            "Account Groups",
+            "Bank",
+            "Tax & Tax Models",
+            "Units & Categories",
+            "Products",
+            "Barcode Series",
             "Stock Location",
             "Stock Adjustment Type",
-            "Counter",
-            "Departments",
-            "Account Groups",
+            "Offers & Combos",
           ].includes(name || ""),
         );
 
       expect(tabNames).toEqual([
         "Customer",
         "Supplier",
-        "Units & Categories",
-        "Barcode Series",
-        "Offers & Combos",
-        "Ledger",
-        "Tax & Tax Models",
-        "Bank",
         "Branch",
         "Users",
         "Employee",
+        "Departments",
         "Vehicle",
+        "Counter",
+        "Ledger",
+        "Account Groups",
+        "Bank",
+        "Tax & Tax Models",
+        "Units & Categories",
+        "Products",
+        "Barcode Series",
         "Stock Location",
         "Stock Adjustment Type",
-        "Counter",
-        "Departments",
-        "Account Groups",
+        "Offers & Combos",
       ]);
     });
 
-    it("renders purchase horizontal tabs in exact order: Purchase, Return, Order, Report, Item, Stock, Stock Adjustment", () => {
+    it("renders purchase horizontal tabs in exact order without Debit Note", () => {
       render(
         <MemoryRouter initialEntries={["/inventory/purchase"]}>
           <ModuleTabs type="inventory" />
@@ -256,6 +259,7 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
           [
             "Purchase",
             "Purchase Return",
+            "Debit Note",
             "Purchase Order",
             "Purchase Report",
             "Item",
@@ -273,6 +277,7 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
         "Stock",
         "Stock Adjustment",
       ]);
+      expect(tabNames).not.toContain("Debit Note");
     });
 
     it("highlights the active tab with primary blue border class", () => {
@@ -287,6 +292,127 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
 
       const customerLink = screen.getByRole("link", { name: "Customer" });
       expect(customerLink.className).not.toContain("border-[#0146AD]");
+    });
+
+    it("excludes Credit Note from Sales tabs and highlights Credit Note in Accounting tabs on /billing/credit-note", () => {
+      // Sales header does NOT have Credit Note
+      const { unmount } = render(
+        <MemoryRouter initialEntries={["/billing/credit-note"]}>
+          <ModuleTabs type="billing" />
+        </MemoryRouter>,
+      );
+      expect(screen.queryByRole("link", { name: "Credit Note" })).toBeNull();
+      unmount();
+
+      // Accounting header DOES have Credit Note and highlights it
+      render(
+        <MemoryRouter initialEntries={["/billing/credit-note"]}>
+          <ModuleTabs type="accounting" />
+        </MemoryRouter>,
+      );
+      const creditNoteLink = screen.getByRole("link", { name: "Credit Note" });
+      expect(creditNoteLink).toBeDefined();
+      expect(creditNoteLink.className).toContain("border-[#0146AD]");
+    });
+
+    it("excludes Debit Note from Purchase tabs and highlights Debit Note in Accounting tabs on /inventory/debit-note", () => {
+      // Purchase header does NOT have Debit Note
+      const { unmount } = render(
+        <MemoryRouter initialEntries={["/inventory/debit-note"]}>
+          <ModuleTabs type="inventory" />
+        </MemoryRouter>,
+      );
+      expect(screen.queryByRole("link", { name: "Debit Note" })).toBeNull();
+      unmount();
+
+      // Accounting header DOES have Debit Note and highlights it
+      render(
+        <MemoryRouter initialEntries={["/inventory/debit-note"]}>
+          <ModuleTabs type="accounting" />
+        </MemoryRouter>,
+      );
+      const debitNoteLink = screen.getByRole("link", { name: "Debit Note" });
+      expect(debitNoteLink).toBeDefined();
+      expect(debitNoteLink.className).toContain("border-[#0146AD]");
+    });
+
+    it("renders accounting horizontal tabs in exact preferred order for admin role", () => {
+      render(
+        <MemoryRouter initialEntries={["/accounting/journal"]}>
+          <ModuleTabs type="accounting" />
+        </MemoryRouter>,
+      );
+
+      const links = screen.getAllByRole("link");
+      const tabNames = links
+        .map((l) => l.textContent?.trim())
+        .filter((name) =>
+          [
+            "Payment",
+            "Receipt",
+            "Journal",
+            "Contra",
+            "Petty Cash",
+            "Credit Note",
+            "Debit Note",
+            "Bank Reconciliation",
+            "Periodic Close",
+          ].includes(name || ""),
+        );
+
+      expect(tabNames).toEqual([
+        "Payment",
+        "Receipt",
+        "Journal",
+        "Contra",
+        "Petty Cash",
+        "Credit Note",
+        "Debit Note",
+        "Bank Reconciliation",
+        "Periodic Close",
+      ]);
+    });
+
+    it("omits Bank Reconciliation from accounting tabs for non-admin users", () => {
+      useAuthStore.setState({
+        role: "user",
+        permissions: ["ALL"],
+      } as any);
+
+      render(
+        <MemoryRouter initialEntries={["/accounting/journal"]}>
+          <ModuleTabs type="accounting" />
+        </MemoryRouter>,
+      );
+
+      const links = screen.getAllByRole("link");
+      const tabNames = links
+        .map((l) => l.textContent?.trim())
+        .filter((name) =>
+          [
+            "Payment",
+            "Receipt",
+            "Journal",
+            "Contra",
+            "Petty Cash",
+            "Credit Note",
+            "Debit Note",
+            "Bank Reconciliation",
+            "Periodic Close",
+          ].includes(name || ""),
+        );
+
+      expect(tabNames).toEqual([
+        "Payment",
+        "Receipt",
+        "Journal",
+        "Contra",
+        "Petty Cash",
+        "Credit Note",
+        "Debit Note",
+        "Periodic Close",
+      ]);
+      expect(tabNames).not.toContain("Bank Reconciliation");
     });
   });
 
