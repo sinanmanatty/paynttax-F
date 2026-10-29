@@ -124,6 +124,10 @@ export const getReceiptById = (receiptId: number) =>
 export const getReceiptSummary = () =>
   api.get("/receipt/summary");
 
+/** Cancel a customer receipt and reverse linked journal entry */
+export const cancelReceipt = (receiptId: number, reason: string) =>
+  api.post(`/receipt/${receiptId}/cancel`, { reason });
+
 // ═════════════════════════════════════════════════════════════════════════════
 // PAYMENT API CALLS (unchanged — /payment routes have no conflict)
 // ═════════════════════════════════════════════════════════════════════════════
@@ -144,6 +148,10 @@ export const getPaymentById = (paymentId: number) =>
 
 export const getPaymentSummary = () =>
   api.get("/payment/summary");
+
+/** Cancel a supplier payment and reverse linked journal entry */
+export const cancelPayment = (paymentId: number, reason: string) =>
+  api.post(`/payment/${paymentId}/cancel`, { reason });
 
 // ═════════════════════════════════════════════════════════════════════════════
 // TRANSACTION API CALLS — new /ledger-fund prefix
@@ -340,6 +348,7 @@ export default {
   getReceiptsByCustomer,
   getReceiptById,
   getReceiptSummary,
+  cancelReceipt,
 
   // Payments
   getSupplierBills,
@@ -347,6 +356,7 @@ export default {
   getPaymentsBySupplier,
   getPaymentById,
   getPaymentSummary,
+  cancelPayment,
 
   // Transactions
   getCustomerCashTransactions,

@@ -15,6 +15,7 @@ import {
   PauseCircle,
   Undo2,
   Eye,
+  Ban,
 } from "lucide-react";
 import ReportExpandedDetails from "../reports/ReportExpandedDetails";
 import { useLanguage } from "../../i18n";
@@ -41,6 +42,7 @@ export type Column<T> = {
 
 export type TableActions = {
   print?: boolean;
+  cancel?: boolean;
   edit?: boolean;
   delete?: boolean;
   receipt?: boolean;
@@ -350,6 +352,21 @@ export default function NormalTable<T extends object>({
             <span>{t("Suspend")}</span>
           </div>
         )}
+
+        {actions.cancel &&
+          (row as any)?.isCancelled !== true &&
+          (row as any)?.status !== "Cancelled" &&
+          (row as any)?.status !== "reversed" && (
+            <TouchButton
+              type="button"
+              onClick={() => onActionClick?.("cancel", row)}
+              title={t("Cancel")}
+              aria-label={t("Cancel")}
+              className="text-red-500 hover:text-red-700"
+            >
+              <Ban className="icon" />
+            </TouchButton>
+          )}
 
         {actions.delete && (
           <TouchButton

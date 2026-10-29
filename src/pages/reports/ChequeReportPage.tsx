@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
 
 import ReportListPage, {
   type ReportPageConfig,
 } from "../../components/reports/ReportListPage";
+import CancelTransactionModal from "../../components/common/CancelTransactionModal";
+import { cancelReceipt, cancelPayment } from "../../services/billing/ledgerService";
+import { cancelVoucher } from "../../services/accounting/voucherService";
 import {
   chequeRegisterColumns,
   pdcReportColumns,
@@ -14,6 +18,8 @@ import {
 } from "../../services/reports/reportsService";
 import { computeDirectionTotals } from "../../utils/tableTotals";
 import { getTenantCurrency } from "../../utils/printCompanyProfile";
+import { useAuthStore } from "../../store/authStore";
+import { hasPermission } from "../../utils/permissionAliases";
 
 type ChequeReportKind = "cheque-register" | "pdc";
 
@@ -73,6 +79,15 @@ const mapRows = (rows: any[], currency: string = "INR") =>
 
 export default function ChequeReportPage({ kind }: { kind: ChequeReportKind }) {
   const isPdc = kind === "pdc";
+  const role = useAuthStore((s) => s.role);
+  const permissions = useAuthStore((s) => s.permissions);
+  const hasAccounts = hasPermission(permissions, "ACCOUNTS");
+  const canCancel =
+    role === "admin" ||
+    (hasAccounts &&
+      (hasPermission(permissions, "RECEIPT") ||
+        hasPermission(permissions, "PAYMENT") ||
+        hasPermission(permissions, "JOURNAL")));
   const today = localDate(new Date());
   const futureDate = () => {
     const d = new Date();
@@ -87,6 +102,43 @@ export default function ChequeReportPage({ kind }: { kind: ChequeReportKind }) {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [cancelRow, setCancelRow] = useState<any | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+
+  const handleConfirmCancel = async (reason: string) => {
+    if (!cancelRow) return;
+    setCancelling(true);
+    setCancelError(null);
+    try {
+      const rawId = cancelRow.id;
+      if (typeof rawId === "string" && rawId.startsWith("receipt-")) {
+        const receiptId = parseInt(rawId.replace("receipt-", ""), 10);
+        await cancelReceipt(receiptId, reason);
+      } else if (typeof rawId === "string" && rawId.startsWith("payment-")) {
+        const paymentId = parseInt(rawId.replace("payment-", ""), 10);
+        await cancelPayment(paymentId, reason);
+      } else if (cancelRow.sourceType === "Customer Receipt") {
+        await cancelReceipt(Number(rawId), reason);
+      } else if (cancelRow.sourceType === "Supplier Payment") {
+        await cancelPayment(Number(rawId), reason);
+      } else {
+        await cancelVoucher(Number(rawId));
+      }
+      toast.success("Transaction cancelled successfully");
+      setCancelRow(null);
+      loadReport();
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.detail ||
+        err?.message ||
+        "Failed to cancel transaction";
+      setCancelError(msg);
+      toast.error(msg);
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -182,7 +234,30 @@ export default function ChequeReportPage({ kind }: { kind: ChequeReportKind }) {
       };
     },
     expandable: true,
-    actions: { print: true },
+    actions: { print: true, cancel: canCancel },
+    onActionClick: (type: string, row: any) => {
+      if (type === "cancel") {
+        if (!canCancel) return;
+        const isReceipt =
+          (typeof row.id === "string" && row.id.startsWith("receipt-")) ||
+          row.sourceType === "Customer Receipt";
+        const isPayment =
+          (typeof row.id === "string" && row.id.startsWith("payment-")) ||
+          row.sourceType === "Supplier Payment";
+        const allowed =
+          role === "admin" ||
+          (hasAccounts &&
+            ((isReceipt && hasPermission(permissions, "RECEIPT")) ||
+              (isPayment && hasPermission(permissions, "PAYMENT")) ||
+              (!isReceipt && !isPayment && hasPermission(permissions, "JOURNAL"))));
+        if (!allowed) {
+          toast.error("You do not have permission to cancel this transaction.");
+          return;
+        }
+        setCancelRow(row);
+        setCancelError(null);
+      }
+    },
     initialFilters,
     serverDateFilter: true,
     onFilterChange: loadReport,
@@ -191,5 +266,22 @@ export default function ChequeReportPage({ kind }: { kind: ChequeReportKind }) {
     errorMessage,
   };
 
-  return <ReportListPage config={config} />;
+  return (
+    <>
+      <ReportListPage config={config} />
+      <CancelTransactionModal
+        open={Boolean(cancelRow)}
+        onClose={() => {
+          if (!cancelling) {
+            setCancelRow(null);
+            setCancelError(null);
+          }
+        }}
+        onConfirm={handleConfirmCancel}
+        item={cancelRow ? { ...cancelRow, currency } : null}
+        loading={cancelling}
+        errorMessage={cancelError}
+      />
+    </>
+  );
 }
