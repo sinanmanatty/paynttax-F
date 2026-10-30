@@ -1280,13 +1280,19 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                 </VoucherSectionField>
               )}
 
-              <div className={`grid gap-4 ${paymentMode === "CHEQUE" && !isContra ? "xl:grid-cols-[390px_minmax(360px,1fr)_380px_auto]" : "xl:grid-cols-[390px]"}`}>
+              <div
+                className={`grid items-start gap-4 ${
+                  paymentMode === "CHEQUE" && !isContra
+                    ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto] max-w-5xl"
+                    : "grid-cols-1 max-w-[380px]"
+                }`}
+              >
                 <VoucherSectionField label="Payment Mode">
                   <PaymentModeSelect
                     value={paymentMode}
                     onChange={setPaymentMode}
                     modes={visiblePaymentModeOptions}
-                    className="w-56"
+                    className="w-full max-w-none"
                     getOptionAction={(mode, close) =>
                       isBankChoiceMode(mode) ? (
                         <button
@@ -1336,6 +1342,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                       <input
                         value={chequeNumber}
                         onChange={(e) => setChequeNumber(e.target.value)}
+                        placeholder="Cheque Number"
                         className={voucherInputClass}
                       />
                     </VoucherSectionField>
@@ -1347,15 +1354,25 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                         className={voucherInputClass}
                       />
                     </VoucherSectionField>
-                    <label className="flex items-center gap-2 pt-7 text-sm font-medium whitespace-nowrap text-[#102c57]">
-                      <input
-                        type="checkbox"
-                        checked={pdcCheque}
-                        onChange={(e) => setPdcCheque(e.target.checked)}
-                        className="h-5 w-5 rounded border-slate-300 accent-[#0146AD]"
-                      />
-                      <span>PDC Cheque</span>
-                    </label>
+                    <div className="flex flex-col">
+                      <span
+                        className="mb-1 hidden text-sm font-semibold select-none sm:block sm:invisible"
+                        aria-hidden="true"
+                      >
+                        &nbsp;
+                      </span>
+                      <div className="flex h-9 items-center">
+                        <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium whitespace-nowrap text-[#102c57]">
+                          <input
+                            type="checkbox"
+                            checked={pdcCheque}
+                            onChange={(e) => setPdcCheque(e.target.checked)}
+                            className="h-5 w-5 rounded border-slate-300 accent-[#0146AD]"
+                          />
+                          <span>PDC Cheque</span>
+                        </label>
+                      </div>
+                    </div>
                   </>
                 )}
               </div>

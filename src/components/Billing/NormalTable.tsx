@@ -16,6 +16,10 @@ import {
   Undo2,
   Eye,
   Ban,
+  Landmark,
+  ArrowUpRight,
+  CheckCircle2,
+  RotateCcw,
 } from "lucide-react";
 import ReportExpandedDetails from "../reports/ReportExpandedDetails";
 import { useLanguage } from "../../i18n";
@@ -43,6 +47,10 @@ export type Column<T> = {
 export type TableActions = {
   print?: boolean;
   cancel?: boolean;
+  deposit?: boolean;
+  present?: boolean;
+  clearCheque?: boolean;
+  unclearCheque?: boolean;
   edit?: boolean;
   delete?: boolean;
   receipt?: boolean;
@@ -353,10 +361,59 @@ export default function NormalTable<T extends object>({
           </div>
         )}
 
+        {actions.deposit && (row as any)?.canDeposit && (
+          <TouchButton
+            type="button"
+            onClick={() => onActionClick?.("deposit", row)}
+            title="Deposit Cheque"
+            aria-label="Deposit Cheque"
+            className="text-emerald-600 hover:text-emerald-800"
+          >
+            <Landmark className="icon" />
+          </TouchButton>
+        )}
+
+        {actions.present && (row as any)?.canPresent && (
+          <TouchButton
+            type="button"
+            onClick={() => onActionClick?.("present", row)}
+            title="Mark Presented"
+            aria-label="Mark Presented"
+            className="text-indigo-600 hover:text-indigo-800"
+          >
+            <ArrowUpRight className="icon" />
+          </TouchButton>
+        )}
+
+        {actions.clearCheque && (row as any)?.canClear && (
+          <TouchButton
+            type="button"
+            onClick={() => onActionClick?.("clearCheque", row)}
+            title="Clear Cheque"
+            aria-label="Clear Cheque"
+            className="text-emerald-600 hover:text-emerald-800"
+          >
+            <CheckCircle2 className="icon" />
+          </TouchButton>
+        )}
+
+        {actions.unclearCheque && (row as any)?.canUnclear && (
+          <TouchButton
+            type="button"
+            onClick={() => onActionClick?.("unclearCheque", row)}
+            title="Un-clear Cheque"
+            aria-label="Un-clear Cheque"
+            className="text-amber-600 hover:text-amber-800"
+          >
+            <RotateCcw className="icon" />
+          </TouchButton>
+        )}
+
         {actions.cancel &&
           (row as any)?.isCancelled !== true &&
           (row as any)?.status !== "Cancelled" &&
-          (row as any)?.status !== "reversed" && (
+          (row as any)?.status !== "reversed" &&
+          (row as any)?.canCancel !== false && (
             <TouchButton
               type="button"
               onClick={() => onActionClick?.("cancel", row)}

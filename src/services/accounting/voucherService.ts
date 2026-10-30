@@ -168,3 +168,5 @@ export const createContraVoucher = (payload: ContraVoucherPayload) =>
 
 export const cancelAccountingVoucher = (voucherId: number) =>
   api.post(`/accounting/vouchers/${voucherId}/cancel`);
+
+export const cancelVoucher = cancelAccountingVoucher;
