@@ -1,13 +1,9 @@
 // @vitest-environment jsdom
 // Sales Return grid rows must show the SAME post-header-discount values the
 // backend saves (2026-09-24) -- mirror of ProductTable.headerDiscount.
-// test.tsx's Sales Invoice coverage, using the same shared calc
-// architecture (calcRow/calcRowWithComponents -> calcSalesTaxLine /
-// allocateHeaderDiscount in utils/taxCalculation.ts) via ProductTable's
-// headerAlloc, extended to type="sales_return". Expected numbers below are
-// confirmed against the backend
-// (tests/integration/test_sales_return_header_discount_2026_09_24.py,
-// tests 1 and 9 -- same scenario, same expected values, both green).
+// test.tsx's Sales Invoice coverage, using the shared calc architecture.
+// Fresh-line scenarios exercise component maths only; current invoice-backed
+// returns require every line to identify its source invoice line.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, waitFor } from "@testing-library/react";
 
@@ -58,6 +54,13 @@ const linkedMarginLine = (product_id: number, rate: number, costBasis: number, q
   source_invoice_item_id: 501, is_tax_on_margin: true, cost_basis: costBasis, header_discount_per_unit: 0,
 });
 
+const linkedNormalLine = (product_id: number, rate: number) => ({
+  ...freshLine(product_id, rate),
+  source_invoice_item_id: 502,
+  is_tax_on_margin: false,
+  header_discount_per_unit: 0,
+});
+
 async function renderTable(items: any[], headerDiscount: number, taxMode: "exclusive" | "inclusive" = "exclusive") {
   const out: any = {};
   const utils = render(
@@ -67,6 +70,8 @@ async function renderTable(items: any[], headerDiscount: number, taxMode: "exclu
       initialItems={items}
       headerDiscount={headerDiscount}
       onTaxChange={(v) => (out.tax = v)}
+      onSubTotalChange={(v) => (out.subTotal = v)}
+      onTotalChange={(v) => (out.total = v)}
       onTaxableChange={(v) => (out.taxable = v)}
       onTaxComponentsChange={(v) => (out.components = v)}
       onGetItems={(fn) => (out.getItems = fn)}
@@ -83,9 +88,9 @@ async function renderTable(items: any[], headerDiscount: number, taxMode: "exclu
 
 const num = (s: string) => Number(String(s).replace(/,/g, ""));
 
-describe("ProductTable (Sales Return) preview matches backend saved values", () => {
-  // backend test_1_normal_exclusive: value 120, header discount 20, GST 18%
-  // -> taxable 100, tax 18, total 118 (NOT 120*1.18 - 20 = 121.60).
+describe("ProductTable Sales Return financial preview", () => {
+  // Component-only fresh-line arithmetic. Invoice-backed returns currently
+  // require source line references and cannot submit this scenario.
   it("A normal exclusive fresh line 120 - 20 => row tax 18, total 118", async () => {
     const { out, rows } = await renderTable([freshLine(1, 120)], 20);
     expect(rows[0].map(num)).toEqual(expect.arrayContaining([18, 118]));
@@ -94,16 +99,38 @@ describe("ProductTable (Sales Return) preview matches backend saved values", () 
     expect(out.taxable).toBe(100);
   });
 
-  // backend test_9_full_linked_margin_plus_fresh_line: the linked margin
-  // line (cost 100, rate 120) is completely unaffected by the return's own
-  // 10 header discount -- taxable 20 / tax 3.6, unchanged; the sibling
-  // fresh line (rate 100) is the only eligible line, so it absorbs the
-  // ENTIRE discount -- taxable 90 / tax 16.2.
+  // Component-only mixed-line arithmetic. Current invoice-backed returns
+  // reject the fresh sibling because it lacks an exact source invoice line.
   it("B linked margin line unaffected by return's own discount, fresh sibling absorbs it all", async () => {
     const { out, rows } = await renderTable([linkedMarginLine(2, 120, 100), freshLine(1, 100)], 10);
     expect(rows[0].map(num)).toEqual(expect.arrayContaining([3.6, 123.6]));
     expect(rows[1].map(num)).toEqual(expect.arrayContaining([16.2, 106.2]));
     expect(out.tax).toBeCloseTo(19.8, 4);
     expect(out.taxable).toBeCloseTo(110, 4);
+  });
+
+  it("keeps a plain invoice-linked line unchanged when a fresh line receives the new discount", async () => {
+    const { out, rows } = await renderTable([linkedNormalLine(1, 120), freshLine(1, 100)], 10);
+    expect(rows[0].map(num)).toEqual(expect.arrayContaining([21.6, 141.6]));
+    expect(rows[1].map(num)).toEqual(expect.arrayContaining([16.2, 106.2]));
+    expect(out.tax).toBeCloseTo(37.8, 4);
+    expect(out.taxable).toBeCloseTo(210, 4);
+  });
+
+  it("keeps an all-linked return unchanged when no fresh discount base exists", async () => {
+    const { out, rows } = await renderTable([linkedNormalLine(1, 120)], 10);
+    expect(rows[0].map(num)).toEqual(expect.arrayContaining([21.6, 141.6]));
+    expect(out.tax).toBeCloseTo(21.6, 4);
+    expect(out.total).toBeCloseTo(141.6, 4);
+  });
+
+  it("preserves the source invoice's discount and tax without applying a second discount", async () => {
+    const sourceLine = { ...linkedNormalLine(1, 120), header_discount_per_unit: 20 };
+    const { out, rows } = await renderTable([sourceLine], 10);
+    expect(rows[0].map(num)).toEqual(expect.arrayContaining([18, 118]));
+    expect(out.tax).toBeCloseTo(18, 4);
+    expect(out.taxable).toBeCloseTo(100, 4);
+    expect(out.subTotal).toBeCloseTo(100, 4);
+    expect(out.total).toBeCloseTo(118, 4);
   });
 });

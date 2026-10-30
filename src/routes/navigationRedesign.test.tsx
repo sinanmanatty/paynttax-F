@@ -149,6 +149,7 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
         "Tax & Tax Models",
         "Bank",
         "Branch",
+        "Warehouse",
         "Users",
         "Employee",
         "Vehicle",

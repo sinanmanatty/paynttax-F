@@ -33,10 +33,16 @@ import {
   Tooltip,
   XAxis,
   YAxis,
+  type TooltipValueType,
 } from "recharts";
 
 import { useAuthStore } from "../../store/authStore";
 import Layout from "../layout/Layout";
+// @ts-expect-error Existing JavaScript selector has no TypeScript declaration.
+import AdminBranchSelector from "./AdminBranchSelector.jsx";
+import UnassignedLegacyPurchasePanel from "./UnassignedLegacyPurchasePanel";
+// @ts-expect-error Existing JavaScript branch store has no TypeScript declaration.
+import { scopeForTenant, useBranchScopeStore } from "../../store/branchScopeStore.js";
 import DashboardActions from "./DashboardActions";
 import DashboardOverview from "./DashboardOverview";
 import DashboardTable from "./DashboardTable";
@@ -145,9 +151,17 @@ interface EnrichedTrendPoint extends DashboardTrendPoint {
   netSales?: number;
 }
 
+interface DashboardReturnRow {
+  purchaseReturnDate?: string;
+  salesReturnDate?: string;
+  netAmount?: number | string;
+  netValue?: number | string;
+  createdTime?: string;
+}
+
 function mergePointsWithReturns(
   points: DashboardTrendPoint[],
-  returns: any[],
+  returns: DashboardReturnRow[],
   range: DashboardTrendRange,
   type: "purchase" | "sales"
 ): EnrichedTrendPoint[] {
@@ -247,7 +261,7 @@ export default function DashboardLayout({
 
   const filteredActions = permissions?.includes("ALL")
     ? config.actions
-    : config.actions.filter((item: any) => {
+    : config.actions.filter((item) => {
         if (typeof item === "string") return true;
         const permission = permissionMap[item.title];
         return hasPermission(permissions, permission);
@@ -294,11 +308,10 @@ export default function DashboardLayout({
 
 function UserOperationsDashboard({
   hideActions,
-  actions: _actions,
   onAction,
 }: {
   hideActions: boolean;
-  actions: any[];
+  actions: DashboardRoleConfig["actions"];
   onAction?: (action: string) => void;
 }) {
   const { t } = useLanguage();
@@ -311,8 +324,6 @@ function UserOperationsDashboard({
 
   useEffect(() => {
     let mounted = true;
-    setLoading(true);
-    setError(null);
 
     getUserDashboard()
       .then((res) => {
@@ -440,18 +451,6 @@ function UserOperationsDashboard({
       ]
     : [];
 
-  // Dashboard KPI cards are informational only — no cross-page navigation
-  // from the dashboard (previously "Open Invoices" / "Pending Amount" /
-  // "Paid Today" jumped to /billing/transaction-report; removed per
-  // request). "Alerts" is kept — it scrolls within the same dashboard
-  // page, it doesn't navigate away.
-  const getKpiAction = (label: string) => {
-    if (label === "Alerts") {
-      return () => attentionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-    return undefined;
-  };
-
   return (
     <div className="min-h-[calc(100vh-96px)] bg-slate-50 px-1 py-2">
       {!hideActions && (
@@ -472,15 +471,23 @@ function UserOperationsDashboard({
         {!loading &&
           kpis.map((item) => {
             const Icon = item.icon;
-            const onClick = getKpiAction(item.label);
-            const CardTag = onClick ? "button" : "section";
+            const isClickable = item.label === "Alerts";
+            const CardTag = isClickable ? "button" : "section";
             return (
               <CardTag
                 key={item.label}
-                type={onClick ? "button" : undefined}
-                onClick={onClick}
+                type={isClickable ? "button" : undefined}
+                onClick={
+                  isClickable
+                    ? () =>
+                        attentionRef.current?.scrollIntoView({
+                          behavior: "smooth",
+                          block: "start",
+                        })
+                    : undefined
+                }
                 className={`w-full rounded-md border border-slate-200 bg-white p-4 text-left shadow-sm ${
-                  onClick ? "cursor-pointer transition hover:border-blue-200 hover:shadow-md" : ""
+                  isClickable ? "cursor-pointer transition hover:border-blue-200 hover:shadow-md" : ""
                 }`}
               >
                 <div className="flex items-start justify-between">
@@ -649,15 +656,18 @@ function UserOperationsDashboard({
 function AdminOperationsDashboard({
   hideActions,
   hideChart,
-  actions: _actions,
   onAction,
 }: {
   hideActions: boolean;
   hideChart: boolean;
-  actions: any[];
+  actions: DashboardRoleConfig["actions"];
   onAction?: (action: string) => void;
 }) {
   const { t } = useLanguage();
+  const tenantId = useAuthStore((state) => state.userId);
+  const adminRole = useAuthStore((state) => state.role === "admin");
+  const selectedScope = useBranchScopeStore((state: { tenantId: number | null; scope: number | "all" | null }) =>
+    scopeForTenant(state, tenantId));
   const attentionRef = useRef<HTMLElement | null>(null);
   const chartColors = {
     grid: "#E2E8F0",
@@ -671,17 +681,29 @@ function AdminOperationsDashboard({
     barLabel: "#475569",
   };
 
-  const [data, setData] = useState<AdminDashboardData | null>(null);
+  const [dashboardResult, setDashboardResult] = useState<{
+    scope: number | "all" | null;
+    data: AdminDashboardData;
+  } | null>(null);
+  const data = dashboardResult && dashboardResult.scope === selectedScope ? dashboardResult.data : null;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const trendCache = useRef<Partial<Record<DashboardTrendRange, DashboardTrendPoint[]>>>({});
+  const trendCache = useRef<Record<string, DashboardTrendPoint[]>>({});
 
   const [purchaseRange, setPurchaseRange] = useState<DashboardTrendRange>("week");
   const [salesRange, setSalesRange] = useState<DashboardTrendRange>("week");
 
-  const [purchaseTrendData, setPurchaseTrendData] = useState<EnrichedTrendPoint[] | null>(null);
-  const [salesTrendData, setSalesTrendData] = useState<EnrichedTrendPoint[] | null>(null);
+  const [purchaseTrendResult, setPurchaseTrendResult] = useState<{
+    scope: number | "all" | null; range: DashboardTrendRange; data: EnrichedTrendPoint[];
+  } | null>(null);
+  const [salesTrendResult, setSalesTrendResult] = useState<{
+    scope: number | "all" | null; range: DashboardTrendRange; data: EnrichedTrendPoint[];
+  } | null>(null);
+  const purchaseTrendData = purchaseTrendResult && purchaseTrendResult.scope === selectedScope && purchaseTrendResult.range === purchaseRange
+    ? purchaseTrendResult.data : null;
+  const salesTrendData = salesTrendResult && salesTrendResult.scope === selectedScope && salesTrendResult.range === salesRange
+    ? salesTrendResult.data : null;
 
   const [purchaseTrendLoading, setPurchaseTrendLoading] = useState(false);
   const [salesTrendLoading, setSalesTrendLoading] = useState(false);
@@ -693,47 +715,50 @@ function AdminOperationsDashboard({
     let mounted = true;
     setLoading(true);
     setError(null);
+    setDashboardResult(null);
+    trendCache.current = {};
 
-    getAdminDashboard()
+    getAdminDashboard(selectedScope)
       .then((res) => {
         if (!mounted) return;
-        setData(res.data.data);
+        setDashboardResult({ scope: selectedScope, data: res.data.data });
         if (res.data.data.salesTrend) {
-          trendCache.current["week"] = res.data.data.salesTrend;
+          trendCache.current[`${selectedScope}:week`] = res.data.data.salesTrend;
           const { fromDate, toDate } = getRangeDateBounds("week");
-          getPurchaseReturnReport({ from_date: fromDate, to_date: toDate })
+          getPurchaseReturnReport({ from_date: fromDate, to_date: toDate }, selectedScope)
             .catch(() => [])
             .then((rows) => {
               if (mounted) {
-                setPurchaseTrendData(
+                setPurchaseTrendResult({ scope: selectedScope, range: "week", data:
                   mergePointsWithReturns(
                     res.data.data.salesTrend,
                     Array.isArray(rows) ? rows : [],
                     "week",
                     "purchase"
                   )
-                );
+                });
               }
             });
 
-          getSalesReturnReport({ from_date: fromDate, to_date: toDate })
+          getSalesReturnReport({ from_date: fromDate, to_date: toDate }, selectedScope)
             .catch(() => [])
             .then((rows) => {
               if (mounted) {
-                setSalesTrendData(
+                setSalesTrendResult({ scope: selectedScope, range: "week", data:
                   mergePointsWithReturns(
                     res.data.data.salesTrend,
                     Array.isArray(rows) ? rows : [],
                     "week",
                     "sales"
                   )
-                );
+                });
               }
             });
         }
       })
       .catch(() => {
         if (!mounted) return;
+        setDashboardResult(null);
         setError("Couldn't load dashboard data. Pull-to-refresh or check your connection.");
       })
       .finally(() => {
@@ -743,7 +768,7 @@ function AdminOperationsDashboard({
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [selectedScope]);
 
   const purchaseRangeMounted = useRef(false);
   useEffect(() => {
@@ -758,28 +783,29 @@ function AdminOperationsDashboard({
 
     const load = async () => {
       try {
-        let points = trendCache.current[purchaseRange];
+        const cacheKey = `${selectedScope}:${purchaseRange}`;
+        let points = trendCache.current[cacheKey];
         if (!points) {
-          const res = await getDashboardTrend(purchaseRange);
+          const res = await getDashboardTrend(purchaseRange, selectedScope);
           points = res.data.data.trend || [];
-          trendCache.current[purchaseRange] = points;
+          trendCache.current[cacheKey] = points;
         }
         const { fromDate, toDate } = getRangeDateBounds(purchaseRange);
-        let returnRows: any[] = [];
+        let returnRows: DashboardReturnRow[] = [];
         try {
-          returnRows = await getPurchaseReturnReport({ from_date: fromDate, to_date: toDate });
+          returnRows = await getPurchaseReturnReport({ from_date: fromDate, to_date: toDate }, selectedScope);
         } catch {
           returnRows = [];
         }
         if (mounted) {
-          setPurchaseTrendData(
+          setPurchaseTrendResult({ scope: selectedScope, range: purchaseRange, data:
             mergePointsWithReturns(
               points,
               Array.isArray(returnRows) ? returnRows : [],
               purchaseRange,
               "purchase"
             )
-          );
+          });
         }
       } catch {
         if (mounted) {
@@ -797,7 +823,7 @@ function AdminOperationsDashboard({
     return () => {
       mounted = false;
     };
-  }, [purchaseRange]);
+  }, [purchaseRange, selectedScope]);
 
   const salesRangeMounted = useRef(false);
   useEffect(() => {
@@ -812,28 +838,29 @@ function AdminOperationsDashboard({
 
     const load = async () => {
       try {
-        let points = trendCache.current[salesRange];
+        const cacheKey = `${selectedScope}:${salesRange}`;
+        let points = trendCache.current[cacheKey];
         if (!points) {
-          const res = await getDashboardTrend(salesRange);
+          const res = await getDashboardTrend(salesRange, selectedScope);
           points = res.data.data.trend || [];
-          trendCache.current[salesRange] = points;
+          trendCache.current[cacheKey] = points;
         }
         const { fromDate, toDate } = getRangeDateBounds(salesRange);
-        let returnRows: any[] = [];
+        let returnRows: DashboardReturnRow[] = [];
         try {
-          returnRows = await getSalesReturnReport({ from_date: fromDate, to_date: toDate });
+          returnRows = await getSalesReturnReport({ from_date: fromDate, to_date: toDate }, selectedScope);
         } catch {
           returnRows = [];
         }
         if (mounted) {
-          setSalesTrendData(
+          setSalesTrendResult({ scope: selectedScope, range: salesRange, data:
             mergePointsWithReturns(
               points,
               Array.isArray(returnRows) ? returnRows : [],
               salesRange,
               "sales"
             )
-          );
+          });
         }
       } catch {
         if (mounted) {
@@ -851,7 +878,7 @@ function AdminOperationsDashboard({
     return () => {
       mounted = false;
     };
-  }, [salesRange]);
+  }, [salesRange, selectedScope]);
 
   const purchaseTotals = (purchaseTrendData || []).reduce(
     (acc, p) => ({
@@ -921,13 +948,6 @@ function AdminOperationsDashboard({
       ]
     : [];
 
-  // Dashboard KPI cards are informational only — no cross-page navigation
-  // from the dashboard (previously "Pending Dues" jumped to
-  // /billing/transaction-report; removed per request).
-  const getAdminKpiAction = (_label: string) => {
-    return undefined;
-  };
-
   // "Collection" (todayCollection) and "Receipts" (cashFlow.receipts) are the
   // same underlying figure from the backend — showing both as separate bars
   // produced two identical bars. Kept to 3 distinct, non-redundant values.
@@ -964,9 +984,18 @@ function AdminOperationsDashboard({
 
   return (
     <div className="min-h-[calc(100vh-96px)] bg-slate-50 px-1 py-2">
-      {!hideActions && (
-        <DashboardShortcutsRow onAction={onAction} />
-      )}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-950">{t("Branch scope")}</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            {selectedScope === "all" ? "All branches, including unassigned legacy activity." : "Selected-branch sales, KOT and settlement activity."}
+            {" "}Dues and shared stock remain company-wide.
+          </p>
+        </div>
+
+        <AdminBranchSelector />
+      </div>
+      {!hideActions && <DashboardShortcutsRow onAction={onAction} />}
 
       {error && (
         <div className="mb-3 rounded-md border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -982,7 +1011,7 @@ function AdminOperationsDashboard({
         {!loading &&
           kpis.map((item) => {
             const Icon = item.icon;
-            const onClick = getAdminKpiAction(item.label);
+            const onClick = undefined;
             const CardTag = onClick ? "button" : "section";
             return (
               <CardTag
@@ -1007,6 +1036,10 @@ function AdminOperationsDashboard({
             );
           })}
       </div>
+
+      {adminRole && tenantId != null && selectedScope === "all" && (
+        <UnassignedLegacyPurchasePanel key={tenantId} scope={selectedScope} />
+      )}
 
       {!hideChart && (
         <div className="mt-3 grid gap-3 lg:grid-cols-2">
@@ -1079,7 +1112,10 @@ function AdminOperationsDashboard({
                     <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: chartColors.axisTick, fontSize: 12 }} />
                     <YAxis axisLine={false} tickLine={false} tickFormatter={compactMoney} tick={{ fill: chartColors.axisTickMuted, fontSize: 12 }} />
                     <Tooltip
-                      formatter={(value: any, name: any) => [money(Number(value)), name]}
+                      formatter={(
+                        value: TooltipValueType | undefined,
+                        name: string | number | undefined
+                      ) => [money(Number(value)), name]}
                       contentStyle={{
                         borderRadius: 8,
                         background: chartColors.tooltipBg,
@@ -1186,7 +1222,10 @@ function AdminOperationsDashboard({
                     <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: chartColors.axisTick, fontSize: 12 }} />
                     <YAxis axisLine={false} tickLine={false} tickFormatter={compactMoney} tick={{ fill: chartColors.axisTickMuted, fontSize: 12 }} />
                     <Tooltip
-                      formatter={(value: any, name: any) => [money(Number(value)), name]}
+                      formatter={(
+                        value: TooltipValueType | undefined,
+                        name: string | number | undefined
+                      ) => [money(Number(value)), name]}
                       contentStyle={{
                         borderRadius: 8,
                         background: chartColors.tooltipBg,
@@ -1256,7 +1295,7 @@ function AdminOperationsDashboard({
                     <YAxis axisLine={false} tickLine={false} tickFormatter={compactMoney} tick={{ fill: chartColors.axisTickMuted, fontSize: 12 }} />
                     <Tooltip
                       cursor={{ fill: "#F8FAFC" }}
-                      formatter={(value: any) => money(Number(value))}
+                      formatter={(value: TooltipValueType | undefined) => money(Number(value))}
                       contentStyle={{
                         borderRadius: 8,
                         background: chartColors.tooltipBg,

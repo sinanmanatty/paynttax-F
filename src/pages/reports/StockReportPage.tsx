@@ -156,7 +156,7 @@ const stockColumns: Column<StockReportRow>[] = [
   },
 ];
 
-function mapStockItem(item: StockItem): StockReportRow {
+export function mapStockItem(item: StockItem): StockReportRow {
   const stock = toNumber(item.stock);
   const cost = toNumber(item.purchase_cost);
   const saleTax = toNumber(item.sale_tax_percent);
@@ -177,7 +177,7 @@ function mapStockItem(item: StockItem): StockReportRow {
     stock,
     stockValue,
     status: item.status,
-    stockLocation: item.stock_location || "IN Store",
+    stockLocation: item.stock_location || "Location not recorded",
     specification: item.specification || item.description || item.local_name || "--",
     imageUrl: resolveImageUrl(item.image_url),
     openingStock: toNumber(item.opening_stock_qty),

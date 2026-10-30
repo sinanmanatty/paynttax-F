@@ -90,6 +90,7 @@ export const inventorySubmenuItems: SidebarItem[] = [
   },
   { name: "Bank", path: "/creation/bank", permission: "BANK" },
   { name: "Branch", path: "/creation/branch", permission: "BRANCH" },
+  { name: "Warehouse", path: "/creation/warehouse", permission: "STOCK_LOCATION" },
   { name: "Users", path: "/creation/users", permission: "USERS" },
   {
     name: "Employee",

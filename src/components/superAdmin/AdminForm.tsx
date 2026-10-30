@@ -285,7 +285,7 @@ export default function AdminForm({
         {/* ── COMPANY DETAILS ── */}
         <div className="space-y-4">
           <div>
-            <label>Company Name</label>
+            <label>Company Name <span className="text-red-500">*</span></label>
             <input
               type="text"
               name="companyName"
@@ -309,7 +309,7 @@ export default function AdminForm({
             />
           </div>
           <div>
-            <label>Company Admin</label>
+            <label>Company Admin <span className="text-red-500">*</span></label>
             <input
               type="text"
               name="adminName"
@@ -407,7 +407,7 @@ export default function AdminForm({
         <div className="space-y-4">
           <div>
             <label>
-              Username
+              Username <span className="text-red-500">*</span>
             </label>
             <input
               type="text"
@@ -511,6 +511,7 @@ export default function AdminForm({
               <input
                 type="number"
                 name="allowedUsers"
+                min="1"
                 value={form.allowedUsers}
                 placeholder="Allowed Users"
                 className="input"
@@ -525,6 +526,7 @@ export default function AdminForm({
               <input
                 type="number"
                 name="allowedBranches"
+                min="1"
                 value={form.allowedBranches}
                 placeholder="Allowed Branches"
                 className="input"

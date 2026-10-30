@@ -6,7 +6,7 @@
 // Amount"/"GST Amount"/"VAT Amount" label. No math is exercised here --
 // subTotal/taxAmount/grandTotal are passed straight through unchanged;
 // only label/row-presence behavior is asserted.
-import { describe, expect, it, afterEach } from "vitest";
+import { describe, expect, it, afterEach, vi } from "vitest";
 import { render, cleanup, screen } from "@testing-library/react";
 import SummaryCard from "./SummaryCard";
 
@@ -23,6 +23,28 @@ const hasBlankTaxDropdown = (container: HTMLElement) =>
   container.querySelector('[aria-haspopup="listbox"]') !== null;
 
 describe("SummaryCard tax summary", () => {
+  it("does not offer a new Sales Return discount or subtract one from the payable", () => {
+    const onGrandTotalChange = vi.fn();
+    render(
+      <SummaryCard
+        type="sales_return"
+        subTotal={100}
+        taxableAmount={100}
+        taxAmount={18}
+        itemsTotal={118}
+        discountAmount={0}
+        onDiscountChange={noop}
+        adjustmentAmount={0}
+        onAdjustmentChange={noop}
+        onGrandTotalChange={onGrandTotalChange}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /Discount:/ })).toBeNull();
+    expect(screen.getByText("Grand Total")).toBeTruthy();
+    expect(screen.getByText("118.00")).toBeTruthy();
+    expect(onGrandTotalChange).toHaveBeenCalledWith(118);
+  });
+
   it("India: shows Taxable Amount + GST Amount, no blank Tax dropdown", () => {
     const { container } = render(
       <SummaryCard

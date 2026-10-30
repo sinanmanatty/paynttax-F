@@ -1,8 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
 import { salesReportColumns } from "../../components/columns/salesReportColumns.ts";
 import { getReportErrorMessage, getSalesReport } from "../../services/reports/reportsService";
+import { useAuthStore } from "../../store/authStore";
+// @ts-ignore Branch scope store is JavaScript, matching the existing frontend runtime.
+import { scopeForTenant, useBranchScopeStore } from "../../store/branchScopeStore.js";
+// @ts-ignore Selector is JavaScript, matching the existing frontend runtime.
+import AdminBranchSelector from "../../components/Dashboard/AdminBranchSelector.jsx";
 
 const localDate = (date: Date) => {
   const year = date.getFullYear();
@@ -25,33 +30,45 @@ const normalizeSalesRows = (rows: any[]) =>
   }));
 
 export default function SalesReportPage() {
+  const tenantId = useAuthStore((state) => state.userId);
+  const selectedScope = useBranchScopeStore((state: { tenantId: number | null; scope: number | "all" | null }) =>
+    scopeForTenant(state, tenantId));
+  const requestId = useRef(0);
   const navigate = useNavigate();
   const today = localDate(new Date());
   const [initialFilters] = useState(() => ({ fromDate: today, toDate: today }));
   const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const loadSalesReport = (filters?: { fromDate?: string; toDate?: string } | null) => {
+    const current = ++requestId.current;
     setErrorMessage(null);
+    setData([]);
+    setLoading(true);
     getSalesReport({
       from_date: filters?.fromDate || undefined,
       to_date: filters?.toDate || undefined,
-    })
-      .then((rows) => setData(Array.isArray(rows) ? normalizeSalesRows(rows) : []))
+    }, selectedScope)
+      .then((rows) => { if (current === requestId.current) setData(Array.isArray(rows) ? normalizeSalesRows(rows) : []); })
       .catch((error) => {
+        if (current !== requestId.current) return;
         setData([]);
         setErrorMessage(getReportErrorMessage(error, "Failed to load sales report"));
       })
+      .finally(() => { if (current === requestId.current) setLoading(false); });
   };
 
   useEffect(() => {
     loadSalesReport(initialFilters);
-  }, [initialFilters]);
+  }, [initialFilters, selectedScope]);
 
   const config: ReportPageConfig = {
     breadcrumbType: "sales_report",
     title: "Sales Report",
-    subtitle: "Sales transaction summary",
+    subtitle: selectedScope === "all"
+      ? "All branches, including unassigned legacy sales"
+      : "Selected branch; unassigned legacy sales excluded",
     subtitleSingle: "Selected sales transaction",
     columns: salesReportColumns,
     data,
@@ -63,6 +80,8 @@ export default function SalesReportPage() {
     serverDateFilter: true,
     onFilterChange: loadSalesReport,
     errorMessage,
+    loading,
+    filtersSlot: <AdminBranchSelector />,
     createRoute: "/user/billing",
     expandable: true,
     actions: { print: true, returnSale: true, edit: true },

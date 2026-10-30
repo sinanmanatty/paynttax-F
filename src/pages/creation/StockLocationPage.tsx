@@ -31,7 +31,18 @@ const config: CreationListPageConfig<StockLocation> = {
         ? Number(f.vehicle_id)
         : undefined,
     additional_info: f?.additional_info || "",
+    ...(f?.warehouse_mode === "ready" ? {
+      ...(f?.warehouse_id ? { warehouse_id: Number(f.warehouse_id) } : {}),
+      status: f?.status || "Active",
+    } : {}),
   }),
+  validate: (f) => {
+    if (f?.warehouse_mode === "loading") return "Wait for warehouse options to load.";
+    if (f?.warehouse_mode === "error") return "Unable to load warehouses. Retry before saving.";
+    if (f?.warehouse_mode === "ready" && f?.form_mode === "create" && !f?.warehouse_id)
+      return "Select an active warehouse for this location.";
+    return null;
+  },
 };
 
 export default function StockLocationPage() {

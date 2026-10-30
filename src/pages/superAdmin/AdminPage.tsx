@@ -18,6 +18,7 @@ import {
   changeAdminPassword,
 } from "../../services/adminService";
 import { getMyProfile } from "../../services/profileService";
+import { companyApiError, validateCompanyForm } from "./companyFormValidation";
 
 export default function AdminPage() {
   const [admins, setAdmins] = useState<any[]>([]);
@@ -167,27 +168,15 @@ export default function AdminPage() {
     setSaving(true);
 
     try {
-      // REQUIRED FIELD VALIDATION
-      if (
-        !formData?.email ||
-        !formData?.phone ||
-        (drawerMode === "create" && !formData?.password) ||
-        !formData?.selectedRoles?.length ||
-        !formData?.allowedUsers ||
-        !formData?.allowedBranches ||
-        !formData?.expiryDate
-      ) {
-        setErrorMessage(
-          "Please fill all required (*) fields before submitting.",
-        );
-
+      const validationError = validateCompanyForm(formData, drawerMode);
+      if (validationError) {
+        setErrorMessage(validationError);
         setOpenErrorPopup(true);
-
         return;
       }
 
       const payload: any = {
-        company_name: formData.companyName || "",
+        company_name: formData.companyName.trim(),
 
         company_local_name: formData.companyLocalName || "",
 
@@ -195,7 +184,7 @@ export default function AdminPage() {
 
         business_category: formData.businessCategory || null,
 
-        admin_name: formData.adminName || "",
+        admin_name: formData.adminName.trim(),
 
         email: formData.email || "",
 
@@ -207,7 +196,7 @@ export default function AdminPage() {
 
         tax_number: formData.taxNumber || "",
 
-        username: formData.username || "",
+        username: formData.username.trim(),
 
         password: formData.password || "",
 
@@ -265,9 +254,7 @@ export default function AdminPage() {
 
       setPendingStatus("");
     } catch (error: any) {
-      const detail = error?.response?.data?.detail;
-
-      setErrorMessage(detail || "Something went wrong");
+      setErrorMessage(companyApiError(error?.response?.data?.detail));
 
       setOpenErrorPopup(true);
     } finally {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
@@ -6,6 +6,10 @@ import { salesReturnReportColumns } from "../../components/columns/salesReturnRe
 import { getReportErrorMessage, getSalesReturnReport } from "../../services/reports/reportsService";
 import InspectSalesReturnModal from "../../components/Billing/InspectSalesReturnModal";
 import { useAuthStore } from "../../store/authStore";
+// @ts-ignore Branch scope store is JavaScript, matching the existing frontend runtime.
+import { scopeForTenant, useBranchScopeStore } from "../../store/branchScopeStore.js";
+// @ts-ignore Selector is JavaScript, matching the existing frontend runtime.
+import AdminBranchSelector from "../../components/Dashboard/AdminBranchSelector.jsx";
 
 const localDate = (date: Date) => {
   const year = date.getFullYear();
@@ -38,6 +42,10 @@ const normalizeSalesReturnRows = (rows: any[]) =>
   }));
 
 export default function SalesReturnReportPage() {
+  const tenantId = useAuthStore((state) => state.userId);
+  const selectedScope = useBranchScopeStore((state: { tenantId: number | null; scope: number | "all" | null }) =>
+    scopeForTenant(state, tenantId));
+  const requestId = useRef(0);
   const navigate = useNavigate();
   const canInspectSerializedUnits = useAuthStore((s) => s.businessCategory) === "HYPERMARKET";
   const today = localDate(new Date());
@@ -50,28 +58,33 @@ export default function SalesReturnReportPage() {
   const [inspectReturnId, setInspectReturnId] = useState<number | null>(null);
 
   const loadSalesReturnReport = (filters?: { fromDate?: string; toDate?: string } | null) => {
+    const current = ++requestId.current;
     setErrorMessage(null);
+    setData([]);
     setLoading(true);
     getSalesReturnReport({
       from_date: filters?.fromDate || undefined,
       to_date: filters?.toDate || undefined,
-    })
-      .then((rows) => setData(Array.isArray(rows) ? normalizeSalesReturnRows(rows) : []))
+    }, selectedScope)
+      .then((rows) => { if (current === requestId.current) setData(Array.isArray(rows) ? normalizeSalesReturnRows(rows) : []); })
       .catch((error) => {
+        if (current !== requestId.current) return;
         setData([]);
         setErrorMessage(getReportErrorMessage(error, "Failed to load sales return report"));
       })
-      .finally(() => setLoading(false));
+      .finally(() => { if (current === requestId.current) setLoading(false); });
   };
 
   useEffect(() => {
     loadSalesReturnReport(initialFilters);
-  }, [initialFilters]);
+  }, [initialFilters, selectedScope]);
 
   const config: ReportPageConfig = {
     breadcrumbType: "sales_return_report",
     title: "Sales Return Report",
-    subtitle: "Sales return transaction summary",
+    subtitle: selectedScope === "all"
+      ? "All branches, including unassigned legacy returns"
+      : "Selected branch; unassigned legacy returns excluded",
     subtitleSingle: "Selected sales return transaction",
     columns: salesReturnReportColumns,
     data,
@@ -85,6 +98,7 @@ export default function SalesReturnReportPage() {
     loading,
     loadingMessage: "Loading sales return report...",
     errorMessage,
+    filtersSlot: <AdminBranchSelector />,
     createRoute: "/user/billing/return",
     expandable: true,
     // Phase 3E.2 PART 7 -- "view" reuses the existing TableActions.view

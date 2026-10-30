@@ -93,6 +93,8 @@ import DebitNotePage from "../pages/inventory/DebitNotePage";
 import UsersPage from "../pages/creation/UserPage";
 import CustomerPage from "../pages/creation/CustomerPage";
 import BranchPage from "../pages/creation/BranchPage";
+// @ts-ignore Existing Vite application also supports JavaScript pages.
+import WarehousePage from "../pages/creation/WarehousePage.jsx";
 import SupplierPage from "../pages/creation/SupplierPage";
 import BarcodeSeriesPage from "../pages/creation/BarcodeSeriesPage";
 import UnitsCategoriesPage from "../pages/creation/UnitsCategoriesPage";
@@ -719,6 +721,15 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={["admin", "user"]} permission="BRANCH">
             <BranchPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/warehouse"
+        element={
+          <ProtectedRoute allowedRoles={["admin"]}>
+            <WarehousePage />
           </ProtectedRoute>
         }
       />

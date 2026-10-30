@@ -508,6 +508,11 @@ export default function SalesReturnPage() {
   };
 
   const handleSaveClick = () => {
+    if (!editingReturnId && (formState.source_type !== "invoice" || !formState.source_id)) {
+      toast.error("Select the original sales invoice for this return");
+      setShowFromSource(true);
+      return;
+    }
     if (!hasReturnCustomer(formState)) {
       toast.error("Please select a Customer");
       return;
@@ -745,6 +750,11 @@ export default function SalesReturnPage() {
 
   // Save Draft — no stock/ledger side effects, so it skips the confirm dialog.
   const handleSaveDraftClick = () => {
+    if (!editingReturnId && (formState.source_type !== "invoice" || !formState.source_id)) {
+      toast.error("Select the original sales invoice for this return");
+      setShowFromSource(true);
+      return;
+    }
     if (!hasReturnCustomer(formState)) {
       toast.error("Please select a Customer");
       return;
@@ -896,6 +906,11 @@ export default function SalesReturnPage() {
                 />
               </div>
             </div>
+            <p className="text-sm text-slate-600">
+              Invoice-linked return lines keep their original consideration and tax.
+              New return header discounts are unavailable because every invoice-backed
+              return line must identify its source invoice line.
+            </p>
 
           </div>
 

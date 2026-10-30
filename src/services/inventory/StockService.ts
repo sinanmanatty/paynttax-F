@@ -36,7 +36,7 @@ export interface StockItem {
 
   opening_stock_qty: number;
   opening_stock_cost: number;
-  stock_location?: string;
+  stock_location?: string | null;
 
   status: "IN STOCK" | "LOW STOCK" | "OUT OF STOCK";
 

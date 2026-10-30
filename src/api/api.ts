@@ -1,6 +1,9 @@
 // src/api/api.ts
 
 import axios, { type InternalAxiosRequestConfig } from "axios";
+import { useAuthStore } from "../store/authStore";
+// @ts-expect-error Branch scope store is JavaScript, matching the existing frontend runtime.
+import { scopeForTenant, useBranchScopeStore } from "../store/branchScopeStore.js";
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000",
@@ -13,6 +16,22 @@ api.interceptors.request.use(
 
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+    }
+    const auth = useAuthStore.getState();
+    if (auth.role === "admin" && auth.userId != null) {
+      const requestUrl = new URL(api.getUri(config), window.location.origin);
+      const legacyUrl = new URL(
+        api.getUri({ baseURL: config.baseURL, url: "/dashboard/admin/unassigned-legacy" }),
+        window.location.origin,
+      );
+      const isLegacyReport = requestUrl.origin === legacyUrl.origin
+        && requestUrl.pathname.replace(/\/+$/, "") === legacyUrl.pathname.replace(/\/+$/, "");
+      if (!isLegacyReport) {
+        const branchScope = scopeForTenant(useBranchScopeStore.getState(), auth.userId);
+        if (typeof branchScope === "number") {
+          config.headers.set("X-Transaction-Branch-Id", String(branchScope));
+        }
+      }
     }
 
     return config;

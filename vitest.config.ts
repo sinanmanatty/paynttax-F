@@ -9,7 +9,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: false,
-    include: ["src/**/*.test.{ts,tsx}"],
+    include: ["src/**/*.test.{js,jsx,ts,tsx}"],
     // This sandboxed dev environment does not reliably support vitest's
     // default worker-pool process/thread spawning -- run everything
     // in-process to avoid it hanging. Safe here: the whole suite is a
