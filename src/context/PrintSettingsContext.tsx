@@ -502,7 +502,9 @@ export function PrintSettingsProvider({ children }: { children: ReactNode }) {
               (savedSettings?.barcodeSettings as
                 | Partial<BarcodeDesignerSettings>
                 | undefined),
-            companyProfile.currencySymbol,
+            companyProfile.currencyResolved === false
+              ? undefined
+              : companyProfile.currencySymbol,
           ),
         }));
       })

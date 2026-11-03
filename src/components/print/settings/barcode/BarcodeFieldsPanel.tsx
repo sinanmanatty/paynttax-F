@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 
+import { usePrintCompanyProfile } from "../../../../utils/printCompanyProfile";
 import { usePrintSettings } from "../../../../context/PrintSettingsContext";
 import {
   ADDABLE_SYSTEM_FIELD_KEYS,
@@ -29,7 +30,10 @@ export default function BarcodeFieldsPanel() {
   // fallback in PrintSettingsContext, can both leave settings.barcodeSettings
   // as a non-null but partial/stale-shape object (e.g. missing a `fields.*`
   // key added since it was saved), which would otherwise throw here.
-  const designer = normalizeBarcodeSettings(settings.barcodeSettings);
+  const companyProfile = usePrintCompanyProfile();
+  // Only a successfully loaded tenant currency; never the neutral fallback.
+  const currencySymbol = companyProfile.currencyResolved ? companyProfile.currencySymbol : undefined;
+  const designer = normalizeBarcodeSettings(settings.barcodeSettings, currencySymbol);
   const [modal, setModal] = useState<ModalState | null>(null);
 
   const save = (next: BarcodeDesignerSettings) =>

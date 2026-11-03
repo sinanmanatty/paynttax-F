@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Download, Printer, Search, X } from "lucide-react";
 import toast from "react-hot-toast";
 
+import { usePrintCompanyProfile } from "../../../../utils/printCompanyProfile";
 import { usePrintSettings } from "../../../../context/PrintSettingsContext";
 import { usePrintModal } from "../../../../context/PrintModalContext";
 import ProductSearchInput from "../../../common/ProductSearchInput";
@@ -75,7 +76,10 @@ export default function BarcodePreviewPanel() {
   const { openPrintForm } = usePrintModal();
   // See BarcodeFieldsPanel — normalize rather than `?? defaultBarcodeSettings`,
   // since settings.barcodeSettings can be a non-null but partial/stale shape.
-  const designer = normalizeBarcodeSettings(settings.barcodeSettings);
+  const companyProfile = usePrintCompanyProfile();
+  // Only a successfully loaded tenant currency; never the neutral fallback.
+  const currencySymbol = companyProfile.currencyResolved ? companyProfile.currencySymbol : undefined;
+  const designer = normalizeBarcodeSettings(settings.barcodeSettings, currencySymbol);
 
   const [items, setItems] = useState<BarcodeLabelData[]>([]);
   const [printFor, setPrintFor] = useState<(typeof PRINT_FOR_OPTIONS)[number]["key"]>("a4");
@@ -173,7 +177,7 @@ export default function BarcodePreviewPanel() {
                     </p>
                     <p className="truncate text-[11px] text-gray-500">
                       {item.code || item.barcode || "—"}
-                      {item.price != null ? ` · AED ${item.price}` : ""}
+                      {item.price != null ? ` · ${designer.fields.cursymbol.label || currencySymbol || ""} ${item.price}` : ""}
                     </p>
                   </div>
                   <button

@@ -73,6 +73,7 @@ import {
   type InvoiceOut,
 } from "../../services/billing/invoiceService";
 import { todayLocalDate } from "../../utils/localDate";
+import { findProductByBarcode } from "../../utils/barcodeMatch";
 import { blockEditWhileBrowsing, createBrowseStash, type ActiveSaleSnapshot } from "./posBrowseStash";
 import { round4 } from "../../utils/taxCalculation";
 import { calcPreviewSalesLine, registerMarginProducts } from "../../utils/marginPreview";
@@ -1257,9 +1258,8 @@ export default function POS() {
     if (!value) return;
     if (blockEdit()) return;
 
-    const localProduct = productsForPos.find(
-      (p: any) => p.barcode && String(p.barcode) === value,
-    );
+    // Same trim + case-insensitive rule the backend registry enforces.
+    const localProduct = findProductByBarcode(productsForPos as any[], value);
     if (localProduct) {
       void addToCart(localProduct);
       return;

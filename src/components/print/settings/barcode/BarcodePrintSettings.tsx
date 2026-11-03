@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronDown, ChevronUp, Minus, Plus, RotateCcw, Save, Upload } from "lucide-react";
 import toast from "react-hot-toast";
 
+import { usePrintCompanyProfile } from "../../../../utils/printCompanyProfile";
 import { usePrintSettings } from "../../../../context/PrintSettingsContext";
 import {
   createPrintTemplate,
@@ -12,8 +13,8 @@ import {
 import BarcodeDesignLabel from "./BarcodeDesignLabel";
 import {
   ADDABLE_SYSTEM_FIELD_KEYS,
-  defaultBarcodeSettings,
   DPI_OPTIONS,
+  applyCompanyCurrency,
   normalizeBarcodeSettings,
   type BarcodeContentFieldKey,
   type BarcodeContentFieldSetting,
@@ -92,7 +93,10 @@ function Accordion({
  * show sections on the left and a live Preview on the right. */
 export default function BarcodePrintSettings() {
   const { settings, updateSetting } = usePrintSettings();
-  const designer = normalizeBarcodeSettings(settings.barcodeSettings);
+  const companyProfile = usePrintCompanyProfile();
+  // Only a successfully loaded tenant currency; never the neutral fallback.
+  const currencySymbol = companyProfile.currencyResolved ? companyProfile.currencySymbol : undefined;
+  const designer = normalizeBarcodeSettings(settings.barcodeSettings, currencySymbol);
   // Which Elements row is selected, driving the contextual Properties panel
   // on the right (null = nothing selected = show Label Setup defaults).
   // Same role the old inline-accordion "expandedRow" played, just rendered
@@ -196,7 +200,7 @@ export default function BarcodePrintSettings() {
     if (!templateId) return;
     const template = templates.find((t) => String(t.id) === templateId);
     if (!template) return;
-    updateSetting("barcodeSettings", normalizeBarcodeSettings(template.settings as Partial<BarcodeDesignerSettings>));
+    updateSetting("barcodeSettings", normalizeBarcodeSettings(template.settings as Partial<BarcodeDesignerSettings>, currencySymbol));
     setLoadedTemplateId(template.id);
     setDesignName(template.template_name);
   };
@@ -204,7 +208,7 @@ export default function BarcodePrintSettings() {
   const handleCreateNew = () => {
     setLoadedTemplateId(null);
     setDesignName("");
-    updateSetting("barcodeSettings", defaultBarcodeSettings);
+    updateSetting("barcodeSettings", normalizeBarcodeSettings(null, currencySymbol));
   };
 
   const handleSaveDesign = async () => {
@@ -325,7 +329,20 @@ export default function BarcodePrintSettings() {
         <div className="ml-auto flex gap-2">
           <button
             type="button"
-            onClick={() => updateSetting("barcodeSettings", defaultBarcodeSettings)}
+            onClick={() => updateSetting("barcodeSettings", applyCompanyCurrency(designer, currencySymbol ?? ""))}
+            disabled={!currencySymbol || designer.fields.cursymbol.label === currencySymbol}
+            title={
+              currencySymbol
+                ? `Sets the label currency to ${currencySymbol} in your active working settings, which are saved automatically. Saved named designs are not changed until you click Save Design.`
+                : "Company currency has not loaded"
+            }
+            className="flex h-9 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 text-[13px] font-medium text-slate-600 hover:border-gray-400 disabled:opacity-50"
+          >
+            Use Company Currency
+          </button>
+          <button
+            type="button"
+            onClick={() => updateSetting("barcodeSettings", normalizeBarcodeSettings(null, currencySymbol))}
             className="flex h-9 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 text-[13px] font-medium text-slate-600 hover:border-gray-400"
           >
             <RotateCcw size={13} />
@@ -335,6 +352,7 @@ export default function BarcodePrintSettings() {
             type="button"
             onClick={handleSaveDesign}
             disabled={saving}
+            title="Save the current layout as a named, reusable design (working settings already save automatically)"
             className="flex h-9 items-center gap-1.5 rounded-lg bg-[#0146AD] px-4 text-[13px] font-medium text-white hover:bg-[#003f98] disabled:opacity-60"
           >
             <Save size={13} />
@@ -343,8 +361,10 @@ export default function BarcodePrintSettings() {
         </div>
       </div>
       <p className="px-1 text-[11px] text-gray-400">
-        Choose a saved design to edit, or "New Design" to start fresh. Save
-        Design updates the loaded design, or creates one when starting fresh.
+        Changes you make here are saved automatically as your active working
+        settings. Choose a saved design to load it, or "New Design" to start
+        fresh. "Save Design" is separate: it stores a named, reusable design
+        (updating the loaded one, or creating one when starting fresh).
       </p>
 
       {/* ── Elements | Canvas | Properties ──────────────────────────── */}

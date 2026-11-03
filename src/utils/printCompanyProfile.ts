@@ -9,6 +9,11 @@ export type PrintCompanyProfile = {
   companyPhone: string;
   trn: string;
   currencySymbol: string;
+  // True only when the backend returned the tenant's real currency. False
+  // means `currencySymbol` is the neutral fallback (profile still loading,
+  // fetch failed, or no currency configured) and must not be written into
+  // documents or label designs.
+  currencyResolved?: boolean;
   // Tenant/company country, straight from the backend's GET /profile/me
   // (profileRouteHandler.get_my_profile already resolves it server-side
   // from Admin.country / the sub-user's parent Admin). This is the
@@ -32,6 +37,7 @@ const emptyProfile: PrintCompanyProfile = {
   // backend). This only fires if the profile fetch itself fails below, so
   // it must stay country/tenant-neutral rather than assuming "AED".
   currencySymbol: NEUTRAL_FALLBACK_CURRENCY,
+  currencyResolved: false,
   // No fallback guess here either -- an empty profile (fetch failed) means
   // print/taxLabels.ts's getTaxProfile() falls through to its own generic
   // profile, same as any other unresolved country.
@@ -68,6 +74,7 @@ export function fetchCompanyProfile(): Promise<PrintCompanyProfile> {
           // country-derived); only reached if the backend somehow still
           // returns nothing, so fall back neutral rather than to "AED".
           currencySymbol: data.currency_symbol || NEUTRAL_FALLBACK_CURRENCY,
+          currencyResolved: Boolean(data.currency_symbol),
           country: data.country || null,
         };
       })

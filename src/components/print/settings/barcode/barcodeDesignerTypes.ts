@@ -262,7 +262,11 @@ export const defaultBarcodeSettings: BarcodeDesignerSettings = {
     cursymbol: {
       visible: true,
       fontSize: 8,
-      label: "AED",
+      // Empty on purpose: the tenant's company currency is seeded by
+      // normalizeBarcodeSettings(raw, currencySymbol). A hard-coded symbol here
+      // printed the wrong currency for every non-AED tenant. Saved designs keep
+      // whatever label they stored.
+      label: "",
       fontFamily: "Arial",
       color: "#000000",
       italic: false,
@@ -433,7 +437,12 @@ export function normalizeBarcodeSettings(
       keys.map((key) => [
         key,
         key === "cursymbol"
-          ? { ...cursymbolSeed, ...raw.fields?.cursymbol }
+          ? {
+              ...cursymbolSeed,
+              ...raw.fields?.cursymbol,
+              // An empty/missing stored label means "never customized" -> tenant currency.
+              label: raw.fields?.cursymbol?.label || cursymbolSeed.label,
+            }
           : { ...defaultBarcodeSettings.fields[key], ...raw.fields?.[key] },
       ]),
     ) as BarcodeDesignerSettings["fields"],
@@ -548,4 +557,22 @@ export function matchLabelPreset(
     }
   }
   return null;
+}
+
+/** Returns a copy of `settings` whose currency label is the company currency.
+ * Pure: the caller decides when (and whether) the result is saved, so saved
+ * templates stay untouched until the user presses Save. */
+export function applyCompanyCurrency(
+  settings: BarcodeDesignerSettings,
+  currencySymbol: string,
+): BarcodeDesignerSettings {
+  const symbol = currencySymbol.trim();
+  if (!symbol) return settings;
+  return {
+    ...settings,
+    fields: {
+      ...settings.fields,
+      cursymbol: { ...settings.fields.cursymbol, label: symbol },
+    },
+  };
 }
