@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { getVehicles } from "../../services/creations/vehicleService";
 import { getResponseList } from "../../utils/apiResponse";
 import Select from "../common/Select";
+import { getWarehouses } from "../../services/creations/branchService";
+import { useAuthStore } from "../../store/authStore";
 
 const stockLocationCategories = [
   "STOCK_LOCATION",
@@ -27,8 +29,26 @@ export default function StockLocationForm({
     category: "STOCK_LOCATION",
     vehicle_id: "",
     additional_info: "",
+    warehouse_id: "",
+    status: "Active",
   });
   const [vehicles, setVehicles] = useState<any[]>([]);
+  const role = useAuthStore((state) => state.role);
+  const [warehouses, setWarehouses] = useState<Array<{ id: number; name: string; status: string }>>([]);
+  const [warehouseMode, setWarehouseMode] = useState("loading");
+
+  useEffect(() => {
+    if (role !== "admin") { setWarehouseMode("legacy"); return; }
+    let active = true;
+    getWarehouses().then((response) => {
+      if (!active) return;
+      setWarehouses(getResponseList(response));
+      setWarehouseMode("ready");
+    }).catch((error) => {
+      if (active) setWarehouseMode(error?.response?.status === 503 ? "legacy" : "error");
+    });
+    return () => { active = false; };
+  }, [role]);
 
   useEffect(() => {
     getVehicles()
@@ -46,6 +66,8 @@ export default function StockLocationForm({
         category: initialData.category ?? "STOCK_LOCATION",
         vehicle_id: initialData.vehicle_id ? String(initialData.vehicle_id) : "",
         additional_info: initialData.additional_info ?? "",
+        warehouse_id: initialData.warehouse_id ? String(initialData.warehouse_id) : "",
+        status: initialData.status ?? "Active",
       });
     } else if (mode === "create") {
       setForm({
@@ -56,13 +78,15 @@ export default function StockLocationForm({
         category: "STOCK_LOCATION",
         vehicle_id: "",
         additional_info: "",
+        warehouse_id: "",
+        status: "Active",
       });
     }
   }, [mode, initialData]);
 
   useEffect(() => {
-    setFormData?.(form);
-  }, [form, setFormData]);
+    setFormData?.({ ...form, warehouse_mode: warehouseMode, form_mode: mode });
+  }, [form, warehouseMode, mode, setFormData]);
 
   const handleChange = (
     e: React.ChangeEvent<
@@ -80,6 +104,29 @@ export default function StockLocationForm({
   return (
     <div className="flex flex-col h-full">
       <div className="flex-1 p-4 overflow-y-auto space-y-4 text-sm">
+        {warehouseMode === "loading" && <p role="status">Loading warehouse options...</p>}
+        {warehouseMode === "error" && <p role="alert">Unable to load warehouses. Location changes are unavailable.</p>}
+        {warehouseMode === "ready" && <>
+          <div>
+            <label className="label">Warehouse</label>
+            <Select name="warehouse_id" className="input" value={form.warehouse_id} onChange={handleChange}>
+              <option value="">{mode === "edit" ? "Unassigned legacy location" : "Select warehouse"}</option>
+              {warehouses.filter((warehouse) => warehouse.status === "Active" || String(warehouse.id) === form.warehouse_id)
+                .map((warehouse) => <option key={warehouse.id} value={warehouse.id} disabled={warehouse.status !== "Active"}>
+                  {warehouse.name}{warehouse.status !== "Active" ? " (Inactive)" : ""}
+                </option>)}
+            </Select>
+            {mode === "edit" && !initialData?.warehouse_id &&
+              <p className="text-xs text-slate-600">Review historical references before changing this legacy location's warehouse.</p>}
+          </div>
+          <div>
+            <label className="label">Status</label>
+            <Select name="status" className="input" value={form.status} onChange={handleChange}>
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+            </Select>
+          </div>
+        </>}
         <div>
           <label className="label">Stock Location Name</label>
           <input

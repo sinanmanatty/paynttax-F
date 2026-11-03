@@ -143,6 +143,7 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
         "Customer",
         "Supplier",
         "Branch",
+        "Warehouse",
         "Users",
         "Employee",
         "Departments",
@@ -153,7 +154,6 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
         "Bank",
         "Tax & Tax Models",
         "Units & Categories",
-        "Products",
         "Barcode Series",
         "Stock Location",
         "Stock Adjustment Type",
@@ -215,7 +215,6 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
             "Bank",
             "Tax & Tax Models",
             "Units & Categories",
-            "Products",
             "Barcode Series",
             "Stock Location",
             "Stock Adjustment Type",
@@ -237,7 +236,6 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
         "Bank",
         "Tax & Tax Models",
         "Units & Categories",
-        "Products",
         "Barcode Series",
         "Stock Location",
         "Stock Adjustment Type",
@@ -356,7 +354,6 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
             "Credit Note",
             "Debit Note",
             "Bank Reconciliation",
-            "Periodic Close",
           ].includes(name || ""),
         );
 
@@ -369,7 +366,6 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
         "Credit Note",
         "Debit Note",
         "Bank Reconciliation",
-        "Periodic Close",
       ]);
     });
 
@@ -398,7 +394,6 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
             "Credit Note",
             "Debit Note",
             "Bank Reconciliation",
-            "Periodic Close",
           ].includes(name || ""),
         );
 
@@ -410,7 +405,6 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
         "Petty Cash",
         "Credit Note",
         "Debit Note",
-        "Periodic Close",
       ]);
       expect(tabNames).not.toContain("Bank Reconciliation");
     });

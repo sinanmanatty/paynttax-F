@@ -14,11 +14,13 @@
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.2.2",
-    "@tiptap/extension-link": "^3.23.4",
-    "@tiptap/extension-text-align": "^3.23.4",
-    "@tiptap/extension-underline": "^3.23.4",
-    "@tiptap/react": "^3.23.4",
-    "@tiptap/starter-kit": "^3.23.4",
+    "@tiptap/core": "^3.32.0",
+    "@tiptap/extension-link": "^3.32.0",
+    "@tiptap/extension-text-align": "^3.32.0",
+    "@tiptap/extension-underline": "^3.32.0",
+    "@tiptap/pm": "^3.32.0",
+    "@tiptap/react": "^3.32.0",
+    "@tiptap/starter-kit": "^3.32.0",
     "axios": "^1.16.1",
     "countries-and-timezones": "^3.10.0",
     "country-list": "^2.4.1",
@@ -38,7 +40,7 @@
     "react-select-country-list": "^2.2.3",
     "recharts": "^3.8.1",
     "tailwindcss": "^4.2.2",
-    "xlsx": "^0.18.5",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zustand": "^5.0.12"
   },
   "devDependencies": {

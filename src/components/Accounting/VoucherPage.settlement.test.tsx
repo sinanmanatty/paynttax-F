@@ -29,6 +29,7 @@ vi.mock("../common/Breadcrumb", () => ({ default: () => null }));
 vi.mock("../common/ModuleTabs", () => ({ default: () => null }));
 vi.mock("../common/RightDrawer", () => ({ default: () => null }));
 vi.mock("../common/DeleteConfirmPopup", () => ({ default: () => null }));
+vi.mock("./AccountingVoucherHistory", () => ({ default: () => null }));
 vi.mock("../creation/LedgerForm", () => ({ default: () => null }));
 vi.mock("./MoreVoucherInfoDrawer", () => ({ default: () => null }));
 vi.mock("../Billing/ActionFooter", () => ({

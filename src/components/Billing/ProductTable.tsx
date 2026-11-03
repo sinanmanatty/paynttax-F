@@ -1105,16 +1105,8 @@ export default function ProductTable({
   // split) and what the totals report. null when there is no discount
   // (rows display as calculated).
   //
-  // Sales Return (2026-09-24): a LINKED line reversing an original
-  // invoice line's frozen margin or header-discount snapshot (see
-  // marginCostBasisFor / calcRowWithComponents above -- both already key
-  // off row.is_tax_on_margin / row.header_discount_per_unit) never takes
-  // a share of THIS return's own discount -- its consideration stays
-  // fixed by the original, exactly like the backend
-  // (repository/billing/salesReturnRepository.py::_calc_return_items).
-  // Every other return line -- unlinked, or linked to a plain original
-  // line with no margin/header share -- is eligible, same allocation rule
-  // as Sales Invoice.
+  // Every invoice-linked return line reverses its frozen original value.
+  // Only unlinked lines can receive this return's new header discount.
   const headerAlloc = useMemo(() => {
     if (historicalInvoice) return null;
     const hd = (type === "billing" || type === "sales_return" || type === "service_invoice") && !isPresetMode
@@ -1122,10 +1114,9 @@ export default function ProductTable({
     if (hd <= 0 || promotionRows.length === 0) return null;
 
     if (type === "sales_return") {
-      const isReversing = (r: Row) =>
-        Number(r.source_invoice_item_id) > 0 &&
-        (Boolean(r.is_tax_on_margin) || Number(r.header_discount_per_unit) > 0);
+      const isReversing = (r: Row) => Number(r.source_invoice_item_id) > 0;
       const eligibleIdx = promotionRows.map((_, i) => i).filter((i) => !isReversing(promotionRows[i]));
+      if (eligibleIdx.length === 0) return null;
       const eligibleShares = allocateHeaderDiscount(
         eligibleIdx.map((i) =>
           headerDiscountBase({
@@ -1296,6 +1287,9 @@ export default function ProductTable({
       : promotionRows;
     const subTotal = activeRows.reduce(
       (sum, r) => {
+        if (type === "sales_return") {
+          return sum + (Number(r.total) || 0) - (Number(r.tax_amt) || 0);
+        }
         const grossAfterDiscount = (Number(r.amount) || 0) - (Number(r.dis_amt) || 0);
         const net = taxMode === "inclusive"
           ? grossAfterDiscount - (Number(r.tax_amt) || 0)
@@ -1313,6 +1307,7 @@ export default function ProductTable({
       0,
     );
     const taxable = activeRows.reduce((sum, r) => {
+      if (type === "sales_return") return sum + (Number(r.taxable_base) || 0);
       const grossAfterDiscount = (Number(r.amount) || 0) - (Number(r.dis_amt) || 0);
       const net = taxMode === "inclusive"
         ? grossAfterDiscount - (Number(r.tax_amt) || 0)

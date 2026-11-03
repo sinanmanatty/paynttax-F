@@ -48,12 +48,21 @@ export interface DashboardTrendPoint {
 }
 
 export interface AdminDashboardData {
+  scope?: { branchId: number | null; tenantWideMetrics: string[] };
   kpis: DashboardKpis;
   cashFlow: DashboardCashFlow;
   kotStatus: DashboardKotStatus;
   alerts: DashboardAlert[];
   recentActivity: DashboardActivityItem[];
   salesTrend: DashboardTrendPoint[];
+}
+
+export interface UnassignedLegacyPurchaseSummary {
+  label: string;
+  branchId: null;
+  purchaseCount: number;
+  postedPurchaseCount: number;
+  postedPurchaseTotal: number;
 }
 
 export interface UserDashboardData {
@@ -96,14 +105,21 @@ export interface DashboardTrendResponse {
   trend: DashboardTrendPoint[];
 }
 
-export const getAdminDashboard = () =>
-  api.get<{ success: boolean; data: AdminDashboardData }>("/dashboard/admin");
+export type DashboardBranchScope = number | "all" | null;
+const branchParams = (scope: DashboardBranchScope) =>
+  scope === "all" ? { scope: "all" } : typeof scope === "number" ? { branch_id: scope } : {};
+
+export const getAdminDashboard = (scope: DashboardBranchScope = null) =>
+  api.get<{ success: boolean; data: AdminDashboardData }>("/dashboard/admin", { params: branchParams(scope) });
+
+export const getUnassignedLegacyPurchaseSummary = () =>
+  api.get<{ success: boolean; data: UnassignedLegacyPurchaseSummary }>("/dashboard/admin/unassigned-legacy");
 
 export const getUserDashboard = () =>
   api.get<{ success: boolean; data: UserDashboardData }>("/dashboard/user");
 
-export const getDashboardTrend = (range: DashboardTrendRange) =>
+export const getDashboardTrend = (range: DashboardTrendRange, scope: DashboardBranchScope = null) =>
   api.get<{ success: boolean; data: DashboardTrendResponse }>(
     "/dashboard/admin/trend",
-    { params: { range } },
+    { params: { range, ...branchParams(scope) } },
   );

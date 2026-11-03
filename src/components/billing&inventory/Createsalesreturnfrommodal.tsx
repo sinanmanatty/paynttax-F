@@ -29,12 +29,9 @@ interface CreateSalesReturnFromModalProps {
   onConfirm: (sourceType: SalesReturnSourceType, customerId: number, sourceId: number) => void;
 }
 
-// A return can only be raised against something that was actually invoiced or
-// delivered — unlike CreateInvoiceFromModal there's no Sales Order / Quotation /
-// KOT option here, since nothing has gone out the door yet for those.
+// New account-adjustment returns require the original customer invoice.
 const SOURCE_OPTIONS: { type: SalesReturnSourceType; label: string }[] = [
   { type: "invoice",       label: "Sales Invoice" },
-  { type: "delivery_note", label: "Delivery Note Issued" },
 ];
 
 // ─── Shared styles (match rest of app) ────────────────────────────────────

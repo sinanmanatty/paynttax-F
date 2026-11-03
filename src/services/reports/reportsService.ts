@@ -33,18 +33,24 @@ export function getReportErrorMessage(error: any, fallback = "Failed to load rep
   return fallback;
 }
 
-export const getPurchaseReport = async (filters?: ReportDateFilter) => {
-  const res = await api.get("/reports/purchase", { params: buildParams(filters) });
+const scopedParams = (filters: ReportDateFilter | undefined, scope: number | "all" | null) => ({
+  ...buildParams(filters),
+  ...(scope === "all" ? { scope: "all" }
+    : typeof scope === "number" ? { branch_id: scope } : { scope: "default" }),
+});
+
+export const getPurchaseReport = async (filters?: ReportDateFilter, scope: number | "all" | null = null) => {
+  const res = await api.get("/reports/purchase", { params: scopedParams(filters, scope) });
   return res.data.data;
 };
 
-export const getPurchaseReturnReport = async (filters?: ReportDateFilter) => {
-  const res = await api.get("/reports/purchase-return", { params: buildParams(filters) });
+export const getPurchaseReturnReport = async (filters?: ReportDateFilter, scope: number | "all" | null = null) => {
+  const res = await api.get("/reports/purchase-return", { params: scopedParams(filters, scope) });
   return res.data.data;
 };
 
-export const getSalesReport = async (filters?: ReportDateFilter) => {
-  const res = await api.get("/reports/sales", { params: buildParams(filters) });
+export const getSalesReport = async (filters?: ReportDateFilter, scope: number | "all" | null = null) => {
+  const res = await api.get("/reports/sales", { params: scopedParams(filters, scope) });
   return res.data.data;
 };
 
@@ -60,8 +66,8 @@ export const getOffersReport = async (filters?: OffersReportFilter) => {
   return res.data.data;
 };
 
-export const getSalesReturnReport = async (filters?: ReportDateFilter) => {
-  const res = await api.get("/reports/sales-return", { params: buildParams(filters) });
+export const getSalesReturnReport = async (filters?: ReportDateFilter, scope: number | "all" | null = null) => {
+  const res = await api.get("/reports/sales-return", { params: scopedParams(filters, scope) });
   return res.data.data;
 };
 
@@ -98,8 +104,10 @@ export const getTaxSummaryReport = async (filters?: TaxSummaryReportFilter) => {
   return res.data.data;
 };
 
-export const getBranchReport = async (filters?: ReportDateFilter) => {
-  const res = await api.get("/reports/branch", { params: buildParams(filters) });
+export const getBranchReport = async (filters?: ReportDateFilter, scope: number | "all" | null = null) => {
+  const branchScope = scope === "all" ? { scope: "all" }
+    : typeof scope === "number" ? { branch_id: scope } : { scope: "default" };
+  const res = await api.get("/reports/branch", { params: { ...buildParams(filters), ...branchScope } });
   return res.data.data;
 };
 
