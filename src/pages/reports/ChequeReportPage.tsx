@@ -390,6 +390,10 @@ export default function ChequeReportPage({ kind }: { kind: ChequeReportKind }) {
           toast.error("You do not have permission to mark cheques presented.");
           return;
         }
+        if (row.chequeDate && row.chequeDate > today) {
+          toast.error(`Cheque dated ${row.chequeDate} cannot be presented before its cheque date.`);
+          return;
+        }
         const paymentId = row.rawId || (typeof row.id === "string" ? parseInt(row.id.replace("payment-", ""), 10) : Number(row.id));
         try {
           await markPaymentPresented(paymentId);

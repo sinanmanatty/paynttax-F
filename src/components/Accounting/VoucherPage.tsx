@@ -43,7 +43,7 @@ import {
 import { createLedger, getAllLedgers, getPaymentModeLedgers } from "../../services/creations/ledgerService";
 import { getEmployees } from "../../services/creations/employeeService";
 import { getBanks } from "../../services/creations/bankService";
-import { createAccountingVoucher } from "../../services/accounting/voucherService";
+import { createAccountingVoucher, getNextAccountingVoucherNo } from "../../services/accounting/voucherService";
 import type { Ledger } from "../../types/creationTable";
 import { getResponseList, getResponseObject } from "../../utils/apiResponse";
 import { useAuthStore } from "../../store/authStore";
@@ -216,6 +216,14 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   // billingPage.tsx's savedInvoiceNo/successOpen.
   const [successOpen, setSuccessOpen] = useState(false);
   const [savedVoucherNo, setSavedVoucherNo] = useState("");
+  // Read-only preview of the next number. Nothing is reserved; the backend
+  // assigns the authoritative number on save and the success banner shows it.
+  const loadVoucherNoPreview = () => {
+    const fetchNo = config.nextVoucherNoFn
+      ? config.nextVoucherNoFn()
+      : getNextAccountingVoucherNo(config.voucherType).then((res) => res?.data?.data?.voucher_no ?? "");
+    fetchNo.then((no) => setVoucherNo(String(no))).catch(() => setVoucherNo(""));
+  };
   const [tenantCurrency, setTenantCurrency] = useState("INR");
   useEffect(() => {
     let mounted = true;
@@ -272,6 +280,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   const [chequeNumber, setChequeNumber] = useState("");
   const [chequeDate, setChequeDate] = useState(() => todayLocalDate());
   const [pdcCheque, setPdcCheque] = useState(false);
+
   const [activeNarrationRowId, setActiveNarrationRowId] = useState<number | null>(null);
 
   const [showMoreInfo, setShowMoreInfo] = useState(false);
@@ -290,6 +299,17 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     employee: getSharedMoreInfo().employee_id || "",
     keepSameInfo: false,
   });
+
+  const isAutoPdc = useMemo(() => {
+    if (paymentMode !== "CHEQUE" || !chequeDate) return false;
+    const vDate = moreInfo?.date || todayLocalDate();
+    return chequeDate > vDate;
+  }, [paymentMode, chequeDate, moreInfo?.date]);
+
+  useEffect(() => {
+    if (paymentMode !== "CHEQUE") return;
+    setPdcCheque(isAutoPdc);
+  }, [paymentMode, isAutoPdc]);
 
   const [rows, setRows] = useState<VoucherRow[]>([
     { id: 1, type: config.initialRowType, ledgerId: null, ledgerName: "", debitAmount: 0, creditAmount: 0, narration: "" },
@@ -472,11 +492,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
         setEmployees(data.map((e: any) => ({ id: e.id, name: e.name ?? e.employee_name ?? `Employee #${e.id}` })));
       })
       .catch(() => setEmployees([]));
-    if (config.nextVoucherNoFn) {
-      config.nextVoucherNoFn()
-        .then((no) => setVoucherNo(String(no)))
-        .catch(() => undefined);
-    }
+    loadVoucherNoPreview();
     if (config.returnLinking) {
       config.returnLinking
         .fetchReturns()
@@ -628,7 +644,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
       bank_id: settlement.bankId,
       cheque_number: paymentMode === "CHEQUE" ? chequeNumber || null : null,
       cheque_date: paymentMode === "CHEQUE" ? chequeDate || null : null,
-      pdc_cheque: paymentMode === "CHEQUE" ? pdcCheque : false,
+      pdc_cheque: paymentMode === "CHEQUE" ? (isAutoPdc || pdcCheque) : false,
       debit_total: debitTotal,
       credit_total: creditTotal,
       grand_total: grandTotal,
@@ -649,19 +665,8 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     setAttachments([]);
     setShowAttachments(false);
     setSelectedReturnId(null);
-    if (config.nextVoucherNoFn) {
-      // Debit/Credit note: ask their own backend for a preview of the next
-      // number (unrelated to VoucherNumberService — different table/route).
-      config.nextVoucherNoFn()
-        .then((no) => setVoucherNo(String(no)))
-        .catch(() => setVoucherNo(""));
-    } else {
-      // Journal/Receipt/Payment: no client-side guess. The field stays
-      // blank ("Auto-generated" placeholder) until the next save — the
-      // real number only exists once VoucherNumberService assigns it
-      // inside the backend transaction.
-      setVoucherNo("");
-    }
+    setVoucherNo("");
+    loadVoucherNoPreview();
     if (!moreInfo.keepSameInfo) {
       setMoreInfo((prev) => ({ ...prev, date: todayLocalDate() }));
     }
@@ -1292,7 +1297,8 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                     value={paymentMode}
                     onChange={setPaymentMode}
                     modes={visiblePaymentModeOptions}
-                    className="w-full max-w-none"
+                    className="w-[260px] max-w-full"
+                    compact
                     getOptionAction={(mode, close) =>
                       isBankChoiceMode(mode) ? (
                         <button
@@ -1362,14 +1368,31 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                         &nbsp;
                       </span>
                       <div className="flex h-9 items-center">
-                        <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium whitespace-nowrap text-[#102c57]">
+                        <label
+                          className={`inline-flex items-center gap-2 text-sm font-medium whitespace-nowrap ${
+                            isAutoPdc ? "cursor-default text-[#0146AD]" : "cursor-default text-[#102c57]"
+                          }`}
+                          title={
+                            isAutoPdc
+                              ? "Automatically identified as Post-Dated Cheque (cheque date is after voucher date)"
+                              : "Cheque date is on or before voucher date (Normal cheque)"
+                          }
+                        >
                           <input
                             type="checkbox"
                             checked={pdcCheque}
-                            onChange={(e) => setPdcCheque(e.target.checked)}
-                            className="h-5 w-5 rounded border-slate-300 accent-[#0146AD]"
+                            onChange={() => {
+                              // Contradictory manual toggling prevented
+                            }}
+                            disabled={true}
+                            className="h-5 w-5 rounded border-slate-300 accent-[#0146AD] disabled:cursor-not-allowed"
                           />
                           <span>PDC Cheque</span>
+                          {isAutoPdc && (
+                            <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 ring-1 ring-blue-200">
+                              Auto-PDC
+                            </span>
+                          )}
                         </label>
                       </div>
                     </div>

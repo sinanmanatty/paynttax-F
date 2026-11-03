@@ -158,6 +158,13 @@ export default function DepositSlipHistoryModal({
 
   const handleConfirmBatchClear = async () => {
     if (!selectedSlip || selectedReceiptIds.length === 0) return;
+    const selectedItems = (selectedSlip.items || []).filter((it: any) => selectedReceiptIds.includes(it.source_id));
+    for (const it of selectedItems) {
+      if (it.cheque_date && it.cheque_date > batchClearanceDate) {
+        toast.error(`Cheque ${it.cheque_number || ""} dated ${it.cheque_date} cannot be cleared before its cheque date (${batchClearanceDate}).`);
+        return;
+      }
+    }
     setBatchClearing(true);
     try {
       const res = await clearDepositSlipItems(

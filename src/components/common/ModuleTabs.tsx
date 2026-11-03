@@ -76,11 +76,6 @@ const accountingTabs: ModuleTab[] = [
     permission: "BANK_RECONCILIATION",
     allowedRoles: ["admin"],
   },
-  {
-    name: "Periodic Close",
-    path: "/accounting/periodic-close",
-    permission: "JOURNAL",
-  },
 ];
 
 const kotTabs: ModuleTab[] = [

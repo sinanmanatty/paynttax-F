@@ -130,11 +130,6 @@ export const inventorySubmenuItems: SidebarItem[] = [
     permission: "UNITS_CATEGORIES",
   },
   {
-    name: "Products",
-    path: "/inventory/add-product",
-    permission: "ITEM",
-  },
-  {
     name: "Barcode Series",
     path: "/creation/barcode-series",
     permission: "BARCODE_SERIES",
@@ -358,11 +353,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "Bank Reconciliation",
           path: "/accounting/bank-reconciliation",
           permission: "BANK_RECONCILIATION",
-        },
-        {
-          name: "Periodic Close",
-          path: "/accounting/periodic-close",
-          permission: "JOURNAL",
         },
       ],
     },

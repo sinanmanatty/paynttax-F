@@ -26,6 +26,7 @@ type PaymentModeSelectProps = {
   onChange: (value: string) => void;
   modes?: string[];
   className?: string;
+  compact?: boolean;
   getOptionAction?: (value: string, close: () => void) => ReactNode;
 };
 
@@ -41,6 +42,7 @@ export function PaymentModeSelect({
   onChange,
   modes,
   className = "",
+  compact = false,
   getOptionAction,
 }: PaymentModeSelectProps) {
   const [open, setOpen] = useState(false);
@@ -67,12 +69,12 @@ export function PaymentModeSelect({
       </button>
 
       {open && (
-        <div className="absolute left-0 top-[calc(100%+8px)] z-50 w-full rounded-b-lg bg-white p-3 shadow-[0_10px_24px_rgba(15,23,42,0.16)]">
+        <div className={`absolute left-0 z-50 w-full rounded-b-lg bg-white shadow-[0_10px_24px_rgba(15,23,42,0.16)] ${compact ? "top-[calc(100%+4px)] p-1.5" : "top-[calc(100%+8px)] p-3"}`}>
           <div className="space-y-1">
             {paymentModes.map((mode) => (
               <div
                 key={mode.value}
-                className={`flex h-10 w-full items-center rounded-md px-4 text-sm ${
+                className={`flex w-full items-center rounded-md text-sm ${compact ? "h-9 px-3" : "h-10 px-4"} ${
                   value === mode.value
                     ? "bg-slate-100 text-[#102c57]"
                     : "text-slate-500 hover:bg-slate-50 hover:text-[#102c57]"

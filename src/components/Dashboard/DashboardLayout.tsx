@@ -974,10 +974,10 @@ function AdminOperationsDashboard({
         </div>
       )}
 
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
         {loading &&
           Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="h-26 animate-pulse rounded-md border border-slate-200 bg-white p-4 shadow-sm" />
+            <div key={i} className="h-26 animate-pulse rounded-lg border border-slate-200 bg-white p-5 shadow-sm" />
           ))}
         {!loading &&
           kpis.map((item) => {
@@ -989,18 +989,18 @@ function AdminOperationsDashboard({
                 key={item.label}
                 type={onClick ? "button" : undefined}
                 onClick={onClick}
-                className={`w-full rounded-md border border-slate-200 bg-white p-4 text-left shadow-sm ${
+                className={`w-full rounded-lg border border-slate-200 bg-white p-5 text-left shadow-sm ${
                   onClick ? "cursor-pointer transition hover:border-blue-200 hover:shadow-md" : ""
                 }`}
               >
                 <div className="flex items-start justify-between">
                   <div>
-                    <p className="text-xs font-semibold uppercase text-slate-400">{t(item.label)}</p>
-                    <p className="mt-2 text-2xl font-bold text-slate-950">{item.value}</p>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t(item.label)}</p>
+                    <p className="mt-3 text-[28px] font-bold leading-none tracking-tight text-slate-950">{item.value}</p>
                     <p className="mt-1 text-xs text-slate-500">{item.helper}</p>
                   </div>
-                  <span className={`rounded-md p-2 ring-1 ${toneClasses[item.tone]}`}>
-                    <Icon size={18} />
+                  <span className={`rounded-lg p-2.5 ring-1 ${toneClasses[item.tone]}`}>
+                    <Icon size={20} />
                   </span>
                 </div>
               </CardTag>
@@ -1010,115 +1010,8 @@ function AdminOperationsDashboard({
 
       {!hideChart && (
         <div className="mt-3 grid gap-3 lg:grid-cols-2">
-          {/* Chart 1: Purchase Overview */}
-          <section className="flex flex-col justify-between rounded-md border border-slate-200 bg-white p-4 shadow-sm">
-            <div>
-              <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-base font-semibold text-slate-950">{t("Purchase Overview")}</h2>
-                  <p className="text-xs text-slate-500">{trendRangeDescriptions[purchaseRange]}</p>
-                </div>
-
-                <div className="flex gap-1 rounded-md border border-slate-200 bg-slate-50 p-1">
-                  {trendRangeOptions.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      onClick={() => setPurchaseRange(option.value)}
-                      className={`rounded px-3 py-1 text-xs font-semibold transition-colors ${
-                        purchaseRange === option.value
-                          ? "bg-[#0146AD] text-white shadow-sm"
-                          : "text-slate-500 hover:bg-white hover:text-slate-700"
-                      }`}
-                    >
-                      {t(option.label)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Purchase Summary Metrics */}
-              <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2.5 py-1 font-medium text-blue-700">
-                  <span className="h-2 w-2 rounded-full bg-[#2563EB]" />
-                  Gross: {money(purchaseTotals.gross)}
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-md bg-rose-50 px-2.5 py-1 font-medium text-rose-700">
-                  <span className="h-2 w-2 rounded-full bg-[#E11D48]" />
-                  Returns: {money(purchaseTotals.returns)}
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 font-semibold text-slate-800">
-                  Net: {money(purchaseTotals.net)}
-                </span>
-              </div>
-            </div>
-
-            {purchaseTrendError && (
-              <p className="mb-3 rounded-md border border-red-100 bg-red-50 px-3 py-2 text-xs text-red-700">
-                {purchaseTrendError}
-              </p>
-            )}
-
-            {loading || purchaseTrendLoading ? (
-              <div className="h-65 animate-pulse rounded-md border border-slate-100 bg-slate-50" />
-            ) : purchaseTrendData && purchaseTrendData.length > 0 ? (
-              <div className="h-65">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={purchaseTrendData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="grossPurchaseGradient" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#2563EB" stopOpacity={0.35} />
-                        <stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
-                      </linearGradient>
-                      <linearGradient id="purchaseReturnGradient" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#E11D48" stopOpacity={0.35} />
-                        <stop offset="95%" stopColor="#E11D48" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid stroke={chartColors.grid} strokeDasharray="4 4" vertical={false} />
-                    <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: chartColors.axisTick, fontSize: 12 }} />
-                    <YAxis axisLine={false} tickLine={false} tickFormatter={compactMoney} tick={{ fill: chartColors.axisTickMuted, fontSize: 12 }} />
-                    <Tooltip
-                      formatter={(value: any, name: any) => [money(Number(value)), name]}
-                      contentStyle={{
-                        borderRadius: 8,
-                        background: chartColors.tooltipBg,
-                        border: `1px solid ${chartColors.tooltipBorder}`,
-                        color: chartColors.tooltipText,
-                        boxShadow: "0 8px 20px rgba(15, 23, 42, 0.08)",
-                      }}
-                      labelStyle={{ color: chartColors.tooltipText, fontWeight: 600 }}
-                      itemStyle={{ color: chartColors.tooltipText }}
-                    />
-                    <Legend wrapperStyle={{ fontSize: 12, color: chartColors.legendText }} />
-                    <Area
-                      type="monotone"
-                      dataKey="grossPurchase"
-                      name="Gross Purchases"
-                      stroke="#2563EB"
-                      strokeWidth={2}
-                      fill="url(#grossPurchaseGradient)"
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="purchaseReturn"
-                      name="Purchase Returns"
-                      stroke="#E11D48"
-                      strokeWidth={2}
-                      fill="url(#purchaseReturnGradient)"
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            ) : (
-              <p className="flex h-65 items-center justify-center rounded-md border border-slate-100 text-sm text-slate-400">
-                No purchase activity in this period.
-              </p>
-            )}
-          </section>
-
           {/* Chart 2: Sales Overview */}
-          <section className="flex flex-col justify-between rounded-md border border-slate-200 bg-white p-4 shadow-sm">
+          <section className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
             <div>
               <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -1167,9 +1060,9 @@ function AdminOperationsDashboard({
             )}
 
             {loading || salesTrendLoading ? (
-              <div className="h-65 animate-pulse rounded-md border border-slate-100 bg-slate-50" />
-            ) : salesTrendData && salesTrendData.length > 0 ? (
-              <div className="h-65">
+              <div className="h-[216px] animate-pulse rounded-md border border-slate-100 bg-slate-50" />
+            ) : salesTrendData && salesTrendData.length > 0 && (salesTotals.gross !== 0 || salesTotals.returns !== 0) ? (
+              <div className="h-[216px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={salesTrendData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
                     <defs>
@@ -1217,17 +1110,124 @@ function AdminOperationsDashboard({
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
-            ) : (
-              <p className="flex h-65 items-center justify-center rounded-md border border-slate-100 text-sm text-slate-400">
+            ) : salesTrendError ? null : (
+              <p className="flex h-[216px] items-center justify-center rounded-md border border-dashed border-slate-200 bg-slate-50/60 text-sm text-slate-400">
                 No sales activity in this period.
               </p>
             )}
           </section>
+          {/* Chart 1: Purchase Overview */}
+          <section className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+            <div>
+              <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-950">{t("Purchase Overview")}</h2>
+                  <p className="text-xs text-slate-500">{trendRangeDescriptions[purchaseRange]}</p>
+                </div>
+
+                <div className="flex gap-1 rounded-md border border-slate-200 bg-slate-50 p-1">
+                  {trendRangeOptions.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => setPurchaseRange(option.value)}
+                      className={`rounded px-3 py-1 text-xs font-semibold transition-colors ${
+                        purchaseRange === option.value
+                          ? "bg-[#0146AD] text-white shadow-sm"
+                          : "text-slate-500 hover:bg-white hover:text-slate-700"
+                      }`}
+                    >
+                      {t(option.label)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Purchase Summary Metrics */}
+              <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2.5 py-1 font-medium text-blue-700">
+                  <span className="h-2 w-2 rounded-full bg-[#2563EB]" />
+                  Gross: {money(purchaseTotals.gross)}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-rose-50 px-2.5 py-1 font-medium text-rose-700">
+                  <span className="h-2 w-2 rounded-full bg-[#E11D48]" />
+                  Returns: {money(purchaseTotals.returns)}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 font-semibold text-slate-800">
+                  Net: {money(purchaseTotals.net)}
+                </span>
+              </div>
+            </div>
+
+            {purchaseTrendError && (
+              <p className="mb-3 rounded-md border border-red-100 bg-red-50 px-3 py-2 text-xs text-red-700">
+                {purchaseTrendError}
+              </p>
+            )}
+
+            {loading || purchaseTrendLoading ? (
+              <div className="h-[216px] animate-pulse rounded-md border border-slate-100 bg-slate-50" />
+            ) : purchaseTrendData && purchaseTrendData.length > 0 && (purchaseTotals.gross !== 0 || purchaseTotals.returns !== 0) ? (
+              <div className="h-[216px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={purchaseTrendData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="grossPurchaseGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#2563EB" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
+                      </linearGradient>
+                      <linearGradient id="purchaseReturnGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#E11D48" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#E11D48" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid stroke={chartColors.grid} strokeDasharray="4 4" vertical={false} />
+                    <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: chartColors.axisTick, fontSize: 12 }} />
+                    <YAxis axisLine={false} tickLine={false} tickFormatter={compactMoney} tick={{ fill: chartColors.axisTickMuted, fontSize: 12 }} />
+                    <Tooltip
+                      formatter={(value: any, name: any) => [money(Number(value)), name]}
+                      contentStyle={{
+                        borderRadius: 8,
+                        background: chartColors.tooltipBg,
+                        border: `1px solid ${chartColors.tooltipBorder}`,
+                        color: chartColors.tooltipText,
+                        boxShadow: "0 8px 20px rgba(15, 23, 42, 0.08)",
+                      }}
+                      labelStyle={{ color: chartColors.tooltipText, fontWeight: 600 }}
+                      itemStyle={{ color: chartColors.tooltipText }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: 12, color: chartColors.legendText }} />
+                    <Area
+                      type="monotone"
+                      dataKey="grossPurchase"
+                      name="Gross Purchases"
+                      stroke="#2563EB"
+                      strokeWidth={2}
+                      fill="url(#grossPurchaseGradient)"
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="purchaseReturn"
+                      name="Purchase Returns"
+                      stroke="#E11D48"
+                      strokeWidth={2}
+                      fill="url(#purchaseReturnGradient)"
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            ) : purchaseTrendError ? null : (
+              <p className="flex h-[216px] items-center justify-center rounded-md border border-dashed border-slate-200 bg-slate-50/60 text-sm text-slate-400">
+                No purchase activity in this period.
+              </p>
+            )}
+          </section>
+
         </div>
       )}
 
-      <div className="mt-3 grid gap-3 xl:grid-cols-[1.6fr_0.7fr]">
-        <section className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="mt-3 grid gap-3 lg:grid-cols-[1.5fr_1fr]">
+        <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-slate-950">{t("Business Movement")}</h2>
@@ -1241,14 +1241,14 @@ function AdminOperationsDashboard({
           </div>
 
           {loading ? (
-            <div className="h-[300px] animate-pulse rounded-md border border-slate-100 bg-slate-50" />
+            <div className="h-[190px] animate-pulse rounded-md border border-slate-100 bg-slate-50" />
           ) : !data ? (
-            <p className="flex h-[300px] items-center justify-center rounded-md border border-slate-100 text-sm text-slate-400">
+            <p className="flex h-[190px] items-center justify-center rounded-md border border-slate-100 text-sm text-slate-400">
               {error || t("Couldn't load dashboard data.")}
             </p>
           ) : (
             <div>
-              <div className="h-62.5">
+              <div className="h-[190px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={movementChart} margin={{ top: 24, right: 8, left: -18, bottom: 0 }} barCategoryGap="40%">
                     <CartesianGrid stroke={chartColors.grid} strokeDasharray="4 4" vertical={false} />
@@ -1292,14 +1292,14 @@ function AdminOperationsDashboard({
           )}
         </section>
 
-        <section className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
+        <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-base font-semibold text-slate-950">{t("Collection Mix")}</h2>
           <p className="mt-1 text-xs text-slate-500">How today&apos;s collection is split.</p>
 
           {loading ? (
-            <div className="mt-4 h-35 animate-pulse rounded-md bg-slate-50" />
+            <div className="mt-4 h-28 animate-pulse rounded-md bg-slate-50" />
           ) : (
-            <div className="relative mt-1 h-35">
+            <div className="relative mt-1 h-28">
               <ResponsiveContainer width="100%" height="100%">
                 <RadialBarChart
                   data={collectionGaugeData}
@@ -1314,20 +1314,20 @@ function AdminOperationsDashboard({
                 </RadialBarChart>
               </ResponsiveContainer>
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                <p className="text-2xl font-bold text-slate-950">{collectionRatePct}%</p>
+                <p className="text-xl font-bold text-slate-950">{collectionRatePct}%</p>
                 <p className="text-[11px] font-medium text-slate-400">Collected vs Billed</p>
               </div>
             </div>
           )}
 
           {loading ? (
-            <div className="mt-5 space-y-5">
+            <div className="mt-4 space-y-4">
               {Array.from({ length: 3 }).map((_, i) => (
                 <div key={i} className="h-12 animate-pulse rounded-md bg-slate-50" />
               ))}
             </div>
           ) : (
-            <div className="mt-5 space-y-5">
+            <div className="mt-4 space-y-4">
               {collectionSplit.map((item) => {
                 const percent = Math.round((item.value / collectionTotal) * 100);
                 return (
@@ -1348,8 +1348,8 @@ function AdminOperationsDashboard({
         </section>
       </div>
 
-      <div className="mt-3 grid gap-3 xl:grid-cols-[1.15fr_0.85fr]">
-        <section className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="mt-3 grid gap-3 lg:grid-cols-[1.15fr_0.85fr]">
+        <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="text-base font-semibold text-slate-950">{t("Cash Flow")}</h2>
@@ -1385,7 +1385,7 @@ function AdminOperationsDashboard({
                       <span className="text-xs font-semibold uppercase">{t(item.label)}</span>
                       <Icon size={16} />
                     </div>
-                    <p className="mt-3 text-lg font-bold text-slate-950">{item.value}</p>
+                    <p className="mt-3 text-xl font-bold tracking-tight text-slate-950">{item.value}</p>
                   </div>
                 );
               })}
@@ -1400,7 +1400,7 @@ function AdminOperationsDashboard({
           )}
         </section>
 
-        <section className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
+        <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
           <div className="mb-4">
             <h2 className="text-base font-semibold text-slate-950">{t("Work Queue")}</h2>
             <p className="text-xs text-slate-500">Items that need attention before closing the day.</p>
@@ -1436,8 +1436,8 @@ function AdminOperationsDashboard({
         </section>
       </div>
 
-      <div className="mt-3 grid gap-3 xl:grid-cols-[0.85fr_1.15fr]">
-        <section ref={attentionRef} className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="mt-3 grid gap-3 lg:grid-cols-[0.9fr_1.1fr]">
+        <section ref={attentionRef} className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
           <div className="mb-3 flex items-center gap-2">
             <AlertTriangle size={18} className="text-amber-600" />
             <h2 className="text-base font-semibold text-slate-950">{t("Attention")}</h2>
@@ -1469,7 +1469,7 @@ function AdminOperationsDashboard({
           )}
         </section>
 
-        <section className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
+        <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-base font-semibold text-slate-950">{t("Recent Activity")}</h2>
           {loading ? (
             <div className="mt-3 space-y-2">

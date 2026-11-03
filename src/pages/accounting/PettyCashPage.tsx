@@ -10,7 +10,7 @@ import CommonModal from "../../components/POS/CommonModal";
 import { getAllLedgers } from "../../services/creations/ledgerService";
 import { getAccountGroups } from "../../services/creations/accountGroupService";
 import { createExpense, getExpenses, type Expense } from "../../services/billing/shiftService";
-import Select from "../../components/common/Select";
+import SearchableSelect from "../../components/common/SearchableSelect";
 
 // Same "which Chart-of-Accounts groups count as Expense" rule the backend
 // enforces (ShiftRepository._resolve_expense_ledger) and ShiftModal.tsx's
@@ -18,6 +18,11 @@ import Select from "../../components/common/Select";
 // POS Pay Out and a back-office manager's Petty Cash Book entry offer the
 // exact same category list.
 type ExpenseLedgerOption = { id: number; name: string };
+
+// Expense ledgers that can never be paid out of the cash drawer (non-cash
+// accounting entries, stock/COGS, tax, rounding). Backend still only requires
+// EXPENSE type; this just keeps routine petty cash pickers short.
+const NON_CASH_EXPENSE = /depreciation|amortiz|amortis|bad debt|provision|write.?off|cost of goods|cogs|purchase|round.?off|discount|tax|gst|tds|stock|inventory|opening|closing|exchange (gain|loss)|forex/i;
 
 const formatLocalDate = (date: Date) => {
   const year = date.getFullYear();
@@ -98,6 +103,7 @@ export default function PettyCashPage() {
       );
       const options = rawLedgers
         .filter((l: any) => expenseGroupNames.has((l.account_group || "").trim().toUpperCase()))
+        .filter((l: any) => !NON_CASH_EXPENSE.test(l.ledger_name || ""))
         .map((l: any) => ({ id: l.id, name: l.ledger_name }));
       setLedgers(options);
     } catch {
@@ -254,25 +260,19 @@ export default function PettyCashPage() {
           </div>
           <div>
             <label className={labelClass}>Expense Category</label>
-            <Select
-              value={expenseAccountId}
-              onChange={(e) => setExpenseAccountId(e.target.value)}
-              className={inputClass}
-            >
-              <option value="">Select…</option>
-              {ledgers.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </Select>
+            <SearchableSelect
+              options={ledgers.map((l) => ({ value: l.id, label: l.name }))}
+              value={expenseAccountId || null}
+              placeholder="Search category…"
+              onChange={(v) => setExpenseAccountId(String(v))}
+            />
           </div>
           <div>
             <label className={labelClass}>Date</label>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
           </div>
           <div>
-            <label className={labelClass}>Reason (optional)</label>
+            <label className={labelClass}>Narration / Reference (optional)</label>
             <input
               type="text"
               value={reason}

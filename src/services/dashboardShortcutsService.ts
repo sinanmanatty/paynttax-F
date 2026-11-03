@@ -10,8 +10,10 @@ export interface DashboardShortcutItem {
   iconName: string;
   permission?: string;
   color?: "emerald" | "blue";
-  group: "Purchase" | "Sales" | "Inventory" | "Accounting" | "Reports" | "Settings";
+  group: "Purchase" | "Sales" | "Inventory" | "Accounting" | "Reports" | "KOT" | "Settings";
   description?: string;
+  /** Same business-category gate the sidebar uses (config/sidebar.ts). */
+  requiresCategory?: string[];
 }
 
 export const DEFAULT_DASHBOARD_SHORTCUTS: DashboardShortcutItem[] = [
@@ -426,16 +428,6 @@ export const ALL_AVAILABLE_PAGES: DashboardShortcutItem[] = [
     description: "Match statement balances against GL",
   },
   {
-    id: "periodic-close",
-    title: "Periodic Close",
-    path: "/accounting/periodic-close",
-    iconName: "CalendarCheck",
-    permission: "JOURNAL",
-    color: "blue",
-    group: "Accounting",
-    description: "Stock valuation adjustment close",
-  },
-  {
     id: "petty-cash",
     title: "Petty Cash",
     path: "/accounting/petty-cash",
@@ -508,6 +500,367 @@ export const ALL_AVAILABLE_PAGES: DashboardShortcutItem[] = [
     description: "Cash transactions and physical balances",
   },
 
+  // Added from config/sidebar.ts (same routes + permission keys)
+  {
+    id: "debit-note",
+    title: "Debit Note",
+    path: "/inventory/debit-note",
+    iconName: "FileText",
+    permission: "DEBIT_NOTE",
+    color: "blue",
+    group: "Accounting",
+    description: "Record debit notes to suppliers",
+  },
+  {
+    id: "credit-note",
+    title: "Credit Note",
+    path: "/billing/credit-note",
+    iconName: "FileCheck",
+    permission: "CREDIT_NOTE",
+    color: "blue",
+    group: "Accounting",
+    description: "Record credit notes to customers",
+  },
+  {
+    id: "inventory-units",
+    title: "Inventory Units",
+    path: "/inventory/units",
+    iconName: "Boxes",
+    permission: "STOCK",
+    color: "blue",
+    group: "Inventory",
+    description: "Serialized unit tracking",
+    requiresCategory: ["HYPERMARKET"],
+  },
+  {
+    id: "unit-transfers",
+    title: "Serialized Transfers",
+    path: "/inventory/unit-transfers",
+    iconName: "Repeat",
+    permission: "STOCK",
+    color: "blue",
+    group: "Inventory",
+    description: "Transfer serialized units",
+    requiresCategory: ["HYPERMARKET"],
+  },
+  {
+    id: "departments",
+    title: "Departments",
+    path: "/creation/departments",
+    iconName: "Building",
+    permission: "DEPARTMENTS",
+    color: "blue",
+    group: "Inventory",
+    description: "Manage departments",
+  },
+  {
+    id: "vehicle",
+    title: "Vehicle",
+    path: "/creation/vehicle",
+    iconName: "Truck",
+    permission: "VEHICLE",
+    color: "blue",
+    group: "Inventory",
+    description: "Manage vehicles",
+  },
+  {
+    id: "counter",
+    title: "Counter",
+    path: "/creation/counter",
+    iconName: "Layers",
+    permission: "COUNTRIES",
+    color: "blue",
+    group: "Inventory",
+    description: "Manage counters",
+  },
+  {
+    id: "account-groups",
+    title: "Account Groups",
+    path: "/creation/account-groups",
+    iconName: "BookMarked",
+    permission: "ACCOUNT_GROUPS",
+    color: "blue",
+    group: "Inventory",
+    description: "Chart of accounts groups",
+  },
+  {
+    id: "stock-adjustment-type",
+    title: "Stock Adjustment Type",
+    path: "/creation/stock-adjustment-type",
+    iconName: "SlidersHorizontal",
+    permission: "STOCK_ADJUSTMENT_TYPE",
+    color: "blue",
+    group: "Inventory",
+    description: "Stock adjustment reasons",
+  },
+  {
+    id: "kot-order-type",
+    title: "Order Type",
+    path: "/kot-masters/order-type",
+    iconName: "ClipboardList",
+    permission: "KOT_MASTERS",
+    color: "blue",
+    group: "KOT",
+    description: "KOT order types",
+    requiresCategory: ["RESTAURANT", "CAFE"],
+  },
+  {
+    id: "kot-kitchens",
+    title: "Kitchen Master",
+    path: "/kot-masters/kitchens",
+    iconName: "Building",
+    permission: "KOT_MASTERS",
+    color: "blue",
+    group: "KOT",
+    description: "Kitchen stations",
+    requiresCategory: ["RESTAURANT", "CAFE"],
+  },
+  {
+    id: "kot-floors",
+    title: "Floor Master",
+    path: "/kot-masters/floors",
+    iconName: "Layers",
+    permission: "KOT_MASTERS",
+    color: "blue",
+    group: "KOT",
+    description: "Dining floors",
+    requiresCategory: ["RESTAURANT", "CAFE"],
+  },
+  {
+    id: "kot-sections",
+    title: "Section Master",
+    path: "/kot-masters/sections",
+    iconName: "GitBranch",
+    permission: "KOT_MASTERS",
+    color: "blue",
+    group: "KOT",
+    description: "Dining sections",
+    requiresCategory: ["RESTAURANT", "CAFE"],
+  },
+  {
+    id: "kot-tables",
+    title: "Table Master",
+    path: "/kot-masters/tables",
+    iconName: "MapPin",
+    permission: "KOT_MASTERS",
+    color: "blue",
+    group: "KOT",
+    description: "Dining tables",
+    requiresCategory: ["RESTAURANT", "CAFE"],
+  },
+  {
+    id: "kot-preparation-message",
+    title: "Preparation Message Master",
+    path: "/kot-masters/preparation-message",
+    iconName: "Tag",
+    permission: "KOT_MASTERS",
+    color: "blue",
+    group: "KOT",
+    description: "Kitchen preparation notes",
+    requiresCategory: ["RESTAURANT", "CAFE"],
+  },
+  {
+    id: "report-purchase-report",
+    title: "Purchase Report",
+    path: "/report/purchase-report",
+    iconName: "TrendingUp",
+    permission: "PURCHASE_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "Purchase register",
+  },
+  {
+    id: "report-purchase-return",
+    title: "Purchase Return Report",
+    path: "/report/purchase-return-report",
+    iconName: "Undo2",
+    permission: "PURCHASE_RETURN_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "Purchase returns",
+  },
+  {
+    id: "report-offers",
+    title: "Offers Report",
+    path: "/report/offers-report",
+    iconName: "Tag",
+    permission: "SALES_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "Offers and combos sold",
+  },
+  {
+    id: "report-service",
+    title: "Service Report",
+    path: "/report/service-report",
+    iconName: "Wrench",
+    permission: "SERVICE_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "Service invoices",
+  },
+  {
+    id: "report-sales-return",
+    title: "Sales Return Report",
+    path: "/report/sales-return-report",
+    iconName: "RotateCcw",
+    permission: "SALES_RETURN_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "Sales returns",
+  },
+  {
+    id: "report-input-tax",
+    title: "Input Tax Report",
+    path: "/report/input-tax-report",
+    iconName: "Percent",
+    permission: "INPUT_TAX_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "Tax paid on purchases",
+  },
+  {
+    id: "report-output-tax",
+    title: "Output Tax Report",
+    path: "/report/output-tax-report",
+    iconName: "Percent",
+    permission: "OUTPUT_TAX_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "Tax collected on sales",
+  },
+  {
+    id: "report-tax-summary",
+    title: "Tax Summary",
+    path: "/report/tax-summary-report",
+    iconName: "Percent",
+    permission: "TAX_SUMMARY_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "Input vs output tax",
+  },
+  {
+    id: "report-stock",
+    title: "Stock Report",
+    path: "/report/stock-report",
+    iconName: "Boxes",
+    permission: "STOCK_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "Current stock position",
+  },
+  {
+    id: "report-opening-stock",
+    title: "Opening Stock Report",
+    path: "/report/opening-stock-report",
+    iconName: "Boxes",
+    permission: "OPENING_STOCK_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "Opening stock",
+  },
+  {
+    id: "report-stock-adjustment",
+    title: "Stock Adjustments Report",
+    path: "/report/stock-adjustment-report",
+    iconName: "SlidersHorizontal",
+    permission: "STOCK_ADJUSTMENT_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "Stock adjustment history",
+  },
+  {
+    id: "report-item-expiry",
+    title: "Item Expiry Report",
+    path: "/report/item-expiry-report",
+    iconName: "Calendar",
+    permission: "ITEM_EXPIRY_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "Expiring items",
+  },
+  {
+    id: "report-ledger",
+    title: "Ledger Report",
+    path: "/report/ledger-report",
+    iconName: "BookOpen",
+    permission: "LEDGER_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "Ledger statements",
+  },
+  {
+    id: "report-user-activity",
+    title: "User Activity Report",
+    path: "/report/user-activity",
+    iconName: "Activity",
+    permission: "USER_ACTIVITY_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "User actions log",
+  },
+  {
+    id: "report-audit",
+    title: "Audit Report",
+    path: "/report/audit-report",
+    iconName: "FileCheck",
+    permission: "AUDIT_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "Audit trail",
+  },
+  {
+    id: "report-branch",
+    title: "Branch Report",
+    path: "/report/branch-report",
+    iconName: "GitBranch",
+    permission: "BRANCH_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "Branch-wise figures",
+  },
+  {
+    id: "report-bank-book",
+    title: "Bank Book Report",
+    path: "/report/bank-book",
+    iconName: "Landmark",
+    permission: "BANK_BOOK_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "Bank transactions",
+  },
+  {
+    id: "report-cheque-register",
+    title: "Cheque Register",
+    path: "/report/cheque-register",
+    iconName: "FileSpreadsheet",
+    permission: "CHEQUE_REGISTER_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "Cheque tracking",
+  },
+  {
+    id: "report-pdc",
+    title: "PDC Report",
+    path: "/report/pdc-report",
+    iconName: "Clock",
+    permission: "PDC_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "Post-dated cheques",
+  },
+  {
+    id: "report-kot",
+    title: "KOT Report",
+    path: "/report/kot-report",
+    iconName: "ClipboardList",
+    permission: "SALES_REPORT",
+    color: "blue",
+    group: "Reports",
+    description: "Kitchen order tickets",
+    requiresCategory: ["RESTAURANT", "CAFE"],
+  },
+
   // Settings
   {
     id: "settings-dashboard-shortcuts",
@@ -555,6 +908,22 @@ export function getShortcutsStorageKey(
   return `paynttax_dashboard_shortcuts_${resolvedTenant}_${roleSegment}_${userSegment}`;
 }
 
+// Saved entries are full copies of page objects, so they can go stale.
+// Re-resolve each by id against the current master list (drops removed pages,
+// refreshes title/path/permission/group/category) while keeping saved order.
+function syncSavedShortcuts(saved: any[]): DashboardShortcutItem[] {
+  const byId = new Map(ALL_AVAILABLE_PAGES.map((p) => [p.id, p]));
+  const seen = new Set<string>();
+  const synced: DashboardShortcutItem[] = [];
+  for (const entry of saved) {
+    const current = entry && typeof entry.id === "string" ? byId.get(entry.id) : undefined;
+    if (!current || seen.has(current.id)) continue;
+    seen.add(current.id);
+    synced.push(current);
+  }
+  return synced.length > 0 ? synced : DEFAULT_DASHBOARD_SHORTCUTS;
+}
+
 export function loadUserShortcuts(
   role?: string | null,
   userId?: number | string | null,
@@ -566,7 +935,7 @@ export function loadUserShortcuts(
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+        return syncSavedShortcuts(parsed);
       }
     }
   } catch (err) {
@@ -609,6 +978,7 @@ export function useDashboardShortcuts() {
   const role = useAuthStore((state) => state.role);
   const userId = useAuthStore((state) => state.userId);
   const permissions = useAuthStore((state) => state.permissions) || [];
+  const businessCategory = useAuthStore((state) => state.businessCategory);
   const tenantId = getTenantId();
 
   const [shortcuts, setShortcuts] = useState<DashboardShortcutItem[]>(() =>
@@ -626,6 +996,9 @@ export function useDashboardShortcuts() {
 
   // Filter to only shortcuts the user is currently authorized to view
   return shortcuts.filter((item) => {
+    if (item.requiresCategory && !(businessCategory && item.requiresCategory.includes(businessCategory))) {
+      return false;
+    }
     if (!item.permission) return true;
     return permissions.includes("ALL") || hasPermission(permissions, item.permission);
   });

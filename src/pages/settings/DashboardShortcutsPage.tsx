@@ -124,6 +124,7 @@ export default function DashboardShortcutsPage() {
   const role = useAuthStore((state) => state.role);
   const userId = useAuthStore((state) => state.userId);
   const permissions = useAuthStore((state) => state.permissions) || [];
+  const businessCategory = useAuthStore((state) => state.businessCategory);
   const tenantId = getTenantId();
 
   const [selectedShortcuts, setSelectedShortcuts] = useState<DashboardShortcutItem[]>(
@@ -137,10 +138,13 @@ export default function DashboardShortcutsPage() {
   // Filter available pages by user permissions
   const authorizedAvailablePages = useMemo(() => {
     return ALL_AVAILABLE_PAGES.filter((page) => {
+      if (page.requiresCategory && !(businessCategory && page.requiresCategory.includes(businessCategory))) {
+        return false;
+      }
       if (!page.permission) return true;
       return permissions.includes("ALL") || hasPermission(permissions, page.permission);
     });
-  }, [permissions]);
+  }, [permissions, businessCategory]);
 
   // Filter available pages by search and group
   const filteredPages = useMemo(() => {
@@ -224,7 +228,11 @@ export default function DashboardShortcutsPage() {
     setTimeout(() => setSaveSuccess(false), 3000);
   };
 
-  const groups = ["All", "Purchase", "Sales", "Inventory", "Accounting", "Reports", "Settings"];
+  const allGroups = ["All", "Purchase", "Sales", "Inventory", "Accounting", "Reports", "KOT", "Settings"];
+  // KOT chip only when a KOT page is available for this business category/user.
+  const groups = allGroups.filter(
+    (g) => g !== "KOT" || authorizedAvailablePages.some((page) => page.group === "KOT"),
+  );
 
   return (
     <Layout>

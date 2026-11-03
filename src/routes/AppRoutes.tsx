@@ -70,7 +70,6 @@ import JournalPage from "../pages/accounting/JournalPage";
 import PettyCashPage from "../pages/accounting/PettyCashPage";
 import BankReconciliationPage from "../pages/accounting/BankReconciliationPage";
 import ContraVoucherPage from "../pages/accounting/ContraVoucherPage";
-import PeriodicInventoryClosePage from "../pages/accounting/PeriodicInventoryClosePage";
 
 // ======================================================
 // INVENTORY
@@ -664,11 +663,7 @@ export default function AppRoutes() {
 
       <Route
         path="/accounting/periodic-close"
-        element={
-          <ProtectedRoute allowedRoles={["user", "admin"]} permission="JOURNAL">
-            <PeriodicInventoryClosePage />
-          </ProtectedRoute>
-        }
+        element={<Navigate to="/accounting/payment" replace />}
       />
 
       <Route

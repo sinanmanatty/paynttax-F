@@ -13,6 +13,7 @@ import {
   PAYMENT_TYPES,
 } from "../../../services/billing/ledgerService";
 import { getBanks } from "../../../services/creations/bankService";
+import { todayLocalDate } from "../../../utils/localDate";
 import { getResponseList } from "../../../utils/apiResponse";
 import Select from "../../common/Select";
 import {
@@ -61,22 +62,67 @@ export default function LedgerForm({
   // company's bank master.
   const [selectedBankId, setSelectedBankId] = useState<number | null>(null);
 
+  const initialPaymentDate = (() => {
+    const raw = data?.payment_date || data?.date;
+    return raw ? String(raw).slice(0, 10) : todayLocalDate();
+  })();
+
+  const initialChequeDate = (() => {
+    const raw = data?.cheque_date || data?.chequeDate;
+    return raw ? String(raw).slice(0, 10) : "";
+  })();
+
+  const initialPdcCheque = (() => {
+    if (data?.pdc_cheque !== undefined) return Boolean(data.pdc_cheque);
+    if (data?.pdcCheque !== undefined) return Boolean(data.pdcCheque);
+    return Boolean(initialChequeDate && initialPaymentDate && initialChequeDate > initialPaymentDate);
+  })();
+
   // Form state
   const [formData, setFormData] = useState({
+    paymentDate: initialPaymentDate,
     selectedDocument: null as number | null,
-    amount: "",
-    paymentType: "Cash" as
+    amount: data?.amount ? String(data.amount) : "",
+    paymentType: (data?.payment_type || data?.paymentType || "Cash") as
       | "Cash"
       | "Bank Transfer"
       | "Cheque"
       | "Online",
-    remarks: "",
+    remarks: data?.remarks || "",
     // Only used/sent when paymentType === "Cheque" (PDC audit Bug 4 fix —
     // this workflow never captured cheque metadata before).
-    chequeNumber: "",
-    chequeDate: "",
-    pdcCheque: false,
+    chequeNumber: data?.cheque_number || data?.chequeNumber || "",
+    chequeDate: initialChequeDate,
+    pdcCheque: initialPdcCheque,
   });
+
+  useEffect(() => {
+    if (!data) return;
+    const txDate = data.payment_date
+      ? String(data.payment_date).slice(0, 10)
+      : (data.date ? String(data.date).slice(0, 10) : todayLocalDate());
+    const chqDate = data.cheque_date
+      ? String(data.cheque_date).slice(0, 10)
+      : (data.chequeDate ? String(data.chequeDate).slice(0, 10) : "");
+    const isPdc = data.pdc_cheque !== undefined
+      ? Boolean(data.pdc_cheque)
+      : (data.pdcCheque !== undefined
+          ? Boolean(data.pdcCheque)
+          : Boolean(chqDate && txDate && chqDate > txDate));
+
+    setFormData((prev) => ({
+      ...prev,
+      paymentDate: txDate,
+      chequeDate: chqDate,
+      pdcCheque: isPdc,
+      ...(data.amount ? { amount: String(data.amount) } : {}),
+      ...(data.cheque_number ? { chequeNumber: String(data.cheque_number) } : {}),
+      ...(data.chequeNumber ? { chequeNumber: String(data.chequeNumber) } : {}),
+      ...(data.remarks ? { remarks: String(data.remarks) } : {}),
+      ...(data.payment_type ? { paymentType: data.payment_type } : {}),
+      ...(data.paymentType ? { paymentType: data.paymentType } : {}),
+    }));
+  }, [data]);
 
   // ════════════════════════════════════════════════════════════════════════════
   // FETCH INVOICES/BILLS
@@ -184,11 +230,31 @@ export default function LedgerForm({
   ) => {
     const { name, value } = e.target;
 
-    if (name === "pdcCheque") {
+    if (name === "paymentDate") {
+      const newPaymentDate = value;
+      const chqDate = formData.chequeDate;
+      const isAutoPdc = Boolean(chqDate && newPaymentDate && chqDate > newPaymentDate);
       setFormData((prev) => ({
         ...prev,
-        pdcCheque: (e.target as HTMLInputElement).checked,
+        paymentDate: newPaymentDate,
+        pdcCheque: prev.paymentType === "Cheque" ? isAutoPdc : false,
       }));
+      return;
+    }
+
+    if (name === "chequeDate") {
+      const txDate = formData.paymentDate || todayLocalDate();
+      const isAutoPdc = Boolean(value && txDate && value > txDate);
+      setFormData((prev) => ({
+        ...prev,
+        chequeDate: value,
+        pdcCheque: isAutoPdc,
+      }));
+      return;
+    }
+
+    if (name === "pdcCheque") {
+      // Contradictory manual toggling prevented
       return;
     }
 
@@ -198,10 +264,21 @@ export default function LedgerForm({
       return;
     }
 
-    if (name === "paymentType" && value === "Cash") {
-      // Leaving a bank-channel mode drops the per-entry bank choice, so
-      // coming back starts from the eligible default again.
-      setSelectedBankId(null);
+    if (name === "paymentType") {
+      const isCheque = value === "Cheque";
+      const txDate = formData.paymentDate || todayLocalDate();
+      const isAutoPdc = Boolean(isCheque && formData.chequeDate && txDate && formData.chequeDate > txDate);
+      if (value === "Cash") {
+        // Leaving a bank-channel mode drops the per-entry bank choice, so
+        // coming back starts from the eligible default again.
+        setSelectedBankId(null);
+      }
+      setFormData((prev) => ({
+        ...prev,
+        paymentType: value as any,
+        pdcCheque: isAutoPdc,
+      }));
+      return;
     }
 
     if (name === "selectedDocument") {
@@ -306,6 +383,7 @@ export default function LedgerForm({
             formData.paymentType,
           remarks:
             formData.remarks || undefined,
+          payment_date: formData.paymentDate || undefined,
           cheque_number: isCheque ? formData.chequeNumber.trim() : undefined,
           cheque_date: isCheque ? formData.chequeDate || undefined : undefined,
           pdc_cheque: isCheque ? formData.pdcCheque : false,
@@ -319,6 +397,7 @@ export default function LedgerForm({
           // Reset form
           setSelectedBankId(null);
           setFormData({
+            paymentDate: todayLocalDate(),
             selectedDocument: null,
             amount: "",
             paymentType: "Cash",
@@ -345,6 +424,7 @@ export default function LedgerForm({
             formData.paymentType,
           remarks:
             formData.remarks || undefined,
+          payment_date: formData.paymentDate || undefined,
           cheque_number: isCheque ? formData.chequeNumber.trim() : undefined,
           cheque_date: isCheque ? formData.chequeDate || undefined : undefined,
           pdc_cheque: isCheque ? formData.pdcCheque : false,
@@ -358,6 +438,7 @@ export default function LedgerForm({
           // Reset form
           setSelectedBankId(null);
           setFormData({
+            paymentDate: todayLocalDate(),
             selectedDocument: null,
             amount: "",
             paymentType: "Cash",
@@ -489,6 +570,20 @@ export default function LedgerForm({
           />
         </div>
 
+        {/* TRANSACTION DATE */}
+        <div>
+          <label className="text-xs font-medium">
+            {isCustomer ? "RECEIPT DATE" : "PAYMENT DATE"}
+          </label>
+          <input
+            type="date"
+            name="paymentDate"
+            value={formData.paymentDate}
+            onChange={handleInputChange}
+            className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
+          />
+        </div>
+
         {/* AMOUNT */}
         <div>
           <label className="text-xs font-medium">
@@ -591,11 +686,17 @@ export default function LedgerForm({
                 name="pdcCheque"
                 checked={formData.pdcCheque}
                 onChange={handleInputChange}
-                className="h-4 w-4"
+                disabled={true}
+                className="h-4 w-4 disabled:cursor-not-allowed"
               />
-              <label htmlFor="pdcCheque" className="text-xs font-medium">
+              <label htmlFor="pdcCheque" className="text-xs font-medium text-gray-700">
                 POST-DATED CHEQUE (PDC)
               </label>
+              {formData.pdcCheque && (
+                <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700 ring-1 ring-blue-200">
+                  Auto-PDC
+                </span>
+              )}
             </div>
           </>
         )}

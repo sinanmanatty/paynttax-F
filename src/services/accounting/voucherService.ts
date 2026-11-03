@@ -77,6 +77,9 @@ export const getAccountingVouchers = (voucherType?: string) =>
     params: voucherType ? { voucher_type: voucherType } : undefined,
   });
 
+export const getNextAccountingVoucherNo = (voucherType: string) =>
+  api.get("/accounting/vouchers/next-no", { params: { voucher_type: voucherType } });
+
 export const getAccountingVoucherById = (voucherId: number) =>
   api.get(`/accounting/vouchers/${voucherId}`);
 

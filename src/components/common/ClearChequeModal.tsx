@@ -49,10 +49,12 @@ export default function ClearChequeModal({
   errorMessage = null,
 }: ClearChequeModalProps) {
   const [clearedDate, setClearedDate] = useState(localToday());
+  const [localError, setLocalError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
       setClearedDate(localToday());
+      setLocalError(null);
     }
   }, [open, item]);
 
@@ -64,6 +66,11 @@ export default function ClearChequeModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!clearedDate || loading) return;
+    if (item.chequeDate && item.chequeDate > clearedDate) {
+      setLocalError(`Cheque dated ${item.chequeDate} cannot be cleared before its cheque date (${clearedDate}).`);
+      return;
+    }
+    setLocalError(null);
     await onConfirm(clearedDate);
   };
 
@@ -188,10 +195,10 @@ export default function ClearChequeModal({
           </div>
 
           {/* Error Banner */}
-          {errorMessage && (
+          {(localError || errorMessage) && (
             <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
               <AlertCircle size={16} className="mt-0.5 shrink-0 text-rose-600" />
-              <span>{errorMessage}</span>
+              <span>{localError || errorMessage}</span>
             </div>
           )}
 
