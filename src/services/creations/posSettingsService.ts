@@ -7,5 +7,5 @@ import api from "../../api/api";
 // settings saved yet" separately from "settings loaded".
 export const getPosSettings = () => api.get("/pos-settings");
 
-export const updatePosSettings = (data: { packaging_fee?: number; delivery_fee?: number; charges_v2_enabled?: boolean }) =>
+export const updatePosSettings = (data: { packaging_fee?: number; delivery_fee?: number; charges_v2_enabled?: boolean; allow_negative_stock?: boolean }) =>
   api.put("/pos-settings", data);
