@@ -43,6 +43,7 @@ import {
   type PurchaseItemCreate,
   type PurchaseSourceType,
 } from "../../services/inventory/purchaseService";
+import { createCheckoutStore, isUncertainOutcome } from "../../components/payment/checkoutIdempotency";
 import { getPrintablePaymentMode } from "../../utils/printBankDetails";
 import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
 import { buildSavedPurchasePrintSnapshot, unwrapSavedPurchase } from "../../utils/purchasePrint";
@@ -361,6 +362,10 @@ export default function PurchasePage() {
 
   const getItemsRef = useRef<(() => PurchaseItemCreate[]) | null>(null);
   const printAfterSaveRef = useRef(false);
+  // `saving` state is async: a fast double click can enter performSave twice before it renders.
+  const saveInFlightRef = useRef(false);
+  // Frozen key + request for a new purchase whose outcome was uncertain (timeout / no response).
+  const purchaseStoreRef = useRef(createCheckoutStore<PurchaseCreate>());
   const loadedPurchaseIdRef = useRef<number | null>(null);
   const routeState = location.state as
     | {
@@ -437,8 +442,13 @@ export default function PurchasePage() {
         );
       }
       toast.success(`Loaded from ${prefill.source_no ?? sourceType}`);
-    } catch {
-      toast.error("Failed to load source document");
+    } catch (err: any) {
+      // 409 = Purchase Order is cancelled / converted: say so now instead of failing at Save.
+      toast.error(
+        err?.response?.status === 409 && err?.response?.data?.detail
+          ? err.response.data.detail
+          : "Failed to load source document",
+      );
     } finally {
       setLoadingSource(false);
     }
@@ -647,15 +657,17 @@ export default function PurchasePage() {
   // difference between a draft and a posted Purchase is the `status` field.
   // Same create/update service, same validation, same payload mapping.
   const performSave = async (status: "draft" | "posted", shouldPrint: boolean) => {
+    if (saveInFlightRef.current) return;
+    saveInFlightRef.current = true;
     setSaving(true);
 
-    const printSnapshot = shouldPrint ? await buildPrintSnapshot(purchaseNo) : null;
     const validItems = getValidItems();
 
     const splits: { id: number; mode: string; amount: number; bank_id?: number | null }[] =
       formState.payments || [];
 
     try {
+      const printSnapshot = shouldPrint ? await buildPrintSnapshot(purchaseNo) : null;
       const payload: PurchaseCreate = {
         // Cash Purchase (id 0) -> omit so backend resolves the sentinel supplier.
         supplier_id:
@@ -693,11 +705,45 @@ export default function PurchasePage() {
         items: validItems,
       };
 
-      const saveResponse = editingPurchaseId
-        ? await updatePurchase(editingPurchaseId, payload)
-        : await createPurchase(payload);
+      let saveResponse: any;
+      if (editingPurchaseId) {
+        saveResponse = await updatePurchase(editingPurchaseId, payload);
+      } else {
+        // New purchase: one idempotency key per logical save. After an uncertain outcome the
+        // original key AND request are resent unchanged so a retry can never double-post.
+        const store = purchaseStoreRef.current;
+        const resumed = store.resume(payload);
+        if (resumed.kind === "conflict") {
+          toast.error(
+            "The previous save was not confirmed and the form has changed. Check Purchase History for the earlier purchase, then press Save again to save the changed purchase.",
+            { duration: 8000 },
+          );
+          return;
+        }
+        let key: string;
+        let sendPayload: PurchaseCreate;
+        if (resumed.kind === "resume") {
+          key = resumed.key;
+          sendPayload = resumed.payload;
+        } else {
+          sendPayload = payload;
+          key = store.start(payload, payload).key;
+        }
+        try {
+          saveResponse = await createPurchase({ ...sendPayload, idempotency_key: key });
+        } catch (err: any) {
+          store.settle(isUncertainOutcome(err) ? "uncertain" : "rejected");
+          if (isUncertainOutcome(err)) {
+            toast.error("Save not confirmed. Press Save again to retry safely, or check Purchase History.", { duration: 8000 });
+            return;
+          }
+          throw err;
+        }
+        store.settle("success");
+      }
 
-      const savedNo = purchaseNo;
+      // The number shown to the user is the one the server issued, not the preview.
+      const savedNo = saveResponse?.data?.data?.purchase_no || purchaseNo;
       setSavedPurchaseNo(savedNo);
 
       if (status === "draft") {
@@ -735,6 +781,7 @@ export default function PurchasePage() {
           (editingPurchaseId ? "Failed to update Purchase" : "Failed to create Purchase"),
       );
     } finally {
+      saveInFlightRef.current = false;
       setSaving(false);
     }
   };

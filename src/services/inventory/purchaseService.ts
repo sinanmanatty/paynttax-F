@@ -23,6 +23,8 @@ export interface PurchaseItemCreate {
 }
 
 export interface PurchaseCreate {
+  // Retry-safety key for NEW purchases (server replays the same purchase for the same key + request).
+  idempotency_key?: string;
   // Omitted / undefined -> Cash Purchase (server resolves to the
   // auto-created "Cash Purchase" sentinel supplier).
   supplier_id?: number;

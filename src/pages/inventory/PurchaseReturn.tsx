@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { withPartyIdentity } from "../../utils/printPartyIdentity";
 import { useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
+import { createCheckoutStore, isUncertainOutcome } from "../../components/payment/checkoutIdempotency";
 import { apiErrorMessage } from "../../utils/apiError";
 import { todayLocalDate } from "../../utils/localDate";
 
@@ -45,6 +46,7 @@ import {
   type ReturnableItem,
   type ReturnableInventoryUnit,
   type PurchaseReturnItemCreate,
+  type PurchaseReturnCreate,
 } from "../../services/inventory/purchaseReturnService";
 import { getAllPurchases } from "../../services/inventory/purchaseService";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
@@ -216,6 +218,10 @@ export default function PurchaseReturnPage() {
   const loadedRouteStateRef = useRef(false);
   const loadedReturnIdRef = useRef<number | null>(null);
   const unitReturnIdempotencyRef = useRef<string | null>(null);
+  // Quantity returns: frozen key + request while a create's outcome is unknown (timeout / no response).
+  const quantityReturnStoreRef = useRef(createCheckoutStore<PurchaseReturnCreate>());
+  // `saving` state is async: a fast double click could enter performSave twice before it renders.
+  const saveInFlightRef = useRef(false);
   const routeState = location.state as
     | {
         source?: string;
@@ -502,16 +508,18 @@ export default function PurchaseReturnPage() {
   // difference between a draft and a posted Purchase Return is the `status`
   // field. Same create/update service, same validation, same payload mapping.
   const performSave = async (status: "draft" | "posted", shouldPrint: boolean) => {
+    if (saveInFlightRef.current) return;
+    saveInFlightRef.current = true;
     setSaving(true);
 
     const returnNoSnapshot = formState.return_no || "PRTN";
-    // capture before state is cleared
-    const printSnapshot = shouldPrint ? await buildPrintSnapshot(returnNoSnapshot) : null;
 
     // fix #3: only valid items
     const validItems = getValidItems();
 
     try {
+      // capture before state is cleared
+      const printSnapshot = shouldPrint ? await buildPrintSnapshot(returnNoSnapshot) : null;
       // fix #4: include specification from ProductTable
       const items: PurchaseReturnItemCreate[] = validItems.map((r) => ({
         product_id: r.product_id,
@@ -580,7 +588,38 @@ export default function PurchaseReturnPage() {
       } else if (editingReturnId) {
         response = await updatePurchaseReturn(editingReturnId, payload);
       } else {
-        response = await createPurchaseReturn(payload);
+        // Same request => same key, so a retry after a timeout replays the saved return
+        // instead of posting a second stock/ledger movement.
+        const store = quantityReturnStoreRef.current;
+        const resumed = store.resume(payload);
+        if (resumed.kind === "conflict") {
+          toast.error(
+            "The previous save was not confirmed and the return has changed. Check Purchase Return history for the earlier return, then press Save again to save the changed return.",
+            { duration: 8000 },
+          );
+          return;
+        }
+        let key: string;
+        let sendPayload: PurchaseReturnCreate;
+        if (resumed.kind === "resume") {
+          key = resumed.key;
+          sendPayload = resumed.payload;
+        } else {
+          sendPayload = payload;
+          key = store.start(payload, payload).key;
+        }
+        try {
+          response = await createPurchaseReturn({ ...sendPayload, idempotency_key: key });
+        } catch (err: any) {
+          const uncertain = isUncertainOutcome(err);
+          store.settle(uncertain ? "uncertain" : "rejected");
+          if (uncertain) {
+            toast.error("Save not confirmed. Press Save again to retry safely, or check Purchase Return history.", { duration: 8000 });
+            return;
+          }
+          throw err;
+        }
+        store.settle("success");
       }
 
       const savedNo = response?.data?.data?.return_no || formState.return_no || "PRTN";
@@ -617,6 +656,7 @@ export default function PurchaseReturnPage() {
           : "Failed to create Purchase Return",
       ));
     } finally {
+      saveInFlightRef.current = false;
       setSaving(false);
       printAfterSaveRef.current = false;
     }

@@ -242,6 +242,8 @@ export default function PurchaseOrderPage() {
   const [prefillItems, setPrefillItems] = useState<any[] | null>(null);
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
+  // `saving` state is async: a fast double click could enter the save twice before it renders.
+  const saveInFlightRef = useRef(false);
   const unsavedNavigationWarning = useDocumentUnsavedWarning({
     formState,
     pageName: "Purchase Order",
@@ -386,18 +388,22 @@ export default function PurchaseOrderPage() {
 
   const handleSaveAndPrint = async () => {
     if (!validatePurchaseOrder()) return;
+    if (saveInFlightRef.current) return;
     // Snapshot BEFORE save — handleConfirmedSave resets the form on success.
     const snapshot = await buildPrintSnapshot();
     const savedOrderNo = await handleConfirmedSave();
-    // Print the server-confirmed order number, not the client preview.
+    // Print only a saved order, with the server-confirmed number (not the client preview).
+    if (!savedOrderNo) return;
     openPrintForm("purchase_order", {
       ...snapshot,
-      invoiceNo: savedOrderNo || snapshot.invoiceNo,
+      invoiceNo: savedOrderNo,
     });
   };
 
   const handleConfirmedSave = async (): Promise<string | null> => {
     setConfirmOpen(false);
+    if (saveInFlightRef.current) return null;
+    saveInFlightRef.current = true;
     setSaving(true);
 
     const items = getItemsRef.current ? getItemsRef.current() : [];
@@ -444,6 +450,7 @@ export default function PurchaseOrderPage() {
       toast.error(err?.response?.data?.detail || "Failed to create Purchase Order");
       return null;
     } finally {
+      saveInFlightRef.current = false;
       setSaving(false);
     }
   };

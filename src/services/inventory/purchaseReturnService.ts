@@ -28,6 +28,7 @@ export interface PurchaseReturnItemCreate {
 }
 
 export interface PurchaseReturnCreate {
+  idempotency_key?:    string;       // quantity returns: retry-safety key (server replays for same key + request)
   purchase_id?:        number;       // optional — manual supplier return has no purchase
   receipt_no?:         string;
   supplier_id:         number;
