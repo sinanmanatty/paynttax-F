@@ -126,6 +126,8 @@ export type Ledger = {
   taxable?: boolean;
   sub_ledger?: boolean;
   list_in_payment_mode?: boolean;
+  is_petty_cash_fund?: boolean;
+  fund_branch_id?: number | null;
   opening_type?: "Credit" | "Debit";
   opening_balance?: number;
   is_customer?: boolean;

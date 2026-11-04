@@ -96,6 +96,8 @@ type LedgerFormData = {
 
 type VoucherPrefillState = {
   source?: string;
+  narration?: string;
+  addBlankCreditRow?: boolean;
   selectedLedger?: {
     id?: number | string | null;
     ledgerId?: number | string | null;
@@ -404,13 +406,14 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     const ledgerName = selectedLedger.ledgerName || selectedLedger.name || "";
     if (!ledgerName.trim()) return;
     prefillAppliedRef.current = true;
+    if (prefillState?.narration) setNarration(prefillState.narration);
 
-    const matchedLedger = ledgers.find(
-      (ledger) => ledger.ledger_name?.trim().toLowerCase() === ledgerName.trim().toLowerCase(),
-    );
-    const ledgerId =
-      matchedLedger?.id ??
-      (selectedLedger.ledgerId != null ? Number(selectedLedger.ledgerId) : null);
+    // Stable ledger id wins; name match is only a fallback for older callers.
+    const requestedId = selectedLedger.ledgerId != null ? Number(selectedLedger.ledgerId) : null;
+    const matchedLedger =
+      (requestedId != null ? ledgers.find((ledger) => Number(ledger.id) === requestedId) : undefined) ??
+      ledgers.find((ledger) => ledger.ledger_name?.trim().toLowerCase() === ledgerName.trim().toLowerCase());
+    const ledgerId = matchedLedger?.id ?? requestedId;
     const amount = Number(selectedLedger.amount || 0);
 
     setRows((prev) => {
@@ -453,6 +456,14 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
       }
 
       next[0] = prefilledRow;
+      // Petty Cash replenishment: leave the funding (Credit) ledger blank so the
+      // user must choose Cash/Bank explicitly -- never auto-selected.
+      if (prefillState?.addBlankCreditRow && next.length === 1) {
+        next.push({
+          id: Date.now(), type: "Credit", ledgerId: null, ledgerName: "",
+          debitAmount: 0, creditAmount: 0, narration: "",
+        });
+      }
       return next;
     });
     if (config.voucherType === "receipt" || config.voucherType === "payment") {

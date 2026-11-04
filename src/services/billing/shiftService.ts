@@ -19,11 +19,29 @@ export type CashMovement = {
   expense_ledger_name: string | null;
   created_by: number;
   created_at: string;
+  // Petty cash fund the payout was paid from (null = general/legacy Cash in Hand).
+  fund_ledger_id?: number | null;
+  branch_id?: number | null;
 };
 
 // A Petty Cash Book row -- always a payout, from either source (POS
 // drawer or back-office/safe). See GET /expenses.
-export type Expense = CashMovement & { source: "pos" | "backoffice" };
+export type Expense = CashMovement & {
+  source: "pos" | "backoffice";
+  fund_ledger_name?: string | null;
+  status?: "posted" | "cancelled";
+};
+
+// A selectable petty cash source: general Cash in Hand (balance not tracked)
+// or a named CASH-IN-HAND fund with its GL balance. See GET /petty-cash/funds.
+export type PettyCashFund = {
+  id: number;
+  name: string;
+  code?: string | null;
+  kind: "general" | "fund";
+  is_default?: boolean;
+  balance: number | null;
+};
 
 export type Shift = {
   id: number;
@@ -79,12 +97,20 @@ export const createExpense = (data: {
   amount: number;
   reason?: string;
   expense_account_id: number;
+  // Required by the backend once the tenant has named funds.
+  fund_ledger_id?: number;
   date?: string;
 }) => api.post("/expenses", data);
 
 export const getExpenses = (params?: {
   date_from?: string;
   date_to?: string;
+  // "petty" = dedicated Petty Cash ledger only, "cash" = general/legacy Cash in Hand, or a fund ledger id.
+  fund?: string;
   limit?: number;
   offset?: number;
 }) => api.get("/expenses", { params: params ?? {} });
+
+export const getPettyCashFunds = () => api.get("/petty-cash/funds");
+
+export const cancelExpense = (id: number) => api.put(`/expenses/${id}/cancel`);

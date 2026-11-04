@@ -1,6 +1,7 @@
 import { formatDateTimeInTenantTz } from "../../utils/timezoneFormat";
 import { useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { ArrowRightLeft, Plus } from "lucide-react";
 import toast from "react-hot-toast";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -9,7 +10,14 @@ import MineWhiteBody from "../../components/common/mineWhiteBody";
 import CommonModal from "../../components/POS/CommonModal";
 import { getAllLedgers } from "../../services/creations/ledgerService";
 import { getAccountGroups } from "../../services/creations/accountGroupService";
-import { createExpense, getExpenses, type Expense } from "../../services/billing/shiftService";
+import {
+  cancelExpense,
+  createExpense,
+  getExpenses,
+  getPettyCashFunds,
+  type Expense,
+  type PettyCashFund,
+} from "../../services/billing/shiftService";
 import SearchableSelect from "../../components/common/SearchableSelect";
 
 // Same "which Chart-of-Accounts groups count as Expense" rule the backend
@@ -47,11 +55,22 @@ const thClass =
   "border-r border-[#2f66bd] px-3 py-2 text-left text-xs font-medium uppercase text-white last:border-r-0";
 const tdClass = "border-r border-gray-300 px-3 py-2 text-[#0d254b] last:border-r-0";
 
+const errorTextClass = "mt-1 text-xs text-red-600";
+const invalidInputClass = "border-red-500 focus:border-red-500 focus:ring-red-500";
+type FormErrors = { amount?: string; category?: string; reason?: string; form?: string };
+
+const errMsg = (err: any, fallback: string) =>
+  err?.response?.data?.message || err?.response?.data?.detail || fallback;
+
 export default function PettyCashPage() {
+  const navigate = useNavigate();
   const [fromDate, setFromDate] = useState(firstDayOfMonth());
   const [toDate, setToDate] = useState(today());
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [loading, setLoading] = useState(false);
+  const [funds, setFunds] = useState<PettyCashFund[]>([]);
+  const [cancelTarget, setCancelTarget] = useState<Expense | null>(null);
+  const [cancelling, setCancelling] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -60,7 +79,7 @@ export default function PettyCashPage() {
   const [reason, setReason] = useState("");
   const [expenseAccountId, setExpenseAccountId] = useState("");
   const [date, setDate] = useState(today());
-
+  const [errors, setErrors] = useState<FormErrors>({});
   const loadExpenses = async () => {
     setLoading(true);
     try {
@@ -71,13 +90,24 @@ export default function PettyCashPage() {
         date_from: `${fromDate}T00:00:00`,
         date_to: `${toDate}T23:59:59`,
         limit: 200,
+        fund: "petty", // dedicated Petty Cash ledger only; POS drawer payouts stay out
       });
       const data = res?.data?.data ?? res?.data ?? [];
       setExpenses(Array.isArray(data) ? data : []);
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || err?.response?.data?.detail || "Failed to load expenses");
+      toast.error(errMsg(err, "Failed to load expenses"));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadFunds = async () => {
+    try {
+      const res = await getPettyCashFunds();
+      const data = res?.data?.data ?? [];
+      setFunds(Array.isArray(data) ? data : []);
+    } catch (err: any) {
+      toast.error(errMsg(err, "Failed to load petty cash funds"));
     }
   };
 
@@ -86,12 +116,21 @@ export default function PettyCashPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromDate, toDate]);
 
+  useEffect(() => {
+    loadFunds();
+  }, []);
+
+  // One default "Petty Cash" ledger per company -- the fixed "Paid From" source.
+  const defaultFund = funds.find((f) => f.is_default);
+
   const openModal = async () => {
     setModalOpen(true);
     setAmount("");
     setReason("");
     setExpenseAccountId("");
     setDate(today());
+    setErrors({});
+    loadFunds();
     try {
       const [ledgerRes, groupRes] = await Promise.all([getAllLedgers(), getAccountGroups()]);
       const rawLedgers = ledgerRes?.data?.data ?? ledgerRes?.data ?? [];
@@ -114,33 +153,53 @@ export default function PettyCashPage() {
 
   const handleLogExpense = async () => {
     const parsedAmount = parseFloat(amount);
-    if (isNaN(parsedAmount) || parsedAmount <= 0) {
-      toast.error("Enter a valid amount");
-      return;
+    const next: FormErrors = {};
+    if (isNaN(parsedAmount) || parsedAmount <= 0) next.amount = "Enter an amount greater than 0.";
+    if (!expenseAccountId) next.category = "Expense Category is required.";
+    if (!reason.trim()) next.reason = "Reason / Narration is required.";
+    if (!next.amount && defaultFund && defaultFund.balance != null && parsedAmount > defaultFund.balance) {
+      next.amount = `Insufficient Petty Cash balance: ${money(defaultFund.balance)} available. Replenish it first.`;
     }
-    if (!expenseAccountId) {
-      toast.error("Pick an Expense Category");
-      return;
-    }
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
     setSubmitting(true);
     try {
       await createExpense({
         amount: parsedAmount,
-        reason: reason || undefined,
+        reason: reason.trim(),
         expense_account_id: Number(expenseAccountId),
         date: date ? `${date}T00:00:00` : undefined,
       });
       toast.success("Expense logged");
       setModalOpen(false);
-      await loadExpenses();
+      await Promise.all([loadExpenses(), loadFunds()]);
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || err?.response?.data?.detail || "Failed to log expense");
+      // Keep the modal open and show the backend's reason (e.g. date-aware
+      // insufficient-funds) inline, next to the form.
+      setErrors({ form: errMsg(err, "Failed to log expense") });
     } finally {
       setSubmitting(false);
     }
   };
 
-  const total = expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+  const handleCancelExpense = async () => {
+    if (!cancelTarget) return;
+    setCancelling(true);
+    try {
+      await cancelExpense(cancelTarget.id);
+      toast.success("Expense cancelled");
+      setCancelTarget(null);
+      await Promise.all([loadExpenses(), loadFunds()]);
+    } catch (err: any) {
+      toast.error(errMsg(err, "Failed to cancel expense"));
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  const total = expenses
+    .filter((e) => e.status !== "cancelled")
+    .reduce((sum, e) => sum + Number(e.amount || 0), 0);
 
   return (
     <Layout>
@@ -153,17 +212,49 @@ export default function PettyCashPage() {
               <div>
                 <h1 className="text-lg font-semibold text-[#102c57]">Petty Cash Book</h1>
                 <p className="text-xs text-slate-500">
-                  Every petty-cash payout -- from an open POS drawer or logged directly against the safe
+                  Expenses paid from the Petty Cash ledger. POS drawer payouts are not included.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={openModal}
-                className="flex h-9 items-center gap-1.5 rounded-md bg-[#0146AD] px-3 text-sm font-bold text-white transition-colors hover:bg-[#003f98]"
-              >
-                <Plus size={16} /> Log New Expense
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate("/accounting/contra", {
+                      state: {
+                        source: "petty-cash",
+                        narration: "Petty Cash Replenishment",
+                        addBlankCreditRow: true,
+                        selectedLedger: defaultFund
+                          ? { ledgerId: defaultFund.id, ledgerName: defaultFund.name, amount: 0 }
+                          : undefined,
+                      },
+                    })
+                  }
+                  title="Opens a Contra voucher with Petty Cash as the debit ledger. Choose the Bank or Cash in Hand ledger to credit."
+                  className="flex h-9 items-center gap-1.5 rounded-md border border-[#0146AD] bg-white px-3 text-sm font-bold text-[#0146AD] transition-colors hover:bg-[#EFF6FF]"
+                >
+                  <ArrowRightLeft size={16} /> Replenish Fund
+                </button>
+                <button
+                  type="button"
+                  onClick={openModal}
+                  className="flex h-9 items-center gap-1.5 rounded-md bg-[#0146AD] px-3 text-sm font-bold text-white transition-colors hover:bg-[#003f98]"
+                >
+                  <Plus size={16} /> Add Expense
+                </button>
+              </div>
             </div>
+
+            {defaultFund && (
+              <div className="flex flex-wrap gap-3 border-b border-slate-200 px-5 py-3">
+                <div className="min-w-[160px] rounded-md bg-slate-50 px-4 py-2 text-xs">
+                  <div className="text-slate-500">{defaultFund.name} balance</div>
+                  <div className={`text-sm font-bold ${Number(defaultFund.balance) < 0 ? "text-red-600" : "text-[#081b3f]"}`}>
+                    {money(defaultFund.balance)}
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-end gap-3 border-b border-slate-200 px-5 py-4">
               <div className="w-40">
@@ -185,39 +276,45 @@ export default function PettyCashPage() {
                 />
               </div>
               <div className="ml-auto rounded-md bg-slate-50 px-4 py-2 text-right text-xs">
-                <div className="text-slate-500">Total (this range)</div>
+                <div className="text-slate-500">Expenses (selected period)</div>
                 <div className="text-sm font-bold text-[#081b3f]">{money(total)}</div>
               </div>
             </div>
 
             <div className="m-4 min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-300 bg-white">
               <div className="h-full overflow-auto">
-              <table className="w-full min-w-[560px] border-collapse text-xs">
+              <table className="w-full min-w-[860px] border-collapse text-xs">
                 <thead className="sticky top-0 z-10 bg-[#0146AD]">
                   <tr>
                     <th className={thClass}>Date</th>
                     <th className={thClass}>Source</th>
+                    <th className={thClass}>Fund</th>
                     <th className={thClass}>Expense Category</th>
-                    <th className={thClass}>Reason</th>
+                    <th className={thClass}>Reason / Narration</th>
                     <th className={thClass}>Amount</th>
+                    <th className={thClass}>Status</th>
+                    <th className={thClass}>Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td className="py-16 text-center text-sm text-slate-400" colSpan={5}>
+                      <td className="py-16 text-center text-sm text-slate-400" colSpan={8}>
                         Loading…
                       </td>
                     </tr>
                   ) : expenses.length === 0 ? (
                     <tr>
-                      <td className="py-16 text-center text-sm text-slate-400" colSpan={5}>
-                        No expenses in this date range.
+                      <td className="py-16 text-center text-sm text-slate-400" colSpan={8}>
+                        No Petty Cash expenses in this date range.
                       </td>
                     </tr>
                   ) : (
                     expenses.map((e) => (
-                      <tr key={e.id} className="border-b border-gray-300 hover:bg-gray-50">
+                      <tr
+                        key={e.id}
+                        className={`border-b border-gray-300 hover:bg-gray-50 ${e.status === "cancelled" ? "text-slate-400 line-through" : ""}`}
+                      >
                         <td className={tdClass}>{formatDateTimeInTenantTz(e.created_at)}</td>
                         <td className={tdClass}>
                           <span
@@ -228,9 +325,24 @@ export default function PettyCashPage() {
                             {e.source === "pos" ? "POS Drawer" : "Back Office"}
                           </span>
                         </td>
+                        <td className={tdClass}>{e.source === "pos" ? "Cash in Hand (general)" : e.fund_ledger_name || "Cash in Hand (general)"}</td>
                         <td className={tdClass}>{e.expense_ledger_name || "—"}</td>
                         <td className={tdClass}>{e.reason || "—"}</td>
                         <td className={tdClass}>{money(e.amount)}</td>
+                        <td className={tdClass}>{e.status === "cancelled" ? "Cancelled" : "Posted"}</td>
+                        <td className={tdClass}>
+                          {e.source === "backoffice" && e.status !== "cancelled" ? (
+                            <button
+                              type="button"
+                              onClick={() => setCancelTarget(e)}
+                              className="rounded border border-red-300 px-2 py-0.5 text-[11px] font-semibold text-red-600 hover:bg-red-50"
+                            >
+                              Cancel
+                            </button>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
                       </tr>
                     ))
                   )}
@@ -242,7 +354,7 @@ export default function PettyCashPage() {
         </MineWhiteBody>
       </div>
 
-      <CommonModal open={modalOpen} onClose={() => setModalOpen(false)} title="Log New Expense" width="max-w-md">
+      <CommonModal open={modalOpen} onClose={() => setModalOpen(false)} title="Add Expense" width="max-w-md">
         <div className="space-y-3">
           <div>
             <label className={labelClass}>Amount</label>
@@ -253,9 +365,20 @@ export default function PettyCashPage() {
               inputMode="decimal"
               placeholder="0.00"
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              className={inputClass}
+              onChange={(e) => { setAmount(e.target.value); setErrors((x) => ({ ...x, amount: undefined, form: undefined })); }}
+              className={`${inputClass} ${errors.amount ? invalidInputClass : ""}`}
+              aria-invalid={!!errors.amount}
               autoFocus
+            />
+            {errors.amount && <p role="alert" className={errorTextClass}>{errors.amount}</p>}
+          </div>
+          <div>
+            <label className={labelClass}>Paid From</label>
+            <input
+              type="text"
+              readOnly
+              value={defaultFund ? `${defaultFund.name} — ${money(defaultFund.balance)} available` : "Petty Cash"}
+              className={`${inputClass} bg-slate-50`}
             />
           </div>
           <div>
@@ -264,23 +387,27 @@ export default function PettyCashPage() {
               options={ledgers.map((l) => ({ value: l.id, label: l.name }))}
               value={expenseAccountId || null}
               placeholder="Search category…"
-              onChange={(v) => setExpenseAccountId(String(v))}
+              onChange={(v) => { setExpenseAccountId(String(v)); setErrors((x) => ({ ...x, category: undefined, form: undefined })); }}
             />
+            {errors.category && <p role="alert" className={errorTextClass}>{errors.category}</p>}
           </div>
           <div>
             <label className={labelClass}>Date</label>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
           </div>
           <div>
-            <label className={labelClass}>Narration / Reference (optional)</label>
+            <label className={labelClass}>Reason / Narration</label>
             <input
               type="text"
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              className={inputClass}
+              onChange={(e) => { setReason(e.target.value); setErrors((x) => ({ ...x, reason: undefined, form: undefined })); }}
+              className={`${inputClass} ${errors.reason ? invalidInputClass : ""}`}
+              aria-invalid={!!errors.reason}
               placeholder="e.g. Water delivery, courier charges"
             />
+            {errors.reason && <p role="alert" className={errorTextClass}>{errors.reason}</p>}
           </div>
+          {errors.form && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">{errors.form}</p>}
           <button
             type="button"
             onClick={handleLogExpense}
@@ -289,6 +416,39 @@ export default function PettyCashPage() {
           >
             {submitting ? "Logging…" : "Log Expense"}
           </button>
+        </div>
+      </CommonModal>
+
+      <CommonModal
+        open={cancelTarget !== null}
+        onClose={() => setCancelTarget(null)}
+        title="Cancel Expense"
+        width="max-w-md"
+      >
+        <div className="space-y-3 text-sm text-[#0d254b]">
+          <p>
+            Cancel this expense of <b>{money(cancelTarget?.amount)}</b>
+            {cancelTarget?.expense_ledger_name ? ` (${cancelTarget.expense_ledger_name})` : ""}? A reversing entry is
+            posted and the amount returns to {cancelTarget?.fund_ledger_name || "Petty Cash"}. The original stays on
+            record.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setCancelTarget(null)}
+              className="h-10 flex-1 rounded-md border border-slate-300 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              Keep
+            </button>
+            <button
+              type="button"
+              onClick={handleCancelExpense}
+              disabled={cancelling}
+              className="h-10 flex-1 rounded-md bg-red-600 text-sm font-bold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {cancelling ? "Cancelling…" : "Cancel Expense"}
+            </button>
+          </div>
         </div>
       </CommonModal>
     </Layout>

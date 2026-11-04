@@ -18,6 +18,8 @@ const emptyLedgerForm = {
   maintain_billwise: false,
   taxable: false,
   list_in_payment_mode: false,
+  is_petty_cash_fund: false,
+  fund_branch_id: null as number | null,
   sub_ledger: false,
   opening_type: "Debit",
   opening_balance: 0,
@@ -69,6 +71,12 @@ export default function LedgerForm({
   useEffect(() => {
     setFormData?.(formData);
   }, [formData, setFormData]);
+
+  useEffect(() => {
+    if (normalizedAccountGroup !== "cash in hand" && formData.is_petty_cash_fund) {
+      setForm((prev) => ({ ...prev, is_petty_cash_fund: false, fund_branch_id: null }));
+    }
+  }, [normalizedAccountGroup, formData.is_petty_cash_fund]);
 
   useEffect(() => {
     if (!canListInPaymentMode && formData.list_in_payment_mode) {
