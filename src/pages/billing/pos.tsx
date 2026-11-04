@@ -2531,6 +2531,10 @@ function POSActionRail({
 }) {
   const [layoutOpen, setLayoutOpen] = useState(false);
   const [hoveredAction, setHoveredAction] = useState<string | null>(null);
+  // Quick Payment is hidden for everyone: it posts a GL-only Payment voucher that never
+  // reaches the POS shift's cash movements, so the drawer count would show a false variance.
+  // Re-enable only once it goes through the shift payout workflow (needs an open shift).
+  const QUICK_PAYMENT_ENABLED = false;
 
   const actions: {
     label: string;
@@ -2551,7 +2555,9 @@ function POSActionRail({
       icon: ArrowLeft,
       onClick: onSalesReturnReport,
     },
-    { label: "Quick Payment", icon: Wallet, onClick: onQuickPayment },
+    ...(QUICK_PAYMENT_ENABLED
+      ? [{ label: "Quick Payment", icon: Wallet, onClick: onQuickPayment }]
+      : []),
     { label: "Invoice History", icon: History, onClick: onInvoiceHistory },
     {
       label: "Select Layout",
