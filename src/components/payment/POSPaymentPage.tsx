@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isUncertainOutcome, posCheckoutStore } from "./checkoutIdempotency";
 import { Building2, Download, Plus, Save, User, X } from "lucide-react";
 
 import { CustomerModal, PaymentModeModal } from "../POS/modals";
@@ -154,6 +155,8 @@ export default function POSPaymentPage({
   ]);
   const [isSaving, setIsSaving] = useState(false);
   const savingRef = useRef(false);
+  // Frozen key + request for an unconfirmed save (see checkoutIdempotency.ts).
+  const checkoutStore = posCheckoutStore;
   const [saveError, setSaveError] = useState("");
 
   const [showPaymentMode, setShowPaymentMode] = useState(false);
@@ -550,8 +553,35 @@ export default function POSPaymentPage({
       return;
     }
 
+    let uncertain = false;
     try {
       setIsSaving(true);
+      // The sale itself (not tender/date): decides whether this is a retry of an
+      // unconfirmed save or a different sale.
+      const saleContent = {
+        kotIds,
+        customer: customer?.id ?? null,
+        discount: Number(discount.amount || 0),
+        adjustment: Number(adjustmentTotal || 0),
+        items: cart.map((item) => [
+          item.id, item.qty, item.price ?? item.rate, item.discount_pct, item.tax_pct,
+          item.batch_id, item.kot_item_id, item.bundle_instance_id, item.unit_ids,
+        ]),
+      };
+      const resumed = checkoutStore.resume(saleContent);
+      if (resumed.kind === "conflict") {
+        throw new Error(
+          "The previous save of a different sale was not confirmed and may already exist. " +
+            "Check Invoice History, then press Save again to bill this sale.",
+        );
+      }
+      let request: { key: string; payload: any };
+      if (resumed.kind === "resume") {
+        // Retry of an unconfirmed save: resend the original request byte-for-byte. The
+        // UX pre-checks below are skipped on purpose -- they could now fail because the
+        // first attempt succeeded (e.g. its KOT is already billed).
+        request = { key: resumed.key, payload: resumed.payload };
+      } else {
       const missingProduct = await findMissingCartProduct(cart);
       if (missingProduct) {
         throw new Error(
@@ -679,7 +709,17 @@ export default function POSPaymentPage({
       if (hasRetiredPayment(selectedPaymentMode, multiMode ? payments : [])) {
         throw new Error("Select a current payment method. The historical tender is no longer available.");
       }
-      const response = await createInvoice(buildPayload());
+      request = checkoutStore.start(saleContent, buildPayload());
+      }
+      let response: any;
+      try {
+        response = await createInvoice({ ...request.payload, idempotency_key: request.key });
+      } catch (sendError) {
+        uncertain = isUncertainOutcome(sendError);
+        checkoutStore.settle(uncertain ? "uncertain" : "rejected");
+        throw sendError;
+      }
+      checkoutStore.settle("success");
       const savedInvoice = response?.data?.data;
       if (printAfterSave) {
         setSavedInvoiceToPrint(savedInvoice);
@@ -691,7 +731,11 @@ export default function POSPaymentPage({
         error?.response?.data?.detail ||
         error?.message ||
         "Could not save the POS invoice.";
-      setSaveError(String(message));
+      setSaveError(
+        uncertain
+          ? `${message} The save could not be confirmed. Press Save again to retry safely -- the same sale will not be duplicated.`
+          : String(message),
+      );
     } finally {
       setIsSaving(false);
       savingRef.current = false;

@@ -63,9 +63,11 @@ type Props = {
   addToCart: (product: any) => void | Promise<void>;
   layout: "compact" | "normal" | "large";
   onEditProduct: (product: any) => void;
+  /** True until the first product request has finished -- avoids a false "No items found". */
+  loading?: boolean;
 };
 
-export default function ProductGrid({ products, bundles = [], onAddBundle, addToCart, layout, onEditProduct }: Props) {
+export default function ProductGrid({ products, bundles = [], onAddBundle, addToCart, layout, onEditProduct, loading = false }: Props) {
   // Distinct-SKU portion model (Quarter/Half/Full, 2026-09-03) -- this grid
   // (used by the walk-in/kot-pay POS at pages/billing/pos.tsx) renders the
   // RAW flat product list from GET /product, same as it always did. Without
@@ -106,7 +108,7 @@ export default function ProductGrid({ products, bundles = [], onAddBundle, addTo
   if (products.length === 0 && bundles.length === 0) {
     return (
       <div className="flex min-h-[360px] items-center justify-center rounded-md border border-dashed border-slate-200 bg-white text-sm text-slate-400">
-        No items found
+        {loading ? "Loading items..." : "No items found"}
       </div>
     );
   }

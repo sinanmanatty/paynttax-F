@@ -74,6 +74,7 @@ import {
 } from "../../services/billing/invoiceService";
 import { todayLocalDate } from "../../utils/localDate";
 import { findProductByBarcode } from "../../utils/barcodeMatch";
+import { hasPayableItems } from "./posCheckoutGuards";
 import { blockEditWhileBrowsing, createBrowseStash, type ActiveSaleSnapshot } from "./posBrowseStash";
 import { round4 } from "../../utils/taxCalculation";
 import { calcPreviewSalesLine, registerMarginProducts } from "../../utils/marginPreview";
@@ -491,6 +492,8 @@ export default function POS() {
   const [cartSheetOpen, setCartSheetOpen] = useState(false);
   const [posMenuOpen, setPosMenuOpen] = useState(false);
 
+  const [productsLoading, setProductsLoading] = useState(true);
+
   const loadPosProducts = () =>
     getProducts()
       .then((res) => {
@@ -509,7 +512,8 @@ export default function POS() {
       })
       .catch(() => {
         setProducts([]);
-      });
+      })
+      .finally(() => setProductsLoading(false));
 
   useEffect(() => {
     loadPosProducts();
@@ -1826,6 +1830,10 @@ export default function POS() {
     recallCount: heldInvoices.length,
     onPayClick: () => {
       if (browsingInvoiceId != null) return;
+      if (!hasPayableItems(cart)) {
+        toast.error("Add at least one item before payment.");
+        return;
+      }
       // Backend remains authoritative on availability. Block checkout when
       // a serial/IMEI line has no exact unit selection or qty is desynced.
       const incompleteUnitLine = cart.find(
@@ -1935,6 +1943,7 @@ export default function POS() {
                   onAddBundle={handleBundleCard}
                   addToCart={addToCart}
                   layout={gridLayout}
+                  loading={productsLoading}
                   onEditProduct={handleEditProductFromPOS}
                 />
               </div>
@@ -1977,6 +1986,7 @@ export default function POS() {
                   onAddBundle={handleBundleCard}
                   addToCart={addToCart}
                   layout={gridLayout}
+                  loading={productsLoading}
                   onEditProduct={handleEditProductFromPOS}
                 />
               </div>
