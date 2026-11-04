@@ -279,6 +279,7 @@ export default function ProformaInvoicePage() {
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
   // Use ref so handleConfirmedSave closure always reads current value
   const printAfterSaveRef = useRef(false);
+  const saveInFlightRef = useRef(false); // synchronous double-click guard
   const unsavedNavigationWarning = useDocumentUnsavedWarning({
     formState,
     pageName: "Proforma Invoice",
@@ -466,6 +467,8 @@ export default function ProformaInvoicePage() {
   //                  existing Proforma workflow (draft/sent/advance_pending/
   //                  converted) decides what happens next, unchanged.
   const performSave = async (isDraft: boolean, shouldPrint: boolean) => {
+    if (saveInFlightRef.current) return;
+    saveInFlightRef.current = true;
     setSaving(true);
 
     // Capture print data before clearing state
@@ -491,9 +494,10 @@ export default function ProformaInvoicePage() {
         : await createProforma(payload);
       // Prefer API response data for print (has server-assigned proforma_no)
       const savedData = res?.data?.data;
+      const savedNo: string = savedData?.proforma_no || proformaNo;
 
       if (isDraft) {
-        toast.success(`Draft ${proformaNo || ""} saved`);
+        toast.success(`Draft ${savedNo} saved`);
       } else if (shouldPrint) {
         printAfterSaveRef.current = false;
         // Print the saved record through the saved-document builder. The raw
@@ -507,10 +511,10 @@ export default function ProformaInvoicePage() {
                 paymentMode: savedData.payment_method || printSnapshot.paymentMode,
                 bankDetails: printSnapshot.bankDetails ?? null,
               }
-            : printSnapshot,
+            : printSnapshot && { ...printSnapshot, invoiceNo: savedNo },
         );
       } else {
-        setSavedProformaNo(proformaNo);
+        setSavedProformaNo(savedNo);
         setSuccessOpen(true);
       }
 
@@ -531,6 +535,7 @@ export default function ProformaInvoicePage() {
       printAfterSaveRef.current = false;
       toast.error(err?.response?.data?.detail || "Failed to save Proforma Invoice");
     } finally {
+      saveInFlightRef.current = false;
       setSaving(false);
     }
   };

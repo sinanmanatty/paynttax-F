@@ -258,6 +258,7 @@ export default function QuotationPage() {
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
   const printAfterSaveRef = useRef(false);
+  const saveInFlightRef = useRef(false); // synchronous double-click guard
   const unsavedNavigationWarning = useDocumentUnsavedWarning({
     formState,
     pageName: "Quotation",
@@ -356,6 +357,8 @@ export default function QuotationPage() {
   // difference between a draft and a final Quotation is the `status` field.
   // Same create/update service, same validation, same payload mapping.
   const performSave = async (status: "draft" | "posted", shouldPrint: boolean) => {
+    if (saveInFlightRef.current) return;
+    saveInFlightRef.current = true;
     setSaving(true);
 
     const items = getItemsRef.current ? getItemsRef.current() : [];
@@ -401,20 +404,21 @@ export default function QuotationPage() {
 
       const printSnapshot = shouldPrint ? await buildPrintSnapshot() : null;
 
-      if (editingQuotationId) {
-        await updateQuotation(editingQuotationId, payload);
-      } else {
-        await createQuotation(payload);
-      }
+      const saveRes = editingQuotationId
+        ? await updateQuotation(editingQuotationId, payload)
+        : await createQuotation(payload);
+      // Use the number the server actually allocated, not the preview.
+      const savedNo: string = saveRes?.data?.data?.quotation_no || quotationNo;
+      const finalSnapshot = printSnapshot ? { ...printSnapshot, invoiceNo: savedNo } : printSnapshot;
 
       if (status === "draft") {
-        toast.success(`Draft ${quotationNo} saved`);
+        toast.success(`Draft ${savedNo} saved`);
       } else {
-        setSavedQuotationNo(quotationNo);
+        setSavedQuotationNo(savedNo);
         setSuccessOpen(true);
         if (shouldPrint) {
           printAfterSaveRef.current = false;
-          openPrintForm("quotation", printSnapshot);
+          openPrintForm("quotation", finalSnapshot);
         }
       }
 
@@ -438,6 +442,7 @@ export default function QuotationPage() {
           (editingQuotationId ? "Failed to update Quotation" : "Failed to create Quotation"),
       );
     } finally {
+      saveInFlightRef.current = false;
       setSaving(false);
     }
   };

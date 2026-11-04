@@ -295,6 +295,7 @@ export default function DeliveryNotePage() {
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
   const printAfterSaveRef = useRef(false);
+  const saveInFlightRef = useRef(false); // synchronous double-click guard
   const unsavedNavigationWarning = useDocumentUnsavedWarning({
     formState,
     pageName: "Delivery Note",
@@ -427,6 +428,8 @@ export default function DeliveryNotePage() {
   };
 
   const performSave = async (status: "draft" | "posted", shouldPrint: boolean) => {
+    if (saveInFlightRef.current) return;
+    saveInFlightRef.current = true;
     setSaving(true);
 
     const items = getItemsRef.current ? getItemsRef.current() : [];
@@ -477,22 +480,23 @@ export default function DeliveryNotePage() {
 
       const printSnapshot = shouldPrint ? await buildPrintSnapshot() : null;
 
-      if (editingNoteId) {
-        await updateDeliveryNote(editingNoteId, payload);
-      } else {
-        await createDeliveryNote(payload);
-      }
+      const saveRes = editingNoteId
+        ? await updateDeliveryNote(editingNoteId, payload)
+        : await createDeliveryNote(payload);
+      // Use the number the server actually allocated, not the preview.
+      const savedNo: string = saveRes?.data?.data?.note_no || noteNo;
+      const finalSnapshot = printSnapshot ? { ...printSnapshot, invoiceNo: savedNo } : printSnapshot;
 
       if (status === "draft") {
-        toast.success(`Draft ${noteNo || ""} saved`);
+        toast.success(`Draft ${savedNo} saved`);
       } else {
-        setSavedNoteNo(noteNo);
+        setSavedNoteNo(savedNo);
         setSuccessOpen(true);
       }
 
       if (shouldPrint) {
         printAfterSaveRef.current = false;
-        openPrintForm("delivery_note", printSnapshot);
+        openPrintForm("delivery_note", finalSnapshot);
       }
 
       setFormState({});
@@ -513,6 +517,7 @@ export default function DeliveryNotePage() {
         err?.response?.data?.detail || "Failed to save Delivery Note",
       );
     } finally {
+      saveInFlightRef.current = false;
       setSaving(false);
     }
   };
