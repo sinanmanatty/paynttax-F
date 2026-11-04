@@ -6,11 +6,13 @@ import TransferDetailsModal from './TransferDetailsModal';
 import Layout from '../../components/layout/Layout';
 import ModuleTabs from '../../components/common/ModuleTabs';
 import Breadcrumb from '../../components/common/Breadcrumb';
+import QuantityTransfersPanel from './QuantityTransfersPanel';
 
 export default function InventoryUnitTransfersPage() {
   const [transfers, setTransfers] = useState<InventoryUnitTransferRead[]>([]);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedTransferId, setSelectedTransferId] = useState<number | null>(null);
+  const [mode, setMode] = useState<'serial' | 'quantity'>('serial');
 
   const fetchTransfers = async () => {
     try {
@@ -37,6 +39,11 @@ export default function InventoryUnitTransfersPage() {
         </div>
         <ModuleTabs type="inventory" />
         <div className="p-6 max-w-7xl mx-auto">
+      <div className="flex gap-2 mb-4">
+        <button className={`px-3 py-1 rounded ${mode === 'serial' ? 'bg-blue-600 text-white' : 'bg-gray-100'}`} onClick={() => setMode('serial')}>Serialized (IMEI)</button>
+        <button className={`px-3 py-1 rounded ${mode === 'quantity' ? 'bg-blue-600 text-white' : 'bg-gray-100'}`} onClick={() => setMode('quantity')}>Quantity</button>
+      </div>
+      {mode === 'quantity' ? <QuantityTransfersPanel /> : (<>
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold">Serialized Stock Transfers</h1>
         <button 
@@ -105,6 +112,7 @@ export default function InventoryUnitTransfersPage() {
           }} 
         />
       )}
+      </>)}
         </div>
       </div>
     </Layout>

@@ -1,0 +1,187 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  QuantityTransferService,
+  type QuantityTransfer,
+  type QuantityTransferCreate,
+} from '../../services/inventory/inventoryUnitTransferService';
+import { getStockLocations } from '../../services/creations/stockLocationService';
+import { getProducts } from '../../services/creations/productService';
+import { getResponseList } from '../../utils/apiResponse';
+import { apiErrorMessage } from '../../utils/apiError';
+import { createCheckoutStore, isUncertainOutcome } from '../../components/payment/checkoutIdempotency';
+
+type Loc = { id: number; name: string };
+type Prod = { id: number; name: string; tracking_mode?: string; requires_batch?: boolean; item_type?: string };
+type Row = { product_id: number | ''; qty: string; available?: number };
+type DispatchBody = Omit<QuantityTransferCreate, 'idempotency_key'>;
+
+const badge = (s: string) =>
+  s === 'completed' ? 'bg-green-100 text-green-800' : s === 'cancelled' ? 'bg-red-100 text-red-800' : 'bg-yellow-100 text-yellow-800';
+
+export default function QuantityTransfersPanel() {
+  const [transfers, setTransfers] = useState<QuantityTransfer[]>([]);
+  const [locations, setLocations] = useState<Loc[]>([]);
+  const [products, setProducts] = useState<Prod[]>([]);
+  const [creating, setCreating] = useState(false);
+  const [source, setSource] = useState<number | ''>('');
+  const [dest, setDest] = useState<number | ''>('');
+  const [rows, setRows] = useState<Row[]>([{ product_id: '', qty: '' }]);
+  const [detail, setDetail] = useState<QuantityTransfer | null>(null);
+  const [actionQty, setActionQty] = useState<Record<number, string>>({});
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const lockRef = useRef(false);                       // `busy` state is async: guard double clicks synchronously
+  const storeRef = useRef(createCheckoutStore<DispatchBody>());   // frozen key + request after an unknown outcome
+  const locName = (id: number) => locations.find((l) => l.id === id)?.name ?? `#${id}`;
+
+  const load = async () => {
+    try { setTransfers(await QuantityTransferService.list()); } catch (e) { setMsg(apiErrorMessage(e, 'Failed to load transfers')); }
+  };
+  useEffect(() => {
+    load();
+    getStockLocations().then((r) => setLocations(getResponseList(r) as Loc[])).catch(() => undefined);
+    getProducts().then((r) => setProducts((getResponseList(r) as Prod[]).filter(
+      (p) => p.item_type !== 'service' && (p.tracking_mode ?? 'quantity') === 'quantity' && !p.requires_batch))).catch(() => undefined);
+  }, []);
+
+  const setRow = async (i: number, patch: Partial<Row>) => {
+    const next = rows.map((r, k) => (k === i ? { ...r, ...patch } : r));
+    setRows(next);
+    const r = next[i];
+    if (source !== '' && r.product_id !== '' && ('product_id' in patch)) {
+      try {
+        const available = await QuantityTransferService.available(source, r.product_id);
+        setRows((cur) => cur.map((x, k) => (k === i ? { ...x, available } : x)));
+      } catch { /* shown on submit */ }
+    }
+  };
+
+  const submit = async () => {
+    if (lockRef.current) return;
+    const items = rows.filter((r) => r.product_id !== '' && Number(r.qty) > 0)
+      .map((r) => ({ product_id: r.product_id as number, qty: Number(r.qty) })).sort((a, b) => a.product_id - b.product_id);
+    if (source === '' || dest === '' || source === dest) { setMsg('Choose two different locations'); return; }
+    if (items.length === 0 || new Set(items.map((i) => i.product_id)).size !== items.length) { setMsg('Add each product once with a quantity'); return; }
+    lockRef.current = true; setBusy(true); setMsg('');
+    try {
+      const store = storeRef.current;
+      const fresh: DispatchBody = { source_location_id: source, destination_location_id: dest, items };
+      const resumed = store.resume(fresh);
+      if (resumed.kind === 'conflict') { setMsg('The previous dispatch was not confirmed and the transfer changed. Check the list for the earlier transfer, then press Dispatch again.'); return; }
+      let key: string; let body = fresh;
+      if (resumed.kind === 'resume') { key = resumed.key; body = resumed.payload; } else { key = store.start(fresh, fresh).key; }
+      try {
+        await QuantityTransferService.dispatch({ ...body, idempotency_key: key });
+      } catch (e) {
+        const uncertain = isUncertainOutcome(e);
+        store.settle(uncertain ? 'uncertain' : 'rejected');
+        setMsg(uncertain ? 'Dispatch not confirmed. Press Dispatch again to retry safely, or check the list.' : apiErrorMessage(e, 'Failed to dispatch'));
+        return;
+      }
+      store.settle('success');
+      setCreating(false); setRows([{ product_id: '', qty: '' }]); await load();
+    } finally { lockRef.current = false; setBusy(false); }
+  };
+
+  const act = async (kind: 'receive' | 'cancel', line: QuantityTransfer['quantity_items'][number]) => {
+    if (!detail || lockRef.current) return;
+    const qty = Number(actionQty[line.id] ?? line.pending_qty);
+    if (!(qty > 0) || qty > line.pending_qty) { setMsg('Enter a quantity up to the amount in transit'); return; }
+    if (kind === 'cancel' && !window.confirm(`Return ${qty} of ${line.product_name} to the source location?`)) return;
+    lockRef.current = true; setBusy(true); setMsg('');
+    try {
+      const body = { items: [{ product_id: line.product_id, qty, expected_pending_qty: line.pending_qty }] };
+      const next = kind === 'receive' ? await QuantityTransferService.receive(detail.id, body) : await QuantityTransferService.cancel(detail.id, body);
+      setDetail(next); setActionQty({}); await load();
+    } catch (e) {
+      setMsg(apiErrorMessage(e, `Failed to ${kind}`));
+      try { setDetail(await QuantityTransferService.get(detail.id)); } catch { /* keep view */ }   // show the real state after any failure
+    } finally { lockRef.current = false; setBusy(false); }
+  };
+
+  return (
+    <div>
+      <div className="flex justify-between items-center mb-4">
+        <h1 className="text-2xl font-bold">Quantity Stock Transfers</h1>
+        <button className="bg-blue-600 text-white px-4 py-2 rounded" onClick={() => { setCreating(true); setMsg(''); }}>New Transfer</button>
+      </div>
+      {msg && <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-2 rounded mb-3">{msg}</div>}
+
+      {creating && (
+        <div className="bg-white shadow rounded p-4 mb-4 space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <select className="border rounded p-2" value={source} onChange={(e) => setSource(Number(e.target.value))}>
+              <option value="">Source location</option>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select>
+            <select className="border rounded p-2" value={dest} onChange={(e) => setDest(Number(e.target.value))}>
+              <option value="">Destination location</option>{locations.map((l) => <option key={l.id} value={l.id} disabled={l.id === source}>{l.name}</option>)}
+            </select>
+          </div>
+          {rows.map((r, i) => (
+            <div key={i} className="flex gap-2 items-center">
+              <select className="border rounded p-2 flex-1" value={r.product_id} onChange={(e) => setRow(i, { product_id: e.target.value ? Number(e.target.value) : '' })}>
+                <option value="">Product</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <input className="border rounded p-2 w-28" type="number" min="0" step="any" placeholder="Qty" value={r.qty} onChange={(e) => setRow(i, { qty: e.target.value })} />
+              <span className="text-sm text-gray-500 w-32">{r.available !== undefined ? `Available: ${r.available}` : ''}</span>
+              <button className="text-red-600" onClick={() => setRows(rows.length > 1 ? rows.filter((_, k) => k !== i) : rows)}>Remove</button>
+            </div>
+          ))}
+          <div className="flex gap-2">
+            <button className="px-3 py-1 bg-gray-100 rounded" onClick={() => setRows([...rows, { product_id: '', qty: '' }])}>Add product</button>
+            <button className="px-4 py-1 bg-indigo-600 text-white rounded disabled:opacity-50" disabled={busy} onClick={submit}>{busy ? 'Dispatching...' : 'Dispatch Transfer'}</button>
+            <button className="px-3 py-1" disabled={busy} onClick={() => setCreating(false)}>Close</button>
+          </div>
+        </div>
+      )}
+
+      {detail && (
+        <div className="bg-white shadow rounded p-4 mb-4">
+          <div className="flex justify-between mb-2">
+            <div className="font-semibold">{detail.transfer_no}: {locName(detail.source_location_id)} to {locName(detail.destination_location_id)}
+              <span className={`ml-2 px-2 text-xs rounded-full ${badge(detail.status)}`}>{detail.status.toUpperCase()}</span></div>
+            <button onClick={() => setDetail(null)}>Close</button>
+          </div>
+          <table className="min-w-full text-sm">
+            <thead><tr className="text-left text-gray-500"><th>Product</th><th>Sent</th><th>Received</th><th>Cancelled</th><th>In transit</th><th /></tr></thead>
+            <tbody>
+              {detail.quantity_items.map((l) => (
+                <tr key={l.id} className="border-t">
+                  <td>{l.product_name}</td><td>{l.qty}</td><td>{l.received_qty}</td><td>{l.cancelled_qty}</td><td>{l.pending_qty}</td>
+                  <td className="text-right space-x-2">
+                    {l.pending_qty > 0 && detail.status === 'pending' && (<>
+                      <input className="border rounded p-1 w-20" type="number" min="0" step="any" value={actionQty[l.id] ?? String(l.pending_qty)} onChange={(e) => setActionQty({ ...actionQty, [l.id]: e.target.value })} />
+                      <button className="text-indigo-600 disabled:opacity-50" disabled={busy} onClick={() => act('receive', l)}>Receive</button>
+                      <button className="text-red-600 disabled:opacity-50" disabled={busy} onClick={() => act('cancel', l)}>Cancel</button>
+                    </>)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="bg-white shadow rounded-lg overflow-hidden">
+        <table className="min-w-full divide-y divide-gray-200">
+          <thead className="bg-gray-50"><tr>
+            {['Transfer No', 'Source', 'Destination', 'In transit', 'Status', 'Date', ''].map((h) => <th key={h} className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">{h}</th>)}
+          </tr></thead>
+          <tbody className="divide-y divide-gray-200">
+            {transfers.map((t) => (
+              <tr key={t.id}>
+                <td className="px-6 py-3">{t.transfer_no}</td><td className="px-6 py-3">{locName(t.source_location_id)}</td>
+                <td className="px-6 py-3">{locName(t.destination_location_id)}</td>
+                <td className="px-6 py-3">{t.quantity_items.reduce((s, l) => s + l.pending_qty, 0)}</td>
+                <td className="px-6 py-3"><span className={`px-2 text-xs rounded-full ${badge(t.status)}`}>{t.status.toUpperCase()}</span></td>
+                <td className="px-6 py-3">{new Date(t.created_at).toLocaleDateString()}</td>
+                <td className="px-6 py-3 text-right"><button className="text-indigo-600" onClick={() => { setDetail(t); setActionQty({}); setMsg(''); }}>View</button></td>
+              </tr>
+            ))}
+            {transfers.length === 0 && <tr><td colSpan={7} className="px-6 py-4 text-center text-gray-500">No quantity transfers found</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

@@ -6,6 +6,35 @@ import type {
     InventoryUnitTransferCancel 
 } from "../../types/inventoryUnitTransferTypes";
 
+export type QuantityTransferLine = {
+    id: number; product_id: number; product_name?: string | null; qty: number;
+    received_qty: number; cancelled_qty: number; pending_qty: number; unit_cost?: number | null;
+};
+export type QuantityTransfer = {
+    id: number; transfer_no: string; source_location_id: number; destination_location_id: number;
+    status: string; created_at: string; updated_at: string; quantity_items: QuantityTransferLine[];
+};
+export type QuantityTransferCreate = {
+    source_location_id: number; destination_location_id: number;
+    items: { product_id: number; qty: number }[]; idempotency_key: string;
+};
+export type QuantityTransferAction = {
+    items: { product_id: number; qty: number; expected_pending_qty: number }[];
+};
+
+export const QuantityTransferService = {
+    dispatch: async (data: QuantityTransferCreate): Promise<QuantityTransfer> =>
+        (await api.post("/inventory/stock-transfers", data)).data,
+    receive: async (id: number, data: QuantityTransferAction): Promise<QuantityTransfer> =>
+        (await api.post(`/inventory/stock-transfers/${id}/receive`, data)).data,
+    cancel: async (id: number, data: QuantityTransferAction): Promise<QuantityTransfer> =>
+        (await api.post(`/inventory/stock-transfers/${id}/cancel`, data)).data,
+    list: async (): Promise<QuantityTransfer[]> => (await api.get("/inventory/stock-transfers")).data,
+    get: async (id: number): Promise<QuantityTransfer> => (await api.get(`/inventory/stock-transfers/${id}`)).data,
+    available: async (locationId: number, productId: number): Promise<number> =>
+        (await api.get("/inventory/stock-transfers/available", { params: { location_id: locationId, product_id: productId } })).data.available,
+};
+
 export const InventoryUnitTransferService = {
     dispatchTransfer: async (data: InventoryUnitTransferCreate): Promise<InventoryUnitTransferRead> => {
         const response = await api.post("/inventory/unit-transfers", data);
