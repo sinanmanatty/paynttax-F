@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type { ChangeEvent } from 'react';
 import { InventoryUnitTransferService } from '../../services/inventory/inventoryUnitTransferService';
 import { getStockLocations } from '../../services/creations/stockLocationService';
 import { getInventoryUnits } from '../../services/inventory/inventoryUnitService';
 import { getResponseList } from '../../utils/apiResponse';
 import { apiErrorMessage } from '../../utils/apiError';
+import { createCheckoutStore, isUncertainOutcome } from '../../components/payment/checkoutIdempotency';
 import Select from "../../components/common/Select";
 
 interface Props {
@@ -32,6 +33,10 @@ export default function CreateTransferModal({ open, onClose, onCreated }: Props)
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  // `submitting` state is async: guard double clicks synchronously.
+  const submitLockRef = useRef(false);
+  // Frozen key + request while a dispatch's outcome is unknown (timeout / no response).
+  const dispatchStoreRef = useRef(createCheckoutStore<{ destination_location_id: number; inventory_unit_ids: number[] }>());
 
   useEffect(() => {
     if (open) {
@@ -103,19 +108,44 @@ export default function CreateTransferModal({ open, onClose, onCreated }: Props)
       return;
     }
     
+    if (submitLockRef.current) return;
+    submitLockRef.current = true;
     setSubmitting(true);
     setErrorMsg('');
     try {
-      await InventoryUnitTransferService.dispatchTransfer({
+      const store = dispatchStoreRef.current;
+      const fresh = {
         destination_location_id: destId as number,
-        inventory_unit_ids: selectedUnitIds,
-        idempotency_key: crypto.randomUUID()
-      });
+        inventory_unit_ids: [...selectedUnitIds].sort((a, b) => a - b),
+      };
+      const resumed = store.resume(fresh);
+      if (resumed.kind === 'conflict') {
+        setErrorMsg("The previous dispatch was not confirmed and the selection has changed. Check the transfer list for the earlier transfer, then press Dispatch again to send the changed selection.");
+        return;
+      }
+      let key: string;
+      let payload = fresh;
+      if (resumed.kind === 'resume') {
+        key = resumed.key;
+        payload = resumed.payload;
+      } else {
+        key = store.start(fresh, fresh).key;
+      }
+      try {
+        await InventoryUnitTransferService.dispatchTransfer({ ...payload, idempotency_key: key });
+      } catch (error: unknown) {
+        const uncertain = isUncertainOutcome(error);
+        store.settle(uncertain ? 'uncertain' : 'rejected');
+        setErrorMsg(uncertain
+          ? "Dispatch not confirmed. Press Dispatch again to retry safely, or check the transfer list."
+          : apiErrorMessage(error, "Failed to dispatch transfer"));
+        return;
+      }
+      store.settle('success');
       onCreated();
       onClose();
-    } catch (error: unknown) {
-      setErrorMsg(apiErrorMessage(error, "Failed to dispatch transfer"));
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
