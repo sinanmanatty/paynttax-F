@@ -78,6 +78,17 @@ import {
 } from "../../utils/restaurantBillPrint";
 import { printKotTicket, printDeliverySlip } from "../../utils/kotPrint";
 import { kotErrorMessage } from "../../utils/kotErrorMessage";
+import { createCheckoutStore, isUncertainOutcome } from "../../components/payment/checkoutIdempotency";
+
+// BILL-02: a KOT send whose outcome is unknown keeps its key + payload so a retry
+// is replayed (not duplicated) by the backend.
+const KOT_UNCERTAIN_MSG =
+  "KOT send not confirmed. Check the KOT list, then press Send again - the retry is safe and will not create a duplicate KOT.";
+function kotSendFailureMessage(err: any): string {
+  if (err?.kotWarning) return err.message;
+  if (err?.kotUncertain) return KOT_UNCERTAIN_MSG;
+  return kotErrorMessage(err);
+}
 import { buildKitchenTicketItems, buildKitchenTicketItemsFromKot, buildKotReprintItems } from "../../utils/kotTicketLines";
 import { calcPreviewSalesInvoice, calcPreviewSalesLine, registerMarginProducts } from "../../utils/marginPreview";
 import { calcTaxTotals } from "../../utils/taxCalculation";
@@ -492,6 +503,10 @@ export default function RestaurantCafePOS() {
   );
 
   const [sending, setSending] = useState(false);
+  // Synchronous double-click guards (state updates are async) + KOT idempotency store.
+  const sendLockRef = useRef(false);
+  const settleLockRef = useRef(false);
+  const kotStoreRef = useRef(createCheckoutStore<any>());
   const [settling, setSettling] = useState(false);
   const [lastKot, setLastKot] = useState<any>(null);
   const [discountModalOpen, setDiscountModalOpen] = useState(false);
@@ -1239,18 +1254,49 @@ export default function RestaurantCafePOS() {
       if (!hasSendableUnsentLines(unsent)) return null;
 
       // V2: make sure the order record exists and link this KOT round to it.
-      const v2Order = chargesV2
-        ? await ensurePosOrder(orderModeForMode(orderMeta.orderType?.order_mode) ?? "DINE_IN")
-        : null;
+      // An earlier send with an unknown outcome is resumed (same key + exact payload)
+      // while the unsent lines are unchanged; if the order changed, warn once instead
+      // of silently creating a second KOT.
+      const kotContent = {
+        items: buildKotItems(unsent),
+        combos: unsent.filter((l) => l.isComboParent && l.bundle_id != null).map((l) => [l.bundle_id, l.qty]),
+        order_type_id: orderMeta.orderType?.id,
+        table_id: orderMeta.tableId,
+        token: orderMeta.tokenNumber,
+        customer_id: orderMeta.customerId,
+        waiter_id: orderMeta.waiterId,
+        narration: orderMeta.narration,
+      };
+      const resumed = kotStoreRef.current.resume(kotContent);
+      if (resumed.kind === "conflict") {
+        throw Object.assign(
+          new Error(
+            "The order changed after a KOT send that was not confirmed. Check the KOT list for the earlier KOT, then press Send again to send the changed order.",
+          ),
+          { kotWarning: true },
+        );
+      }
 
-      const unsentCombos = unsent
-        .filter((l) => l.isComboParent && l.bundle_id != null)
-        .map((l) => ({
-          bundle_id: l.bundle_id as number,
-          qty: l.qty,
-        }));
+      let kotKey: string;
+      let payload: any;
+      let v2Order: { id: number } | null = null;
+      if (resumed.kind === "resume") {
+        kotKey = resumed.key;
+        payload = resumed.payload;
+        if (payload.pos_order_id) v2Order = { id: payload.pos_order_id };
+      } else {
+        v2Order = chargesV2
+          ? await ensurePosOrder(orderModeForMode(orderMeta.orderType?.order_mode) ?? "DINE_IN")
+          : null;
 
-      const payload = {
+        const unsentCombos = unsent
+          .filter((l) => l.isComboParent && l.bundle_id != null)
+          .map((l) => ({
+            bundle_id: l.bundle_id as number,
+            qty: l.qty,
+          }));
+
+        payload = {
         pos_order_id: v2Order?.id,
         declined_offer_campaign_ids: declinedOfferCampaignIds,
         selected_bundle_ids: selectedBundleIds,
@@ -1271,9 +1317,20 @@ export default function RestaurantCafePOS() {
         order_meta_json: buildOrderMetaJsonWithNarration(),
         items: buildKotItems(unsent),
         combos: unsentCombos,
-      };
+        };
+        kotKey = kotStoreRef.current.start(kotContent, payload).key;
+      }
 
-      const res = await createKot(payload);
+      let res: any;
+      try {
+        res = await createKot({ ...payload, idempotency_key: kotKey });
+      } catch (err: any) {
+        const uncertain = isUncertainOutcome(err);
+        kotStoreRef.current.settle(uncertain ? "uncertain" : "rejected");
+        if (uncertain) err.kotUncertain = true;
+        throw err;
+      }
+      kotStoreRef.current.settle("success");
       const kot = res?.data?.data ?? res?.data;
       // Pass the server response's items[] straight through -- see
       // markCartSentToKot in posOrderStore.ts. Never recompute an offer
@@ -1294,14 +1351,16 @@ export default function RestaurantCafePOS() {
   );
 
   const handleSendToKot = useCallback(async () => {
-    if (!canSendToKot || sending) return;
+    if (!canSendToKot || sending || sendLockRef.current) return;
+    sendLockRef.current = true;
     setSending(true);
     try {
       await sendToKot(false);
     } catch (err) {
       console.error(err);
-      toast.error(kotErrorMessage(err));
+      toast.error(kotSendFailureMessage(err));
     } finally {
+      sendLockRef.current = false;
       setSending(false);
     }
   }, [canSendToKot, sending, sendToKot]);
@@ -1311,7 +1370,8 @@ export default function RestaurantCafePOS() {
   // state var, which wouldn't be updated yet in this same tick) so the
   // ticket can't show a stale KOT no from a previous send.
   const handleSendToKotAndPrint = useCallback(async () => {
-    if (!canSendToKot || sending) return;
+    if (!canSendToKot || sending || sendLockRef.current) return;
+    sendLockRef.current = true;
     setSending(true);
     try {
       const kot = await sendToKot(false);
@@ -1335,8 +1395,9 @@ export default function RestaurantCafePOS() {
       }
     } catch (err) {
       console.error(err);
-      toast.error(kotErrorMessage(err));
+      toast.error(kotSendFailureMessage(err));
     } finally {
+      sendLockRef.current = false;
       setSending(false);
     }
   }, [canSendToKot, sending, sendToKot, orderMeta, cart, buildKotModeTag, buildPackagingNote, directProductIds]);
@@ -1369,7 +1430,7 @@ export default function RestaurantCafePOS() {
   );
 
   const handleSettleBill = useCallback(async (printAfter = false) => {
-    if (!canSettleBill || settling) return;
+    if (!canSettleBill || settling || settleLockRef.current) return;
     if (v2SettlementBlockedRef.current) {
       toast.error(v2SettlementBlockedRef.current);
       return;
@@ -1444,6 +1505,8 @@ export default function RestaurantCafePOS() {
     }
 
     let currentPosOrder = posOrder;
+    let invoiceRequestSent = false;
+    settleLockRef.current = true;
     setSettling(true);
     try {
       let activeKotIds = orderMeta.activeKotIds;
@@ -1514,6 +1577,7 @@ export default function RestaurantCafePOS() {
           ...(activeKotIds.length > 0 ? { source_ids: activeKotIds } : {}),
         };
 
+        invoiceRequestSent = true;
         const res = await settlePosOrder(currentPosOrder.id, settlePayload);
         invoice = res?.invoice ?? res;
       } else {
@@ -1563,6 +1627,7 @@ export default function RestaurantCafePOS() {
             : {}),
         };
 
+        invoiceRequestSent = true;
         const res = await createInvoice(payload);
         invoice = (res as any)?.data?.data ?? (res as any)?.data;
       }
@@ -1609,6 +1674,18 @@ export default function RestaurantCafePOS() {
       setSplitAmounts({ CASH: "", BANK: "", CREDIT: "" });
     } catch (err: unknown) {
       console.error(err);
+      if ((err as any)?.kotWarning || (err as any)?.kotUncertain) {
+        toast.error(kotSendFailureMessage(err));
+        return;
+      }
+      if (invoiceRequestSent && isUncertainOutcome(err)) {
+        // Outcome unknown: the invoice may exist. Never auto-create another.
+        toast.error(
+          "Settlement not confirmed. Open Invoice History to check whether this bill was created before billing again.",
+          { duration: 10000 },
+        );
+        return;
+      }
       const resErr = err as { response?: { status?: number; data?: { detail?: unknown } } };
       if (resErr?.response?.status === 409 && currentPosOrder) {
         try {
@@ -1621,6 +1698,7 @@ export default function RestaurantCafePOS() {
       const detail = resErr?.response?.data?.detail;
       toast.error(typeof detail === "string" ? detail : "Failed to settle bill");
     } finally {
+      settleLockRef.current = false;
       setSettling(false);
     }
   }, [
