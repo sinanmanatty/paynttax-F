@@ -1232,6 +1232,7 @@ export default function BillingPage() {
       subtotal: subTotal,
       taxAmount,
       discount: discountAmount,
+      adjustment: adjustmentAmount,
       total: grandTotal,
       amountInWords: "",
       terms: "",

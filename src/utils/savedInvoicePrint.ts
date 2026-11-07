@@ -82,6 +82,9 @@ export async function buildSavedInvoicePrintSnapshotWithoutParty(
     subtotal: full.sub_total,
     taxAmount: full.tax_amount,
     discount: full.discount_amount,
+    // Persisted header adjustment / round-off (grand = lines - discount + adjustment);
+    // templates render it only when non-zero, so historical zero rows print unchanged.
+    adjustment: full.adjustment_amount,
     total: full.grand_total,
     amountInWords: "",
     terms: "",

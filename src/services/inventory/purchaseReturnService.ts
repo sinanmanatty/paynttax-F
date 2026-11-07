@@ -25,6 +25,8 @@ export interface PurchaseReturnItemCreate {
   // Per-component tax breakdown, same convention as PurchaseItemCreate.
   components?: PurchaseReturnItemTaxComponentCreate[];
   batch_id?: number;
+  /** Saved source PurchaseItem.id: lets the server take the saved line values and original discount share. */
+  purchase_item_id?: number;
 }
 
 export interface PurchaseReturnCreate {
@@ -53,6 +55,23 @@ export interface PurchaseReturnCreate {
 }
 
 export interface ReturnableItem {
+  purchase_item_id?: number;
+  // Saved source line + active-return amounts (get_returnable_items); used for the exact refund preview.
+  discount_pct?: number;
+  amount?: number;
+  discount_amt?: number;
+  tax_amt?: number;
+  total?: number;
+  header_discount_share?: number;
+  returned_linked_qty?: number;
+  returned_amount?: number;
+  returned_discount_amt?: number;
+  returned_tax_amt?: number;
+  returned_total?: number;
+  remaining_amount?: number;
+  remaining_discount_amt?: number;
+  remaining_tax_amt?: number;
+  remaining_total?: number;
   product_id: number;
   product_name: string;
   product_code?: string;

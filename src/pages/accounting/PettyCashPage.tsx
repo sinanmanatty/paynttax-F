@@ -1,5 +1,5 @@
 import { formatDateTimeInTenantTz } from "../../utils/timezoneFormat";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRightLeft, Plus } from "lucide-react";
 import toast from "react-hot-toast";
@@ -74,6 +74,10 @@ export default function PettyCashPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // Same-tick guard (state updates are async) + the key of the current attempt: it is kept across
+  // an uncertain network failure and replaced as soon as the entered expense changes or is saved.
+  const submitInFlight = useRef(false);
+  const expenseAttempt = useRef<{ sig: string; key: string }>({ sig: "", key: "" });
   const [ledgers, setLedgers] = useState<ExpenseLedgerOption[]>([]);
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
@@ -162,14 +166,28 @@ export default function PettyCashPage() {
     }
     setErrors(next);
     if (Object.keys(next).length > 0) return;
+    if (submitInFlight.current) return;
+    submitInFlight.current = true;
     setSubmitting(true);
     try {
-      await createExpense({
+      const body = {
         amount: parsedAmount,
         reason: reason.trim(),
         expense_account_id: Number(expenseAccountId),
         date: date ? `${date}T00:00:00` : undefined,
-      });
+      };
+      const sig = JSON.stringify(body);
+      if (expenseAttempt.current.sig !== sig) {
+        expenseAttempt.current = {
+          sig,
+          key:
+            typeof crypto !== "undefined" && "randomUUID" in crypto
+              ? crypto.randomUUID()
+              : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`,
+        };
+      }
+      await createExpense({ ...body, idempotency_key: expenseAttempt.current.key });
+      expenseAttempt.current = { sig: "", key: "" };
       toast.success("Expense logged");
       setModalOpen(false);
       await Promise.all([loadExpenses(), loadFunds()]);
@@ -178,6 +196,7 @@ export default function PettyCashPage() {
       // insufficient-funds) inline, next to the form.
       setErrors({ form: errMsg(err, "Failed to log expense") });
     } finally {
+      submitInFlight.current = false;
       setSubmitting(false);
     }
   };

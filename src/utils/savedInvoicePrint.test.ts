@@ -115,4 +115,14 @@ describe("buildSavedInvoicePrintSnapshot", () => {
     expect(snap.items[0].discountAmount).toBe(20);
     expect(snap.items[0].discountPercent).toBe(6.67);
   });
+
+  it("forwards the saved header adjustment so printed totals reconcile", async () => {
+    const adjusted = { ...full, sub_total: 300, tax_amount: 54, discount_amount: 0, adjustment_amount: -0.4, grand_total: 353.6 };
+    const snap: any = await buildSavedInvoicePrintSnapshot(adjusted, [] as any);
+    expect(snap.adjustment).toBe(-0.4);
+    expect(snap.subtotal + snap.taxAmount - snap.discount + snap.adjustment).toBeCloseTo(snap.total, 2);
+    // historical rows without an adjustment keep printing exactly as before
+    const legacy: any = await buildSavedInvoicePrintSnapshot({ ...full, adjustment_amount: undefined }, [] as any);
+    expect(Number(legacy.adjustment ?? 0)).toBe(0);
+  });
 });

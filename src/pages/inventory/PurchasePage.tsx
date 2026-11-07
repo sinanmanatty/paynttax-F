@@ -45,7 +45,14 @@ import {
 } from "../../services/inventory/purchaseService";
 import { createCheckoutStore, isUncertainOutcome } from "../../components/payment/checkoutIdempotency";
 import { getPrintablePaymentMode } from "../../utils/printBankDetails";
-import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
+import PurchaseOrderVarianceNotice from "../../components/Billing/PurchaseOrderVarianceNotice";
+import { unmappedTaxLoadMessage, unmappedTaxSaveMessage } from "../../utils/purchaseOrderTaxMapping";
+import {
+  buildPurchaseOrderVariance,
+  purchaseOrderReferenceFromPrefill,
+  type PurchaseOrderReference,
+} from "../../utils/purchaseOrderVariance";
+import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 import { buildSavedPurchasePrintSnapshot, unwrapSavedPurchase } from "../../utils/purchasePrint";
 
 // ─── Info Cell ────────────────────────────────────────────────────────────────
@@ -341,11 +348,21 @@ export default function PurchasePage() {
 
   const [subTotal, setSubTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
+  // Presentation only (SummaryCard "Taxable Amount" / "GST Amount (18%)" rows), same wiring as Sales Invoice.
+  const [taxableTotal, setTaxableTotal] = useState(0);
+  const [taxRate, setTaxRate] = useState<number | "multiple" | null>(null);
+  const companyTaxProfile = usePrintCompanyProfile();
   const [taxComponents, setTaxComponents] = useState<{ component_name: string; amount: number }[]>([]);
   const [itemsTotal, setItemsTotal] = useState(0);
   const [grandTotal, setGrandTotal] = useState(0);
 
   const [discountAmount, setDiscountAmount] = useState(0);
+  // A saved (posted) purchase from before ACC-06H2 (tax_calc_version null) keeps its legacy numbers on screen;
+  // everything that will be saved from here (new, draft, PO conversion) uses the header-discount-before-VAT rule.
+  const [legacyTaxPolicy, setLegacyTaxPolicy] = useState(false);
+  // Reference figures of the Purchase Order being converted (ACC-06H2B): the PO-vs-invoice notice compares them
+  // with the live invoice totals before saving. Informational only; null when no PO is being converted.
+  const [poReference, setPoReference] = useState<PurchaseOrderReference | null>(null);
   const [adjustmentAmount, setAdjustmentAmount] = useState(0);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -422,10 +439,15 @@ export default function PurchasePage() {
         tax_mode: prefill.tax_mode,
         purchase_order_id: prefill.purchase_order_id,
         purchase_order_no: prefill.purchase_order_no,
+        stock_location_id: prefill.stock_location_id ?? prev.stock_location_id,
         source_type: sourceType,
         source_id: sourceId,
         source_no: prefill.source_no,
       }));
+      // The order's header discount / adjustment convert with it, so the invoice total matches the order.
+      setDiscountAmount(Number(prefill.discount_amount || 0));
+      setAdjustmentAmount(Number(prefill.adjustment_amount || 0));
+      setPoReference(purchaseOrderReferenceFromPrefill(prefill));
       if (prefill.items?.length) {
         setPrefillItems(
           prefill.items.map((item: any) => ({
@@ -438,10 +460,14 @@ export default function PurchasePage() {
             rate: Number(item.rate || 0),
             discount_pct: Number(item.discount_pct || 0),
             tax_pct: Number(item.tax_pct || 0),
+            // Tax Master classification resolved by the server only when unambiguous (ACC-06J).
+            tax_id: item.tax_id ?? null,
           })),
         );
       }
       toast.success(`Loaded from ${prefill.source_no ?? sourceType}`);
+      const unmappedNotice = unmappedTaxLoadMessage(prefill.items || []);
+      if (unmappedNotice) toast(unmappedNotice, { icon: "⚠️", duration: 9000 });
     } catch (err: any) {
       // 409 = Purchase Order is cancelled / converted: say so now instead of failing at Save.
       toast.error(
@@ -506,9 +532,13 @@ export default function PurchasePage() {
             rate: Number(item.rate || 0),
             discount_pct: Number(item.discount_pct || 0),
             tax_pct: Number(item.tax_pct || 0),
+            // Keep the saved Tax Master classification so a reloaded purchase/draft re-saves with the same tax.
+            tax_id: item.tax_id ?? null,
           })),
         );
         setDiscountAmount(Number(loaded.discount_amount || 0));
+        setLegacyTaxPolicy(loaded.tax_calc_version == null && loaded.status !== "draft");
+        setPoReference(null);   // a loaded saved purchase is not a conversion in progress
         setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
         // PaymentSection re-derives Multiple Mode from THIS purchase's splits.
         setPaymentLoadKey((k) => k + 1);
@@ -560,6 +590,12 @@ export default function PurchasePage() {
     if (invalidTrackedItem) {
       toast.error(`${invalidTrackedItem.product_name}: quantity must be a positive whole number`);
       return false;
+    }
+    // PO conversion: a line carrying VAT with no Tax Master entry would post to a legacy tax ledger -- the user
+    // must select the Tax first (ACC-06J). Applies only while a Purchase Order is being converted.
+    if (poReference) {
+      const unmappedMessage = unmappedTaxSaveMessage(validItems);
+      if (unmappedMessage) { toast.error(unmappedMessage); return false; }
     }
     return true;
   };
@@ -678,6 +714,8 @@ export default function PurchasePage() {
         invoice_date: formState.invoice_date || undefined,
         purchase_date: purchaseDate,
         purchase_order_id: formState.purchase_order_id ? Number(formState.purchase_order_id) : undefined,
+        // PO conversion: ask the server to validate the Tax Master classification of every taxed line (ACC-06J).
+        require_tax_classification: formState.purchase_order_id ? true : undefined,
         purchase_order_no: formState.purchase_order_no || undefined,
         employee_id: formState.employee_id ? Number(formState.employee_id) : undefined,
         stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
@@ -750,10 +788,17 @@ export default function PurchasePage() {
         toast.success(`Draft ${savedNo} saved`);
       } else if (shouldPrint) {
         printAfterSaveRef.current = false;
-        openPrintForm(
-          "purchase",
-          await buildSavedPrintSnapshot(saveResponse, printSnapshot),
-        );
+        // The purchase is already saved and posted here. A print-preparation failure (company
+        // profile fetch, ...) must not reach the generic catch below: it would report "Failed to
+        // create", keep the filled form, and a second Save would post a duplicate purchase.
+        try {
+          openPrintForm(
+            "purchase",
+            await buildSavedPrintSnapshot(saveResponse, printSnapshot),
+          );
+        } catch {
+          toast.error(`Purchase ${savedNo} was saved, but the print view could not be opened. Reprint it from Purchase History.`, { duration: 8000 });
+        }
       } else {
         setSuccessOpen(true);
       }
@@ -769,6 +814,8 @@ export default function PurchasePage() {
       setItemsTotal(0);
       setGrandTotal(0);
       setDiscountAmount(0);
+      setLegacyTaxPolicy(false);
+      setPoReference(null);
       setAdjustmentAmount(0);
       setEditingPurchaseId(null);
       setPrefillItems(null);
@@ -807,6 +854,8 @@ export default function PurchasePage() {
     setItemsTotal(0);
     setGrandTotal(0);
     setDiscountAmount(0);
+    setLegacyTaxPolicy(false);
+    setPoReference(null);
     setAdjustmentAmount(0);
     setEditingPurchaseId(null);
     setPaymentLoadKey((k) => k + 1);
@@ -856,6 +905,9 @@ export default function PurchasePage() {
               type="purchase"
               enableBarcodeScanner
               taxMode={formState.tax_mode || "exclusive"}
+              headerDiscount={discountAmount}
+              headerDiscountBeforeTax={!legacyTaxPolicy}
+              flagUnmappedTax={Boolean(poReference)}
               initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               toolbarRight={
@@ -868,8 +920,16 @@ export default function PurchasePage() {
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}
+              onTaxableChange={setTaxableTotal}
+              onTaxRateChange={setTaxRate}
               onTaxComponentsChange={setTaxComponents}
             />
+
+            {poReference && (
+              <PurchaseOrderVarianceNotice
+                variance={buildPurchaseOrderVariance(poReference, grandTotal, taxAmount)}
+              />
+            )}
 
             <div className="grid grid-cols-12 gap-4 border border-gray-200 rounded-xl p-3 bg-[#ebf2fe]">
               <div className="col-span-7">
@@ -894,6 +954,9 @@ export default function PurchasePage() {
                   type={type}
                   subTotal={subTotal}
                   taxAmount={taxAmount}
+                  taxableAmount={taxableTotal}
+                  taxRate={taxRate}
+                  country={companyTaxProfile.country}
                   taxComponents={taxComponents}
                   itemsTotal={itemsTotal}
                   taxMode={formState.tax_mode || "exclusive"}

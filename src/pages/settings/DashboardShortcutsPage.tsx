@@ -240,7 +240,7 @@ export default function DashboardShortcutsPage() {
         <Breadcrumb
           type="settings"
           label="Dashboard Shortcuts"
-          parent={{ label: "Settings", path: "/SettingsPage" }}
+          parent={{ label: "Settings", path: "/settings/general" }}
         />
 
         <MineWhiteBody>

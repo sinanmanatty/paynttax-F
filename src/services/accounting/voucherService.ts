@@ -30,6 +30,8 @@ export type AccountingVoucherPayload = {
   debit_total: number;
   credit_total: number;
   grand_total: number;
+  // Journal only: one key per submission attempt; a retry of the same attempt returns the saved voucher.
+  idempotency_key?: string;
   lines: AccountingVoucherLinePayload[];
 };
 

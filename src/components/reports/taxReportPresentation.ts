@@ -29,10 +29,9 @@ export function salesTaxReconciliation(rows: TaxReportRow[]) {
       grossSalesTaxable += Number(row.taxableAmount) || 0;
       outputTaxOnSales += Number(row.outputTax ?? row.taxAmount) || 0;
     } else if (row.docType === "Sale Return") {
-      salesReturnTaxable += Number(row.taxableAmount) || 0;
-      taxReversedOnReturns += row.outputTax == null
-        ? Number(row.taxAmount) || 0
-        : -(Number(row.outputTax) || 0);
+      // Returns are always DEDUCTED: take magnitudes so a payload that signs them either way is never added.
+      salesReturnTaxable += Math.abs(Number(row.taxableAmount) || 0);
+      taxReversedOnReturns += Math.abs(Number(row.outputTax ?? row.taxAmount) || 0);
     }
   }
   const currency = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;

@@ -138,7 +138,7 @@ describe("SummaryCard tax summary", () => {
     expect(screen.queryByText(/GST Amount \(/)).toBeNull();
   });
 
-  it("without a country prop, renders byte-identical old labels (Purchase-side safety)", () => {
+  it("without a country prop, Purchase shows Taxable Amount + static Tax Amt and no blank dropdown", () => {
     const { container } = render(
       <SummaryCard
         type="purchase"
@@ -153,10 +153,101 @@ describe("SummaryCard tax summary", () => {
         onGrandTotalChange={noop}
       />,
     );
-    // purchase's summaryData config still carries the old "tax" row --
-    // untouched, out of scope for this fix -- so the blank dropdown (and
-    // the old static "Tax Amt" label) are still exactly as before.
-    expect(hasBlankTaxDropdown(container)).toBe(true);
+    expect(hasBlankTaxDropdown(container)).toBe(false);
+    expect(screen.getByText("Taxable Amount")).toBeTruthy();
     expect(screen.getByText("Tax Amt")).toBeTruthy();
+  });
+
+  describe.each(["purchase", "purchase_return", "purchase_order"] as const)("%s summary", (type) => {
+    const base = {
+      discountAmount: 0,
+      onDiscountChange: noop,
+      adjustmentAmount: 0,
+      onAdjustmentChange: noop,
+      onGrandTotalChange: noop,
+    };
+
+    it("single 18% GST: Taxable Amount, 'GST Amount (18%)', components kept, total unchanged", () => {
+      const onGrandTotalChange = vi.fn();
+      const { container } = render(
+        <SummaryCard
+          {...base}
+          type={type}
+          subTotal={450}
+          taxableAmount={450}
+          taxAmount={81}
+          itemsTotal={531}
+          taxMode="exclusive"
+          country="India"
+          taxRate={18}
+          taxComponents={[
+            { component_name: "CGST 9%", amount: 40.5 },
+            { component_name: "SGST 9%", amount: 40.5 },
+          ]}
+          onGrandTotalChange={onGrandTotalChange}
+        />,
+      );
+      expect(screen.getByText("Taxable Amount")).toBeTruthy();
+      expect(screen.getByText("GST Amount (18%)")).toBeTruthy();
+      expect(screen.getByText("81.00")).toBeTruthy();
+      expect(screen.getByText("CGST 9%")).toBeTruthy();
+      expect(screen.getByText("SGST 9%")).toBeTruthy();
+      expect(hasBlankTaxDropdown(container)).toBe(false);
+      expect(onGrandTotalChange).toHaveBeenCalledWith(531);
+    });
+
+    it("tax-inclusive: Taxable Amount is the net figure, grand total is the passed items total", () => {
+      const onGrandTotalChange = vi.fn();
+      render(
+        <SummaryCard
+          {...base}
+          type={type}
+          subTotal={450}
+          taxableAmount={450}
+          taxAmount={81}
+          itemsTotal={531}
+          taxMode="inclusive"
+          country="India"
+          taxRate={18}
+          onGrandTotalChange={onGrandTotalChange}
+        />,
+      );
+      expect(screen.getAllByText("450.00").length).toBe(2); // Sub Total + Taxable Amount
+      expect(onGrandTotalChange).toHaveBeenCalledWith(531);
+    });
+
+    it("multiple rates: no invented percentage", () => {
+      render(
+        <SummaryCard
+          {...base}
+          type={type}
+          subTotal={1000}
+          taxableAmount={1000}
+          taxAmount={140}
+          itemsTotal={1140}
+          country="India"
+          taxRate="multiple"
+        />,
+      );
+      expect(screen.getByText("GST Amount")).toBeTruthy();
+      expect(screen.queryByText(/GST Amount \(/)).toBeNull();
+    });
+
+    it("zero-tax items: no rate suffix, tax shows 0.00", () => {
+      render(
+        <SummaryCard
+          {...base}
+          type={type}
+          subTotal={200}
+          taxableAmount={200}
+          taxAmount={0}
+          itemsTotal={200}
+          country="UAE"
+          taxRate={null}
+        />,
+      );
+      expect(screen.getByText("VAT Amount")).toBeTruthy();
+      expect(screen.getAllByText("0.00").length).toBeGreaterThan(0); // Tax + Adjustment rows
+    });
   });
 });

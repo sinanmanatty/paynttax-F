@@ -123,6 +123,8 @@ test("actual ProductTable preview branch freezes posted prices and still reprice
   const run = (historicalInvoice) => executeNode("../../components/Billing/ProductTable.tsx",
     (node) => ts.isVariableStatement(node) && node.declarationList.declarations.some((declaration) => declaration.name.getText() === "promotionRows"),
     { historicalInvoice, rows, historicalInvoiceRows, useMemo: (compute) => compute(),
+      // purchase-return source preview is not part of the billing path under test
+      sourceLines: undefined, withSourceValues: (list) => list,
       offerPreviews: { 1: { applies: true, eligible_qty: 1, normal_rate: 110, offer_percent: 90 } },
       offerPreviewKey: (id) => String(id), type: "billing", taxMode: "exclusive", componentsByTax: {},
       marginProductsReady: true, calcRowWithComponents: (row) => row }, "promotionRows");

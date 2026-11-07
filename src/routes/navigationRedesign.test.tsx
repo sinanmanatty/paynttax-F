@@ -27,6 +27,11 @@ afterEach(() => {
   cleanup();
 });
 
+vi.mock("../services/creations/posSettingsService", () => ({
+  getPosSettings: vi.fn().mockResolvedValue({ data: { data: { allow_negative_stock: true } } }),
+  updatePosSettings: vi.fn(),
+}));
+
 vi.mock("../services/adminService", () => ({
   getAllAdmins: vi.fn().mockResolvedValue({ data: [] }),
 }));
@@ -475,13 +480,14 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
 
     it("provides Dashboard Shortcuts management action under Settings", () => {
       render(
-        <MemoryRouter initialEntries={["/SettingsPage"]}>
+        <MemoryRouter initialEntries={["/settings/general"]}>
           <SettingsPage />
         </MemoryRouter>,
       );
 
-      expect(screen.getByRole("heading", { name: /Dashboard Shortcuts/i })).toBeDefined();
-      const manageLink = screen.getByRole("link", { name: /Manage Shortcuts/i });
+      fireEvent.click(screen.getByRole("button", { name: /^Dashboard/ }));
+      expect(screen.getByText(/Dashboard shortcuts/i)).toBeDefined();
+      const manageLink = screen.getByRole("link", { name: /Manage/i });
       expect(manageLink.getAttribute("href")).toBe("/settings/dashboard-shortcuts");
     });
 

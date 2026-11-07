@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { InventoryUnitTransferService } from '../../services/inventory/inventoryUnitTransferService';
 import type { InventoryUnitTransferRead } from '../../types/inventoryUnitTransferTypes';
 
@@ -15,6 +15,7 @@ export default function TransferDetailsModal({ transferId, open, onClose }: Prop
   const [selectedForCancel, setSelectedForCancel] = useState<number[]>([]);
   const [actionLoading, setActionLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const lockRef = useRef(false);   // `actionLoading` is async: a fast double click would send a second request with a new key
 
   const fetchDetails = async () => {
     setLoading(true);
@@ -38,7 +39,8 @@ export default function TransferDetailsModal({ transferId, open, onClose }: Prop
   }, [open, transferId]);
 
   const handleReceive = async () => {
-    if (selectedForReceive.length === 0) return;
+    if (selectedForReceive.length === 0 || lockRef.current) return;
+    lockRef.current = true;
     setActionLoading(true);
     setErrorMsg('');
     try {
@@ -50,16 +52,19 @@ export default function TransferDetailsModal({ transferId, open, onClose }: Prop
     } catch (error: any) {
       console.error(error);
       setErrorMsg(error.response?.data?.detail || "Failed to receive units");
+      fetchDetails();   // show the real unit states after a failure
     } finally {
+      lockRef.current = false;
       setActionLoading(false);
     }
   };
 
   const handleCancel = async () => {
-    if (selectedForCancel.length === 0) return;
+    if (selectedForCancel.length === 0 || lockRef.current) return;
     if (!window.confirm("Are you sure you want to cancel the transfer for these units? They will be returned to the source location's available stock.")) {
       return;
     }
+    lockRef.current = true;
     setActionLoading(true);
     setErrorMsg('');
     try {
@@ -71,7 +76,9 @@ export default function TransferDetailsModal({ transferId, open, onClose }: Prop
     } catch (error: any) {
       console.error(error);
       setErrorMsg(error.response?.data?.detail || "Failed to cancel transfer");
+      fetchDetails();
     } finally {
+      lockRef.current = false;
       setActionLoading(false);
     }
   };

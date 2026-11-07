@@ -1,0 +1,218 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+import GeneralSettingsPage from "./GeneralSettingsPage";
+import { sidebarConfig } from "../../config/sidebar";
+import { useAuthStore } from "../../store/authStore";
+import { getPosSettings, updatePosSettings } from "../../services/creations/posSettingsService";
+import { getExpirySalePolicy, saveExpirySalePolicy } from "../../services/inventory/expirySalePolicyService";
+
+vi.mock("../../components/layout/Layout", () => ({ default: ({ children }: any) => <div>{children}</div> }));
+vi.mock("../../components/common/Breadcrumb", () => ({ default: () => null }));
+vi.mock("../../services/creations/posSettingsService", () => ({
+  getPosSettings: vi.fn(),
+  updatePosSettings: vi.fn(),
+}));
+
+vi.mock("../../services/inventory/expirySalePolicyService", async (orig) => ({
+  ...(await orig<typeof import("../../services/inventory/expirySalePolicyService")>()),
+  getExpirySalePolicy: vi.fn(),
+  saveExpirySalePolicy: vi.fn(),
+}));
+
+const mockedGetExpiry = vi.mocked(getExpirySalePolicy);
+const mockedSaveExpiry = vi.mocked(saveExpirySalePolicy);
+const mockedGet = vi.mocked(getPosSettings);
+const mockedUpdate = vi.mocked(updatePosSettings);
+
+function setAuth(over: Record<string, unknown> = {}) {
+  useAuthStore.setState({ role: "admin", permissions: ["ALL"], businessCategory: "RESTAURANT", ...over } as any);
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={["/settings/general"]}>
+      <GeneralSettingsPage />
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  mockedGet.mockResolvedValue({ data: { data: { allow_negative_stock: true } } } as any);
+  mockedUpdate.mockResolvedValue({} as any);
+  mockedGetExpiry.mockResolvedValue({ data: { data: { expiry_sale_policy: "warn" } } } as any);
+  mockedSaveExpiry.mockImplementation((v) => Promise.resolve({ data: { data: { expiry_sale_policy: v } } } as any));
+  setAuth();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+const openInventory = () => fireEvent.click(screen.getByRole("button", { name: /^Inventory/ }));
+const negSwitch = () => screen.getByRole("switch", { name: /allow negative stock/i });
+
+describe("General Settings navigation", () => {
+  it("sidebar lists General Settings and no longer lists the four dead links", () => {
+    for (const role of ["admin", "user"] as const) {
+      const settings = (sidebarConfig as any)[role].find((i: any) => i.name === "Settings");
+      const names = settings.children.map((c: any) => c.name);
+      expect(names).toContain("General Settings");
+      expect(settings.children.find((c: any) => c.name === "General Settings")).toMatchObject({
+        path: "/settings/general",
+        permission: "SETTINGS",
+      });
+      for (const gone of ["Company Settings", "Tax Settings", "Backup", "Security"]) expect(names).not.toContain(gone);
+      expect(names).toEqual(expect.arrayContaining(["Dashboard Shortcuts", "Print", "Barcode Designer"]));
+    }
+  });
+
+  it("shows only categories with real entries, with a link per existing page", () => {
+    renderPage();
+    const nav = screen.getByRole("navigation", { name: /settings categories/i });
+    for (const label of ["General", "Inventory", "Accounting", "POS", "Dashboard"]) expect(nav.textContent).toContain(label);
+    for (const empty of ["Sales", "Purchase", "Reports"]) expect(nav.textContent).not.toContain(empty);
+    expect(screen.getAllByRole("link", { name: /Open/ })[0].getAttribute("href")).toBe("/settings/print");
+    fireEvent.click(screen.getByRole("button", { name: /^Accounting/ }));
+    expect(screen.getByRole("link", { name: /Manage/ }).getAttribute("href")).toBe("/creation/tax-tax-models");
+    expect(screen.getByText("Manage Tax Masters")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: /^POS/ }));
+    expect(screen.getByRole("link", { name: /Configure/ }).getAttribute("href")).toBe("/kot-masters/menu");
+    expect(screen.getByRole("link", { name: /Open KDS/ }).getAttribute("href")).toBe("/kds");
+    fireEvent.click(screen.getByRole("button", { name: /^Dashboard/ }));
+    expect(screen.getByRole("link", { name: /Manage/ }).getAttribute("href")).toBe("/settings/dashboard-shortcuts");
+  });
+
+  it("hides restaurant-only POS links for other business categories and ungranted permissions", () => {
+    setAuth({ businessCategory: "GROCERY" });
+    renderPage();
+    expect(screen.queryByRole("button", { name: /^POS/ })).toBeNull();
+    cleanup();
+    setAuth({ permissions: ["SETTINGS"] });
+    renderPage();
+    expect(screen.queryByRole("button", { name: /^Accounting/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Dashboard/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^POS/ })).toBeNull();
+  });
+});
+
+describe("search and category filtering", () => {
+  it("searches across categories and reports no match", () => {
+    renderPage();
+    const box = screen.getByRole("searchbox", { name: /search settings/i });
+    fireEvent.change(box, { target: { value: "kitchen" } });
+    expect(screen.getByText(/Kitchen display \(KDS\) settings/)).toBeDefined();
+    expect(screen.queryByText(/Print settings/)).toBeNull();
+    fireEvent.change(box, { target: { value: "zzzz" } });
+    expect(screen.getByText(/No settings match your search/)).toBeDefined();
+  });
+
+  it("filters by category", () => {
+    renderPage();
+    openInventory();
+    expect(screen.getByText(/Allow negative stock \(KOT and stock adjustments\)/)).toBeDefined();
+    expect(screen.queryByText(/Print settings/)).toBeNull();
+  });
+});
+
+describe("negative stock setting", () => {
+  it("loads the saved value (default on and saved off)", async () => {
+    renderPage();
+    openInventory();
+    await waitFor(() => expect(negSwitch().getAttribute("aria-checked")).toBe("true"));
+    cleanup();
+    mockedGet.mockResolvedValue({ data: { data: { allow_negative_stock: false } } } as any);
+    renderPage();
+    openInventory();
+    await waitFor(() => expect(negSwitch().getAttribute("aria-checked")).toBe("false"));
+    expect(screen.getByText(/Sales and POS invoicing are not affected/)).toBeDefined();
+  });
+
+  it("administrator saves through the existing /pos-settings update", async () => {
+    renderPage();
+    openInventory();
+    await waitFor(() => expect(negSwitch().getAttribute("aria-checked")).toBe("true"));
+    fireEvent.click(negSwitch());
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith({ allow_negative_stock: false }));
+    await waitFor(() => expect(negSwitch().getAttribute("aria-checked")).toBe("false"));
+  });
+
+  it("non-admin sees it read-only and cannot save", async () => {
+    setAuth({ role: "user" });
+    renderPage();
+    openInventory();
+    await waitFor(() => expect((negSwitch() as HTMLButtonElement).disabled).toBe(true));
+    expect(screen.getAllByText(/Only the administrator can change this setting/).length).toBeGreaterThan(0);
+    fireEvent.click(negSwitch());
+    expect(mockedUpdate).not.toHaveBeenCalled();
+  });
+
+  it("failed save shows the error and restores the saved value", async () => {
+    mockedUpdate.mockRejectedValue({ response: { data: { detail: "Only the administrator can change allow_negative_stock" } } });
+    renderPage();
+    openInventory();
+    await waitFor(() => expect(negSwitch().getAttribute("aria-checked")).toBe("true"));
+    fireEvent.click(negSwitch());
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Only the administrator"));
+    expect(negSwitch().getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("load failure disables the switch and shows an error", async () => {
+    mockedGet.mockRejectedValue(new Error("network"));
+    renderPage();
+    openInventory();
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Could not load"));
+    expect((negSwitch() as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("expiry sale policy", () => {
+  const sel = () => screen.getByRole("combobox", { name: /expiry sale policy/i }) as HTMLSelectElement;
+
+  it("loads the saved policy and lists the supported values", async () => {
+    mockedGetExpiry.mockResolvedValue({ data: { data: { expiry_sale_policy: "block" } } } as any);
+    renderPage();
+    openInventory();
+    await waitFor(() => expect(sel().value).toBe("block"));
+    expect(Array.from(sel().options).map((o) => o.value)).toEqual(["allow", "warn", "block"]);
+  });
+
+  it("administrator saves a new policy and sees the server value", async () => {
+    renderPage();
+    openInventory();
+    await waitFor(() => expect(sel().value).toBe("warn"));
+    fireEvent.change(sel(), { target: { value: "block" } });
+    await waitFor(() => expect(mockedSaveExpiry).toHaveBeenCalledWith("block"));
+    await waitFor(() => expect(sel().value).toBe("block"));
+  });
+
+  it("non-admin sees it read-only and cannot save", async () => {
+    setAuth({ role: "user" });
+    renderPage();
+    openInventory();
+    await waitFor(() => expect(sel().value).toBe("warn"));
+    expect(sel().disabled).toBe(true);
+    expect(screen.getAllByText(/Only the administrator can change this setting/).length).toBeGreaterThan(0);
+    fireEvent.change(sel(), { target: { value: "allow" } });
+    expect(mockedSaveExpiry).not.toHaveBeenCalled();
+  });
+
+  it("failed save shows the error and restores the saved policy", async () => {
+    mockedSaveExpiry.mockRejectedValue({ response: { data: { detail: "Could not save expiry sale policy" } } });
+    renderPage();
+    openInventory();
+    await waitFor(() => expect(sel().value).toBe("warn"));
+    fireEvent.change(sel(), { target: { value: "block" } });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Could not save expiry sale policy"));
+    expect(sel().value).toBe("warn");
+  });
+
+  it("is found by search", () => {
+    renderPage();
+    fireEvent.change(screen.getByRole("searchbox", { name: /search settings/i }), { target: { value: "expired" } });
+    expect(screen.getByText("Expiry sale policy")).toBeDefined();
+  });
+});

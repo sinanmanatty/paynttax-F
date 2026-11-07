@@ -20,6 +20,7 @@ export interface StockAdjustmentItemPayload {
 }
 
 export interface StockAdjustmentPayload {
+  idempotency_key?: string;
   reference_no?: string | null;
   stock_location_id?: number | null;
   employee_id?: number | null;
@@ -36,6 +37,7 @@ export interface StockAdjustmentListRow {
   stockLocation: string;
   employeeName: string;
   amount: number;
+  status?: string;
   itemCount: number;
   info?: { label: string; value: string | number | null | undefined }[];
   details?: Record<string, any>[];
@@ -45,6 +47,8 @@ export const getNextAdjustmentNo = () => api.get("/stock-adjustment/next-no");
 
 export const createStockAdjustment = (payload: StockAdjustmentPayload) =>
   api.post("/stock-adjustment", payload);
+
+export const cancelStockAdjustment = (id: number) => api.post(`/stock-adjustment/${id}/cancel`);
 
 export const getStockAdjustments = () => api.get("/stock-adjustment");
 

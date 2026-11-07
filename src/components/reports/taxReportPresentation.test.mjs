@@ -43,12 +43,29 @@ test("sales reconciliation deducts returns while preserving gross rows", () => {
   assert.equal(salesTaxReconciliation([]).netTaxable, 0);
 });
 
-test("six gross/return/net reconciliation labels render with historical totals", () => {
-  const html = renderToStaticMarkup(React.createElement(Summary, { rows }));
-  for (const label of ["Gross Sales Taxable Amount", "Sales Return Taxable Amount", "Net Taxable Amount",
-    "Output Tax on Sales", "Tax Reversed on Sales Returns", "Net Output Tax"]) assert.ok(html.includes(label));
-  assert.ok(html.includes("40.97"));
-  assert.ok(html.includes("819.50"));
+test("compact summary shows only net taxable sales and net output tax, per country wording", () => {
+  const render = (country) => renderToStaticMarkup(React.createElement(Summary, { rows, country }));
+  const india = render("India");
+  assert.ok(india.includes("Net Taxable Sales") && india.includes("Net Output GST"));
+  assert.ok(india.includes("819.50") && india.includes("40.97"));
+  assert.ok(render("United Arab Emirates").includes("Net Output VAT"));
+  assert.ok(render("Canada").includes("Net Output Tax"));
+  for (const gone of ["Gross Sales Taxable Amount", "Sales Return Taxable Amount", "Output Tax on Sales",
+    "Tax Reversed on Sales Returns", "Net Taxable Amount"]) assert.ok(!india.includes(gone));
+});
+
+test("returns are deducted whichever sign the payload carries; purchases are ignored", () => {
+  const signedBothWays = [
+    { docType: "Sale", taxableAmount: 1000, outputTax: 100 },
+    { docType: "Sale Return", taxableAmount: -200, outputTax: 20 },          // positive tax / negative taxable
+    { docType: "Sale Return", taxableAmount: 300, taxAmount: 30 },           // flat taxAmount only
+    { docType: "Purchase", taxableAmount: 9999, inputTax: 999 },
+  ];
+  const t = salesTaxReconciliation(signedBothWays);
+  assert.equal(t.netTaxable, 500);
+  assert.equal(t.netOutputTax, 50);
+  const html = renderToStaticMarkup(React.createElement(Summary, { rows: signedBothWays, country: "India" }));
+  assert.ok(html.includes("500.00") && html.includes("50.00"));
 });
 
 test("stored 5 percent survives rounded amounts and mixed rates remain explicit", () => {

@@ -849,7 +849,15 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     });
   };
 
+  // Synchronous double-click guard: `saving` state updates asynchronously, so two clicks in the same tick
+  // would both pass; a ref closes that window (released in the finally below).
+  const saveInFlight = useRef(false);
+  // Journal submission key: reused while the payload is unchanged (a retry after a timeout/error returns the
+  // saved voucher instead of posting twice); a changed payload, or a successful save, starts a new key.
+  const journalAttempt = useRef<{ sig: string; key: string }>({ sig: "", key: "" });
+
   const handleSave = async (): Promise<string | null> => {
+    if (saveInFlight.current) return null;
     const payload = buildVoucherPayload();
     if (!config.saveFn) {
       // BANK / CHEQUE must name a real eligible bank -- never sent bank-less
@@ -893,6 +901,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
       toast.error(`Debit total (${debitSum.toFixed(2)}) must equal Credit total (${creditSum.toFixed(2)})`);
       return null;
     }
+    saveInFlight.current = true;
     try {
       setSaving(true);
       let savedNo = "";
@@ -930,10 +939,25 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
           "";
       } else {
         // payment/receipt only path — note types always pass config.saveFn above
+        // Journal / Receipt / Payment: the whole payload (date, refs, mode, bank, cheque, rows) is the
+        // signature, so any material edit starts a new key and an unchanged retry reuses the old one.
+        const sig = JSON.stringify(payload);
+        if (journalAttempt.current.sig !== sig) {
+          journalAttempt.current = {
+            sig,
+            key:
+              typeof crypto !== "undefined" && "randomUUID" in crypto
+                ? crypto.randomUUID()
+                : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`,
+          };
+        }
+        const idempotencyKey = journalAttempt.current.key;
         const res = await createAccountingVoucher({
           ...payload,
           voucher_type: payload.voucher_type as "payment" | "receipt",
+          idempotency_key: idempotencyKey,
         });
+        journalAttempt.current = { sig: "", key: "" };
         // Backend is the sole authority on voucher numbers — surface
         // whatever it actually persisted, not anything guessed client-side.
         savedNo = res?.data?.data?.voucher_no || "";
@@ -958,6 +982,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
       toast.error(err?.response?.data?.detail || err?.message || "Failed to save voucher");
       return null;
     } finally {
+      saveInFlight.current = false;
       setSaving(false);
     }
   };

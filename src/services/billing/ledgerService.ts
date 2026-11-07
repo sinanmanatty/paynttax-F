@@ -65,6 +65,8 @@ export interface ReceiptCreate {
   cheque_number?: string;
   cheque_date?: string;
   pdc_cheque?: boolean;
+  // One key per submission attempt: a retry of the same attempt returns the saved document.
+  idempotency_key?: string;
 }
 
 export interface PaymentCreate {
@@ -78,6 +80,8 @@ export interface PaymentCreate {
   cheque_number?: string;
   cheque_date?: string;
   pdc_cheque?: boolean;
+  // One key per submission attempt: a retry of the same attempt returns the saved document.
+  idempotency_key?: string;
 }
 
 // ═════════════════════════════════════════════════════════════════════════════

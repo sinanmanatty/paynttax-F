@@ -56,6 +56,17 @@ export function createBrowseStash<Item = any, SalesInfo = any>(): BrowseStash<It
   };
 }
 
+/**
+ * Grand total shown while a saved invoice is browsed: the SAVED grand_total (header discount,
+ * signed adjustment, margin tax and bundle prices included), never a re-calculation from the
+ * mirrored cart. Outside browse mode the live cart total is returned unchanged.
+ */
+export function browsedInvoiceTotal(saved: { grand_total?: number | string | null } | null | undefined, live: number): number {
+  if (!saved || saved.grand_total == null || saved.grand_total === "") return live;
+  const total = Number(saved.grand_total);
+  return Number.isFinite(total) ? total : live;
+}
+
 export const BROWSE_READ_ONLY_MESSAGE =
   "Viewing a saved invoice is read-only. Click New Sale to return to the current sale.";
 

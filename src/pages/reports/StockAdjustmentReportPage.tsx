@@ -10,10 +10,14 @@ import NormalTable, { type Column } from "../../components/Billing/NormalTable";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { useLanguage } from "../../i18n";
 import {
+  cancelStockAdjustment,
   getStockAdjustments,
   type StockAdjustmentListRow,
 } from "../../services/inventory/stockAdjustmentService";
 import Select from "../../components/common/Select";
+import { useAuthStore } from "../../store/authStore";
+import { hasPermission } from "../../utils/permissionAliases";
+import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 
 const toNumber = (value: unknown) => Number(value ?? 0) || 0;
 const formatAmount = (value: unknown) =>
@@ -89,6 +93,28 @@ export default function StockAdjustmentReportPage() {
   const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
   const [searchTerm, setSearchTerm] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
+  const role = useAuthStore((s) => s.role);
+  const permissions = useAuthStore((s) => s.permissions);
+  // Report-only users see the report but no Cancel; the backend enforces the same live rule.
+  const canCancel = role === "admin" || hasPermission(permissions, "STOCK_ADJUSTMENT");
+  const [cancelTarget, setCancelTarget] = useState<StockAdjustmentListRow | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+
+  const handleConfirmCancel = async () => {
+    if (!cancelTarget || cancelling) return;
+    setCancelling(true);
+    try {
+      await cancelStockAdjustment(cancelTarget.id);
+      toast.success(t("Stock adjustment cancelled"));
+      setCancelTarget(null);
+      loadReport();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.detail || t("Failed to cancel stock adjustment"));
+      setCancelTarget(null);
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   const loadReport = () => {
     setLoading(true);
@@ -303,8 +329,12 @@ export default function StockAdjustmentReportPage() {
                 pagination
                 showActions
                 expandable
-                actions={{ print: true }}
+                actions={{ print: true, cancel: canCancel }}
                 onActionClick={(type, row) => {
+                  if (type === "cancel") {
+                    setCancelTarget(row);
+                    return;
+                  }
                   if (type === "print") {
                     openPrintForm("report", {
                       title: "Stock Adjustment Report",
@@ -321,6 +351,14 @@ export default function StockAdjustmentReportPage() {
           </div>
         </MineWhiteBody>
       </div>
+      <DeleteConfirmPopup
+        open={cancelTarget !== null}
+        title={t("Cancel Stock Adjustment")}
+        message={`${t("Cancel")} ${cancelTarget?.adjustmentNo ?? ""}? ${t("Stock and accounting entries will be reversed.")}`}
+        onClose={() => setCancelTarget(null)}
+        onConfirm={handleConfirmCancel}
+        confirmLoading={cancelling}
+      />
     </Layout>
   );
 }

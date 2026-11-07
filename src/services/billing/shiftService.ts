@@ -100,6 +100,8 @@ export const createExpense = (data: {
   // Required by the backend once the tenant has named funds.
   fund_ledger_id?: number;
   date?: string;
+  // One key per submission attempt: an uncertain retry of the same expense returns the saved one.
+  idempotency_key?: string;
 }) => api.post("/expenses", data);
 
 export const getExpenses = (params?: {

@@ -43,7 +43,7 @@ export function savedInvoicePrintFields(invoice: InvoiceOut) {
       bundlePrice: item.bundle_price, promotionSnapshot: item.promotion_snapshot,
     })),
     subtotal: invoice.sub_total, taxAmount: invoice.tax_amount,
-    discount: invoice.discount_amount, total: invoice.grand_total,
+    discount: invoice.discount_amount, adjustment: invoice.adjustment_amount, total: invoice.grand_total,
   };
 }
 

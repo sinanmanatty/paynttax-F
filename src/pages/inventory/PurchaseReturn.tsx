@@ -51,26 +51,10 @@ import {
 import { getAllPurchases } from "../../services/inventory/purchaseService";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 import { getPrintablePaymentMode } from "../../utils/printBankDetails";
-import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
+import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 import Select from "../../components/common/Select";
-
-// ─── Map backend ReturnableItem → ProductTable's PresetItem shape ─────────────
-
-function toPresetItems(items: ReturnableItem[]): PresetItem[] {
-  return items
-    .filter((i) => i.returnable_qty > 0 && !["serial", "imei"].includes(i.tracking_mode || "quantity"))
-    .map((i) => ({
-      product_id: i.product_id,
-      product_name: i.product_name,
-      product_code: i.product_code,
-      qty: i.returnable_qty,
-      initial_qty: i.returnable_qty,
-      unit: i.unit,
-      rate: i.rate,
-      tax_pct: i.tax_pct,
-      sub_label: `${i.product_code ? i.product_code + " · " : ""}Purchased ${i.purchased_qty} · Returned ${i.already_returned_qty} · Max ${i.returnable_qty}`,
-    }));
-}
+import { previewSourceReturn } from "../../utils/purchaseReturnSourcePreview";
+import { findOverReturn, toPresetItems, toReturnItemPayload } from "../../utils/purchaseReturnMapping";
 
 // ─── Purchase Return Form ─────────────────────────────────────────────────────
 
@@ -179,6 +163,10 @@ export default function PurchaseReturnPage() {
   const [saving, setSaving] = useState(false);
   const [subTotal, setSubTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
+  // Presentation only (SummaryCard "Taxable Amount" / "GST Amount (18%)" rows), same wiring as Sales Invoice.
+  const [taxableTotal, setTaxableTotal] = useState(0);
+  const [taxRate, setTaxRate] = useState<number | "multiple" | null>(null);
+  const companyTaxProfile = usePrintCompanyProfile();
   const [taxComponents, setTaxComponents] = useState<{ component_name: string; amount: number }[]>([]);
   const [itemsTotal, setItemsTotal] = useState(0); // subTotal + tax, pre discount/adjustment
   const [grandTotal, setGrandTotal] = useState(0); // final total, owned by SummaryCard
@@ -233,6 +221,9 @@ export default function PurchaseReturnPage() {
     routeState?.source === "purchase-return-report-open" && Boolean(routeState.returnId);
   // fix #5: maps product_id → returnable_qty for over-qty validation
   const returnableLimitRef = useRef<Map<number, number>>(new Map());
+  // Saved source lines of the selected purchase (empty for standalone / loaded saved returns): drives the exact
+  // refund preview, mirroring what the server derives on save.
+  const [sourceLines, setSourceLines] = useState<ReturnableItem[]>([]);
   const [editingReturnId, setEditingReturnId] = useState<number | null>(null);
 
   const loadNextReturnNo = () => {
@@ -269,6 +260,7 @@ export default function PurchaseReturnPage() {
     setReturnableUnits([]);
     setSelectedUnitIds([]);
     unitReturnIdempotencyRef.current = null;
+    setSourceLines([]);
     returnableLimitRef.current = new Map();
 
     if (!purchaseId) return;
@@ -289,6 +281,8 @@ export default function PurchaseReturnPage() {
           purchase_no: data.purchase_no,
           supplier_id: data.supplier_id,
           supplier_name: data.supplier_name,
+          // the return follows the purchase's tax mode, so previewed rows read the saved source rates correctly
+          tax_mode: data.tax_mode || "exclusive",
         }));
 
         const items = data.items as ReturnableItem[];
@@ -296,6 +290,7 @@ export default function PurchaseReturnPage() {
         const limitMap = new Map<number, number>();
         items.forEach((i) => limitMap.set(i.product_id, i.returnable_qty));
         returnableLimitRef.current = limitMap;
+        setSourceLines(items);
 
         const mapped = toPresetItems(items);
         setPresetItems(mapped);
@@ -360,6 +355,7 @@ export default function PurchaseReturnPage() {
         }));
 
         const items = (loaded.items || []) as any[];
+        setSourceLines([]);
         returnableLimitRef.current = new Map(
           items.map((item) => [
             Number(item.product_id),
@@ -395,6 +391,19 @@ export default function PurchaseReturnPage() {
     loadPurchaseReturnById(returnId);
   };
 
+  // Refund preview for a source-linked return: the server takes the saved source line values and the original
+  // header discount share for the returned quantities (see utils/purchaseReturnSourcePreview.ts). Standalone
+  // returns and loaded saved returns have no source lines here and are left untouched.
+  useEffect(() => {
+    if (editingReturnId || sourceLines.length === 0 || !getItemsRef.current) return;
+    const requests = (getItemsRef.current() as any[])
+      .filter((r) => r.product_id && r.qty > 0 && r.purchase_item_id)
+      .map((r) => ({ purchase_item_id: Number(r.purchase_item_id), qty: Number(r.qty) }));
+    if (requests.length === 0) return;   // nothing source-linked selected: leave the discount as entered
+    const { headerDiscount } = previewSourceReturn(sourceLines, requests);
+    setDiscountAmount(headerDiscount ?? 0);
+  }, [itemsTotal, presetItems, editingReturnId, sourceLines]);
+
   // fix #3 + #5: filter valid items and validate qty caps
   const getValidItems = (): PurchaseOrderItemCreate[] => {
     const all = getItemsRef.current ? getItemsRef.current() : [];
@@ -424,8 +433,16 @@ export default function PurchaseReturnPage() {
       return false;
     }
 
-    // fix #5: check qty against returnable limit (only when a purchase is selected)
-    if (returnableLimitRef.current.size > 0) {
+    // Source-linked return: quantity is checked per purchase line (purchase_item_id), so two lines of the same
+    // product keep separate returnable quantities. The server is authoritative.
+    if (sourceLines.length > 0) {
+      const message = findOverReturn(sourceLines, items as any[]);
+      if (message) {
+        toast.error(message);
+        return false;
+      }
+    } else if (returnableLimitRef.current.size > 0) {
+      // fix #5: check qty against returnable limit (loaded saved return / legacy)
       for (const item of items) {
         const max = returnableLimitRef.current.get(item.product_id);
         if (max !== undefined && item.qty > max) {
@@ -521,21 +538,7 @@ export default function PurchaseReturnPage() {
       // capture before state is cleared
       const printSnapshot = shouldPrint ? await buildPrintSnapshot(returnNoSnapshot) : null;
       // fix #4: include specification from ProductTable
-      const items: PurchaseReturnItemCreate[] = validItems.map((r) => ({
-        product_id: r.product_id,
-        product_name: r.product_name,
-        product_code: r.product_code,
-        specification: (r as any).specification || undefined,
-        purchased_qty: 0,
-        qty: r.qty,
-        unit: r.unit,
-        rate: r.rate,
-        discount_pct: r.discount_pct,
-        tax_id: r.tax_id ?? null,
-        tax_pct: r.tax_pct,
-        components: r.components ?? [],
-        batch_id: (r as any).batch_id ? Number((r as any).batch_id) : undefined,
-      }));
+      const items: PurchaseReturnItemCreate[] = validItems.map(toReturnItemPayload);
 
       const payload = {
         // fix #2: avoid NaN — only send purchase_id when a purchase was selected
@@ -639,6 +642,7 @@ export default function PurchaseReturnPage() {
       setReturnableUnits([]);
       setSelectedUnitIds([]);
       unitReturnIdempotencyRef.current = null;
+      setSourceLines([]);
       returnableLimitRef.current = new Map();
       setSubTotal(0);
       setTaxAmount(0);
@@ -691,6 +695,7 @@ export default function PurchaseReturnPage() {
     setReturnableUnits([]);
     setSelectedUnitIds([]);
     unitReturnIdempotencyRef.current = null;
+    setSourceLines([]);
     returnableLimitRef.current = new Map();
     setSubTotal(0);
     setTaxAmount(0);
@@ -765,6 +770,7 @@ export default function PurchaseReturnPage() {
               enableBarcodeScanner
               taxMode={formState.tax_mode || "exclusive"}
               presetItems={presetItems}
+              sourceLines={sourceLines}
               loadingPreset={loadingItems}
               loadingMessage="Loading returnable items..."
               emptyMessage={
@@ -778,6 +784,8 @@ export default function PurchaseReturnPage() {
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}
+              onTaxableChange={setTaxableTotal}
+              onTaxRateChange={setTaxRate}
               onTaxComponentsChange={setTaxComponents}
               onSelectedCountChange={setSelectedCount}
             />
@@ -814,6 +822,9 @@ export default function PurchaseReturnPage() {
                   type={type}
                   subTotal={subTotal}
                   taxAmount={taxAmount}
+                  taxableAmount={taxableTotal}
+                  taxRate={taxRate}
+                  country={companyTaxProfile.country}
                   taxComponents={taxComponents}
                   itemsTotal={itemsTotal}
                   taxMode={formState.tax_mode || "exclusive"}

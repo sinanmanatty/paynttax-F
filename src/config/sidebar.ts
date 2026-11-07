@@ -573,24 +573,9 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       permission: "SYSTEM_SETTINGS",
       children: [
         {
-          name: "Company Settings",
-          path: "/admin/settings/company",
-          permission: "COMPANY_SETTINGS",
-        },
-        {
-          name: "Tax Settings",
-          path: "/admin/settings/tax",
-          permission: "TAX_SETTINGS",
-        },
-        {
-          name: "Backup",
-          path: "/admin/settings/backup",
-          permission: "BACKUP",
-        },
-        {
-          name: "Security",
-          path: "/admin/settings/security",
-          permission: "SECURITY",
+          name: "General Settings",
+          path: "/settings/general",
+          permission: "SETTINGS",
         },
         {
           name: "Dashboard Shortcuts",
@@ -954,6 +939,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       path: "#",
       permission: "SETTINGS",
       children: [
+        {
+          name: "General Settings",
+          path: "/settings/general",
+          permission: "SETTINGS",
+        },
         {
           name: "Dashboard Shortcuts",
           path: "/settings/dashboard-shortcuts",

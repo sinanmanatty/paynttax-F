@@ -163,8 +163,9 @@ export default function StockTableLayout({
         );
       })
       .catch(() => {
-        // Leave details as [] — ReportExpandedDetails already shows a
-        // clean "No details found" state for an empty array.
+        // Leave details as [] (clean "No details found" state) but allow a retry on the next expand:
+        // otherwise one failed request hides this product's movements until the page is reloaded.
+        loadedDetailsRef.current.delete(row.id);
       });
   };
 

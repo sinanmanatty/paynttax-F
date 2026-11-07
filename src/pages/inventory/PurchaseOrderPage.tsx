@@ -40,7 +40,7 @@ import {
   resolvePrintBankDetails,
   usePrintableBanks,
 } from "../../utils/printBankDetails";
-import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
+import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 
 function InfoCell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -230,11 +230,19 @@ export default function PurchaseOrderPage() {
 
   const [subTotal, setSubTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
+  // Presentation only (SummaryCard "Taxable Amount" / "GST Amount (18%)" rows), same wiring as Sales Invoice.
+  const [taxableTotal, setTaxableTotal] = useState(0);
+  const [taxRate, setTaxRate] = useState<number | "multiple" | null>(null);
+  const companyTaxProfile = usePrintCompanyProfile();
   const [itemsTotal, setItemsTotal] = useState(0);
   const [grandTotal, setGrandTotal] = useState(0);
 
   const [discountAmount, setDiscountAmount] = useState(0);
   const [adjustmentAmount, setAdjustmentAmount] = useState(0);
+  // A saved Purchase Order from before ACC-06H2B (tax_calc_version null) keeps its legacy calculation on screen --
+  // drafts included -- so the numbers shown are the ones the server will save. New orders use the
+  // header-discount-before-VAT rule (version 2).
+  const [legacyTaxPolicy, setLegacyTaxPolicy] = useState(false);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
@@ -279,6 +287,10 @@ export default function PurchaseOrderPage() {
           delivery_date: loaded.delivery_date?.slice?.(0, 10) || "",
         }));
         setPrefillItems(loaded.items || []);
+        // Restore the order's own header discount / adjustment so the edit screen totals what the server will save.
+        setDiscountAmount(Number(loaded.discount_amount || 0));
+        setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
+        setLegacyTaxPolicy(loaded.tax_calc_version == null);
       })
       .catch(() => toast.error("Failed to load Purchase Order"));
   }, [state?.purchaseOrderId, state?.orderId]);
@@ -484,6 +496,8 @@ export default function PurchaseOrderPage() {
               type="purchase_order"
               initialItems={prefillItems ?? undefined}
               taxMode={formState.tax_mode || "exclusive"}
+              headerDiscount={discountAmount}
+              headerDiscountBeforeTax={!legacyTaxPolicy}
               toolbarRight={
                 <TaxModeToggle
                   value={formState.tax_mode}
@@ -494,6 +508,8 @@ export default function PurchaseOrderPage() {
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
               onTaxChange={setTaxAmount}
+              onTaxableChange={setTaxableTotal}
+              onTaxRateChange={setTaxRate}
             />
 
             <div className="grid grid-cols-12 gap-4 rounded-xl border border-gray-200 bg-[#ebf2fe] p-3">
@@ -514,6 +530,9 @@ export default function PurchaseOrderPage() {
                   type={type}
                   subTotal={subTotal}
                   taxAmount={taxAmount}
+                  taxableAmount={taxableTotal}
+                  taxRate={taxRate}
+                  country={companyTaxProfile.country}
                   itemsTotal={itemsTotal}
                   taxMode={formState.tax_mode || "exclusive"}
                   discountAmount={discountAmount}

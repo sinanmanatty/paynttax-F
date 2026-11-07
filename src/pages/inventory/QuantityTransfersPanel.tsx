@@ -44,14 +44,30 @@ export default function QuantityTransfersPanel() {
       (p) => p.item_type !== 'service' && (p.tracking_mode ?? 'quantity') === 'quantity' && !p.requires_batch))).catch(() => undefined);
   }, []);
 
+  const sourceRef = useRef<number | ''>('');            // latest source: drop availability replies for an older one
+  // "Available" is per source location: re-read it for every chosen product when the source changes,
+  // otherwise the figure shown belongs to the previously selected location.
+  const changeSource = (id: number | '') => {
+    setSource(id); sourceRef.current = id;
+    setRows((cur) => cur.map((r) => ({ ...r, available: undefined })));
+    if (id === '') return;
+    rows.forEach((r, i) => {
+      if (r.product_id === '') return;
+      QuantityTransferService.available(id, r.product_id)
+        .then((available) => { if (sourceRef.current === id) setRows((cur) => cur.map((x, k) => (k === i && x.product_id === r.product_id ? { ...x, available } : x))); })
+        .catch(() => undefined);
+    });
+  };
+
   const setRow = async (i: number, patch: Partial<Row>) => {
     const next = rows.map((r, k) => (k === i ? { ...r, ...patch } : r));
     setRows(next);
     const r = next[i];
     if (source !== '' && r.product_id !== '' && ('product_id' in patch)) {
+      const forSource = source; const forProduct = r.product_id;
       try {
-        const available = await QuantityTransferService.available(source, r.product_id);
-        setRows((cur) => cur.map((x, k) => (k === i ? { ...x, available } : x)));
+        const available = await QuantityTransferService.available(forSource, forProduct);
+        if (sourceRef.current === forSource) setRows((cur) => cur.map((x, k) => (k === i && x.product_id === forProduct ? { ...x, available } : x)));
       } catch { /* shown on submit */ }
     }
   };
@@ -110,10 +126,10 @@ export default function QuantityTransfersPanel() {
       {creating && (
         <div className="bg-white shadow rounded p-4 mb-4 space-y-3">
           <div className="grid grid-cols-2 gap-3">
-            <select className="border rounded p-2" value={source} onChange={(e) => setSource(Number(e.target.value))}>
+            <select className="border rounded p-2" value={source} onChange={(e) => changeSource(e.target.value ? Number(e.target.value) : '')}>
               <option value="">Source location</option>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
             </select>
-            <select className="border rounded p-2" value={dest} onChange={(e) => setDest(Number(e.target.value))}>
+            <select className="border rounded p-2" value={dest} onChange={(e) => setDest(e.target.value ? Number(e.target.value) : '')}>
               <option value="">Destination location</option>{locations.map((l) => <option key={l.id} value={l.id} disabled={l.id === source}>{l.name}</option>)}
             </select>
           </div>

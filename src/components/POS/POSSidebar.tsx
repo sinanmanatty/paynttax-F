@@ -58,6 +58,8 @@ interface Props {
    * container (used inside the mobile/tablet-portrait bottom sheet) -- no
    * fixed width, no left border. Layout/behavior is otherwise identical. */
   variant?: "panel" | "panel-narrow" | "sheet";
+  /** Tenant currency label for the Grand Total (no conversion; display only). */
+  currency?: string;
   /** Only used when variant === "sheet" -- renders a close (X) button so
    * the sheet can be dismissed without affecting the cart. */
   onClose?: () => void;
@@ -66,6 +68,7 @@ interface Props {
 export default function POSSidebar({
   cart,
   total,
+  currency = "",
   updateQty,
   onEditItem,
   offerPreviews,
@@ -327,7 +330,7 @@ export default function POSSidebar({
           <div className="flex items-center justify-between text-base">
             <span className="font-bold text-[#081b3f]">Grand Total:</span>
             <span className="font-bold text-[#081b3f]">
-              INR {total.toFixed(2)}
+              {currency ? `${currency} ` : ""}{total.toFixed(2)}
             </span>
           </div>
         </div>

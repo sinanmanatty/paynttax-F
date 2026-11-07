@@ -33,6 +33,8 @@ export interface PurchaseCreate {
   purchase_date?: string;
   purchase_order_id?: number;
   purchase_order_no?: string;
+  // ACC-06J: set on a PO conversion so the server rejects an unclassified / invalid tax before any stock or GL write.
+  require_tax_classification?: boolean;
   employee_id?: number;
   stock_location_id?: number;
   // Optional -- if the tenant currency hasn't resolved client-side yet,
@@ -100,6 +102,8 @@ export interface PurchaseOut {
   stock_location_id?: number;
   currency: string;
   tax_mode: string;
+  /** null/undefined = legacy tax policy; 2 = header discount allocated before VAT (ACC-06H2). */
+  tax_calc_version?: number | null;
   payment_method: string;
   bank_id?: number;
   sub_total: number;

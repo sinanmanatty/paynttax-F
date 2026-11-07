@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   blockEditWhileBrowsing,
   BROWSE_READ_ONLY_MESSAGE,
+  browsedInvoiceTotal,
   createBrowseStash,
   type ActiveSaleSnapshot,
 } from "./posBrowseStash";
@@ -102,5 +103,18 @@ describe("saved-invoice browse is read-only", () => {
     expect(restored?.declinedOfferCampaignIds).toEqual([4]);
     expect(restored?.selectedBundleIds).toEqual([2]);
     expect(blockEditWhileBrowsing(stash, vi.fn())).toBe(false);
+  });
+});
+
+describe("browsedInvoiceTotal", () => {
+  it("shows the saved grand total (signed adjustment, header discount) while browsing", () => {
+    // lines recompute to 354, saved invoice carries -0.40 adjustment
+    expect(browsedInvoiceTotal({ grand_total: 353.6 }, 354)).toBe(353.6);
+    expect(browsedInvoiceTotal({ grand_total: "353.60" }, 354)).toBe(353.6);
+  });
+  it("returns the live cart total when not browsing or the saved total is unusable", () => {
+    expect(browsedInvoiceTotal(null, 354)).toBe(354);
+    expect(browsedInvoiceTotal({ grand_total: null }, 354)).toBe(354);
+    expect(browsedInvoiceTotal({}, 354)).toBe(354);
   });
 });

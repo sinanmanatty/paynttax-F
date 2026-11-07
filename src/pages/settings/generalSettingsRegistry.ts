@@ -1,0 +1,268 @@
+import { getPosSettings, updatePosSettings } from "../../services/creations/posSettingsService";
+import { EXPIRY_SALE_POLICIES, getExpirySalePolicy, saveExpirySalePolicy, type ExpirySalePolicy } from "../../services/inventory/expirySalePolicyService";
+import { hasPermission } from "../../utils/permissionAliases";
+
+// Typed registry behind Settings > General Settings.
+//
+// Rules for adding an entry:
+//   * a "toggle" needs a real backend endpoint AND an ERP consumer of the value -- never a switch that
+//     only changes its own appearance;
+//   * a "link" points at an existing, dedicated configuration page and must not duplicate its controls;
+//   * categories with no visible entries are not rendered, so future Sales / Purchase / Accounting /
+//     Reports entries can be added here without touching the page.
+//
+// `scope` documents who owns the value:
+//   "tenant"       operational setting shared by the whole tenant (stored per admin in the backend);
+//   "user"         display preference of one user (stored client-side or per user);
+//   "admin-policy" restricted policy only the tenant administrator may change.
+
+export type SettingScope = "tenant" | "user" | "admin-policy";
+
+export type SettingCategoryId =
+  | "general"
+  | "inventory"
+  | "accounting"
+  | "pos"
+  | "dashboard";
+
+export const SETTING_CATEGORIES: { id: SettingCategoryId; label: string }[] = [
+  { id: "general", label: "General" },
+  { id: "inventory", label: "Inventory" },
+  { id: "accounting", label: "Accounting" },
+  { id: "pos", label: "POS" },
+  { id: "dashboard", label: "Dashboard" },
+];
+
+export type ToggleAdapter = {
+  load: () => Promise<boolean>;
+  save: (value: boolean) => Promise<void>;
+};
+
+type SettingBase = {
+  id: string;
+  category: SettingCategoryId;
+  group: string;
+  label: string;
+  description: string;
+  scope: SettingScope;
+  keywords?: string[];
+  // Entry is hidden unless the user holds this permission (same gate as the linked page / endpoint).
+  permission?: string;
+  // Entry is hidden unless the tenant's business category is one of these.
+  requiresCategory?: string[];
+};
+
+export type ToggleSetting = SettingBase & {
+  kind: "toggle";
+  adapter: ToggleAdapter;
+  // Only the tenant administrator (role "admin") may change the value; everyone else sees it read-only.
+  adminOnlyEdit: boolean;
+};
+
+export type SelectAdapter = {
+  load: () => Promise<string>;
+  // Resolves to the value the server stored.
+  save: (value: string) => Promise<string>;
+};
+
+export type SelectSetting = SettingBase & {
+  kind: "select";
+  adapter: SelectAdapter;
+  options: { value: string; label: string }[];
+  adminOnlyEdit: boolean;
+};
+
+export type LinkSetting = SettingBase & {
+  kind: "link";
+  to: string;
+  linkLabel: string;
+};
+
+export type SettingEntry = ToggleSetting | SelectSetting | LinkSetting;
+
+export type SettingsContext = {
+  role: string | null;
+  permissions: string[];
+  businessCategory: string | null;
+};
+
+// Existing persistence: GET/PUT /pos-settings (pos_settings row per admin, default TRUE). Backend keeps
+// PUT of this key administrator-only (403 otherwise) -- the read-only UI for non-admins mirrors that.
+const negativeStockAdapter: ToggleAdapter = {
+  load: async () => {
+    const res = await getPosSettings();
+    return res.data?.data?.allow_negative_stock !== false;
+  },
+  save: async (value) => {
+    await updatePosSettings({ allow_negative_stock: value });
+  },
+};
+
+// Existing persistence: GET/PUT /inventory-settings/expiry-sale-policy (Admin.expiry_sale_policy, default
+// "warn"). Backend validates the value, restricts PUT to the administrator and audits the change.
+const expiryPolicyAdapter: SelectAdapter = {
+  load: async () => {
+    const res = await getExpirySalePolicy();
+    return String(res.data?.data?.expiry_sale_policy ?? "warn");
+  },
+  save: async (value) => {
+    const res = await saveExpirySalePolicy(value as ExpirySalePolicy);
+    return String(res.data?.data?.expiry_sale_policy ?? value);
+  },
+};
+
+export const SETTINGS_REGISTRY: SettingEntry[] = [
+  // ---------------------------------------------------------------- General
+  {
+    id: "print",
+    kind: "link",
+    category: "general",
+    group: "Printing",
+    label: "Print settings",
+    description: "Invoice print mode, templates and the template designers.",
+    scope: "tenant",
+    keywords: ["print", "template", "thermal", "dot matrix", "invoice"],
+    permission: "SETTINGS",
+    to: "/settings/print",
+    linkLabel: "Open",
+  },
+  {
+    id: "barcode-designer",
+    kind: "link",
+    category: "general",
+    group: "Printing",
+    label: "Barcode designer",
+    description: "Design and configure barcode label printing.",
+    scope: "tenant",
+    keywords: ["barcode", "label", "sticker"],
+    permission: "BARCODE",
+    to: "/settings/barcode",
+    linkLabel: "Open",
+  },
+
+  // -------------------------------------------------------------- Inventory
+  {
+    id: "allow-negative-stock",
+    kind: "toggle",
+    category: "inventory",
+    group: "Stock policy",
+    label: "Allow negative stock (KOT and stock adjustments)",
+    description:
+      "Applies only to restaurant KOT stock deduction and Stock Adjustments. When off, a KOT or an out-type " +
+      "adjustment that would take the source location below zero is refused. Sales and POS invoicing are not affected.",
+    scope: "admin-policy",
+    keywords: ["negative", "stock", "kot", "adjustment", "shortfall", "inventory"],
+    adapter: negativeStockAdapter,
+    adminOnlyEdit: true,
+  },
+
+  {
+    id: "expiry-sale-policy",
+    kind: "select",
+    category: "inventory",
+    group: "Stock policy",
+    label: "Expiry sale policy",
+    description:
+      "What happens when a sale line uses an expired batch. Applies to sales saved after the change; posted documents are untouched.",
+    scope: "admin-policy",
+    keywords: ["expiry", "expired", "batch", "sale", "block", "warn", "allow"],
+    adapter: expiryPolicyAdapter,
+    options: EXPIRY_SALE_POLICIES,
+    adminOnlyEdit: true,
+  },
+
+  // ------------------------------------------------------------- Accounting
+  {
+    id: "tax-masters",
+    kind: "link",
+    category: "accounting",
+    group: "Tax",
+    label: "Manage Tax Masters",
+    description: "Tax rates and tax models. Opens the existing Tax & Tax Models page.",
+    scope: "tenant",
+    keywords: ["tax", "gst", "vat", "tax model", "rate"],
+    permission: "TAX_MASTER",
+    to: "/creation/tax-tax-models",
+    linkLabel: "Manage",
+  },
+
+  // -------------------------------------------------------------------- POS
+  {
+    id: "restaurant-menu",
+    kind: "link",
+    category: "pos",
+    group: "Restaurant POS",
+    label: "Restaurant menu configuration",
+    description: "Choose which items appear in the Restaurant POS menu.",
+    scope: "tenant",
+    keywords: ["menu", "restaurant", "curated", "items"],
+    permission: "KOT_MASTERS",
+    requiresCategory: ["RESTAURANT", "CAFE"],
+    to: "/kot-masters/menu",
+    linkLabel: "Configure",
+  },
+  {
+    id: "kds-settings",
+    kind: "link",
+    category: "pos",
+    group: "Restaurant POS",
+    label: "Kitchen display (KDS) settings",
+    description: "Order timer thresholds are set on the Kitchen Display screen.",
+    scope: "tenant",
+    keywords: ["kds", "kitchen", "display", "timer", "caution", "critical"],
+    permission: "KOT",
+    requiresCategory: ["RESTAURANT", "CAFE"],
+    to: "/kds",
+    linkLabel: "Open KDS",
+  },
+
+  // -------------------------------------------------------------- Dashboard
+  {
+    id: "dashboard-shortcuts",
+    kind: "link",
+    category: "dashboard",
+    group: "Shortcuts",
+    label: "Dashboard shortcuts",
+    description: "Add, remove and reorder the quick-action buttons on your dashboard (saved in this browser).",
+    scope: "user",
+    keywords: ["shortcut", "quick action", "dashboard"],
+    permission: "DASHBOARD",
+    to: "/settings/dashboard-shortcuts",
+    linkLabel: "Manage",
+  },
+];
+
+export function isEntryVisible(entry: SettingEntry, ctx: SettingsContext): boolean {
+  if (entry.permission && !hasPermission(ctx.permissions, entry.permission)) return false;
+  if (entry.requiresCategory) {
+    const category = (ctx.businessCategory ?? "").toUpperCase();
+    if (!entry.requiresCategory.includes(category)) return false;
+  }
+  return true;
+}
+
+export function matchesQuery(entry: SettingEntry, query: string): boolean {
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+  const categoryLabel = SETTING_CATEGORIES.find((c) => c.id === entry.category)?.label ?? "";
+  const haystack = [entry.label, entry.description, entry.group, categoryLabel, ...(entry.keywords ?? [])]
+    .join(" ")
+    .toLowerCase();
+  return tokens.every((t) => haystack.includes(t));
+}
+
+export function canEditToggle(entry: ToggleSetting | SelectSetting, ctx: SettingsContext): boolean {
+  return !entry.adminOnlyEdit || (ctx.role ?? "").toLowerCase() === "admin";
+}
+
+export function visibleEntries(ctx: SettingsContext, query = "", registry: SettingEntry[] = SETTINGS_REGISTRY) {
+  return registry.filter((e) => isEntryVisible(e, ctx) && matchesQuery(e, query));
+}
+
+// Categories that currently hold at least one visible entry (empty ones are never shown).
+export function visibleCategories(ctx: SettingsContext, query = "", registry: SettingEntry[] = SETTINGS_REGISTRY) {
+  const entries = visibleEntries(ctx, query, registry);
+  return SETTING_CATEGORIES.map((c) => ({ ...c, count: entries.filter((e) => e.category === c.id).length })).filter(
+    (c) => c.count > 0,
+  );
+}

@@ -209,6 +209,12 @@ export default function BankReconciliationPage() {
 
   const handleClearedDateChange = (row: BankReconciliationRow, value: string) => {
     const clearedDate = value || null;
+    // An unreconciled line carries no saved clearing date: keep the picked date locally and send it
+    // with the reconcile tick. Only a reconciled line is saved here (the server rejects a changed date).
+    if (!row.is_reconciled) {
+      updateRow(row.id, { cleared_date: clearedDate });
+      return;
+    }
     void withRowPending(row.id, async () => {
       try {
         const res = await setLineReconciliation(row.id, { cleared_date: clearedDate, is_reconciled: row.is_reconciled });

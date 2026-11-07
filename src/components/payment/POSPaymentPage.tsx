@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isUncertainOutcome, posCheckoutStore } from "./checkoutIdempotency";
+import { posLineTaxId } from "../../pages/billing/posCheckoutGuards";
 import { Building2, Download, Plus, Save, User, X } from "lucide-react";
 
 import { CustomerModal, PaymentModeModal } from "../POS/modals";
@@ -180,9 +181,11 @@ export default function POSPaymentPage({
   // backend's own resolver (utils.countryConfig.resolve_tenant_currency)
   // is the one that decides.
   const tenantCurrencyRef = useRef<string>("");
+  const [tenantCurrencyLabel, setTenantCurrencyLabel] = useState("");
   useEffect(() => {
     getTenantCurrency().then((currency) => {
       tenantCurrencyRef.current = currency;
+      setTenantCurrencyLabel(currency);
     });
   }, []);
 
@@ -430,6 +433,7 @@ export default function POSPaymentPage({
       rate: Number(item.price || item.rate || 0),
       discount_pct: Number(item.discount_pct || 0),
       tax_pct: Number(item.tax_pct || 0),
+      tax_id: posLineTaxId(item, hasKotContext),
       batch_id: item.batch_id ? Number(item.batch_id) : undefined,
       bundle_id: item.bundle_id ? Number(item.bundle_id) : undefined,
       bundle_instance_id: item.bundle_instance_id || undefined,
@@ -518,6 +522,7 @@ export default function POSPaymentPage({
       subtotal: savedInvoice?.sub_total ?? taxableSubTotal,
       taxAmount: savedInvoice?.tax_amount ?? taxAmount,
       discount: savedInvoice?.discount_amount ?? Number(discount.amount || 0),
+      adjustment: savedInvoice?.adjustment_amount ?? Number(adjustmentTotal || 0),
       total: savedInvoice?.grand_total ?? grandTotal,
       amountInWords: "",
       terms: "",
@@ -848,7 +853,7 @@ export default function POSPaymentPage({
                 ) : (
                   <div className="flex items-center justify-between rounded-lg border border-[#0146AD] px-4 py-3 text-[#263955]">
                     <span className="text-base font-bold">Grand Total:</span>
-                    <span className="text-lg font-bold">INR {grandTotal.toFixed(2)}</span>
+                    <span className="text-lg font-bold">{tenantCurrencyLabel} {grandTotal.toFixed(2)}</span>
                   </div>
                 )}
               </div>

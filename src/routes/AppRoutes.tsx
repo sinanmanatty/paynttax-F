@@ -147,7 +147,7 @@ import KotReportPage from "../pages/reports/KotReportPage";
 // SETTINGS
 // ======================================================
 
-import SettingsPage from "../pages/settings/settingsPage";
+import GeneralSettingsPage from "../pages/settings/GeneralSettingsPage";
 import DashboardShortcutsPage from "../pages/settings/DashboardShortcutsPage";
 
 // ======================================================
@@ -1262,15 +1262,21 @@ export default function AppRoutes() {
 
 
       <Route
-        path="/SettingsPage"
+        path="/settings/general"
         element={
           <ProtectedRoute
             allowedRoles={["admin", "user"]}
             permission="SETTINGS"
           >
-            <SettingsPage />
+            <GeneralSettingsPage />
           </ProtectedRoute>
         }
+      />
+
+      {/* Legacy Settings landing page -- kept so existing links/bookmarks still work. */}
+      <Route
+        path="/SettingsPage"
+        element={<Navigate to="/settings/general" replace />}
       />
 
       <Route

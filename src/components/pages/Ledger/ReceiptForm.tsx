@@ -1,6 +1,6 @@
 // components/pages/Ledger/LedgerForm_FIXED.tsx
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   getCustomerInvoices,
   getSupplierBills,
@@ -359,9 +359,33 @@ export default function LedgerForm({
     return true;
   };
 
+  // Synchronous double-click guard: `submitting` state updates asynchronously, so two clicks in the same
+  // tick would both pass and post the receipt/payment twice. Released in the finally below.
+  const submitInFlight = useRef(false);
+
+  // Submission key: one per logical submission. Reused while the payload is unchanged, so a retry after a
+  // timeout / uncertain network failure returns the already-saved document; a changed payload or a
+  // successful save starts a new key.
+  const attempt = useRef<{ sig: string; key: string }>({ sig: "", key: "" });
+  const keyFor = (payload: object): string => {
+    const sig = JSON.stringify(payload);
+    if (attempt.current.sig !== sig) {
+      attempt.current = {
+        sig,
+        key:
+          typeof crypto !== "undefined" && "randomUUID" in crypto
+            ? crypto.randomUUID()
+            : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`,
+      };
+    }
+    return attempt.current.key;
+  };
+
   const handleSubmit = async () => {
+    if (submitInFlight.current) return;
     if (!validateForm()) return;
 
+    submitInFlight.current = true;
     setSubmitting(true);
     setError(null);
 
@@ -390,9 +414,10 @@ export default function LedgerForm({
         };
 
         const response =
-          await createReceipt(payload);
+          await createReceipt({ ...payload, idempotency_key: keyFor(payload) });
 
         if (response.data.success) {
+          attempt.current = { sig: "", key: "" };
           setSuccess(true);
           // Reset form
           setSelectedBankId(null);
@@ -431,9 +456,10 @@ export default function LedgerForm({
         };
 
         const response =
-          await createPayment(payload);
+          await createPayment({ ...payload, idempotency_key: keyFor(payload) });
 
         if (response.data.success) {
+          attempt.current = { sig: "", key: "" };
           setSuccess(true);
           // Reset form
           setSelectedBankId(null);
@@ -461,6 +487,7 @@ export default function LedgerForm({
         "Error submitting form";
       setError(errorMsg);
     } finally {
+      submitInFlight.current = false;
       setSubmitting(false);
     }
   };

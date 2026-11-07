@@ -44,7 +44,9 @@ import {
   getNextAdjustmentNo,
   createStockAdjustment,
   type StockAdjustmentItemPayload,
+  type StockAdjustmentPayload,
 } from "../../services/inventory/stockAdjustmentService";
+import { createCheckoutStore, isUncertainOutcome } from "../../components/payment/checkoutIdempotency";
 import { getBatchByBarcode, type Batch } from "../../services/inventory/batchService";
 import {
   getStockAdjustmentTypes,
@@ -145,6 +147,7 @@ export default function StockAdjustmentPage() {
   const [successOpen, setSuccessOpen] = useState(false);
   const [savedAdjustmentNo, setSavedAdjustmentNo] = useState("");
   const printAfterSaveRef = useRef(false);
+  const adjustmentStoreRef = useRef(createCheckoutStore<StockAdjustmentPayload>());
   const [tenantCurrency, setTenantCurrency] = useState("");
   useEffect(() => {
     getTenantCurrency().then(setTenantCurrency).catch(() => {});
@@ -492,14 +495,47 @@ export default function StockAdjustmentPage() {
 
     setSubmitting(true);
     try {
-      await createStockAdjustment({
+      const payload: StockAdjustmentPayload = {
         reference_no: referenceNo || null,
         stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : null,
         employee_id: formState.employee_id ? Number(formState.employee_id) : null,
         adjustment_date: adjustmentDate || null,
         narration: formState.narration || null,
         items,
-      });
+      };
+      // One idempotency key per logical save. After an uncertain outcome (no response /
+      // gateway timeout) the original key AND request are resent unchanged, so a retry
+      // can never post the adjustment twice.
+      const store = adjustmentStoreRef.current;
+      const resumed = store.resume(payload);
+      if (resumed.kind === "conflict") {
+        toast.error(
+          "The previous save was not confirmed and the form has changed. Check the Stock Adjustment report for the earlier entry, then press Save again to save the changed adjustment.",
+          { duration: 8000 },
+        );
+        return;
+      }
+      let key: string;
+      let sendPayload: StockAdjustmentPayload;
+      if (resumed.kind === "resume") {
+        key = resumed.key;
+        sendPayload = resumed.payload;
+      } else {
+        sendPayload = payload;
+        key = store.start(payload, payload).key;
+      }
+      try {
+        await createStockAdjustment({ ...sendPayload, idempotency_key: key });
+      } catch (err: any) {
+        const uncertain = isUncertainOutcome(err);
+        store.settle(uncertain ? "uncertain" : "rejected");
+        if (uncertain) {
+          toast.error("Save not confirmed. Press Save again to retry safely, or check the Stock Adjustment report.", { duration: 8000 });
+          return;
+        }
+        throw err;
+      }
+      store.settle("success");
 
       if (shouldPrint) {
         printAfterSaveRef.current = false;

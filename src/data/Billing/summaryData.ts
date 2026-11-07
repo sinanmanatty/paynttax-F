@@ -139,7 +139,7 @@ export const summaryData: Record<string, SummaryConfig> = {
   purchase: {
     rows: [
       { label: "Sub Total", type: "subTotal" },
-      { label: "Tax", type: "tax" },
+      { label: "Taxable Amount", type: "taxableAmount" },
       { label: "Tax Amt", type: "taxAmt" },
       { label: "Adjustment Entry", type: "adjustment" },
       { label: "Grand Total", type: "grandTotal" },
@@ -154,7 +154,7 @@ export const summaryData: Record<string, SummaryConfig> = {
   purchase_return: {
     rows: [
       { label: "Sub Total", type: "subTotal" },
-      { label: "Tax", type: "tax" },
+      { label: "Taxable Amount", type: "taxableAmount" },
       { label: "Tax Amt", type: "taxAmt" },
       { label: "Adjustment Entry", type: "adjustment" },
       { label: "Grand Total", type: "grandTotal" },
@@ -169,7 +169,7 @@ export const summaryData: Record<string, SummaryConfig> = {
   purchase_order: {
     rows: [
       { label: "Sub Total", type: "subTotal" },
-      { label: "Tax", type: "tax" },
+      { label: "Taxable Amount", type: "taxableAmount" },
       { label: "Tax Amt", type: "taxAmt" },
       { label: "Grand Total", type: "grandTotal" },
     ],

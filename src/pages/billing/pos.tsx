@@ -25,6 +25,7 @@ import PrinterTypeDialog from "../../components/print/PrinterTypeDialog";
 import type { PrintMode } from "../../context/PrintSettingsContext";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { usePrintableBanks } from "../../utils/printBankDetails";
+import { usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 import { buildSavedInvoicePrintSnapshot } from "../../utils/savedInvoicePrint";
 
 import POSHeader from "../../components/POS/POSHeader";
@@ -75,7 +76,7 @@ import {
 import { todayLocalDate } from "../../utils/localDate";
 import { findProductByBarcode } from "../../utils/barcodeMatch";
 import { hasPayableItems } from "./posCheckoutGuards";
-import { blockEditWhileBrowsing, createBrowseStash, type ActiveSaleSnapshot } from "./posBrowseStash";
+import { blockEditWhileBrowsing, browsedInvoiceTotal, createBrowseStash, type ActiveSaleSnapshot } from "./posBrowseStash";
 import { round4 } from "../../utils/taxCalculation";
 import { calcPreviewSalesLine, registerMarginProducts } from "../../utils/marginPreview";
 import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
@@ -149,9 +150,12 @@ const normalizeProduct = (product: any) => {
       product.category ??
       "",
     unit: product.unit_name ?? product.unit ?? "Nos",
+    // Tax Master first (the product's default sales tax rate is the authoritative one; the stored
+    // sale_tax_percent can be stale after a Tax Master rate change).
     tax_pct:
       Number(
-        product.sale_tax_percent ??
+        (product.default_sales_tax_id ? product.default_sales_tax_rate : undefined) ??
+          product.sale_tax_percent ??
           product.tax_pct ??
           product.tax_rate ??
           product.vat ??
@@ -164,6 +168,7 @@ export default function POS() {
   const businessCategory = useAuthStore((state) => state.businessCategory);
   const canUseSerializedInventory = businessCategory === "HYPERMARKET";
   const navigate = useNavigate();
+  const { currencySymbol: tenantCurrency } = usePrintCompanyProfile();
 
   const [openDrawer, setOpenDrawer] = useState(false);
   // Product Create/Edit drawer -- shared by the header's "Add Item" button
@@ -1796,7 +1801,9 @@ export default function POS() {
   // can never drift out of sync on business logic.
   const sidebarSharedProps = {
     cart: pricedCart,
-    total: grandTotal,
+    // Saved invoice view shows the saved grand total (adjustment/header discount included).
+    total: browsedInvoiceTotal(browsingInvoiceFull, grandTotal),
+    currency: tenantCurrency,
     updateQty,
     onEditItem: (item: (typeof cart)[number]) => {
       if (blockEdit()) return;
@@ -2065,7 +2072,7 @@ export default function POS() {
                 {cart.length} item{cart.length === 1 ? "" : "s"}
               </span>
               <span className="text-base font-bold">
-                INR {grandTotal.toFixed(2)}
+                {tenantCurrency} {browsedInvoiceTotal(browsingInvoiceFull, grandTotal).toFixed(2)}
               </span>
               <span className="rounded-md bg-white/15 px-3 py-2 text-sm font-bold">
                 View Cart

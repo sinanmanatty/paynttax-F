@@ -45,6 +45,7 @@ import { getBatchByBarcode, resolveBatchForSale } from "../../services/inventory
 import { getBundleByBarcode } from "../../services/inventory/bundleService";
 import { prepareBundleComponents } from "../../services/inventory/bundleCart";
 import { resolveBatchPrice } from "../../utils/batchPricing";
+import { isUnmappedTaxLine } from "../../utils/purchaseOrderTaxMapping";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { useAuthStore } from "../../store/authStore";
 import { offerPreviewKey } from "../../services/billing/promotionSelection";
@@ -57,6 +58,7 @@ import { clampReturnQuantity } from "../../services/billing/salesReturnQuantitie
 import type { InvoiceOut } from "../../services/billing/invoiceService";
 import { historicalInvoiceRows } from "../../pages/billing/invoiceEditSafety";
 import HistoricalInvoiceRows from "./HistoricalInvoiceRows";
+import { previewSourceReturn, type SourceLine } from "../../utils/purchaseReturnSourcePreview";
 
 // Batches originate on the purchase side — only these document types get
 // the "Create New Batch" option; everywhere else (sales side) can only
@@ -281,6 +283,8 @@ const makeEmptyRow = (): Row => ({
   // reverses offer usage for, if any. 0 means "none", same sentinel
   // convention as kot_item_id above (Row's value union has no null).
   source_invoice_item_id: 0,
+  // Purchase Return "from purchase": the exact PurchaseItem this row returns (0 = none, same sentinel as above).
+  purchase_item_id: 0,
   reason: "",
   batch_id: 0,
   batch_no: "",
@@ -384,6 +388,10 @@ export interface PresetItem {
   // use — without it, CGST/SGST breakdown can never be shown or saved.
   tax_id?: number | null;
   tax_pct?: number;
+  /** Source PurchaseItem.id (Purchase Return from an existing purchase). */
+  purchase_item_id?: number | null;
+  /** Saved line discount % of the source line (Purchase Return from a purchase). */
+  dis_pct?: number;
   sub_label?: string; // small grey text under the product name (e.g. "Purchased 10 · Returned 2")
 }
 
@@ -496,6 +504,13 @@ interface Props {
    * "itemsTotal - discount + adjustment" still yields the right grand total.
    */
   headerDiscount?: number;
+  /** Purchase Invoice (ACC-06H2) and Purchase Order (ACC-06H2B): the header discount is allocated to the lines
+   *  BEFORE VAT, exactly as the backend does for tax_calc_version 2. false/omitted keeps the legacy calculation
+   *  (a saved legacy purchase / a legacy Purchase Order). */
+  headerDiscountBeforeTax?: boolean;
+  /** Purchase Order -> Purchase Invoice conversion (ACC-06J): a line that carries VAT but has no Tax Master entry is
+   *  shown as "Unmapped tax" (never "No Tax"). Off elsewhere, so saved purchases and drafts render as before. */
+  flagUnmappedTax?: boolean;
   /** Server-produced PRICE_DISCOUNT previews for live invoice display.
    * Backend resolves every promotion again before saving. */
   offerPreviews?: Record<string, {
@@ -521,6 +536,9 @@ interface Props {
    * `undefined`/omit to keep normal free-entry behaviour.
    */
   presetItems?: PresetItem[];
+  /** Purchase Return from a purchase: the saved source lines (get_returnable_items). When set, the linked rows show the
+   *  server-derived values (saved line values x qty / purchased qty, final-quantity remainder) instead of qty x rate. */
+  sourceLines?: SourceLine[];
   /** Message shown in the table body when presetItems is an empty array. */
   emptyMessage?: string;
   /** Loading state shown instead of rows / empty message (preset mode only). */
@@ -725,6 +743,8 @@ export default function ProductTable({
   onTaxComponentsChange,
   onTaxRateChange,
   headerDiscount = 0,
+  headerDiscountBeforeTax = false,
+  flagUnmappedTax = false,
   offerPreviews,
   cartPromotionPreviews = [],
   declinedOfferCampaignIds = [],
@@ -732,6 +752,7 @@ export default function ProductTable({
   offerCurrency,
   rewardDisplayLines = [],
   presetItems,
+  sourceLines,
   emptyMessage = "No items available.",
   loadingPreset = false,
   loadingMessage = "Loading items...",
@@ -981,7 +1002,8 @@ export default function ProductTable({
           rate: p.rate,
           tax_id: p.tax_id ?? 0,
           tax_pct: p.tax_pct ?? 0,
-          dis_pct: 0,
+          purchase_item_id: p.purchase_item_id ?? 0,
+          dis_pct: p.dis_pct ?? 0,
           selected: Boolean(p.initial_qty),
         }),
       ),
@@ -1073,8 +1095,38 @@ export default function ProductTable({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [marginProductsReady]);
 
+  // Purchase Return from a purchase: linked rows take the amounts the server will save (utils/
+  // purchaseReturnSourcePreview.ts mirrors _derive_source_values), so line tax / totals are not recomputed from
+  // qty x rate. Tax-inclusive and exclusive purchases read the same saved values. Other types are untouched.
+  const withSourceValues = (list: Row[]): Row[] => {
+    if (type !== "purchase_return" || !sourceLines?.length) return list;
+    const positions: number[] = [];
+    const requests: { purchase_item_id: number; qty: number }[] = [];
+    list.forEach((r, i) => {
+      const id = Number(r.purchase_item_id) || 0;
+      if (r.selected && Number(r.qty) > 0 && id > 0) {
+        positions.push(i);
+        requests.push({ purchase_item_id: id, qty: Number(r.qty) });
+      }
+    });
+    if (requests.length === 0) return list;
+    const { lines } = previewSourceReturn(sourceLines, requests);
+    return list.map((r, i) => {
+      const v = lines[positions.indexOf(i)];
+      if (!v) return r;
+      return {
+        ...r,
+        amount: v.amount,
+        dis_amt: v.discount_amount,
+        tax_amt: v.tax_amount,
+        total: v.total,
+        components: splitComponents(v.tax_amount, Number(r.tax_pct) || 0, componentsByTax[Number(r.tax_id) || 0] || [], "purchase"),
+      };
+    });
+  };
+
   const promotionRows = useMemo<Row[]>(
-    () => historicalInvoice ? historicalInvoiceRows(historicalInvoice) : rows.map((row) => {
+    () => withSourceValues(historicalInvoice ? historicalInvoiceRows(historicalInvoice) : rows.map((row) => {
       if (type !== "billing" || !offerPreviews) return row;
       const preview = offerPreviews[offerPreviewKey(Number(row.product_id), Number(row.bundle_id) || undefined, String(row.bundle_instance_id || ""))];
       const qty = Number(row.qty) || 0;
@@ -1091,10 +1143,10 @@ export default function ProductTable({
         dis_pct: effectivePercent,
         server_offer_preview: true,
       }, taxMode);
-    }),
+    })),
     // calcRowWithComponents reads tax/component state listed here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [historicalInvoice, rows, offerPreviews, type, taxMode, componentsByTax, marginProductsReady],
+    [historicalInvoice, rows, offerPreviews, type, taxMode, componentsByTax, marginProductsReady, sourceLines],
   );
 
   // Sales Invoice / Sales Return, each with its OWN document-level
@@ -1109,7 +1161,8 @@ export default function ProductTable({
   // Only unlinked lines can receive this return's new header discount.
   const headerAlloc = useMemo(() => {
     if (historicalInvoice) return null;
-    const hd = (type === "billing" || type === "sales_return" || type === "service_invoice") && !isPresetMode
+    const hd = (type === "billing" || type === "sales_return" || type === "service_invoice"
+      || ((type === "purchase" || type === "purchase_order") && headerDiscountBeforeTax)) && !isPresetMode
       ? Number(headerDiscount) || 0 : 0;
     if (hd <= 0 || promotionRows.length === 0) return null;
 
@@ -1181,14 +1234,14 @@ export default function ProductTable({
         header_discount_amt: calc[i].header_discount_amt,
         components: splitComponents(
           calc[i].tax_amt, Number(r.tax_pct) || 0,
-          componentsByTax[Number(r.tax_id) || 0] || [], "sales",
+          componentsByTax[Number(r.tax_id) || 0] || [], forPurchase ? "purchase" : "sales",
         ),
       })),
       totals: calcSalesInvoiceTotals(calc, hd, 0),
     };
     // marginCostBasisFor reads the shared product cache (marginProductsReady)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [historicalInvoice, promotionRows, headerDiscount, type, isPresetMode, taxMode, componentsByTax, marginProductsReady]);
+  }, [historicalInvoice, promotionRows, headerDiscount, headerDiscountBeforeTax, type, isPresetMode, taxMode, componentsByTax, marginProductsReady]);
   const displayRows = headerAlloc ? headerAlloc.rows : promotionRows;
 
   // ── Expose getItems to parent ─────────────────────────────────────────────
@@ -1228,6 +1281,8 @@ export default function ProductTable({
           // (SalesReturnItemCreate.source_invoice_item_id) get a real
           // nullable value, not a magic 0.
           source_invoice_item_id: Number(r.source_invoice_item_id) || null,
+          // Only a source-linked Purchase Return row carries it; every other page's payload is unchanged.
+          ...(Number(r.purchase_item_id) > 0 ? { purchase_item_id: Number(r.purchase_item_id) } : {}),
           invoice_item_id: Number(r.invoice_item_id) || null,
           ...(type === "billing" ? { bundle_id: Number(r.bundle_id) || undefined,
             bundle_instance_id: String(r.bundle_instance_id || "") || undefined,
@@ -1325,7 +1380,10 @@ export default function ProductTable({
       reportedRows = headerAlloc.rows;
       subTotalOut = headerAlloc.totals.sub_total;
       taxOut = headerAlloc.totals.tax_amount;
-      totalOut = round4(headerAlloc.totals.grand_total + headerAlloc.hd);   // items total, before the discount
+      // Items total, before the discount. A purchase payable keeps the 4dp the backend stores (sum of line totals).
+      totalOut = (type === "purchase" || type === "purchase_order")
+        ? round4(headerAlloc.rows.reduce((s, r) => s + (Number(r.total) || 0), 0) + headerAlloc.hd)
+        : round4(headerAlloc.totals.grand_total + headerAlloc.hd);
       taxableOut = headerAlloc.totals.taxable_amount;
     }
     onTotalChange?.(historicalInvoice
@@ -1882,9 +1940,22 @@ export default function ProductTable({
                             <select
                               value={String(row.tax_id || "")}
                               onChange={(e) => handleTaxSelect(rowIdx, e.target.value)}
-                              className="w-full border-0 px-2 py-1 text-xs focus:outline-none bg-transparent"
+                              title={
+                                (flagUnmappedTax && isUnmappedTaxLine(row))
+                                  ? "This line carries VAT but is not mapped to a Tax Master entry. Select the Tax."
+                                  : undefined
+                              }
+                              className={`w-full border-0 px-2 py-1 text-xs focus:outline-none ${
+                                (flagUnmappedTax && isUnmappedTaxLine(row)) ? "bg-amber-50 font-medium text-amber-800" : "bg-transparent"
+                              }`}
                             >
-                              <option value="">No Tax</option>
+                              {/* A line that carries VAT is never shown as "No Tax": until a Tax is selected it is
+                                  explicitly unmapped (its VAT would otherwise post to a legacy tax ledger). */}
+                              {(flagUnmappedTax && isUnmappedTaxLine(row)) ? (
+                                <option value="">Unmapped tax ({Number(row.tax_pct)}%) - select Tax</option>
+                              ) : (
+                                <option value="">No Tax</option>
+                              )}
                               {taxes.map((tax) => (
                                 <option key={tax.id} value={tax.id}>
                                   {tax.tax_name} (

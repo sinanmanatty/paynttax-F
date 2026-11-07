@@ -52,4 +52,10 @@ describe("POSSidebar reprint behavior", () => {
     fireEvent.click(reprintButton);
     expect(onReprint).toHaveBeenCalledTimes(1);
   });
+
+  it("labels the grand total with the tenant currency, not a hard-coded one", () => {
+    render(<POSSidebar {...defaultProps} currency="AED" total={354} />);
+    expect(screen.getByText(/AED 354\.00/)).toBeTruthy();
+    expect(screen.queryByText(/INR 354/)).toBeNull();
+  });
 });

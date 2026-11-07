@@ -179,7 +179,19 @@ export async function buildInvoicePrintData(row: any, printType: string) {
         ? { taxableAmount: numberValue(item.taxableBase), taxAmount: numberValue(item.taxAmount) }
         : {}),
     })),
-    subtotal: numberValue(row.netValue ?? fieldValue(row, ["Net Value", "Sub Total"])),
+    // Sales Report ("invoice") reprint: the report's Net Value is ex-tax AFTER discounts and EXCLUDES POS
+    // Additional Charges and the signed Round Off. The templates print Subtotal - Discount + Tax + Adjustment = Total,
+    // so Subtotal = Net Value + Additional Charges + Discount (discount is added back once, then the Discount row
+    // takes it off once) and the signed Round Off is passed as `adjustment`. Every other document type is unchanged.
+    subtotal:
+      printType === "invoice"
+        ? numberValue(row.netValue ?? fieldValue(row, ["Net Value", "Sub Total"])) +
+          numberValue(fieldValue(row, ["Additional Charges"])) +
+          numberValue(fieldValue(row, ["Discount", "Discount Amount"]))
+        : numberValue(row.netValue ?? fieldValue(row, ["Net Value", "Sub Total"])),
+    ...(printType === "invoice" && numberValue(fieldValue(row, ["Round Off"])) !== 0
+      ? { adjustment: numberValue(fieldValue(row, ["Round Off"])) }
+      : {}),
     taxAmount: numberValue(row.taxAmount ?? fieldValue(row, ["Tax Amount"])),
     discount: numberValue(fieldValue(row, ["Discount", "Discount Amount"])),
     total: numberValue(row.netAmount ?? fieldValue(row, ["Net Amount", "Grand Total"])),
@@ -188,6 +200,22 @@ export async function buildInvoicePrintData(row: any, printType: string) {
     // Return documents: own number/date, original-invoice reference, saved
     // gross/currency/status (no-op for every other document type).
     ...returnReprintFields(row, printType),
+    // Purchase / Purchase Return reprint (ACC-06G): Net Value is ex-tax AFTER the discount, so Subtotal = Net Value +
+    // Discount (discount deducted once) and the signed Adjustment / Round Off is carried; Subtotal - Discount + Tax +
+    // Adjustment then equals the saved Net Amount. Placed last so it also wins over the return Gross override.
+    ...(printType === "purchase" || printType === "purchase_return" ? purchasePrintTotals(row) : {}),
+  };
+}
+
+function purchasePrintTotals(row: any) {
+  const discount = numberValue(fieldValue(row, ["Discount", "Discount Amount"]));
+  const adjustment = numberValue(fieldValue(row, ["Adjustment", "Round Off"]));
+  return {
+    subtotal:
+      numberValue(row.netValue ?? fieldValue(row, ["Net Value", "Sub Total"])) +
+      numberValue(fieldValue(row, ["Additional Charges"])) +
+      discount,
+    ...(adjustment !== 0 ? { adjustment } : {}),
   };
 }
 
