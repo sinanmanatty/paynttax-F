@@ -128,7 +128,7 @@ describe("negative stock setting", () => {
     renderPage();
     openInventory();
     await waitFor(() => expect(negSwitch().getAttribute("aria-checked")).toBe("false"));
-    expect(screen.getByText(/Sales and POS invoicing are not affected/)).toBeDefined();
+    expect(screen.getByText(/Sales, POS invoicing and other stock-out documents are not controlled by this setting/i)).toBeDefined();
   });
 
   it("administrator saves through the existing /pos-settings update", async () => {
@@ -214,5 +214,34 @@ describe("expiry sale policy", () => {
     renderPage();
     fireEvent.change(screen.getByRole("searchbox", { name: /search settings/i }), { target: { value: "expired" } });
     expect(screen.getByText("Expiry sale policy")).toBeDefined();
+  });
+});
+
+describe("tracking info and read-only accounting facts", () => {
+  it("explains per-product tracking and links to Items, with no company-wide switch", () => {
+    renderPage();
+    openInventory();
+    expect(screen.getByText("Batch tracking")).toBeDefined();
+    expect(screen.getByText("Serial / IMEI tracking")).toBeDefined();
+    const links = screen.getAllByRole("link", { name: /Open Items/ });
+    expect(links).toHaveLength(2);
+    links.forEach((l) => expect(l.getAttribute("href")).toBe("/inventory/add-product"));
+    expect(screen.queryByRole("switch", { name: /batch|serial/i })).toBeNull();
+  });
+
+  it("shows costing and tax terminology as read-only facts and keeps Tax Masters", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /^Accounting/ }));
+    expect(screen.getByText("Moving weighted average")).toBeDefined();
+    expect(screen.getByText("Tax terminology")).toBeDefined();
+    expect(screen.getByRole("link", { name: /Manage/ }).getAttribute("href")).toBe("/creation/tax-tax-models");
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
+  it("states that negative stock does not cover every workflow", () => {
+    renderPage();
+    openInventory();
+    expect(screen.getByText(/not to every workflow/)).toBeDefined();
   });
 });

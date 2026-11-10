@@ -57,8 +57,8 @@ describe("Periodic Inventory Close route access and sidebar configuration", () =
     expect(screen.getByText("periodic-close-page")).toBeTruthy();
   });
 
-  it("sidebar includes Periodic Close under accounting", () => {
+  it("no sidebar lists Periodic Close (removed from the Accounting UI; the route redirects to Payment)", () => {
     const has = (k: string) => flatten(sidebarConfig[k]).some((i) => i.path === PATH);
-    expect(has("admin")).toBe(true);
+    for (const role of Object.keys(sidebarConfig)) expect(has(role), role).toBe(false);
   });
 });

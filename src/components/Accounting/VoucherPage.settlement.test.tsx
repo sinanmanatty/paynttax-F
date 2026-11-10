@@ -56,6 +56,7 @@ vi.mock("../../services/creations/ledgerService", () => ({
 vi.mock("../../services/creations/bankService", () => ({ getBanks: mocks.getBanks, updateBank: mocks.updateBank }));
 vi.mock("../../services/accounting/voucherService", () => ({
   createAccountingVoucher: mocks.createAccountingVoucher,
+  getNextAccountingVoucherNo: vi.fn().mockResolvedValue({ data: { data: { voucher_no: "V-123" } } }),
 }));
 vi.mock("./VoucherControls", () => ({
   PaymentModeSelect: ({ value, onChange, modes, getOptionAction }: any) => (

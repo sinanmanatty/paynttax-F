@@ -38,6 +38,7 @@ vi.mock("../../services/creations/bankService", () => ({
 }));
 vi.mock("../../services/accounting/voucherService", () => ({
   createAccountingVoucher: vi.fn(),
+  getNextAccountingVoucherNo: vi.fn().mockResolvedValue({ data: { data: { voucher_no: "V-123" } } }),
 }));
 
 import PaymentPage from "../../pages/accounting/PaymentPage";

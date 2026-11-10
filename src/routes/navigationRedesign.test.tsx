@@ -120,7 +120,6 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
           "Purchase Return",
           "Purchase Order",
           "Purchase Report",
-          "Item",
           "Stock",
           "Stock Adjustment",
         ].includes(name),
@@ -130,7 +129,6 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
         "Purchase Return",
         "Purchase Order",
         "Purchase Report",
-        "Item",
         "Stock",
         "Stock Adjustment",
       ]);
@@ -145,6 +143,7 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
 
       const childNames = inventoryItem?.children?.map((c) => c.name);
       expect(childNames).toEqual([
+        "Item",
         "Customer",
         "Supplier",
         "Branch",
@@ -207,6 +206,7 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
         .map((l) => l.textContent?.trim())
         .filter((name) =>
           [
+            "Item",
             "Customer",
             "Supplier",
             "Branch",
@@ -228,6 +228,7 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
         );
 
       expect(tabNames).toEqual([
+        "Item",
         "Customer",
         "Supplier",
         "Branch",
@@ -265,7 +266,6 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
             "Debit Note",
             "Purchase Order",
             "Purchase Report",
-            "Item",
             "Stock",
             "Stock Adjustment",
           ].includes(name || ""),
@@ -276,7 +276,6 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
         "Purchase Return",
         "Purchase Order",
         "Purchase Report",
-        "Item",
         "Stock",
         "Stock Adjustment",
       ]);
@@ -355,9 +354,9 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
             "Receipt",
             "Journal",
             "Contra",
-            "Petty Cash",
             "Credit Note",
             "Debit Note",
+            "Petty Cash",
             "Bank Reconciliation",
           ].includes(name || ""),
         );
@@ -367,9 +366,9 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
         "Receipt",
         "Journal",
         "Contra",
-        "Petty Cash",
         "Credit Note",
         "Debit Note",
+        "Petty Cash",
         "Bank Reconciliation",
       ]);
     });
@@ -395,9 +394,9 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
             "Receipt",
             "Journal",
             "Contra",
-            "Petty Cash",
             "Credit Note",
             "Debit Note",
+            "Petty Cash",
             "Bank Reconciliation",
           ].includes(name || ""),
         );
@@ -407,9 +406,9 @@ describe("PAYNTTAX Frontend Navigation Redesign", () => {
         "Receipt",
         "Journal",
         "Contra",
-        "Petty Cash",
         "Credit Note",
         "Debit Note",
+        "Petty Cash",
       ]);
       expect(tabNames).not.toContain("Bank Reconciliation");
     });
