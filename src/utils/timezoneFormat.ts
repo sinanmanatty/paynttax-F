@@ -1,4 +1,22 @@
 import { getTenantTimezone } from "./tenant";
+import { todayLocalDate } from "./localDate";
+
+/** The company's current business date as "YYYY-MM-DD" in the tenant timezone (browser-local if none is set). */
+export function tenantToday(): string {
+  const tz = getTenantTimezone();
+  if (!tz) return todayLocalDate();
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  } catch {
+    return todayLocalDate();
+  }
+}
+
+/** Opening-balance date to send: only with a non-zero balance and a chosen date; calendar date, no timezone. */
+export function openingBalanceDatePayload(f: { opening_balance?: unknown; opening_balance_date?: unknown } | null | undefined): string | undefined {
+  const date = f?.opening_balance_date ? String(f.opening_balance_date).slice(0, 10) : "";
+  return Number(f?.opening_balance || 0) !== 0 && date ? date : undefined;
+}
 
 // Presentation of stored TIMESTAMPS (created_at etc.) in the company's IANA
 // timezone. Never use these for business DATE fields (invoice_date,

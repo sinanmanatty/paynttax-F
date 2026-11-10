@@ -283,7 +283,7 @@ export default function BankReconciliationPage() {
 
   return (
     <Layout>
-      <div className="flex min-h-[calc(100vh-96px)] flex-col space-y-3">
+      <div className="flex min-h-[calc(100vh-96px)] flex-col space-y-2">
         <Breadcrumb type="bank_reconciliation" />
         <ModuleTabs type="accounting" />
         <MineWhiteBody>

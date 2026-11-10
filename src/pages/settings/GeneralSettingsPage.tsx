@@ -117,6 +117,13 @@ export default function GeneralSettingsPage() {
   };
 
   const renderControl = (entry: SettingEntry) => {
+    if (entry.kind === "info") {
+      return (
+        <span className="inline-flex items-center rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-gray-700 ring-1 ring-gray-200">
+          {entry.value()}
+        </span>
+      );
+    }
     if (entry.kind === "link") {
       return (
         <Link
@@ -158,7 +165,7 @@ export default function GeneralSettingsPage() {
   };
 
   const renderNote = (entry: SettingEntry) => {
-    if (entry.kind === "link") return null;
+    if (entry.kind === "link" || entry.kind === "info") return null;
     const state = toggles[entry.id];
     if (state?.error) {
       return (

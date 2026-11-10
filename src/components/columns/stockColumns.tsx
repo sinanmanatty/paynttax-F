@@ -1,4 +1,5 @@
 import type { StockRow } from "../../types/reportsPageType";
+import { getTenantTaxProfile } from "../../utils/taxLabels";
 import type { Column } from "../Billing/NormalTable";
 
 const toNumber = (value: unknown) => Number(value ?? 0) || 0;
@@ -26,7 +27,8 @@ export const stockColumns: Column<StockRow>[] = [
     label: "SELLING PRICE",
     render: (row) => `INR ${formatAmount(row.sellingPrice)}`,
   },
-  { key: "vat", label: "VAT %" },
+  // Country-aware (GST % / VAT % / Tax %), resolved at render time.
+  { key: "vat", get label() { return getTenantTaxProfile().taxRateLabel.toUpperCase(); } },
   {
     key: "cost",
     label: "COST",

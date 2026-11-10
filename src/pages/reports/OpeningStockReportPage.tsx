@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { getTenantTaxProfile } from "../../utils/taxLabels";
 import toast from "react-hot-toast";
 
 import Layout from "../../components/layout/Layout";
@@ -54,7 +55,7 @@ const printColumns = [
   { key: "barcodeSource", label: "Source" },
   { key: "category", label: "Category" },
   { key: "sellingPrice", label: "Selling Price", format: "currency" as const },
-  { key: "vat", label: "VAT %", format: "number" as const },
+  { key: "vat", get label() { return getTenantTaxProfile().taxRateLabel; }, format: "number" as const },
   { key: "purchaseCost", label: "Cost", format: "currency" as const },
   { key: "quantity", label: "Opening Stock", format: "number" as const },
   { key: "openingValue", label: "Opening Stock Value", format: "currency" as const },
@@ -76,7 +77,7 @@ const columns: Column<OpeningStockReportRow>[] = [
     label: "SELLING PRICE",
     render: (row) => formatAmount(row.sellingPrice),
   },
-  { key: "vat", label: "VAT %" },
+  { key: "vat", get label() { return getTenantTaxProfile().taxRateLabel.toUpperCase(); } },
   {
     key: "purchaseCost",
     label: "COST",

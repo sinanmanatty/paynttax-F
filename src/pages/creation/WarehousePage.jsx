@@ -1,11 +1,15 @@
 import { Link } from "react-router-dom";
 import Layout from "../../components/layout/Layout";
+import Breadcrumb from "../../components/common/Breadcrumb";
+import ModuleTabs from "../../components/common/ModuleTabs";
 import { BranchWarehouseManager } from "./BranchPage";
 
 export default function WarehousePage() {
   return (
     <Layout>
-      <div className="space-y-4">
+      <div className="space-y-3">
+        <Breadcrumb type="warehouse" />
+        <ModuleTabs type="creation" />
         <div className="rounded-lg bg-white p-4">
           <h1 className="text-xl font-semibold">Warehouse Management</h1>
           <p className="text-sm text-slate-600">Manage tenant warehouses and branch access without changing stock ownership.</p>

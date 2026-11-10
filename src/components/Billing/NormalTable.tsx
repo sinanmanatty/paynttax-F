@@ -94,6 +94,8 @@ type Props<T> = {
   actionsWidth?: string;
   /** Show responsive row cards below xl while preserving desktop table behavior. */
   cardsBelowDesktop?: boolean;
+  /** While true and there are no rows yet, show "Loading…" instead of the empty-state illustration. */
+  loading?: boolean;
 };
 
 export default function NormalTable<T extends object>({
@@ -113,6 +115,7 @@ export default function NormalTable<T extends object>({
   fixedLayout = false,
   actionsWidth,
   cardsBelowDesktop = false,
+  loading = false,
 }: Props<T>) {
   const { t } = useLanguage();
   const [page, setPage] = useState(1);
@@ -518,7 +521,11 @@ export default function NormalTable<T extends object>({
                   }
                   className="py-10"
                 >
-                  <TableEmptyIllustration />
+                  {loading ? (
+                    <div className="text-center text-sm text-slate-400">Loading…</div>
+                  ) : (
+                    <TableEmptyIllustration />
+                  )}
                 </td>
               </tr>
             )}
@@ -684,7 +691,11 @@ export default function NormalTable<T extends object>({
             {paginatedData.length === 0 && (
               <tr className={cardsBelowDesktop ? "col-span-full" : ""}>
                 <td className="py-10">
-                  <TableEmptyIllustration />
+                  {loading ? (
+                    <div className="text-center text-sm text-slate-400">Loading…</div>
+                  ) : (
+                    <TableEmptyIllustration />
+                  )}
                 </td>
               </tr>
             )}

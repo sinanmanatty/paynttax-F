@@ -33,6 +33,7 @@ export type PageType =
   | "unit"
   | "barcode_series"
   | "stockLocation"
+  | "warehouse"
   | "counter"
   | "department"
   | "ledger"

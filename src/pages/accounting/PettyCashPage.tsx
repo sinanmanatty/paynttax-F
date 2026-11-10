@@ -67,7 +67,8 @@ export default function PettyCashPage() {
   const [fromDate, setFromDate] = useState(firstDayOfMonth());
   const [toDate, setToDate] = useState(today());
   const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [loading, setLoading] = useState(false);
+  // Start true: first fetch runs on mount, so never flash the empty state.
+  const [loading, setLoading] = useState(true);
   const [funds, setFunds] = useState<PettyCashFund[]>([]);
   const [cancelTarget, setCancelTarget] = useState<Expense | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -222,7 +223,7 @@ export default function PettyCashPage() {
 
   return (
     <Layout>
-      <div className="flex min-h-[calc(100vh-96px)] flex-col space-y-3">
+      <div className="flex min-h-[calc(100vh-96px)] flex-col space-y-2">
         <Breadcrumb type="petty_cash" />
         <ModuleTabs type="accounting" />
         <MineWhiteBody>

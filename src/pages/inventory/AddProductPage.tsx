@@ -356,9 +356,9 @@ export default function AddProductPage() {
 
   return (
     <Layout>
-      <div className="space-y-2">
+      <div className="space-y-3">
         <Breadcrumb type="add_product" />
-        <ModuleTabs type="inventory" />
+        <ModuleTabs type="creation" />
 
         <MineWhiteBody>
           <BillingHeaderCard

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { openingBalanceDatePayload } from "../../utils/timezoneFormat";
 import RightDrawer from "../common/RightDrawer";
 import CustomerForm from "../creation/CustomerForm";
 import { createCustomer } from "../../services/creations/customerService";
@@ -43,6 +44,7 @@ export default function CustomerCreationDrawer({ open, onClose, onCreated }: Pro
         is_vendor: formData?.is_vendor || false,
         opening_type: formData?.opening_type || "Debit",
         opening_balance: Number(formData?.opening_balance || 0),
+        opening_balance_date: openingBalanceDatePayload(formData),
         phone_number: formData?.phone_number || "",
         pricelist: formData?.pricelist || "",
         sub_ledger: formData?.sub_ledger || false,

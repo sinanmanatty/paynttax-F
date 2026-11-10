@@ -7,6 +7,7 @@ import StateField from "../common/StateField";
 import { isStateValidForCountry } from "../../utils/countryStates";
 import { taxRegistrationLabel, taxRegistrationPlaceholder, stateLabel } from "../../utils/taxLabels";
 import { getTenantCountry } from "../../utils/tenant";
+import { tenantToday } from "../../utils/timezoneFormat";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 
 interface CustomerFormProps {
@@ -55,6 +56,7 @@ const emptyForm = (isSupplierForm: boolean) => ({
   is_customer: false,
   opening_type: "Credit",
   opening_balance: 0,
+  opening_balance_date: tenantToday(),
   phone_number: "",
   pricelist: "",
   sub_ledger: false,
@@ -86,6 +88,13 @@ export default function CustomerForm({
     makeInvoiceRow(),
   ]);
   const [formData, setForm] = useState(() => emptyForm(isSupplierForm));
+  // A posted opening balance keeps its date; the date can only change together with the figure (backend rule).
+  const openingDateLocked =
+    mode === "edit" &&
+    !!initialData &&
+    Number(initialData.opening_balance || 0) !== 0 &&
+    Number(formData.opening_balance || 0) === Number(initialData.opening_balance || 0) &&
+    formData.opening_type === (initialData.opening_type ?? "Credit");
   const modalRoot = typeof document === "undefined" ? null : document.body;
 
   const handleChange = (
@@ -138,6 +147,10 @@ export default function CustomerForm({
         is_customer: initialData.is_customer ?? initialData.is_vendor ?? false,
         opening_type: initialData.opening_type ?? "Credit",
         opening_balance: initialData.opening_balance ?? 0,
+        // Legacy NULL stays blank; a party with no opening balance yet defaults to today for a new one.
+        opening_balance_date: Number(initialData.opening_balance || 0) === 0
+          ? tenantToday()
+          : String(initialData.opening_balance_date ?? "").slice(0, 10),
         phone_number:
           initialData.phone_number ?? initialData.phone ?? initialData.mobile ?? "",
         pricelist: initialData.pricelist ?? "",
@@ -316,6 +329,18 @@ export default function CustomerForm({
             value={formData.opening_balance}
             onChange={handleChange}
             placeholder="Opening Balance"
+          />
+
+          <input
+            className={`${inputClass} flex-1`}
+            type="date"
+            name="opening_balance_date"
+            value={formData.opening_balance_date ?? ""}
+            onChange={handleChange}
+            max={tenantToday()}
+            disabled={openingDateLocked}
+            title={openingDateLocked ? "Posted opening balance date can only change together with the amount" : "Opening Balance Date"}
+            aria-label="Opening Balance Date"
           />
 
           {isSupplierForm && formData.maintain_billwise && (

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { getTenantTaxProfile } from "../../utils/taxLabels";
 import toast from "react-hot-toast";
 
 import Layout from "../../components/layout/Layout";
@@ -93,7 +94,7 @@ const printColumns = [
   { key: "itemType", label: "Item Type" },
   { key: "stockLocation", label: "Stock Location" },
   { key: "sellingPrice", label: "Selling Price", format: "currency" as const },
-  { key: "vat", label: "VAT %", format: "number" as const },
+  { key: "vat", get label() { return getTenantTaxProfile().taxRateLabel; }, format: "number" as const },
   { key: "cost", label: "Cost", format: "currency" as const },
   { key: "stock", label: "Stock", format: "number" as const },
   { key: "stockValue", label: "Stock Value", format: "currency" as const },
@@ -134,7 +135,7 @@ const stockColumns: Column<StockReportRow>[] = [
     label: "SELLING PRICE",
     render: (row) => formatAmount(row.sellingPrice),
   },
-  { key: "vat", label: "VAT %" },
+  { key: "vat", get label() { return getTenantTaxProfile().taxRateLabel.toUpperCase(); } },
   {
     key: "cost",
     label: "COST",
@@ -260,7 +261,7 @@ function StockExpandedDetails({ row }: { row: StockReportRow }) {
     { label: "Cost", value: `${formatAmount(row.cost)} INR` },
     { label: "Stock Value", value: `${formatAmount(row.stockValue)} INR` },
     { label: "Selling Price", value: `${formatAmount(row.sellingPrice)} INR` },
-    { label: "VAT", value: `${row.vat} %` },
+    { label: getTenantTaxProfile().taxLabel, value: `${row.vat} %` },
   ];
 
   return (

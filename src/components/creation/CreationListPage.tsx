@@ -149,6 +149,7 @@ export default function CreationListPage<T extends { id: number }>({
   config: CreationListPageConfig<T>;
 }) {
   const [rows, setRows] = useState<T[]>([]);
+  const [loadingRows, setLoadingRows] = useState(true);
   const [formData, setFormData] = useState<any>(null);
   const [openDrawer, setOpenDrawer] = useState(false);
   const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");
@@ -190,6 +191,8 @@ export default function CreationListPage<T extends { id: number }>({
       setRows([]);
       setErrorMessage(error?.response?.data?.detail || error?.message || "Unable to load data");
       setErrorPopup(true);
+    } finally {
+      setLoadingRows(false);
     }
   };
 
@@ -448,6 +451,7 @@ export default function CreationListPage<T extends { id: number }>({
             <NormalTable<T>
               columns={config.columns}
               data={displayedData}
+              loading={loadingRows}
               pagination
               fillHeight={config.fillHeight}
               actions={{ edit: true, delete: Boolean(config.remove) }}

@@ -67,9 +67,9 @@ const accountingTabs: ModuleTab[] = [
   { name: "Receipt", path: "/accounting/receipt", permission: "RECEIPT" },
   { name: "Journal", path: "/accounting/journal", permission: "JOURNAL" },
   { name: "Contra", path: "/accounting/contra", permission: "JOURNAL" },
-  { name: "Petty Cash", path: "/accounting/petty-cash", permission: "PETTY_CASH" },
   { name: "Credit Note", path: "/billing/credit-note", permission: "CREDIT_NOTE" },
   { name: "Debit Note", path: "/inventory/debit-note", permission: "DEBIT_NOTE" },
+  { name: "Petty Cash", path: "/accounting/petty-cash", permission: "PETTY_CASH" },
   {
     name: "Bank Reconciliation",
     path: "/accounting/bank-reconciliation",
@@ -95,6 +95,9 @@ const kotTabs: ModuleTab[] = [
     permission: "KOT_MASTERS",
   },
 ];
+
+// Last horizontal scroll offset per tab set; survives page (re)mounts.
+const savedTabScroll: Partial<Record<string, number>> = {};
 
 export default function ModuleTabs({
   type = "billing",
@@ -137,50 +140,55 @@ export default function ModuleTabs({
     if (location.pathname === tabPath) return true;
     if (tabPath === "/creation/tax-tax-models" && location.pathname.startsWith("/creation/tax")) return true;
     if (tabPath === "/creation/offers-combos" && (location.pathname.startsWith("/creation/offers") || location.pathname.startsWith("/creation/combo"))) return true;
+    if (tabPath === "/creation/warehouse" && location.pathname === "/creation/warehouse") return true;
     if (tabPath === "/creation/units-categories" && (location.pathname === "/creation/unit" || location.pathname === "/creation/category")) return true;
     if (tabPath === "/inventory/add-product" && location.pathname.startsWith("/inventory/add-product")) return true;
     return false;
   };
 
-  // Immediate positioning of active tab in the horizontal navigation container ONLY (no smooth animation on initial render)
+  // Each page mounts its own ModuleTabs, so the strip would restart at
+  // scrollLeft 0 and then re-centre the active tab, making the visible
+  // starting tab differ per page. Restore the last scroll position for this
+  // tab set first, and only nudge the minimum distance if the active tab is
+  // still outside the viewport.
   useLayoutEffect(() => {
     const container = containerRef.current;
+    if (!container) return;
+
+    const setScroll = (left: number) => {
+      if (typeof container.scrollTo === "function") {
+        container.scrollTo({ left, behavior: "instant" as ScrollBehavior });
+      } else {
+        container.scrollLeft = left;
+      }
+    };
+
+    const saved = savedTabScroll[type];
+    if (saved !== undefined) setScroll(saved);
+
     const activeTab = activeTabRef.current;
-    if (!container || !activeTab) return;
-
-    const tabOffsetLeft = activeTab.offsetLeft;
-    const tabWidth = activeTab.clientWidth;
-    const containerWidth = container.clientWidth;
-    const currentScrollLeft = container.scrollLeft;
-
-    // If the active tab is already visible within the container viewport, avoid moving the scroll position
-    const isVisible =
-      tabOffsetLeft >= currentScrollLeft &&
-      tabOffsetLeft + tabWidth <= currentScrollLeft + containerWidth;
-
-    if (isVisible) return;
-
-    const targetScrollLeft = Math.max(
-      0,
-      tabOffsetLeft - (containerWidth - tabWidth) / 2,
-    );
-
-    // Immediate initial positioning adjustment rather than a visible smooth animation
-    if (typeof container.scrollTo === "function") {
-      container.scrollTo({
-        left: targetScrollLeft,
-        behavior: "instant" as ScrollBehavior,
-      });
-    } else {
-      container.scrollLeft = targetScrollLeft;
+    if (activeTab) {
+      const tabLeft = activeTab.offsetLeft;
+      const tabRight = tabLeft + activeTab.clientWidth;
+      const viewLeft = container.scrollLeft;
+      const viewRight = viewLeft + container.clientWidth;
+      if (tabLeft < viewLeft) {
+        setScroll(Math.max(0, tabLeft - 16));
+      } else if (tabRight > viewRight) {
+        setScroll(tabRight - container.clientWidth + 16);
+      }
     }
-  }, [location.pathname]);
+    savedTabScroll[type] = container.scrollLeft;
+  }, [location.pathname, type]);
 
   return (
     <div
       ref={containerRef}
       className="overflow-x-auto border-b border-gray-300"
       role="tablist"
+      onScroll={(e) => {
+        savedTabScroll[type] = e.currentTarget.scrollLeft;
+      }}
     >
       <div className="flex w-max min-w-full gap-6 whitespace-nowrap text-sm">
         {filteredTabs.map((tab, i) => {

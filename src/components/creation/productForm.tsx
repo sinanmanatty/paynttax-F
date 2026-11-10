@@ -17,6 +17,8 @@ import { renderBarcodeIntoSvg } from "../../utils/barcodeRender";
 import { calcMarginTaxAmounts } from "../../utils/taxCalculation";
 import { getTenantCurrency } from "../../utils/printCompanyProfile";
 import { formatMoney } from "../../utils/currency";
+import { tenantToday } from "../../utils/timezoneFormat";
+import { formatDisplayDate } from "../../utils/localDate";
 import { useAuthStore } from "../../store/authStore";
 import { apiErrorMessage } from "../../utils/apiError";
 import InfoTooltip from "../common/InfoTooltip";
@@ -37,6 +39,8 @@ export interface OpeningStockRow {
   unit_id: number;
   quantity: number;
   purchase_cost: number;
+  // Business-effective accounting date (calendar date, "YYYY-MM-DD"); null/absent = legacy row.
+  effective_date?: string | null;
   units?: Array<{
     serial_number?: string | null;
     imei1?: string | null;
@@ -1068,6 +1072,18 @@ export default function ProductForm({
   }, [selectedCategory?.id]);
 
   // ── Handlers ────────────────────────────────────────────────────────────────
+  // Historical manual rates (a saved product with a rate but no Tax Master) are preserved: the manual
+  // inputs are gone from the UI, and clearing a Tax Master falls back to the rate the product was loaded
+  // with. A new item, or one loaded with a master, falls back to no tax.
+  const legacySaleTaxPercent =
+    mode === "edit" && initialData && !initialData.default_sales_tax_id
+      ? String(initialData.sale_tax_percent ?? 0)
+      : "0";
+  const legacyPurchaseTaxPercent =
+    mode === "edit" && initialData && !initialData.default_purchase_tax_id
+      ? String(initialData.purchase_tax_percent ?? 0)
+      : "0";
+
   const handleChange = (
     e: React.ChangeEvent<
       HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
@@ -1118,9 +1134,11 @@ export default function ProductForm({
         const next = {
           ...prev,
           default_sales_tax_id: value,
+          // No Tax Master means no tax for a new item. An existing product that was loaded
+          // with a manual rate and no master keeps that historical rate.
           sale_tax_percent: selectedTax
             ? String(selectedTax.sales_rate ?? prev.sale_tax_percent)
-            : prev.sale_tax_percent,
+            : legacySaleTaxPercent,
         };
         return calculatePricing(next, "sale_tax_percent");
       });
@@ -1137,7 +1155,7 @@ export default function ProductForm({
         default_purchase_tax_id: value,
         purchase_tax_percent: selectedPurchaseTax
           ? String(selectedPurchaseTax.purchase_rate ?? prev.purchase_tax_percent)
-          : prev.purchase_tax_percent,
+          : legacyPurchaseTaxPercent,
       }));
     } else {
       setForm((prev) => {
@@ -2183,68 +2201,56 @@ export default function ProductForm({
         {subTab === "PRICING" && (
           <div className="grid grid-cols-1 gap-4 mt-4 text-sm sm:grid-cols-2">
 
+            {/* Tax Master is the only tax source in this form. The selected rate is shown read-only
+                (handleChange keeps it in sale_tax_percent / purchase_tax_percent, so calculations
+                and payloads are unchanged). No master means no tax for a new item; a historical
+                manual rate on an existing product is preserved and only displayed. */}
             <div>
-              <label className="block mb-1 text-gray-600">Sale Tax (%)</label>
-              <input
-                name="sale_tax_percent"
-                type="number"
-                min="0"
-                max="100"
-                step="0.01"
-                className="input"
-                placeholder="0"
-                value={form.sale_tax_percent}
-                onChange={handlePricingFieldChange}
-              />
-            </div>
-
-            <div>
-              <label className="block mb-1 text-gray-600">Purchase Tax (%)</label>
-              <input
-                name="purchase_tax_percent"
-                type="number"
-                min="0"
-                max="100"
-                step="0.01"
-                className="input"
-                placeholder="0"
-                value={form.purchase_tax_percent}
-                onChange={handleChange}
-              />
-            </div>
-
-            <div>
-              <label className="block mb-1 text-gray-600">Default Sales Tax (Tax Master)</label>
+              <label className="block mb-1 text-gray-600">Sales Tax (Tax Master)</label>
               <Select
                 name="default_sales_tax_id"
                 className="input"
                 value={form.default_sales_tax_id}
                 onChange={handleChange}
               >
-                <option value="">None</option>
+                <option value="">No tax</option>
                 {taxes.map((tax) => (
                   <option key={tax.id} value={tax.id}>
                     {tax.tax_name} ({tax.sales_rate}{tax.calculation_type === "percentage" ? "%" : ""})
                   </option>
                 ))}
               </Select>
+              <p className="mt-1 text-xs text-slate-500">
+                {form.default_sales_tax_id
+                  ? `Rate: ${form.sale_tax_percent}% (from Tax Master)`
+                  : toNumber(form.sale_tax_percent) > 0
+                    ? `Existing saved rate: ${form.sale_tax_percent}% (no Tax Master selected)`
+                    : "No tax"}
+              </p>
             </div>
 
             <div>
-              <label className="block mb-1 text-gray-600">Default Purchase Tax (Tax Master)</label>
+              <label className="block mb-1 text-gray-600">Purchase Tax (Tax Master)</label>
               <Select
                 name="default_purchase_tax_id"
                 className="input"
                 value={form.default_purchase_tax_id}
                 onChange={handleChange}
               >
-                <option value="">None</option>
+                <option value="">No tax</option>
                 {taxes.map((tax) => (
                   <option key={tax.id} value={tax.id}>
                     {tax.tax_name} ({tax.purchase_rate}{tax.calculation_type === "percentage" ? "%" : ""})
                   </option>
                 ))}
               </Select>
+              <p className="mt-1 text-xs text-slate-500">
+                {form.default_purchase_tax_id
+                  ? `Rate: ${form.purchase_tax_percent}% (from Tax Master)`
+                  : toNumber(form.purchase_tax_percent) > 0
+                    ? `Existing saved rate: ${form.purchase_tax_percent}% (no Tax Master selected)`
+                    : "No tax"}
+              </p>
             </div>
 
             {portionEnabled ? (
@@ -2709,6 +2715,7 @@ function OpeningStockTab({ entries, setEntries, units, trackingMode }: OpeningSt
   const [unitId, setUnitId] = useState("");
   const [qty, setQty] = useState("");
   const [cost, setCost] = useState("");
+  const [effectiveDate, setEffectiveDate] = useState(() => tenantToday());
   const [primaryIdentifiers, setPrimaryIdentifiers] = useState("");
   const [secondaryImeis, setSecondaryImeis] = useState("");
   const [stockLocations, setStockLocations] = useState<any[]>([]);
@@ -2784,6 +2791,7 @@ function OpeningStockTab({ entries, setEntries, units, trackingMode }: OpeningSt
         unit_id: Number(unitId),
         quantity,
         purchase_cost: parseFloat(cost) || 0,
+        effective_date: effectiveDate || undefined,
         units: serializedUnits,
         location_label: selectedLocation?.name ?? locationId,
         unit_label: selectedUnit?.name ?? unitId,
@@ -2793,6 +2801,7 @@ function OpeningStockTab({ entries, setEntries, units, trackingMode }: OpeningSt
     setUnitId("");
     setQty("");
     setCost("");
+    setEffectiveDate(tenantToday());
     setPrimaryIdentifiers("");
     setSecondaryImeis("");
     toast.success("Opening stock added");
@@ -2897,6 +2906,16 @@ function OpeningStockTab({ entries, setEntries, units, trackingMode }: OpeningSt
             onChange={(e) => setCost(e.target.value)}
           />
         </div>
+        <div>
+          <label className="label">Effective Date</label>
+          <input
+            className="input"
+            type="date"
+            max={tenantToday()}
+            value={effectiveDate}
+            onChange={(e) => setEffectiveDate(e.target.value)}
+          />
+        </div>
       </div>
 
       <button
@@ -2914,6 +2933,7 @@ function OpeningStockTab({ entries, setEntries, units, trackingMode }: OpeningSt
             <th className="border-b border-slate-200 p-3 text-left font-semibold">Stock</th>
             <th className="border-b border-slate-200 p-3 text-left font-semibold">Unit</th>
             <th className="border-b border-slate-200 p-3 text-left font-semibold">Purchase Cost</th>
+            <th className="border-b border-slate-200 p-3 text-left font-semibold">Effective Date</th>
             <th className="border-b border-slate-200 p-3 text-left font-semibold">Identifiers</th>
             <th className="border-b border-slate-200 p-3 text-center font-semibold">Actions</th>
           </tr>
@@ -2921,7 +2941,7 @@ function OpeningStockTab({ entries, setEntries, units, trackingMode }: OpeningSt
         <tbody>
           {entries.length === 0 ? (
             <tr>
-              <td colSpan={6} className="border-b border-slate-200 p-8 text-center text-slate-500">
+              <td colSpan={7} className="border-b border-slate-200 p-8 text-center text-slate-500">
                 No opening stock entries. Use the form above to add stock per location.
               </td>
             </tr>
@@ -2934,6 +2954,7 @@ function OpeningStockTab({ entries, setEntries, units, trackingMode }: OpeningSt
                 <td className="p-3 text-slate-700">{e.quantity}</td>
                 <td className="p-3 text-slate-700">{e.unit_label ?? e.unit_id}</td>
                 <td className="p-3 text-slate-700">{e.purchase_cost}</td>
+                <td className="p-3 text-slate-700">{e.effective_date ? formatDisplayDate(e.effective_date) : "—"}</td>
                 <td className="p-3 text-slate-700">
                   {(e.units || []).map((unit) => unit.imei1 || unit.serial_number).filter(Boolean).join(", ") || "—"}
                 </td>

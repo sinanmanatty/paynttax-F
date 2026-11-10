@@ -1,6 +1,7 @@
 import { getPosSettings, updatePosSettings } from "../../services/creations/posSettingsService";
 import { EXPIRY_SALE_POLICIES, getExpirySalePolicy, saveExpirySalePolicy, type ExpirySalePolicy } from "../../services/inventory/expirySalePolicyService";
 import { hasPermission } from "../../utils/permissionAliases";
+import { getTenantTaxProfile } from "../../utils/taxLabels";
 
 // Typed registry behind Settings > General Settings.
 //
@@ -78,7 +79,14 @@ export type LinkSetting = SettingBase & {
   linkLabel: string;
 };
 
-export type SettingEntry = ToggleSetting | SelectSetting | LinkSetting;
+// Read-only fact derived from existing code or already-loaded tenant data. Never editable and never calls
+// the backend; use it only for values that are accurate without a new endpoint.
+export type InfoSetting = SettingBase & {
+  kind: "info";
+  value: () => string;
+};
+
+export type SettingEntry = ToggleSetting | SelectSetting | LinkSetting | InfoSetting;
 
 export type SettingsContext = {
   role: string | null;
@@ -148,8 +156,9 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
     group: "Stock policy",
     label: "Allow negative stock (KOT and stock adjustments)",
     description:
-      "Applies only to restaurant KOT stock deduction and Stock Adjustments. When off, a KOT or an out-type " +
-      "adjustment that would take the source location below zero is refused. Sales and POS invoicing are not affected.",
+      "Applies only to restaurant KOT stock deduction and Stock Adjustments, not to every workflow. When off, a KOT " +
+      "or an out-type adjustment that would take the source location below zero is refused. Sales, POS invoicing " +
+      "and other stock-out documents are not controlled by this setting.",
     scope: "admin-policy",
     keywords: ["negative", "stock", "kot", "adjustment", "shortfall", "inventory"],
     adapter: negativeStockAdapter,
@@ -171,7 +180,63 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
     adminOnlyEdit: true,
   },
 
+  // Tracking is a per-product property (Item > Pricing/Stock options); there is deliberately no company-wide switch.
+  {
+    id: "tracking-batch",
+    kind: "link",
+    category: "inventory",
+    group: "Tracking configuration",
+    label: "Batch tracking",
+    description:
+      "Configured per product with the Requires batch option. Stock-outs of such a product must then name a valid batch.",
+    scope: "tenant",
+    keywords: ["batch", "lot", "tracking", "expiry", "product"],
+    permission: "ITEM",
+    to: "/inventory/add-product",
+    linkLabel: "Open Items",
+  },
+  {
+    id: "tracking-serial",
+    kind: "link",
+    category: "inventory",
+    group: "Tracking configuration",
+    label: "Serial / IMEI tracking",
+    description:
+      "Configured per product with its tracking mode (Quantity, Serial or IMEI). Tracked products are sold and returned by unit.",
+    scope: "tenant",
+    keywords: ["serial", "imei", "tracking", "unit", "product", "warranty"],
+    permission: "ITEM",
+    to: "/inventory/add-product",
+    linkLabel: "Open Items",
+  },
+
   // ------------------------------------------------------------- Accounting
+  {
+    id: "inventory-costing",
+    kind: "info",
+    category: "accounting",
+    group: "Inventory costing",
+    label: "Costing method",
+    description:
+      "Stock is costed by moving weighted average: per product for normal items, per batch for batch-tracked items. " +
+      "Historical documents keep the cost they were posted with. This is fixed and cannot be changed here.",
+    scope: "tenant",
+    keywords: ["costing", "valuation", "mwa", "weighted average", "inventory", "cost"],
+    permission: "STOCK",
+    value: () => "Moving weighted average",
+  },
+  {
+    id: "tax-profile",
+    kind: "info",
+    category: "accounting",
+    group: "Tax",
+    label: "Tax terminology",
+    description: "Follows the company country: GST for India, VAT for the UAE, otherwise generic Tax. Rates are kept in Tax Masters.",
+    scope: "tenant",
+    keywords: ["tax", "gst", "vat", "country", "terminology"],
+    permission: "TAX_MASTER",
+    value: () => getTenantTaxProfile().taxLabel,
+  },
   {
     id: "tax-masters",
     kind: "link",
@@ -193,7 +258,9 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
     category: "pos",
     group: "Restaurant POS",
     label: "Restaurant menu configuration",
-    description: "Choose which items appear in the Restaurant POS menu.",
+    description:
+      "Choose which items appear in the Restaurant POS menu and switch the curated menu on or off. It is saved together " +
+      "with the item list on that page, which also refuses to activate it with no items, so it is not duplicated here.",
     scope: "tenant",
     keywords: ["menu", "restaurant", "curated", "items"],
     permission: "KOT_MASTERS",

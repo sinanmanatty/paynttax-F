@@ -1,4 +1,5 @@
 import CreationListPage from "../../components/creation/CreationListPage";
+import { openingBalanceDatePayload } from "../../utils/timezoneFormat";
 import CustomerForm from "../../components/creation/CustomerForm";
 import { supplierColumns } from "../../components/creation/supplierColumns";
 import {
@@ -53,6 +54,7 @@ function buildPayload(f: any) {
     is_vendor: f?.is_vendor || false,
     opening_type: f?.opening_type || "Credit",
     opening_balance: Number(f?.opening_balance || 0),
+    opening_balance_date: openingBalanceDatePayload(f),
     phone_number: f?.phone_number || "",
     pricelist: f?.pricelist || "",
     sub_ledger: f?.sub_ledger || false,

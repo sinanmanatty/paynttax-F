@@ -35,7 +35,6 @@ export const purchaseSubmenuItems: SidebarItem[] = [
     path: "/inventory/purchase-report",
     permission: "PURCHASE_REPORT",
   },
-  { name: "Item", path: "/inventory/add-product", permission: "ITEM" },
   { name: "Stock", path: "/inventory/stock", permission: "STOCK" },
   {
     name: "Inventory Units",
@@ -57,6 +56,9 @@ export const purchaseSubmenuItems: SidebarItem[] = [
 ];
 
 export const inventorySubmenuItems: SidebarItem[] = [
+  // ── ITEM: first and most prominent. Same route/permission as the Purchase-module Item entry. ──
+  { name: "Item", path: "/inventory/add-product", permission: "ITEM" },
+
   // ── GROUP 1: PARTIES ──────────────────────────────────────────────────────
   {
     name: "Customer",
@@ -340,11 +342,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "JOURNAL",
         },
         {
-          name: "Petty Cash",
-          path: "/accounting/petty-cash",
-          permission: "PETTY_CASH",
-        },
-        {
           name: "Credit Note",
           path: "/billing/credit-note",
           permission: "CREDIT_NOTE",
@@ -353,6 +350,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "Debit Note",
           path: "/inventory/debit-note",
           permission: "DEBIT_NOTE",
+        },
+        {
+          name: "Petty Cash",
+          path: "/accounting/petty-cash",
+          permission: "PETTY_CASH",
         },
         {
           name: "Bank Reconciliation",
@@ -728,11 +730,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           permission: "JOURNAL",
         },
         {
-          name: "Petty Cash",
-          path: "/accounting/petty-cash",
-          permission: "PETTY_CASH",
-        },
-        {
           name: "Credit Note",
           path: "/billing/credit-note",
           permission: "CREDIT_NOTE",
@@ -741,6 +738,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           name: "Debit Note",
           path: "/inventory/debit-note",
           permission: "DEBIT_NOTE",
+        },
+        {
+          name: "Petty Cash",
+          path: "/accounting/petty-cash",
+          permission: "PETTY_CASH",
         },
       ],
     },

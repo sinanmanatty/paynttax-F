@@ -1,4 +1,5 @@
 import { resolveCountryLabel } from "./countryAliases";
+import { getTenantCountry } from "./tenant";
 
 // ─────────────────────────────────────────────────────────────────────────
 // Centralized tax-terminology resolver.
@@ -77,6 +78,11 @@ const GENERIC_PROFILE: TaxProfile = {
   taxAmountLabel: "Tax Amount",
   taxableAmountLabel: "Taxable Amount",
 };
+
+/** Tax terminology for the signed-in company's country (GST for India, VAT for UAE, Tax otherwise). Presentation only. */
+export function getTenantTaxProfile(): TaxProfile {
+  return getTaxProfile(getTenantCountry());
+}
 
 /** Single source of truth for country -> tax terminology. Unknown/blank
  * country safely resolves to the generic profile. */
