@@ -41,7 +41,10 @@ export default function SalesReportPage() {
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Last date range the user applied: a branch switch reloads THAT range, never silently falls back to today.
+  const appliedFilters = useRef<{ fromDate?: string; toDate?: string } | null>(initialFilters);
   const loadSalesReport = (filters?: { fromDate?: string; toDate?: string } | null) => {
+    appliedFilters.current = filters ?? null;
     const current = ++requestId.current;
     setErrorMessage(null);
     setData([]);
@@ -60,15 +63,15 @@ export default function SalesReportPage() {
   };
 
   useEffect(() => {
-    loadSalesReport(initialFilters);
-  }, [initialFilters, selectedScope]);
+    loadSalesReport(appliedFilters.current);
+  }, [selectedScope]);
 
   const config: ReportPageConfig = {
     breadcrumbType: "sales_report",
     title: "Sales Report",
     subtitle: selectedScope === "all"
-      ? "All branches, including unassigned legacy sales"
-      : "Selected branch; unassigned legacy sales excluded",
+      ? "All branches"
+      : "Selected branch",
     subtitleSingle: "Selected sales transaction",
     columns: salesReportColumns,
     data,
