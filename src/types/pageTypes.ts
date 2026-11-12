@@ -28,6 +28,7 @@ export type PageType =
   | "employee"
   | "bank"
   | "branch"
+  | "warehouse"
   | "vehicle"
   | "category"
   | "unit"

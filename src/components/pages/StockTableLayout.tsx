@@ -14,6 +14,7 @@ import {
   getStockReport,
   getProductLedger,
   type StockItem,
+  stockUnitLabel,
 } from "../../services/inventory/StockService";
 
 import { useTableFilter } from "../hooks/useTableFilter";
@@ -27,15 +28,17 @@ type StockMovementRow = {
   type: string;
   reference: string;
   quantity: number;
+  unit: string;
   unitCost: number;
   note: string;
 };
 
-function mapStockItem(item: StockItem): StockRow {
+export function mapStockItem(item: StockItem): StockRow {
   const fmt = (n: number) => (n ?? 0).toFixed(3);
 
   const row = {
     id: item.product_id,
+    baseUnitId: item.base_unit_id,
     itemName: item.name,
     itemCode: item.code ?? "",
     barCode: item.code ?? "",
@@ -47,7 +50,7 @@ function mapStockItem(item: StockItem): StockRow {
     stockValue: item.stock_value,
     status: item.status,
     // Issue 4 fix: real Unit Master name, not a hardcoded "Nos".
-    unit: item.unit || "Nos",
+    unit: stockUnitLabel(item),
     // Issue 5 fix: NormalTable only renders the expanded panel at all when
     // BOTH "info" and "details" exist as keys on the row (see NormalTable.tsx
     // "info" in row && "details" in row) — details was never set here, so
@@ -74,15 +77,27 @@ function mapStockItem(item: StockItem): StockRow {
         value: fmt(item.selling_price_exc_tax),
       },
       { label: "Minimum Selling Price", value: fmt(item.min_selling_rate) },
-      { label: "Minimum Stock Level", value: `${item.min_stock_qty}` },
-      { label: "Maximum Stock Level", value: `${item.max_stock_qty}` },
-      { label: "Reorder Level", value: `${item.reorder_level}` },
-      { label: "Opening Stock", value: `${item.opening_stock_qty} ${item.unit || "Nos"}` },
+      { label: "Minimum Stock Level", value: `${item.min_stock_qty} ${stockUnitLabel(item)}` },
+      { label: "Maximum Stock Level", value: `${item.max_stock_qty} ${stockUnitLabel(item)}` },
+      { label: "Reorder Level", value: `${item.reorder_level} ${stockUnitLabel(item)}` },
+      { label: "Opening Stock", value: `${item.opening_stock_qty} ${stockUnitLabel(item)}` },
       { label: "Opening Stock Cost", value: fmt(item.opening_stock_cost) },
     ],
   };
 
   return row as StockRow;
+}
+
+export function mapStockMovement(ledger: Record<string, unknown>, row: StockRow): StockMovementRow {
+  return {
+    date: ledger.created_at ? String(ledger.created_at).split("T")[0] : "-",
+    type: String(ledger.ref_type || "-").replace(/_/g, " "),
+    reference: String(ledger.ref_no || "-"),
+    quantity: Number(ledger.qty ?? 0),
+    unit: row.baseUnitId != null ? row.unit || "Unit unavailable" : "Unverified",
+    unitCost: Number(ledger.unit_cost ?? 0),
+    note: String(ledger.note || "-"),
+  };
 }
 
 export default function StockTableLayout({
@@ -150,14 +165,7 @@ export default function StockTableLayout({
     getProductLedger(row.id)
       .then((res) => {
         const ledgerRows: any[] = res?.data?.data ?? [];
-        const details: StockMovementRow[] = ledgerRows.map((l) => ({
-          date: l.created_at ? String(l.created_at).split("T")[0] : "-",
-          type: String(l.ref_type || "-").replace(/_/g, " "),
-          reference: l.ref_no || "-",
-          quantity: Number(l.qty ?? 0),
-          unitCost: Number(l.unit_cost ?? 0),
-          note: l.note || "-",
-        }));
+        const details: StockMovementRow[] = ledgerRows.map((l) => mapStockMovement(l, row));
         setStockData((prev) =>
           prev.map((r) => (r.id === row.id ? { ...r, details } : r)),
         );

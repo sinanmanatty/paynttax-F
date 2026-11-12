@@ -540,6 +540,7 @@ export default function BillingPage() {
   // its internal rows change. This drives product-level offer previews.
   // Submit still reads paid rows through getItemsRef.current().
   const [billingItems, setBillingItems] = useState<PurchaseOrderItemCreate[]>([]);
+  const [stockError, setStockError] = useState<string | null>(null);
   const [declinedOfferCampaignIds, setDeclinedOfferCampaignIds] = useState<number[]>([]);
   const [selectedBundleIds, setSelectedBundleIds] = useState<number[]>([]);
   // Stable identity across renders (empty deps -- getItemsRef is a ref and
@@ -936,6 +937,7 @@ export default function BillingPage() {
 
   // ── Save ──────────────────────────────────────────────────────────────────
   const handleSaveClick = () => {
+    if (stockError) { toast.error(stockError); return; }
     if (loadingSource) return;
     if (loadedInvoice?.status === "cancelled") { toast.error("Cancelled invoices cannot be edited."); return; }
     const isCashSale = formState.customer_name === "Cash Sale";
@@ -977,6 +979,7 @@ export default function BillingPage() {
   // difference between a draft and a posted Invoice is the `status` field.
   // Same create/update service, same validation, same payload mapping.
   const performSave = async (status: "draft" | "posted", shouldPrint: boolean) => {
+    if (status === "posted" && stockError) { toast.error(stockError); return; }
     if (loadingSource) return;
     if (loadedInvoice?.status === "cancelled") { toast.error("Cancelled invoices cannot be edited."); return; }
     if (!historicalInvoice && hasRetiredPayment(formState.payment_method || "CASH", formState.payments || [])) {
@@ -1046,6 +1049,7 @@ export default function BillingPage() {
             ? Number((i as any).invoice_item_id)
             : undefined,
           product_id: i.product_id || undefined,
+          kot_item_id: (i as any).kot_item_id ? Number((i as any).kot_item_id) : undefined,
           bundle_id: (i as InitialItem).bundle_id,
           bundle_instance_id: (i as InitialItem).bundle_instance_id,
           bundle_name: (i as InitialItem).bundle_name,
@@ -1055,6 +1059,8 @@ export default function BillingPage() {
           qty: Number(i.qty || 0),
           unit: i.unit || "Nos",
           rate: Number(i.rate || 0),
+          sales_unit_id: (i as any).sales_unit_id ? Number((i as any).sales_unit_id) : undefined,
+          package_content_qty: (i as any).package_content_qty || undefined,
           discount_pct: Number(i.discount_pct || 0),
           server_offer_preview: Boolean(i.server_offer_preview),
           tax_id: i.tax_id ?? null,
@@ -1312,6 +1318,8 @@ export default function BillingPage() {
                 />
               }
               onGetItems={handleGetItems}
+              onStockError={setStockError}
+              salesStockLocationId={formState.stock_location_id ? Number(formState.stock_location_id) : null}
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
               onTaxableChange={setTaxableTotal}
@@ -1372,7 +1380,9 @@ export default function BillingPage() {
             </div>
           </div>
 
+          {stockError && <p role="alert" className="px-4 py-2 text-sm text-red-700">{stockError}</p>}
           <ActionFooter
+            actionsDisabled={Boolean(stockError)}
             sticky
             grandTotal={grandTotal}
             taxAmount={taxAmount + rewardTax}

@@ -22,6 +22,10 @@ import UnitSelect from "../common/UnitSelect";
 import { useUnits } from "../common/useUnits";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 import { getAllTaxes } from "../../services/creations/taxService";
+import { getPurchaseProductUnits } from "../../services/inventory/purchaseService";
+import { getSalesStockAvailability } from "../../services/inventory/StockService";
+// @ts-expect-error Existing UOM service is JavaScript; response is narrowed below.
+import { getProductUnits } from "../../services/creations/productUomService";
 import { getAllTaxComponents } from "../../services/creations/taxComponentService";
 import { getResponseList } from "../../utils/apiResponse";
 import {
@@ -244,6 +248,7 @@ const makeEmptyRow = (): Row => ({
   qty: 0,
   unit: "",
   rate: 0,
+  sales_rate_source: "base",
   amount: 0,
   dis_pct: 0,
   dis_amt: 0,
@@ -357,6 +362,27 @@ function saleRateForTaxMode(product: any, taxMode: "exclusive" | "inclusive") {
   return exclusiveRate || inclusiveRate;
 }
 
+// Product purchase_cost is per base unit. Keep the suggestion exact until the
+// existing numeric form/transport boundary; the server owns final calculations.
+function purchaseRateFromBase(baseCost: unknown, factor: unknown): number {
+  const parts = (value: unknown) => {
+    const match = String(value ?? "").trim().match(/^(\d+)(?:\.(\d+))?$/);
+    if (!match) return null;
+    return { digits: BigInt(match[1] + (match[2] || "")), scale: (match[2] || "").length };
+  };
+  const cost = parts(baseCost);
+  const content = parts(factor);
+  if (!cost || !content || content.digits === 0n) return 0;
+  const scale = cost.scale + content.scale;
+  const digits = (cost.digits * content.digits).toString().padStart(scale + 1, "0");
+  const result = scale ? `${digits.slice(0, -scale)}.${digits.slice(-scale)}` : digits;
+  return Number(result);
+}
+
+function salesRateFromBase(row: Row, factor: unknown, taxMode: "exclusive" | "inclusive"): number {
+  return purchaseRateFromBase(saleRateForTaxMode(row, taxMode), factor);
+}
+
 function rowRateForTaxMode(row: Row, taxMode: "exclusive" | "inclusive") {
   if (row.bundle_id) return Number(row.rate) || 0;
   const exclusiveRate = Number(row.selling_price_exc_tax ?? 0);
@@ -376,6 +402,12 @@ const purchaseTypes: PageType[] = [
 // ─── Preset item (for purchase_return / any "pick from existing list" mode) ───
 
 export interface PresetItem {
+  return_unit_id?: number | null;
+  entered_unit_id?: number | null;
+  base_unit_id?: number | null;
+  base_unit_name?: string | null;
+  returnable_base_qty?: number | string | null;
+  batch_id?: number | null;
   product_id: number;
   product_name: string;
   product_code?: string;
@@ -393,6 +425,8 @@ export interface PresetItem {
   /** Saved line discount % of the source line (Purchase Return from a purchase). */
   dis_pct?: number;
   sub_label?: string; // small grey text under the product name (e.g. "Purchased 10 · Returned 2")
+  conversion_factor?: string | number | null;
+  package_content_qty?: string | number | null;
 }
 
 // ─── Initial item (free-entry mode prefill, e.g. from a merged Quotation) ─────
@@ -405,7 +439,19 @@ export interface InitialItem {
   inventory_unit_id?: number | null;
   qty: number;
   unit?: string;
+  purchase_unit_id?: number;
+  sales_unit_id?: number;
+  package_content_qty?: string;
+  entered_unit_name?: string | null;
+  conversion_factor?: string | number | null;
+  base_unit_cost?: string | number | null;
+  sub_label?: string;
+  batch_allocations?: Array<{ batch_id: number; base_qty: string; unit_cost?: string }>;
   rate: number;
+  selling_price_exc_tax?: number;
+  selling_price_inc_tax?: number;
+  stock_qty?: number | string;
+  stock_unit?: string;
   discount_pct?: number;
   tax_id?: number | null;
   tax_pct?: number;
@@ -456,6 +502,8 @@ export interface InitialItem {
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 interface Props {
+  onStockError?: (message: string | null) => void;
+  salesStockLocationId?: number | null;
   /** Read-only financial snapshots for an existing posted/paid invoice. */
   historicalInvoice?: InvoiceOut | null;
   type?: PageType;
@@ -733,6 +781,8 @@ function SpecificationModal({
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function ProductTable({
+  onStockError,
+  salesStockLocationId,
   historicalInvoice,
   type = "billing",
   onGetItems,
@@ -799,6 +849,116 @@ export default function ProductTable({
     )?.name ?? "Nos";
 
   const [rows, setRows] = useState<Row[]>(isPresetMode ? [] : [makeEmptyRow()]);
+  const [purchaseUnits, setPurchaseUnits] = useState<Record<number, any[]>>({});
+  const [purchaseBaseIds, setPurchaseBaseIds] = useState<Record<number, number>>({});
+  const [salesUnits, setSalesUnits] = useState<Record<number, any[]>>({});
+  const [salesBaseIds, setSalesBaseIds] = useState<Record<number, number>>({});
+  const [locationStock, setLocationStock] = useState<Record<number, number>>({});
+  const [stockLoadFailed, setStockLoadFailed] = useState(false);
+  const stockProductIds = useMemo(() => [...new Set(rows.filter((row) =>
+    Number(row.product_id) > 0 && row.is_inventory_tracked !== false).map((row) => Number(row.product_id)))].sort(), [rows]);
+  const stockProductKey = stockProductIds.join(",");
+  useEffect(() => {
+    if (type !== "billing" || !salesStockLocationId || !stockProductKey) {
+      setLocationStock({});
+      setStockLoadFailed(false);
+      return;
+    }
+    let live = true;
+    setLocationStock({});
+    setStockLoadFailed(false);
+    Promise.all(stockProductIds.map(async (id) => {
+      const response = await getSalesStockAvailability(id, salesStockLocationId);
+      return [id, Number(response.data?.data?.available_base_qty)] as const;
+    })).then((pairs) => {
+      if (live) setLocationStock(Object.fromEntries(pairs));
+    }).catch(() => {
+      if (live) {
+        setLocationStock({});
+        setStockLoadFailed(true);
+      }
+    });
+    return () => { live = false; };
+    // stockProductKey is the stable identity of selected products.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [type, salesStockLocationId, stockProductKey]);
+  useEffect(() => {
+    if (type !== "billing" || !onStockError) return;
+    const required = new Map<number, number>();
+    let message: string | null = null;
+    for (const row of rows) {
+      const productId = Number(row.product_id);
+      if (!productId || Number(row.qty) <= 0 || row.is_inventory_tracked === false) continue;
+      if (!salesStockLocationId) {
+        message = "Select a stock location before posting.";
+        break;
+      }
+      const mappings = salesUnits[productId];
+      const mapping = mappings?.find((unit: any) => Number(unit.unit_id) === Number(row.sales_unit_id));
+      if (!mapping) {
+        message = `Checking sales unit for ${String(row.product_name)}.`;
+        break;
+      }
+      const factor = mapping.variable_package_size
+        ? Number(row.package_content_qty) : Number(mapping.default_conversion_factor);
+      if (!Number.isFinite(factor) || factor <= 0) {
+        message = `Enter actual package content for ${String(row.product_name)}.`;
+        break;
+      }
+      const total = (required.get(productId) || 0) + Number(row.qty) * factor;
+      required.set(productId, total);
+      const available = salesStockLocationId ? locationStock[productId] : Number(row.stock_qty);
+      if (stockLoadFailed) {
+        message = `Could not check stock for ${String(row.product_name)}. Retry or select the location again.`;
+        break;
+      }
+      if (salesStockLocationId && !Number.isFinite(available)) {
+        message = `Checking stock for ${String(row.product_name)}.`;
+        break;
+      }
+      if (Number.isFinite(available) && (salesStockLocationId || row.stock_qty !== "") && total > available) {
+        message = `Insufficient stock for ${String(row.product_name)}. Available: ${available} ${String(row.stock_unit || "base units")}. Required: ${total} ${String(row.stock_unit || "base units")}.`;
+        break;
+      }
+    }
+    onStockError(message);
+  }, [rows, salesUnits, locationStock, stockLoadFailed, salesStockLocationId, type, onStockError]);
+  const loadSalesUnits = (productId: number) => {
+    if (type !== "billing" || !productId || isPresetMode) return;
+    getProductUnits(productId).then((res: any) => {
+      const baseId = Number(res.data?.base_unit_id) || 0;
+      const allMappings = res.data?.data || [];
+      const configured = allMappings.filter((m: any) => m.is_active && m.sales_enabled);
+      const eligible = baseId && !allMappings.some((m: any) => Number(m.unit_id) === baseId)
+        ? [{ unit_id: baseId, default_conversion_factor: 1, variable_package_size: false,
+             is_package_unit: false, sales_price: null }, ...configured]
+        : configured;
+      setSalesBaseIds((prev) => ({ ...prev, [productId]: baseId }));
+      setSalesUnits((prev) => ({ ...prev, [productId]: eligible }));
+      setRows((prev) => prev.map((r) => Number(r.product_id) === productId && !r.sales_unit_id && baseId
+        ? { ...r, sales_unit_id: baseId,
+            unit: units.find((u) => Number(u.id) === baseId)?.name || r.unit }
+        : r));
+    }).catch(() => toast.error("Could not load sales units"));
+  };
+  const loadPurchaseUnits = (productId: number) => {
+    if (type !== "purchase" || !productId) return;
+    getPurchaseProductUnits(productId).then((res: any) => {
+      const baseId = Number(res.data?.base_unit_id) || 0;
+      setPurchaseBaseIds((prev) => ({ ...prev, [productId]: baseId }));
+      const allMappings = res.data?.data || [];
+      const configured = allMappings.filter((m: any) => m.is_active && m.purchase_enabled);
+      const eligible = baseId && !allMappings.some((m: any) => Number(m.unit_id) === baseId)
+        ? [{ unit_id: baseId, default_conversion_factor: 1, variable_package_size: false,
+             is_package_unit: false, purchase_price: null }, ...configured]
+        : configured;
+      setPurchaseUnits((prev) => ({ ...prev, [productId]: eligible }));
+      setRows((prev) => prev.map((r) => Number(r.product_id) === productId && !r.purchase_unit_id && baseId
+        ? { ...r, purchase_unit_id: baseId,
+            unit: units.find((u) => Number(u.id) === baseId)?.name || r.unit }
+        : r));
+    }).catch(() => toast.error("Could not load purchase units"));
+  };
   const [specRowIdx, setSpecRowIdx] = useState<number | null>(null);
   const [taxes, setTaxes] = useState<any[]>([]);
   const [componentsByTax, setComponentsByTax] = useState<Record<number, any[]>>({});
@@ -980,11 +1140,8 @@ export default function ProductTable({
   };
 
   // ── Seed rows from presetItems whenever the list changes ─────────────────
-  // Issue 1 fix: now routes through calcRowWithComponents, same as the
-  // initialItems (free-entry prefill) path below — once tax_id is present
-  // on the preset item, this resolves componentsByTax[tax_id] from Tax
-  // Master and computes the real CGST/SGST split, instead of leaving
-  // row.components permanently empty (no new calc logic, reuses calcRow).
+  // Seed only when source lines change. Tax component loading must not reset
+  // an in-progress return quantity or the selected return unit.
   useEffect(() => {
     if (!isPresetMode) return;
     setRows(
@@ -992,24 +1149,42 @@ export default function ProductTable({
         calcRowWithComponents({
           ...makeEmptyRow(),
           product_id: p.product_id,
+          purchase_item_id: p.purchase_item_id ?? 0,
+          return_unit_id: p.return_unit_id ?? p.entered_unit_id ?? 0,
+          entered_unit_id: p.entered_unit_id ?? 0,
+          base_unit_id: p.base_unit_id ?? 0,
+          base_unit_name: p.base_unit_name ?? "",
+          source_unit_name: p.unit || defaultUnitName,
+          source_rate: p.rate,
+          source_conversion_factor: p.conversion_factor ?? "",
+          source_returnable_qty: p.qty,
+          returnable_base_qty: p.returnable_base_qty ?? 0,
+          batch_id: p.batch_id ?? 0,
           product_name: p.product_name,
           product_code: p.product_code ?? "",
           code: p.product_name,
           sub_label: p.sub_label ?? "",
+          conversion_factor: p.conversion_factor ?? "",
+          package_content_qty: p.package_content_qty ?? "",
           max_qty: p.qty,
           qty: p.initial_qty ?? 0,
           unit: p.unit || defaultUnitName,
           rate: p.rate,
           tax_id: p.tax_id ?? 0,
           tax_pct: p.tax_pct ?? 0,
-          purchase_item_id: p.purchase_item_id ?? 0,
           dis_pct: p.dis_pct ?? 0,
           selected: Boolean(p.initial_qty),
         }),
       ),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [presetItems, isPresetMode, componentsByTax]);
+  }, [presetItems, isPresetMode]);
+
+  useEffect(() => {
+    if (!isPresetMode) return;
+    setRows((prev) => prev.map((row) => calcRowWithComponents(row, taxMode)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [componentsByTax, isPresetMode]);
 
   // ── Seed rows from initialItems (free-entry mode only) ───────────────────
   // Replaces current rows whenever a new initialItems array arrives (e.g.
@@ -1018,6 +1193,14 @@ export default function ProductTable({
   useEffect(() => {
     if (isPresetMode) return;
     if (!initialItems || initialItems.length === 0) return;
+    if (type === "purchase") {
+      [...new Set(initialItems.map((it) => Number(it.product_id)).filter(Boolean))]
+        .forEach(loadPurchaseUnits);
+    }
+    if (type === "billing") {
+      [...new Set(initialItems.map((it) => Number(it.product_id)).filter(Boolean))]
+        .forEach(loadSalesUnits);
+    }
     setRows(
       initialItems.map((it) =>
         calcRowWithComponents({
@@ -1025,11 +1208,24 @@ export default function ProductTable({
           product_id: it.product_id ?? 0,
           product_name: it.product_name,
           product_code: it.product_code ?? "",
+          sub_label: it.sub_label ?? (type === "sales_return" && it.conversion_factor
+            ? `${it.entered_unit_name || it.unit || "Unit"} · 1 = ${it.conversion_factor} base units · ${it.remaining_qty ?? it.qty} returnable${it.base_unit_cost != null ? ` · Base cost ${it.base_unit_cost}` : ""}`
+            : ""),
           code: it.product_name,
           tracking_mode: it.tracking_mode ?? "quantity",
           qty: it.qty,
           unit: it.unit || defaultUnitName,
+          purchase_unit_id: it.purchase_unit_id ?? 0,
+          sales_unit_id: it.sales_unit_id ?? 0,
+          package_content_qty: it.package_content_qty ?? "",
+          purchase_rate_source: "manual",
+          conversion_factor: it.conversion_factor ?? "",
+          batch_allocations: it.batch_allocations ?? [],
           rate: it.rate,
+          selling_price_exc_tax: it.selling_price_exc_tax ?? it.rate,
+          selling_price_inc_tax: it.selling_price_inc_tax ?? it.rate,
+          stock_qty: it.stock_qty ?? "",
+          stock_unit: it.stock_unit ?? "",
           dis_pct: it.discount_pct ?? 0,
           tax_id: it.tax_id ?? 0,
           tax_pct: it.tax_pct ?? 0,
@@ -1068,7 +1264,14 @@ export default function ProductTable({
       prev.map((row) => {
         const next = forPurchase
           ? row
-          : { ...row, rate: rowRateForTaxMode(row, taxMode) };
+          : row.sales_rate_source === "manual" || row.sales_rate_source === "mapping" ||
+              row.sales_rate_source === "awaiting_content"
+            ? row
+            : row.sales_unit_id && Number(row.sales_unit_id) !== Number(salesBaseIds[Number(row.product_id)])
+              ? { ...row, rate: salesRateFromBase(row,
+                  row.package_content_qty || (salesUnits[Number(row.product_id)]?.find((unit: any) =>
+                    Number(unit.unit_id) === Number(row.sales_unit_id))?.default_conversion_factor ?? 1), taxMode) }
+              : { ...row, rate: rowRateForTaxMode(row, taxMode) };
         return calcRowWithComponents(next, taxMode);
       }),
     );
@@ -1257,6 +1460,10 @@ export default function ProductTable({
         )
         .map((r) => ({
           product_id: Number(r.product_id),
+          ...(type === "purchase_return" && Number(r.purchase_item_id) > 0
+            ? { purchase_item_id: Number(r.purchase_item_id),
+                ...(Number(r.return_unit_id) > 0 ? { return_unit_id: Number(r.return_unit_id) } : {}) }
+            : {}),
           product_name: String(r.product_name || r.code),
           product_code: String(r.product_code || ""),
           qty: Number(r.qty),
@@ -1264,6 +1471,18 @@ export default function ProductTable({
             ? { tracking_mode: String(r.tracking_mode || "quantity") }
             : {}),
           unit: String(r.unit || "Nos"),
+          ...(type === "purchase" && Number(r.purchase_unit_id) > 0
+            ? { purchase_unit_id: Number(r.purchase_unit_id),
+                ...(purchaseUnits[Number(r.product_id)]?.find((m: any) =>
+                    Number(m.unit_id) === Number(r.purchase_unit_id))?.variable_package_size
+                  ? { package_content_qty: String(r.package_content_qty ?? "") } : {}) }
+            : {}),
+          ...(type === "billing" && Number(r.sales_unit_id) > 0
+            ? { sales_unit_id: Number(r.sales_unit_id),
+                ...(salesUnits[Number(r.product_id)]?.find((m: any) =>
+                    Number(m.unit_id) === Number(r.sales_unit_id))?.variable_package_size
+                  ? { package_content_qty: String(r.package_content_qty ?? "") } : {}) }
+            : {}),
           rate: Number(r.rate),
           discount_pct: Number(r.dis_pct),
           server_offer_preview: Boolean(r.server_offer_preview),
@@ -1292,7 +1511,7 @@ export default function ProductTable({
           // emitted, so billingPage's batch_id mapping always sent nothing
           // (a reopened invoice lost its batch on re-save). Other page types
           // keep their existing payload unchanged.
-          ...(type === "billing" && Number(r.batch_id) > 0
+          ...((type === "billing" || type === "purchase_return") && Number(r.batch_id) > 0
             ? { batch_id: Number(r.batch_id) }
             : {}),
           // Tax-on-Margin PREVIEW values (print snapshot only). Ignored by
@@ -1333,7 +1552,7 @@ export default function ProductTable({
     // which render's closure it came from, so re-running only when the
     // item data or serialization mode changes is correct and loop-free.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, displayRows, isPresetMode, type, inventoryUnitMode]);
+  }, [rows, displayRows, isPresetMode, type, inventoryUnitMode, purchaseUnits]);
 
   // ── Notify parent of totals (only counts selected rows in preset mode) ───
   useEffect(() => {
@@ -1446,6 +1665,8 @@ export default function ProductTable({
   // Auto-loads the product's default Purchase/Sales Tax (Tax Master) — the
   // Tax % cell still lets the user override it afterwards via the dropdown.
   const handleProductSelect = (rowIdx: number, product: any) => {
+    if (type === "purchase") loadPurchaseUnits(Number(product.id));
+    if (type === "billing") loadSalesUnits(Number(product.id));
     const defaultTaxId = forPurchase
       ? product.default_purchase_tax_id
       : product.default_sales_tax_id;
@@ -1468,7 +1689,13 @@ export default function ProductTable({
           rate: forPurchase
             ? (product.purchase_cost ?? 0)
             : saleRateForTaxMode(product, taxMode),
+          sales_rate_source: "base",
+          base_purchase_cost: product.purchase_cost ?? 0,
+          purchase_rate_source: "base",
           unit: product.unit_name || defaultUnitName,
+          purchase_unit_id: 0,
+          sales_unit_id: 0,
+          package_content_qty: "",
           is_inventory_tracked:
             product.is_inventory_tracked ?? (String(product.item_type || "product").toLowerCase() !== "service"),
           requires_batch: product.requires_batch ?? false,
@@ -1538,6 +1765,22 @@ export default function ProductTable({
       prev.map((r, i) => {
         if (i !== index) return r;
         let next = { ...r, [key]: value };
+        if (type === "purchase" && key === "rate") {
+          next.purchase_rate_source = "manual";
+        }
+        if (type === "billing" && key === "rate") {
+          next.sales_rate_source = "manual";
+        }
+        if (type === "billing" && key === "package_content_qty" &&
+            (r.sales_rate_source === "base" || r.sales_rate_source === "awaiting_content")) {
+          next.rate = salesRateFromBase(r, value, taxMode);
+          next.sales_rate_source = Number(value) > 0 ? "base" : "awaiting_content";
+        }
+        if (type === "purchase" && key === "package_content_qty" &&
+            (r.purchase_rate_source === "base" || r.purchase_rate_source === "awaiting_content")) {
+          next.rate = purchaseRateFromBase(r.base_purchase_cost, value);
+          next.purchase_rate_source = Number(value) > 0 ? "base" : "awaiting_content";
+        }
         if (isPresetMode && key === "qty") {
           const max = Number(r.max_qty) || 0;
           const clamped = Math.min(Math.max(Number(value) || 0, 0), max);
@@ -1915,6 +2158,120 @@ export default function ProductTable({
                     }
 
                     if (col.inputType === "select" && col.key === "unit") {
+                      if (type === "purchase_return" && Number(row.purchase_item_id) > 0 &&
+                          Number(row.entered_unit_id) > 0 && Number(row.base_unit_id) > 0 &&
+                          Number(row.entered_unit_id) !== Number(row.base_unit_id) && row.base_unit_name) {
+                        const baseSelected = Number(row.return_unit_id) === Number(row.base_unit_id);
+                        return <td key={col.key} className="border-b border-r border-gray-200 px-2 py-1 text-xs">
+                          <select aria-label={`Return unit for ${String(row.product_name)}`}
+                            value={Number(row.return_unit_id) || Number(row.entered_unit_id)}
+                            onChange={(event) => {
+                              const useBase = Number(event.target.value) === Number(row.base_unit_id);
+                              setRows((prev) => prev.map((r, i) => i !== rowIdx ? r : calcRowWithComponents({
+                                ...r,
+                                return_unit_id: useBase ? Number(r.base_unit_id) : Number(r.entered_unit_id),
+                                unit: useBase ? String(r.base_unit_name) : String(r.source_unit_name),
+                                max_qty: useBase ? Number(r.returnable_base_qty) : Number(r.source_returnable_qty),
+                                rate: useBase ? Number(r.source_rate) / Number(r.source_conversion_factor) : Number(r.source_rate),
+                                conversion_factor: useBase ? 1 : r.source_conversion_factor,
+                                qty: 0,
+                                selected: false,
+                              }, taxMode)));
+                            }} className="w-full rounded border border-slate-200 bg-white px-1 py-1">
+                            <option value={Number(row.entered_unit_id)}>{String(row.source_unit_name)} (purchased)</option>
+                            <option value={Number(row.base_unit_id)}>{String(row.base_unit_name)} (partial return)</option>
+                          </select>
+                          {row.package_content_qty && <span className="block text-[10px] text-slate-500">
+                            Original content: {String(row.package_content_qty)} {String(row.base_unit_name)} per {String(row.source_unit_name)}
+                          </span>}
+                          <span className="block text-[10px] text-slate-500">
+                            Remaining: {baseSelected ? String(row.returnable_base_qty) : String(row.source_returnable_qty)} {String(row.unit)}
+                          </span>
+                        </td>;
+                      }
+                      if ((type === "sales_return" && Number(row.source_invoice_item_id) > 0) ||
+                          (type === "purchase_return" && Number(row.purchase_item_id) > 0)) {
+                        return <td key={col.key} className="border-b border-r border-gray-200 px-2 py-1 text-xs text-slate-700">
+                          <span>{String(row.unit || "Unit")}</span>
+                          {row.package_content_qty ? <span className="block text-[10px] text-slate-500">Original content: {String(row.package_content_qty)} base units</span> : null}
+                          {Array.isArray(row.batch_allocations) && row.batch_allocations.length > 0 ?
+                            <span className="block text-[10px] text-slate-500">Original batches: {row.batch_allocations.map((a: any) => `#${a.batch_id} (${a.base_qty})`).join(", ")}</span> : null}
+                        </td>;
+                      }
+                      const selectable = type === "purchase" || (type === "billing" && !isPresetMode);
+                      const eligible = type === "purchase" ? purchaseUnits[Number(row.product_id)]
+                        : type === "billing" && !isPresetMode ? salesUnits[Number(row.product_id)] : undefined;
+                      const baseId = type === "purchase" ? purchaseBaseIds[Number(row.product_id)]
+                        : salesBaseIds[Number(row.product_id)];
+                      if (selectable && Number(row.product_id) > 0 && eligible === undefined) {
+                        return <td key={col.key} className="px-2 py-1 text-xs text-slate-500 border-b border-r border-gray-200">Loading units…</td>;
+                      }
+                      if (selectable && eligible?.length === 0 && baseId) {
+                        return <td key={col.key} className="px-2 py-1 text-xs text-red-600 border-b border-r border-gray-200">No {type === "purchase" ? "purchase" : "sales"} units enabled</td>;
+                      }
+                      if (eligible?.length) {
+                        const selectedId = Number(type === "purchase" ? row.purchase_unit_id : row.sales_unit_id);
+                        const selected = eligible.find((m: any) => Number(m.unit_id) === selectedId);
+                        const factor = selected?.variable_package_size
+                          ? Number(row.package_content_qty) : Number(selected?.default_conversion_factor ?? 1);
+                        const basePreview = Number(row.qty) * factor;
+                        return (
+                          <td key={col.key} className="px-1 py-1 border-b border-r border-gray-200 min-w-36">
+                            <select aria-label={type === "purchase" ? "Purchase unit" : "Sales unit"} value={selectedId || ""}
+                              onChange={(e) => {
+                                const unitId = Number(e.target.value);
+                                const mapping = eligible.find((m: any) => Number(m.unit_id) === unitId);
+                                const name = units.find((u) => Number(u.id) === unitId)?.name || "";
+                                setRows((prev) => prev.map((r, i) => i === rowIdx
+                                  ? calcRowWithComponents({ ...r,
+                                      ...(type === "purchase" ? { purchase_unit_id: unitId } : { sales_unit_id: unitId }),
+                                      unit: name,
+                                      package_content_qty: "",
+                                      ...(type === "purchase" ? {
+                                        purchase_rate_source: mapping?.purchase_price != null
+                                          ? "mapping" : mapping?.variable_package_size ? "awaiting_content" : "base",
+                                      } : {
+                                        sales_rate_source: mapping?.sales_price != null
+                                          ? "mapping" : mapping?.variable_package_size ? "awaiting_content" : "base",
+                                      }),
+                                      rate: type === "purchase"
+                                        ? (mapping?.purchase_price != null
+                                            ? Number(mapping.purchase_price)
+                                            : mapping?.variable_package_size ? 0
+                                            : purchaseRateFromBase(r.base_purchase_cost,
+                                                mapping?.default_conversion_factor ?? 1))
+                                        : (mapping?.sales_price == null
+                                            ? mapping?.variable_package_size ? 0
+                                              : salesRateFromBase(r, mapping?.default_conversion_factor ?? 1, taxMode)
+                                            : Number(mapping.sales_price)) }, taxMode)
+                                  : r));
+                              }} className="w-full rounded border border-slate-200 bg-white px-1 py-1 text-xs">
+                              <option value="" disabled>Select unit</option>
+                              {eligible.map((m: any) => <option key={m.unit_id} value={m.unit_id}>
+                                {units.find((u) => Number(u.id) === Number(m.unit_id))?.name || `Unit ${m.unit_id}`}
+                              </option>)}
+                            </select>
+                            {selected?.variable_package_size && <input type="number" min="0" step="any" required
+                              aria-label="Base unit content per package" placeholder="Content per package"
+                              value={String(row.package_content_qty ?? "")}
+                              onChange={(e) => updateRow(rowIdx, "package_content_qty", e.target.value)}
+                              className="mt-1 w-full rounded border border-slate-200 px-1 py-1 text-xs" />}
+                            {type === "purchase" && selected?.variable_package_size && !Number(row.package_content_qty) &&
+                              <span className="block text-[10px] text-red-600">Enter actual content to suggest rate per {String(row.unit || "package")}</span>}
+                            {type === "billing" && selected?.variable_package_size && !Number(row.package_content_qty) &&
+                              <span className="block text-[10px] text-red-600">Enter package content</span>}
+                            {type === "billing" && Number.isFinite(basePreview) && basePreview > 0 &&
+                              <span className="block text-[10px] text-slate-500">Approx. base qty: {basePreview}</span>}
+                            {type === "billing" && row.is_inventory_tracked !== false &&
+                              (salesStockLocationId ? Number.isFinite(locationStock[Number(row.product_id)]) : row.stock_qty !== "") &&
+                              <span className={`block text-[10px] ${basePreview > (salesStockLocationId
+                                ? locationStock[Number(row.product_id)] : Number(row.stock_qty)) ? "text-red-600" : "text-slate-500"}`}>
+                                Available: {String(salesStockLocationId ? locationStock[Number(row.product_id)] : row.stock_qty)} {String(row.stock_unit || "base units")}
+                                {basePreview > (salesStockLocationId ? locationStock[Number(row.product_id)] : Number(row.stock_qty)) ? " · Insufficient stock" : ""}
+                              </span>}
+                          </td>
+                        );
+                      }
                       return (
                         <td
                           key={col.key}
@@ -1995,10 +2352,29 @@ export default function ProductTable({
                             }
                             className="w-full border-0 bg-transparent px-2 py-1 text-xs text-right focus:outline-none"
                           />
+                          {(type === "purchase_return" || type === "sales_return") && Number(row.conversion_factor) > 0 ? (
+                            <div className="px-2 text-right text-[10px] text-slate-500">
+                              ≈ {Number(val || 0) * Number(row.conversion_factor)} base units
+                            </div>
+                          ) : null}
                         </td>
                       );
                     }
 
+                    if (type === "purchase" && col.key === "rate") {
+                      return <td key={col.key} className="px-1 py-1 border-b border-r border-gray-200">
+                        <input type="number" min="0" step="any"
+                          aria-label={`Purchase rate per ${String(row.unit || "selected unit")}`}
+                          value={val as string | number}
+                          onChange={(e) => updateRow(rowIdx, "rate", Number(e.target.value))}
+                          className="w-full border-0 bg-transparent px-2 py-1 text-xs text-right focus:outline-none" />
+                        <span className="block px-2 text-right text-[10px] text-slate-500">
+                          {row.purchase_rate_source === "base" && Number(row.purchase_unit_id) !== Number(purchaseBaseIds[Number(row.product_id)])
+                            ? `Based on ${String(row.base_purchase_cost)} per base unit; rate per ${String(row.unit)}`
+                            : `Rate per ${String(row.unit || "selected unit")}`}
+                        </span>
+                      </td>;
+                    }
                     return (
                       <td
                         key={col.key}

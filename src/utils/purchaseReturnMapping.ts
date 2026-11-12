@@ -5,15 +5,15 @@ import type { PurchaseReturnItemCreate, ReturnableItem } from "../services/inven
 /** Backend ReturnableItem -> ProductTable preset row. Keeps the source PurchaseItem id and its saved line discount. */
 export function toPresetItems(items: ReturnableItem[]): PresetItem[] {
   return items
-    .filter((i) => i.returnable_qty > 0 && !["serial", "imei"].includes(i.tracking_mode || "quantity"))
+    .filter((i) => Number(i.returnable_qty) > 0 && !["serial", "imei"].includes(i.tracking_mode || "quantity"))
     .map((i) => ({
       purchase_item_id: i.purchase_item_id ?? null,
       dis_pct: Number(i.discount_pct || 0),
       product_id: i.product_id,
       product_name: i.product_name,
       product_code: i.product_code,
-      qty: i.returnable_qty,
-      initial_qty: i.returnable_qty,
+      qty: Number(i.returnable_qty),
+      initial_qty: Number(i.returnable_qty),
       unit: i.unit,
       rate: i.rate,
       tax_pct: i.tax_pct,

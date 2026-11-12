@@ -93,7 +93,7 @@ import UsersPage from "../pages/creation/UserPage";
 import CustomerPage from "../pages/creation/CustomerPage";
 import BranchPage from "../pages/creation/BranchPage";
 // @ts-ignore Existing Vite application also supports JavaScript pages.
-import WarehousePage from "../pages/creation/WarehousePage.jsx";
+import WarehousePage from "../pages/creation/WarehousePage";
 import SupplierPage from "../pages/creation/SupplierPage";
 import BarcodeSeriesPage from "../pages/creation/BarcodeSeriesPage";
 import UnitsCategoriesPage from "../pages/creation/UnitsCategoriesPage";

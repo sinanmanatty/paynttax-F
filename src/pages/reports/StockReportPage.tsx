@@ -13,6 +13,7 @@ import {
   getStockReport,
   type StockItem,
   type StockBatchRow,
+  stockUnitLabel,
 } from "../../services/inventory/StockService";
 import Select from "../../components/common/Select";
 
@@ -28,6 +29,7 @@ type StockReportRow = {
   vat: number;
   cost: number;
   stock: number;
+  unit: string;
   stockValue: number;
   status: StockItem["status"];
   stockLocation: string;
@@ -114,7 +116,7 @@ const resolveImageUrl = (url?: string) => {
   return `${baseUrl.replace(/\/$/, "")}/${url.replace(/^\//, "")}`;
 };
 
-const stockColumns: Column<StockReportRow>[] = [
+export const stockColumns: Column<StockReportRow>[] = [
   { key: "itemName", label: "ITEM NAME" },
   { key: "itemCode", label: "ITEM CODE" },
   { key: "barCode", label: "BAR CODE" },
@@ -146,7 +148,7 @@ const stockColumns: Column<StockReportRow>[] = [
     label: "STOCK",
     render: (row) => (
       <span className={row.stock < 0 ? "font-medium text-red-600" : "font-medium text-green-600"}>
-        {row.stock} Nos
+        {row.stock} {row.unit}
       </span>
     ),
   },
@@ -176,6 +178,7 @@ export function mapStockItem(item: StockItem): StockReportRow {
     vat: saleTax,
     cost,
     stock,
+    unit: stockUnitLabel(item),
     stockValue,
     status: item.status,
     stockLocation: item.stock_location || "Location not recorded",
@@ -230,14 +233,14 @@ function DetailTile({ label, value }: { label: string; value: string }) {
   );
 }
 
-function StockExpandedDetails({ row }: { row: StockReportRow }) {
+export function StockExpandedDetails({ row }: { row: StockReportRow }) {
   const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<DetailTab>("info");
   const stock = toNumber(row.stock);
   const reorderLevel = toNumber(row.reorderLevel);
   const stockGap = reorderLevel - stock;
   const stockGapLabel =
-    stockGap > 0 ? `${stockGap} Nos below reorder` : "Within reorder level";
+    stockGap > 0 ? `${stockGap} ${row.unit} below reorder` : "Within reorder level";
   const tabs: { key: DetailTab; label: string }[] = [
     { key: "info", label: "STOCK INFO" },
     ...(row.batches.length > 0 ? [{ key: "batches" as DetailTab, label: "BATCHES" }] : []),
@@ -250,11 +253,11 @@ function StockExpandedDetails({ row }: { row: StockReportRow }) {
     { label: "Bar Code", value: row.barCode },
     { label: "Source", value: row.barcodeSource },
     { label: "Category", value: row.category },
-    { label: "Current Stock", value: `${stock} Nos` },
-    { label: "Opening Stock", value: `${row.openingStock} Nos` },
-    { label: "Minimum Stock", value: `${row.minStock} Nos` },
-    { label: "Maximum Stock", value: `${row.maxStock} Nos` },
-    { label: "Reorder Level", value: `${reorderLevel} Nos` },
+    { label: "Current Stock", value: `${stock} ${row.unit}` },
+    { label: "Opening Stock", value: `${row.openingStock} ${row.unit}` },
+    { label: "Minimum Stock", value: `${row.minStock} ${row.unit}` },
+    { label: "Maximum Stock", value: `${row.maxStock} ${row.unit}` },
+    { label: "Reorder Level", value: `${reorderLevel} ${row.unit}` },
     { label: "Reorder Status", value: stockGapLabel },
     { label: "Status", value: row.status },
     { label: "Stock Location", value: row.stockLocation },
@@ -310,7 +313,7 @@ function StockExpandedDetails({ row }: { row: StockReportRow }) {
                 return (
                   <tr key={batch.batch_id} className="border-t border-slate-200">
                     <td className="px-3 py-2 font-medium text-[#0d254b]">{batch.batchNo}</td>
-                    <td className="px-3 py-2">{batch.quantity}</td>
+                    <td className="px-3 py-2">{batch.quantity} {row.unit}</td>
                     <td className="px-3 py-2">{formatBatchDate(batch.packDate)}</td>
                     <td className="px-3 py-2">{formatBatchDate(batch.expiryDate)}</td>
                     <td className="px-3 py-2">{batch.warehouse}</td>

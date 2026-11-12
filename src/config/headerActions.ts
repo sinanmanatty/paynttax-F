@@ -176,6 +176,7 @@ purchase: [
   combo_builder:         SIMPLE_CREATE,
   account_group:        CRUD_ACTIONS,
   branch:               CRUD_ACTIONS,
+  warehouse:            [{ label: "Create", action: "create", variant: "primary" }],
   counter:              CRUD_ACTIONS,
   department:           CRUD_ACTIONS,
   stock_adjustment_type: CRUD_ACTIONS,

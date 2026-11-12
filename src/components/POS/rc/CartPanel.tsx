@@ -7,6 +7,10 @@ import type { OfferPreview, CartPromotionPreview } from "../../../services/billi
 import POSOfferPopover from "../POSOfferPopover";
 import { offersForProduct } from "../../Billing/productOfferMatches";
 import type { LoadStatus } from "../../../utils/loadStatus";
+// @ts-expect-error POS UOM selector is JavaScript; callback is typed at this boundary.
+import PosSalesUnitSelector from "./PosSalesUnitSelector";
+// @ts-expect-error POS batch allocator is JavaScript; callback is typed here.
+import PosBatchAllocator from "./PosBatchAllocator";
 
 type Props = {
   cart: CartLine[];
@@ -23,6 +27,10 @@ type Props = {
   activeOrderType: OrderType | null;
   onOrderTypeChange: (orderType: OrderType) => void;
   onUpdateQty: (lineKey: string, delta: number) => void;
+  onSaleUnitChange?: (lineKey: string, unitId: number, unitName: string, content: string, rate?: number, factor?: number) => void;
+  onBatchAllocationsChange?: (lineKey: string, allocations: Array<{ batch_id: number; base_qty: string }>) => void;
+  billQtyByKotItem?: Record<number, string>;
+  onBillQtyChange?: (kotItemId: number, qty: string) => void;
   onRemoveLine: (lineKey: string) => void;
   discountAmount: number;
   onDiscountClick: () => void;
@@ -51,7 +59,7 @@ type Props = {
   // create_kot/create_invoice time.
   offerPreviews?: Record<number, OfferPreview>;
   additionalChargesSlot?: React.ReactNode;
-  v2Charges?: { id: number; name: string; amount: string; tax_exempt?: boolean; tax_rate?: string | null; status: string }[];
+  v2Charges?: { id: number; name: string; amount: string; tax_exempt?: boolean; tax_rate?: string | null; status: string; billed?: boolean }[];
   canVoidItem?: boolean;
   onVoidSentItem?: (line: CartLine) => void;
 };
@@ -95,6 +103,10 @@ export default function CartPanel({
   activeOrderType,
   onOrderTypeChange,
   onUpdateQty,
+  onSaleUnitChange,
+  onBatchAllocationsChange,
+  billQtyByKotItem,
+  onBillQtyChange,
   onRemoveLine,
   discountAmount,
   onDiscountClick,
@@ -123,7 +135,7 @@ export default function CartPanel({
   const chargeLines = useMemo(
     () =>
       (v2Charges ?? [])
-        .filter((c) => c.status === "active")
+        .filter((c) => c.status === "active" && !c.billed)
         .map((c) => ({
           qty: 1,
           rate: parseFloat(c.amount) || 0,
@@ -331,6 +343,32 @@ export default function CartPanel({
                           </span>
                         )}
                       </div>
+
+                      {!line.sentToKot && !isComboParent && !isComboComponent && line.product_id && onSaleUnitChange &&
+                        <PosSalesUnitSelector productId={line.product_id}
+                          selectedId={line.sales_unit_id} qty={line.qty} content={line.package_content_qty}
+                          onChange={(unitId: number, unitName: string, content: string, rate?: number, factor?: number) =>
+                            onSaleUnitChange(line.line_key, unitId, unitName, content, rate, factor)} />}
+                      {!line.sentToKot && line.requires_batch && line.product_id && onBatchAllocationsChange &&
+                        <PosBatchAllocator productId={line.product_id} qty={line.qty}
+                          factor={line.sales_conversion_factor}
+                          allocations={line.batch_allocations || []}
+                          onChange={(allocations: Array<{ batch_id: number; base_qty: string }>) =>
+                            onBatchAllocationsChange(line.line_key, allocations)} />}
+                      {line.sentToKot && Boolean(line.batch_allocations?.length) &&
+                        <div className="mt-1 text-[10px] text-slate-600">
+                          Batches: {line.batch_allocations?.map((allocation) =>
+                            `${allocation.batch_id} (${allocation.base_qty} base)`).join(", ")}
+                        </div>}
+                      {line.sentToKot && line.kot_item_id != null && onBillQtyChange && !isComboComponent &&
+                        <label className="mt-1 flex items-center gap-1 text-[10px] text-slate-600">
+                          Bill now
+                          <input aria-label={`Bill now ${line.product_name}`} type="number" min="0" max={line.qty}
+                            step="any" value={billQtyByKotItem?.[line.kot_item_id] ?? String(line.qty)}
+                            className="w-20 rounded border border-slate-200 px-1 py-0.5"
+                            onChange={(event) => onBillQtyChange(line.kot_item_id as number, event.target.value)} />
+                          / {line.qty} {line.unit}
+                        </label>}
 
                       {/* Unsent Combo Included Components Display */}
                       {line.isComboParent && line.comboComponents && line.comboComponents.length > 0 && (

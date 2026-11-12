@@ -1,9 +1,11 @@
 // components/creation/UserForm.tsx
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getAllBranches } from "../../services/creations/branchService";
 import { getKitchens } from "../../services/creations/kotMasterService";
 import { getAllowedRoles } from "../../services/creations/userService";
+import { getMyProfile } from "../../services/profileService";
+import { getEmployees } from "../../services/creations/employeeService";
 import RightDrawer from "../common/RightDrawer";
 import { CATEGORY_PERMISSIONS } from "../auth/roleGroups";
 import { normalizePermissions } from "../../utils/permissionAliases";
@@ -111,6 +113,7 @@ export default function UserForm({
     // utils/roleGuard.py on the backend for what each value actually gates.
     staffRole: "admin",
     assignedKitchenId: "",
+    employee_ids: [] as number[],
   });
 
   // ── The Admin's live, normalized permission set. Always fetched fresh
@@ -131,6 +134,14 @@ export default function UserForm({
 
   const [branches, setBranches] = useState<any[]>([]);
   const [kitchens, setKitchens] = useState<any[]>([]);
+  const [employees, setEmployees] = useState<{ id: number; name: string }[]>([]);
+  const [employeesLoading, setEmployeesLoading] = useState(true);
+  const [employeesError, setEmployeesError] = useState(false);
+  const [employeePopupOpen, setEmployeePopupOpen] = useState(false);
+  const [employeeSearch, setEmployeeSearch] = useState("");
+  const employeePickerRef = useRef<HTMLDivElement>(null);
+  const employeeSearchRef = useRef<HTMLInputElement>(null);
+  const [companyEmailError, setCompanyEmailError] = useState("");
 
   // business_category gate (same values POSEntry.tsx checks) -- staff_role/
   // assigned_kitchen are KOT-only concepts, meaningless for a Grocery/
@@ -171,8 +182,15 @@ export default function UserForm({
     let cancelled = false;
 
     const seed = async () => {
-      const live = await fetchLiveAdminPermissions();
+      const [live, profile] = await Promise.all([
+        fetchLiveAdminPermissions(),
+        getMyProfile().catch(() => null),
+      ]);
       if (cancelled) return;
+      const companyEmail = profile?.data?.role === "admin"
+        ? String(profile.data.email || "").trim()
+        : "";
+      setCompanyEmailError(companyEmail ? "" : "Unable to load Company Email. Refresh and try again.");
 
       if (mode === "edit" && initialData) {
         setForm({
@@ -181,11 +199,12 @@ export default function UserForm({
           password: "",
           confirmPassword: "",
           joiningDate: initialData.joining_date || "",
-          email: initialData.email || "",
+          email: companyEmail,
           branch_id: initialData.branch_id || "",
           status: initialData.status || "Active",
           staffRole: initialData.staff_role || "admin",
           assignedKitchenId: initialData.assigned_kitchen_id || "",
+          employee_ids: initialData.employee_ids || [],
         });
 
         const stored = normalizePermissions(
@@ -201,11 +220,12 @@ export default function UserForm({
           password: "",
           confirmPassword: "",
           joiningDate: "",
-          email: "",
+          email: companyEmail,
           branch_id: "",
           status: "Active",
           staffRole: "admin",
           assignedKitchenId: "",
+          employee_ids: [],
         });
 
         setRawStoredRoles([]);
@@ -221,12 +241,15 @@ export default function UserForm({
   }, [mode, initialData]);
 
   useEffect(() => {
+    const selectedNames = form.employee_ids.map((id) => employees.find((employee) => employee.id === id)?.name);
     setFormData?.({
       ...form,
+      // full_name remains a required legacy user field; IDs remain the assignment source.
+      fullName: selectedNames.every(Boolean) ? selectedNames.join(", ") : form.fullName,
       roles: selectedPermissions,
       status: form.status,
     });
-  }, [form, selectedPermissions, setFormData]);
+  }, [form, employees, selectedPermissions, setFormData]);
 
   useEffect(() => {
     const loadBranches = async () => {
@@ -258,6 +281,48 @@ export default function UserForm({
         setKitchens([]);
       });
   }, [isKotTenant]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getEmployees().then((response) => {
+      if (cancelled) return;
+      const rows = response?.data?.data ?? response?.data ?? [];
+      setEmployees(rows.filter((row: any) => row.status === "Active")
+        .map((row: any) => ({ id: Number(row.id), name: row.name })));
+    }).catch(() => {
+      if (!cancelled) setEmployeesError(true);
+    }).finally(() => {
+      if (!cancelled) setEmployeesLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!employeePopupOpen) return;
+    employeeSearchRef.current?.focus();
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (!employeePickerRef.current?.contains(event.target as Node)) setEmployeePopupOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    return () => document.removeEventListener("pointerdown", closeOnOutsideClick);
+  }, [employeePopupOpen]);
+
+  const toggleEmployee = (id: number) => {
+    setForm((current) => ({
+      ...current,
+      employee_ids: current.employee_ids.includes(id)
+        ? current.employee_ids.filter((selectedId) => selectedId !== id)
+        : [...current.employee_ids, id],
+    }));
+  };
+
+  const selectedEmployees = form.employee_ids.map((id) => ({
+    id,
+    name: employees.find((employee) => employee.id === id)?.name || `Employee #${id}`,
+  }));
+  const filteredEmployees = employees.filter((employee) =>
+    employee.name.toLocaleLowerCase().includes(employeeSearch.trim().toLocaleLowerCase()),
+  );
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
@@ -421,19 +486,46 @@ export default function UserForm({
           />
         </div>
 
-        {/* FULL NAME */}
-        <div>
-          <label className="label">
+        {/* EMPLOYEE SELECTION */}
+        <div ref={employeePickerRef} className="relative" onKeyDown={(event) => {
+          if (event.key === "Escape" && employeePopupOpen) {
+            setEmployeePopupOpen(false);
+            (employeePickerRef.current?.querySelector("button[aria-expanded]") as HTMLButtonElement | null)?.focus();
+          }
+        }}>
+          <label className="label" id="user-employee-label">
             Employee Name <span className="text-red-500">*</span>
           </label>
-          <input
-            type="text"
-            name="fullName"
-            placeholder="Employee Name"
-            value={form.fullName}
-            className="input"
-            onChange={handleChange}
-          />
+          <button type="button" aria-labelledby="user-employee-label" aria-expanded={employeePopupOpen}
+            aria-controls="user-employee-options" aria-haspopup="dialog"
+            onClick={() => { setEmployeePopupOpen((open) => !open); setEmployeeSearch(""); }}
+            className="input mt-1 flex min-h-10 h-auto w-full items-center justify-between gap-2 text-left">
+            <span className="flex min-w-0 flex-1 flex-wrap gap-1">
+              {selectedEmployees.length ? selectedEmployees.map((employee) => (
+                <span key={employee.id} className="max-w-full truncate rounded bg-blue-50 px-2 py-0.5 text-xs text-[#0146AD]">{employee.name}</span>
+              )) : <span className="text-gray-400">Select employees</span>}
+            </span>
+            <span className="shrink-0 text-xs text-gray-600">{selectedEmployees.length} selected ▾</span>
+          </button>
+          {employeePopupOpen && <div id="user-employee-options" role="dialog" aria-label="Select employees"
+            className="absolute z-30 mt-1 w-full rounded-md border border-gray-300 bg-white p-2 shadow-lg">
+            <input ref={employeeSearchRef} type="search" aria-label="Search employees" placeholder="Search employees"
+              value={employeeSearch} onChange={(event) => setEmployeeSearch(event.target.value)}
+              className="input mb-2 w-full" />
+            <div className="max-h-72 overflow-y-auto" role="group" aria-label="Available employees">
+              {employeesLoading ? <p role="status" className="p-2 text-gray-500">Loading employees...</p>
+                : employeesError ? <p role="alert" className="p-2 text-red-700">Unable to load employees. Refresh and try again.</p>
+                : filteredEmployees.length ? filteredEmployees.map((employee) => (
+                  <label key={employee.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-blue-50 focus-within:bg-blue-50">
+                    <input type="checkbox" checked={form.employee_ids.includes(employee.id)}
+                      onChange={() => toggleEmployee(employee.id)} />
+                    <span className="min-w-0 truncate">{employee.name}</span>
+                  </label>
+                )) : <p role="status" className="p-2 text-gray-500">
+                  {employeeSearch.trim() ? "No employees match your search." : "No active employees available."}
+                </p>}
+            </div>
+          </div>}
         </div>
 
         {/* PASSWORD */}
@@ -482,20 +574,22 @@ export default function UserForm({
           />
         </div>
 
-        {/* EMAIL */}
+        {/* Company Email comes from the authenticated Admin profile. */}
         <div>
-          <label className="label">
-            Email <span className="text-red-500">*</span>
+          <label className="label" htmlFor="user-company-email">
+            Company Email <span className="text-red-500">*</span>
           </label>
           <input
+            id="user-company-email"
             type="email"
             name="email"
-            placeholder="Email"
+            placeholder="Company Email"
             value={form.email}
             className="input"
-            onChange={handleChange}
+            readOnly
             autoComplete="off"
           />
+          {companyEmailError && <p role="alert" className="mt-1 text-red-700">{companyEmailError}</p>}
         </div>
 
         {/* BRANCH */}

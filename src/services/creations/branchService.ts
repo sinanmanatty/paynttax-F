@@ -15,8 +15,8 @@ export const getAllBranches = async () => {
 };
 
 export const getWarehouses = () => api.get("/warehouses");
-export const createWarehouse = (data: { name: string; code: string }) => api.post("/warehouses", data);
-export const updateWarehouse = (id: number, data: { name: string; code: string }) => api.put(`/warehouses/${id}`, data);
+export const createWarehouse = (data: { name: string; code: string; type?: string | null; address?: string | null; description?: string | null }) => api.post("/warehouses", data);
+export const updateWarehouse = (id: number, data: { name: string; code: string; type?: string | null; address?: string | null; description?: string | null }) => api.put(`/warehouses/${id}`, data);
 export const setTenantDefaultWarehouse = (id: number) => api.put(`/warehouses/${id}/default`);
 export const setWarehouseStatus = (id: number, status: "Active" | "Inactive") =>
   api.put(`/warehouses/${id}/status/${status}`);

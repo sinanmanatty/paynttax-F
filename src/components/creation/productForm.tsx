@@ -562,6 +562,7 @@ export default function ProductForm({
   // ── Dropdown data ───────────────────────────────────────────────────────────
   const [categories, setCategories] = useState<any[]>([]);
   const [units, setUnits] = useState<any[]>([]);
+  const [baseUnitSearch, setBaseUnitSearch] = useState("");
   const [kitchens, setKitchens] = useState<any[]>([]);
   // staff_role==null (pre-existing accounts / non-User-tier logins) counts
   // as admin, matching backend roleGuard._staff_role() default.
@@ -1666,6 +1667,9 @@ export default function ProductForm({
           <div className="w-1/2 flex gap-2">
             <div className="flex-1">
               <label className="label">Base Unit</label>
+              <input className="input mb-1" aria-label="Search base units"
+                placeholder="Search units" value={baseUnitSearch}
+                onChange={(event) => setBaseUnitSearch(event.target.value)} />
               <Select
                 name="unit_id"
                 className="input"
@@ -1673,7 +1677,8 @@ export default function ProductForm({
                 onChange={handleChange}
               >
                 <option value="">Number</option>
-                {units.map((unit) => (
+                {units.filter((unit) => String(unit.id) === form.unit_id ||
+                  `${unit.name} ${unit.short_name || ""}`.toLowerCase().includes(baseUnitSearch.toLowerCase())).map((unit) => (
                   <option key={unit.id} value={unit.id}>
                     {unit.name}
                   </option>
@@ -2030,6 +2035,9 @@ export default function ProductForm({
           <div className="w-1/2 flex gap-2">
             <div className="flex-1">
               <label className="label">Base Unit</label>
+              <input className="input mb-1" aria-label="Search base units"
+                placeholder="Search units" value={baseUnitSearch}
+                onChange={(event) => setBaseUnitSearch(event.target.value)} />
               <Select
                 name="unit_id"
                 className="input"
@@ -2037,7 +2045,8 @@ export default function ProductForm({
                 onChange={handleChange}
               >
                 <option value="">Select</option>
-                {units.map((unit) => (
+                {units.filter((unit) => String(unit.id) === form.unit_id ||
+                  `${unit.name} ${unit.short_name || ""}`.toLowerCase().includes(baseUnitSearch.toLowerCase())).map((unit) => (
                   <option key={unit.id} value={unit.id}>
                     {unit.name}
                   </option>

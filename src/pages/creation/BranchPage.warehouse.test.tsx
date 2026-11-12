@@ -1,106 +1,121 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import type { ReactNode } from "react";
 
 const services = vi.hoisted(() => ({
-  createBranch: vi.fn(),
-  updateBranch: vi.fn(),
-  getAllBranches: vi.fn(),
-  getWarehouses: vi.fn(),
-  createWarehouse: vi.fn(),
-  updateWarehouse: vi.fn(),
-  setTenantDefaultWarehouse: vi.fn(),
-  setWarehouseStatus: vi.fn(),
-  getBranchWarehouseAssignments: vi.fn(),
-  saveBranchWarehouseAssignments: vi.fn(),
+  getAllBranches: vi.fn(), getWarehouses: vi.fn(), createWarehouse: vi.fn(), updateWarehouse: vi.fn(),
+  getBranchWarehouseAssignments: vi.fn(), saveBranchWarehouseAssignments: vi.fn(),
+  setTenantDefaultWarehouse: vi.fn(), setWarehouseStatus: vi.fn(), createBranch: vi.fn(), updateBranch: vi.fn(),
 }));
-const locations = vi.hoisted(() => ({ getStockLocations: vi.fn() }));
-
 vi.mock("../../services/creations/branchService", () => services);
-vi.mock("../../services/creations/stockLocationService", () => locations);
-vi.mock("../../store/authStore", () => ({ useAuthStore: (selector: (state: { role: string }) => unknown) => selector({ role: "admin" }) }));
-vi.mock("../../components/creation/CreationListPage", () => ({
-  default: ({ config }: { config: { sectionTabs: React.ReactNode } }) => config.sectionTabs,
-}));
-vi.mock("../../components/layout/Layout", () => ({
-  default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
+vi.mock("../../services/creations/stockLocationService", () => ({ getStockLocations: vi.fn().mockResolvedValue({ data: [] }) }));
+vi.mock("../../components/layout/Layout", () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
+vi.mock("../../components/common/Breadcrumb", () => ({ default: () => null }));
+vi.mock("../../components/common/ModuleTabs", () => ({ default: () => null }));
+vi.mock("../../components/common/mineWhiteBody", () => ({ default: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
+vi.mock("../../components/Billing/BillingHeaderCard", () => ({ default: ({ onCreateClick }: { onCreateClick: () => void }) => <button onClick={onCreateClick}>Create</button> }));
+vi.mock("../../components/Billing/SearchAndNavigateRow", () => ({ default: () => null }));
+vi.mock("../../components/Billing/NormalTable", () => ({ default: ({ data, onActionClick }: any) => <div>{data.map((row: any) => <div key={row.id}>{row.name}<span>{row.assigned_branches}</span><button onClick={() => onActionClick("edit", row)}>Edit {row.name}</button></div>)}</div> }));
+vi.mock("../../components/common/RightDrawer", () => ({ default: ({ open, children, onSubmit, onClose, title }: any) => open ? <div role="dialog"><h2>{title}</h2>{children}<button onClick={onSubmit}>Save</button><button onClick={onClose}>Cancel</button></div> : null }));
+vi.mock("../../components/creation/CreationListPage", () => ({ default: ({ config }: any) => <div data-testid="branch-config">{config.sectionTabs}{config.entityLabel}<span>{config.validate({ name: "Main", code: "M", type: "Store", warehouse_id: null })}</span></div> }));
 
 import BranchPage from "./BranchPage";
-// @ts-ignore The dedicated page is JavaScript by design.
-import WarehousePage from "./WarehousePage.jsx";
-
-const renderPage = () => render(<MemoryRouter><BranchPage /></MemoryRouter>);
+import WarehousePage from "./WarehousePage";
+import BranchForm from "../../components/creation/BranchForm";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  services.getAllBranches.mockResolvedValue({ data: [{ id: 1, name: "Main", status: "Active" }] });
-  services.getWarehouses.mockResolvedValue({ data: [
-    { id: 10, name: "Central", code: "C", status: "Active" },
-    { id: 11, name: "Closed", code: "X", status: "Inactive" },
-  ] });
-  locations.getStockLocations.mockResolvedValue({ data: { data: [] } });
-  services.getBranchWarehouseAssignments.mockResolvedValue({ data: {
-    warehouse_ids: [], default_warehouse_id: null,
-  } });
-  services.saveBranchWarehouseAssignments.mockResolvedValue({ data: { success: true } });
-  services.createWarehouse.mockResolvedValue({ data: { id: 13 } });
+  services.getAllBranches.mockResolvedValue({ data: { data: [{ id: 1, name: "Main", status: "Active" }] } });
+  services.getWarehouses.mockResolvedValue({ data: [{ id: 10, name: "Central", code: "C", status: "Active", is_default: true },
+    { id: 11, name: "Closed", code: "X", status: "Inactive", is_default: false }] });
+  services.getBranchWarehouseAssignments.mockResolvedValue({ data: { warehouse_ids: [10], default_warehouse_id: 10 } });
+  services.createWarehouse.mockResolvedValue({ data: { id: 12 } });
+  services.updateWarehouse.mockResolvedValue({ data: { id: 10 } });
 });
 afterEach(cleanup);
 
-describe("branch warehouse configuration", () => {
-  it("renders the dedicated warehouse page and stock-location navigation", async () => {
-    render(<MemoryRouter><WarehousePage /></MemoryRouter>);
-    expect(screen.getByRole("heading", { name: "Warehouse Management" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Stock locations" })).toHaveProperty("pathname", "/creation/stock-location");
-    expect(await screen.findByText("Tenant warehouses")).toBeTruthy();
+describe("branch and warehouse pages", () => {
+  it("keeps warehouse management off the Branch listing", () => {
+    render(<BranchPage />);
+    expect(screen.getByTestId("branch-config").textContent).toBe("BranchSelect an active warehouse.");
   });
 
-  it("loads saved assignments and sends only an explicitly selected active warehouse and default", async () => {
-    renderPage();
-    fireEvent.change(await screen.findByLabelText("Branch"), { target: { value: "1" } });
-    expect(await screen.findByRole("checkbox", { name: "Central (C)" })).toBeTruthy();
-    expect(screen.queryByRole("checkbox", { name: "Closed (X)" })).toBeNull();
-    expect(services.saveBranchWarehouseAssignments).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Central (C)" }));
-    fireEvent.change(screen.getByLabelText("Default warehouse"), { target: { value: "10" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save warehouse access" }));
-    await waitFor(() => expect(services.saveBranchWarehouseAssignments).toHaveBeenCalledWith(1, [10], 10));
-    expect(await screen.findByText("Warehouse assignments saved.")).toBeTruthy();
-    expect(screen.getByText("Branches: Main")).toBeTruthy();
+  it("lists warehouses and creates one in a drawer", async () => {
+    render(<WarehousePage />);
+    expect(await screen.findByText("Central")).toBeTruthy();
+    expect(screen.getByText("Main")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Branch warehouse access" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(screen.getByRole("heading", { name: "Create Warehouse" })).toBeTruthy();
+    expect(screen.getByText("Branch Selection")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Warehouse Name/), { target: { value: "Overflow" } });
+    fireEvent.change(screen.getByLabelText(/Warehouse Code/), { target: { value: "O" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Main" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(services.createWarehouse).toHaveBeenCalledWith(expect.objectContaining({ name: "Overflow", code: "O" })));
+    await waitFor(() => expect(services.saveBranchWarehouseAssignments).toHaveBeenCalledWith(1, [10, 12], 10));
+    expect(await screen.findByText("Warehouse created.")).toBeTruthy();
   });
 
-  it("shows the migration error without offering an assignment", async () => {
-    services.getWarehouses.mockRejectedValue({ response: { status: 503 } });
-    renderPage();
-    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Warehouse configuration requires the approved database migration.");
-    expect(services.saveBranchWarehouseAssignments).not.toHaveBeenCalled();
+  it("preselects the active tenant default and hides inactive warehouses in the Branch form", async () => {
+    const setFormData = vi.fn();
+    render(<BranchForm setFormData={setFormData} />);
+    const dropdown = await screen.findByLabelText(/Active Warehouse/);
+    await waitFor(() => expect(dropdown).toHaveProperty("value", "10"));
+    expect(screen.queryByRole("option", { name: "Closed (X)" })).toBeNull();
+    expect(setFormData).toHaveBeenCalledWith(expect.objectContaining({ warehouse_id: 10 }));
   });
 
-  it("creates a warehouse without assigning it to any branch", async () => {
-    renderPage();
-    fireEvent.change(await screen.findByLabelText("Warehouse name"), { target: { value: "New store" } });
-    fireEvent.change(screen.getByLabelText("Warehouse code"), { target: { value: "NEW" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create warehouse" }));
-    await waitFor(() => expect(services.createWarehouse).toHaveBeenCalledWith({ name: "New store", code: "NEW" }));
-    expect(services.saveBranchWarehouseAssignments).not.toHaveBeenCalled();
-  });
-
-  it("clears a revoked default before saving the remaining assignment", async () => {
+  it("preselects assigned branches and saves additions and removals", async () => {
+    services.getAllBranches.mockResolvedValue({ data: { data: [
+      { id: 1, name: "Main", status: "Active" }, { id: 2, name: "Outlet", status: "Active" },
+    ] } });
     services.getWarehouses.mockResolvedValue({ data: [
-      { id: 10, name: "Central", code: "C", status: "Active" },
-      { id: 12, name: "Overflow", code: "O", status: "Active" },
+      { id: 10, name: "Central", code: "C", status: "Active", is_default: true },
+      { id: 12, name: "Overflow", code: "O", status: "Active", is_default: false },
     ] });
-    services.getBranchWarehouseAssignments.mockResolvedValue({ data: {
-      warehouse_ids: [10, 12], default_warehouse_id: 10,
-    } });
-    renderPage();
-    fireEvent.change(await screen.findByLabelText("Branch"), { target: { value: "1" } });
-    const central = await screen.findByRole("checkbox", { name: "Central (C)" });
-    await waitFor(() => expect(central).toHaveProperty("checked", true));
-    fireEvent.click(central);
-    expect(screen.getByLabelText("Default warehouse")).toHaveProperty("value", "");
-    fireEvent.click(screen.getByRole("button", { name: "Save warehouse access" }));
-    await waitFor(() => expect(services.saveBranchWarehouseAssignments).toHaveBeenCalledWith(1, [12], null));
+    services.getBranchWarehouseAssignments.mockImplementation(async (id: number) => ({ data: id === 1
+      ? { warehouse_ids: [10, 12], default_warehouse_id: 10 }
+      : { warehouse_ids: [12], default_warehouse_id: 12 } }));
+    services.saveBranchWarehouseAssignments.mockResolvedValue({ data: { success: true } });
+    render(<WarehousePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Central" }));
+    expect(screen.getByRole("heading", { name: "Edit Warehouse" })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Main" })).toHaveProperty("checked", true);
+    expect(screen.getByRole("checkbox", { name: "Outlet" })).toHaveProperty("checked", false);
+    fireEvent.change(screen.getByLabelText(/Warehouse Name/), { target: { value: "Central Store" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Main" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Outlet" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(services.updateWarehouse).toHaveBeenCalledWith(10, expect.objectContaining({ name: "Central Store" })));
+    await waitFor(() => expect(services.saveBranchWarehouseAssignments).toHaveBeenCalledWith(1, [12], 12));
+    expect(services.saveBranchWarehouseAssignments).toHaveBeenCalledWith(2, [12, 10], 12);
+  });
+
+  it("blocks removal of a branch's last warehouse", async () => {
+    render(<WarehousePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Central" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Main" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Main needs at least one warehouse. Assign another warehouse before removing this one.");
+    expect(services.updateWarehouse).not.toHaveBeenCalled();
+    expect(services.saveBranchWarehouseAssignments).not.toHaveBeenCalled();
+  });
+
+  it("keeps drawer open after assignment failure and retries without duplicate creation", async () => {
+    services.saveBranchWarehouseAssignments.mockRejectedValueOnce(new Error("Assignment failed"))
+      .mockResolvedValue({ data: { success: true } });
+    render(<WarehousePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Create" }));
+    fireEvent.change(screen.getByLabelText(/Warehouse Name/), { target: { value: "Overflow" } });
+    fireEvent.change(screen.getByLabelText(/Warehouse Code/), { target: { value: "O" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Main" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Assignment failed Review branch access and retry.");
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(services.saveBranchWarehouseAssignments).toHaveBeenCalledTimes(2));
+    expect(services.createWarehouse).toHaveBeenCalledTimes(1);
+    expect(services.updateWarehouse).toHaveBeenCalledTimes(1);
   });
 });

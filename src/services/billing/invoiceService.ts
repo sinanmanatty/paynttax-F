@@ -20,12 +20,15 @@ export interface InvoiceItemCreate {
   /** Editing: the InvoiceItem.id this line was loaded from -- lets the
    *  backend keep a POSTED line's frozen Tax-on-Margin snapshot. */
   invoice_item_id?: number;
+  kot_item_id?: number;
   product_id?: number;
   product_name: string;
   product_code?: string;
   qty: number;
   unit: string;
   rate: number;
+  sales_unit_id?: number;
+  package_content_qty?: string;
   discount_pct: number;
   server_offer_preview?: boolean;
   tax_id?: number | null;
@@ -113,6 +116,15 @@ export interface InvoiceItemOut {
   qty: number;
   unit: string;
   rate: number;
+  entered_qty?: string | null;
+  entered_unit_id?: number | null;
+  entered_unit_name?: string | null;
+  base_unit_id?: number | null;
+  conversion_factor?: string | null;
+  base_qty?: string | null;
+  package_content_qty?: string | null;
+  entered_rate?: string | null;
+  base_unit_cost?: string | null;
   amount: number;
   discount_pct: number;
   discount_amt: number;

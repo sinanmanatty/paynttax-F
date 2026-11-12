@@ -147,6 +147,7 @@ export interface SalesReturnRow {
 
 export interface StockRow {
   id: number;
+  baseUnitId?: number | null;
   itemName: string;
   itemCode: string;
   barCode: string;

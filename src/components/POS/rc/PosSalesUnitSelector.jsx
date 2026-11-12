@@ -1,0 +1,71 @@
+import { useEffect, useState } from "react";
+import { getProductUnits } from "../../../services/creations/productUomService";
+import { useUnits } from "../../common/useUnits";
+
+export default function PosSalesUnitSelector({ productId, selectedId, qty, content, onChange }) {
+  const { units } = useUnits();
+  const [options, setOptions] = useState(null);
+  const [baseId, setBaseId] = useState(0);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!productId) return;
+    let live = true;
+    setOptions(null);
+    setFailed(false);
+    getProductUnits(productId).then((response) => {
+      if (!live) return;
+      const base = Number(response.data?.base_unit_id) || 0;
+      const all = response.data?.data || [];
+      const active = all.filter((row) => row.is_active && row.sales_enabled);
+      const eligible = base && !all.some((row) => Number(row.unit_id) === base)
+        ? [{ unit_id: base, default_conversion_factor: 1, variable_package_size: false,
+             sales_price: null }, ...active] : active;
+      setBaseId(base);
+      setOptions(eligible);
+      if (base && !selectedId && eligible.some((row) => Number(row.unit_id) === base)) {
+        const name = units.find((unit) => Number(unit.id) === base)?.name || "Base unit";
+        onChange(base, name, "", undefined, 1);
+      }
+    }).catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [productId]); // Selection callback is intentionally excluded: only product change reloads mappings.
+
+  if (failed) return <span className="text-[10px] text-red-600">Could not load sales units</span>;
+  if (!options) return <span className="text-[10px] text-slate-500">Loading units…</span>;
+  if (!baseId) return null; // Unreconciled legacy product uses its existing billing unit.
+  if (!options.length) return <span className="text-[10px] text-red-600">No sales units enabled</span>;
+
+  const selected = options.find((row) => Number(row.unit_id) === Number(selectedId));
+  const factor = selected?.variable_package_size
+    ? Number(content) : Number(selected?.default_conversion_factor ?? 1);
+  const preview = Number(qty) * factor;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px]">
+      <select aria-label="POS sales unit" value={selectedId || ""}
+        className="rounded border border-slate-200 bg-white px-1 py-0.5"
+        onChange={(event) => {
+          const id = Number(event.target.value);
+          const mapping = options.find((row) => Number(row.unit_id) === id);
+          const name = units.find((unit) => Number(unit.id) === id)?.name || `Unit ${id}`;
+          onChange(id, name, "", mapping?.sales_price == null ? undefined : Number(mapping.sales_price),
+            mapping?.variable_package_size ? undefined : Number(mapping?.default_conversion_factor ?? 1));
+        }}>
+        <option value="" disabled>Select unit</option>
+        {options.map((row) => <option key={row.unit_id} value={row.unit_id}>
+          {units.find((unit) => Number(unit.id) === Number(row.unit_id))?.name || `Unit ${row.unit_id}`}
+        </option>)}
+      </select>
+      {selected?.variable_package_size && <input aria-label="POS package content" type="number"
+        min="0" step="any" required placeholder="Content per package"
+        value={content || ""} className="w-28 rounded border border-slate-200 px-1 py-0.5"
+        onChange={(event) => onChange(Number(selectedId),
+          units.find((unit) => Number(unit.id) === Number(selectedId))?.name || "", event.target.value,
+          undefined, Number(event.target.value))} />}
+      {selected?.variable_package_size && !Number(content) &&
+        <span className="text-red-600">Enter package content</span>}
+      {Number.isFinite(preview) && preview > 0 &&
+        <span className="text-slate-500">Approx. base qty {preview}</span>}
+    </div>
+  );
+}

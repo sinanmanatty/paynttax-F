@@ -3,6 +3,7 @@ import api from "../../api/api";
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface PurchaseOrderItemCreate {
+  purchase_item_id?: number;
   product_id: number;
   product_name: string;
   product_code?: string;

@@ -348,6 +348,9 @@ export interface Product {
   manufacturer_id: number | null;
   manufacturer_name?: string | null;
   unit_id: number | null;
+  base_unit_id?: number | null;
+  base_unit_name?: string | null;
+  base_unit_status?: "configured" | "reconciliation_pending" | "unconfigured";
   barcode: string | null;
   barcode_source: string | null;
   is_non_inventory: boolean;

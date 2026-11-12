@@ -47,6 +47,11 @@ export interface LoadedSalesReturnSource {
     cost_basis?: number | null;
     // Per-unit share of the source invoice's header discount (preview only).
     header_discount_per_unit?: number;
+    entered_unit_name?: string | null;
+    conversion_factor?: string | number | null;
+    package_content_qty?: string | null;
+    base_unit_cost?: string | number | null;
+    batch_allocations?: Array<{ batch_id: number; base_qty: string; unit_cost?: string }>;
   }>;
 }
 

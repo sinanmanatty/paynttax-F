@@ -59,6 +59,14 @@ const config: CreationListPageConfig<User> = {
   // buildPayload unused — customSubmit handles everything
   buildPayload: () => ({}),
   customSubmit: async ({ mode, formData, selectedRow, reload, setError, closeDrawer }) => {
+    if (!Array.isArray(formData?.employee_ids) || formData.employee_ids.length === 0) {
+      setError("Select at least one employee.");
+      return;
+    }
+    if (!formData?.email?.trim()) {
+      setError("Company Email is unavailable. Refresh and try again.");
+      return;
+    }
     try {
       const payload: any = {
         username: formData?.username,
@@ -72,6 +80,7 @@ const config: CreationListPageConfig<User> = {
         assigned_kitchen_id: formData?.assignedKitchenId
           ? Number(formData.assignedKitchenId)
           : null,
+        employee_ids: formData?.employee_ids || [],
       };
       // Blank PIN on edit means "leave unchanged" -- only send the key
       // when the admin actually typed something (create always sends it,

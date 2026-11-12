@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuthStore } from "../../store/authStore";
+// @ts-expect-error Branch scope store is JavaScript, matching existing frontend runtime.
+import { useBranchScopeStore } from "../../store/branchScopeStore.js";
 import RightDrawer from "../common/RightDrawer";
+import toast from "react-hot-toast";
 
-import { getEmployees } from "../../services/creations/employeeService";
-import { getStockLocations } from "../../services/creations/stockLocationService";
+import { getEmployeeById, getEmployeeSelection, saveEmployeeSelection } from "../../services/creations/employeeService";
+import { getStockLocations, getStockLocationPreference, updateStockLocationPreference } from "../../services/creations/stockLocationService";
 import Select from "../common/Select";
 
 type Option = { id: number; name: string };
@@ -53,25 +56,137 @@ export default function MoreSalesInfoDrawer({
   disableEmployeeBranch = false,
 }: Props) {
   const [employees, setEmployees] = useState<Option[]>([]);
+  const [employeeLoading, setEmployeeLoading] = useState(true);
   const [stockLocations, setStockLocations] = useState<Option[]>([]);
+  const [savingLocation, setSavingLocation] = useState(false);
   const currentUserId = useAuthStore((s) => s.userId);
+  const branchScope = useBranchScopeStore((state: { scope: number | string | null }) => state.scope);
+  const onFormChangeRef = useRef(onFormChange);
+  const formLocationRef = useRef(formState.stock_location_id);
+  const formEmployeeRef = useRef(formState.employee_id);
+  const lastFormEmployeeRef = useRef(formState.employee_id);
+  const employeeRequestRef = useRef(0);
+  const lastScopeRef = useRef<string | null>(null);
+  const lastOpenRef = useRef(false);
+  const lastFormLocationRef = useRef(formState.stock_location_id);
+  const preferredLocationRef = useRef<Option | null>(null);
+  const preferenceRequestRef = useRef(0);
+  onFormChangeRef.current = onFormChange;
+  formLocationRef.current = formState.stock_location_id;
+  formEmployeeRef.current = formState.employee_id;
 
   const isService = variant === "service_invoice";
+
+  const refreshEmployeeSelection = useCallback(() => {
+    const request = ++employeeRequestRef.current;
+    setEmployeeLoading(true);
+    return getEmployeeSelection().then((response) => {
+      if (request !== employeeRequestRef.current) return;
+      const data = response?.data?.data ?? response?.data;
+      const rows: Option[] = data?.employees ?? [];
+      setEmployees(rows);
+      const selected = Number(data?.employee_id);
+      const preferred = rows.find((row) => row.id === selected);
+      // A loaded document owns its employee attribution. Seed only an empty form.
+      if (!formEmployeeRef.current && preferred) {
+        formEmployeeRef.current = String(preferred.id);
+        onFormChangeRef.current("employee_id", String(preferred.id));
+        onFormChangeRef.current("employee_name", preferred.name);
+      }
+    }).catch(() => {
+      if (request === employeeRequestRef.current) {
+        setEmployees([]);
+        toast.error("Unable to load assigned employees.");
+      }
+    }).finally(() => {
+      if (request === employeeRequestRef.current) setEmployeeLoading(false);
+    });
+  }, []);
+
+  useEffect(() => { void refreshEmployeeSelection(); }, [currentUserId, refreshEmployeeSelection]);
+  useEffect(() => {
+    const previous = lastFormEmployeeRef.current;
+    lastFormEmployeeRef.current = formState.employee_id;
+    if (previous && !formState.employee_id) void refreshEmployeeSelection();
+  }, [formState.employee_id, refreshEmployeeSelection]);
+  useEffect(() => {
+    const id = Number(formState.employee_id);
+    if (!Number.isInteger(id) || id <= 0) return;
+    const known = employees.find((row) => row.id === id);
+    if (known) {
+      if (formState.employee_name !== known.name) onFormChangeRef.current("employee_name", known.name);
+      return;
+    }
+    let cancelled = false;
+    void getEmployeeById(id).then((response) => {
+      if (cancelled || Number(formEmployeeRef.current) !== id) return;
+      const employee = response?.data?.data ?? response?.data;
+      onFormChangeRef.current("employee_name", employee?.name || `Employee #${id}`);
+    }).catch(() => {
+      if (!cancelled && Number(formEmployeeRef.current) === id)
+        onFormChangeRef.current("employee_name", `Employee #${id}`);
+    });
+    return () => { cancelled = true; };
+  }, [formState.employee_id, employees]);
+
+  const refreshPreference = useCallback((force = false) => {
+    const request = ++preferenceRequestRef.current;
+    return getStockLocationPreference().then((response) => {
+      if (request !== preferenceRequestRef.current) return;
+      const data = response?.data?.data ?? response?.data;
+      const id = Number(data?.stock_location_id);
+      const previous = preferredLocationRef.current;
+      if (!Number.isInteger(id) || id <= 0) {
+        preferredLocationRef.current = null;
+        if (previous && Number(formLocationRef.current) === previous.id) {
+          onFormChangeRef.current("stock_location_id", "");
+          onFormChangeRef.current("stock_location_name", "");
+        }
+        return;
+      }
+      const location = { id, name: String(data?.stock_location_name || "") };
+      preferredLocationRef.current = location;
+      // Preserve a loaded document's explicit location. Replace only a prior
+      // preference or an empty new form when backend scope/default changes.
+      if (force || !formLocationRef.current || Number(formLocationRef.current) === previous?.id) {
+        formLocationRef.current = id;
+        onFormChangeRef.current("stock_location_id", String(id));
+        onFormChangeRef.current("stock_location_name", location.name);
+      }
+    }).catch(() => {
+      if (request !== preferenceRequestRef.current) return;
+      const previous = preferredLocationRef.current;
+      preferredLocationRef.current = null;
+      if (previous && Number(formLocationRef.current) === previous.id) {
+        onFormChangeRef.current("stock_location_id", "");
+        onFormChangeRef.current("stock_location_name", "");
+      }
+    });
+  }, []);
+
+  // The drawer remains mounted while closed; load preference at page mount.
+  // Refresh when scope changes or More Info opens, so stale IDs fall back.
+  useEffect(() => {
+    if (isService) return;
+    const scopeKey = `${currentUserId}:${branchScope}`;
+    const scopeChanged = lastScopeRef.current !== null && lastScopeRef.current !== scopeKey;
+    const firstLoad = lastScopeRef.current === null;
+    const newlyOpened = open && !lastOpenRef.current;
+    lastScopeRef.current = scopeKey;
+    lastOpenRef.current = open;
+    if (firstLoad || scopeChanged || newlyOpened) void refreshPreference(scopeChanged);
+  }, [currentUserId, branchScope, isService, open, refreshPreference]);
+
+  useEffect(() => {
+    const previous = lastFormLocationRef.current;
+    lastFormLocationRef.current = formState.stock_location_id;
+    if (!isService && previous && !formState.stock_location_id) void refreshPreference();
+  }, [formState.stock_location_id, isService, refreshPreference]);
 
   useEffect(() => {
     if (!open) return;
 
-    getEmployees()
-      .then((response) => {
-        const rows = response?.data?.data ?? response?.data ?? [];
-        setEmployees(
-          rows.map((e: any) => ({
-            id: e.id,
-            name: e.name ?? e.employee_name ?? `Employee #${e.id}`,
-          })),
-        );
-      })
-      .catch(() => setEmployees([]));
+    void refreshEmployeeSelection();
 
     // A Service Invoice has no stock location (no stock moves).
     if (isService) return;
@@ -87,7 +202,7 @@ export default function MoreSalesInfoDrawer({
         );
       })
       .catch(() => setStockLocations([]));
-  }, [open, isService]);
+  }, [open, isService, refreshEmployeeSelection]);
 
   const isSalesReturn   = variant === "sales_return";
   const isQuotation     = variant === "quotation";
@@ -129,10 +244,24 @@ export default function MoreSalesInfoDrawer({
     return value.toLocaleDateString("en-GB");
   })();
 
-  const handleStockLocationChange = (locationId: string) => {
+  const handleStockLocationChange = async (locationId: string) => {
     const location = stockLocations.find((item) => String(item.id) === locationId);
-    onFormChange("stock_location_id", locationId);
-    onFormChange("stock_location_name", location?.name || "");
+    if (!location) return;
+    setSavingLocation(true);
+    try {
+      const response = await updateStockLocationPreference(location.id);
+      const data = response?.data?.data ?? response?.data;
+      const returnedId = Number(data?.stock_location_id);
+      if (returnedId !== location.id) throw new Error("Stock location preference response was invalid.");
+      const preferred = { id: returnedId,
+        name: String(data?.stock_location_name || location.name) };
+      preferenceRequestRef.current += 1;
+      preferredLocationRef.current = preferred;
+      onFormChange("stock_location_id", String(preferred.id));
+      onFormChange("stock_location_name", preferred.name);
+    } catch (error: any) {
+      toast.error(error?.response?.data?.detail || error?.message || "Unable to save stock location preference.");
+    } finally { setSavingLocation(false); }
   };
 
   return (
@@ -142,7 +271,13 @@ export default function MoreSalesInfoDrawer({
       title={title}
       showFooter={true}
       submitLabel="DONE"
-      onSubmit={onClose}
+      onSubmit={() => {
+        if (variant !== "stock_adjustment_create" && !formState.employee_id) {
+          toast.error("Select an employee before saving this transaction.");
+          return;
+        }
+        onClose();
+      }}
       cancelLabel="CANCEL"
     >
       <div className="space-y-3 text-sm">
@@ -164,8 +299,8 @@ export default function MoreSalesInfoDrawer({
 
         {(isQuotation || isProforma) && (
           <DrawerField label="Stock Location">
-            <Select value={formState.stock_location_id || ""} onChange={(e) => handleStockLocationChange(e.target.value)} className={inputClass}>
-              <option value="">IN Store</option>
+            <Select value={formState.stock_location_id || ""} onChange={(e) => void handleStockLocationChange(e.target.value)} disabled={savingLocation} className={inputClass}>
+              <option value="">Select stock location</option>
               {stockLocations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
             </Select>
           </DrawerField>
@@ -175,16 +310,31 @@ export default function MoreSalesInfoDrawer({
           <input readOnly value={currentUserId ?? ""} className="h-9 w-full rounded-md border border-slate-300 bg-gray-50 px-3 text-sm text-gray-400 cursor-not-allowed outline-none" />
         </DrawerField>
 
-        <DrawerField label="Employee">
+        <DrawerField label={variant === "stock_adjustment_create" ? "Employee" : "Employee *"}>
           <Select
             value={formState.employee_id || ""}
-            onChange={(e) => { const emp = employees.find((x) => String(x.id) === e.target.value); onFormChange("employee_id", e.target.value); onFormChange("employee_name", emp?.name || "Default"); }}
-            disabled={disableEmployeeBranch}
-            className={`${inputClass} ${disableEmployeeBranch ? "cursor-not-allowed opacity-60" : ""}`}
+            onChange={(e) => {
+              const emp = employees.find((x) => String(x.id) === e.target.value);
+              if (!emp) return;
+              void saveEmployeeSelection(emp.id).then(() => {
+                onFormChange("employee_id", String(emp.id));
+                onFormChange("employee_name", emp.name);
+              }).catch((error: any) => toast.error(error?.response?.data?.detail || "Unable to save employee selection."));
+            }}
+            disabled={employeeLoading || employees.length <= 1}
+            className={inputClass}
           >
-            <option value="">Default</option>
+            <option value="">Select employee</option>
+            {formState.employee_id && !employees.some((e) => String(e.id) === String(formState.employee_id)) && (
+              <option value={formState.employee_id} disabled>
+                {formState.employee_name || `Employee #${formState.employee_id}`} (historical)
+              </option>
+            )}
             {employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </Select>
+          {variant !== "stock_adjustment_create" && !formState.employee_id && !employeeLoading && (
+            <p className="mt-1 text-xs text-red-700">Select an assigned employee before saving.</p>
+          )}
         </DrawerField>
 
         {(isService || (!isSalesReturn && !isQuotation && !isProforma && !isSalesOrder && !isDeliveryNote && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && !isStockAdjustment)) && (
@@ -215,11 +365,11 @@ export default function MoreSalesInfoDrawer({
           <DrawerField label="Stock Location">
             <Select
               value={formState.stock_location_id || ""}
-              onChange={(e) => handleStockLocationChange(e.target.value)}
-              disabled={disableEmployeeBranch}
+              onChange={(e) => void handleStockLocationChange(e.target.value)}
+              disabled={disableEmployeeBranch || savingLocation}
               className={`${inputClass} ${disableEmployeeBranch ? "cursor-not-allowed opacity-60" : ""}`}
             >
-              <option value="">IN Store</option>
+              <option value="">Select stock location</option>
               {stockLocations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
             </Select>
           </DrawerField>

@@ -100,7 +100,7 @@ export function buildServiceInvoicePayload(input: {
     trn_no: clean(formState.trn_no),
     phone: clean(formState.phone),
     email: clean(formState.email),
-    // More Info > Employee. Omitted for "Default" (no employee chosen).
+    // More Info > Employee. Backend rejects an omitted selection.
     employee_id: Number(formState.employee_id) > 0 ? Number(formState.employee_id) : undefined,
     // More Info > Credit Period (days). Omitted when blank.
     credit_period: creditPeriod(formState.credit_period),

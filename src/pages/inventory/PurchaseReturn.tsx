@@ -51,10 +51,11 @@ import {
 import { getAllPurchases } from "../../services/inventory/purchaseService";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 import { getPrintablePaymentMode } from "../../utils/printBankDetails";
+import { toPresetItems, toPurchaseReturnPayloadItems } from "./purchaseReturnLines";
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 import Select from "../../components/common/Select";
 import { previewSourceReturn } from "../../utils/purchaseReturnSourcePreview";
-import { findOverReturn, toPresetItems, toReturnItemPayload } from "../../utils/purchaseReturnMapping";
+import { findOverReturn } from "../../utils/purchaseReturnMapping";
 
 // ─── Purchase Return Form ─────────────────────────────────────────────────────
 
@@ -221,6 +222,7 @@ export default function PurchaseReturnPage() {
     routeState?.source === "purchase-return-report-open" && Boolean(routeState.returnId);
   // fix #5: maps product_id → returnable_qty for over-qty validation
   const returnableLimitRef = useRef<Map<number, number>>(new Map());
+  const returnableBaseLimitRef = useRef<Map<number, { unitId: number; qty: number }>>(new Map());
   // Saved source lines of the selected purchase (empty for standalone / loaded saved returns): drives the exact
   // refund preview, mirroring what the server derives on save.
   const [sourceLines, setSourceLines] = useState<ReturnableItem[]>([]);
@@ -262,6 +264,7 @@ export default function PurchaseReturnPage() {
     unitReturnIdempotencyRef.current = null;
     setSourceLines([]);
     returnableLimitRef.current = new Map();
+    returnableBaseLimitRef.current = new Map();
 
     if (!purchaseId) return;
 
@@ -288,8 +291,15 @@ export default function PurchaseReturnPage() {
         const items = data.items as ReturnableItem[];
         // fix #5: store returnable limits for validation
         const limitMap = new Map<number, number>();
-        items.forEach((i) => limitMap.set(i.product_id, i.returnable_qty));
+        items.forEach((i) => {
+          if (i.purchase_item_id != null) limitMap.set(i.purchase_item_id, Number(i.returnable_qty));
+        });
         returnableLimitRef.current = limitMap;
+        returnableBaseLimitRef.current = new Map(items
+          .filter((i) => i.purchase_item_id != null && i.base_unit_id != null && i.returnable_base_qty != null)
+          .map((i) => [i.purchase_item_id as number, {
+            unitId: Number(i.base_unit_id), qty: Number(i.returnable_base_qty),
+          }]));
         setSourceLines(items);
 
         const mapped = toPresetItems(items);
@@ -358,12 +368,19 @@ export default function PurchaseReturnPage() {
         setSourceLines([]);
         returnableLimitRef.current = new Map(
           items.map((item) => [
-            Number(item.product_id),
+            Number(item.purchase_item_id),
             Number(item.qty || 0),
           ]),
         );
+        returnableBaseLimitRef.current = new Map();
         setPresetItems(
           items.map((item) => ({
+            purchase_item_id: Number(item.purchase_item_id) || undefined,
+            return_unit_id: Number(item.return_unit_id || item.entered_unit_id) || undefined,
+            entered_unit_id: Number(item.entered_unit_id) || undefined,
+            conversion_factor: item.conversion_factor ?? undefined,
+            package_content_qty: item.package_content_qty ?? undefined,
+            batch_id: Number(item.batch_id) || undefined,
             product_id: Number(item.product_id),
             product_name: item.product_name || "",
             product_code: item.product_code || "",
@@ -425,6 +442,10 @@ export default function PurchaseReturnPage() {
       toast.error("Return quantity items and exact IMEI/serial units in separate documents");
       return false;
     }
+    if (formState.purchase_id && items.some((item) => !item.purchase_item_id)) {
+      toast.error("Reload the Purchase Invoice to identify each original purchase line");
+      return false;
+    }
     const selectedWithoutLocation = returnableUnits.find(
       (unit) => selectedUnitIds.includes(unit.id) && unit.location_id == null,
     );
@@ -444,7 +465,11 @@ export default function PurchaseReturnPage() {
     } else if (returnableLimitRef.current.size > 0) {
       // fix #5: check qty against returnable limit (loaded saved return / legacy)
       for (const item of items) {
-        const max = returnableLimitRef.current.get(item.product_id);
+        const baseLimit = item.purchase_item_id
+          ? returnableBaseLimitRef.current.get(item.purchase_item_id) : undefined;
+        const max = baseLimit && Number((item as any).return_unit_id) === baseLimit.unitId
+          ? baseLimit.qty
+          : item.purchase_item_id ? returnableLimitRef.current.get(item.purchase_item_id) : undefined;
         if (max !== undefined && item.qty > max) {
           toast.error(
             `"${item.product_name}" return qty (${item.qty}) exceeds returnable qty (${max})`
@@ -538,7 +563,7 @@ export default function PurchaseReturnPage() {
       // capture before state is cleared
       const printSnapshot = shouldPrint ? await buildPrintSnapshot(returnNoSnapshot) : null;
       // fix #4: include specification from ProductTable
-      const items: PurchaseReturnItemCreate[] = validItems.map(toReturnItemPayload);
+      const items: PurchaseReturnItemCreate[] = toPurchaseReturnPayloadItems(validItems);
 
       const payload = {
         // fix #2: avoid NaN — only send purchase_id when a purchase was selected
@@ -564,6 +589,8 @@ export default function PurchaseReturnPage() {
         generate_debit_note: Boolean(formState.generate_debit_note),
         narration: formState.narration || undefined,
         status,
+        idempotency_key: editingReturnId ? undefined :
+          (unitReturnIdempotencyRef.current ||= crypto.randomUUID()),
         items,
       };
 
@@ -644,6 +671,7 @@ export default function PurchaseReturnPage() {
       unitReturnIdempotencyRef.current = null;
       setSourceLines([]);
       returnableLimitRef.current = new Map();
+      returnableBaseLimitRef.current = new Map();
       setSubTotal(0);
       setTaxAmount(0);
       setItemsTotal(0);
@@ -697,6 +725,7 @@ export default function PurchaseReturnPage() {
     unitReturnIdempotencyRef.current = null;
     setSourceLines([]);
     returnableLimitRef.current = new Map();
+    returnableBaseLimitRef.current = new Map();
     setSubTotal(0);
     setTaxAmount(0);
     setItemsTotal(0);
