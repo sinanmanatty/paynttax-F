@@ -52,6 +52,7 @@ import {
   usePrintableBanks,
 } from "../../utils/printBankDetails";
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
+import { printBranchOf } from "../../utils/printBranch";
 
 const Field = BillingField;
 
@@ -73,6 +74,7 @@ async function buildPrintData(data: {
     invoiceNo: data.proformaNo,
     invoiceDate: data.proformaDate,
     dueDate: data.proformaDate,
+    branchId: printBranchOf(data.formState),
   });
   const snapshot = {
     ...base,

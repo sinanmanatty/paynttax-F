@@ -41,6 +41,7 @@ import {
   usePrintableBanks,
 } from "../../utils/printBankDetails";
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
+import { printBranchOf } from "../../utils/printBranch";
 
 function InfoCell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -348,6 +349,7 @@ export default function PurchaseOrderPage() {
       invoiceNo: formState.order_no || "PO",
       invoiceDate: formState.order_date,
       dueDate: formState.delivery_date || formState.order_date,
+      branchId: printBranchOf(formState),
     });
     return {
       ...base,

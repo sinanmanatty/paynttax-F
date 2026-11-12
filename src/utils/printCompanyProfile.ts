@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { getMyProfile } from "../services/profileService";
+import { getBranchPrintHeader, getMyProfile, type BranchPrintHeader } from "../services/profileService";
 import { NEUTRAL_FALLBACK_CURRENCY } from "./currencyFromCountry";
+import type { PrintBranch } from "./printBranch";
 
 export type PrintCompanyProfile = {
   companyName: string;
@@ -136,6 +137,7 @@ export type BasePrintSnapshotParams = {
   invoiceNo: string;
   invoiceDate: string;
   dueDate?: string;
+  branchId?: PrintBranch;
 };
 
 export type BasePrintSnapshot = PrintCompanyProfile & {
@@ -143,7 +145,48 @@ export type BasePrintSnapshot = PrintCompanyProfile & {
   invoiceNo: string;
   invoiceDate: string;
   dueDate: string;
+  branchName: string;
+  registeredOffice: string;
 };
+
+// Per-branch cache, same reasoning as the company profile cache above. "current" is not
+// cached: the selected transaction branch can change during the session.
+const branchHeaderCache = new Map<number, Promise<BranchPrintHeader | null>>();
+
+function fetchBranchHeader(branch: PrintBranch): Promise<BranchPrintHeader | null> {
+  if (branch == null) return Promise.resolve(null);
+  const load = () => Promise.resolve()
+    .then(() => getBranchPrintHeader(branch === "current" ? null : branch))
+    .then((res) => res?.data?.data ?? null)
+    .catch(() => null);   // header unavailable: print with the company letterhead, never block printing
+  if (branch === "current") return load();
+  let cached = branchHeaderCache.get(branch);
+  if (!cached) {
+    cached = load().then((header) => {
+      if (!header) branchHeaderCache.delete(branch);   // retry later instead of caching a failure
+      return header;
+    });
+    branchHeaderCache.set(branch, cached);
+  }
+  return cached;
+}
+
+/** Standard ERP letterhead: the company stays the legal seller (name), contact details and tax
+ *  number come from the issuing branch, each field falling back to the company value when blank. */
+export function applyBranchHeader(profile: PrintCompanyProfile, header: BranchPrintHeader | null) {
+  const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase();
+  return {
+    ...profile,
+    // Companies Act s.12(3)(c): the registered office must appear on every invoice. When the
+    // header shows a different branch address, the company address is printed as a footer line.
+    registeredOffice: header?.address && profile.companyAddress && !same(header.address, profile.companyAddress)
+      ? profile.companyAddress : "",
+    companyAddress: header?.address || profile.companyAddress,
+    companyPhone: header?.phone || profile.companyPhone,
+    trn: header?.tax_number || profile.trn,
+    branchName: header?.name || "",
+  };
+}
 
 /**
  * Fields common to every printable document type (company letterhead +
@@ -156,10 +199,10 @@ export type BasePrintSnapshot = PrintCompanyProfile & {
 export async function createBasePrintSnapshot(
   params: BasePrintSnapshotParams,
 ): Promise<BasePrintSnapshot> {
-  const profile = await fetchCompanyProfile();
+  const [profile, header] = await Promise.all([fetchCompanyProfile(), fetchBranchHeader(params.branchId)]);
 
   return {
-    ...profile,
+    ...applyBranchHeader(profile, header),
     documentTitle: params.documentTitle,
     invoiceNo: params.invoiceNo,
     invoiceDate: params.invoiceDate,

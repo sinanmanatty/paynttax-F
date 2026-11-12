@@ -50,6 +50,7 @@ import {
   usePrintableBanks,
 } from "../../utils/printBankDetails";
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
+import { printBranchOf } from "../../utils/printBranch";
 
 const Field = BillingField;
 
@@ -475,6 +476,7 @@ export default function QuotationPage() {
       invoiceNo: quotationNo,
       invoiceDate: quotationDate,
       dueDate: quotationDate,
+      branchId: printBranchOf(formState),
     });
     return {
       ...base,

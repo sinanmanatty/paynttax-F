@@ -54,6 +54,7 @@ import {
   usePrintableBanks,
 } from "../../utils/printBankDetails";
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
+import { printBranchOf } from "../../utils/printBranch";
 import { taxRegistrationLabel, taxRegistrationPlaceholder } from "../../utils/taxLabels";
 
 const Field = BillingField;
@@ -549,6 +550,7 @@ export default function DeliveryNotePage() {
       invoiceNo: noteNo,
       invoiceDate: noteDate,
       dueDate: noteDate,
+      branchId: printBranchOf(formState),
     });
     return {
       ...base,

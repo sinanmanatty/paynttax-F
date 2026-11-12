@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { usePrintSettings } from "../../../context/PrintSettingsContext";
 import {
@@ -190,6 +190,26 @@ function PrintRendererInner({
       ),
     [printType, rawPrintData],
   );
+  // A4 documents issued from a branch print the company's registered office as a footer line
+  // (createBasePrintSnapshot sets it only when the header shows a different branch address).
+  const registeredOffice =
+    typeof (printData as { registeredOffice?: unknown } | null)?.registeredOffice === "string"
+      ? ((printData as { registeredOffice: string }).registeredOffice).trim()
+      : "";
+  const withRegisteredOffice = (node: ReactNode) =>
+    registeredOffice ? (
+      <>
+        {node}
+        <p
+          data-testid="registered-office"
+          className="mx-auto mt-2 w-full break-inside-avoid text-center text-[10px] text-gray-600"
+        >
+          Registered Office: {registeredOffice}
+        </p>
+      </>
+    ) : (
+      node
+    );
   const selectedPrintMode =
     typeof printData === "object" &&
     printData !== null &&
@@ -563,12 +583,12 @@ function PrintRendererInner({
         taxNumber: printData?.trn ?? "",
       });
 
-      return (
+      return withRegisteredOffice(
         <DesignerCanvas
           settings={designerSettings}
           bankDetails={printData?.bankDetails}
           printData={printData}
-        />
+        />,
       );
     }
 
@@ -581,26 +601,26 @@ function PrintRendererInner({
     }
 
     if (activeTemplate === "classic_bank_details") {
-      return <ClassicTemplate {...printData} />;
+      return withRegisteredOffice(<ClassicTemplate {...printData} />);
     }
 
     if (activeTemplate === "modern_bank_details") {
-      return <ModernTemplate {...printData} />;
+      return withRegisteredOffice(<ModernTemplate {...printData} />);
     }
 
     if (activeTemplate === "compact_bank_details") {
-      return <CompactTemplate {...printData} />;
+      return withRegisteredOffice(<CompactTemplate {...printData} />);
     }
 
     if (activeTemplate === "modern") {
-      return <ModernTemplate {...printData} />;
+      return withRegisteredOffice(<ModernTemplate {...printData} />);
     }
 
     if (activeTemplate === "compact") {
-      return <CompactTemplate {...printData} />;
+      return withRegisteredOffice(<CompactTemplate {...printData} />);
     }
 
-    return <ClassicTemplate {...printData} />;
+    return withRegisteredOffice(<ClassicTemplate {...printData} />);
   }
 
   return (

@@ -53,6 +53,7 @@ import {
   type PurchaseOrderReference,
 } from "../../utils/purchaseOrderVariance";
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
+import { printBranchOf } from "../../utils/printBranch";
 import { buildSavedPurchasePrintSnapshot, unwrapSavedPurchase } from "../../utils/purchasePrint";
 
 // ─── Info Cell ────────────────────────────────────────────────────────────────
@@ -632,6 +633,7 @@ export default function PurchasePage() {
       invoiceNo: no,
       invoiceDate: purchaseDate,
       dueDate: purchaseDate,
+      branchId: printBranchOf(formState),
     });
     return {
       ...base,
