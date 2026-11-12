@@ -9,6 +9,7 @@ export interface InvoiceSourceItem {
   rate: number;
   discount_pct: number;
   tax_pct: number;
+  tax_id?: number | null;
 }
 
 export interface InvoiceSourcePrefill {

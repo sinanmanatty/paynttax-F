@@ -12,6 +12,7 @@ export interface ProformaItemCreate {
   rate:           number;
   discount_pct:   number;
   tax_pct:        number;
+  tax_id?:        number | null;
 }
 
 export interface ProformaCreate {
@@ -73,6 +74,7 @@ export interface ProformaItemOut {
   discount_pct:  number;
   discount_amt:  number;
   tax_pct:       number;
+  tax_id?:       number | null;
   tax_amt:       number;
   total:         number;
 }
