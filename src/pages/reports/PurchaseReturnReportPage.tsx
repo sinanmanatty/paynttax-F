@@ -28,7 +28,10 @@ export default function PurchaseReturnReportPage() {
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Last date range the user applied: a branch switch reloads THAT range, never silently falls back to today.
+  const appliedFilters = useRef<{ fromDate?: string; toDate?: string } | null>(initialFilters);
   const loadPurchaseReturnReport = (filters?: { fromDate?: string; toDate?: string } | null) => {
+    appliedFilters.current = filters ?? null;
     const current = ++requestId.current;
     setErrorMessage(null);
     setData([]);
@@ -47,15 +50,15 @@ export default function PurchaseReturnReportPage() {
   };
 
   useEffect(() => {
-    loadPurchaseReturnReport(initialFilters);
-  }, [initialFilters, selectedScope]);
+    loadPurchaseReturnReport(appliedFilters.current);
+  }, [selectedScope]);
 
   const config: ReportPageConfig = {
     breadcrumbType: "purchase_return_report",
     title: "Purchase Return Report",
     subtitle: selectedScope === "all"
-      ? "All branches, including unassigned legacy returns"
-      : "Selected branch; unassigned legacy returns excluded",
+      ? "All branches"
+      : "Selected branch",
     subtitleSingle: "Selected purchase return transaction",
     columns: purchaseReturnReportColumns,
     data,

@@ -54,6 +54,7 @@ import {
   usePrintableBanks,
 } from "../../utils/printBankDetails";
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
+import { printBranchOf } from "../../utils/printBranch";
 import { taxRegistrationLabel, taxRegistrationPlaceholder } from "../../utils/taxLabels";
 
 const Field = BillingField;
@@ -358,6 +359,7 @@ export default function DeliveryNotePage() {
             rate: Number(item.rate || 0),
             discount_pct: Number(item.discount_pct || 0),
             tax_pct: Number(item.tax_pct || 0),
+            tax_id: item.tax_id ?? null,
           })),
         );
         setDiscountAmount(Number(loaded.discount_amount || 0));
@@ -475,6 +477,7 @@ export default function DeliveryNotePage() {
           rate: i.rate,
           discount_pct: i.discount_pct,
           tax_pct: i.tax_pct,
+          tax_id: i.tax_id ?? null,
         })),
       };
 
@@ -549,6 +552,7 @@ export default function DeliveryNotePage() {
       invoiceNo: noteNo,
       invoiceDate: noteDate,
       dueDate: noteDate,
+      branchId: printBranchOf(formState),
     });
     return {
       ...base,

@@ -26,7 +26,10 @@ export default function BranchReportPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const requestId = useRef(0);
 
+  // Last date range the user applied: a branch switch reloads THAT range, never silently falls back to today.
+  const appliedFilters = useRef<{ fromDate?: string; toDate?: string } | null>(initialFilters);
   const loadBranchReport = (filters?: { fromDate?: string; toDate?: string } | null) => {
+    appliedFilters.current = filters ?? null;
     const current = ++requestId.current;
     setErrorMessage(null);
     setData([]);
@@ -45,8 +48,8 @@ export default function BranchReportPage() {
   };
 
   useEffect(() => {
-    loadBranchReport(initialFilters);
-  }, [initialFilters, selectedScope]);
+    loadBranchReport(appliedFilters.current);
+  }, [selectedScope]);
 
   const config: ReportPageConfig = {
     breadcrumbType: "branch_report",

@@ -60,6 +60,7 @@ import {
   usePrintableBanks,
 } from "../../utils/printBankDetails";
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
+import { printBranchOf } from "../../utils/printBranch";
 import { taxRegistrationLabel, taxRegistrationPlaceholder } from "../../utils/taxLabels";
 
 const Field = BillingField;
@@ -555,6 +556,7 @@ export default function SalesReturnPage() {
       invoiceNo: returnNo,
       invoiceDate: returnDate,
       dueDate: returnDate,
+      branchId: printBranchOf(formState),
     });
     // Original document this return was created from (when linked).
     const sourceNo = String(formState.source_no || "").trim();

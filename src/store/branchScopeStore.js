@@ -8,5 +8,6 @@ export const useBranchScopeStore = create()(persist((set) => ({
 }), { name: "paynttax:dashboard-branch-scope" }));
 
 export function scopeForTenant(state, tenantId) {
-  return state.tenantId === tenantId ? state.scope : null;
+  if (state.tenantId !== tenantId || state.scope === "unassigned") return null;
+  return state.scope;
 }

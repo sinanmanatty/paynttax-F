@@ -40,7 +40,6 @@ import { useAuthStore } from "../../store/authStore";
 import Layout from "../layout/Layout";
 // @ts-expect-error Existing JavaScript selector has no TypeScript declaration.
 import AdminBranchSelector from "./AdminBranchSelector.jsx";
-import UnassignedLegacyPurchasePanel from "./UnassignedLegacyPurchasePanel";
 // @ts-expect-error Existing JavaScript branch store has no TypeScript declaration.
 import { scopeForTenant, useBranchScopeStore } from "../../store/branchScopeStore.js";
 import DashboardActions from "./DashboardActions";
@@ -665,7 +664,6 @@ function AdminOperationsDashboard({
 }) {
   const { t } = useLanguage();
   const tenantId = useAuthStore((state) => state.userId);
-  const adminRole = useAuthStore((state) => state.role === "admin");
   const selectedScope = useBranchScopeStore((state: { tenantId: number | null; scope: number | "all" | null }) =>
     scopeForTenant(state, tenantId));
   const attentionRef = useRef<HTMLElement | null>(null);
@@ -923,10 +921,12 @@ function AdminOperationsDashboard({
         },
         {
           label: "Low Stock",
-          value: String(data.kpis.lowStockCount),
-          helper: "needs reorder",
+          value: data.kpis.lowStockCount == null ? "Unavailable" : String(data.kpis.lowStockCount),
+          helper: data.kpis.lowStockCount == null
+            ? "branch warehouses not set up"
+            : "needs reorder",
           icon: PackageSearch,
-          tone: data.kpis.lowStockCount > 0 ? "red" : "green",
+          tone: data.kpis.lowStockCount == null ? "amber" : data.kpis.lowStockCount > 0 ? "red" : "green",
         },
       ]
     : [];
@@ -942,7 +942,7 @@ function AdminOperationsDashboard({
   const workQueue = data
     ? [
         { label: "Pending Invoices", value: String(data.kpis.pendingInvoiceCount), color: "bg-amber-500" },
-        { label: "Low Stock Items", value: String(data.kpis.lowStockCount), color: "bg-red-500" },
+        { label: "Low Stock Items", value: data.kpis.lowStockCount == null ? "Unavailable" : String(data.kpis.lowStockCount), color: "bg-red-500" },
         { label: "Today Payments", value: money(data.cashFlow.payments), color: "bg-blue-500" },
         { label: "Alerts", value: String(data.alerts.length), color: "bg-slate-500", action: () => attentionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }) },
       ]
@@ -988,8 +988,12 @@ function AdminOperationsDashboard({
         <div>
           <h1 className="text-xl font-semibold text-slate-950">{t("Branch scope")}</h1>
           <p className="mt-1 text-sm text-slate-500">
-            {selectedScope === "all" ? "All branches, including unassigned legacy activity." : "Selected-branch sales, KOT and settlement activity."}
-            {" "}Dues and shared stock remain company-wide.
+            {selectedScope === "all"
+              ? "All branches combined."
+              : "Sales, purchases, collections, dues, KOT and low stock for the selected branch."}
+            {data?.scope?.unavailableMetrics?.includes("lowStockCount")
+              ? " Low stock is unavailable for this branch until its warehouses can be determined."
+              : ""}
           </p>
         </div>
 
@@ -1036,10 +1040,6 @@ function AdminOperationsDashboard({
             );
           })}
       </div>
-
-      {adminRole && tenantId != null && selectedScope === "all" && (
-        <UnassignedLegacyPurchasePanel key={tenantId} scope={selectedScope} />
-      )}
 
       {!hideChart && (
         <div className="mt-3 grid gap-3 lg:grid-cols-2">

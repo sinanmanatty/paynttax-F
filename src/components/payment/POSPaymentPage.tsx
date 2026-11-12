@@ -22,6 +22,7 @@ import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../utils/margi
 import { isKotBillable } from "../../utils/kotBilling";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
+import { printBranchOf } from "../../utils/printBranch";
 import { getPrintablePaymentMode, resolvePrintBankDetails } from "../../utils/printBankDetails";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import PrinterTypeDialog from "../print/PrinterTypeDialog";
@@ -486,6 +487,7 @@ export default function POSPaymentPage({
       documentTitle: "Invoice",
       invoiceNo: savedInvoice?.invoice_no || "",
       invoiceDate: savedInvoice?.invoice_date || invoiceDate,
+      branchId: printBranchOf(savedInvoice),
     });
     return {
       ...base,

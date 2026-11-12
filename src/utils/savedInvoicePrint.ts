@@ -1,5 +1,6 @@
 import type { InvoiceOut } from "../services/billing/invoiceService";
 import { createBasePrintSnapshot } from "./printCompanyProfile";
+import { printBranchOf } from "./printBranch";
 import { withPartyIdentity } from "./printPartyIdentity";
 import {
   getPrintablePaymentMode,
@@ -34,6 +35,7 @@ export async function buildSavedInvoicePrintSnapshotWithoutParty(
     documentTitle: "Invoice",
     invoiceNo: full.invoice_no || "",
     invoiceDate: printableDate(full.invoice_date),
+    branchId: printBranchOf(full, null),
   });
 
   return {

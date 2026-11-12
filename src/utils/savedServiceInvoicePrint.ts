@@ -1,5 +1,6 @@
 import type { ServiceInvoiceOut } from "../services/billing/serviceInvoiceService";
 import { createBasePrintSnapshot } from "./printCompanyProfile";
+import { printBranchOf } from "./printBranch";
 import { withPartyIdentity } from "./printPartyIdentity";
 import { getPrintablePaymentMode, resolvePrintBankDetails } from "./printBankDetails";
 import { printableDate } from "./savedInvoicePrint";
@@ -69,6 +70,7 @@ export async function buildSavedServiceInvoicePrintSnapshotWithoutParty(
     invoiceNo: full.invoice_no || "",
     invoiceDate: printableDate(full.invoice_date),
     dueDate: dueDateOf(full.invoice_date, full.credit_period),
+    branchId: printBranchOf(full, null),
   });
 
   return {

@@ -50,6 +50,7 @@ import {
   usePrintableBanks,
 } from "../../utils/printBankDetails";
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
+import { printBranchOf } from "../../utils/printBranch";
 
 const Field = BillingField;
 
@@ -316,6 +317,7 @@ export default function QuotationPage() {
             rate: Number(item.rate || 0),
             discount_pct: Number(item.discount_pct || 0),
             tax_pct: Number(item.tax_pct || 0),
+            tax_id: item.tax_id ?? null,
           })),
         );
         setDiscountAmount(Number(loaded.discount_amount || 0));
@@ -399,6 +401,7 @@ export default function QuotationPage() {
           rate: i.rate,
           discount_pct: i.discount_pct,
           tax_pct: i.tax_pct,
+          tax_id: i.tax_id ?? null,
         })),
       };
 
@@ -475,6 +478,7 @@ export default function QuotationPage() {
       invoiceNo: quotationNo,
       invoiceDate: quotationDate,
       dueDate: quotationDate,
+      branchId: printBranchOf(formState),
     });
     return {
       ...base,

@@ -57,7 +57,10 @@ export default function SalesReturnReportPage() {
   // (see config.actions.view / onActionClick below).
   const [inspectReturnId, setInspectReturnId] = useState<number | null>(null);
 
+  // Last date range the user applied: a branch switch reloads THAT range, never silently falls back to today.
+  const appliedFilters = useRef<{ fromDate?: string; toDate?: string } | null>(initialFilters);
   const loadSalesReturnReport = (filters?: { fromDate?: string; toDate?: string } | null) => {
+    appliedFilters.current = filters ?? null;
     const current = ++requestId.current;
     setErrorMessage(null);
     setData([]);
@@ -76,15 +79,15 @@ export default function SalesReturnReportPage() {
   };
 
   useEffect(() => {
-    loadSalesReturnReport(initialFilters);
-  }, [initialFilters, selectedScope]);
+    loadSalesReturnReport(appliedFilters.current);
+  }, [selectedScope]);
 
   const config: ReportPageConfig = {
     breadcrumbType: "sales_return_report",
     title: "Sales Return Report",
     subtitle: selectedScope === "all"
-      ? "All branches, including unassigned legacy returns"
-      : "Selected branch; unassigned legacy returns excluded",
+      ? "All branches"
+      : "Selected branch",
     subtitleSingle: "Selected sales return transaction",
     columns: salesReturnReportColumns,
     data,
@@ -134,7 +137,7 @@ export default function SalesReturnReportPage() {
           open={inspectReturnId !== null}
           onClose={() => setInspectReturnId(null)}
           returnId={inspectReturnId}
-          onChanged={() => loadSalesReturnReport(initialFilters)}
+          onChanged={() => loadSalesReturnReport(appliedFilters.current)}
         />
       )}
     </>

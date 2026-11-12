@@ -6,7 +6,7 @@ export interface DashboardKpis {
   todayCollection: number;
   pendingDues: number;
   pendingInvoiceCount: number;
-  lowStockCount: number;
+  lowStockCount: number | null;
   activeUsers: number;
 }
 
@@ -48,7 +48,7 @@ export interface DashboardTrendPoint {
 }
 
 export interface AdminDashboardData {
-  scope?: { branchId: number | null; tenantWideMetrics: string[] };
+  scope?: { branchId: number | null; unavailableMetrics: string[]; unassignedDues?: number; duesExcludedInvoices?: number };
   kpis: DashboardKpis;
   cashFlow: DashboardCashFlow;
   kotStatus: DashboardKotStatus;

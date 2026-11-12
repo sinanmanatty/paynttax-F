@@ -11,6 +11,7 @@ export interface SalesOrderItemCreate {
   rate: number;
   discount_pct: number;
   tax_pct: number;
+  tax_id?: number | null;
 }
 
 export interface SalesOrderCreate {
@@ -55,6 +56,7 @@ export interface SalesOrderItemOut {
   discount_pct: number;
   discount_amt: number;
   tax_pct: number;
+  tax_id?: number | null;
   tax_amt: number;
   total: number;
 }

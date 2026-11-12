@@ -9,6 +9,7 @@ export interface MergedQuotationItem {
   rate: number;
   discount_pct: number;
   tax_pct: number;
+  tax_id?: number | null;
 }
 
 export interface MergedSalesOrderPrefill {
@@ -67,6 +68,7 @@ export async function mergeQuotationsIntoSalesOrder(
       rate: item.rate,
       discount_pct: item.discount_pct,
       tax_pct: item.tax_pct,
+      tax_id: item.tax_id ?? null,
     })),
   );
 

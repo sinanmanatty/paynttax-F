@@ -126,6 +126,9 @@ export async function buildInvoicePrintData(row: any, printType: string) {
     invoiceNo,
     invoiceDate,
     dueDate: fieldValue(row, ["Due Date"]) || invoiceDate,
+    // Issuing branch from the report row; rows without one (documents saved before branches
+    // existed) print the company letterhead.
+    branchId: typeof row?.branchId === "number" ? row.branchId : null,
   });
 
   return {

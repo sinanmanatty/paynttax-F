@@ -53,6 +53,7 @@ import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseO
 import { getPrintablePaymentMode } from "../../utils/printBankDetails";
 import { toPresetItems, toPurchaseReturnPayloadItems } from "./purchaseReturnLines";
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
+import { printBranchOf } from "../../utils/printBranch";
 import Select from "../../components/common/Select";
 import { previewSourceReturn } from "../../utils/purchaseReturnSourcePreview";
 import { findOverReturn } from "../../utils/purchaseReturnMapping";
@@ -504,6 +505,7 @@ export default function PurchaseReturnPage() {
       invoiceNo: returnNo,
       invoiceDate: formState.return_date || "",
       dueDate: formState.return_date || "",
+      branchId: printBranchOf(formState),
     });
     const originalPurchaseNo = String(formState.purchase_no || "").trim();
     return {

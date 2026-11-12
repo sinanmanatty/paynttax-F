@@ -73,6 +73,7 @@ import {
   usePrintableBanks,
 } from "../../utils/printBankDetails";
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
+import { printBranchOf } from "../../utils/printBranch";
 import { taxRegistrationLabel, taxRegistrationPlaceholder } from "../../utils/taxLabels";
 
 type KotInvoiceState =
@@ -1175,7 +1176,8 @@ export default function BillingPage() {
     const authoritative = saved || historicalInvoice;
     if (authoritative) {
       const base = await createBasePrintSnapshot({ documentTitle: "Invoice",
-        invoiceNo: authoritative.invoice_no || "", invoiceDate: authoritative.invoice_date });
+        invoiceNo: authoritative.invoice_no || "", invoiceDate: authoritative.invoice_date,
+        branchId: printBranchOf(authoritative, null) });
       const fields = savedInvoicePrintFields(authoritative);
       const savedBanks = authoritative.bank_id
         ? banks.filter((bank) => "id" in bank && Number(bank.id) === authoritative.bank_id)
@@ -1193,6 +1195,7 @@ export default function BillingPage() {
       invoiceNo: invoiceNoIsPreview ? "" : invoiceNo,
       invoiceDate,
       dueDate: invoiceDate,
+      branchId: printBranchOf(formState),
     });
     return {
       ...base,

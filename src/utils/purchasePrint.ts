@@ -4,6 +4,7 @@
 // the same financial summary. Nothing is recalculated: every amount is the
 // saved value.
 import { createBasePrintSnapshot } from "./printCompanyProfile";
+import { printBranchOf } from "./printBranch";
 import { getPrintablePaymentMode } from "./printBankDetails";
 import { withPartyIdentity } from "./printPartyIdentity";
 import type { PurchaseOut } from "../services/inventory/purchaseService";
@@ -33,6 +34,7 @@ export async function buildSavedPurchasePrintSnapshot(
     invoiceNo: purchase.purchase_no,
     invoiceDate,
     dueDate: invoiceDate,
+    branchId: printBranchOf(purchase, null),
   });
 
   const snapshot = {
