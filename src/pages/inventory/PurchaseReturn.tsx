@@ -56,7 +56,7 @@ import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } fr
 import { printBranchOf } from "../../utils/printBranch";
 import Select from "../../components/common/Select";
 import { previewSourceReturn } from "../../utils/purchaseReturnSourcePreview";
-import { findOverReturn } from "../../utils/purchaseReturnMapping";
+import { findOverReturn, toSourceRequests } from "../../utils/purchaseReturnMapping";
 
 // ─── Purchase Return Form ─────────────────────────────────────────────────────
 
@@ -414,9 +414,7 @@ export default function PurchaseReturnPage() {
   // returns and loaded saved returns have no source lines here and are left untouched.
   useEffect(() => {
     if (editingReturnId || sourceLines.length === 0 || !getItemsRef.current) return;
-    const requests = (getItemsRef.current() as any[])
-      .filter((r) => r.product_id && r.qty > 0 && r.purchase_item_id)
-      .map((r) => ({ purchase_item_id: Number(r.purchase_item_id), qty: Number(r.qty) }));
+    const requests = toSourceRequests(getItemsRef.current() as any[]);
     if (requests.length === 0) return;   // nothing source-linked selected: leave the discount as entered
     const { headerDiscount } = previewSourceReturn(sourceLines, requests);
     setDiscountAmount(headerDiscount ?? 0);

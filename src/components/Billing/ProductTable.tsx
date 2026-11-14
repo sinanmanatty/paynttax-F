@@ -1304,12 +1304,14 @@ export default function ProductTable({
   const withSourceValues = (list: Row[]): Row[] => {
     if (type !== "purchase_return" || !sourceLines?.length) return list;
     const positions: number[] = [];
-    const requests: { purchase_item_id: number; qty: number }[] = [];
+    const requests: { purchase_item_id: number; qty: number; return_unit_id: number | null }[] = [];
     list.forEach((r, i) => {
       const id = Number(r.purchase_item_id) || 0;
       if (r.selected && Number(r.qty) > 0 && id > 0) {
         positions.push(i);
-        requests.push({ purchase_item_id: id, qty: Number(r.qty) });
+        // The row's return unit: a converted line may be returned in its frozen base unit (25 KG of a 100 KG Bag).
+        // The preview measures it like the server does; the row quantity itself is not changed.
+        requests.push({ purchase_item_id: id, qty: Number(r.qty), return_unit_id: Number(r.return_unit_id) || null });
       }
     });
     if (requests.length === 0) return list;
