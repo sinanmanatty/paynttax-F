@@ -67,12 +67,17 @@ vi.mock("../../utils/printCompanyProfile", () => ({
 vi.mock("../../utils/printBankDetails", () => ({ usePrintableBanks: () => [] }));
 vi.mock("../../utils/savedServiceInvoicePrint", () => ({ buildSavedServiceInvoicePrintSnapshot: vi.fn() }));
 
-const { getCustomerById, getAllCustomers, getEmployees, getStockLocations, getBanks, getPaymentModeLedgers } = vi.hoisted(() => ({
-  getCustomerById: vi.fn(), getAllCustomers: vi.fn(), getEmployees: vi.fn(),
+const {
+  getCustomerById, getAllCustomers, getEmployeeSelection, saveEmployeeSelection, getEmployeeById,
+  getStockLocations, getBanks, getPaymentModeLedgers,
+} = vi.hoisted(() => ({
+  getCustomerById: vi.fn(), getAllCustomers: vi.fn(),
+  getEmployeeSelection: vi.fn(), saveEmployeeSelection: vi.fn(), getEmployeeById: vi.fn(),
   getStockLocations: vi.fn(), getBanks: vi.fn(), getPaymentModeLedgers: vi.fn(),
 }));
 vi.mock("../../services/creations/customerService", () => ({ getCustomerById, getAllCustomers }));
-vi.mock("../../services/creations/employeeService", () => ({ getEmployees }));
+// The shared More Info drawer offers the employees assigned to the signed-in user (GET / PUT /employee/selection).
+vi.mock("../../services/creations/employeeService", () => ({ getEmployeeSelection, saveEmployeeSelection, getEmployeeById }));
 vi.mock("../../services/creations/stockLocationService", () => ({ getStockLocations }));
 vi.mock("../../services/creations/bankService", () => ({ getBanks, updateBank: vi.fn() }));
 vi.mock("../../services/creations/ledgerService", () => ({ getPaymentModeLedgers }));
@@ -90,6 +95,11 @@ const BALANCES: Record<number, number> = { 5: 250, 6: -40 };     // Dr 250 / Cr 
 const A_TEXT = "CLOSING BALANCE: INR 250.00 Dr";
 const B_TEXT = "CLOSING BALANCE: INR 40.00 Cr";
 const balanceText = () => screen.queryByText(/CLOSING BALANCE/)?.textContent ?? null;
+// GET /employee/selection: the employees assigned to this user and the remembered choice (null: none remembered yet,
+// so with two assigned employees nothing is pre-selected and the user picks one).
+const ASSIGNED = [{ id: 3, name: "Asha" }, { id: 4, name: "Ravi" }];
+const employeeSelection = (employee_id: number | null) =>
+  ({ data: { success: true, data: { employee_id, employees: ASSIGNED } } });
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -100,7 +110,11 @@ beforeEach(() => {
   getAllCustomers.mockResolvedValue({ data: { data: [] } });
   getCustomerById.mockImplementation((id: number) =>
     Promise.resolve({ data: { id, current_ledger_balance: BALANCES[id] } }));
-  getEmployees.mockResolvedValue({ data: { data: [{ id: 3, name: "Asha" }] } });
+  getEmployeeSelection.mockResolvedValue(employeeSelection(null));
+  saveEmployeeSelection.mockImplementation((employee_id: number) =>
+    Promise.resolve({ data: { success: true, data: { employee_id } } }));
+  getEmployeeById.mockImplementation((id: number) =>
+    Promise.resolve({ data: { success: true, data: ASSIGNED.find((e) => e.id === id) } }));
   getStockLocations.mockResolvedValue({ data: { data: [] } });
   getBanks.mockResolvedValue({ data: { data: [{ id: 1, name: "Bank A", is_primary: true, payment_eligible: true }] } });
   getPaymentModeLedgers.mockResolvedValue(["BANK"]);
@@ -121,6 +135,17 @@ const pickMode = async (current: string, next: string) => {
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: next })); });
 };
 const drawer = () => screen.getByRole("dialog", { hidden: true });
+// More Info > Employee: the list comes from GET /employee/selection; the shared Select opens on click and picks on
+// mousedown; the choice is remembered (PUT /employee/selection) and then put on the form.
+const chooseEmployee = async (name: string, id: number) => {
+  await waitFor(() => expect(getEmployeeSelection).toHaveBeenCalled());
+  const select = within(drawer()).getByText("Select employee").closest("button")!;
+  await waitFor(() => expect(select.disabled).toBe(false));          // enabled once the assigned employees are loaded
+  fireEvent.click(select);
+  fireEvent.mouseDown(await screen.findByRole("option", { name }));
+  await waitFor(() => expect(saveEmployeeSelection).toHaveBeenCalledWith(id));
+  await waitFor(() => expect(within(drawer()).queryByText(name)).not.toBeNull());
+};
 
 describe("More Info", () => {
   it("is visible in the header (not hidden, not a placeholder)", async () => {
@@ -130,6 +155,7 @@ describe("More Info", () => {
   });
 
   it("opens and closes the shared drawer, with only the Service-applicable fields", async () => {
+    getEmployeeSelection.mockResolvedValue(employeeSelection(3));     // remembered employee: DONE requires one
     await renderPage();
     expect(drawer().getAttribute("aria-hidden")).toBe("true");
     await click("More Info");
@@ -151,9 +177,7 @@ describe("More Info", () => {
     await renderPage();
     fireEvent.click(screen.getByText("pick A"));
     await click("More Info");
-    await waitFor(() => expect(getEmployees).toHaveBeenCalled());
-    fireEvent.click(within(drawer()).getByText("Default"));
-    fireEvent.mouseDown(await screen.findByRole("option", { name: "Asha" }));
+    await chooseEmployee("Asha", 3);
     await click("DONE");
     await click("Save");
     expect(createServiceInvoice).toHaveBeenCalledTimes(1);
@@ -177,12 +201,10 @@ describe("More Info", () => {
     await renderPage();
     fireEvent.click(screen.getByText("pick A"));
     await click("Save");
-    expect(createServiceInvoice.mock.calls[0][0].employee_id).toBeUndefined();   // not serialized
+    expect(createServiceInvoice.mock.calls[0][0].employee_id).toBeUndefined();   // not serialized (backend: 422)
 
     await click("More Info");
-    await waitFor(() => expect(getEmployees).toHaveBeenCalled());
-    fireEvent.click(within(drawer()).getByText("Default"));
-    fireEvent.mouseDown(await screen.findByRole("option", { name: "Asha" }));
+    await chooseEmployee("Asha", 3);
     await click("DONE");
     expect(within(drawer()).queryByText("Asha")).not.toBeNull();
     await click("Reset");
