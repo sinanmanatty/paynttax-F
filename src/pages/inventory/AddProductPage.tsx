@@ -9,6 +9,8 @@ import NormalTable from "../../components/Billing/NormalTable";
 import RightDrawer from "../../components/common/RightDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import ProductForm from "../../components/creation/productForm";
+// @ts-expect-error Phase 2 configurator is intentionally authored in JavaScript.
+import ProductUomConfigurator from "../../components/creation/ProductUomConfigurator";
 import type { ProductFormPayload } from "../../components/creation/productForm";
 import { productColumns } from "../../components/columns/productcolumn";
 import {
@@ -61,6 +63,7 @@ const formatProduct = (p: any, categoryNames: Map<number, string>) => ({
     { label: "Barcode", value: p.barcode ?? "-" },
     { label: "Local Name", value: p.local_name ?? "-" },
     { label: "Non-Inventory", value: p.is_non_inventory ? "Yes" : "No" },
+    { label: "Base Unit", value: p.base_unit_name || (p.base_unit_status === "reconciliation_pending" ? "Legacy Stock Reconciliation Pending" : "Not set") },
     { label: "Sale Tax", value: `${formatNumber(p.sale_tax_percent)} %` },
     { label: "Purchase Tax", value: `${formatNumber(p.purchase_tax_percent)} %` },
     { label: "Landing Cost", value: formatNumber(p.purchase_cost) },
@@ -209,6 +212,7 @@ export default function AddProductPage() {
       );
       setCategories(categoryList);
       setProducts(formatted);
+      return formatted;
     } catch (err) {
       console.error(err);
     }
@@ -312,12 +316,20 @@ export default function AddProductPage() {
     if (!formData) return;
     try {
       const { variantGroup, ...sharedFields } = formData as any;
+      let createdProductId: number | null = null;
+      const needsBase = sharedFields.item_type !== "service" && !sharedFields.is_non_inventory && sharedFields.tracking_mode === "quantity";
+      if (drawerMode === "create" && needsBase && !sharedFields.unit_id) {
+        setErrorMessage("Select a base unit for quantity-tracked items");
+        setErrorPopup(true);
+        return;
+      }
       if (variantGroup) {
         // Portion/Size grid: one atomic bulk request instead of N separate
         // create/update calls — see productForm.tsx's "Add Portions" grid
         // and the backend's create_product_variant_group /
         // update_product_variant_group (single-transaction, all-or-nothing).
-        const payload = { ...sharedFields, variants: variantGroup.variants };
+        const payload = { ...sharedFields, base_unit_id: drawerMode === "create" && needsBase ? sharedFields.unit_id : undefined,
+          variants: variantGroup.variants };
         if (drawerMode === "create") {
           await createProductVariantGroup(payload);
           setSuccessMessage("Size Group Created Successfully");
@@ -327,14 +339,24 @@ export default function AddProductPage() {
           setSuccessMessage("Size Group Updated Successfully");
         }
       } else if (drawerMode === "create") {
-        await createProduct(formData);
-        setSuccessMessage("Product Created Successfully");
+        const response = await createProduct({ ...sharedFields, base_unit_id: needsBase ? sharedFields.unit_id : null });
+        createdProductId = Number(response.data?.data?.id) || null;
+        setSuccessMessage("Product created. Configure purchase and sales units below.");
       } else {
         if (!selectedProduct) return;
         await updateProduct(selectedProduct.id, formData);
         setSuccessMessage("Product Updated Successfully");
       }
-      loadProducts();
+      const refreshed = await loadProducts();
+      const newProduct = createdProductId && refreshed?.find((item: Product) => item.id === createdProductId);
+      if (newProduct) {
+        setSelectedProduct(newProduct);
+        setDrawerMode("edit");
+        setFormData(null);
+        setFormKey((key) => key + 1);
+        setSuccessOpen(true);
+        return;
+      }
       setFormData(null);
       setSelectedProduct(null);
       setOpenDrawer(false);
@@ -410,6 +432,8 @@ export default function AddProductPage() {
           initialData={selectedProduct}
           setFormData={setFormData}
         />
+        {drawerMode === "edit" && selectedProduct && <ProductUomConfigurator
+          product={selectedProduct} onChanged={loadProducts} />}
       </RightDrawer>
 
       {/* ── Delete Confirm ────────────────────────────────────────────────────── */}

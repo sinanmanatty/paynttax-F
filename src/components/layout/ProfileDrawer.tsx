@@ -59,6 +59,7 @@ export default function ProfileDrawer({ open, onClose }: Props) {
   // ─────────────────────────────────────
   const handleConfirmLogout = () => {
     logout();
+    setProfile(null);
     onClose();
     navigate("/");
   };

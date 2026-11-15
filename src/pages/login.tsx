@@ -1,4 +1,5 @@
 import { useState } from "react";
+import axios from "axios";
 import { useAuthStore } from "../store/authStore";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -41,6 +42,22 @@ const Login = () => {
     setError("");
   };
 
+  // Continue account-type fallback only after a rejected credential check.
+  const handleAuthenticationError = (error: unknown, accountError?: string) => {
+    const response = (error as { response?: { status?: number; data?: { detail?: string } } })?.response;
+    if (axios.isAxiosError(error) && !error.response) {
+      setError(t("Cannot connect to server. Check your connection and try again."));
+      return true;
+    }
+    if (accountError && response?.status === 403 && response.data?.detail === accountError) {
+      setError(accountError);
+      return true;
+    }
+    if (response?.status === 401) return false;
+    setError(t("Login failed"));
+    return true;
+  };
+
   const handleAdminLogin = async () => {
     if (!email.trim()) {
       setError(t("Email required"));
@@ -74,7 +91,9 @@ const Login = () => {
         navigate("/dashboard");
 
         return;
-      } catch {}
+      } catch (error) {
+        if (handleAuthenticationError(error)) return;
+      }
 
       try {
         const data = await superAdminLogin(email, password);
@@ -93,14 +112,8 @@ const Login = () => {
         navigate("/dashboard");
 
         return;
-      } catch (err: any) {
-        const message = err?.response?.data?.detail;
-
-        if (message === "Account Disabled") {
-          setError(message);
-
-          return;
-        }
+      } catch (error) {
+        if (handleAuthenticationError(error, "Account Disabled")) return;
       }
 
       try {
@@ -123,20 +136,12 @@ const Login = () => {
         navigate("/dashboard");
 
         return;
-      } catch (err: any) {
-        const message = err?.response?.data?.detail;
-
-        if (message === "Admin Not Approved") {
-          setError(message);
-
-          return;
-        }
+      } catch (error) {
+        if (handleAuthenticationError(error, "Admin Not Approved")) return;
       }
 
       setError(t("Invalid credentials"));
-    } catch (error) {
-      console.log(error);
-
+    } catch {
       setError(t("Login failed"));
     } finally {
       setLoading(false);
@@ -197,20 +202,12 @@ const Login = () => {
         }
 
         return;
-      } catch (err: any) {
-        const message = err?.response?.data?.detail;
-
-        if (message === "User Suspended") {
-          setError(message);
-
-          return;
-        }
+      } catch (error) {
+        if (handleAuthenticationError(error, "User Suspended")) return;
       }
 
       setError(t("Invalid credentials"));
-    } catch (error) {
-      console.log(error);
-
+    } catch {
       setError(t("Login failed"));
     } finally {
       setLoading(false);

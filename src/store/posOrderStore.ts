@@ -13,6 +13,9 @@ export type KotResponseItem = {
   rate: number;
   qty: number;
   unit?: string;
+  entered_unit_id?: number | null;
+  package_content_qty?: string | null;
+  batch_allocations?: Array<{ batch_id: number; batch_no?: string; base_qty: string }> | null;
   tax_pct?: number;
   discount_pct?: number | null;
   kitchen_id?: number | null;
@@ -58,6 +61,11 @@ export type CartLine = {
   product_code?: string;
   qty: number;
   unit: string;
+  sales_unit_id?: number;
+  package_content_qty?: string;
+  sales_conversion_factor?: number;
+  requires_batch?: boolean;
+  batch_allocations?: Array<{ batch_id: number; base_qty: string }>;
   rate: number;
   tax_pct: number;
   discount_pct: number;
@@ -190,6 +198,7 @@ interface PosOrderState {
     tax_pct?: number;
     // false = direct-service product (no kitchen preparation)
     requires_kitchen?: boolean;
+    requires_batch?: boolean;
   }) => void;
   addCombo: (
     bundle: {
@@ -202,6 +211,9 @@ interface PosOrderState {
   ) => void;
   updateQty: (lineKey: string, delta: number) => void;
   setQty: (lineKey: string, qty: number) => void;
+  setSaleUnit: (lineKey: string, unitId: number, unitName: string, content: string, rate?: number, factor?: number) => void;
+  setBatchAllocations: (lineKey: string, allocations: Array<{ batch_id: number; base_qty: string }>) => void;
+  applyKotBilling: (billed: { id: number; billed_qty: number }[]) => void;
   removeLine: (lineKey: string) => void;
   clearCart: () => void;
   setOrderMeta: (patch: Partial<OrderMeta>) => void;
@@ -312,6 +324,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
             discount_pct: 0,
             sentToKot: false,
             requires_kitchen: product.requires_kitchen === false ? false : undefined,
+            requires_batch: product.requires_batch === true,
           },
         ],
       };
@@ -379,6 +392,33 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
       cart: state.cart
         .map((line) => (line.line_key === lineKey ? { ...line, qty } : line))
         .filter((line) => line.qty > 0),
+    }));
+  },
+
+  setSaleUnit: (lineKey, unitId, unitName, content, rate, factor) => {
+    set((state) => ({
+      cart: state.cart.map((line) => line.line_key === lineKey && !line.sentToKot
+        ? { ...line, sales_unit_id: unitId, unit: unitName,
+            package_content_qty: content, sales_conversion_factor: factor,
+            batch_allocations: line.sales_unit_id === unitId && line.package_content_qty === content
+              ? line.batch_allocations : [], rate: rate ?? line.rate }
+        : line),
+    }));
+  },
+
+  setBatchAllocations: (lineKey, allocations) => {
+    set((state) => ({ cart: state.cart.map((line) =>
+      line.line_key === lineKey && !line.sentToKot
+        ? { ...line, batch_allocations: allocations } : line) }));
+  },
+
+  applyKotBilling: (billed) => {
+    const byId = new Map(billed.map((line) => [line.id, line.billed_qty]));
+    set((state) => ({
+      cart: state.cart.map((line) => {
+        const billedQty = line.kot_item_id == null ? 0 : byId.get(line.kot_item_id) ?? 0;
+        return billedQty ? { ...line, qty: Math.max(0, line.qty - billedQty) } : line;
+      }).filter((line) => line.qty > 0),
     }));
   },
 
@@ -525,6 +565,9 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
             ...line,
             sentToKot: true,
             kot_item_id: m.id,
+            sales_unit_id: m.entered_unit_id ?? line.sales_unit_id,
+            package_content_qty: m.package_content_qty ?? line.package_content_qty,
+            batch_allocations: m.batch_allocations ?? line.batch_allocations,
             rate: m.rate,
             requires_kitchen: m.requires_kitchen ?? line.requires_kitchen,
             discount_pct: m.discount_pct ?? line.discount_pct,
@@ -540,6 +583,9 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
             line_key: i === 0 ? line.line_key : `${line.line_key}::split${i}`,
             sentToKot: true,
             kot_item_id: m.id,
+            sales_unit_id: m.entered_unit_id ?? line.sales_unit_id,
+            package_content_qty: m.package_content_qty ?? line.package_content_qty,
+            batch_allocations: m.batch_allocations ?? line.batch_allocations,
             rate: m.rate,
             requires_kitchen: m.requires_kitchen ?? line.requires_kitchen,
             qty: m.qty,
@@ -563,6 +609,9 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
           discount_pct: ci.discount_pct ?? 0,
           sentToKot: true,
           kot_item_id: ci.id,
+          sales_unit_id: ci.entered_unit_id ?? undefined,
+          package_content_qty: ci.package_content_qty ?? undefined,
+          batch_allocations: ci.batch_allocations ?? undefined,
           kitchen_id: ci.kitchen_id ?? null,
           requires_kitchen: ci.requires_kitchen,
           bundle_id: ci.bundle_id ?? undefined,
@@ -579,7 +628,10 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
         nextCart.push({ line_key: `kot::${kotId}::${item.id}`, product_id: item.product_id ?? undefined,
           product_name: item.product_name || "Reward", product_code: item.product_code ?? undefined,
           qty: item.qty, unit: item.unit || "Nos", rate: item.rate, discount_pct: item.discount_pct ?? 0,
-          tax_pct: item.tax_pct || 0, kitchen_id: item.kitchen_id, sentToKot: true, kot_item_id: item.id });
+          tax_pct: item.tax_pct || 0, kitchen_id: item.kitchen_id, sentToKot: true, kot_item_id: item.id,
+          sales_unit_id: item.entered_unit_id ?? undefined,
+          package_content_qty: item.package_content_qty ?? undefined,
+          batch_allocations: item.batch_allocations ?? undefined });
       }
       return {
         cart: nextCart,
@@ -615,6 +667,9 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
           discount_pct: Number(item.discount_pct || 0),
           sentToKot: true,
           kot_item_id: item.id,
+          sales_unit_id: item.entered_unit_id ?? undefined,
+          package_content_qty: item.package_content_qty ?? undefined,
+          batch_allocations: item.batch_allocations ?? undefined,
           kitchen_id: item.kitchen_id ?? null,
           requires_kitchen: item.requires_kitchen,
           bundle_id: item.bundle_id ?? undefined,
@@ -690,6 +745,9 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
             discount_pct: Number(item.discount_pct || 0),
             sentToKot: true,
             kot_item_id: item.id,
+            sales_unit_id: item.entered_unit_id ?? undefined,
+            package_content_qty: item.package_content_qty ?? undefined,
+            batch_allocations: item.batch_allocations ?? undefined,
             kitchen_id: item.kitchen_id ?? null,
             requires_kitchen: item.requires_kitchen,
             bundle_id: item.bundle_id ?? undefined,

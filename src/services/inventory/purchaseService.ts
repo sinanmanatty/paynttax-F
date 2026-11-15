@@ -1,4 +1,5 @@
 import api from "../../api/api";
+export const getPurchaseProductUnits = (productId: number) => api.get(`/product/${productId}/units`);
 import type { InventoryUnitSummary } from "./inventoryUnitService";
 
 // ─── Request Types ────────────────────────────────────────────────────────────
@@ -10,6 +11,8 @@ export interface PurchaseItemCreate {
   qty: number;
   tracking_mode?: "quantity" | "serial" | "imei" | string;
   unit: string;
+  purchase_unit_id?: number;
+  package_content_qty?: string;
   rate: number;
   discount_pct: number;
   tax_id?: number | null;
@@ -76,6 +79,11 @@ export interface PurchaseItemOut {
   specification?: string | null;
   qty: number;
   unit: string;
+  entered_unit_id?: number | null;
+  conversion_factor?: number | null;
+  base_qty?: number | null;
+  package_content_qty?: number | null;
+  base_unit_cost?: number | null;
   rate: number;
   amount: number;
   discount_pct: number;

@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { normalizePermissions } from "../utils/permissionAliases";
+// @ts-expect-error Branch scope store is JavaScript, matching the existing frontend runtime.
+import { useBranchScopeStore } from "./branchScopeStore.js";
 
 type Role = "administrator" | "superAdmin" | "admin" | "user";
 
@@ -80,7 +82,11 @@ export const useAuthStore = create<AuthState>()(
           staffRole,
           assignedKitchenId,
         })),
-      logout: () =>
+      logout: () => {
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
+        useBranchScopeStore.setState({ tenantId: null, scope: null });
+        useBranchScopeStore.persist.clearStorage();
         set({
           user: null,
           userId: null,
@@ -89,7 +95,9 @@ export const useAuthStore = create<AuthState>()(
           businessCategory: null,
           staffRole: null,
           assignedKitchenId: null,
-        }),
+        });
+        useAuthStore.persist.clearStorage();
+      },
     }),
     {
       name: "auth-storage", // localStorage key

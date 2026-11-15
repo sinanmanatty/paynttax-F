@@ -458,6 +458,8 @@ export default function PurchasePage() {
             tracking_mode: trackingByProductId.get(Number(item.product_id)) || "quantity",
             qty: Number(item.qty || 0),
             unit: item.unit || "Nos",
+            purchase_unit_id: item.entered_unit_id || undefined,
+            package_content_qty: item.package_content_qty == null ? undefined : String(item.package_content_qty),
             rate: Number(item.rate || 0),
             discount_pct: Number(item.discount_pct || 0),
             tax_pct: Number(item.tax_pct || 0),
@@ -530,6 +532,8 @@ export default function PurchasePage() {
             tracking_mode: trackingByProductId.get(Number(item.product_id)) || "quantity",
             qty: Number(item.qty || 0),
             unit: item.unit || "Nos",
+            purchase_unit_id: item.entered_unit_id || undefined,
+            package_content_qty: item.package_content_qty == null ? undefined : String(item.package_content_qty),
             rate: Number(item.rate || 0),
             discount_pct: Number(item.discount_pct || 0),
             tax_pct: Number(item.tax_pct || 0),
@@ -590,6 +594,13 @@ export default function PurchasePage() {
     );
     if (invalidTrackedItem) {
       toast.error(`${invalidTrackedItem.product_name}: quantity must be a positive whole number`);
+      return false;
+    }
+    const missingContent = validItems.find((item) =>
+      item.purchase_unit_id && item.package_content_qty !== undefined &&
+      !(Number(item.package_content_qty) > 0));
+    if (missingContent) {
+      toast.error(`${missingContent.product_name}: enter positive content per package`);
       return false;
     }
     // PO conversion: a line carrying VAT with no Tax Master entry would post to a legacy tax ledger -- the user

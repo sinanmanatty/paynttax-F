@@ -20,6 +20,7 @@ export type PosOrderCharge = {
   revenue_ledger_id: number | null;
   source: "auto" | "manual";
   status: "active" | "voided";
+  billed?: boolean;
 };
 
 export type PosOrder = {
@@ -32,6 +33,8 @@ export type PosOrder = {
   // open = at least one KOT round linked.
   status: "draft" | "open" | "settled" | "cancelled";
   version: number;
+  invoice_id?: number | null;
+  invoice_ids?: number[];
   charges: PosOrderCharge[];
   // Sum of entered charge amounts BEFORE charge tax -- not a payable total.
   charges_total: string;

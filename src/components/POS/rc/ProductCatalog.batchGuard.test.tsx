@@ -22,11 +22,11 @@ const products = [
 ];
 
 describe("ProductCatalog KOT guard", () => {
-  it("hides batch/serial/imei products and keeps normal ones", () => {
+  it("shows batch products for allocation and hides serial/imei products", () => {
     render(<ProductCatalog products={products} categoryId="all" onAddItem={() => {}} showImages={false} />);
     expect(screen.queryByText("Plain Tea")).not.toBeNull();
     expect(screen.queryByText("Legacy Coffee")).not.toBeNull();
-    expect(screen.queryByText("Batch Milk")).toBeNull();
+    expect(screen.queryByText("Batch Milk")).not.toBeNull();
     expect(screen.queryByText("Serial Phone")).toBeNull();
     expect(screen.queryByText("Imei Phone")).toBeNull();
   });

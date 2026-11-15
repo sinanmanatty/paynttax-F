@@ -31,6 +31,8 @@ export function mapInvoiceItemsForEdit(loaded: LoadedInvoice): InitialItem[] {
       tracking_mode: item.tracking_mode ?? undefined,
       qty: Number(item.qty || 0),
       unit: item.unit || "Nos",
+      sales_unit_id: item.entered_unit_id ?? undefined,
+      package_content_qty: item.package_content_qty ?? undefined,
       rate: Number(item.rate || 0),
       discount_pct: Number(item.discount_pct || 0),
       tax_id: item.tax_id ?? null,

@@ -50,6 +50,7 @@ export const pageTitles: Record<string, string> = {
   combo_builder: "Combo Builder",
   account_group: "Account Group",
   branch: "Branch",
+  warehouse: "Warehouse",
   vehicle: "Vehicle",
   stockLocation: "Stock Location",
   counter: "Counter",

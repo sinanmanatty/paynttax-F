@@ -5,6 +5,8 @@ import { isStateValidForCountry } from "../../utils/countryStates";
 import { stateLabel, taxRegistrationLabel, taxRegistrationPlaceholder } from "../../utils/taxLabels";
 import { getTenantCountry } from "../../utils/tenant";
 import Select from "../common/Select";
+import { getWarehouses, getBranchWarehouseAssignments } from "../../services/creations/branchService";
+import { getResponseList } from "../../utils/apiResponse";
 
 interface BranchFormProps {
   mode?: "create" | "edit";
@@ -20,6 +22,7 @@ export default function BranchForm({
   onStatusChange,
 }: BranchFormProps) {
   const [form, setForm] = useState({
+    warehouse_id: null as number | null,
     name: "",
     code: "",
     type: "Corporate",
@@ -37,10 +40,34 @@ export default function BranchForm({
     logo: null as string | null,
     status: "Active",
   });
+  const [warehouses, setWarehouses] = useState<Array<{ id: number; name: string; code: string; status: string; is_default: boolean }>>([]);
+  const [warehouseLoading, setWarehouseLoading] = useState(true);
+  const [warehouseError, setWarehouseError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    setWarehouseLoading(true);
+    setWarehouseError("");
+    Promise.all([getWarehouses(), mode === "edit" && initialData?.id
+      ? getBranchWarehouseAssignments(initialData.id) : Promise.resolve(null)])
+      .then(([response, assignment]) => {
+        if (!active) return;
+        const available = getResponseList<typeof warehouses[number]>(response).filter((row) => row.status === "Active");
+        setWarehouses(available);
+        const assignedDefault = assignment?.data?.default_warehouse_id;
+        const assignedFirst = assignment?.data?.warehouse_ids?.[0];
+        const preferred = mode === "edit" ? (assignedDefault ?? assignedFirst) : available.find((row) => row.is_default)?.id;
+        setForm((previous) => ({ ...previous, warehouse_id: available.some((row) => row.id === preferred) ? preferred : null }));
+      })
+      .catch((error) => { if (active) setWarehouseError(error?.response?.data?.detail || "Unable to load active warehouses."); })
+      .finally(() => { if (active) setWarehouseLoading(false); });
+    return () => { active = false; };
+  }, [mode, initialData?.id]);
 
   useEffect(() => {
     if (mode === "edit" && initialData) {
       setForm({
+        warehouse_id: null,
         name: initialData.name || "",
         code: initialData.code || "",
         type: initialData.type || "Corporate",
@@ -60,6 +87,7 @@ export default function BranchForm({
       });
     } else {
       setForm({
+        warehouse_id: null,
         name: "",
         code: "",
         type: "Corporate",
@@ -99,6 +127,18 @@ export default function BranchForm({
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-y-auto p-4 space-y-4 text-sm">
         {/* BRANCH DETAILS */}
+        <div>
+          <label className="label" htmlFor="branch-warehouse">Active Warehouse<span className="text-red-500">*</span></label>
+          <select id="branch-warehouse" className="input" value={form.warehouse_id ?? ""}
+            disabled={warehouseLoading || !!warehouseError || (mode === "edit" && initialData?.status !== "Active")}
+            onChange={(event) => setForm({ ...form, warehouse_id: event.target.value ? Number(event.target.value) : null })}>
+            <option value="">Select an active warehouse</option>
+            {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name} ({warehouse.code})</option>)}
+          </select>
+          {warehouseLoading && <p role="status">Loading warehouses...</p>}
+          {warehouseError && <p role="alert" className="text-red-700">{warehouseError}</p>}
+          {!warehouseLoading && !warehouseError && !warehouses.length && <p role="alert" className="text-red-700">Create an active warehouse before saving a branch.</p>}
+        </div>
         <div>
           <p className="font-semibold border-l-2 border-blue-600 pl-2 mb-3">
             Branch Details

@@ -11,6 +11,7 @@ export interface PurchaseReturnItemTaxComponentCreate {
 }
 
 export interface PurchaseReturnItemCreate {
+  return_unit_id?: number;
   product_id: number;
   product_name: string;
   product_code?: string;
@@ -56,6 +57,12 @@ export interface PurchaseReturnCreate {
 
 export interface ReturnableItem {
   purchase_item_id?: number;
+  entered_unit_id?: number | null;
+  base_unit_id?: number | null;
+  base_unit_name?: string | null;
+  already_returned_base_qty?: string | number | null;
+  returnable_base_qty?: string | number | null;
+  batch_id?: number | null;
   // Saved source line + active-return amounts (get_returnable_items); used for the exact refund preview.
   discount_pct?: number;
   amount?: number;
@@ -77,12 +84,17 @@ export interface ReturnableItem {
   product_code?: string;
   purchased_qty: number;
   already_returned_qty: number;
-  returnable_qty: number;
+  returnable_qty: number | string;
   unit: string;
   rate: number;
   tax_id?: number | null;
   tax_pct: number;
   tracking_mode?: "quantity" | "serial" | "imei";
+  entered_unit_name?: string | null;
+  conversion_factor?: string | number | null;
+  package_content_qty?: string | number | null;
+  base_unit_cost?: string | number | null;
+  base_qty?: string | number | null;
 }
 
 export interface ReturnableInventoryUnit {

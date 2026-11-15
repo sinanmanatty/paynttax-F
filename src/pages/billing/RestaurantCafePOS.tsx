@@ -172,6 +172,9 @@ export default function RestaurantCafePOS() {
   const addItem = usePosOrderStore((s) => s.addItem);
   const addCombo = usePosOrderStore((s) => s.addCombo);
   const updateQty = usePosOrderStore((s) => s.updateQty);
+  const setSaleUnit = usePosOrderStore((s) => s.setSaleUnit);
+  const setBatchAllocations = usePosOrderStore((s) => s.setBatchAllocations);
+  const applyKotBilling = usePosOrderStore((s) => s.applyKotBilling);
   const removeLine = usePosOrderStore((s) => s.removeLine);
   const addOpenItem = usePosOrderStore((s) => s.addOpenItem);
   const setOrderMeta = usePosOrderStore((s) => s.setOrderMeta);
@@ -184,6 +187,7 @@ export default function RestaurantCafePOS() {
   // POS-CHARGES-01: V2 order record (only ever set when charges_v2_enabled).
   const [chargesV2, setChargesV2] = useState(false);
   const [posOrder, setPosOrder] = useState<PosOrder | null>(null);
+  const [billQtyByKotItem, setBillQtyByKotItem] = useState<Record<number, string>>({});
   const staffRoleForCharges = useAuthStore((st) => st.staffRole);
   const canManageCharges = staffRoleForCharges !== "waiter" && staffRoleForCharges !== "kitchen_staff";
   // Bumped whenever the screen's V2 order is cleared/replaced, so a draft
@@ -200,6 +204,7 @@ export default function RestaurantCafePOS() {
   const resetOrder = useCallback(() => {
     resetOrderBase();
     clearPosOrder();
+    setBillQtyByKotItem({});
   }, [resetOrderBase, clearPosOrder]);
   // Abandon an unsent V2 draft: the server voids its charges. Resolves true
   // only when it is safe to clear the screen (no draft, or the server
@@ -287,12 +292,17 @@ export default function RestaurantCafePOS() {
   // product offer is never previewed on them (backend applies the same rule).
   const pricedCart = useMemo(() => priceCartLines(cart, offerPreviews), [cart, offerPreviews]);
   const pricingCart = useMemo(() => [...pricedCart, ...cartPromotionPreviews.filter((offer) => offer.selected && !declinedOfferCampaignIds.includes(offer.campaign_id)).flatMap((offer) => offer.reward_lines || [])], [pricedCart, cartPromotionPreviews, declinedOfferCampaignIds]);
+  const billingPricingCart = useMemo(() => chargesV2 && posOrder
+    ? pricingCart.map((line) => !("kot_item_id" in line) || line.kot_item_id == null ? line : {
+        ...line, qty: Number(billQtyByKotItem[line.kot_item_id] ?? line.qty),
+      }).filter((line) => Number.isFinite(line.qty) && line.qty > 0)
+    : pricingCart, [chargesV2, posOrder, pricingCart, billQtyByKotItem]);
   // POS V2 additional charges are billed on their own (own tax, no share of the
   // header discount -- same as backend settlement), so they are added after the
   // discounted product totals. They live on the server order, never in `cart`,
   // so they cannot be counted twice.
   const v2ChargeTotals = useMemo(() => {
-    const active = chargesV2 && posOrder?.charges ? posOrder.charges.filter((c) => c.status === "active") : [];
+    const active = chargesV2 && posOrder?.charges ? posOrder.charges.filter((c) => c.status === "active" && !c.billed) : [];
     if (active.length === 0) return null;
     return calcPreviewSalesInvoice(
       active.map((c) => ({
@@ -305,9 +315,9 @@ export default function RestaurantCafePOS() {
       0,
     ).totals;
   }, [chargesV2, posOrder?.charges]);
-  const cartSubtotal = calcTaxTotals(pricingCart.map((line) => calcPreviewSalesLine(line, "exclusive"))).sub_total
+  const cartSubtotal = calcTaxTotals(billingPricingCart.map((line) => calcPreviewSalesLine(line, "exclusive"))).sub_total
     + (v2ChargeTotals?.sub_total ?? 0);
-  const cartGrandTotal = calcPreviewSalesInvoice(pricingCart, "exclusive", orderMeta.discountAmount).totals.grand_total
+  const cartGrandTotal = calcPreviewSalesInvoice(billingPricingCart, "exclusive", orderMeta.discountAmount).totals.grand_total
     + (v2ChargeTotals?.grand_total ?? 0);
 
 
@@ -960,6 +970,9 @@ export default function RestaurantCafePOS() {
           qty: l.qty,
           unit: l.unit,
           rate: l.rate,
+          sales_unit_id: l.sales_unit_id,
+          package_content_qty: l.package_content_qty,
+          batch_allocations: l.batch_allocations,
           tax_pct: l.tax_pct,
           discount_pct: l.discount_pct,
           kitchen_id: l.kitchen_id,
@@ -1559,9 +1572,27 @@ export default function RestaurantCafePOS() {
       }
 
       let invoice: any;
+      let settledOrder: PosOrder | null = null;
+      let billedKotItems: { id: number; billed_qty: number }[] = [];
 
       if (chargesV2 && currentPosOrder) {
         // POS-CHARGES-01: V2 settlement via POST /pos-orders/{order_id}/settle
+        const latestCart = usePosOrderStore.getState().cart;
+        const sentLines = latestCart.filter((line) => line.kot_item_id != null);
+        billedKotItems = sentLines.map((line) => ({
+          id: line.kot_item_id as number,
+          billed_qty: Number(billQtyByKotItem[line.kot_item_id as number] ?? line.qty),
+        }));
+        if (billedKotItems.some((line, index) => !Number.isFinite(line.billed_qty)
+              || line.billed_qty < 0 || line.billed_qty > sentLines[index].qty)) {
+          toast.error("Bill quantity must be between zero and the remaining KOT quantity");
+          return;
+        }
+        billedKotItems = billedKotItems.filter((line) => line.billed_qty > 0);
+        if (!billedKotItems.length) {
+          toast.error("Select at least one KOT quantity to bill");
+          return;
+        }
         const settlePayload: PosOrderSettle = {
           expected_version: currentPosOrder.version,
           customer_id: orderMeta.customerId ?? undefined,
@@ -1575,11 +1606,13 @@ export default function RestaurantCafePOS() {
           ...(splitMode && splitPayments.length > 0 ? { payments: splitPayments } : {}),
           order_meta_json: buildOrderMetaJsonWithNarration(),
           ...(activeKotIds.length > 0 ? { source_ids: activeKotIds } : {}),
+          kot_items: billedKotItems,
         };
 
         invoiceRequestSent = true;
         const res = await settlePosOrder(currentPosOrder.id, settlePayload);
         invoice = res?.invoice ?? res;
+        settledOrder = res?.order ?? null;
       } else {
         // Legacy checkout flow preserved exactly
         // sendToKot updates the store immediately; this callback's cart is
@@ -1593,6 +1626,9 @@ export default function RestaurantCafePOS() {
           qty: l.qty,
           unit: l.unit,
           rate: l.rate,
+          kot_item_id: l.kot_item_id,
+          sales_unit_id: l.sales_unit_id,
+          package_content_qty: l.package_content_qty,
           discount_pct: l.discount_pct,
           tax_pct: l.tax_pct,
         }));
@@ -1632,7 +1668,7 @@ export default function RestaurantCafePOS() {
         invoice = (res as any)?.data?.data ?? (res as any)?.data;
       }
 
-      toast.success(`Bill settled — Invoice ${invoice?.invoice_no ?? ""}`);
+      toast.success(`${settledOrder?.status === "open" ? "Partial bill saved" : "Bill settled"} — Invoice ${invoice?.invoice_no ?? ""}`);
       if (hasCashLeg) loadCurrentShift();
 
       // Same "invoice" print type/template billingPage.tsx and
@@ -1666,8 +1702,16 @@ export default function RestaurantCafePOS() {
         });
       }
 
-      resetOrder();
-      setLastKot(null);
+      if (settledOrder?.status === "open") {
+        applyKotBilling(billedKotItems);
+        setPosOrder(settledOrder);
+        setBillQtyByKotItem({});
+        setOrderMeta({ discountAmount: 0 });
+        await loadTodayKots();
+      } else {
+        resetOrder();
+        setLastKot(null);
+      }
       setPaymentMode("CASH");
       setBankId(null);
       setSplitMode(false);
@@ -1722,6 +1766,10 @@ export default function RestaurantCafePOS() {
     chargesV2,
     posOrder,
     todayKots,
+    billQtyByKotItem,
+    applyKotBilling,
+    setOrderMeta,
+    loadTodayKots,
   ]);
 
   const handleHold = useCallback(() => {
@@ -2242,7 +2290,7 @@ export default function RestaurantCafePOS() {
         <div className={posPaneClass(mobileView, "cart")}>
           <CartPanel
             cart={pricedCart}
-            pricingCart={pricingCart}
+            pricingCart={billingPricingCart}
             cartPromotionPreviews={cartPromotionPreviews}
             declinedOfferCampaignIds={declinedOfferCampaignIds}
             onToggleCartPromotion={toggleCartPromotion}
@@ -2252,6 +2300,11 @@ export default function RestaurantCafePOS() {
             activeOrderType={orderMeta.orderType}
             onOrderTypeChange={handleOrderTypeChange}
             onUpdateQty={updateQty}
+            onSaleUnitChange={setSaleUnit}
+            onBatchAllocationsChange={setBatchAllocations}
+            billQtyByKotItem={chargesV2 && posOrder ? billQtyByKotItem : undefined}
+            onBillQtyChange={chargesV2 && posOrder ? (id, qty) =>
+              setBillQtyByKotItem((current) => ({ ...current, [id]: qty })) : undefined}
             onRemoveLine={removeLine}
             itemStatusById={itemStatusById}
             discountAmount={orderMeta.discountAmount}

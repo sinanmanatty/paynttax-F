@@ -7,6 +7,7 @@ export interface StockAdjustmentItemPayload {
   product_code?: string | null;
   adjustment_type_id?: number | null;
   quantity: number; // signed: positive = increase, negative = decrease
+  entered_unit_id?: number;
   unit_cost: number;
   reason?: string | null;
   // Which batch this line applies to — optional unless the product has

@@ -1,5 +1,8 @@
 import api from "../../api/api";
 
+export const getSalesStockAvailability = (productId: number, locationId: number) =>
+  api.get(`/stock/sales-availability/${productId}`, { params: { location_id: locationId } });
+
 export interface StockItem {
   product_id: number;
   code?: string;
@@ -12,8 +15,8 @@ export interface StockItem {
   image_url?: string;
   category_id?: number;
   unit_id?: number;
-  /** Issue 4 fix: real Unit Master short name (e.g. PCS, BOX, KG), now
-   * returned by GET /stock (get_stock_report) alongside unit_id. */
+  base_unit_id?: number | null;
+  /** Base-unit label for verified products; legacy display label otherwise. */
   unit?: string;
   item_type?: string;
 
@@ -45,6 +48,9 @@ export interface StockItem {
   // Report for the equivalent one-row-per-batch view across all products.
   batches?: StockBatchRow[];
 }
+
+export const stockUnitLabel = (item: Pick<StockItem, "unit" | "base_unit_id">): string =>
+  item.unit?.trim() || (item.base_unit_id != null ? "Unit unavailable" : "Nos");
 
 export interface StockBatchRow {
   batch_id: number;

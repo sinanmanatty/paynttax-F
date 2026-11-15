@@ -28,6 +28,14 @@ export const productColumns: Column<Product>[] = [
     ),
   },
   {
+    key: "base_unit_name",
+    label: "BASE UNIT",
+    render: (row) => row.base_unit_name ? <span>{row.base_unit_name}</span> :
+      row.base_unit_status === "reconciliation_pending" ?
+        <span className="text-xs text-amber-700">Reconciliation pending</span> :
+        <span className="text-xs text-gray-400">Not set</span>,
+  },
+  {
     key: "code",
     label: "CODE",
     render: (row) =>

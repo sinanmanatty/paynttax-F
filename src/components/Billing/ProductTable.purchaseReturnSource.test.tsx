@@ -3,7 +3,7 @@
 // (saved source values x qty / purchased qty, final-quantity remainder, prior active returns), not qty x rate.
 // The emitted rows carry purchase_item_id and survive the page's real payload mapping.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const products: Record<number, any> = {
   1: { id: 1, name: "Widget", item_type: "product", is_tax_on_margin: false, purchase_cost: 50 },
@@ -114,5 +114,53 @@ describe("ProductTable Purchase Return source-derived values", () => {
     await waitFor(() => expect(out.total).toBeCloseTo(354, 4));
     expect(out.getItems()[0].purchase_item_id).toBeUndefined();
     expect(toReturnItemPayload(out.getItems()[0]).purchase_item_id).toBeUndefined();
+  });
+});
+
+// UOM Phase 6: 1 Bag = 100 KG x 8000 less 10% line discount @18% (saved 8000 / 800 / 1296 / 8496), as in backend
+// tests/integration/test_uom_phase6_returns.py. A quantity entered in the frozen base unit must preview that share
+// of the saved Bag line, not the whole Bag, and the entered quantity itself must stay as entered.
+const bagSource = (extra: Omit<Partial<SourceLine>, "purchase_item_id"> = {}): SourceLine => source({
+  purchase_item_id: 9, purchased_qty: 1, amount: 8000, discount_amt: 800, tax_amt: 1296, total: 8496,
+  entered_unit_id: 13, base_unit_id: 12, conversion_factor: "100.000000000", already_returned_base_qty: "0", ...extra,
+});
+const bagPreset = (bags: number, baseLeft: string): PresetItem => ({
+  ...preset(9, bags, 8000, 10), unit: "Bag", entered_unit_id: 13, base_unit_id: 12, base_unit_name: "Kilogram",
+  conversion_factor: "100.000000000", returnable_base_qty: baseLeft,
+});
+const qtyInput = () => document.querySelector<HTMLInputElement>("tbody tr td:nth-child(3) input")!;
+
+describe("ProductTable Purchase Return source-derived values: converted unit", () => {
+  it("25 KG (then 12.5 KG) of a 100 KG Bag previews that share of the saved Bag line", async () => {
+    const out = renderTable([bagPreset(1, "100")], [bagSource()]);
+    // same unit: the whole Bag is preselected in its purchase unit and takes the whole saved line
+    await waitFor(() => expect(out.total).toBeCloseTo(8496, 4));
+    expect(out.tax).toBeCloseTo(1296, 4);
+    fireEvent.change(screen.getByLabelText("Return unit for Widget"), { target: { value: "12" } });
+    fireEvent.change(qtyInput(), { target: { value: "25" } });
+    await waitFor(() => expect(out.total).toBeCloseTo(2124, 4));
+    expect(out.tax).toBeCloseTo(324, 4);
+    expect(out.subTotal).toBeCloseTo(1800, 4);
+    expect(out.getItems()[0]).toMatchObject({ purchase_item_id: 9, qty: 25, unit: "Kilogram", rate: 80, return_unit_id: 12 });
+    fireEvent.change(qtyInput(), { target: { value: "12.5" } });
+    await waitFor(() => expect(out.total).toBeCloseTo(1062, 4));
+    expect(out.tax).toBeCloseTo(162, 4);
+    expect(out.getItems()[0]).toMatchObject({ qty: 12.5, return_unit_id: 12 });
+  });
+
+  it("after an earlier 25 KG return: 0.75 Bag takes what is left, 50 KG takes half of the saved line", async () => {
+    const out = renderTable(
+      [bagPreset(0.75, "75")],
+      [bagSource({ returned_linked_qty: 0.25, already_returned_base_qty: "25", returned_amount: 2000,
+                   returned_discount_amt: 200, returned_tax_amt: 324, returned_total: 2124 })],
+    );
+    await waitFor(() => expect(out.total).toBeCloseTo(6372, 4));
+    expect(out.tax).toBeCloseTo(972, 4);
+    fireEvent.change(screen.getByLabelText("Return unit for Widget"), { target: { value: "12" } });
+    fireEvent.change(qtyInput(), { target: { value: "50" } });
+    await waitFor(() => expect(out.total).toBeCloseTo(4248, 4));
+    expect(out.tax).toBeCloseTo(648, 4);
+    expect(out.subTotal).toBeCloseTo(3600, 4);
+    expect(out.getItems()[0]).toMatchObject({ purchase_item_id: 9, qty: 50, return_unit_id: 12 });
   });
 });

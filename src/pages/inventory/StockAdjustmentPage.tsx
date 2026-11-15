@@ -53,7 +53,7 @@ import {
   createStockAdjustmentType,
   type StockAdjustmentType,
 } from "../../services/inventory/stockAdjustmentTypeService";
-import { getStockLocations } from "../../services/creations/stockLocationService";
+import { getStockLocations, updateStockLocationPreference } from "../../services/creations/stockLocationService";
 import { todayLocalDate } from "../../utils/localDate";
 import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
 import { useDocumentUnsavedWarning } from "../../hooks/useDocumentUnsavedWarning";
@@ -66,6 +66,7 @@ type LineRow = {
   product_code: string;
   stock: number;
   unit: string;
+  entered_unit_id: number | null;
   qty: string;
   rate: string;
   adjustmentTypeId: string;
@@ -95,6 +96,7 @@ const emptyRow = (): LineRow => ({
   product_code: "",
   stock: 0,
   unit: "Nos",
+  entered_unit_id: null,
   qty: "",
   rate: "0",
   adjustmentTypeId: "",
@@ -123,6 +125,7 @@ export default function StockAdjustmentPage() {
   const [adjustmentDate, setAdjustmentDate] = useState(todayLocalDate());
   const [adjustmentTypes, setAdjustmentTypes] = useState<StockAdjustmentType[]>([]);
   const [stockLocations, setStockLocations] = useState<{ id: number; name: string }[]>([]);
+  const [savingLocation, setSavingLocation] = useState(false);
 
   const [formState, setFormState] = useState<Record<string, any>>({});
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
@@ -179,25 +182,28 @@ export default function StockAdjustmentPage() {
       .catch(() => setStockLocations([]));
   }, []);
 
-  const handleFormChange = (key: string, value: any) =>
-    setFormState((prev) => ({ ...prev, [key]: value }));
-
-  const handleStockLocationChange = (locationId: string) => {
-    const location = stockLocations.find((item) => String(item.id) === locationId);
-    const changed = String(formState.stock_location_id || "") !== locationId;
-    setFormState((prev) => ({
-      ...prev,
-      stock_location_id: locationId,
-      stock_location_name: location?.name || "",
-    }));
-    if (changed) {
-      setRows((prev) => prev.map((row) => ({
-        ...row,
-        ...serialResetForLocationChange(row),
-      })));
+  const handleFormChange = (key: string, value: any) => {
+    if (key === "stock_location_id" && String(formState.stock_location_id || "") !== String(value)) {
+      setRows((prev) => prev.map((row) => ({ ...row, ...serialResetForLocationChange(row) })));
       setUnitsRowKey(null);
       setPickRowKey(null);
     }
+    setFormState((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleStockLocationChange = async (locationId: string) => {
+    const location = stockLocations.find((item) => String(item.id) === locationId);
+    if (!location) return;
+    setSavingLocation(true);
+    try {
+      const response = await updateStockLocationPreference(location.id);
+      const data = response?.data?.data ?? response?.data;
+      if (Number(data?.stock_location_id) !== location.id) throw new Error("Stock location preference response was invalid.");
+      handleFormChange("stock_location_id", String(location.id));
+      handleFormChange("stock_location_name", data?.stock_location_name || location.name);
+    } catch (error: any) {
+      toast.error(error?.response?.data?.detail || error?.message || "Unable to save stock location preference.");
+    } finally { setSavingLocation(false); }
   };
 
   const updateRow = (key: string, patch: Partial<LineRow>) =>
@@ -209,7 +215,8 @@ export default function StockAdjustmentPage() {
       product_name: product.name ?? product.product_name ?? "",
       product_code: product.code ?? product.product_code ?? "",
       stock: toNumber(product.stock_qty),
-      unit: product.stock_unit || product.unit_name || "Nos",
+      unit: product.base_unit_name || product.stock_unit || product.unit_name || "Nos",
+      entered_unit_id: product.base_unit_id ? Number(product.base_unit_id) : null,
       rate: String(product.purchase_cost ?? 0),
       requires_batch: Boolean(product.requires_batch),
       // A newly-selected product always starts with no batch attached —
@@ -439,6 +446,7 @@ export default function StockAdjustmentPage() {
         product_code: row.product_code || null,
         adjustment_type_id: adjType ? Number(adjType.id) : null,
         quantity: signedQty,
+        ...(row.entered_unit_id ? { entered_unit_id: row.entered_unit_id } : {}),
         unit_cost: toNumber(row.rate),
         reason: [adjType?.name, row.note].filter(Boolean).join(" — ") || null,
         batch_id: row.batch_id ?? null,
@@ -630,9 +638,10 @@ export default function StockAdjustmentPage() {
                 <Select
                   className={inputCls}
                   value={formState.stock_location_id || ""}
-                  onChange={(event) => handleStockLocationChange(event.target.value)}
+                  onChange={(event) => void handleStockLocationChange(event.target.value)}
+                  disabled={savingLocation}
                 >
-                  <option value="">IN Store</option>
+                  <option value="">Select stock location</option>
                   {stockLocations.map((location) => (
                     <option key={location.id} value={location.id}>
                       {location.name}

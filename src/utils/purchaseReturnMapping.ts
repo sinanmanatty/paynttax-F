@@ -1,19 +1,20 @@
 // Pure mapping helpers of the Purchase Return screen (kept out of the page so they are testable on their own).
 import type { PresetItem } from "../components/Billing/ProductTable";
 import type { PurchaseReturnItemCreate, ReturnableItem } from "../services/inventory/purchaseReturnService";
+import { baseQtyToNumber, hasBaseSnapshot, requestBaseQty, scaleBaseQty, type SourceRequest } from "./purchaseReturnSourcePreview";
 
 /** Backend ReturnableItem -> ProductTable preset row. Keeps the source PurchaseItem id and its saved line discount. */
 export function toPresetItems(items: ReturnableItem[]): PresetItem[] {
   return items
-    .filter((i) => i.returnable_qty > 0 && !["serial", "imei"].includes(i.tracking_mode || "quantity"))
+    .filter((i) => Number(i.returnable_qty) > 0 && !["serial", "imei"].includes(i.tracking_mode || "quantity"))
     .map((i) => ({
       purchase_item_id: i.purchase_item_id ?? null,
       dis_pct: Number(i.discount_pct || 0),
       product_id: i.product_id,
       product_name: i.product_name,
       product_code: i.product_code,
-      qty: i.returnable_qty,
-      initial_qty: i.returnable_qty,
+      qty: Number(i.returnable_qty),
+      initial_qty: Number(i.returnable_qty),
       unit: i.unit,
       rate: i.rate,
       tax_pct: i.tax_pct,
@@ -43,21 +44,37 @@ export function toReturnItemPayload(r: any): PurchaseReturnItemCreate {
 
 /** Over-return check for a source-linked return. Linked lines are checked per purchase_item_id, so two purchase
  *  lines of the same product keep separate returnable quantities; unlinked lines fall back to the product's total
- *  returnable across the purchase. Returns the first violation message, or null. Backend stays authoritative. */
+ *  returnable across the purchase. Returns the first violation message, or null. Backend stays authoritative.
+ *  UOM: a line with a frozen unit snapshot is checked in its base unit, like the server (_assert_returnable_qty):
+ *  25 KG and 0.25 Bag of a 100 KG Bag are the same 25 KG, rows in either unit add up, and the limit is
+ *  returnable_base_qty (strict, as on the server). Lines without a snapshot are checked exactly as before. */
 export function findOverReturn(
-  lines: Pick<ReturnableItem, "purchase_item_id" | "product_id" | "returnable_qty">[],
-  items: { product_id: number; product_name?: string; qty: number; purchase_item_id?: number | null }[],
+  lines: (Pick<ReturnableItem, "purchase_item_id" | "product_id" | "returnable_qty">
+    & Partial<Pick<ReturnableItem, "entered_unit_id" | "base_unit_id" | "base_unit_name" | "conversion_factor"
+      | "already_returned_base_qty" | "returnable_base_qty">>)[],
+  items: {
+    product_id: number; product_name?: string; qty: number; purchase_item_id?: number | null;
+    return_unit_id?: number | null;
+  }[],
 ): string | null {
   const EPS = 1e-6;
   const fmt = (n: number) => String(Math.round(n * 1e6) / 1e6);
   // Linked rows: total every row of the same purchase_item_id first, so the check (and the reported quantity) is the
   // cumulative request for that purchase line, not whichever row happens to cross the limit first.
   const linkedQty = new Map<number, number>();
+  const linkedBase = new Map<number, bigint>();   // converted lines: requested base quantity (9 dp)
   const linkedName = new Map<number, string | undefined>();
   for (const item of items) {
     const id = Number(item.purchase_item_id) || 0;
-    if (id > 0 && lines.some((l) => Number(l.purchase_item_id) === id)) {
-      linkedQty.set(id, (linkedQty.get(id) ?? 0) + Number(item.qty || 0));
+    const line = id > 0 ? lines.find((l) => Number(l.purchase_item_id) === id) : undefined;
+    if (line) {
+      if (hasBaseSnapshot(line)) {
+        const base = requestBaseQty(line, Number(item.qty || 0), item.return_unit_id);
+        if (base === null) return `"${item.product_name}" return unit must be the purchased unit or its base unit`;
+        linkedBase.set(id, (linkedBase.get(id) ?? 0n) + base);
+      } else {
+        linkedQty.set(id, (linkedQty.get(id) ?? 0) + Number(item.qty || 0));
+      }
       if (!linkedName.has(id)) linkedName.set(id, item.product_name);
     }
   }
@@ -65,6 +82,14 @@ export function findOverReturn(
     const line = lines.find((l) => Number(l.purchase_item_id) === id)!;
     if (total > Number(line.returnable_qty) + EPS) {
       return `"${linkedName.get(id)}" return qty (${fmt(total)}) exceeds returnable qty (${fmt(Number(line.returnable_qty))})`;
+    }
+  }
+  for (const [id, total] of linkedBase) {
+    const line = lines.find((l) => Number(l.purchase_item_id) === id)!;
+    const limit = scaleBaseQty(line.returnable_base_qty ?? 0);
+    if (total > limit) {
+      const unit = line.base_unit_name ? ` ${line.base_unit_name}` : " base units";
+      return `"${linkedName.get(id)}" return qty (${baseQtyToNumber(total)}${unit}) exceeds returnable qty (${baseQtyToNumber(limit)}${unit})`;
     }
   }
   // Unlinked rows (standalone / legacy): unchanged, per row against the product's total returnable.
@@ -79,4 +104,17 @@ export function findOverReturn(
     }
   }
   return null;
+}
+
+/** Rows of the screen (ProductTable getItems) -> refund-preview requests: source-linked rows with a quantity, each in
+ *  the unit it is entered in (the purchase unit, or the line's frozen base unit: 25 KG of a 100 KG Bag stays 25 KG,
+ *  so the previewed header discount is that share of the line, not the whole Bag's). */
+export function toSourceRequests(
+  items: { product_id?: number | null; qty: number; purchase_item_id?: number | null; return_unit_id?: number | null }[],
+): SourceRequest[] {
+  return items
+    .filter((r) => r.product_id && r.qty > 0 && r.purchase_item_id)
+    .map((r) => ({
+      purchase_item_id: Number(r.purchase_item_id), qty: Number(r.qty), return_unit_id: Number(r.return_unit_id) || null,
+    }));
 }
