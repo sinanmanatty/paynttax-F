@@ -8,6 +8,7 @@ import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import NormalTable, { type Column } from "../../components/Billing/NormalTable";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { useLanguage } from "../../i18n";
+import { isWithinLocalDateRange, toLocalDateInput } from "../../utils/localDate";
 import {
   getItemExpiryReport,
   type ItemExpiryRow,
@@ -26,7 +27,6 @@ const formatDate = (value: string) => {
   if (Number.isNaN(date.getTime())) return "-";
   return date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 };
-const toDateInput = (date: Date) => date.toISOString().slice(0, 10);
 
 type FilterBy = "all" | "itemName" | "itemCode" | "category";
 type SortBy = "all" | "itemName" | "itemCode" | "expiryDate" | "stock" | "cost";
@@ -116,8 +116,8 @@ export default function ItemExpiryReportPage() {
   const [rows, setRows] = useState<ItemExpiryRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterBy, setFilterBy] = useState<FilterBy>("all");
-  const [expiryFrom, setExpiryFrom] = useState(toDateInput(new Date()));
-  const [expiryTo, setExpiryTo] = useState(toDateInput(new Date()));
+  const [expiryFrom, setExpiryFrom] = useState(toLocalDateInput());
+  const [expiryTo, setExpiryTo] = useState(toLocalDateInput());
   const [sortBy, setSortBy] = useState<SortBy>("all");
   const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
   const [searchTerm, setSearchTerm] = useState("");
@@ -138,14 +138,9 @@ export default function ItemExpiryReportPage() {
 
   const filteredRows = useMemo(() => {
     const loweredSearch = appliedSearch.trim().toLowerCase();
-    const from = expiryFrom ? new Date(expiryFrom) : null;
-    const to = expiryTo ? new Date(expiryTo) : null;
-    if (to) to.setHours(23, 59, 59, 999);
 
     const visible = rows.filter((row) => {
-      const expiry = new Date(row.expiryDate);
-      if (from && expiry < from) return false;
-      if (to && expiry > to) return false;
+      if (!isWithinLocalDateRange(row.expiryDate, expiryFrom, expiryTo)) return false;
 
       if (!loweredSearch) return true;
       const searchableValues =
@@ -207,8 +202,8 @@ export default function ItemExpiryReportPage() {
 
   const handleClear = () => {
     setFilterBy("all");
-    setExpiryFrom(toDateInput(new Date()));
-    setExpiryTo(toDateInput(new Date()));
+    setExpiryFrom(toLocalDateInput());
+    setExpiryTo(toLocalDateInput());
     setSortBy("all");
     setSortOrder("asc");
     setSearchTerm("");

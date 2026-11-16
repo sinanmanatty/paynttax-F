@@ -9,6 +9,8 @@ export type PnLData = {
     purchases: number;
     purchaseReturns: number;
     netPurchase: number;
+    /** Pure-legacy stock adjustment already inside COGS (signed: + gain, - loss). 0 / absent otherwise. */
+    stockAdjustment?: number;
     closingStock: number;
     total: number;
   };
@@ -81,6 +83,30 @@ export function computePnLFigures(data: PnLData | null): PnLFigures {
 
 export const hasOtherIncome = (otherIncome: number) => Math.abs(otherIncome) >= 0.005;
 
+export const hasStockAdjustment = (adjustment: number | null | undefined) =>
+  Math.abs(adjustment ?? 0) >= 0.005;
+
+/**
+ * Trading Account column totals. The visible left rows are
+ *   Opening Stock + Net Purchase + Stock Adjustment (+ Gross Profit c/d when profit)
+ * and the right rows are
+ *   Net Sale + Closing Stock (+ Gross Loss c/d when loss),
+ * which are equal because the backend COGS is opening + netPurchase + stockAdjustment - closing.
+ */
+export function computeTradingTotals(data: PnLData | null, grossProfit: number) {
+  const account = data?.tradingAccount;
+  const leftTotal = round2(
+    (account?.openingStock ?? 0) +
+      (account?.netPurchase ?? data?.costOfGoodsSold ?? 0) +
+      (account?.stockAdjustment ?? 0) +
+      Math.max(grossProfit, 0),
+  );
+  const rightTotal = round2(
+    (data?.revenue.netRevenue ?? 0) + (account?.closingStock ?? 0) + Math.max(-grossProfit, 0),
+  );
+  return { leftTotal, rightTotal, total: round2(Math.max(account?.total ?? 0, leftTotal, rightTotal)) };
+}
+
 export function buildPrintRows(data: PnLData, figures: PnLFigures): Record<string, string>[] {
   const acct = data.tradingAccount;
   const rows: Record<string, string>[] = [
@@ -95,6 +121,9 @@ export function buildPrintRows(data: PnLData, figures: PnLFigures): Record<strin
       { particulars: "Trading Account — Purchases", amount: fmt(acct.purchases) },
       { particulars: "Trading Account — Less: Purchase Returns", amount: fmt(Math.abs(acct.purchaseReturns)) },
       { particulars: "Trading Account — Net Purchase", amount: fmt(acct.netPurchase) },
+      ...(hasStockAdjustment(acct.stockAdjustment)
+        ? [{ particulars: "Trading Account — Stock Adjustment", amount: fmt(acct.stockAdjustment) }]
+        : []),
       { particulars: "Trading Account — Less: Closing Stock", amount: fmt(-Math.abs(acct.closingStock)) },
       { particulars: "Trading Account — Total", amount: fmt(acct.total) },
     );
@@ -138,6 +167,9 @@ export function buildCsvRows(
     ["Purchase", fmt(account?.purchases)],
     ["(-) Purchase Return", fmt(account ? Math.abs(account.purchaseReturns) : 0)],
     ["Net Purchase", fmt(account?.netPurchase ?? data.costOfGoodsSold)],
+    ...(hasStockAdjustment(account?.stockAdjustment)
+      ? [["Stock Adjustment", fmt(account?.stockAdjustment)]]
+      : []),
     ["Gross Profit c/d", fmt(Math.max(grossProfit, 0))],
     ["Direct Income", ""],
     ["Sale", fmt(data.revenue.grossSales)],

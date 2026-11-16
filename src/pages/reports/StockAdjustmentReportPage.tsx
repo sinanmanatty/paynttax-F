@@ -9,6 +9,7 @@ import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import NormalTable, { type Column } from "../../components/Billing/NormalTable";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { useLanguage } from "../../i18n";
+import { isWithinLocalDateRange, toLocalDateInput } from "../../utils/localDate";
 import {
   cancelStockAdjustment,
   getStockAdjustments,
@@ -28,7 +29,6 @@ const formatDate = (value: string) => {
   if (Number.isNaN(date.getTime())) return "-";
   return date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 };
-const toDateInput = (date: Date) => date.toISOString().slice(0, 10);
 
 type SearchBy = "all" | "adjustmentNo" | "referenceNo" | "stockLocation" | "employeeName";
 type SortBy = "all" | "date" | "adjustmentNo" | "amount";
@@ -87,8 +87,8 @@ export default function StockAdjustmentReportPage() {
   const [rows, setRows] = useState<StockAdjustmentListRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchBy, setSearchBy] = useState<SearchBy>("all");
-  const [fromDate, setFromDate] = useState(toDateInput(new Date()));
-  const [toDate, setToDate] = useState(toDateInput(new Date()));
+  const [fromDate, setFromDate] = useState(toLocalDateInput());
+  const [toDate, setToDate] = useState(toLocalDateInput());
   const [sortBy, setSortBy] = useState<SortBy>("all");
   const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
   const [searchTerm, setSearchTerm] = useState("");
@@ -136,14 +136,9 @@ export default function StockAdjustmentReportPage() {
 
   const filteredRows = useMemo(() => {
     const loweredSearch = appliedSearch.trim().toLowerCase();
-    const from = fromDate ? new Date(fromDate) : null;
-    const to = toDate ? new Date(toDate) : null;
-    if (to) to.setHours(23, 59, 59, 999);
 
     const visible = rows.filter((row) => {
-      const rowDate = new Date(row.date);
-      if (from && rowDate < from) return false;
-      if (to && rowDate > to) return false;
+      if (!isWithinLocalDateRange(row.date, fromDate, toDate)) return false;
 
       if (!loweredSearch) return true;
       const searchableValues =
@@ -197,8 +192,8 @@ export default function StockAdjustmentReportPage() {
 
   const handleClear = () => {
     setSearchBy("all");
-    setFromDate(toDateInput(new Date()));
-    setToDate(toDateInput(new Date()));
+    setFromDate(toLocalDateInput());
+    setToDate(toLocalDateInput());
     setSortBy("all");
     setSortOrder("asc");
     setSearchTerm("");

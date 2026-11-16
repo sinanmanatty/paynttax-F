@@ -11,8 +11,10 @@ import {
   buildCsvRows,
   buildPrintRows,
   computePnLFigures,
+  computeTradingTotals,
   fmt,
   hasOtherIncome,
+  hasStockAdjustment,
   type PnLData,
 } from "./profitLossReport";
 
@@ -133,17 +135,7 @@ export default function ProfitLossReportPage() {
   const account = data?.tradingAccount;
   const { grossProfit, operatingExpenses, otherIncome, netProfit, finalTotal } = figures;
 
-  const tradingTotal = useMemo(() => {
-    const leftTotal =
-      (account?.openingStock ?? 0) +
-      (account?.netPurchase ?? data?.costOfGoodsSold ?? 0) +
-      Math.max(grossProfit, 0);
-    const rightTotal =
-      (data?.revenue.netRevenue ?? 0) +
-      (account?.closingStock ?? 0) +
-      Math.max(-grossProfit, 0);
-    return Math.max(account?.total ?? 0, leftTotal, rightTotal);
-  }, [account, data, grossProfit]);
+  const tradingTotal = useMemo(() => computeTradingTotals(data, grossProfit).total, [data, grossProfit]);
 
   const openLedgerReport = (ledgerName: string) => {
     const params = new URLSearchParams();
@@ -256,6 +248,9 @@ export default function ProfitLossReportPage() {
                       <AccountRow label="PURCHASE" value={account?.purchases ?? data.costOfGoodsSold} action ledgerName="PURCHASE" onLedgerOpen={openLedgerReport} />
                       <AccountRow label="(-) PURCHASE RETURN" value={Math.abs(account?.purchaseReturns ?? 0)} action ledgerName="PURCHASE RETURN" onLedgerOpen={openLedgerReport} />
                       <AccountRow label="Net Purchase" value={account?.netPurchase ?? data.costOfGoodsSold} />
+                      {hasStockAdjustment(account?.stockAdjustment) && (
+                        <AccountRow label="Stock Adjustment" value={account?.stockAdjustment ?? 0} />
+                      )}
                       {grossProfit >= 0 ? (
                         <AccountRow label="Gross Profit c/d" value={grossProfit} bold />
                       ) : (

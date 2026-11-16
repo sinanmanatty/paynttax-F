@@ -18,6 +18,29 @@ export function toLocalDateInput(date: Date = new Date()): string {
 
 export const todayLocalDate = () => toLocalDateInput(new Date());
 
+// A calendar date ("YYYY-MM-DD", e.g. a date input or an expiry date) as LOCAL midnight. `new Date("YYYY-MM-DD")`
+// is UTC midnight, which is 05:30 local in India and the previous evening west of UTC. Any other string (a naive
+// business timestamp, or one with an offset) is parsed as the browser would. Unparseable input -> null.
+export function parseBusinessDate(value?: string | null): Date | null {
+  if (!value) return null;
+  const text = String(value);
+  const calendar = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  const date = calendar ? new Date(Number(calendar[1]), Number(calendar[2]) - 1, Number(calendar[3])) : new Date(text);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+// Inclusive local-day range test for report filters: from 00:00 of `from` through the end of `to`. Empty bounds are
+// open. A row whose date cannot be parsed stays visible (it is not silently dropped by a date filter).
+export function isWithinLocalDateRange(value?: string | null, from?: string | null, to?: string | null): boolean {
+  const date = parseBusinessDate(value);
+  if (!date) return true;
+  const start = parseBusinessDate(from);
+  const end = parseBusinessDate(to);
+  if (start && date < start) return false;
+  if (end && date >= startOfNextLocalDay(end)) return false;
+  return true;
+}
+
 // Local midnight as a real Date/instant, for callers that need to send a
 // UTC-correct range boundary to a server-side date filter (as opposed to
 // toLocalDateInput's date-only STRING, which is for display/comparison
