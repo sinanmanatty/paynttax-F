@@ -431,6 +431,21 @@ export interface PresetItem {
 
 // ─── Initial item (free-entry mode prefill, e.g. from a merged Quotation) ─────
 
+/** Red = the product is stock-tracked AND its stock is known to be <= 0.
+ *  Unknown stock (pulled / loaded rows before the product cache answers) is not out of stock. */
+export function isRowOutOfStock(
+  row: { stock_qty?: unknown; is_inventory_tracked?: boolean },
+  product?: { stock_qty?: number | null; is_inventory_tracked?: boolean; is_non_inventory?: boolean } | null,
+): boolean {
+  const rowStock = row.stock_qty;
+  const stock = rowStock !== "" && rowStock != null ? rowStock : product?.stock_qty;
+  if (stock === "" || stock == null) return false;
+  const tracked = product
+    ? (product.is_inventory_tracked ?? !product.is_non_inventory) && row.is_inventory_tracked !== false
+    : row.is_inventory_tracked !== false;
+  return tracked && Number(stock) <= 0;
+}
+
 export interface InitialItem {
   product_id?: number;
   product_name: string;
@@ -1281,6 +1296,17 @@ export default function ProductTable({
   // Sales Invoice: rows seeded from elsewhere (draft/edit, KOT, quotation)
   // need the product's Tax-on-Margin flag/cost for an accurate preview --
   // load the shared product cache once, then re-run the row maths.
+  // Re-render once the shared product cache is loaded so pulled rows can show their stock.
+  const [, setStockCacheTick] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    ensureSharedProducts().then(() => {
+      if (alive) setStockCacheTick((n) => n + 1);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [marginProductsReady, setMarginProductsReady] = useState(false);
   useEffect(() => {
     if (type !== "billing") return;
@@ -2092,10 +2118,14 @@ export default function ProductTable({
                         : [];
                       // Out-of-stock red only applies to stock-tracked items —
                       // Service items never carry stock, so they stay neutral.
-                      const itemColorClass =
-                        row.is_inventory_tracked !== false && Number(row.stock_qty ?? 0) <= 0
-                          ? "text-red-600"
-                          : "text-slate-700";
+                      // Rows seeded from a pull / loaded draft carry no stock_qty: read it
+                      // (and the tracked flag) from the shared product cache, and stay
+                      // neutral while the stock is unknown instead of showing red.
+                      const itemColorClass = isRowOutOfStock(row, hasSelectedProduct
+                        ? findProductById(Number(row.product_id))
+                        : undefined)
+                        ? "text-red-600"
+                        : "text-slate-700";
                       return (
                         <td
                           key={col.key}
