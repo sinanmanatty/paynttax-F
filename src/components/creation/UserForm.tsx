@@ -18,33 +18,17 @@ import {
 } from "../auth/userRoleGroups";
 import { useAuthStore } from "../../store/authStore";
 import Select from "../common/Select";
+import { buildDrawerGroups, permissionLabel } from "../auth/permissionCatalog";
 
 // ── Merge every business category's permission groups into one flat,
 // deduplicated grouping source for display purposes only. Whether a
 // permission is actually selectable stays governed by liveAdminPermissions
 // (the calling Admin's current, live, normalized permission set), not by
 // this. ──
-const ALL_CATEGORY_GROUPS: { label: string; permissions: string[] }[] = (() => {
-  const seenPermissions = new Set<string>();
-  const order: string[] = [];
-  const byLabel = new Map<string, string[]>();
-
-  Object.values(CATEGORY_PERMISSIONS).forEach((groups) => {
-    groups.forEach((group) => {
-      group.permissions.forEach((perm) => {
-        if (seenPermissions.has(perm)) return;
-        seenPermissions.add(perm);
-        if (!byLabel.has(group.label)) {
-          byLabel.set(group.label, []);
-          order.push(group.label);
-        }
-        byLabel.get(group.label)!.push(perm);
-      });
-    });
+const ALL_CATEGORY_GROUPS: { label: string; permissions: string[] }[] =
+  buildDrawerGroups(Object.values(CATEGORY_PERMISSIONS).flat(), {
+    includeCatalog: true,
   });
-
-  return order.map((label) => ({ label, permissions: byLabel.get(label)! }));
-})();
 
 // ── Set-equality helper. Every preset/selection comparison in this file
 // is set-based and order-independent. ──
@@ -815,7 +799,7 @@ export default function UserForm({
                         className="mt-0.5 shrink-0"
                       />
                       <span className="wrap-break-word min-w-0 flex-1 leading-snug">
-                        {perm}
+                        {permissionLabel(perm)}
                       </span>
                     </label>
                   ))}
@@ -850,7 +834,7 @@ export default function UserForm({
                       className="mt-0.5 shrink-0"
                     />
                     <span className="wrap-break-word min-w-0 flex-1 leading-snug line-through">
-                      {perm}
+                      {permissionLabel(perm)}
                     </span>
                   </label>
                 ))}

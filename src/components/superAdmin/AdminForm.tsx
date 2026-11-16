@@ -8,6 +8,7 @@ import {
 } from "../auth/roleGroups";
 import { defaultCurrencyForCountry } from "../../utils/currencyFromCountry";
 import Select from "../common/Select";
+import { HIDDEN_PERMISSIONS, buildDrawerGroups, permissionLabel } from "../auth/permissionCatalog";
 
 type Props = {
   mode?: "create" | "edit";
@@ -178,16 +179,22 @@ export default function AdminForm({
   // plus any staged permissions that don't belong to it (kept visible
   // under "Other" instead of being silently dropped — e.g. an existing
   // Admin's saved custom_roles that predate/don't match this category) ──
-  const drawerCategoryGroups =
+  const presetGroups =
     tempCategory && CATEGORY_PERMISSIONS[tempCategory as BusinessCategory]
       ? CATEGORY_PERMISSIONS[tempCategory as BusinessCategory]
       : [];
+  // Groups and names follow the sidebar. Every sidebar page is listed so it
+  // can be ticked; the category preset only decides what is pre-ticked.
+  const drawerCategoryGroups =
+    presetGroups.length === 0
+      ? presetGroups
+      : buildDrawerGroups(presetGroups, { includeCatalog: true });
   const categoryPermissions = drawerCategoryGroups.flatMap(
     (group) => group.permissions,
   );
   const categoryPermissionSet = new Set(categoryPermissions);
   const orphanPermissions = tempSelectedRoles.filter(
-    (r) => !categoryPermissionSet.has(r),
+    (r) => !categoryPermissionSet.has(r) && !HIDDEN_PERMISSIONS.has(r),
   );
   const displayDrawerGroups =
     orphanPermissions.length > 0
@@ -699,7 +706,7 @@ export default function AdminForm({
                           className="mt-0.5 shrink-0"
                         />
                         <span className="wrap-break-word min-w-0 flex-1 leading-snug">
-                          {perm}
+                          {permissionLabel(perm)}
                         </span>
                       </label>
                     ))}

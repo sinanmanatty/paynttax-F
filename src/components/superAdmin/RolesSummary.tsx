@@ -1,29 +1,13 @@
 import { CATEGORY_PERMISSIONS } from "../auth/roleGroups";
+import { buildDrawerGroups, permissionLabel } from "../auth/permissionCatalog";
 
 // ── Merge every business category's permission groups into one flat,
 // deduplicated grouping source, since a saved selectedRoles list carries
 // no record of which business category it was chosen under. ──
-const ALL_CATEGORY_GROUPS: { label: string; permissions: string[] }[] = (() => {
-  const seenPermissions = new Set<string>();
-  const order: string[] = [];
-  const byLabel = new Map<string, string[]>();
-
-  Object.values(CATEGORY_PERMISSIONS).forEach((groups) => {
-    groups.forEach((group) => {
-      group.permissions.forEach((perm) => {
-        if (seenPermissions.has(perm)) return;
-        seenPermissions.add(perm);
-        if (!byLabel.has(group.label)) {
-          byLabel.set(group.label, []);
-          order.push(group.label);
-        }
-        byLabel.get(group.label)!.push(perm);
-      });
-    });
-  });
-
-  return order.map((label) => ({ label, permissions: byLabel.get(label)! }));
-})();
+const ALL_CATEGORY_GROUPS = buildDrawerGroups(
+  Object.values(CATEGORY_PERMISSIONS).flat(),
+  { includeCatalog: true },
+);
 
 type Props = {
   selectedRoles: string[];
@@ -69,7 +53,7 @@ export default function RolesSummary({ selectedRoles }: Props) {
                     key={perm}
                     className="max-w-full break-words rounded-full border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700"
                   >
-                    {perm}
+                    {permissionLabel(perm)}
                   </span>
                 ))}
               </div>
