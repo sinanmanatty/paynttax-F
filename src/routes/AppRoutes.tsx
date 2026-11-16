@@ -16,6 +16,7 @@ function KotDetailRedirect() {
 // ======================================================
 
 import Login from "../pages/login";
+import ForgotPassword from "../pages/ForgotPassword";
 
 // ======================================================
 // DASHBOARD
@@ -186,6 +187,9 @@ export default function AppRoutes() {
       {/* ====================================================== */}
 
       <Route path="/" element={<Login />} />
+      {/* The marketing site links here. Same page as "/". */}
+      <Route path="/login" element={<Login />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
 
       {/* ====================================================== */}
       {/* DASHBOARD */}

@@ -87,3 +87,41 @@ export const userLogin = async (
 
   return response.data;
 };
+
+// =====================================
+// UNIFIED LOGIN (Administrator / Super Admin / Admin)
+// The server decides which account type the email+password belongs to.
+// Response: { success, tier: "administrator" | "superAdmin" | "admin", token, account }
+// =====================================
+export type LoginTier = "administrator" | "superAdmin" | "admin";
+
+export const unifiedLogin = async (email: string, password: string) => {
+  const response = await api.post("/auth/login", { email, password });
+  return response.data as {
+    success: boolean;
+    tier: LoginTier;
+    token: string;
+    account: any;
+  };
+};
+
+// =====================================
+// PASSWORD RESET (company Admin accounts)
+// =====================================
+export const requestPasswordReset = async (email: string) => {
+  const response = await api.post("/auth/password-reset/request", { email });
+  return response.data as { success: boolean; message: string };
+};
+
+export const confirmPasswordReset = async (
+  email: string,
+  code: string,
+  newPassword: string,
+) => {
+  const response = await api.post("/auth/password-reset/confirm", {
+    email,
+    code,
+    new_password: newPassword,
+  });
+  return response.data as { success: boolean; message: string };
+};

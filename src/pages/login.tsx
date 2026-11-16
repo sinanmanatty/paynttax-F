@@ -5,12 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, User as UserIcon } from "lucide-react";
 import { useLanguage } from "../i18n";
-import {
-  administratorLogin,
-  superAdminLogin,
-  adminLogin,
-  userLogin,
-} from "../services/authService";
+import { unifiedLogin, userLogin } from "../services/authService";
 
 type Mode = "admin" | "user";
 
@@ -49,6 +44,10 @@ const Login = () => {
       setError(t("Cannot connect to server. Check your connection and try again."));
       return true;
     }
+    if (response?.status === 429) {
+      setError(t("Too many attempts. Try again later."));
+      return true;
+    }
     if (accountError && response?.status === 403 && response.data?.detail === accountError) {
       setError(accountError);
       return true;
@@ -74,70 +73,36 @@ const Login = () => {
     try {
       setLoading(true);
 
+      // One request: the server works out whether this email belongs to
+      // the platform Administrator, a Super Admin or a company Admin.
       try {
-        const data = await administratorLogin(email, password);
-
-        localStorage.setItem("token", data.access_token);
-
-        localStorage.setItem("user", JSON.stringify(data.administrator));
-
-        login(
-          data.administrator.full_name,
-          "administrator",
-          ["ALL"],
-          data.administrator.id,
-        );
-
-        navigate("/dashboard");
-
-        return;
-      } catch (error) {
-        if (handleAuthenticationError(error)) return;
-      }
-
-      try {
-        const data = await superAdminLogin(email, password);
-
-        localStorage.setItem("token", data.access_token);
-
-        localStorage.setItem("user", JSON.stringify(data.super_admin));
-
-        login(
-          data.super_admin.full_name,
-          "superAdmin",
-          ["ALL"],
-          data.super_admin.id,
-        );
-
-        navigate("/dashboard");
-
-        return;
-      } catch (error) {
-        if (handleAuthenticationError(error, "Account Disabled")) return;
-      }
-
-      try {
-        const data = await adminLogin(email, password);
+        const data = await unifiedLogin(email, password);
 
         localStorage.setItem("token", data.token);
+        localStorage.setItem("user", JSON.stringify(data.account));
 
-        localStorage.setItem("user", JSON.stringify(data.data));
-
-        login(
-          data.data.company_name,
-          "admin",
-          data.data.custom_roles || [],
-          data.data.id,
-          data.data.business_category || null,
-          null,
-          null,
-        );
+        if (data.tier === "administrator") {
+          login(data.account.full_name, "administrator", ["ALL"], data.account.id);
+        } else if (data.tier === "superAdmin") {
+          login(data.account.full_name, "superAdmin", ["ALL"], data.account.id);
+        } else {
+          login(
+            data.account.company_name,
+            "admin",
+            data.account.custom_roles || [],
+            data.account.id,
+            data.account.business_category || null,
+            null,
+            null,
+          );
+        }
 
         navigate("/dashboard");
 
         return;
       } catch (error) {
-        if (handleAuthenticationError(error, "Admin Not Approved")) return;
+        const detail = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+        if (handleAuthenticationError(error, detail === "Account Disabled" ? "Account Disabled" : "Admin Not Approved")) return;
       }
 
       setError(t("Invalid credentials"));
@@ -409,9 +374,13 @@ const Login = () => {
                     <label className="text-xs font-semibold text-slate-700 uppercase">
                       {t("Password")}
                     </label>
-                    <span className="text-xs text-blue-600 cursor-pointer">
+                    <button
+                      type="button"
+                      onClick={() => navigate("/forgot-password")}
+                      className="text-xs text-blue-600 cursor-pointer hover:underline"
+                    >
                       {t("Forgot?")}
-                    </span>
+                    </button>
                   </div>
 
                   <div className="relative mt-2">
