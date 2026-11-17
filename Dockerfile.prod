@@ -1,0 +1,22 @@
+# Production ERP frontend: static build served by nginx (no dev server).
+# Build: docker build -f Dockerfile.prod \
+#          --build-arg VITE_API_BASE_URL=https://api.paynttax.com \
+#          --build-arg VITE_WEBSITE_URL=https://paynttax.com -t paynttax-frontend:prod .
+FROM node:24-alpine AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+ARG VITE_API_BASE_URL
+ARG VITE_WEBSITE_URL
+ARG VITE_SERVICE_INVOICE_SAVE_ENABLED=false
+ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
+    VITE_WEBSITE_URL=$VITE_WEBSITE_URL \
+    VITE_SERVICE_INVOICE_SAVE_ENABLED=$VITE_SERVICE_INVOICE_SAVE_ENABLED
+RUN test -n "$VITE_API_BASE_URL" || (echo "VITE_API_BASE_URL build arg is required" && exit 1)
+RUN npm run build
+
+FROM nginx:1.27-alpine
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/dist /usr/share/nginx/html
+EXPOSE 8080
