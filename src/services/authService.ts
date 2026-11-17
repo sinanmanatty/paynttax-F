@@ -125,3 +125,44 @@ export const confirmPasswordReset = async (
   });
   return response.data as { success: boolean; message: string };
 };
+
+// =====================================
+// SELF-SIGNUP (new company with a free trial)
+// =====================================
+export type SignupOptions = {
+  available: boolean;
+  trial_days: number;
+  countries: { name: string; currency: string }[];
+};
+
+export type SignupInput = {
+  email: string;
+  code: string;
+  company_name: string;
+  admin_name: string;
+  phone: string;
+  country: string;
+  business_category: string;
+  password: string;
+  tax_number?: string;
+};
+
+export const getSignupOptions = async () => {
+  const response = await api.get("/auth/signup/options");
+  return response.data.data as SignupOptions;
+};
+
+export const requestSignupCode = async (email: string) => {
+  const response = await api.post("/auth/signup/request-code", { email });
+  return response.data as { success: boolean; message: string };
+};
+
+export const completeSignup = async (input: SignupInput) => {
+  const response = await api.post("/auth/signup", input);
+  return response.data as {
+    success: boolean;
+    tier: LoginTier;
+    token: string;
+    account: any;
+  };
+};

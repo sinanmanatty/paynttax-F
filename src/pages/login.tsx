@@ -435,6 +435,16 @@ const Login = () => {
                   {loading ? t("Signing in...") : t("Login to Dashboard")}
                 </button>
               </form>
+              <p className="mt-4 text-center text-sm text-slate-600">
+                {t("New to PAYNTTAX?")}{" "}
+                <button
+                  type="button"
+                  onClick={() => navigate("/signup")}
+                  className="font-semibold text-blue-600 hover:underline"
+                >
+                  {t("Start free trial")}
+                </button>
+              </p>
             </motion.div>
           </div>
 
