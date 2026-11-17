@@ -9,5 +9,7 @@ export type SidebarItem = {
   // the permissions.includes("ALL") bypass. Omit for category-agnostic
   // items. See project_kot_category_leak_2026_09_09.md.
   requiresCategory?: string[];
+  // Shown regardless of permissions (e.g. the company admin's Plan & Billing).
+  alwaysVisible?: boolean;
   children?: SidebarItem[];
 };

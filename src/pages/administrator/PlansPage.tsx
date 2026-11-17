@@ -3,6 +3,7 @@ import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import RightDrawer from "../../components/common/RightDrawer";
+import TaxRatesSection from "../../components/subscription/TaxRatesSection";
 import {
   apiErrorMessage,
   createPlan,
@@ -26,6 +27,7 @@ type FormState = {
   description: string;
   max_users: string;
   max_branches: string;
+  max_warehouses: string;
   sort_order: string;
   is_active: boolean;
   prices: PriceRow[];
@@ -37,6 +39,7 @@ const EMPTY_FORM: FormState = {
   description: "",
   max_users: "1",
   max_branches: "1",
+  max_warehouses: "",
   sort_order: "0",
   is_active: true,
   prices: [
@@ -59,13 +62,14 @@ function toForm(plan: Plan): FormState {
     description: plan.description ?? "",
     max_users: String(plan.max_users),
     max_branches: String(plan.max_branches),
+    max_warehouses: plan.max_warehouses === null ? "" : String(plan.max_warehouses),
     sort_order: String(plan.sort_order),
     is_active: plan.is_active,
     prices: Array.from(byCurrency.values()),
   };
 }
 
-function toPrices(rows: PriceRow[]): PlanPrice[] | string {
+function toPrices(rows: PriceRow[], required = true): PlanPrice[] | string {
   const prices: PlanPrice[] = [];
   const seen = new Set<string>();
   for (const row of rows) {
@@ -82,7 +86,7 @@ function toPrices(rows: PriceRow[]): PlanPrice[] | string {
       prices.push({ currency, billing_interval: interval, amount });
     }
   }
-  if (prices.length === 0) return "Add at least one price.";
+  if (prices.length === 0 && required) return "Add at least one price.";
   return prices;
 }
 
@@ -127,13 +131,19 @@ export default function PlansPage() {
 
   const handleSubmit = async () => {
     if (saving) return;
-    const prices = toPrices(form.prices);
+    // The hidden trial plan is never paid for, so it has no prices.
+    const prices = toPrices(form.prices, editing?.is_sellable !== false);
     if (typeof prices === "string") {
       setFormError(prices);
       return;
     }
     const maxUsers = Number(form.max_users);
     const maxBranches = Number(form.max_branches);
+    const maxWarehouses = form.max_warehouses.trim() === "" ? null : Number(form.max_warehouses);
+    if (maxWarehouses !== null && !(maxWarehouses >= 1)) {
+      setFormError("Warehouses must be at least 1, or blank for unlimited.");
+      return;
+    }
     if (!form.name.trim() || !(maxUsers >= 1) || !(maxBranches >= 1)) {
       setFormError("Name is required; users and branches must be at least 1.");
       return;
@@ -147,6 +157,7 @@ export default function PlansPage() {
       description: form.description.trim() || null,
       max_users: Math.floor(maxUsers),
       max_branches: Math.floor(maxBranches),
+      max_warehouses: maxWarehouses === null ? null : Math.floor(maxWarehouses),
       is_active: form.is_active,
       sort_order: Math.floor(Number(form.sort_order) || 0),
       prices,
@@ -203,13 +214,17 @@ export default function PlansPage() {
                         : "border-gray-200 bg-gray-100 text-gray-600"
                     }`}
                   >
-                    {plan.is_active ? "Active" : "Hidden"}
+                    {!plan.is_sellable ? "Trial" : plan.is_active ? "Active" : "Hidden"}
                   </span>
                 </div>
                 {plan.description && <p className="text-xs text-gray-600">{plan.description}</p>}
                 <p className="text-sm text-gray-700">
-                  {plan.max_users} users · {plan.max_branches} branches
+                  {plan.max_users} users · {plan.max_branches} branches ·{" "}
+                  {plan.max_warehouses === null ? "unlimited" : plan.max_warehouses} warehouses
                 </p>
+                {!plan.is_sellable && (
+                  <p className="text-xs text-blue-700">Used for every new free trial. Not sold or shown on the website.</p>
+                )}
                 <table className="text-xs">
                   <thead>
                     <tr className="text-left text-gray-500">
@@ -241,6 +256,8 @@ export default function PlansPage() {
             ))}
             {plans.length === 0 && !loadError && <p className="text-sm text-gray-500">No plans yet.</p>}
           </div>
+
+          <TaxRatesSection />
         </MineWhiteBody>
       </div>
 
@@ -286,7 +303,7 @@ export default function PlansPage() {
               onChange={(e) => setForm({ ...form, description: e.target.value })}
             />
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div>
               <label className={labelClass} htmlFor="plan-users">Users</label>
               <input id="plan-users" type="number" min={1} className={inputClass} value={form.max_users}
@@ -296,6 +313,12 @@ export default function PlansPage() {
               <label className={labelClass} htmlFor="plan-branches">Branches</label>
               <input id="plan-branches" type="number" min={1} className={inputClass} value={form.max_branches}
                 disabled={saving} onChange={(e) => setForm({ ...form, max_branches: e.target.value })} />
+            </div>
+            <div>
+              <label className={labelClass} htmlFor="plan-warehouses">Warehouses</label>
+              <input id="plan-warehouses" type="number" min={1} className={inputClass} value={form.max_warehouses}
+                placeholder="Unlimited" disabled={saving}
+                onChange={(e) => setForm({ ...form, max_warehouses: e.target.value })} />
             </div>
             <div>
               <label className={labelClass} htmlFor="plan-order">Order</label>

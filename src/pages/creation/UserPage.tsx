@@ -67,11 +67,21 @@ const config: CreationListPageConfig<User> = {
       setError("Company Email is unavailable. Refresh and try again.");
       return;
     }
+    if (mode === "create") {
+      if (!formData?.password || formData.password.length < 8) {
+        setError("Password must be at least 8 characters.");
+        return;
+      }
+      if (formData.password !== formData?.confirmPassword) {
+        setError("Passwords do not match.");
+        return;
+      }
+    }
     try {
       const payload: any = {
         username: formData?.username,
         full_name: formData?.fullName,
-        password: formData?.password,
+        ...(mode === "create" ? { password: formData?.password } : {}),
         email: formData?.email,
         branch_id: Number(formData?.branch_id),
         roles: formData?.roles || [],

@@ -10,6 +10,7 @@ import {
   WalletCards,
   UtensilsCrossed,
   ShoppingCart,
+  Inbox,
 } from "lucide-react";
 
 import type { SidebarItem } from "../types/sidebar";
@@ -169,6 +170,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       path: "/adminRequests",
     },
     { name: "Plans", icon: WalletCards, path: "/A_plans" },
+    { name: "Plan requests", icon: Inbox, path: "/plan-requests" },
     { name: "Reports", icon: BarChart3, path: "/A_reports" },
   ],
 
@@ -183,6 +185,12 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       name: "Admins",
       icon: Building2,
       path: "/companies",
+    },
+
+    {
+      name: "Plan requests",
+      icon: Inbox,
+      path: "/plan-requests",
     },
 
     {
@@ -591,6 +599,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           path: "/settings/barcode",
           permission: "BARCODE",
         },
+        { name: "Plan & Billing", path: "/settings/billing", alwaysVisible: true },
       ],
     },
   ],

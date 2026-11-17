@@ -150,6 +150,7 @@ import KotReportPage from "../pages/reports/KotReportPage";
 // ======================================================
 
 import GeneralSettingsPage from "../pages/settings/GeneralSettingsPage";
+import PlanBillingPage from "../pages/settings/BillingPage";
 import DashboardShortcutsPage from "../pages/settings/DashboardShortcutsPage";
 
 // ======================================================
@@ -165,6 +166,7 @@ import SA_reportPage from "../pages/superAdmin/ReportsPage";
 import SuperAdminPage from "../pages/administrator/SuperAdminPage";
 import A_reportPage from "../pages/administrator/ReportsPage";
 import PlansPage from "../pages/administrator/PlansPage";
+import PlanRequestsPage from "../pages/administrator/PlanRequestsPage";
 import A_SettingsPage from "../pages/administrator/SettingsPage";
 import SA_SettingsPage from "../pages/superAdmin/SettingsPage";
 import AdminRequestsPage from "../pages/administrator/AdminRequestsPage";
@@ -1268,6 +1270,15 @@ export default function AppRoutes() {
 
 
       <Route
+        path="/settings/billing"
+        element={
+          <ProtectedRoute allowedRoles={["admin"]}>
+            <PlanBillingPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
         path="/settings/general"
         element={
           <ProtectedRoute
@@ -1458,6 +1469,15 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={["administrator"]}>
             <A_reportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/plan-requests"
+        element={
+          <ProtectedRoute allowedRoles={["administrator", "superAdmin"]}>
+            <PlanRequestsPage />
           </ProtectedRoute>
         }
       />

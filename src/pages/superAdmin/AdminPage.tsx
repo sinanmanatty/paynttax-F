@@ -399,7 +399,6 @@ export default function AdminPage() {
             key={subscriptionAdmin.id}
             adminId={subscriptionAdmin.id}
             companyName={subscriptionAdmin.company_name}
-            defaultCurrency={subscriptionAdmin.currency_symbol}
             onChanged={loadAdmins}
           />
         )}

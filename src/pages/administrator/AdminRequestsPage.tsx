@@ -298,7 +298,6 @@ export default function AdminRequestsPage() {
             key={subscriptionAdmin.id}
             adminId={subscriptionAdmin.id}
             companyName={subscriptionAdmin.company_name}
-            defaultCurrency={subscriptionAdmin.currency_symbol}
             onChanged={loadRequests}
           />
         )}

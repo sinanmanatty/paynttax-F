@@ -16,7 +16,11 @@ export type Plan = {
   description: string | null;
   max_users: number;
   max_branches: number;
+  /** null = unlimited */
+  max_warehouses: number | null;
   is_active: boolean;
+  /** false for the hidden trial plan */
+  is_sellable: boolean;
   sort_order: number;
   prices: PlanPrice[];
 };
@@ -27,7 +31,14 @@ export type SubscriptionState = {
   days_left: number | null;
   ends_at: string | null;
   grace_ends_at: string | null;
-  plan: { id: number; code: string; name: string; max_users: number; max_branches: number } | null;
+  plan: {
+    id: number;
+    code: string;
+    name: string;
+    max_users: number;
+    max_branches: number;
+    max_warehouses: number | null;
+  } | null;
   billing_interval: BillingInterval | null;
   currency: string | null;
 };
@@ -41,7 +52,14 @@ export type SubscriptionPayment = {
   currency: string;
   amount: number;
   list_amount: number;
+  tax_label: string | null;
+  tax_rate: number | null;
+  tax_amount: number;
+  total_amount: number;
+  seller_name: string | null;
+  seller_tax_number: string | null;
   method: string;
+  paid_on: string | null;
   reference: string;
   note: string | null;
   period_start: string;
@@ -54,9 +72,58 @@ export type SubscriptionPayment = {
   void_reason: string | null;
 };
 
+export type CompanyBilling = {
+  /** The only currency this company can be billed in. */
+  currency: string | null;
+  country: string | null;
+  tax_label: string | null;
+  tax_rate: number;
+};
+
+export type PlanRequestQuote = {
+  currency: string;
+  amount: number | null;
+  tax_label: string | null;
+  tax_rate: number;
+  tax_amount: number | null;
+  total_amount: number | null;
+};
+
+/** A company asking its account manager for a plan. */
+export type PlanRequest = {
+  id: number;
+  admin_id: number;
+  company_name: string | null;
+  company_country: string | null;
+  contact_name: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  plan_id: number;
+  plan_name: string | null;
+  billing_interval: BillingInterval;
+  note: string | null;
+  status: "pending" | "completed" | "cancelled";
+  requested_by_name: string | null;
+  created_at: string;
+  updated_at: string;
+  closed_at: string | null;
+  payment_id: number | null;
+  quote: PlanRequestQuote | null;
+};
+
 export type CompanySubscription = {
   subscription: SubscriptionState;
   payments: SubscriptionPayment[];
+  billing: CompanyBilling;
+  pending_request: PlanRequest | null;
+};
+
+export type LimitUsage = { used: number; allowed: number | null };
+
+/** GET /subscription/overview: the company admin's own Plan & Billing page. */
+export type BillingOverview = CompanySubscription & {
+  usage: { users: LimitUsage; branches: LimitUsage; warehouses: LimitUsage };
+  contact: { name: string; email: string | null; phone: string | null } | null;
 };
 
 export type RecordPaymentInput = {
@@ -68,6 +135,8 @@ export type RecordPaymentInput = {
   method: string;
   reference: string;
   note?: string;
+  /** yyyy-mm-dd, the day the money was received. */
+  paid_on?: string;
   plan_change_confirmed?: boolean;
 };
 
@@ -77,6 +146,7 @@ export type PlanInput = {
   description?: string | null;
   max_users: number;
   max_branches: number;
+  max_warehouses: number | null;
   is_active: boolean;
   sort_order: number;
   prices: PlanPrice[];
@@ -97,6 +167,26 @@ export const SUBSCRIPTION_READ_ONLY_EVENT = "paynttax:subscription-read-only";
 // Tenant (admin / staff)
 export const getMySubscription = async (): Promise<SubscriptionState> =>
   (await api.get("/subscription/me")).data.data;
+
+// Company admin only
+export const getBillingOverview = async (): Promise<BillingOverview> =>
+  (await api.get("/subscription/overview")).data.data;
+
+export const createPlanRequest = async (input: {
+  plan_id: number;
+  billing_interval: BillingInterval;
+  note?: string;
+}): Promise<{ message: string; data: PlanRequest }> => {
+  const res = await api.post("/subscription/requests", input);
+  return { message: res.data.message, data: res.data.data };
+};
+
+export const cancelPlanRequest = async (requestId: number): Promise<PlanRequest> =>
+  (await api.post(`/subscription/requests/${requestId}/cancel`)).data.data;
+
+// Super Admin / Administrator: open requests from their companies.
+export const getPlanRequests = async (): Promise<PlanRequest[]> =>
+  (await api.get("/plan-requests")).data.data;
 
 // Any signed-in account
 export const getActivePlans = async (): Promise<Plan[]> =>
@@ -145,3 +235,33 @@ export const formatDate = (value: string | null | undefined): string => {
 
 export const formatMoney = (amount: number, currency: string): string =>
   `${currency} ${Number(amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+// Tax on subscription payments, by company country (canonical lower-case name).
+export type TaxRate = { country: string; tax_label: string; rate: number };
+
+export const getTaxRates = async (): Promise<TaxRate[]> =>
+  (await api.get("/tax-rates")).data.data;
+
+export const saveTaxRate = async (input: TaxRate): Promise<TaxRate> =>
+  (await api.put("/administrator/tax-rates", input)).data.data;
+
+export const setCountryOwner = async (
+  superAdminId: number,
+  input: { is_owner: boolean; legal_name?: string | null; tax_number?: string | null },
+) => (await api.put(`/super_admin/${superAdminId}/country-owner`, input)).data.data;
+
+const COUNTRY_ALIASES: Record<string, string> = {
+  uae: "united arab emirates",
+  "u.a.e": "united arab emirates",
+  emirates: "united arab emirates",
+  ksa: "saudi arabia",
+  saudi: "saudi arabia",
+};
+
+/** Same folding as the server's country matching (utils/countryConfig.py). */
+export const canonicalCountry = (name: string | null | undefined): string => {
+  const key = (name || "").trim().toLowerCase();
+  return COUNTRY_ALIASES[key] ?? key;
+};
+
+export const titleCase = (value: string) => value.replace(/\b\w/g, (c) => c.toUpperCase());
