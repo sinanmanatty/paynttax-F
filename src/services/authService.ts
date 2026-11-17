@@ -145,6 +145,14 @@ export type SignupInput = {
   business_category: string;
   password: string;
   tax_number?: string;
+  accept_terms: true;
+};
+
+export type SignupCodeInput = {
+  email: string;
+  phone?: string;
+  country?: string;
+  tax_number?: string;
 };
 
 export const getSignupOptions = async () => {
@@ -152,8 +160,9 @@ export const getSignupOptions = async () => {
   return response.data.data as SignupOptions;
 };
 
-export const requestSignupCode = async (email: string) => {
-  const response = await api.post("/auth/signup/request-code", { email });
+export const requestSignupCode = async (input: SignupCodeInput) => {
+  // Phone/country/tax let the server refuse a repeat trial before any email is sent.
+  const response = await api.post("/auth/signup/request-code", input);
   return response.data as { success: boolean; message: string };
 };
 

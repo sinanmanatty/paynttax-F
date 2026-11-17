@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, User as UserIcon } from "lucide-react";
 import { useLanguage } from "../i18n";
 import { unifiedLogin, userLogin } from "../services/authService";
+import AuthBrandPanel from "../components/auth/AuthBrandPanel";
 
 type Mode = "admin" | "user";
 
@@ -193,29 +194,13 @@ const Login = () => {
     <div className="flex min-h-dvh w-full min-w-0 items-center justify-center overflow-x-hidden bg-slate-50 px-4 py-6 md:px-0 md:py-6">
       {/* MAIN CONTAINER */}
       <div className="mx-auto flex w-full max-w-md min-w-0 flex-col md:h-[min(760px,calc(100dvh-3rem))] md:min-h-[620px] md:w-[90%] md:max-w-5xl md:flex-row md:overflow-hidden md:rounded-xl md:bg-white md:shadow-2xl xl:h-[620px] xl:min-h-0 xl:max-w-[900px]">
-        {/* LEFT BLUE */}
-        <div className="hidden max-md:!hidden bg-linear-to-br from-blue-700 to-blue-900 p-6 text-white md:flex md:w-[42%] md:shrink-0 md:flex-col md:items-center md:justify-center lg:p-8 xl:w-1/2">
-          <div className="bg-white/20 p-6 rounded-xl w-64 mb-6">
-            <div className="h-12 bg-white/30 rounded mb-4"></div>
-            <div className="h-3 bg-white/30 rounded mb-2"></div>
-            <div className="h-3 bg-white/30 rounded"></div>
-          </div>
-
-          <h2 className="text-lg font-semibold mb-2">
-            {t("Enterprise Unified Access")}
-          </h2>
-
-          <p className="text-sm opacity-80 text-center">
-            {t(
-              "Access all modules through a single secure portal. Our system automatically redirects you to your dashboard.",
-            )}
-          </p>
-        </div>
+        {/* LEFT: PAYNTTAX brand panel (shared with Signup) */}
+        <AuthBrandPanel variant="login" />
 
         {/* RIGHT SIDE */}
         <div className="relative flex w-full min-w-0 flex-1 flex-col md:p-5">
           {/* LOGO */}
-          <div className="mb-5 flex justify-center md:mb-3 md:justify-end">
+          <div className="mb-5 flex justify-center md:hidden">
             <span className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
               PAYNTTAX
             </span>
