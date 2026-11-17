@@ -110,6 +110,7 @@ const getModuleName = (pathname: string) => {
   if (pathname.startsWith("/companies")) return "";
   if (pathname.startsWith("/reports")) return "";
   if (pathname.startsWith("/A_reports")) return "";
+  if (pathname.startsWith("/A_plans")) return "";
   if (pathname.startsWith("/superAdmin")) return "";
   if (pathname.startsWith("/adminRequests")) return "";
   if (pathname.startsWith("/SA_SettingsPage")) return "";

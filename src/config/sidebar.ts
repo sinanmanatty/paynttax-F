@@ -168,6 +168,7 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       icon: Ticket,
       path: "/adminRequests",
     },
+    { name: "Plans", icon: WalletCards, path: "/A_plans" },
     { name: "Reports", icon: BarChart3, path: "/A_reports" },
   ],
 

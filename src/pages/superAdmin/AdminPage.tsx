@@ -11,6 +11,7 @@ import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { companyColumns } from "../../components/superAdmin/companyColumns";
 import CompanyForm from "../../components/superAdmin/AdminForm";
 import AdminExpandedDetails from "../../components/superAdmin/AdminExpandedDetails";
+import CompanySubscriptionPanel from "../../components/subscription/CompanySubscriptionPanel";
 import {
   getAllAdmins,
   createAdmin,
@@ -32,6 +33,8 @@ export default function AdminPage() {
   const [errorMessage, setErrorMessage] = useState<string>("");
   const [openErrorPopup, setOpenErrorPopup] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Company whose subscription drawer is open (null = closed).
+  const [subscriptionAdmin, setSubscriptionAdmin] = useState<any>(null);
   const savingRef = useRef(false);
   // This SuperAdmin's own country -- Admin.country is inherited from it
   // server-side on creation (see adminRouteHandler.create_admin_handler),
@@ -97,7 +100,7 @@ export default function AdminPage() {
           },
 
           {
-            label: "Plan",
+            label: "Business Category",
             value: admin.business_category,
           },
 
@@ -333,11 +336,16 @@ export default function AdminPage() {
               actions={{
                 edit: true,
                 print: true,
+                payment: true,
               }}
               onActionClick={(type, row) => {
                 // EDIT
                 if (type === "edit") {
                   handleEditAdmin(row);
+                }
+                // SUBSCRIPTION (plan, trial, payments)
+                if (type === "payment") {
+                  setSubscriptionAdmin(row);
                 }
               }}
               renderExpanded={(row: any) => (
@@ -376,6 +384,25 @@ export default function AdminPage() {
             setOpenSuspendPopup(true);
           }}
         />
+      </RightDrawer>
+
+      {/* SUBSCRIPTION DRAWER */}
+      <RightDrawer
+        open={subscriptionAdmin !== null}
+        onClose={() => setSubscriptionAdmin(null)}
+        title="Subscription"
+        showFooter={false}
+        widthClassName="w-full sm:w-[520px]"
+      >
+        {subscriptionAdmin && (
+          <CompanySubscriptionPanel
+            key={subscriptionAdmin.id}
+            adminId={subscriptionAdmin.id}
+            companyName={subscriptionAdmin.company_name}
+            defaultCurrency={subscriptionAdmin.currency_symbol}
+            onChanged={loadAdmins}
+          />
+        )}
       </RightDrawer>
 
       <DeleteConfirmPopup
