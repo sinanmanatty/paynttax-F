@@ -21,6 +21,7 @@ import { useCustomers, useCustomerLedgerBalance } from "../../components/Billing
 import { todayLocalDate } from "../../utils/localDate";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { useUnsavedNavigationWarning } from "../../hooks/useUnsavedNavigationWarning";
+import { preferenceDefaultKeys } from "../../hooks/useDocumentUnsavedWarning";
 import { getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 import { getTenantId } from "../../utils/tenant";
 import { taxRegistrationLabel, taxRegistrationPlaceholder } from "../../utils/taxLabels";
@@ -96,6 +97,8 @@ function hasMeaningfulServiceValue(formState: Record<string, unknown>) {
     // effect below) -- it always holds the tenant default, so its value
     // alone never indicates an actual user edit.
     if (key === "currency") return false;
+    // Employee / stock location are pre-filled from the saved preference.
+    if (preferenceDefaultKeys.has(key)) return false;
     if (key === "tax_mode") return value && value !== "exclusive";
     if (key === "payment_method") return value && value !== "CREDIT";
     if (Array.isArray(value)) return value.length > 0;

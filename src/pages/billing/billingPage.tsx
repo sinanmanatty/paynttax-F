@@ -43,6 +43,7 @@ import CreateInvoiceFromModal from "../../components/billing&inventory/Createinv
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
 import { useUnsavedNavigationWarning } from "../../hooks/useUnsavedNavigationWarning";
+import { preferenceDefaultKeys } from "../../hooks/useDocumentUnsavedWarning";
 import {
   updateFormStateWithSharedMoreInfo,
   useSharedMoreInfoDefaults,
@@ -143,6 +144,8 @@ const sharedDefaultKeys = new Set([
 function hasMeaningfulFormValue(formState: Record<string, any>) {
   return Object.entries(formState).some(([key, value]) => {
     if (sharedDefaultKeys.has(key)) return false;
+    // Employee / stock location are pre-filled from the saved preference.
+    if (preferenceDefaultKeys.has(key)) return false;
     if (key === "tax_mode") return value && value !== "exclusive";
     if (Array.isArray(value)) return value.length > 0;
     if (typeof value === "number") return value !== 0;
@@ -236,6 +239,8 @@ function InvoiceForm({
     h("trn_no", found?.trn || "");
     h("phone", found?.phone || "");
     h("email", found?.email || "");
+    // Default the invoice Credit Period from the customer's terms (still editable in More Info).
+    if (found?.creditPeriod != null) h("credit_period", String(found.creditPeriod));
   };
 
   const toggleBasicOpen = () => {
