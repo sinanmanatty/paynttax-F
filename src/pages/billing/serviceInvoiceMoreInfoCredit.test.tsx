@@ -161,11 +161,12 @@ describe("More Info", () => {
     await click("More Info");
     expect(drawer().getAttribute("aria-hidden")).toBe("false");
     expect(within(drawer()).getByText("More Service Info")).toBeTruthy();
-    expect(within(drawer()).getByDisplayValue("BL-SERVICE")).toBeTruthy();
-    for (const field of ["Credit Period (Days)", "Stock Location", "Pricelist"]) {
+    for (const field of ["Credit Period (Days)", "Stock Location"]) {
       expect(within(drawer()).getByText(field)).toBeTruthy();
     }
-    expect(within(drawer()).queryByText("Sales Ledger")).toBeNull();
+    for (const gone of ["Series", "User ID", "Pricelist", "Sales Ledger"]) {
+      expect(within(drawer()).queryByText(gone)).toBeNull();
+    }
     await click("CANCEL");
     expect(drawer().getAttribute("aria-hidden")).toBe("true");
     await click("More Info");
