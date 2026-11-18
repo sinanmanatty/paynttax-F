@@ -1,6 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { useState } from "react";
-import type { ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 
 import Layout from "../layout/Layout";
 import Breadcrumb from "../common/Breadcrumb";
@@ -70,6 +69,8 @@ export type ReportPageConfig = {
   emptyMessage?: string;
   renderBody?: (rows: any[]) => ReactNode;
   footer?: ReactNode | ((rows: any[]) => ReactNode);
+  /** Render inside another page (no Layout / Breadcrumb): used by per-record detail pages. */
+  embedded?: boolean;
 };
 
 const reportPrintTypes: Record<string, "invoice" | "purchase" | "sales_return" | "purchase_return" | "service_invoice"> = {
@@ -338,13 +339,17 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
   const actions = config.actions ?? { print: true };
   const showActions = Object.values(actions).some(Boolean);
 
+  // Fragment is a stable component type, so an embedded page never remounts its children between renders.
+  const Shell: React.ComponentType<{ children: ReactNode }> = config.embedded ? Fragment : Layout;
+  const embedded = Boolean(config.embedded);
+
   return (
-    <Layout>
-      <div className="flex min-h-[calc(100vh-96px)] flex-col space-y-3">
-        <Breadcrumb type={config.breadcrumbType as any} />
+    <Shell>
+      <div className={embedded ? "flex flex-col" : "flex min-h-[calc(100vh-96px)] flex-col space-y-3"}>
+        {!embedded && <Breadcrumb type={config.breadcrumbType as any} />}
 
         <MineWhiteBody>
-          <div className="flex min-h-[calc(100vh-112px)] flex-col">
+          <div className={embedded ? "flex flex-col" : "flex min-h-[calc(100vh-112px)] flex-col"}>
             <BillingHeaderCard
               type={config.breadcrumbType as any}
               title={t(config.title)}
@@ -433,6 +438,6 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
         onClose={() => setPrintRow(null)}
         onSelect={handleSelectedPrint}
       />
-    </Layout>
+    </Shell>
   );
 }

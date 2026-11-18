@@ -60,3 +60,25 @@ export function formatDateTimeInTenantTz(value: string | number | Date | null | 
     return d.toLocaleString();
   }
 }
+
+/** Calendar day "YYYY-MM-DD" of an instant, in the tenant timezone (used to group activity by day). */
+export function tenantDayKey(value: string | number | Date | null | undefined): string {
+  const d = parseUtc(value);
+  if (!d) return "";
+  try {
+    return new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", ...tzOption() }).format(d);
+  } catch {
+    return d.toISOString().slice(0, 10);
+  }
+}
+
+/** Date part only (no time) of an instant, in the tenant timezone. */
+export function formatDateInTenantTz(value: string | number | Date | null | undefined): string {
+  const d = parseUtc(value);
+  if (!d) return "-";
+  try {
+    return d.toLocaleDateString([], tzOption());
+  } catch {
+    return d.toLocaleDateString();
+  }
+}

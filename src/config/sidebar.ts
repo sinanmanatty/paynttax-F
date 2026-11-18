@@ -11,6 +11,7 @@ import {
   UtensilsCrossed,
   ShoppingCart,
   Inbox,
+  ScrollText,
 } from "lucide-react";
 
 import type { SidebarItem } from "../types/sidebar";
@@ -176,6 +177,12 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
       name: "Plan requests",
       icon: Inbox,
       path: "/plan-requests",
+    },
+
+    {
+      name: "Platform audit",
+      icon: ScrollText,
+      path: "/platform-audit",
     },
 
     {

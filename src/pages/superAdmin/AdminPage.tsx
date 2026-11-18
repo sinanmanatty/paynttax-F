@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
@@ -22,6 +23,7 @@ import { getMyProfile } from "../../services/profileService";
 import { companyApiError, validateCompanyForm } from "./companyFormValidation";
 
 export default function AdminPage() {
+  const navigate = useNavigate();
   const [admins, setAdmins] = useState<any[]>([]);
   const [formData, setFormData] = useState<any>(null);
   const [openDrawer, setOpenDrawer] = useState(false);
@@ -334,11 +336,16 @@ export default function AdminPage() {
               fillHeight
               expandable
               actions={{
+                eye: true,
                 edit: true,
                 print: true,
                 payment: true,
               }}
               onActionClick={(type, row) => {
+                // DETAILS
+                if (type === "eye") {
+                  navigate(`/companies/${row.id}`);
+                }
                 // EDIT
                 if (type === "edit") {
                   handleEditAdmin(row);

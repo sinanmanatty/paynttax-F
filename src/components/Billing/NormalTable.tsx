@@ -60,6 +60,8 @@ export type TableActions = {
   payment?: boolean;
   returnSale?: boolean;
   view?: boolean;
+  /** Icon-only eye button: opens a read-only detail view (fires onActionClick("eye", row)). */
+  eye?: boolean;
   accept?: boolean;
   reject?: boolean;
   suspend?: boolean;
@@ -314,6 +316,18 @@ export default function NormalTable<T extends object>({
               {t("View")}
             </span>
           </button>
+        )}
+
+        {actions.eye && (
+          <TouchButton
+            type="button"
+            onClick={() => onActionClick?.("eye", row)}
+            title={t("View details")}
+            aria-label={t("View details")}
+            className="text-gray-600 hover:text-blue-600"
+          >
+            <Eye className="icon" />
+          </TouchButton>
         )}
 
         {actions.edit &&

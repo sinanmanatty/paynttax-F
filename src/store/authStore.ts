@@ -85,6 +85,7 @@ export const useAuthStore = create<AuthState>()(
       logout: () => {
         localStorage.removeItem("token");
         localStorage.removeItem("user");
+        sessionStorage.removeItem("supportReturn");
         useBranchScopeStore.setState({ tenantId: null, scope: null });
         useBranchScopeStore.persist.clearStorage();
         set({

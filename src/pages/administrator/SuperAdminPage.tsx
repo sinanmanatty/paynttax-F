@@ -5,6 +5,7 @@ import MineWhiteBody from "../../components/common/mineWhiteBody";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
 import NormalTable from "../../components/Billing/NormalTable";
+import { getPlatformOperators } from "../../services/adminService";
 import RightDrawer from "../../components/common/RightDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
@@ -47,7 +48,13 @@ export default function SuperAdminPage() {
   const fetchSuperAdmins = async () => {
     try {
       const response = await getAllSuperAdmins();
-      setSuperAdmins(response.data);
+      // Last platform sign-in comes from the audit trail; a failure there must not hide the list.
+      const lastLogin = await getPlatformOperators()
+        .then((ops) => new Map(ops.map((o) => [o.id, o.lastLogin])))
+        .catch(() => new Map<number, string | null>());
+      setSuperAdmins(
+        (response.data || []).map((row: any) => ({ ...row, last_login: lastLogin.get(row.id) ?? null })),
+      );
     } catch (error) {
       console.log(error);
     }

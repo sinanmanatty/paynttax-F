@@ -108,6 +108,7 @@ const getModuleName = (pathname: string) => {
   // the real paths, so every one of these pages fell through to the
   // "Billing" default below).
   if (pathname.startsWith("/companies")) return "";
+  if (pathname.startsWith("/platform-audit")) return "";
   if (pathname.startsWith("/reports")) return "";
   if (pathname.startsWith("/A_reports")) return "";
   if (pathname.startsWith("/A_plans")) return "";

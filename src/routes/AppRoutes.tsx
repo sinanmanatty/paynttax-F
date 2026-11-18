@@ -91,6 +91,7 @@ import DebitNotePage from "../pages/inventory/DebitNotePage";
 // CREATION
 // ======================================================
 import UsersPage from "../pages/creation/UserPage";
+import UserDetailPage from "../pages/creation/UserDetailPage";
 import CustomerPage from "../pages/creation/CustomerPage";
 import BranchPage from "../pages/creation/BranchPage";
 // @ts-ignore Existing Vite application also supports JavaScript pages.
@@ -157,6 +158,8 @@ import DashboardShortcutsPage from "../pages/settings/DashboardShortcutsPage";
 // ======================================================
 
 import CompanyPage from "../pages/superAdmin/AdminPage";
+import AdminDetailPage from "../pages/superAdmin/AdminDetailPage";
+import PlatformAuditPage from "../pages/administrator/PlatformAuditPage";
 import SA_reportPage from "../pages/superAdmin/ReportsPage";
 
 // ======================================================
@@ -1413,6 +1416,18 @@ export default function AppRoutes() {
         }
       />
 
+      <Route
+        path="/creation/users/:userId"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "administrator"]}
+            permission="USERS"
+          >
+            <UserDetailPage />
+          </ProtectedRoute>
+        }
+      />
+
       {/* ====================================================== */}
       {/* SUPER ADMIN*/}
       {/* ====================================================== */}
@@ -1422,6 +1437,24 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={["superAdmin"]}>
             <CompanyPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/platform-audit"
+        element={
+          <ProtectedRoute allowedRoles={["superAdmin", "administrator"]}>
+            <PlatformAuditPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/companies/:adminId"
+        element={
+          <ProtectedRoute allowedRoles={["superAdmin", "administrator"]}>
+            <AdminDetailPage />
           </ProtectedRoute>
         }
       />

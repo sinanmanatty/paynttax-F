@@ -20,6 +20,7 @@ const config: CreationListPageConfig<User> = {
   create: createUser,
   update: updateUser,
   FormComponent: UserForm,
+  viewPath: (row) => `/creation/users/${row.id}`,
   fillHeight: true,
   printColumns: [
     { key: "username", label: "Username" },

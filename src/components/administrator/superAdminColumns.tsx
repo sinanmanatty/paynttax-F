@@ -1,3 +1,5 @@
+import { formatDateTimeInTenantTz } from "../../utils/timezoneFormat";
+
 export const superAdminColumns = [
   {
     key: "country",
@@ -55,6 +57,15 @@ export const superAdminColumns = [
     key: "admins",
     label: "Admins",
     cardRole: "metric" as const,
+  },
+
+  {
+    key: "last_login",
+    label: "Last Sign-in",
+    cardRole: "detail" as const,
+    render: (row: any) => (
+      <span>{row.last_login ? formatDateTimeInTenantTz(row.last_login) : "Never recorded"}</span>
+    ),
   },
 
   {
