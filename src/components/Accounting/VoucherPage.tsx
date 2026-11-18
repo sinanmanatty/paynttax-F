@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft,
   Building2,
   ChevronDown,
   ImageIcon,
@@ -1065,16 +1064,6 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
           {/* HEADER */}
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 px-4 py-4">
             <div className="flex items-start gap-3">
-              {isContra && (
-                <button
-                  type="button"
-                  onClick={() => navigate(-1)}
-                  aria-label="Back"
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-[#0146AD] text-white hover:bg-[#003f98]"
-                >
-                  <ArrowLeft size={20} />
-                </button>
-              )}
               <div>
                 <h2 className="text-lg font-bold uppercase text-[#102c57]">
                   {config.title}

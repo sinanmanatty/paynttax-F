@@ -186,7 +186,6 @@ export default function LedgerReportPage() {
                 <NormalTable
                   columns={ledgerReportColumns}
                   data={filteredData}
-                  expandable
                   showActions={false}
                 />
               )}
