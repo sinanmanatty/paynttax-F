@@ -138,6 +138,27 @@ export default function BarcodeDesignLabel({ label, settings: raw }: Props) {
       </div>
     ) : null;
 
+  const unitNode =
+    fields.unit.visible && label.unitName ? (
+      <div className="w-full truncate" style={fieldStyle(fields.unit)}>
+        {label.unitName}
+      </div>
+    ) : null;
+
+  const manufacturerNode =
+    fields.manufacturer.visible && label.manufacturerName ? (
+      <div className="w-full truncate" style={fieldStyle(fields.manufacturer)}>
+        {label.manufacturerName}
+      </div>
+    ) : null;
+
+  const categoryNode =
+    fields.category.visible && label.categoryName ? (
+      <div className="w-full truncate" style={fieldStyle(fields.category)}>
+        {label.categoryName}
+      </div>
+    ) : null;
+
   const priceNode = hasPrice ? (
     <div className="w-full" style={fieldStyle(fields.price)}>
       {fields.cursymbol.visible && fields.cursymbol.label
@@ -276,6 +297,24 @@ export default function BarcodeDesignLabel({ label, settings: raw }: Props) {
       node: <div style={positionStyle(fields.itemCode, settings.labelWidth)}>{itemCodeNode}</div>,
     });
   }
+  if (unitNode && isPositioned(fields.unit)) {
+    positionedOverlays.push({
+      key: "unit",
+      node: <div style={positionStyle(fields.unit, settings.labelWidth)}>{unitNode}</div>,
+    });
+  }
+  if (manufacturerNode && isPositioned(fields.manufacturer)) {
+    positionedOverlays.push({
+      key: "manufacturer",
+      node: <div style={positionStyle(fields.manufacturer, settings.labelWidth)}>{manufacturerNode}</div>,
+    });
+  }
+  if (categoryNode && isPositioned(fields.category)) {
+    positionedOverlays.push({
+      key: "category",
+      node: <div style={positionStyle(fields.category, settings.labelWidth)}>{categoryNode}</div>,
+    });
+  }
   if (priceNode && isPositioned(fields.price)) {
     positionedOverlays.push({
       key: "price",
@@ -367,6 +406,9 @@ export default function BarcodeDesignLabel({ label, settings: raw }: Props) {
         {nameNode && !isPositioned(fields.name) ? nameNode : null}
         {itemLocalNameNode && !isPositioned(fields.itemLocalName) ? itemLocalNameNode : null}
         {itemCodeNode && !isPositioned(fields.itemCode) ? itemCodeNode : null}
+        {unitNode && !isPositioned(fields.unit) ? unitNode : null}
+        {manufacturerNode && !isPositioned(fields.manufacturer) ? manufacturerNode : null}
+        {categoryNode && !isPositioned(fields.category) ? categoryNode : null}
         {priceNode && !isPositioned(fields.price) ? priceNode : null}
         {taxExclusiveRateNode && !isPositioned(fields.taxExclusiveRate) ? taxExclusiveRateNode : null}
         {minSellingRateNode && !isPositioned(fields.minSellingRate) ? minSellingRateNode : null}

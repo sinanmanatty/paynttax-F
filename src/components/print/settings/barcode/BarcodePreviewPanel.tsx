@@ -29,6 +29,9 @@ type PickedProduct = {
   selling_price_inc_tax?: number;
   min_selling_rate?: number;
   max_selling_rate?: number;
+  unit_name?: string | null;
+  manufacturer_name?: string | null;
+  category_name?: string | null;
 };
 
 const samplePreviewLabel: BarcodeLabelData = {
@@ -44,6 +47,9 @@ const samplePreviewLabel: BarcodeLabelData = {
   maxSellingRate: 15,
   companyName: "ABC Traders Pvt. Ltd.",
   companyLocalName: "شركة ايه بي سي للتجارة",
+  unitName: "Nos",
+  manufacturerName: "ABC Mills",
+  categoryName: "Apparel",
 };
 
 const PRINT_FOR_OPTIONS = [
@@ -68,6 +74,9 @@ function productToLabel(product: PickedProduct): BarcodeLabelData {
     taxExclusiveRate: product.selling_price_exc_tax ?? null,
     minSellingRate: product.min_selling_rate ?? null,
     maxSellingRate: product.max_selling_rate ?? null,
+    unitName: product.unit_name ?? null,
+    manufacturerName: product.manufacturer_name ?? null,
+    categoryName: product.category_name ?? null,
   };
 }
 
