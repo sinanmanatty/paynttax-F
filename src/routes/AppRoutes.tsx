@@ -85,7 +85,6 @@ import PurchasePage from "../pages/inventory/PurchasePage";
 import PurchaseReturnPage from "../pages/inventory/PurchaseReturn";
 import StockAdjustmentPage from "../pages/inventory/StockAdjustmentPage";
 import PurchaseOrderPage from "../pages/inventory/PurchaseOrderPage";
-import PurchaseHistoryPage from "../pages/inventory/PurchaseHistoryPage";
 import DebitNotePage from "../pages/inventory/DebitNotePage";
 
 // ======================================================
@@ -574,16 +573,10 @@ export default function AppRoutes() {
         }
       />
 
+      {/* Old Purchase tab link — one Purchase Report now, under Report */}
       <Route
         path="/inventory/purchase-report"
-        element={
-          <ProtectedRoute
-            allowedRoles={["user", "admin"]}
-            permission="PURCHASE_REPORT"
-          >
-            <PurchaseHistoryPage />
-          </ProtectedRoute>
-        }
+        element={<Navigate to="/report/purchase-report" replace />}
       />
 
       <Route

@@ -31,11 +31,6 @@ export const purchaseSubmenuItems: SidebarItem[] = [
     path: "/inventory/purchase-order",
     permission: "PURCHASE_ORDER",
   },
-  {
-    name: "Purchase Report",
-    path: "/inventory/purchase-report",
-    permission: "PURCHASE_REPORT",
-  },
   { name: "Stock", path: "/inventory/stock", permission: "STOCK" },
   {
     name: "Inventory Units",
@@ -94,19 +89,9 @@ export const inventorySubmenuItems: SidebarItem[] = [
     permission: "EMPLOYEE",
   },
   {
-    name: "Departments",
-    path: "/creation/departments",
-    permission: "DEPARTMENTS",
-  },
-  {
     name: "Vehicle",
     path: "/creation/vehicle",
     permission: "VEHICLE",
-  },
-  {
-    name: "Counter",
-    path: "/creation/counter",
-    permission: "COUNTRIES",
   },
 
   // ── GROUP 3: ACCOUNTING SETUP ─────────────────────────────────────────────
@@ -410,7 +395,6 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
             },
           ],
         },
-
         {
           name: "Sales",
           path: "#",
@@ -438,51 +422,11 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
             },
           ],
         },
-
         {
-          name: "Final Report",
-          path: "#",
-          permission: "FINAL_REPORT",
-          children: [
-            {
-              name: "Profit & Loss",
-              path: "/report/profit-loss-report",
-              permission: "PROFIT_LOSS_REPORT",
-            },
-            {
-              name: "Balance Sheet",
-              path: "/report/balance-sheet-report",
-              permission: "BALANCE_SHEET_REPORT",
-            },
-            {
-              name: "Trial Balance",
-              path: "/report/trial-balance-report",
-              permission: "TRIAL_BALANCE_REPORT",
-            },
-          ],
-        },
-
-        {
-          name: "Tax Report",
-          path: "#",
-          permission: "TAX_REPORT",
-          children: [
-            {
-              name: "Input Tax Report",
-              path: "/report/input-tax-report",
-              permission: "INPUT_TAX_REPORT",
-            },
-            {
-              name: "Output Tax Report",
-              path: "/report/output-tax-report",
-              permission: "OUTPUT_TAX_REPORT",
-            },
-            {
-              name: "Tax Summary",
-              path: "/report/tax-summary-report",
-              permission: "TAX_SUMMARY_REPORT",
-            },
-          ],
+          name: "KOT Report",
+          path: "/report/kot-report",
+          permission: "SALES_REPORT",
+          requiresCategory: ["RESTAURANT", "CAFE"],
         },
         {
           name: "Stock Report",
@@ -512,26 +456,53 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           ],
         },
         {
+          name: "Tax Report",
+          path: "#",
+          permission: "TAX_REPORT",
+          children: [
+            {
+              name: "Input Tax Report",
+              path: "/report/input-tax-report",
+              permission: "INPUT_TAX_REPORT",
+            },
+            {
+              name: "Output Tax Report",
+              path: "/report/output-tax-report",
+              permission: "OUTPUT_TAX_REPORT",
+            },
+            {
+              name: "Tax Summary",
+              path: "/report/tax-summary-report",
+              permission: "TAX_SUMMARY_REPORT",
+            },
+          ],
+        },
+        {
+          name: "Final Report",
+          path: "#",
+          permission: "FINAL_REPORT",
+          children: [
+            {
+              name: "Profit & Loss",
+              path: "/report/profit-loss-report",
+              permission: "PROFIT_LOSS_REPORT",
+            },
+            {
+              name: "Balance Sheet",
+              path: "/report/balance-sheet-report",
+              permission: "BALANCE_SHEET_REPORT",
+            },
+            {
+              name: "Trial Balance",
+              path: "/report/trial-balance-report",
+              permission: "TRIAL_BALANCE_REPORT",
+            },
+          ],
+        },
+        {
           name: "Ledger Report",
           path: "/report/ledger-report",
           permission: "LEDGER_REPORT",
-        },
-
-        // EXTRA ADMIN REPORTS
-        {
-          name: "User Activity Report",
-          path: "/report/user-activity",
-          permission: "USER_ACTIVITY_REPORT",
-        },
-        {
-          name: "Audit Report",
-          path: "/report/audit-report",
-          permission: "AUDIT_REPORT",
-        },
-        {
-          name: "Branch Report",
-          path: "/report/branch-report",
-          permission: "BRANCH_REPORT",
         },
         {
           name: "Day Book Report",
@@ -566,10 +537,19 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           ],
         },
         {
-          name: "KOT Report",
-          path: "/report/kot-report",
-          permission: "SALES_REPORT",
-          requiresCategory: ["RESTAURANT", "CAFE"],
+          name: "User Activity Report",
+          path: "/report/user-activity",
+          permission: "USER_ACTIVITY_REPORT",
+        },
+        {
+          name: "Audit Report",
+          path: "/report/audit-report",
+          permission: "AUDIT_REPORT",
+        },
+        {
+          name: "Branch Report",
+          path: "/report/branch-report",
+          permission: "BRANCH_REPORT",
         },
       ],
     },
@@ -815,26 +795,10 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           ],
         },
         {
-          name: "Tax Report",
-          path: "#",
-          permission: "TAX_REPORT",
-          children: [
-            {
-              name: "Input Tax Report",
-              path: "/report/input-tax-report",
-              permission: "INPUT_TAX_REPORT",
-            },
-            {
-              name: "Output Tax Report",
-              path: "/report/output-tax-report",
-              permission: "OUTPUT_TAX_REPORT",
-            },
-            {
-              name: "Tax Summary",
-              path: "/report/tax-summary-report",
-              permission: "TAX_SUMMARY_REPORT",
-            },
-          ],
+          name: "KOT Report",
+          path: "/report/kot-report",
+          permission: "SALES_REPORT",
+          requiresCategory: ["RESTAURANT", "CAFE"],
         },
         {
           name: "Stock Report",
@@ -864,24 +828,53 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           ],
         },
         {
+          name: "Tax Report",
+          path: "#",
+          permission: "TAX_REPORT",
+          children: [
+            {
+              name: "Input Tax Report",
+              path: "/report/input-tax-report",
+              permission: "INPUT_TAX_REPORT",
+            },
+            {
+              name: "Output Tax Report",
+              path: "/report/output-tax-report",
+              permission: "OUTPUT_TAX_REPORT",
+            },
+            {
+              name: "Tax Summary",
+              path: "/report/tax-summary-report",
+              permission: "TAX_SUMMARY_REPORT",
+            },
+          ],
+        },
+        {
+          name: "Final Report",
+          path: "#",
+          permission: "FINAL_REPORT",
+          children: [
+            {
+              name: "Profit & Loss",
+              path: "/report/profit-loss-report",
+              permission: "PROFIT_LOSS_REPORT",
+            },
+            {
+              name: "Balance Sheet",
+              path: "/report/balance-sheet-report",
+              permission: "BALANCE_SHEET_REPORT",
+            },
+            {
+              name: "Trial Balance",
+              path: "/report/trial-balance-report",
+              permission: "TRIAL_BALANCE_REPORT",
+            },
+          ],
+        },
+        {
           name: "Ledger Report",
           path: "/report/ledger-report",
           permission: "LEDGER_REPORT",
-        },
-        {
-          name: "User Activity Report",
-          path: "/report/user-activity",
-          permission: "USER_ACTIVITY_REPORT",
-        },
-        {
-          name: "Audit Report",
-          path: "/report/audit-report",
-          permission: "AUDIT_REPORT",
-        },
-        {
-          name: "Branch Report",
-          path: "/report/branch-report",
-          permission: "BRANCH_REPORT",
         },
         {
           name: "Day Book Report",
@@ -916,32 +909,19 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           ],
         },
         {
-          name: "Final Report",
-          path: "#",
-          permission: "FINAL_REPORT",
-          children: [
-            {
-              name: "Profit & Loss",
-              path: "/report/profit-loss-report",
-              permission: "PROFIT_LOSS_REPORT",
-            },
-            {
-              name: "Balance Sheet",
-              path: "/report/balance-sheet-report",
-              permission: "BALANCE_SHEET_REPORT",
-            },
-            {
-              name: "Trial Balance",
-              path: "/report/trial-balance-report",
-              permission: "TRIAL_BALANCE_REPORT",
-            },
-          ],
+          name: "User Activity Report",
+          path: "/report/user-activity",
+          permission: "USER_ACTIVITY_REPORT",
         },
         {
-          name: "KOT Report",
-          path: "/report/kot-report",
-          permission: "SALES_REPORT",
-          requiresCategory: ["RESTAURANT", "CAFE"],
+          name: "Audit Report",
+          path: "/report/audit-report",
+          permission: "AUDIT_REPORT",
+        },
+        {
+          name: "Branch Report",
+          path: "/report/branch-report",
+          permission: "BRANCH_REPORT",
         },
       ],
     },

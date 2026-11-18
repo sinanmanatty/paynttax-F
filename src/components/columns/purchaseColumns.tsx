@@ -21,7 +21,7 @@ export type PurchaseRow = {
   // Full source record this row was built from — needed by the Print
   // action to build an accurate print snapshot (percentages, raw amounts,
   // supplier phone, etc.) instead of re-parsing the formatted display
-  // strings above. See PurchaseHistoryPage's mapPurchase.
+  // strings above. See the purchase report mapper.
   _raw?: any;
 };
 

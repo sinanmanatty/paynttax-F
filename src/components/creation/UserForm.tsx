@@ -18,7 +18,7 @@ import {
 } from "../auth/userRoleGroups";
 import { useAuthStore } from "../../store/authStore";
 import Select from "../common/Select";
-import { buildDrawerGroups, permissionLabel } from "../auth/permissionCatalog";
+import { HIDDEN_PERMISSIONS, buildDrawerGroups, permissionLabel } from "../auth/permissionCatalog";
 
 // ── Merge every business category's permission groups into one flat,
 // deduplicated grouping source for display purposes only. Whether a
@@ -403,8 +403,9 @@ export default function UserForm({
   const groupedPermSet = new Set(
     groupedAvailablePermissions.flatMap((g) => g.permissions),
   );
+  // Umbrella / retired keys are never shown as tickable rows (same rule as the Admin drawer).
   const ungroupedPermissions = liveAdminPermissions.filter(
-    (p) => !groupedPermSet.has(p),
+    (p) => !groupedPermSet.has(p) && !HIDDEN_PERMISSIONS.has(p),
   );
 
   const displayGroups =
