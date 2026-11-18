@@ -3,7 +3,11 @@ import { AxiosError } from "axios";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const navigate = vi.fn();
-vi.mock("react-router-dom", () => ({ useNavigate: () => navigate }));
+let locationState: unknown = null;
+vi.mock("react-router-dom", () => ({
+  useNavigate: () => navigate,
+  useLocation: () => ({ state: locationState }),
+}));
 vi.mock("../i18n", () => ({ useLanguage: () => ({ t: (text: string) => text }) }));
 vi.mock("../services/authService", () => ({
   unifiedLogin: vi.fn(),
@@ -32,6 +36,7 @@ beforeEach(() => {
   localStorage.clear();
   useAuthStore.getState().logout();
   vi.clearAllMocks();
+  locationState = null;
 });
 afterEach(cleanup);
 
@@ -123,4 +128,17 @@ it("sends User mode company email and username to the User login endpoint", asyn
   expect(user).toHaveBeenCalledWith("tenant@example.com", "clerk", "sample-password");
   expect(useAuthStore.getState()).toMatchObject({ role: "user", userId: 13 });
   expect(unified).not.toHaveBeenCalled();
+});
+
+it("after sign-up shows a notice and prefills the email, never the password", () => {
+  locationState = { signupEmail: "new@example.test" };
+  render(<Login />);
+  expect(screen.getByText("Account created. Sign in to start your free trial.")).toBeTruthy();
+  expect((screen.getByPlaceholderText("Email") as HTMLInputElement).value).toBe("new@example.test");
+  expect((document.querySelector('input[type="password"]') as HTMLInputElement).value).toBe("");
+});
+
+it("shows no sign-up notice on a normal visit", () => {
+  render(<Login />);
+  expect(screen.queryByText("Account created. Sign in to start your free trial.")).toBeNull();
 });

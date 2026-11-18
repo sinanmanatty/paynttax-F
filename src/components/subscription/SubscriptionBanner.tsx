@@ -5,14 +5,16 @@ import { useAuthStore } from "../../store/authStore";
 import {
   SUBSCRIPTION_READ_ONLY_EVENT,
   formatDate,
-  getMySubscription,
+  isMySubscriptionFresh,
+  peekMySubscription,
+  refreshMySubscription,
   type SubscriptionState,
 } from "../../services/subscriptionService";
 
 // Show the renewal reminder only in the last days, not for a whole year.
 const REMINDER_DAYS = 7;
-// Length of a standard trial; only used to draw the progress bar.
-const TRIAL_LENGTH_DAYS = 14;
+// Fallback trial length for the progress bar when the server does not say.
+const DEFAULT_TRIAL_DAYS = 14;
 // Hidden for the rest of the browser session once closed (never when urgent).
 const DISMISS_KEY = "paynttax:subscription-banner-dismissed";
 
@@ -111,25 +113,32 @@ export default function SubscriptionBanner() {
   const { pathname } = useLocation();
   const isTenant = role === "admin" || role === "user";
   const isOwner = role === "admin";
-  const [sub, setSub] = useState<SubscriptionState | null>(null);
+  // Start from the cached answer so a page switch never blanks the banner.
+  const [sub, setSub] = useState<SubscriptionState | null>(() => peekMySubscription());
   const [dismissed, setDismissed] = useState(readDismissed);
 
-  const load = useCallback(() => {
-    if (!isTenant) return;
-    getMySubscription()
-      .then(setSub)
-      // A failed status check never blocks the app; the server still enforces.
-      .catch(() => setSub(null));
-  }, [isTenant]);
+  const load = useCallback(
+    (force = false) => {
+      if (!isTenant) return;
+      refreshMySubscription(force)
+        .then(setSub)
+        // A failed status check never blocks the app; the server still enforces.
+        // Keep whatever is already shown rather than hiding it.
+        .catch(() => undefined);
+    },
+    [isTenant],
+  );
 
   useEffect(() => {
     if (!isTenant) {
       setSub(null);
       return;
     }
-    load();
-    window.addEventListener(SUBSCRIPTION_READ_ONLY_EVENT, load);
-    return () => window.removeEventListener(SUBSCRIPTION_READ_ONLY_EVENT, load);
+    // Skip the request entirely while the cached answer is fresh.
+    if (!isMySubscriptionFresh()) load();
+    const onReadOnly = () => load(true);
+    window.addEventListener(SUBSCRIPTION_READ_ONLY_EVENT, onReadOnly);
+    return () => window.removeEventListener(SUBSCRIPTION_READ_ONLY_EVENT, onReadOnly);
   }, [isTenant, load]);
 
   // The Plan & Billing page already shows all of this.
@@ -141,8 +150,9 @@ export default function SubscriptionBanner() {
   const Icon =
     sub.state === "expired" ? Lock : sub.state === "grace" ? AlertTriangle : sub.state === "trial" ? Sparkles : Clock;
   const daysLeft = Math.max(0, sub.days_left ?? 0);
+  const trialLength = Math.max(1, sub.trial_days ?? DEFAULT_TRIAL_DAYS);
   const trialUsedPct =
-    sub.state === "trial" ? Math.min(100, Math.max(4, ((TRIAL_LENGTH_DAYS - daysLeft) / TRIAL_LENGTH_DAYS) * 100)) : null;
+    sub.state === "trial" ? Math.min(100, Math.max(4, ((trialLength - daysLeft) / trialLength) * 100)) : null;
 
   const dismiss = () => {
     try {
@@ -174,7 +184,7 @@ export default function SubscriptionBanner() {
                 <div className={`h-1.5 rounded-full ${tone.bar}`} style={{ width: `${trialUsedPct}%` }} />
               </div>
               <span className="shrink-0 text-[11px] font-medium text-slate-500">
-                Day {Math.min(TRIAL_LENGTH_DAYS, TRIAL_LENGTH_DAYS - daysLeft + 1)} of {TRIAL_LENGTH_DAYS}
+                Day {Math.min(trialLength, Math.max(1, trialLength - daysLeft + 1))} of {trialLength}
               </span>
             </div>
           )}

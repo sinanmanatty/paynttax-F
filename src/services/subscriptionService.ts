@@ -29,6 +29,8 @@ export type SubscriptionState = {
   state: SubscriptionStateName;
   read_only: boolean;
   days_left: number | null;
+  /** Length of the trial as granted; null outside a trial. */
+  trial_days?: number | null;
   ends_at: string | null;
   grace_ends_at: string | null;
   plan: {
@@ -167,6 +169,52 @@ export const SUBSCRIPTION_READ_ONLY_EVENT = "paynttax:subscription-read-only";
 // Tenant (admin / staff)
 export const getMySubscription = async (): Promise<SubscriptionState> =>
   (await api.get("/subscription/me")).data.data;
+
+// Every page mounts its own Layout, so the banner remounts on each page
+// switch. Keep the last answer for the signed-in session so it renders
+// instantly (no blank-then-pop-in) and re-ask the server only when stale.
+const STATUS_MAX_AGE_MS = 60_000;
+let statusCache: { token: string | null; at: number; value: SubscriptionState } | null = null;
+let statusInflight: { token: string | null; promise: Promise<SubscriptionState> } | null = null;
+
+const currentToken = () => {
+  try {
+    return localStorage.getItem("token");
+  } catch {
+    return null;
+  }
+};
+
+/** Last known status for the current login, or null (never another user's). */
+export const peekMySubscription = (): SubscriptionState | null =>
+  statusCache && statusCache.token === currentToken() ? statusCache.value : null;
+
+export const isMySubscriptionFresh = (): boolean =>
+  statusCache !== null && statusCache.token === currentToken() && Date.now() - statusCache.at < STATUS_MAX_AGE_MS;
+
+/** One shared request at a time; `force` skips the freshness check. */
+export const refreshMySubscription = (force = false): Promise<SubscriptionState> => {
+  const token = currentToken();
+  if (!force && statusCache && statusCache.token === token && isMySubscriptionFresh()) {
+    return Promise.resolve(statusCache.value);
+  }
+  if (statusInflight && statusInflight.token === token) return statusInflight.promise;
+  const promise = getMySubscription()
+    .then((value) => {
+      if (currentToken() === token) statusCache = { token, at: Date.now(), value };
+      return value;
+    })
+    .finally(() => {
+      if (statusInflight?.promise === promise) statusInflight = null;
+    });
+  statusInflight = { token, promise };
+  return promise;
+};
+
+export const clearMySubscriptionCache = () => {
+  statusCache = null;
+  statusInflight = null;
+};
 
 // Company admin only
 export const getBillingOverview = async (): Promise<BillingOverview> =>

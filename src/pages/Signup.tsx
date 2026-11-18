@@ -4,7 +4,6 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowLeft, ArrowRight, Building2, Check, Eye, EyeOff, KeyRound, Lock, Mail, Phone, User } from "lucide-react";
 import { useLanguage } from "../i18n";
-import { useAuthStore } from "../store/authStore";
 import { BUSINESS_CATEGORIES } from "../components/auth/roleGroups";
 import AuthBrandPanel from "../components/auth/AuthBrandPanel";
 import {
@@ -45,7 +44,6 @@ const categories = BUSINESS_CATEGORIES.filter((c) => c.value !== "SELECT_ALL");
 const Signup = () => {
   const { t } = useLanguage();
   const navigate = useNavigate();
-  const login = useAuthStore((state) => state.login);
   // The website's "Start free trial" passes ?country=... from its price tab.
   const [searchParams] = useSearchParams();
   const requestedCountry = searchParams.get("country");
@@ -157,7 +155,7 @@ const Signup = () => {
     try {
       setLoading(true);
       setError("");
-      const data = await completeSignup({
+      await completeSignup({
         email: form.email.trim(),
         code: code.trim(),
         company_name: form.company_name.trim(),
@@ -169,18 +167,9 @@ const Signup = () => {
         password: form.password,
         accept_terms: true,
       });
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("user", JSON.stringify(data.account));
-      login(
-        data.account.company_name,
-        "admin",
-        data.account.custom_roles || [],
-        data.account.id,
-        data.account.business_category || null,
-        null,
-        null,
-      );
-      navigate("/dashboard");
+      // The new owner signs in once with the password just chosen; the
+      // token returned by sign-up is deliberately not kept.
+      navigate("/login", { replace: true, state: { signupEmail: form.email.trim() } });
     } catch (err) {
       setError(readError(err));
     } finally {

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import axios from "axios";
 import { useAuthStore } from "../store/authStore";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, User as UserIcon } from "lucide-react";
 import { useLanguage } from "../i18n";
@@ -14,6 +14,8 @@ const Login = () => {
   const { t } = useLanguage();
   const login = useAuthStore((state) => state.login);
   const navigate = useNavigate();
+  // Set by the sign-up page: show a "created" notice and prefill the email.
+  const signupEmail = (useLocation().state as { signupEmail?: string } | null)?.signupEmail ?? "";
 
   // Two login modes: ADMIN covers the existing Super Admin / Administrator
   // / Admin waterfall (unchanged), USER is the operational-user login,
@@ -25,7 +27,7 @@ const Login = () => {
   // number ever being shown.
   const [mode, setMode] = useState<Mode>("admin");
 
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(signupEmail);
   const [companyEmail, setCompanyEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -224,6 +226,15 @@ const Login = () => {
                   )}
                 </p>
               </div>
+
+              {signupEmail && (
+                <p
+                  role="status"
+                  className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
+                >
+                  {t("Account created. Sign in to start your free trial.")}
+                </p>
+              )}
 
               {/* MODE TOGGLE */}
               <div className="flex mb-4 bg-slate-100 rounded-lg p-1">
