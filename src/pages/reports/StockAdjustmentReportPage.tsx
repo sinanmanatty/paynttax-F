@@ -56,7 +56,12 @@ const printColumns = [
   { key: "stockLocation", label: "Stock Location" },
   { key: "employeeName", label: "Employee Name" },
   { key: "amount", label: "Amount", format: "currency" as const },
+  { key: "status", label: "Status" },
 ];
+
+// A cancelled adjustment is fully reversed (stock and ledger), so it is shown for the
+// audit trail but must never count toward the report total.
+const isCancelled = (row: StockAdjustmentListRow) => row.status === "Cancelled";
 
 const columns: Column<StockAdjustmentListRow>[] = [
   { key: "adjustmentNo", label: "STK. ADJ. NO" },
@@ -71,9 +76,21 @@ const columns: Column<StockAdjustmentListRow>[] = [
   {
     key: "amount",
     label: "AMOUNT",
+    render: (row) =>
+      isCancelled(row) ? (
+        <span className="text-slate-400 line-through">{formatAmount(row.amount)} INR</span>
+      ) : (
+        <span className={row.amount < 0 ? "text-red-600" : "text-green-600"}>
+          {formatAmount(row.amount)} INR
+        </span>
+      ),
+  },
+  {
+    key: "status",
+    label: "STATUS",
     render: (row) => (
-      <span className={row.amount < 0 ? "text-red-600" : "text-green-600"}>
-        {formatAmount(row.amount)} INR
+      <span className={isCancelled(row) ? "text-xs font-semibold text-red-600" : "text-xs font-semibold text-green-700"}>
+        {isCancelled(row) ? "Cancelled" : "Completed"}
       </span>
     ),
   },
@@ -158,7 +175,7 @@ export default function StockAdjustmentReportPage() {
   }, [appliedSearch, fromDate, rows, searchBy, sortBy, sortOrder, toDate]);
 
   const totals = useMemo(
-    () => ({ amount: filteredRows.reduce((sum, row) => sum + row.amount, 0) }),
+    () => ({ amount: filteredRows.reduce((sum, row) => sum + (isCancelled(row) ? 0 : row.amount), 0) }),
     [filteredRows],
   );
 
@@ -175,7 +192,7 @@ export default function StockAdjustmentReportPage() {
   const handleExport = () => {
     const headers = printColumns.map((column) => t(column.label));
     const csvRows = filteredRows.map((row) =>
-      [row.adjustmentNo, row.date, row.referenceNo, row.stockLocation, row.employeeName, row.amount]
+      [row.adjustmentNo, row.date, row.referenceNo, row.stockLocation, row.employeeName, row.amount, row.status ?? "Completed"]
         .map((value) => `"${String(value).replace(/"/g, '""')}"`)
         .join(","),
     );
@@ -341,6 +358,7 @@ export default function StockAdjustmentReportPage() {
                 }}
                 showTotal
                 totalKeys={["amount"]}
+                excludeFromTotals={isCancelled}
               />
             )}
           </div>
