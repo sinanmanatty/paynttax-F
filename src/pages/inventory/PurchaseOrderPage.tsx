@@ -45,7 +45,7 @@ import { printBranchOf } from "../../utils/printBranch";
 
 function InfoCell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid min-w-[240px] grid-cols-[116px_1fr] border border-slate-200">
+    <div className="grid min-w-0 grid-cols-[104px_minmax(0,1fr)] sm:grid-cols-[116px_minmax(0,1fr)] border border-slate-200">
       <div className="flex min-h-8 items-center justify-center bg-slate-100 px-2 py-1 text-center text-sm font-semibold leading-tight text-[#102c57]">
         {label}
       </div>
@@ -105,7 +105,7 @@ function PurchaseOrderForm({ formState, onFormChange, onMoreInfo, onPrint }: POF
 
             {basicOpen && (
               <>
-                <div className="grid w-full grid-cols-2 gap-2">
+                <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
                   <InfoCell label="Order No">
                     <span>{formState.order_no || "-"}</span>
                   </InfoCell>
@@ -156,7 +156,7 @@ function PurchaseOrderForm({ formState, onFormChange, onMoreInfo, onPrint }: POF
         </div>
 
         {advancedOpen && (
-          <div className="grid grid-cols-3 gap-3 border-t border-gray-200 px-4 pb-4 pt-4">
+          <div className="grid grid-cols-1 gap-3 border-t border-gray-200 px-3 pb-4 pt-4 sm:grid-cols-2 sm:px-4 lg:grid-cols-3">
             <div>
               <SupplierSearchInput
                 value={formState.supplier_id ? Number(formState.supplier_id) : null}
@@ -493,7 +493,7 @@ export default function PurchaseOrderPage() {
             onPrint={openPurchaseOrderPrint}
           />
 
-          <div className="space-y-4 p-4 pb-20">
+          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-20">
             <ProductTable
               type="purchase_order"
               initialItems={prefillItems ?? undefined}
@@ -548,29 +548,30 @@ export default function PurchaseOrderPage() {
           </div>
 
           <div
-            className="fixed bottom-0 z-20 flex items-center justify-between bg-white border-t border-gray-200 py-2 px-4 shadow-md transition-all duration-300"
-            style={{ left: sidebarCollapsed ? "6.5rem" : "16.5rem", right: "0.5rem" }}
+            className={`fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 border-t border-gray-200 bg-white px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-md transition-all duration-300 sm:inset-x-2 sm:flex-row sm:items-center sm:justify-between sm:px-4 ${
+              sidebarCollapsed ? "md:left-[6.5rem]" : "md:left-[16.5rem]"
+            }`}
           >
             <span className="text-sm font-medium text-gray-700">
               Grand Total : INR {grandTotal.toFixed(2)}
             </span>
-            <div className="flex items-center gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center [&>*:last-child:nth-child(odd)]:col-span-2">
               <button
                 onClick={handleReset}
-                className="h-9 rounded-lg bg-gray-700 px-4 text-sm text-white transition-colors hover:bg-gray-800"
+                className="h-10 w-full whitespace-nowrap px-3 sm:h-9 sm:w-auto sm:px-4 rounded-lg bg-gray-700 text-sm text-white transition-colors hover:bg-gray-800"
               >
                 Reset
               </button>
               <button
                 onClick={handleSaveAndPrint}
-                className="h-9 rounded-lg border border-blue-600 px-4 text-sm text-blue-600 transition-colors hover:bg-blue-50"
+                className="h-10 w-full whitespace-nowrap px-3 sm:h-9 sm:w-auto sm:px-4 rounded-lg border border-blue-600 text-sm text-blue-600 transition-colors hover:bg-blue-50"
               >
                 Save &amp; Print
               </button>
               <button
                 onClick={handleSaveClick}
                 disabled={saving}
-                className="h-9 rounded-lg bg-blue-600 px-6 text-sm text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
+                className="h-10 w-full whitespace-nowrap px-3 sm:h-9 sm:w-auto sm:px-4 rounded-lg bg-blue-600 text-sm text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
               >
                 {saving ? "Saving..." : "Save"}
               </button>

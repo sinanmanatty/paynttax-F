@@ -619,7 +619,7 @@ export default function ProformaInvoicePage() {
             onFormChange={handleFormChange}
           />
 
-          <div className="p-4 pb-20 space-y-4">
+          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-20">
             <ProformaForm
               formState={formState}
               onFormChange={handleFormChange}

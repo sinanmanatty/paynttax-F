@@ -58,10 +58,10 @@ export default function ActionFooter({
   // gutter as its right edge instead of leaving a huge blank strip (or
   // pushing content off-screen) on phones/tablet-portrait.
   const wrapperClass = sticky
-    ? `fixed inset-x-2 bottom-0 z-20 bg-white border-t border-gray-200 py-2 px-4 shadow-md transition-all duration-300 ${
+    ? `fixed inset-x-0 bottom-0 z-20 bg-white border-t border-gray-200 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-md sm:inset-x-2 sm:px-4 transition-all duration-300 ${
         collapsed ? "md:left-[6.5rem]" : "md:left-[16.5rem]"
       }`
-    : "border-t border-gray-200 px-4 py-1.5 bg-gray-50 rounded-b-xl";
+    : "border-t border-gray-200 px-3 py-2 sm:px-4 sm:py-1.5 bg-gray-50 rounded-b-xl";
 
   const grandTotalText =
     currencyPosition === "after"
@@ -75,13 +75,13 @@ export default function ActionFooter({
       : "";
   const tertiaryClass =
     tertiaryVariant === "outline"
-      ? "h-9 min-w-[92px] rounded-lg border border-blue-600 bg-white px-4 text-sm font-medium text-blue-600 transition-colors hover:bg-blue-50"
-      : "h-9 min-w-[92px] rounded-lg bg-gray-700 px-4 text-sm font-medium text-white transition-colors hover:bg-gray-800";
+      ? "h-10 sm:h-9 w-full sm:w-auto sm:min-w-[92px] rounded-lg border border-blue-600 bg-white px-3 sm:px-4 text-sm font-medium whitespace-nowrap text-blue-600 transition-colors hover:bg-blue-50"
+      : "h-10 sm:h-9 w-full sm:w-auto sm:min-w-[92px] rounded-lg bg-gray-700 px-3 sm:px-4 text-sm font-medium whitespace-nowrap text-white transition-colors hover:bg-gray-800";
 
   return (
     <div className={wrapperClass}>
-      <div className="flex items-center justify-between gap-4">
-        <div className="space-y-0 leading-tight">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+        <div className="flex items-baseline justify-between gap-3 leading-tight sm:block sm:space-y-0">
           <p className="text-sm font-semibold leading-5 text-[#102c57]">
             {totalLabel} : {grandTotalText}
           </p>
@@ -92,7 +92,7 @@ export default function ActionFooter({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center [&>*:last-child:nth-child(odd)]:col-span-2">
           {onTertiary && (
             <button
               type="button"
@@ -108,7 +108,7 @@ export default function ActionFooter({
               type="button"
               onClick={onSaveDraft}
               disabled={saveDraftLoading}
-              className="h-9 min-w-[112px] rounded-lg border border-gray-400 bg-white px-4 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50 disabled:opacity-60"
+              className="h-10 sm:h-9 w-full sm:w-auto sm:min-w-[112px] rounded-lg border border-gray-400 bg-white px-3 sm:px-4 text-sm font-medium whitespace-nowrap text-gray-600 transition-colors hover:bg-gray-50 disabled:opacity-60"
             >
               {saveDraftLoading ? "Saving..." : saveDraftLabel}
             </button>
@@ -126,7 +126,7 @@ export default function ActionFooter({
               // (or click Save & Print then Save) could fire two save
               // requests before either completed.
               disabled={primaryLoading || actionsDisabled}
-              className="h-9 min-w-[132px] rounded-lg border border-blue-600 bg-white px-4 text-sm font-medium text-blue-600 transition-colors hover:bg-blue-50 disabled:opacity-60 disabled:cursor-not-allowed"
+              className="h-10 sm:h-9 w-full sm:w-auto sm:min-w-[132px] rounded-lg border border-blue-600 bg-white px-3 sm:px-4 text-sm font-medium whitespace-nowrap text-blue-600 transition-colors hover:bg-blue-50 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {secondaryLabel}
             </button>
@@ -136,7 +136,7 @@ export default function ActionFooter({
             type="button"
             onClick={onPrimary}
             disabled={primaryLoading || actionsDisabled}
-            className="h-9 min-w-[96px] rounded-lg bg-blue-600 px-5 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
+            className="h-10 sm:h-9 w-full sm:w-auto sm:min-w-[96px] rounded-lg bg-blue-600 px-3 sm:px-5 text-sm font-medium whitespace-nowrap text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
           >
             {primaryLoading ? "Saving..." : primaryLabel}
           </button>

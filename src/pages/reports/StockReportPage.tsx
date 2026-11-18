@@ -296,7 +296,7 @@ export function StockExpandedDetails({ row }: { row: StockReportRow }) {
 
       {activeTab === "batches" && (
         <div className="mx-auto w-[92%] max-w-[1550px] overflow-hidden rounded-md border border-slate-300">
-          <table className="w-full text-left text-[12px]">
+          <table className="rt-cards w-full text-left text-[12px]">
             <thead className="bg-slate-50 text-slate-500">
               <tr>
                 <th className="px-3 py-2 font-semibold">{t("Batch No")}</th>

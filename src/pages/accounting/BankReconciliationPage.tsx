@@ -441,7 +441,7 @@ export default function BankReconciliationPage() {
 
             <div className="m-4 min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-300 bg-white">
               <div className="h-full overflow-auto">
-                <table className="w-full min-w-[760px] border-collapse text-xs">
+                <table className="rt-cards w-full min-w-[760px] border-collapse text-xs">
                   <thead className="sticky top-0 z-10 bg-[#0146AD]">
                     <tr>
                       <th className={thClass}>Date</th>

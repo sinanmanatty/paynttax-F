@@ -395,7 +395,7 @@ export default function PeriodicInventoryClosePage() {
                     {statusData.active_voucher.narration}
                   </p>
                   <div className="overflow-x-auto">
-                    <table className="w-full text-xs text-left">
+                    <table className="rt-cards w-full text-xs text-left">
                       <thead className="bg-slate-100 text-slate-700 uppercase">
                         <tr>
                           <th className="px-3 py-2">Ledger</th>
@@ -433,7 +433,7 @@ export default function PeriodicInventoryClosePage() {
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-xs text-left">
+                    <table className="rt-cards w-full text-xs text-left">
                       <thead className="bg-slate-50 text-slate-600 uppercase border-b border-slate-200">
                         <tr>
                           <th className="px-3 py-2.5">Voucher No</th>

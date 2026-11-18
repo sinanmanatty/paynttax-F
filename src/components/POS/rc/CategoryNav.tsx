@@ -65,7 +65,7 @@ export default function CategoryNav({
   sections = [],
 }: Props) {
   return (
-    <nav className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto py-1">
+    <nav className="flex min-h-0 flex-row gap-1 overflow-x-auto px-1 py-1 [scrollbar-width:none] sm:h-full sm:flex-1 sm:flex-col sm:gap-0 sm:overflow-x-hidden sm:overflow-y-auto sm:px-0 [&>button]:shrink-0 [&>button]:whitespace-nowrap [&>button]:rounded-full [&>button]:px-3 [&>button]:py-2 sm:[&>button]:rounded-none sm:[&>button]:px-4 sm:[&>button]:py-2.5">
       {/* 1. All Items */}
       <button
         type="button"

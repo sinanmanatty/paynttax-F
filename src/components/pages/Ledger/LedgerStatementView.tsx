@@ -212,7 +212,7 @@ export default function LedgerStatementView({ type, initialPartyId, initialParty
             <p className="text-sm text-slate-500">No transactions in this period.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-sm">
+              <table className="rt-cards w-full border-collapse text-sm">
                 <thead>
                   <tr className="bg-gray-100 text-left">
                     <th className="border border-gray-300 px-2 py-1">Date</th>

@@ -501,7 +501,7 @@ export default function ServiceInvoicePage() {
             </Field>
           </div>
 
-          <div className="space-y-3 p-4 pb-20">
+          <div className="space-y-3 p-3 pb-40 sm:p-4 sm:pb-20">
             <ProductTable
               key={tableResetKey}
               type="service_invoice"

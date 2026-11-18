@@ -66,7 +66,7 @@ export default function PlanRequestsPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="rt-cards w-full text-sm">
                 <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500">
                   <tr>
                     <th className="px-4 py-2.5 font-semibold">Requested</th>

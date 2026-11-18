@@ -155,7 +155,7 @@ function hasMeaningfulFormValue(formState: Record<string, any>) {
 
 function InfoCell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid min-w-[240px] grid-cols-[116px_1fr] border border-slate-200">
+    <div className="grid min-w-0 grid-cols-[104px_minmax(0,1fr)] sm:grid-cols-[116px_minmax(0,1fr)] border border-slate-200">
       <div className="flex min-h-8 items-center justify-center bg-slate-100 px-2 py-1 text-center text-sm font-semibold leading-tight text-[#102c57]">
         {label}
       </div>
@@ -1302,7 +1302,7 @@ export default function BillingPage() {
             onDrafts={() => setDraftsOpen(true)}
           />
 
-          <div className="p-4 pb-20 space-y-3">
+          <div className="space-y-3 p-3 pb-40 sm:p-4 sm:pb-20">
             <ProductTable
               historicalInvoice={historicalInvoice}
               key={tableResetKey}
