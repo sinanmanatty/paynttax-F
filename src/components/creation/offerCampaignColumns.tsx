@@ -1,5 +1,6 @@
 import type { Column } from "../Billing/NormalTable";
 import type { OfferCampaign } from "../../types/creationTable";
+import { validityStatus, validityStatusClass } from "../../utils/validityStatus";
 
 const formatDate = (value?: string) => {
   if (!value) return "-";
@@ -65,17 +66,14 @@ export const offerCampaignColumns = (isAdmin: boolean): Column<OfferCampaign>[] 
     {
       key: "status",
       label: "STATUS",
-      render: (row) => (
-        <span
-          className={`px-2 py-1 rounded text-xs font-medium ${
-            row.status === "Active"
-              ? "bg-green-100 text-green-700"
-              : "bg-red-100 text-red-700"
-          }`}
-        >
-          {row.status}
-        </span>
-      ),
+      render: (row) => {
+        const status = validityStatus(row.status === "Active", row.start_at, row.end_at);
+        return (
+          <span className={`px-2 py-1 rounded text-xs font-medium ${validityStatusClass[status]}`}>
+            {status}
+          </span>
+        );
+      },
     },
   ];
 
