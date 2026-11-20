@@ -84,7 +84,7 @@ describe("queueOfflineBill", () => {
   it("a failed bill write rolls the number back", async () => {
     await saveLease(db, lease(1, ["POS1-0001"]));
     const orig = db.outbox_bills.add.bind(db.outbox_bills);
-    db.outbox_bills.add = (() => Promise.reject(new Error("disk full"))) as typeof db.outbox_bills.add;
+    db.outbox_bills.add = (() => Promise.reject(new Error("disk full"))) as unknown as typeof db.outbox_bills.add;
     await expect(queueOfflineBill(db, { terminalId: "POS1", clientMutationId: "k1", payload: {} })).rejects.toThrow("disk full");
     db.outbox_bills.add = orig;
     const r = await queueOfflineBill(db, { terminalId: "POS1", clientMutationId: "k2", payload: {} });
