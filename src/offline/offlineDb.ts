@@ -32,6 +32,10 @@ export interface OutboxBill {
   status: OutboxStatus;
   attempts: number;
   lastError?: string;
+  errorCode?: string;         // conflict code from the server, e.g. NUMBER_VOIDED
+  serverInvoiceId?: number;   // set once synced
+  serverInvoiceNo?: string;   // the number the server holds (differs if it was posted online first)
+  syncedAt?: string;
 }
 
 export interface MetaRecord {

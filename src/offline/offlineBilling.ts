@@ -86,7 +86,7 @@ export async function queueOfflineBill(
     const bill: OutboxBill = {
       clientMutationId: input.clientMutationId,
       invoiceNo,
-      payload: { ...input.payload, invoice_no: invoiceNo, idempotency_key: input.clientMutationId, offline_created_at: createdAt },
+      payload: { ...input.payload, invoice_no: invoiceNo, terminal_id: input.terminalId, idempotency_key: input.clientMutationId, offline_created_at: createdAt },
       createdAt,
       status: "pending",
       attempts: 0,

@@ -50,7 +50,7 @@ describe("queueOfflineBill", () => {
     expect(r).toEqual({ invoiceNo: "POS1-0001", clientMutationId: "k1", duplicate: false });
     const bill = await db.outbox_bills.get("k1");
     expect(bill?.status).toBe("pending");
-    expect(bill?.payload).toMatchObject({ invoice_no: "POS1-0001", idempotency_key: "k1" });
+    expect(bill?.payload).toMatchObject({ invoice_no: "POS1-0001", terminal_id: "POS1", idempotency_key: "k1" });
   });
 
   it("saving the same bill twice does not burn a second number", async () => {

@@ -78,6 +78,7 @@ import { todayLocalDate } from "../../utils/localDate";
 import { findProductByBarcode } from "../../utils/barcodeMatch";
 import { hasPayableItems } from "./posCheckoutGuards";
 import { useOfflineSync } from "../../offline/useOfflineSync";
+import OfflineConflictsModal from "../../components/offline/OfflineConflictsModal";
 import { blockEditWhileBrowsing, browsedInvoiceTotal, createBrowseStash, type ActiveSaleSnapshot } from "./posBrowseStash";
 import { round4 } from "../../utils/taxCalculation";
 import { calcPreviewSalesLine, registerMarginProducts } from "../../utils/marginPreview";
@@ -168,6 +169,7 @@ const normalizeProduct = (product: any) => {
 
 export default function POS() {
   const offlineSync = useOfflineSync();
+  const [showOfflineConflicts, setShowOfflineConflicts] = useState(false);
   const businessCategory = useAuthStore((state) => state.businessCategory);
   const canUseSerializedInventory = businessCategory === "HYPERMARKET";
   const navigate = useNavigate();
@@ -1947,18 +1949,27 @@ export default function POS() {
     // pinned to LTR structurally — the visible text still translates via
     // the language dictionary regardless of this.
     <>
-      {(!offlineSync.online || offlineSync.pending > 0) && (
+      {(!offlineSync.online || offlineSync.pending > 0 || offlineSync.conflicts > 0) && (
         <div
           role="status"
           className={`fixed right-3 top-2 z-[60] rounded-md px-3 py-1 text-xs font-bold text-white shadow ${
-            offlineSync.online ? "bg-amber-500" : "bg-red-600"
+            offlineSync.conflicts > 0 ? "bg-orange-600" : offlineSync.online ? "bg-amber-500" : "bg-red-600"
           }`}
         >
           {offlineSync.online ? "Online" : "Offline Mode"}
           {offlineSync.pending > 0 ? ` · ${offlineSync.pending} bill(s) waiting to sync` : ""}
           {!offlineSync.online && offlineSync.numbersLeft !== null ? ` · ${offlineSync.numbersLeft} numbers left` : ""}
+          {offlineSync.conflicts > 0 && (
+            <button type="button" className="ml-2 underline" onClick={() => setShowOfflineConflicts(true)}>
+              {offlineSync.conflicts} sync conflict{offlineSync.conflicts > 1 ? "s" : ""}
+            </button>
+          )}
         </div>
       )}
+      <OfflineConflictsModal
+        open={showOfflineConflicts}
+        onClose={() => { setShowOfflineConflicts(false); void offlineSync.refreshCounts(); }}
+      />
       <div
         dir="ltr"
         className="h-dvh overflow-hidden bg-[#f1f4f8]"
