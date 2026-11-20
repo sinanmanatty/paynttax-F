@@ -15,6 +15,18 @@ import {
   type InvoiceCreate,
 } from "../../services/billing/invoiceService";
 import { getProductById } from "../../services/creations/productService";
+import toast from "react-hot-toast";
+import { getOfflineDb } from "../../offline/offlineDb";
+import {
+  getTenantId,
+  getTerminalId,
+  isBrowserOffline,
+  isNetworkFailure,
+  offlineBlockReason,
+  queueOfflineBill,
+} from "../../offline/offlineBilling";
+import { buildOfflineReceipt } from "../../offline/offlineReceipt";
+import { printRawEscPos } from "../../utils/PrintService";
 import { getKotById } from "../../services/creations/kotMasterService";
 import { todayLocalDate } from "../../utils/localDate";
 import { round2 } from "../../utils/taxCalculation";
@@ -538,6 +550,42 @@ export default function POSPaymentPage({
     onSaved?.();
   };
 
+  // Offline retail billing (Route B): queue the bill with a leased invoice number instead of
+  // posting it. Returns false when this sale is not allowed offline (caller shows the reason).
+  const saveOffline = async (request: { key: string; payload: any }, printAfterSave: boolean): Promise<void> => {
+    const blocked = offlineBlockReason({
+      hasKotContext,
+      multiMode,
+      paymentModeKey: normalizePaymentModeKey(selectedPaymentMode),
+    });
+    if (blocked) throw new Error(`You are offline. ${blocked}`);
+    const tenant = getTenantId();
+    if (!tenant) throw new Error("You are offline and this terminal has no offline data yet. Reconnect once to enable offline billing.");
+    const queued = await queueOfflineBill(getOfflineDb(tenant), {
+      terminalId: getTerminalId(),
+      clientMutationId: request.key,
+      payload: request.payload,
+    });
+    checkoutStore.settle("success");
+    toast.success(`Saved offline as ${queued.invoiceNo}`);
+    if (printAfterSave) {
+      let company: string | undefined;
+      try { company = JSON.parse(localStorage.getItem("user") || "null")?.company_name || undefined; } catch { /* ignore */ }
+      void printRawEscPos(
+        buildOfflineReceipt({
+          companyName: company,
+          invoiceNo: queued.invoiceNo,
+          invoiceDate,
+          items: request.payload.items ?? [],
+          discountAmount: request.payload.discount_amount,
+          adjustmentAmount: request.payload.adjustment_amount,
+          paymentMethod: request.payload.payment_method,
+        }),
+      );
+    }
+    onSaved?.();
+  };
+
   const handleSave = async (printAfterSave = false) => {
     // Synchronous re-entrancy guard — disabled={isSaving} on the button
     // only takes effect after React re-renders, leaving a brief window
@@ -576,6 +624,14 @@ export default function POSPaymentPage({
           "The previous save of a different sale was not confirmed and may already exist. " +
             "Check Invoice History, then press Save again to bill this sale.",
         );
+      }
+      if (isBrowserOffline()) {
+        // Certain the server is unreachable: skip every network pre-check and queue the bill.
+        const offlineRequest = resumed.kind === "resume"
+          ? { key: resumed.key, payload: resumed.payload }
+          : checkoutStore.start(saleContent, buildPayload());
+        await saveOffline(offlineRequest, printAfterSave);
+        return;
       }
       let request: { key: string; payload: any };
       if (resumed.kind === "resume") {
@@ -717,6 +773,20 @@ export default function POSPaymentPage({
       try {
         response = await createInvoice({ ...request.payload, idempotency_key: request.key });
       } catch (sendError) {
+        if (isNetworkFailure(sendError) && !offlineBlockReason({
+          hasKotContext,
+          multiMode,
+          paymentModeKey: normalizePaymentModeKey(selectedPaymentMode),
+        })) {
+          // Connection dropped mid-sale. Same idempotency key, so if the server did get the
+          // request the later sync will not create a second invoice.
+          try {
+            await saveOffline(request, printAfterSave);
+            return;
+          } catch {
+            /* fall through to the normal uncertain-save handling below */
+          }
+        }
         uncertain = isUncertainOutcome(sendError);
         checkoutStore.settle(uncertain ? "uncertain" : "rejected");
         throw sendError;

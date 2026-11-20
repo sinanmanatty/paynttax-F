@@ -242,3 +242,19 @@ export async function printKOT(kot: KotPrintData, printerName?: string | null): 
     toast.error("Printer not connected");
   }
 }
+
+// Sends an already-built raw ESC/POS string (offline receipts) to the printer through QZ Tray.
+// Same connection/printer handling and failure toast as printKOT. Resolves true when the job
+// was handed to QZ Tray.
+export async function printRawEscPos(raw: string, printerName?: string | null): Promise<boolean> {
+  try {
+    await ensureConnected();
+    const printer = await resolvePrinterName(printerName);
+    await qz.print(qz.configs.create(printer), [raw]);
+    return true;
+  } catch (err) {
+    console.error("QZ Tray raw print failed", err);
+    toast.error("Printer not connected");
+    return false;
+  }
+}
