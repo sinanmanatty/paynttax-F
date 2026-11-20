@@ -172,6 +172,7 @@ export interface ProductFormPayload {
   purchase_tax_percent: number;
   default_purchase_tax_id: number | null;
   default_sales_tax_id: number | null;
+  hsn_sac_code: string | null;
   purchase_cost: number;
   margin_percent: number;
   margin_amount: number;
@@ -246,6 +247,7 @@ export const DEFAULT = {
   purchase_tax_percent: "0", // ✅ changed from purchase_tax_id
   default_purchase_tax_id: "",
   default_sales_tax_id: "",
+  hsn_sac_code: "",
   purchase_cost: "0",
   margin_percent: "0",
   margin_amount: "0",
@@ -806,6 +808,7 @@ export default function ProductForm({
         purchase_tax_percent: String(initialData.purchase_tax_percent ?? 0), // ✅
         default_purchase_tax_id: String(initialData.default_purchase_tax_id ?? ""),
         default_sales_tax_id: String(initialData.default_sales_tax_id ?? ""),
+        hsn_sac_code: String(initialData.hsn_sac_code ?? ""),
         purchase_cost: String(initialData.purchase_cost ?? 0),
         margin_percent: String(initialData.margin_percent ?? 0),
         margin_amount: String(initialData.margin_amount ?? 0),
@@ -958,6 +961,7 @@ export default function ProductForm({
       purchase_tax_percent: parseFloat(form.purchase_tax_percent) || 0, // ✅
       default_purchase_tax_id: form.default_purchase_tax_id ? Number(form.default_purchase_tax_id) : null,
       default_sales_tax_id: form.default_sales_tax_id ? Number(form.default_sales_tax_id) : null,
+      hsn_sac_code: form.hsn_sac_code?.trim() ? form.hsn_sac_code.trim() : null,
       purchase_cost: parseFloat(form.purchase_cost) || 0,
       margin_percent: parseFloat(form.margin_percent) || 0,
       margin_amount: parseFloat(form.margin_amount) || 0,
@@ -2214,6 +2218,20 @@ export default function ProductForm({
                 (handleChange keeps it in sale_tax_percent / purchase_tax_percent, so calculations
                 and payloads are unchanged). No master means no tax for a new item; a historical
                 manual rate on an existing product is preserved and only displayed. */}
+            <div>
+              <label className="block mb-1 text-gray-600">{form.item_type === "service" ? "SAC Code" : "HSN Code"}</label>
+              <input
+                className="input"
+                name="hsn_sac_code"
+                value={form.hsn_sac_code ?? ""}
+                onChange={handleChange}
+                placeholder="4-10 digits (optional)"
+                maxLength={14}
+                inputMode="numeric"
+              />
+              <p className="mt-1 text-xs text-slate-500">Optional product classification code. Saved on each invoice line for tax records.</p>
+            </div>
+
             <div>
               <label className="block mb-1 text-gray-600">Sales Tax (Tax Master)</label>
               <Select

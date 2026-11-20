@@ -15,6 +15,8 @@ interface Supplier {
   code?: string;
   phone?: string;
   category?: string;
+  // Reverse charge supplier: purchases are paid net, tax self-assessed (backend snapshots it on save).
+  reverse_charge?: boolean;
 }
 
 interface Props {
@@ -104,6 +106,7 @@ export default function SupplierSearchInput({
             phone: s.phone ?? s.mobile ?? s.phone_number ?? undefined,
             category:
               s.category ?? s.group_name ?? s.account_group ?? undefined,
+            reverse_charge: !!s.reverse_charge,
           }))
           .filter((s: Supplier) => s.name);
 

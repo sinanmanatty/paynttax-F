@@ -5,6 +5,8 @@ import CountrySelect from "../common/CountrySelect";
 import Select from "../common/Select";
 import StateField from "../common/StateField";
 import { isStateValidForCountry } from "../../utils/countryStates";
+import { validateTaxId, normalizeTaxId } from "../../utils/taxIdValidation";
+import { verifyCustomerTaxId } from "../../services/creations/customerService";
 import { taxRegistrationLabel, taxRegistrationPlaceholder, stateLabel } from "../../utils/taxLabels";
 import { getTenantCountry } from "../../utils/tenant";
 import { tenantToday } from "../../utils/timezoneFormat";
@@ -70,6 +72,10 @@ const emptyForm = (isSupplierForm: boolean) => ({
   credit_limit: 0,
   crn_number: "",
   credit_period: 0,
+  tax_exempt: false,
+  tax_exempt_reason: "",
+  tax_exempt_certificate: "",
+  reverse_charge: false,
   opening_pending_invoices: [] as PendingInvoiceRow[],
   status: "Active",
 });
@@ -110,6 +116,35 @@ export default function CustomerForm({
   // Country that drives tax-registration wording and the State list: the
   // record's own country once chosen, else the company's country.
   const regionCountry = formData.country || getTenantCountry();
+  const trnCheck = validateTaxId(regionCountry, formData.trn);
+
+  // Live VIES check (EU numbers) on a saved customer. Result is stored server-side;
+  // any edit of the number voids it, so only an unchanged saved number shows a result.
+  const [viesBusy, setViesBusy] = useState(false);
+  const [viesState, setViesState] = useState<any>(null);
+  const savedTrn = normalizeTaxId(initialData?.trn ?? "");
+  const trnUnchanged = !!savedTrn && savedTrn === normalizeTaxId(formData.trn);
+  const canLiveCheck =
+    mode === "edit" && !!initialData?.id && trnUnchanged && trnCheck.ok &&
+    !["india", "united arab emirates", "uae", "saudi arabia", "ksa"].includes(String(regionCountry || "").trim().toLowerCase());
+  const viesView = viesState ?? (initialData?.tax_id_verification_status
+    ? {
+        status: initialData.tax_id_verification_status,
+        registered_name: initialData.tax_id_registered_name,
+        verified_at: initialData.tax_id_verified_at,
+      }
+    : null);
+  const runLiveCheck = async () => {
+    setViesBusy(true);
+    try {
+      const res = await verifyCustomerTaxId(initialData.id);
+      setViesState(res?.data ?? null);
+    } catch (err: any) {
+      setViesState({ status: "unavailable", message: err?.response?.data?.detail || "Live check failed - try again later" });
+    } finally {
+      setViesBusy(false);
+    }
+  };
 
   // Changing country clears a State that belongs to the previous country.
   const changeCountry = (label: string) =>
@@ -165,6 +200,10 @@ export default function CustomerForm({
         credit_limit: initialData.credit_limit ?? 0,
         crn_number: initialData.crn_number ?? "",
         credit_period: initialData.credit_period ?? 0,
+        tax_exempt: !!initialData.tax_exempt,
+        tax_exempt_reason: initialData.tax_exempt_reason ?? "",
+        tax_exempt_certificate: initialData.tax_exempt_certificate ?? "",
+        reverse_charge: !!initialData.reverse_charge,
         opening_pending_invoices: initialData.opening_pending_invoices ?? [],
         status: initialData.status ?? "Active",
       }));
@@ -431,7 +470,51 @@ export default function CustomerForm({
               value={formData.trn}
               onChange={handleChange}
               placeholder={taxRegistrationPlaceholder(regionCountry)}
+              maxLength={40}
+              autoCapitalize="characters"
+              aria-invalid={!trnCheck.ok}
             />
+            {!trnCheck.ok && <p className="mt-1 text-xs text-red-600">{trnCheck.error}</p>}
+            {canLiveCheck && (
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={runLiveCheck}
+                  disabled={viesBusy}
+                  className="rounded border border-slate-300 px-2 py-0.5 text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                >
+                  {viesBusy ? "Checking..." : "Verify (VIES)"}
+                </button>
+                {viesView?.status === "valid" && (
+                  <span className="text-green-700">
+                    Registered{viesView.registered_name ? `: ${viesView.registered_name}` : ""}
+                    {viesView.verified_at ? ` (checked ${String(viesView.verified_at).slice(0, 10)})` : ""}
+                  </span>
+                )}
+                {viesView?.status === "invalid" && (
+                  <span className="text-red-600">Not registered for VAT in VIES</span>
+                )}
+                {(viesView?.status === "unavailable" || viesView?.status === "unsupported") && (
+                  <span className="text-amber-700">{viesView.message || "Could not check right now"}</span>
+                )}
+              </div>
+            )}
+            {isSupplierForm && (
+              <div className="mt-2">
+                <label className="flex items-center gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    name="reverse_charge"
+                    checked={!!formData.reverse_charge}
+                    onChange={handleChange}
+                  />
+                  Reverse charge supplier
+                </label>
+                <p className="mt-1 text-xs text-slate-500">
+                  This supplier does not charge tax. Purchases are paid net and you account for the tax yourself.
+                </p>
+              </div>
+            )}
           </div>
 
           <div>
@@ -511,6 +594,43 @@ export default function CustomerForm({
               onChange={handleChange}
               placeholder="0"
             />
+          </div>
+
+          <div>
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                name="tax_exempt"
+                checked={!!formData.tax_exempt}
+                onChange={handleChange}
+              />
+              Tax exempt customer
+            </label>
+            <p className="mt-1 text-xs text-slate-500">Sales invoices to this customer carry 0 tax.</p>
+            {formData.tax_exempt && (
+              <div className="mt-2 space-y-2">
+                <input
+                  className={inputClass}
+                  name="tax_exempt_reason"
+                  value={formData.tax_exempt_reason}
+                  onChange={handleChange}
+                  placeholder="Reason (required) e.g. Embassy, Free zone"
+                  maxLength={120}
+                  aria-invalid={!String(formData.tax_exempt_reason || "").trim()}
+                />
+                {!String(formData.tax_exempt_reason || "").trim() && (
+                  <p className="text-xs text-red-600">Enter the reason this customer is tax exempt.</p>
+                )}
+                <input
+                  className={inputClass}
+                  name="tax_exempt_certificate"
+                  value={formData.tax_exempt_certificate}
+                  onChange={handleChange}
+                  placeholder="Exemption certificate no. (optional)"
+                  maxLength={60}
+                />
+              </div>
+            )}
           </div>
 
           <div>

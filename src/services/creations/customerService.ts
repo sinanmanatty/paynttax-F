@@ -42,3 +42,9 @@ export const getCustomerSummary = async () => {
   const response = await api.get("/customer/summary");
   return response.data;
 };
+
+// LIVE TAX-NUMBER CHECK (VIES, EU only). Advisory; persists the result on the saved customer.
+export const verifyCustomerTaxId = async (id: number) => {
+  const response = await api.post(`/customer/${id}/verify-tax-id`);
+  return response.data;
+};

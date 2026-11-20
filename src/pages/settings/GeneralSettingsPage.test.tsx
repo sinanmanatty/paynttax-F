@@ -16,6 +16,11 @@ vi.mock("../../services/creations/posSettingsService", () => ({
   updatePosSettings: vi.fn(),
 }));
 
+vi.mock("../../services/creations/taxSettingsService", () => ({
+  getTaxSettings: vi.fn().mockResolvedValue({ data: { data: { tax_locked_until: null } } }),
+  saveTaxSettings: vi.fn(),
+}));
+
 vi.mock("../../services/inventory/expirySalePolicyService", async (orig) => ({
   ...(await orig<typeof import("../../services/inventory/expirySalePolicyService")>()),
   getExpirySalePolicy: vi.fn(),
@@ -236,7 +241,11 @@ describe("tracking info and read-only accounting facts", () => {
     expect(screen.getByText("Tax terminology")).toBeDefined();
     expect(screen.getByRole("link", { name: /Manage/ }).getAttribute("href")).toBe("/creation/tax-tax-models");
     expect(screen.queryByRole("switch")).toBeNull();
-    expect(screen.queryByRole("combobox")).toBeNull();
+    // Only the Tax group's own settings are editable here (round off, lock date); costing and
+    // terminology stay read-only facts.
+    const combos = screen.queryAllByRole("combobox");
+    expect(combos.map((c) => c.getAttribute("aria-label"))).toEqual(["Round off totals"]);
+    expect(screen.getByLabelText("Tax lock date")).toBeDefined();
   });
 
   it("states that negative stock does not cover every workflow", () => {

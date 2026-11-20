@@ -15,11 +15,12 @@ import {
   type SettingCategoryId,
   type SettingEntry,
   type SelectSetting,
+  type DateSetting,
   type SettingsContext,
   type ToggleSetting,
 } from "./generalSettingsRegistry";
 
-type ControlSetting = ToggleSetting | SelectSetting;
+type ControlSetting = ToggleSetting | SelectSetting | DateSetting;
 
 type ToggleState = {
   status: "loading" | "ready" | "error";
@@ -67,13 +68,13 @@ export default function GeneralSettingsPage() {
 
   // Load every visible toggle once from its existing backend endpoint.
   const toggleEntries = useMemo(
-    () => visibleEntries(ctx).filter((e): e is ControlSetting => e.kind === "toggle" || e.kind === "select"),
+    () => visibleEntries(ctx).filter((e): e is ControlSetting => e.kind === "toggle" || e.kind === "select" || e.kind === "date"),
     [ctx],
   );
   useEffect(() => {
     let cancelled = false;
     toggleEntries.forEach((entry) => {
-      const blank = entry.kind === "select" ? "" : false;
+      const blank = entry.kind === "select" || entry.kind === "date" ? "" : false;
       setToggles((prev) => ({ ...prev, [entry.id]: { status: "loading", value: blank, saving: false, error: "" } }));
       (entry.adapter.load() as Promise<boolean | string>)
         .then((value) => {
@@ -100,7 +101,7 @@ export default function GeneralSettingsPage() {
     try {
       // Select adapters return the value the server stored; show that, not the optimistic one.
       const saved = await (entry.adapter.save as (v: boolean | string) => Promise<unknown>)(next);
-      const stored = entry.kind === "select" && typeof saved === "string" ? saved : next;
+      const stored = (entry.kind === "select" || entry.kind === "date") && typeof saved === "string" ? saved : next;
       setToggles((p) => ({ ...p, [entry.id]: { status: "ready", value: stored, saving: false, error: "" } }));
     } catch (e) {
       // Failed save: show the error and put back the last saved value.
@@ -136,6 +137,32 @@ export default function GeneralSettingsPage() {
     }
     const state = toggles[entry.id];
     const editable = canEditToggle(entry, ctx);
+    if (entry.kind === "date") {
+      const disabled = !state || state.status !== "ready" || state.saving || !editable;
+      const current = String(state?.value ?? "");
+      return (
+        <div className="flex items-center gap-1.5">
+          <input
+            type="date"
+            aria-label={entry.label}
+            value={current}
+            disabled={disabled}
+            onChange={(e) => changeToggle(entry, e.target.value)}
+            className="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs focus:border-[#0146AD] focus:outline-none focus:ring-1 focus:ring-[#0146AD] disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500"
+          />
+          {current && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => changeToggle(entry, "")}
+              className="rounded-md border border-gray-300 px-2 py-1 text-xs font-semibold text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+      );
+    }
     if (entry.kind === "select") {
       return (
         <select

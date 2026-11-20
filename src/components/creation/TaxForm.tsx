@@ -43,10 +43,12 @@ const emptyTaxForm = {
   is_inclusive: false,
   country: "",
   state: "",
+  tax_category: "",
   purchase_ledger_id: "",
   input_tax_ledger_id: "",
   sales_ledger_id: "",
   output_tax_ledger_id: "",
+  rcm_payable_ledger_id: "",
   status: "Active",
 };
 
@@ -129,6 +131,7 @@ export default function TaxForm({
         input_tax_ledger_id: String(initialData.input_tax_ledger_id ?? ""),
         sales_ledger_id: String(initialData.sales_ledger_id ?? ""),
         output_tax_ledger_id: String(initialData.output_tax_ledger_id ?? ""),
+        rcm_payable_ledger_id: String(initialData.rcm_payable_ledger_id ?? ""),
         components: undefined,
       });
     }
@@ -257,6 +260,9 @@ export default function TaxForm({
       base.sales_ledger_id = formData.sales_ledger_id ? Number(formData.sales_ledger_id) : null;
       base.output_tax_ledger_id = formData.output_tax_ledger_id ? Number(formData.output_tax_ledger_id) : null;
     }
+
+    // Reverse charge payable ledger is a parent-level setting (single and split taxes alike).
+    base.rcm_payable_ledger_id = formData.rcm_payable_ledger_id ? Number(formData.rcm_payable_ledger_id) : null;
 
     setFormData?.(base);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -420,6 +426,23 @@ export default function TaxForm({
         </div>
       </div>
 
+      <div className="w-1/2">
+        <label className="label">Tax Category</label>
+        <Select
+          className="input"
+          name="tax_category"
+          value={formData.tax_category || ""}
+          onChange={(e) => setForm((prev) => ({ ...prev, tax_category: e.target.value }))}
+        >
+          <option value="">Not set (legacy)</option>
+          <option value="standard">Standard rated</option>
+          <option value="zero_rated">Zero rated</option>
+          <option value="exempt">Exempt</option>
+          <option value="out_of_scope">Out of scope</option>
+        </Select>
+        <p className="mt-1 text-xs text-slate-500">Zero rated, exempt and out of scope must have a 0% rate.</p>
+      </div>
+
       {/* ── Single Tax: Ledger Mapping ──────────────────────────────────── */}
       {!splitActive && (
         <div className="border-t pt-4">
@@ -490,6 +513,21 @@ export default function TaxForm({
           </div>
         </div>
       )}
+
+      <div>
+        <label className="label">Reverse Charge Payable Ledger</label>
+        <SearchableSelect
+          options={ledgerOptions}
+          placeholder="Default: REVERSE CHARGE TAX PAYABLE"
+          value={formData.rcm_payable_ledger_id}
+          onChange={(value) => setForm((prev) => ({ ...prev, rcm_payable_ledger_id: String(value) }))}
+          triggerClassName="h-10 rounded-md"
+          showScrollbar
+        />
+        <p className="mt-1 text-xs text-gray-500">
+          Used only for purchases from reverse charge suppliers: the self-assessed tax is credited here.
+        </p>
+      </div>
 
       {/* ── Split Tax, create mode: inline component builder ───────────── */}
       {mode === "create" && isSplit && (

@@ -1,5 +1,6 @@
 import { getPosSettings, updatePosSettings } from "../../services/creations/posSettingsService";
 import { EXPIRY_SALE_POLICIES, getExpirySalePolicy, saveExpirySalePolicy, type ExpirySalePolicy } from "../../services/inventory/expirySalePolicyService";
+import { getTaxSettings, saveTaxSettings } from "../../services/creations/taxSettingsService";
 import { hasPermission } from "../../utils/permissionAliases";
 import { getTenantTaxProfile } from "../../utils/taxLabels";
 
@@ -73,6 +74,13 @@ export type SelectSetting = SettingBase & {
   adminOnlyEdit: boolean;
 };
 
+// ISO date (YYYY-MM-DD); empty string means "not set".
+export type DateSetting = SettingBase & {
+  kind: "date";
+  adapter: SelectAdapter;
+  adminOnlyEdit: boolean;
+};
+
 export type LinkSetting = SettingBase & {
   kind: "link";
   to: string;
@@ -86,7 +94,7 @@ export type InfoSetting = SettingBase & {
   value: () => string;
 };
 
-export type SettingEntry = ToggleSetting | SelectSetting | LinkSetting | InfoSetting;
+export type SettingEntry = ToggleSetting | SelectSetting | DateSetting | LinkSetting | InfoSetting;
 
 export type SettingsContext = {
   role: string | null;
@@ -119,7 +127,58 @@ const expiryPolicyAdapter: SelectAdapter = {
   },
 };
 
+// Existing persistence: GET/PUT /tax-settings (tax_settings row per admin). Backend restricts PUT to the
+// administrator; the guard that enforces the lock lives in backend services/taxLock.py.
+const taxLockAdapter: SelectAdapter = {
+  load: async () => String(getLockValue(await getTaxSettings())),
+  save: async (value) => String(getLockValue(await saveTaxSettings({ tax_locked_until: value || null }))),
+};
+
+const totalRoundingAdapter: SelectAdapter = {
+  load: async () => String((await getTaxSettings())?.data?.data?.total_rounding ?? "none"),
+  save: async (value) =>
+    String((await saveTaxSettings({ total_rounding: value as "none" | "0.05" | "1" }))?.data?.data?.total_rounding ?? value),
+};
+
+function getLockValue(res: any): string {
+  return res?.data?.data?.tax_locked_until ?? "";
+}
+
 export const SETTINGS_REGISTRY: SettingEntry[] = [
+  // -------------------------------------------------------------- Accounting
+  {
+    id: "total-rounding",
+    kind: "select",
+    category: "accounting",
+    group: "Tax",
+    label: "Round off totals",
+    description:
+      "Rounds Sales Invoice and Purchase totals to the nearest step. The difference is saved as Round Off. Existing documents are not changed; you can still edit Round Off by hand.",
+    scope: "admin-policy",
+    keywords: ["round", "rounding", "round off", "total", "nearest"],
+    permission: "TAX_MASTER",
+    adapter: totalRoundingAdapter,
+    options: [
+      { value: "none", label: "No rounding" },
+      { value: "0.05", label: "Nearest 0.05" },
+      { value: "1", label: "Nearest 1" },
+    ],
+    adminOnlyEdit: true,
+  },
+  {
+    id: "tax-lock-date",
+    kind: "date",
+    category: "accounting",
+    group: "Tax",
+    label: "Tax lock date",
+    description:
+      "Invoices, purchases, returns and credit/debit notes dated on or before this date cannot be posted, edited or cancelled. Clear the date to unlock.",
+    scope: "admin-policy",
+    keywords: ["tax", "lock", "period", "close", "filing", "return"],
+    permission: "TAX_MASTER",
+    adapter: taxLockAdapter,
+    adminOnlyEdit: true,
+  },
   // ---------------------------------------------------------------- General
   {
     id: "print",
@@ -318,7 +377,7 @@ export function matchesQuery(entry: SettingEntry, query: string): boolean {
   return tokens.every((t) => haystack.includes(t));
 }
 
-export function canEditToggle(entry: ToggleSetting | SelectSetting, ctx: SettingsContext): boolean {
+export function canEditToggle(entry: ToggleSetting | SelectSetting | DateSetting, ctx: SettingsContext): boolean {
   return !entry.adminOnlyEdit || (ctx.role ?? "").toLowerCase() === "admin";
 }
 

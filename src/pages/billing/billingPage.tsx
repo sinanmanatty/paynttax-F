@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTotalRoundingStep } from "../../hooks/useTotalRoundingStep";
 import { withPartyIdentity } from "../../utils/printPartyIdentity";
 import { todayLocalDate } from "../../utils/localDate";
 import { useAuthStore } from "../../store/authStore";
@@ -525,6 +526,7 @@ export default function BillingPage() {
 
   const [discountAmount, setDiscountAmount] = useState(0);
   const [adjustmentAmount, setAdjustmentAmount] = useState(0);
+  const roundingStep = useTotalRoundingStep();
 
   // ── Popups ────────────────────────────────────────────────────────────────
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -1381,6 +1383,7 @@ export default function BillingPage() {
                   adjustmentAmount={adjustmentAmount}
                   onAdjustmentChange={setAdjustmentAmount}
                   onGrandTotalChange={setGrandTotal}
+                  roundingStep={loadedInvoice ? 0 : roundingStep}
                   offerDiscountAmount={offerDiscountAmount}
                   offerDiscountIncludedInItems
                 />

@@ -172,6 +172,7 @@ export type Tax = {
   input_tax_ledger_id?: number;
   sales_ledger_id?: number;
   output_tax_ledger_id?: number;
+  rcm_payable_ledger_id?: number | null;
   status: "Active" | "Inactive";
   admin_id?: number;
   created_by?: string;

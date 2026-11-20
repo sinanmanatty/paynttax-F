@@ -61,6 +61,7 @@ function buildPayload(f: any) {
     address: f?.address || "",
     local_address: f?.local_address || "",
     trn: f?.trn || "",
+    reverse_charge: !!f?.reverse_charge,
     zipcode: f?.zipcode || "",
     email: f?.email || "",
     country: f?.country || "",

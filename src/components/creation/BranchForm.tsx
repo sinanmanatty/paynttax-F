@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import CountrySelect from "../common/CountrySelect";
 import StateField from "../common/StateField";
 import { isStateValidForCountry } from "../../utils/countryStates";
+import { validateTaxId } from "../../utils/taxIdValidation";
 import { stateLabel, taxRegistrationLabel, taxRegistrationPlaceholder } from "../../utils/taxLabels";
 import { getTenantCountry } from "../../utils/tenant";
 import Select from "../common/Select";
@@ -40,6 +41,7 @@ export default function BranchForm({
     logo: null as string | null,
     status: "Active",
   });
+  const trnCheck = validateTaxId(form.country || getTenantCountry(), form.trn);
   const [warehouses, setWarehouses] = useState<Array<{ id: number; name: string; code: string; status: string; is_default: boolean }>>([]);
   const [warehouseLoading, setWarehouseLoading] = useState(true);
   const [warehouseError, setWarehouseError] = useState("");
@@ -361,7 +363,11 @@ export default function BranchForm({
               className="input"
               placeholder={taxRegistrationPlaceholder(form.country || getTenantCountry())}
               onChange={handleChange}
+              maxLength={40}
+              autoCapitalize="characters"
+              aria-invalid={!trnCheck.ok}
             />
+            {!trnCheck.ok && <p className="mt-1 text-xs text-red-600">{trnCheck.error}</p>}
           </div>
         </div>
         <div className="mt-3">

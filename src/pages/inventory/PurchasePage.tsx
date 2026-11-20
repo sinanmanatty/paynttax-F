@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useTotalRoundingStep } from "../../hooks/useTotalRoundingStep";
 import { withPartyIdentity } from "../../utils/printPartyIdentity";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronDown, ChevronUp } from "lucide-react";
@@ -23,6 +24,7 @@ import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import { usePrintModal } from "../../context/PrintModalContext";
 import CreatePurchaseFromModal from "../../components/billing&inventory/Createpurchasefrommodal";
 import { getProducts } from "../../services/creations/productService";
+import { getSupplierById } from "../../services/creations/supplierService";
 import {
   updateFormStateWithSharedMoreInfo,
   useSharedMoreInfoDefaults,
@@ -365,11 +367,39 @@ export default function PurchasePage() {
   // with the live invoice totals before saving. Informational only; null when no PO is being converted.
   const [poReference, setPoReference] = useState<PurchaseOrderReference | null>(null);
   const [adjustmentAmount, setAdjustmentAmount] = useState(0);
+  const roundingStep = useTotalRoundingStep();
+  // Reverse charge: from the selected supplier on a new purchase; the saved snapshot on a loaded one.
+  const [reverseCharge, setReverseCharge] = useState(false);
+  const loadedReverseChargeRef = useRef<boolean | null>(null);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
   const [savedPurchaseNo, setSavedPurchaseNo] = useState("");
   const [editingPurchaseId, setEditingPurchaseId] = useState<number | null>(null);
+
+  // New purchase: follow the selected supplier's reverse charge flag (also for PO prefill). A loaded
+  // purchase keeps its saved snapshot.
+  useEffect(() => {
+    if (editingPurchaseId) return; // loaded purchase: the loader set the saved snapshot
+    const id = Number(formState.supplier_id);
+    if (!(id > 0)) {
+      setReverseCharge(false);
+      return;
+    }
+    let cancelled = false;
+    getSupplierById(id)
+      .then((res) => {
+        const s = res?.data?.data ?? res?.data;
+        if (!cancelled) setReverseCharge(!!s?.reverse_charge);
+      })
+      .catch(() => {
+        if (!cancelled) setReverseCharge(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [formState.supplier_id, editingPurchaseId]);
+
   const unsavedNavigationWarning = useDocumentUnsavedWarning({
     formState,
     pageName: "Purchase",
@@ -501,6 +531,8 @@ export default function PurchasePage() {
           ]),
         );
         const loaded = res.data?.data ?? res.data;
+        loadedReverseChargeRef.current = !!loaded.reverse_charge;
+        setReverseCharge(!!loaded.reverse_charge);
         setPurchaseNo(loaded.purchase_no || fallbackNo || "");
         setPurchaseDate(String(loaded.purchase_date || "").split("T")[0] || todayLocalDate());
         setFormState((prev) => ({
@@ -831,6 +863,7 @@ export default function PurchasePage() {
       setPoReference(null);
       setAdjustmentAmount(0);
       setEditingPurchaseId(null);
+      loadedReverseChargeRef.current = null;
       setPrefillItems(null);
       setProductTableResetKey((key) => key + 1);
       setPaymentLoadKey((k) => k + 1);
@@ -871,6 +904,7 @@ export default function PurchasePage() {
     setPoReference(null);
     setAdjustmentAmount(0);
     setEditingPurchaseId(null);
+    loadedReverseChargeRef.current = null;
     setPaymentLoadKey((k) => k + 1);
   };
 
@@ -978,6 +1012,8 @@ export default function PurchasePage() {
                   adjustmentAmount={adjustmentAmount}
                   onAdjustmentChange={setAdjustmentAmount}
                   onGrandTotalChange={setGrandTotal}
+                  roundingStep={editingPurchaseId ? 0 : roundingStep}
+                  reverseCharge={reverseCharge}
                 />
               </div>
             </div>

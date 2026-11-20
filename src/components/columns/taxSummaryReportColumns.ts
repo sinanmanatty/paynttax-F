@@ -13,6 +13,17 @@ export const taxSummaryReportColumns: Column<any>[] = [
   { key: "taxModelName", label: "TAX MODEL" },
   { key: "taxName", label: "TAX" },
   {
+    key: "taxCategory",
+    label: "CATEGORY",
+    render: (row) =>
+      ({
+        standard: "Standard",
+        zero_rated: "Zero rated",
+        exempt: "Exempt",
+        out_of_scope: "Out of scope",
+      } as Record<string, string>)[row.taxCategory] || "-",
+  },
+  {
     key: "componentName",
     label: "COMPONENT",
     render: (row) => row.componentName || "-",

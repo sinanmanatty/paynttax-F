@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { getSupplierById } from "../../services/creations/supplierService";
 import { withPartyIdentity } from "../../utils/printPartyIdentity";
 import { useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -179,6 +180,11 @@ export default function PurchaseReturnPage() {
 
   const [discountAmount, setDiscountAmount] = useState(0);
   const [adjustmentAmount, setAdjustmentAmount] = useState(0);
+  // Reverse charge: from the source purchase's snapshot (or the supplier when unlinked); a loaded return
+  // keeps its own snapshot. Refund then excludes tax, as the backend computes it.
+  const [reverseCharge, setReverseCharge] = useState(false);
+  const [sourceReverseCharge, setSourceReverseCharge] = useState<boolean | null>(null);
+  const loadedReturnReverseChargeRef = useRef<boolean | null>(null);
 
   const [basicOpen, setBasicOpen] = usePersistentBooleanState(
     "paynttax.purchaseReturn.header.basicOpen",
@@ -229,6 +235,32 @@ export default function PurchaseReturnPage() {
   const [sourceLines, setSourceLines] = useState<ReturnableItem[]>([]);
   const [editingReturnId, setEditingReturnId] = useState<number | null>(null);
 
+  // New return: linked purchase snapshot wins; an unlinked return follows the supplier's flag.
+  useEffect(() => {
+    if (editingReturnId) return; // loaded return: the loader set its saved snapshot
+    if (formState.purchase_id) {
+      setReverseCharge(!!sourceReverseCharge);
+      return;
+    }
+    const id = Number(formState.supplier_id);
+    if (!(id > 0)) {
+      setReverseCharge(false);
+      return;
+    }
+    let cancelled = false;
+    getSupplierById(id)
+      .then((res) => {
+        const sup = res?.data?.data ?? res?.data;
+        if (!cancelled) setReverseCharge(!!sup?.reverse_charge);
+      })
+      .catch(() => {
+        if (!cancelled) setReverseCharge(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [editingReturnId, formState.purchase_id, formState.supplier_id, sourceReverseCharge]);
+
   const loadNextReturnNo = () => {
     getNextReturnNo()
       .then((res) => {
@@ -264,6 +296,7 @@ export default function PurchaseReturnPage() {
     setSelectedUnitIds([]);
     unitReturnIdempotencyRef.current = null;
     setSourceLines([]);
+    setSourceReverseCharge(null);
     returnableLimitRef.current = new Map();
     returnableBaseLimitRef.current = new Map();
 
@@ -288,6 +321,7 @@ export default function PurchaseReturnPage() {
           // the return follows the purchase's tax mode, so previewed rows read the saved source rates correctly
           tax_mode: data.tax_mode || "exclusive",
         }));
+        setSourceReverseCharge(!!data.reverse_charge);
 
         const items = data.items as ReturnableItem[];
         // fix #5: store returnable limits for validation
@@ -348,6 +382,8 @@ export default function PurchaseReturnPage() {
     getPurchaseReturnById(returnId)
       .then((res) => {
         const loaded = res.data?.data ?? res.data;
+        loadedReturnReverseChargeRef.current = !!loaded.reverse_charge;
+        setReverseCharge(!!loaded.reverse_charge);
         setFormState((prev) => ({
           ...prev,
           return_no: loaded.return_no || "",
@@ -679,6 +715,7 @@ export default function PurchaseReturnPage() {
       setDiscountAmount(0);
       setAdjustmentAmount(0);
       setEditingReturnId(null);
+      loadedReturnReverseChargeRef.current = null;
       loadNextReturnNo();
     } catch (err: unknown) {
       toast.error(apiErrorMessage(
@@ -724,6 +761,7 @@ export default function PurchaseReturnPage() {
     setSelectedUnitIds([]);
     unitReturnIdempotencyRef.current = null;
     setSourceLines([]);
+    setSourceReverseCharge(null);
     returnableLimitRef.current = new Map();
     returnableBaseLimitRef.current = new Map();
     setSubTotal(0);
@@ -733,6 +771,7 @@ export default function PurchaseReturnPage() {
     setDiscountAmount(0);
     setAdjustmentAmount(0);
     setEditingReturnId(null);
+    loadedReturnReverseChargeRef.current = null;
   };
 
   return (
@@ -860,6 +899,7 @@ export default function PurchaseReturnPage() {
                   discountAmount={discountAmount}
                   onDiscountChange={(_pct, amt) => setDiscountAmount(amt)}
                   adjustmentAmount={adjustmentAmount}
+                  reverseCharge={reverseCharge}
                   onAdjustmentChange={setAdjustmentAmount}
                   onGrandTotalChange={setGrandTotal}
                 />

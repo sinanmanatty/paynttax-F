@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PageType } from "../../types/pageTypes";
 import { summaryData } from "../../data/Billing/summaryData";
 import { DiscountModal } from "../POS/DiscountModal";
 import { AdditionalChargeModal } from "../POS/AdditionalChargeModal";
 import { CirclePlus } from "lucide-react";
 import { round2 } from "../../utils/taxCalculation";
+import { roundOffFor } from "../../hooks/useTotalRoundingStep";
 import Select from "../common/Select";
 import {
   printTaxableAmountLabel,
@@ -60,6 +61,11 @@ interface SummaryProps {
   // the backend remains the sole source of truth for the actual invoice total.
   offerDiscountAmount?: number;
   offerDiscountIncludedInItems?: boolean;
+  // Company Round Off step (0 / undefined = off). When > 0 the Round Off (adjustment) is prefilled so the
+  // total lands on a multiple of the step; a manually entered adjustment is never overwritten.
+  roundingStep?: number;
+  // Reverse charge purchase/return: tax is self-assessed, so the payable excludes it.
+  reverseCharge?: boolean;
 }
 
 export default function SummaryCard({
@@ -79,12 +85,27 @@ export default function SummaryCard({
   onGrandTotalChange,
   offerDiscountAmount = 0,
   offerDiscountIncludedInItems = false,
+  roundingStep = 0,
+  reverseCharge = false,
 }: SummaryProps) {
   const baseData = summaryData[type];
 
   const [showDiscount, setShowDiscount] = useState(false);
   const [showAdjustment, setShowAdjustment] = useState(false);
   const [discountPct, setDiscountPct] = useState(0);
+  const lastAutoRoundOff = useRef(0);
+
+  // Auto Round Off: only while the adjustment is empty or still our own last automatic value.
+  useEffect(() => {
+    if (!roundingStep || roundingStep <= 0) return;
+    const base = itemsTotal - (reverseCharge ? taxAmount : 0) - discountAmount - (offerDiscountIncludedInItems ? 0 : offerDiscountAmount);
+    const next = roundOffFor(base, roundingStep);
+    const mayAuto = adjustmentAmount === 0 || adjustmentAmount === lastAutoRoundOff.current;
+    if (mayAuto && next !== adjustmentAmount) {
+      lastAutoRoundOff.current = next;
+      onAdjustmentChange(next);
+    }
+  }, [roundingStep, reverseCharge, taxAmount, itemsTotal, discountAmount, offerDiscountAmount, offerDiscountIncludedInItems, adjustmentAmount, onAdjustmentChange]);
 
   if (!baseData) return null;
 
@@ -112,8 +133,9 @@ export default function SummaryCard({
   // exactly -- round the same way here. Other documents keep 4dp.
   const toPayable = (v: number) =>
     type === "billing" || type === "sales_return" || type === "service_invoice" ? round2(v) : v;
+  const rcmTax = reverseCharge ? taxAmount : 0;
   const grandTotal = toPayable(
-    itemsTotal - discountAmount + adjustmentAmount - offerAdjustment,
+    itemsTotal - rcmTax - discountAmount + adjustmentAmount - offerAdjustment,
   );
 
   useEffect(() => {
@@ -168,7 +190,7 @@ export default function SummaryCard({
   const handleDiscountDone = (pct: number, amt: number) => {
     setDiscountPct(pct);
     onDiscountChange(pct, amt);
-    onGrandTotalChange(toPayable(itemsTotal - amt + adjustmentAmount - offerAdjustment));
+    onGrandTotalChange(toPayable(itemsTotal - rcmTax - amt + adjustmentAmount - offerAdjustment));
   };
 
   const handleAdjustmentDone = (charges: { amount: number; type: string }[]) => {
@@ -178,7 +200,7 @@ export default function SummaryCard({
       0,
     );
     onAdjustmentChange(total);
-    onGrandTotalChange(toPayable(itemsTotal - discountAmount + total - offerAdjustment));
+    onGrandTotalChange(toPayable(itemsTotal - rcmTax - discountAmount + total - offerAdjustment));
   };
 
   return (
@@ -275,6 +297,12 @@ export default function SummaryCard({
           </div>
         ))}
       </div>
+      {reverseCharge && taxAmount > 0 && (
+        <p role="note" className="border-t border-gray-200 px-4 py-2 text-xs text-amber-800 bg-amber-50">
+          Reverse charge: tax {fmt(taxAmount)} is not paid to the supplier. It is booked as input tax and
+          reverse charge payable.
+        </p>
+      )}
 
       <DiscountModal
         open={showDiscount}

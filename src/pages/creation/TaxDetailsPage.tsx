@@ -191,6 +191,7 @@ export default function TaxDetailsPage() {
         { label: "Input Tax Ledger", id: tax.input_tax_ledger_id },
         { label: "Sales Ledger", id: tax.sales_ledger_id },
         { label: "Output Tax Ledger", id: tax.output_tax_ledger_id },
+        { label: "Reverse Charge Payable Ledger", id: tax.rcm_payable_ledger_id },
       ]
     : [];
 
