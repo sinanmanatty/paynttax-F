@@ -94,10 +94,14 @@ export default function SummaryCard({
   const [showAdjustment, setShowAdjustment] = useState(false);
   const [discountPct, setDiscountPct] = useState(0);
   const lastAutoRoundOff = useRef(0);
+  // Set once the user commits an adjustment by hand (even 0) so auto round-off never overrides it.
+  const manualAdjustment = useRef(false);
 
   // Auto Round Off: only while the adjustment is empty or still our own last automatic value.
   useEffect(() => {
+    if (!itemsTotal) manualAdjustment.current = false; // form cleared: auto round-off active again
     if (!roundingStep || roundingStep <= 0) return;
+    if (manualAdjustment.current) return;
     const base = itemsTotal - (reverseCharge ? taxAmount : 0) - discountAmount - (offerDiscountIncludedInItems ? 0 : offerDiscountAmount);
     const next = roundOffFor(base, roundingStep);
     const mayAuto = adjustmentAmount === 0 || adjustmentAmount === lastAutoRoundOff.current;
@@ -199,6 +203,7 @@ export default function SummaryCard({
         sum + (c.type === "Credit" ? -c.amount : c.amount),
       0,
     );
+    manualAdjustment.current = true;
     onAdjustmentChange(total);
     onGrandTotalChange(toPayable(itemsTotal - rcmTax - discountAmount + total - offerAdjustment));
   };
