@@ -63,5 +63,5 @@ export function useOfflineSync() {
     return () => clearInterval(t);
   }, [online, pending, runSync]);
 
-  return { online, pending, conflicts, numbersLeft, refreshCounts };
+  return { online, pending, conflicts, numbersLeft, refreshCounts, runSync };
 }

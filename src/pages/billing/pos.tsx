@@ -79,6 +79,8 @@ import { findProductByBarcode } from "../../utils/barcodeMatch";
 import { hasPayableItems } from "./posCheckoutGuards";
 import { useOfflineSync } from "../../offline/useOfflineSync";
 import OfflineConflictsModal from "../../components/offline/OfflineConflictsModal";
+import TerminalSetupModal from "../../components/offline/TerminalSetupModal";
+import { getTerminalId } from "../../offline/offlineBilling";
 import { blockEditWhileBrowsing, browsedInvoiceTotal, createBrowseStash, type ActiveSaleSnapshot } from "./posBrowseStash";
 import { round4 } from "../../utils/taxCalculation";
 import { calcPreviewSalesLine, registerMarginProducts } from "../../utils/marginPreview";
@@ -170,6 +172,8 @@ const normalizeProduct = (product: any) => {
 export default function POS() {
   const offlineSync = useOfflineSync();
   const [showOfflineConflicts, setShowOfflineConflicts] = useState(false);
+  const [showTerminalSetup, setShowTerminalSetup] = useState(false);
+  const [terminalId, setTerminalIdState] = useState(() => getTerminalId());
   const businessCategory = useAuthStore((state) => state.businessCategory);
   const canUseSerializedInventory = businessCategory === "HYPERMARKET";
   const navigate = useNavigate();
@@ -1949,23 +1953,43 @@ export default function POS() {
     // pinned to LTR structurally — the visible text still translates via
     // the language dictionary regardless of this.
     <>
-      {(!offlineSync.online || offlineSync.pending > 0 || offlineSync.conflicts > 0) && (
-        <div
-          role="status"
-          className={`fixed right-3 top-2 z-[60] rounded-md px-3 py-1 text-xs font-bold text-white shadow ${
-            offlineSync.conflicts > 0 ? "bg-orange-600" : offlineSync.online ? "bg-amber-500" : "bg-red-600"
-          }`}
+      <div
+        role="status"
+        className="fixed right-3 top-2 z-[60] flex items-center gap-1.5"
+      >
+        <button
+          type="button"
+          onClick={() => setShowTerminalSetup(true)}
+          title="Configure Terminal Register ID"
+          className="rounded-md bg-gray-800/80 hover:bg-gray-900 px-2 py-1 text-xs font-mono font-semibold text-white shadow backdrop-blur transition-colors"
         >
-          {offlineSync.online ? "Online" : "Offline Mode"}
-          {offlineSync.pending > 0 ? ` · ${offlineSync.pending} bill(s) waiting to sync` : ""}
-          {!offlineSync.online && offlineSync.numbersLeft !== null ? ` · ${offlineSync.numbersLeft} numbers left` : ""}
-          {offlineSync.conflicts > 0 && (
-            <button type="button" className="ml-2 underline" onClick={() => setShowOfflineConflicts(true)}>
-              {offlineSync.conflicts} sync conflict{offlineSync.conflicts > 1 ? "s" : ""}
-            </button>
-          )}
-        </div>
-      )}
+          {terminalId}
+        </button>
+        {(!offlineSync.online || offlineSync.pending > 0 || offlineSync.conflicts > 0) && (
+          <div
+            className={`rounded-md px-3 py-1 text-xs font-bold text-white shadow ${
+              offlineSync.conflicts > 0 ? "bg-orange-600" : offlineSync.online ? "bg-amber-500" : "bg-red-600"
+            }`}
+          >
+            {offlineSync.online ? "Online" : "Offline Mode"}
+            {offlineSync.pending > 0 ? ` · ${offlineSync.pending} bill(s) waiting to sync` : ""}
+            {!offlineSync.online && offlineSync.numbersLeft !== null ? ` · ${offlineSync.numbersLeft} numbers left` : ""}
+            {offlineSync.conflicts > 0 && (
+              <button type="button" className="ml-2 underline" onClick={() => setShowOfflineConflicts(true)}>
+                {offlineSync.conflicts} sync conflict{offlineSync.conflicts > 1 ? "s" : ""}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      <TerminalSetupModal
+        open={showTerminalSetup}
+        onClose={() => setShowTerminalSetup(false)}
+        onSaved={(newId) => {
+          setTerminalIdState(newId);
+          void offlineSync.runSync();
+        }}
+      />
       <OfflineConflictsModal
         open={showOfflineConflicts}
         onClose={() => { setShowOfflineConflicts(false); void offlineSync.refreshCounts(); }}

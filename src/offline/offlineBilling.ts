@@ -10,6 +10,7 @@ export const DEFAULT_TERMINAL_ID = "POS1";
 const TERMINAL_RE = /^[A-Za-z0-9]{1,12}$/;
 
 type StorageLike = Pick<Storage, "getItem">;
+type StorageWritable = Pick<Storage, "getItem" | "setItem">;
 
 export function getTerminalId(storage?: StorageLike): string {
   try {
@@ -18,6 +19,19 @@ export function getTerminalId(storage?: StorageLike): string {
     return TERMINAL_RE.test(raw) ? raw.toUpperCase() : DEFAULT_TERMINAL_ID;
   } catch {
     return DEFAULT_TERMINAL_ID;
+  }
+}
+
+/** Set and persist terminal ID if valid (1-12 letters/digits). Returns true on success. */
+export function setTerminalId(newId: string, storage?: StorageWritable): boolean {
+  const clean = (newId || "").trim().toUpperCase();
+  if (!TERMINAL_RE.test(clean)) return false;
+  try {
+    const s = storage ?? (typeof localStorage === "undefined" ? undefined : localStorage);
+    s?.setItem(TERMINAL_STORAGE_KEY, clean);
+    return true;
+  } catch {
+    return false;
   }
 }
 

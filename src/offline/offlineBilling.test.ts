@@ -7,6 +7,7 @@ import {
   DEFAULT_TERMINAL_ID,
   getTenantId,
   getTerminalId,
+  setTerminalId,
   isNetworkFailure,
   offlineBlockReason,
   OutOfNumbersError,
@@ -34,6 +35,21 @@ describe("terminal and tenant lookup", () => {
   it("falls back to POS1 for missing or server-invalid ids", () => {
     expect(getTerminalId(store({}))).toBe(DEFAULT_TERMINAL_ID);
     expect(getTerminalId(store({ "paynttax.terminalId": "POS-1" }))).toBe(DEFAULT_TERMINAL_ID);
+  });
+  it("validates and stores new terminal ids", () => {
+    const memory: Record<string, string> = {};
+    const mockStorage = {
+      getItem: (k: string) => memory[k] ?? null,
+      setItem: (k: string, v: string) => { memory[k] = v; },
+    };
+    expect(setTerminalId("till2", mockStorage)).toBe(true);
+    expect(memory["paynttax.terminalId"]).toBe("TILL2");
+    expect(getTerminalId(mockStorage)).toBe("TILL2");
+
+    // Invalid formats rejected
+    expect(setTerminalId("POS-1", mockStorage)).toBe(false);
+    expect(setTerminalId("THIS_IS_TOO_LONG_IDENTIFIER", mockStorage)).toBe(false);
+    expect(setTerminalId("", mockStorage)).toBe(false);
   });
   it("tenant is admin id, or admin_id for staff", () => {
     expect(getTenantId(store({ user: JSON.stringify({ id: 5 }) }))).toBe(5);
