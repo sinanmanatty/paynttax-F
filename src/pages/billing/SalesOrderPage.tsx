@@ -19,6 +19,7 @@ import BillingBasicInfoFields from "../../components/Billing/BillingBasicInfoFie
 import ProductTable, {
   type InitialItem,
 } from "../../components/Billing/ProductTable";
+import { usePriceListResolver } from "../../components/Billing/usePriceListResolver";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import { formPrintExtras } from "../../utils/savedDocumentPrint";
@@ -227,6 +228,8 @@ export default function SalesOrderPage() {
     todayLocalDate(),
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
+  // UOM v3 S7: customer / default price list for newly picked lines (server-resolved; entered prices kept).
+  const listPriceResolver = usePriceListResolver(formState.customer_id, orderDate);
   useSharedMoreInfoDefaults(setFormState);
 
   // Tenant's own resolved currency, fetched once. Below, the fallback
@@ -703,6 +706,7 @@ export default function SalesOrderPage() {
               key={tableResetKey}
               type="sales_order"
               taxMode={formState.tax_mode || "exclusive"}
+              resolveListPrice={listPriceResolver}
               initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               toolbarRight={

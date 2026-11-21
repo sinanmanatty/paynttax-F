@@ -11,6 +11,12 @@ import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import ProductForm from "../../components/creation/productForm";
 // @ts-expect-error Phase 2 configurator is intentionally authored in JavaScript.
 import ProductUomConfigurator from "../../components/creation/ProductUomConfigurator";
+import NewProductUnitsStep, {
+  buildNewProductUnitsPayload,
+  useUnitsById,
+  validateNewProductUnits,
+// @ts-expect-error UOM v3 guided-creation step is authored in JavaScript like the configurator.
+} from "../../components/creation/NewProductUnitsStep";
 import type { ProductFormPayload } from "../../components/creation/productForm";
 import { productColumns } from "../../components/columns/productcolumn";
 import {
@@ -39,6 +45,69 @@ const formatNumber = (value: unknown, decimals = 2) => {
 
 const formatDateTime = (value: unknown) =>
   value ? new Date(String(value)).toLocaleString() : "-";
+
+// UOM v3 S5 guided creation (Spec 4.4): Details -> Units -> Review. Step 1 is the existing product form,
+// unchanged (tax selection included); step 2 adds the product's units; the server saves both in one request.
+const CREATE_STEPS = ["Details & base unit", "Units", "Review & create"];
+
+const needsBaseUnit = (fields: any) =>
+  Boolean(fields) && fields.item_type !== "service" && !fields.is_non_inventory && fields.tracking_mode === "quantity";
+
+function GuidedCreateSteps({ step, onBack }: { step: number; onBack: () => void }) {
+  return (
+    <nav aria-label="Create item steps" className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+      {CREATE_STEPS.map((label, index) => {
+        const n = index + 1;
+        return (
+          <span key={label} aria-current={n === step ? "step" : undefined}
+            className={`rounded-full px-3 py-1 ${n === step ? "bg-[#0146AD] text-white" : n < step ? "bg-blue-50 text-[#0146AD]" : "bg-slate-100 text-slate-500"}`}>
+            {n}. {label}
+          </span>
+        );
+      })}
+      {step > 1 && (
+        <button type="button" onClick={onBack} className="ml-auto text-[#0146AD] hover:underline">Back</button>
+      )}
+    </nav>
+  );
+}
+
+function GuidedCreateReview({ fields, unitRows, unitsById }: { fields: any; unitRows: any[]; unitsById: Map<number, any> }) {
+  const name = (id: unknown) => unitsById.get(Number(id))?.name ?? `Unit ${id}`;
+  const opening = (fields?.opening_stocks || []) as any[];
+  return (
+    <section aria-label="Review" className="space-y-3 text-sm">
+      <div className="rounded border border-slate-200 p-3">
+        <p><strong>{fields?.name || "Unnamed item"}</strong>{fields?.code ? ` · ${fields.code}` : ""}</p>
+        <p className="text-slate-600">Base unit: {needsBaseUnit(fields) ? name(fields?.unit_id) : "not stock-counted"}</p>
+      </div>
+      <div className="rounded border border-slate-200 p-3">
+        <p className="mb-1 font-semibold">Units</p>
+        {unitRows.length === 0 ? <p className="text-slate-500">Base unit only</p> : (
+          <ul className="list-disc pl-5">
+            {unitRows.map((row) => (
+              <li key={row.key}>
+                {name(row.unit_id)}: {row.mode === "VARIABLE" ? "Variable content" : `${row.mode === "EDITABLE" ? "Editable, default " : ""}${row.factor} × ${name(fields?.unit_id)}`}
+                {row.is_default_purchase ? " · default purchase" : ""}{row.is_default_sales ? " · default sales" : ""}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="rounded border border-slate-200 p-3">
+        <p className="mb-1 font-semibold">Opening stock</p>
+        {opening.length === 0 ? <p className="text-slate-500">None</p> : (
+          <ul className="list-disc pl-5">
+            {opening.map((row, index) => (
+              <li key={index}>{row.quantity} {name(row.unit_id)}{row.package_content_qty ? ` (content ${row.package_content_qty})` : ""}
+                {String(row.unit_id) !== String(fields?.unit_id) ? " · converted to the base unit by the server on save" : ""}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
 
 // ── Format raw product into table row with info array ─────────────────────────
 const formatProduct = (p: any, categoryNames: Map<number, string>) => ({
@@ -183,6 +252,11 @@ export default function AddProductPage() {
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
+  const [createStep, setCreateStep] = useState(1);
+  const [newUnits, setNewUnits] = useState<any[]>([]);
+  const savingRef = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const { byId: unitsById } = useUnitsById();
 
   const { filteredData, applyFilter } = useTableFilter(products);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -227,8 +301,34 @@ export default function AddProductPage() {
     setDrawerMode("create");
     setSelectedProduct(null);
     setFormData(null);
+    setCreateStep(1);
+    setNewUnits([]);
     setFormKey((key) => key + 1);
     setOpenDrawer(true);
+  };
+
+  const showError = (message: string) => {
+    setErrorMessage(message);
+    setErrorPopup(true);
+  };
+
+  // Drawer primary button: NEXT on steps 1-2 of guided creation, CREATE / UPDATE otherwise.
+  const handleDrawerSubmit = async () => {
+    if (drawerMode !== "create") return handleSubmit();
+    const fields = formData as any;
+    if (createStep === 1) {
+      if (!fields) return showError("Fill in the item details first");
+      if (needsBaseUnit(fields) && !fields.unit_id) return showError("Select a base unit for quantity-tracked items");
+      setCreateStep(needsBaseUnit(fields) && !fields.variantGroup ? 2 : 3);
+      return;
+    }
+    if (createStep === 2) {
+      const problem = validateNewProductUnits(newUnits, fields?.unit_id);
+      if (problem) return showError(problem);
+      setCreateStep(3);
+      return;
+    }
+    return handleSubmit();
   };
 
   // ── Edit ──────────────────────────────────────────────────────────────────────
@@ -313,7 +413,9 @@ export default function AddProductPage() {
 
   // ── Submit ────────────────────────────────────────────────────────────────────
   const handleSubmit = async () => {
-    if (!formData) return;
+    if (!formData || savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
     try {
       const { variantGroup, ...sharedFields } = formData as any;
       let createdProductId: number | null = null;
@@ -339,9 +441,13 @@ export default function AddProductPage() {
           setSuccessMessage("Size Group Updated Successfully");
         }
       } else if (drawerMode === "create") {
-        const response = await createProduct({ ...sharedFields, base_unit_id: needsBase ? sharedFields.unit_id : null });
+        const units = needsBase && newUnits.length ? buildNewProductUnitsPayload(newUnits, unitsById) : undefined;
+        const response = await createProduct({ ...sharedFields, base_unit_id: needsBase ? sharedFields.unit_id : null,
+          ...(units ? { units } : {}) });
         createdProductId = Number(response.data?.data?.id) || null;
-        setSuccessMessage("Product created. Configure purchase and sales units below.");
+        setSuccessMessage(units ? "Product and its units created." : "Product created. Configure purchase and sales units below.");
+        setNewUnits([]);
+        setCreateStep(1);
       } else {
         if (!selectedProduct) return;
         await updateProduct(selectedProduct.id, formData);
@@ -362,8 +468,13 @@ export default function AddProductPage() {
       setOpenDrawer(false);
       setSuccessOpen(true);
     } catch (error: any) {
-      setErrorMessage(error?.response?.data?.detail || "Something went wrong");
+      const detail = error?.response?.data?.detail;
+      setErrorMessage(typeof detail === "string" ? detail
+        : Array.isArray(detail) ? detail.map((d: any) => d?.msg).filter(Boolean).join("; ") : "Something went wrong");
       setErrorPopup(true);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
@@ -423,15 +534,28 @@ export default function AddProductPage() {
         open={openDrawer}
         onClose={() => setOpenDrawer(false)}
         title={drawerMode === "create" ? "Create Item" : "Edit Item"}
-        submitLabel={drawerMode === "create" ? "CREATE" : "UPDATE"}
-        onSubmit={handleSubmit}
+        submitLabel={saving ? "SAVING…" : drawerMode === "create" ? (createStep < 3 ? "NEXT" : "CREATE") : "UPDATE"}
+        onSubmit={handleDrawerSubmit}
       >
-        <ProductForm
-          key={`${drawerMode}-${selectedProduct?.id ?? "new"}-${formKey}`}
-          mode={drawerMode}
-          initialData={selectedProduct}
-          setFormData={setFormData}
-        />
+        {drawerMode === "create" && (
+          <GuidedCreateSteps step={createStep} onBack={() => setCreateStep((step) => (
+            step === 3 && !(needsBaseUnit(formData) && !(formData as any)?.variantGroup) ? 1 : Math.max(1, step - 1)))} />
+        )}
+        <div className={drawerMode === "create" && createStep !== 1 ? "hidden" : undefined}>
+          <ProductForm
+            key={`${drawerMode}-${selectedProduct?.id ?? "new"}-${formKey}`}
+            mode={drawerMode}
+            initialData={selectedProduct}
+            setFormData={setFormData}
+          />
+        </div>
+        {drawerMode === "create" && createStep === 2 && (
+          <NewProductUnitsStep baseUnitId={(formData as any)?.unit_id} rows={newUnits} onChange={setNewUnits}
+            disabled={saving} />
+        )}
+        {drawerMode === "create" && createStep === 3 && (
+          <GuidedCreateReview fields={formData} unitRows={newUnits} unitsById={unitsById} />
+        )}
         {drawerMode === "edit" && selectedProduct && <ProductUomConfigurator
           product={selectedProduct} onChanged={loadProducts} />}
       </RightDrawer>

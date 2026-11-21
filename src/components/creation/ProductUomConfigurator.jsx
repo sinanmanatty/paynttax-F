@@ -3,12 +3,20 @@ import { getUnits } from "../../services/creations/unitService";
 import {
   createProductUnit, getProductUnits, setProductBaseUnit, updateProductUnit,
 } from "../../services/creations/productUomService";
+import LegacyBaseUnitAdoption from "./LegacyBaseUnitAdoption";
 
 const empty = {
   unit_id: "", purchase_enabled: false, sales_enabled: false,
   default_conversion_factor: "", is_package_unit: false,
   variable_package_size: false, purchase_price: "", sales_price: "", is_active: true,
+  // UOM v3 S2/S3
+  editable_content: false, min_content: "", max_content: "", pack_sizes: "",
+  is_default_purchase: false, is_default_sales: false,
 };
+
+const modeOf = (form) => (form.variable_package_size ? "VARIABLE" : form.editable_content ? "EDITABLE" : "FIXED");
+const packList = (text) => String(text || "").split(",").map((value) => value.trim()).filter(Boolean);
+const modeLabel = { FIXED: "Fixed", EDITABLE: "Editable", VARIABLE: "Variable" };
 
 const message = (error) => error?.response?.data?.detail || "Could not save product units";
 
@@ -72,6 +80,10 @@ export default function ProductUomConfigurator({ product, onChanged }) {
     if (!form.variable_package_size && !form.default_conversion_factor) {
       setError("Enter a default conversion factor"); return;
     }
+    if (form.editable_content && !form.is_package_unit) {
+      setError("Editable content requires a package unit"); return;
+    }
+    const mode = modeOf(form);
     const payload = {
       unit_id: Number(form.unit_id), purchase_enabled: form.purchase_enabled,
       sales_enabled: form.sales_enabled,
@@ -81,6 +93,12 @@ export default function ProductUomConfigurator({ product, onChanged }) {
       purchase_price: form.purchase_price || null,
       sales_price: form.sales_price || null,
       is_active: form.is_active,
+      conversion_mode: mode,
+      min_content: mode === "FIXED" ? null : form.min_content || null,
+      max_content: mode === "FIXED" ? null : form.max_content || null,
+      pack_sizes: mode === "FIXED" ? [] : packList(form.pack_sizes),
+      is_default_purchase: form.purchase_enabled && form.is_default_purchase,
+      is_default_sales: form.sales_enabled && form.is_default_sales,
     };
     setBusy(true); setError("");
     try {
@@ -108,6 +126,8 @@ export default function ProductUomConfigurator({ product, onChanged }) {
     {pending ? <p className="rounded bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800">
       Legacy Stock Reconciliation Pending. Product units are locked until historical stock is verified.
     </p> : null}
+    {pending && <LegacyBaseUnitAdoption product={product} units={units}
+      onAdopted={async () => { await reload(); onChanged?.(); }} />}
     {!loading && !base && !pending && <div className="space-y-2 rounded-md border border-slate-200 p-3">
       <label className="block text-sm font-medium">Base unit</label>
       <input className={field} placeholder="Search units" value={baseSearch} onChange={(event) => setBaseSearch(event.target.value)} />
@@ -125,11 +145,17 @@ export default function ProductUomConfigurator({ product, onChanged }) {
           <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 p-3 text-sm">
             <span><strong>{units.find((unit) => unit.id === row.unit_id)?.name || row.unit_id}</strong>
               {row.variable_package_size ? " · Variable package content required per transaction" : ` · 1 = ${row.default_conversion_factor} ${base.short_name || base.name}`}
+              {row.conversion_mode === "EDITABLE" ? " · Editable content" : ""}
               {row.purchase_enabled ? " · Purchase" : ""}{row.sales_enabled ? " · Sales" : ""}{!row.is_active ? " · Inactive" : ""}
+              {row.is_default_purchase ? " · Default purchase unit" : ""}{row.is_default_sales ? " · Default sales unit" : ""}
             </span>
-            <button type="button" onClick={() => { setEditing(row.id); setForm({ ...row,
+            <button type="button" onClick={() => { setEditing(row.id); setForm({ ...empty, ...row,
               unit_id: String(row.unit_id), default_conversion_factor: row.default_conversion_factor ?? "",
-              purchase_price: row.purchase_price ?? "", sales_price: row.sales_price ?? "" }); }}
+              purchase_price: row.purchase_price ?? "", sales_price: row.sales_price ?? "",
+              editable_content: row.conversion_mode === "EDITABLE",
+              min_content: row.min_content ?? "", max_content: row.max_content ?? "",
+              pack_sizes: (row.pack_sizes || []).join(", "),
+              is_default_purchase: Boolean(row.is_default_purchase), is_default_sales: Boolean(row.is_default_sales) }); }}
               className="text-[#0d254b] underline">Edit</button>
           </div>)}
       </div>
@@ -143,7 +169,21 @@ export default function ProductUomConfigurator({ product, onChanged }) {
           {options.map((unit) => <option key={unit.id} value={unit.id}>{unit.name} ({unit.short_name || unit.category})</option>)}
         </select>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{check("purchase_enabled", "Purchase eligible")}{check("sales_enabled", "Sales eligible")}
-          {check("is_package_unit", "Package unit")}{check("variable_package_size", "Variable package size")}{check("is_active", "Active")}</div>
+          {check("is_package_unit", "Package unit")}{check("variable_package_size", "Variable package size")}{check("is_active", "Active")}
+          {!form.variable_package_size && check("editable_content", "Editable content per transaction")}
+          {form.purchase_enabled && check("is_default_purchase", "Default purchase unit")}
+          {form.sales_enabled && check("is_default_sales", "Default sales unit")}</div>
+        <p className="text-xs text-slate-600">Conversion mode: <strong>{modeLabel[modeOf(form)]}</strong>
+          {modeOf(form) === "FIXED" ? " (factor locked on every line)" : modeOf(form) === "EDITABLE"
+            ? " (default factor, actual content may be entered per line)" : " (content required on every line)"}</p>
+        {modeOf(form) !== "FIXED" && <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label className="text-sm">Minimum content<input className={field} inputMode="decimal" value={form.min_content}
+            onChange={(event) => setForm({ ...form, min_content: event.target.value })} /></label>
+          <label className="text-sm">Maximum content<input className={field} inputMode="decimal" value={form.max_content}
+            onChange={(event) => setForm({ ...form, max_content: event.target.value })} /></label>
+          <label className="text-sm">Allowed contents<input className={field} value={form.pack_sizes} placeholder="e.g. 25, 40, 50"
+            onChange={(event) => setForm({ ...form, pack_sizes: event.target.value })} /></label>
+        </div>}
         {!form.variable_package_size && <label className="block text-sm">Default conversion factor
           <input className={field} inputMode="decimal" value={form.default_conversion_factor}
             onChange={(event) => setForm({ ...form, default_conversion_factor: event.target.value })} placeholder={`Base ${base.short_name || base.name} per unit`} />

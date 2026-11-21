@@ -3,7 +3,19 @@ import api from "../../api/api";
 export const getSalesStockAvailability = (productId: number, locationId: number) =>
   api.get(`/stock/sales-availability/${productId}`, { params: { location_id: locationId } });
 
+/** UOM v3 S4: display-only pack equivalents of the base-unit stock, worked out exactly by the server. */
+export interface StockUnitEquivalent {
+  unit_id: number;
+  unit: string;
+  factor: string;
+  whole_packs: string;
+  remainder_base_qty: string;
+}
+
 export interface StockItem {
+  unit_equivalents?: StockUnitEquivalent[];
+  /** UOM v3 S9: stock outside non-sellable locations. */
+  sellable_stock?: number | string;
   product_id: number;
   code?: string;
   barcode?: string | null;

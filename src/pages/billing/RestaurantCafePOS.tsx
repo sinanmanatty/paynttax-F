@@ -68,6 +68,8 @@ import { getCurrentShift, type ShiftDetail } from "../../services/billing/shiftS
 import { usePrintModal } from "../../context/PrintModalContext";
 import { getTenantCurrency } from "../../utils/printCompanyProfile";
 import PrinterTypeDialog from "../../components/print/PrinterTypeDialog";
+import PriceApprovalPanel from "../../components/Billing/PriceApprovalPanel";
+import { restaurantApprovalItems } from "../../components/Billing/minimumPriceLines";
 import InvoiceHistoryModal from "../../components/POS/InvoiceHistoryModal";
 import type { PrintMode } from "../../context/PrintSettingsContext";
 import {
@@ -78,7 +80,7 @@ import {
 } from "../../utils/restaurantBillPrint";
 import { printKotTicket, printDeliverySlip } from "../../utils/kotPrint";
 import { kotErrorMessage } from "../../utils/kotErrorMessage";
-import { createCheckoutStore, isUncertainOutcome } from "../../components/payment/checkoutIdempotency";
+import { createCheckoutStore, isUncertainOutcome, sendWithReservedKey } from "../../components/payment/checkoutIdempotency";
 
 // BILL-02: a KOT send whose outcome is unknown keeps its key + payload so a retry
 // is replayed (not duplicated) by the backend.
@@ -101,6 +103,7 @@ import { useCartPromotionPreviews } from "../../components/hooks/useCartPromotio
 import { priceCartLines, setOfferApplied } from "../../services/billing/promotionSelection";
 import { kotHasNoActiveItems, kotOpenAmount } from "../../utils/kotOpenAmount";
 import { countUnsentKitchenLines, hasSendableUnsentLines } from "../../utils/kotEligibility";
+import { getInventoryFeatures, resolvePrice } from "../../services/inventory/uomV3Service";
 
 // ─── shared response-shape helpers (mirrors pos.tsx's own copies) ─────────
 const extractRows = (response: any) => {
@@ -169,7 +172,36 @@ export default function RestaurantCafePOS() {
   // number to balance against. The server recomputes this from `items` +
   // discount_amount independently on Settle Bill (never trusts a client
   // total), so this is a preview for the cashier, not the source of truth.
-  const addItem = usePosOrderStore((s) => s.addItem);
+  const addItemToCart = usePosOrderStore((s) => s.addItem);
+  const applyListPriceToCart = usePosOrderStore((s) => s.applyListPrice);
+  // UOM v3 S7: customer / default price list for a line just added (tax-exclusive lists only; batch,
+  // edited and non-base-unit lines keep their price; sent KOT lines never change).
+  const [priceListsOn, setPriceListsOn] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    getInventoryFeatures()
+      .then((res: any) => {
+        const row = (res.data?.data || []).find((f: any) => f.feature === "PRICE_LISTS");
+        if (alive) setPriceListsOn(Boolean(row?.effective));
+      })
+      .catch(() => { if (alive) setPriceListsOn(false); });
+    return () => { alive = false; };
+  }, []);
+  const addItem = (product: Parameters<typeof addItemToCart>[0]) => {
+    addItemToCart(product);
+    const productId = Number((product as any).id);
+    if (!priceListsOn || !productId) return;
+    const addedRate = Number((product as any).price) || 0;
+    const customerId = Number(usePosOrderStore.getState().orderMeta?.customerId) || undefined;
+    resolvePrice({ product_id: productId, tax_mode: "exclusive", customer_id: customerId })
+      .then((res: any) => {
+        const found = res.data?.data;
+        if (!found || (found.source !== "customer_price_list" && found.source !== "default_price_list")) return;
+        if (found.tax_inclusive || !Number.isFinite(Number(found.price)) || Number(found.price) < 0) return;
+        applyListPriceToCart(productId, addedRate, Number(found.price));
+      })
+      .catch(() => { /* no list price: the line keeps its normal price */ });
+  };
   const addCombo = usePosOrderStore((s) => s.addCombo);
   const updateQty = usePosOrderStore((s) => s.updateQty);
   const setSaleUnit = usePosOrderStore((s) => s.setSaleUnit);
@@ -517,6 +549,9 @@ export default function RestaurantCafePOS() {
   const sendLockRef = useRef(false);
   const settleLockRef = useRef(false);
   const kotStoreRef = useRef(createCheckoutStore<any>());
+  // UOM v3 S6: settle key store, same lifecycle as retail POS. A key exists only after the minimum-price
+  // approval panel reserved one (enforcement effective); until then Settle Bill sends no key, exactly as before.
+  const settleStoreRef = useRef(createCheckoutStore<any>());
   const [settling, setSettling] = useState(false);
   const [lastKot, setLastKot] = useState<any>(null);
   const [discountModalOpen, setDiscountModalOpen] = useState(false);
@@ -1519,6 +1554,11 @@ export default function RestaurantCafePOS() {
 
     let currentPosOrder = posOrder;
     let invoiceRequestSent = false;
+    // UOM v3 S6: with a reserved key, both settle paths send it as the invoice idempotency key, so the server
+    // binds below-minimum approvals to this bill (key:<key>) and replays instead of duplicating a retried bill.
+    // The server-side rules (binding, exact price, one-time consumption) are in pricingService.
+    const sendKeyed = <T,>(content: unknown, body: any, send: (request: any) => Promise<T>): Promise<T> =>
+      sendWithReservedKey(settleStoreRef.current, content, body, send);
     settleLockRef.current = true;
     setSettling(true);
     try {
@@ -1610,7 +1650,11 @@ export default function RestaurantCafePOS() {
         };
 
         invoiceRequestSent = true;
-        const res = await settlePosOrder(currentPosOrder.id, settlePayload);
+        const orderId = currentPosOrder.id;
+        const res = await sendKeyed(
+          { path: "v2", order: orderId, customer: settlePayload.customer_id ?? null,
+            discount: settlePayload.discount_amount ?? 0, kot_items: billedKotItems },
+          settlePayload, (body) => settlePosOrder(orderId, body));
         invoice = res?.invoice ?? res;
         settledOrder = res?.order ?? null;
       } else {
@@ -1664,7 +1708,11 @@ export default function RestaurantCafePOS() {
         };
 
         invoiceRequestSent = true;
-        const res = await createInvoice(payload);
+        const res = await sendKeyed(
+          { path: "legacy", kots: activeKotIds, customer: payload.customer_id ?? null,
+            discount: payload.discount_amount ?? 0,
+            items: items.map((l) => [l.product_id, l.qty, l.rate, l.sales_unit_id, l.package_content_qty, l.kot_item_id]) },
+          payload, (body) => createInvoice(body));
         invoice = (res as any)?.data?.data ?? (res as any)?.data;
       }
 
@@ -2384,6 +2432,17 @@ export default function RestaurantCafePOS() {
             onPrintDeliverySlip={handlePrintDeliverySlip}
             settlementUnavailableReason={v2SettlementBlockedReason}
             holdUnavailableReason={v2HoldBlockedReason}
+          />
+          {/* UOM v3 S6: below-minimum approvals for this bill. Renders nothing while enforcement is off. Approvals
+              bind to the reserved settle key that Settle Bill then sends; posting re-checks and consumes them. */}
+          <PriceApprovalPanel
+            // The bill's lines in cart order (the KOT lines when the order has any, as Settle bills them; charge
+            // and fee lines never share the bill discount) with qty and line discount, plus the bill discount, so
+            // each line's net unit price matches posting. Combo lines take their share but are not checked (F2).
+            getItems={() => restaurantApprovalItems(usePosOrderStore.getState().cart)}
+            getHeaderDiscount={() => usePosOrderStore.getState().orderMeta.discountAmount || 0}
+            customerId={orderMeta.customerId ?? null}
+            getDocumentKey={() => settleStoreRef.current.reserveKey()}
           />
         </div>
       </div>

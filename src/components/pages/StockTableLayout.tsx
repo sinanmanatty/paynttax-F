@@ -33,6 +33,20 @@ type StockMovementRow = {
   note: string;
 };
 
+// UOM v3 S4: "2 Bag + 5 Kg" per fixed pack unit, from the server's exact figures (nothing converted here).
+const trimQty = (value: string) =>
+  value.includes(".") ? value.replace(/0+$/, "").replace(/\.$/, "") : value;
+export function packEquivalentText(item: StockItem): string {
+  const base = stockUnitLabel(item);
+  return (item.unit_equivalents || [])
+    .map((eq) => {
+      const remainder = trimQty(String(eq.remainder_base_qty));
+      return `${trimQty(String(eq.whole_packs))} ${eq.unit}${Number(remainder) > 0 ? ` + ${remainder} ${base}` : ""}`
+        + ` (1 ${eq.unit} = ${trimQty(String(eq.factor))} ${base})`;
+    })
+    .join("; ");
+}
+
 export function mapStockItem(item: StockItem): StockRow {
   const fmt = (n: number) => (n ?? 0).toFixed(3);
 
@@ -82,6 +96,8 @@ export function mapStockItem(item: StockItem): StockRow {
       { label: "Reorder Level", value: `${item.reorder_level} ${stockUnitLabel(item)}` },
       { label: "Opening Stock", value: `${item.opening_stock_qty} ${stockUnitLabel(item)}` },
       { label: "Opening Stock Cost", value: fmt(item.opening_stock_cost) },
+      ...(item.unit_equivalents?.length
+        ? [{ label: "Stock in packs", value: packEquivalentText(item) }] : []),
     ],
   };
 

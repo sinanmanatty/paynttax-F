@@ -31,6 +31,9 @@ const config: CreationListPageConfig<StockLocation> = {
         ? Number(f.vehicle_id)
         : undefined,
     additional_info: f?.additional_info || "",
+    // UOM v3 S9: Damaged / Expired / Quarantine locations are never sellable (server-enforced)
+    purpose: f?.purpose || "NORMAL",
+    is_sellable: (f?.purpose || "NORMAL") === "NORMAL" ? f?.is_sellable !== false : false,
     ...(f?.warehouse_mode === "ready" ? {
       ...(f?.warehouse_id ? { warehouse_id: Number(f.warehouse_id) } : {}),
       status: f?.status || "Active",

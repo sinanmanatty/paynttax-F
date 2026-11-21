@@ -53,6 +53,11 @@ export const purchaseSubmenuItems: SidebarItem[] = [
     path: "/inventory/stock-adjustment",
     permission: "STOCK_ADJUSTMENT",
   },
+  {
+    name: "Units, Pricing & Returns",
+    path: "/inventory/units-pricing",
+    permission: "INVENTORY",
+  },
 ];
 
 export const inventorySubmenuItems: SidebarItem[] = [

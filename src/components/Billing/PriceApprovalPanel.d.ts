@@ -1,0 +1,19 @@
+// Types for PriceApprovalPanel.jsx (UOM v3 S12: below-minimum price approvals on the billing screen).
+import type { ReactElement } from "react";
+import type { ApprovalItem, MinimumCheckLine } from "./minimumPriceLines";
+
+export interface PriceApprovalPanelProps {
+  getItems: () => ApprovalItem[] | null | undefined;
+  getHeaderDiscount?: () => unknown;
+  customerId?: number | null;
+  documentKey?: string | null;
+  getDocumentKey?: () => string | null | undefined;
+  invoiceId?: number | null;
+}
+
+export function checkLines(items: ApprovalItem[] | null | undefined, headerDiscount?: unknown): MinimumCheckLine[];
+export function approvalPrice(line: { net_rate?: unknown; rate?: unknown }): unknown;
+export function lineState(line: { approvals?: Record<string, unknown>[] }):
+  { kind: "approved" | "pending" | "stale" | "rejected" | "none"; approval?: Record<string, unknown> };
+
+export default function PriceApprovalPanel(props: PriceApprovalPanelProps): ReactElement | null;

@@ -15,6 +15,8 @@ import {
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
+import PriceApprovalPanel from "../../components/Billing/PriceApprovalPanel";
+import { usePriceListResolver } from "../../components/Billing/usePriceListResolver";
 import ProductTable, {
   type InitialItem,
 } from "../../components/Billing/ProductTable";
@@ -531,6 +533,8 @@ export default function BillingPage() {
   const [editingInvoiceId, setEditingInvoiceId] = useState<number | null>(null);
   const [loadedInvoice, setLoadedInvoice] = useState<InvoiceOut | null>(null);
   const historicalInvoice = isHistoricalInvoice(loadedInvoice?.status) ? loadedInvoice : null;
+  // UOM v3 S7: price list for newly picked lines (never for a historical invoice).
+  const listPriceResolver = usePriceListResolver(formState.customer_id, invoiceDate, Boolean(historicalInvoice));
   const [pendingKotInvoice, setPendingKotInvoice] =
     useState<PendingKotInvoice | null>(null);
   const banks = usePrintableBanks();
@@ -1333,6 +1337,7 @@ export default function BillingPage() {
               declinedOfferCampaignIds={declinedOfferCampaignIds}
               onToggleCartPromotion={toggleCartPromotion}
               offerCurrency={formState.currency || tenantCurrency || undefined}
+              resolveListPrice={listPriceResolver}
               rewardDisplayLines={displayRewardLines.map((line) => {
                 const priced = calcPreviewSalesLine(line, formState.tax_mode === "inclusive" ? "inclusive" : "exclusive");
                 return { line, taxAmount: priced.tax_amt, total: priced.total };
@@ -1340,6 +1345,18 @@ export default function BillingPage() {
               onTaxRateChange={setTaxRate}
               onTaxComponentsChange={setTaxComponents}
             />
+
+            {!historicalInvoice && (
+              <PriceApprovalPanel
+                // The lines Save sends (same filter and order) and the invoice discount, so each line's net
+                // unit price is computed exactly as posting will (audit F2).
+                getItems={() => (getItemsRef.current ? getItemsRef.current() : []).filter(isValidInvoiceItem)}
+                getHeaderDiscount={() => discountAmount}
+                customerId={formState.customer_id || null}
+                documentKey={submissionKey.current}
+                invoiceId={editingInvoiceId}
+              />
+            )}
 
             <div className="grid grid-cols-1 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe] lg:grid-cols-12">
               <div className="lg:col-span-7">
