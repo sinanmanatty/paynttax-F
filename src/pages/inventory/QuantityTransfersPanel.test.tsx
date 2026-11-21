@@ -28,11 +28,12 @@ describe("QuantityTransfersPanel available stock", () => {
     await waitFor(() => expect(screen.getByRole("option", { name: "Widget" })).toBeTruthy());
     fireEvent.change(src, { target: { value: "1" } });
     fireEvent.change(screen.getAllByRole("combobox")[2], { target: { value: "10" } });
-    await waitFor(() => expect(screen.getByText("Available: 5")).toBeTruthy());
+    // UOM v3 S7: availability is labelled as base-unit quantity.
+    await waitFor(() => expect(screen.getByText("Available: 5 (base)")).toBeTruthy());
 
     fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "2" } });
-    await waitFor(() => expect(screen.getByText("Available: 9")).toBeTruthy());
-    expect(screen.queryByText("Available: 5")).toBeNull();
+    await waitFor(() => expect(screen.getByText("Available: 9 (base)")).toBeTruthy());
+    expect(screen.queryByText("Available: 5 (base)")).toBeNull();
     expect(available).toHaveBeenLastCalledWith(2, 10);
   });
 
@@ -45,10 +46,10 @@ describe("QuantityTransfersPanel available stock", () => {
     fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "1" } });
     fireEvent.change(screen.getAllByRole("combobox")[2], { target: { value: "10" } });
     fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "2" } });
-    await waitFor(() => expect(screen.getByText("Available: 9")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Available: 9 (base)")).toBeTruthy());
     releaseOld(5);
     await new Promise((r) => setTimeout(r, 20));
-    expect(screen.getByText("Available: 9")).toBeTruthy();
-    expect(screen.queryByText("Available: 5")).toBeNull();
+    expect(screen.getByText("Available: 9 (base)")).toBeTruthy();
+    expect(screen.queryByText("Available: 5 (base)")).toBeNull();
   });
 });
