@@ -37,11 +37,8 @@ type Props = {
   employee?: any;
   salesInfo?: {
     date?: string;
-    series?: string;
-    salesLedger?: string;
-    pricelist?: string;
     stockLocation?: string;
-    storeLocation?: string;
+    stockLocationId?: number | null;
   };
   cart?: any[];
   pricingCart?: Props["cart"];
@@ -396,10 +393,8 @@ export default function POSPaymentPage({
     employee_id: employee?.id ? Number(employee.id) : undefined,
     invoice_date: invoiceDate,
     // series/invoice_no are assigned by the backend when the invoice is posted
-    sales_ledger: salesInfo?.salesLedger || "SALE",
-    pricelist: salesInfo?.pricelist || "Default",
-    stock_location: salesInfo?.stockLocation,
-    store_location: salesInfo?.storeLocation,
+    stock_location: salesInfo?.stockLocation || undefined,
+    stock_location_id: salesInfo?.stockLocationId ? Number(salesInfo.stockLocationId) : undefined,
     currency: tenantCurrencyRef.current || undefined,
     tax_mode: "exclusive",
     payment_method: multiMode ? "MULTIPLE" : selectedPaymentMode,

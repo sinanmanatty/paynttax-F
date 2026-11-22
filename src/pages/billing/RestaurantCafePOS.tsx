@@ -2296,7 +2296,7 @@ export default function RestaurantCafePOS() {
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
         <div className={posPaneClass(mobileView, "menu")}>
         {/* Far-left: category navigation only (reference design). */}
-        <div className="flex h-full min-h-0 w-28 shrink-0 flex-col border-r border-[#E0E0E0] bg-white sm:w-36 lg:w-40">
+        <div className="flex shrink-0 flex-col border-b border-[#E0E0E0] bg-white sm:h-full sm:min-h-0 sm:w-36 sm:border-b-0 sm:border-r lg:w-40">
           <CategoryNav
             categories={categoryTabs}
             activeCategoryId={activeCategoryId}

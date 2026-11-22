@@ -77,7 +77,7 @@ export default function ProformaHistoryModal({ open, onClose }: ProformaHistoryM
           ) : proformas.length === 0 ? (
             <div className="px-2 py-10 text-sm text-gray-400 text-center">No proforma invoices yet</div>
           ) : (
-            <table className="w-full min-w-[560px] text-sm border-collapse">
+            <table className="rt-cards w-full min-w-[560px] text-sm border-collapse">
               <thead className="bg-slate-50 text-slate-600 sticky top-0">
                 <tr>
                   <th className="border-b border-slate-200 p-2.5 text-left font-semibold">Proforma No</th>

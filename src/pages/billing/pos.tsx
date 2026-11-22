@@ -65,6 +65,7 @@ import { COMBOS_CATEGORY_KEY, searchActiveBundles } from "../../services/invento
 import { bundlePriceScale } from "../../services/inventory/bundleCart";
 import { getStockReport } from "../../services/inventory/StockService";
 import { getCategories } from "../../services/creations/categoryService";
+import { getStockLocationPreference } from "../../services/creations/stockLocationService";
 import { getEmployees } from "../../services/creations/employeeService";
 import { getAllCustomers } from "../../services/creations/customerService";
 import {
@@ -311,15 +312,34 @@ export default function POS() {
   const [showSalesInfo, setShowSalesInfo] = useState(false);
   const [showQuickPayment, setShowQuickPayment] = useState(false);
 
-  const [salesInfo, setSalesInfo] = useState({
+  // Stock location is the signed-in user's real preference (loaded below), never a typed label.
+  const [salesInfo, setSalesInfo] = useState<SalesInfo>({
     date: todayISO(),
-    series: "BL-SALE",
     employee: "Default",
-    stockLocation: "IN Store",
-    salesLedger: "SALE",
-    pricelist: "Default",
-    storeLocation: "INSTORE",
+    stockLocation: "",
+    stockLocationId: null,
   });
+
+  useEffect(() => {
+    let cancelled = false;
+    void getStockLocationPreference()
+      .then((response) => {
+        if (cancelled) return;
+        const data = response?.data?.data ?? response?.data;
+        const id = Number(data?.stock_location_id);
+        setSalesInfo((prev) => ({
+          ...prev,
+          stockLocationId: Number.isInteger(id) && id > 0 ? id : null,
+          stockLocation: Number.isInteger(id) && id > 0 ? String(data?.stock_location_name || "") : "",
+        }));
+      })
+      .catch(() => {
+        /* no preference: sale posts without a location, as before */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Saved-invoice browse keeps the cashier's unfinished sale aside and hands
   // it back on New Sale / Next past the newest invoice (see posBrowseStash).
@@ -1633,7 +1653,15 @@ export default function POS() {
     );
     setSelectedCustomer(hold.customer || null);
     setSelectedEmployee(hold.employee || null);
-    if (hold.salesInfo) setSalesInfo(hold.salesInfo);
+    // Held sales may carry the old shape (series / ledger / pricelist / typed location): keep only
+    // date + employee; the stock location always comes from the live preference.
+    if (hold.salesInfo) {
+      setSalesInfo((prev) => ({
+        ...prev,
+        date: hold.salesInfo.date || prev.date,
+        employee: hold.salesInfo.employee || prev.employee,
+      }));
+    }
     setCartUndoStack([]);
     setCartRedoStack([]);
     persistHeldInvoices(heldInvoices.filter((item) => item.id !== hold.id));
@@ -2960,12 +2988,9 @@ function CategoryChipsBar({
 
 type SalesInfo = {
   date: string;
-  series: string;
   employee: string;
   stockLocation: string;
-  salesLedger: string;
-  pricelist: string;
-  storeLocation: string;
+  stockLocationId: number | null;
 };
 
 function MoreSalesInfoModal({
@@ -3044,12 +3069,6 @@ function MoreSalesInfoModal({
             onChange={(nextValue) => update("date", nextValue)}
           />
 
-          {/* Series is assigned by the backend numbering service on save. */}
-          <label className="block">
-            <span className="mb-1 block text-sm font-semibold text-[#263955]">SERIES</span>
-            <input value={value.series || "BL-SALE"} readOnly disabled className="input" />
-          </label>
-
           <InfoSelect
             label="Employee"
             value={
@@ -3061,33 +3080,16 @@ function MoreSalesInfoModal({
             onChange={updateEmployee}
           />
 
-          <InfoSelect
-            label="Stock Location"
-            value={value.stockLocation}
-            options={["IN Store", "Main Store"]}
-            onChange={(nextValue) => update("stockLocation", nextValue)}
-          />
-
-          <InfoSelect
-            label="Sales Ledger"
-            value={value.salesLedger}
-            options={["SALE", "CASH SALE"]}
-            onChange={(nextValue) => update("salesLedger", nextValue)}
-          />
-
-          <InfoSelect
-            label="Pricelist"
-            value={value.pricelist}
-            options={["Default"]}
-            onChange={(nextValue) => update("pricelist", nextValue)}
-          />
-
-          <InfoSelect
-            label="Stock Location"
-            value={value.storeLocation}
-            options={["INSTORE", "MAIN"]}
-            onChange={(nextValue) => update("storeLocation", nextValue)}
-          />
+          <label className="block">
+            <span className="mb-1 block text-sm font-semibold text-[#263955]">Stock Location</span>
+            <input
+              value={value.stockLocation || "Not set"}
+              readOnly
+              disabled
+              className="input"
+              title="Change your stock location from a Sales page header"
+            />
+          </label>
         </div>
 
         <footer className="flex gap-3 bg-[#24395d] p-4">

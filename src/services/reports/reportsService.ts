@@ -33,24 +33,25 @@ export function getReportErrorMessage(error: any, fallback = "Failed to load rep
   return fallback;
 }
 
-const scopedParams = (filters: ReportDateFilter | undefined, scope: number | "all" | null) => ({
+const scopedParams = (filters: ReportDateFilter | undefined, scope: number | "all" | null, userId?: number) => ({
   ...buildParams(filters),
+  ...(userId ? { user_id: userId } : {}),
   ...(scope === "all" ? { scope: "all" }
     : typeof scope === "number" ? { branch_id: scope } : { scope: "default" }),
 });
 
-export const getPurchaseReport = async (filters?: ReportDateFilter, scope: number | "all" | null = null) => {
-  const res = await api.get("/reports/purchase", { params: scopedParams(filters, scope) });
+export const getPurchaseReport = async (filters?: ReportDateFilter, scope: number | "all" | null = null, userId?: number) => {
+  const res = await api.get("/reports/purchase", { params: scopedParams(filters, scope, userId) });
   return res.data.data;
 };
 
-export const getPurchaseReturnReport = async (filters?: ReportDateFilter, scope: number | "all" | null = null) => {
-  const res = await api.get("/reports/purchase-return", { params: scopedParams(filters, scope) });
+export const getPurchaseReturnReport = async (filters?: ReportDateFilter, scope: number | "all" | null = null, userId?: number) => {
+  const res = await api.get("/reports/purchase-return", { params: scopedParams(filters, scope, userId) });
   return res.data.data;
 };
 
-export const getSalesReport = async (filters?: ReportDateFilter, scope: number | "all" | null = null) => {
-  const res = await api.get("/reports/sales", { params: scopedParams(filters, scope) });
+export const getSalesReport = async (filters?: ReportDateFilter, scope: number | "all" | null = null, userId?: number) => {
+  const res = await api.get("/reports/sales", { params: scopedParams(filters, scope, userId) });
   return res.data.data;
 };
 
@@ -66,8 +67,8 @@ export const getOffersReport = async (filters?: OffersReportFilter) => {
   return res.data.data;
 };
 
-export const getSalesReturnReport = async (filters?: ReportDateFilter, scope: number | "all" | null = null) => {
-  const res = await api.get("/reports/sales-return", { params: scopedParams(filters, scope) });
+export const getSalesReturnReport = async (filters?: ReportDateFilter, scope: number | "all" | null = null, userId?: number) => {
+  const res = await api.get("/reports/sales-return", { params: scopedParams(filters, scope, userId) });
   return res.data.data;
 };
 

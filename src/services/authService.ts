@@ -87,3 +87,91 @@ export const userLogin = async (
 
   return response.data;
 };
+
+// =====================================
+// UNIFIED LOGIN (Administrator / Super Admin / Admin)
+// The server decides which account type the email+password belongs to.
+// Response: { success, tier: "administrator" | "superAdmin" | "admin", token, account }
+// =====================================
+export type LoginTier = "administrator" | "superAdmin" | "admin";
+
+export const unifiedLogin = async (email: string, password: string) => {
+  const response = await api.post("/auth/login", { email, password });
+  return response.data as {
+    success: boolean;
+    tier: LoginTier;
+    token: string;
+    account: any;
+  };
+};
+
+// =====================================
+// PASSWORD RESET (company Admin accounts)
+// =====================================
+export const requestPasswordReset = async (email: string) => {
+  const response = await api.post("/auth/password-reset/request", { email });
+  return response.data as { success: boolean; message: string };
+};
+
+export const confirmPasswordReset = async (
+  email: string,
+  code: string,
+  newPassword: string,
+) => {
+  const response = await api.post("/auth/password-reset/confirm", {
+    email,
+    code,
+    new_password: newPassword,
+  });
+  return response.data as { success: boolean; message: string };
+};
+
+// =====================================
+// SELF-SIGNUP (new company with a free trial)
+// =====================================
+export type SignupOptions = {
+  available: boolean;
+  trial_days: number;
+  countries: { name: string; currency: string }[];
+};
+
+export type SignupInput = {
+  email: string;
+  code: string;
+  company_name: string;
+  admin_name: string;
+  phone: string;
+  country: string;
+  business_category: string;
+  password: string;
+  tax_number?: string;
+  accept_terms: true;
+};
+
+export type SignupCodeInput = {
+  email: string;
+  phone?: string;
+  country?: string;
+  tax_number?: string;
+};
+
+export const getSignupOptions = async () => {
+  const response = await api.get("/auth/signup/options");
+  return response.data.data as SignupOptions;
+};
+
+export const requestSignupCode = async (input: SignupCodeInput) => {
+  // Phone/country/tax let the server refuse a repeat trial before any email is sent.
+  const response = await api.post("/auth/signup/request-code", input);
+  return response.data as { success: boolean; message: string };
+};
+
+export const completeSignup = async (input: SignupInput) => {
+  const response = await api.post("/auth/signup", input);
+  return response.data as {
+    success: boolean;
+    tier: LoginTier;
+    token: string;
+    account: any;
+  };
+};

@@ -11,7 +11,7 @@ type Props = {
 };
 
 const cellClass =
-  "grid min-w-[240px] grid-cols-[116px_1fr] border border-slate-200 bg-white";
+  "grid min-w-0 grid-cols-[104px_minmax(0,1fr)] sm:grid-cols-[116px_minmax(0,1fr)] border border-slate-200 bg-white";
 const labelClass =
   "flex min-h-8 items-center justify-center bg-slate-100 px-2 py-1 text-sm font-semibold leading-tight text-[#102c57]";
 const inputClass =
@@ -29,7 +29,7 @@ export default function BillingBasicInfoFields({
   hideStockLocation = false,
 }: Props) {
   return (
-    <div className="grid w-full grid-cols-2 gap-2">
+    <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
       <div className={cellClass}>
         <div className={labelClass}>{docLabel}</div>
         <input readOnly value={docNo || "-"} className={inputClass} />

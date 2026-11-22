@@ -12,10 +12,11 @@ import ProductSearchInput, {
 } from "../../components/common/ProductSearchInput";
 import { useBarcodeScanner } from "../../hooks/useBarcodeScanner";
 import CommonModal from "../../components/POS/CommonModal";
+import Select from "../../components/common/Select";
+import BillingField from "../../components/Billing/BillingField";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import BillingBasicInfoFields from "../../components/Billing/BillingBasicInfoFields";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
-import BillingField from "../../components/Billing/BillingField";
 import CreateItemDrawer from "../../components/Billing/CreateItemDrawer";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import { inputCls } from "../../components/Billing/billingStyles";
@@ -53,11 +54,8 @@ import {
   createStockAdjustmentType,
   type StockAdjustmentType,
 } from "../../services/inventory/stockAdjustmentTypeService";
-import { getStockLocations, updateStockLocationPreference } from "../../services/creations/stockLocationService";
 import { todayLocalDate } from "../../utils/localDate";
-import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
 import { useDocumentUnsavedWarning } from "../../hooks/useDocumentUnsavedWarning";
-import Select from "../../components/common/Select";
 // @ts-expect-error UOM v3 unit picker is authored in JavaScript; its props are typed at each call site.
 import UnitQuantityPicker from "../../components/inventory/UnitQuantityPicker";
 
@@ -136,12 +134,9 @@ export default function StockAdjustmentPage() {
   const [adjustmentNo, setAdjustmentNo] = useState("");
   const [adjustmentDate, setAdjustmentDate] = useState(todayLocalDate());
   const [adjustmentTypes, setAdjustmentTypes] = useState<StockAdjustmentType[]>([]);
-  const [stockLocations, setStockLocations] = useState<{ id: number; name: string }[]>([]);
-  const [savingLocation, setSavingLocation] = useState(false);
 
   const [formState, setFormState] = useState<Record<string, any>>({});
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
-  const [referenceNo, setReferenceNo] = useState("");
   const [rows, setRows] = useState<LineRow[]>([emptyRow()]);
   const [submitting, setSubmitting] = useState(false);
 
@@ -149,14 +144,6 @@ export default function StockAdjustmentPage() {
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
   const [typeDrawerOpen, setTypeDrawerOpen] = useState(false);
 
-  const [basicOpen, setBasicOpen] = usePersistentBooleanState(
-    "paynttax.stockAdjustment.header.basicOpen",
-    true,
-  );
-  const [advancedOpen, setAdvancedOpen] = usePersistentBooleanState(
-    "paynttax.stockAdjustment.header.advancedOpen",
-    true,
-  );
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
@@ -181,17 +168,6 @@ export default function StockAdjustmentPage() {
   useEffect(() => {
     loadNextAdjustmentNo();
     loadTypes();
-    getStockLocations()
-      .then((res) => {
-        const rows = res?.data?.data ?? res?.data ?? [];
-        setStockLocations(
-          rows.map((location: any) => ({
-            id: location.id,
-            name: location.name ?? location.stock_location_name ?? `Stock Location #${location.id}`,
-          })),
-        );
-      })
-      .catch(() => setStockLocations([]));
   }, []);
 
   const handleFormChange = (key: string, value: any) => {
@@ -201,21 +177,6 @@ export default function StockAdjustmentPage() {
       setPickRowKey(null);
     }
     setFormState((prev) => ({ ...prev, [key]: value }));
-  };
-
-  const handleStockLocationChange = async (locationId: string) => {
-    const location = stockLocations.find((item) => String(item.id) === locationId);
-    if (!location) return;
-    setSavingLocation(true);
-    try {
-      const response = await updateStockLocationPreference(location.id);
-      const data = response?.data?.data ?? response?.data;
-      if (Number(data?.stock_location_id) !== location.id) throw new Error("Stock location preference response was invalid.");
-      handleFormChange("stock_location_id", String(location.id));
-      handleFormChange("stock_location_name", data?.stock_location_name || location.name);
-    } catch (error: any) {
-      toast.error(error?.response?.data?.detail || error?.message || "Unable to save stock location preference.");
-    } finally { setSavingLocation(false); }
   };
 
   const updateRow = (key: string, patch: Partial<LineRow>) =>
@@ -418,7 +379,7 @@ export default function StockAdjustmentPage() {
   const totalItemsQty = useMemo(() => rows.reduce((sum, row) => sum + toNumber(row.qty), 0), [rows]);
 
   const unsavedNavigationWarning = useDocumentUnsavedWarning({
-    formState: { ...formState, reference_no: referenceNo },
+    formState,
     pageName: "Stock Adjustment",
     prefillItems: rows.filter((row) => row.product_id && toNumber(row.qty) > 0),
     defaultValues: { adjustment_date: todayLocalDate() },
@@ -533,7 +494,7 @@ export default function StockAdjustmentPage() {
     setSubmitting(true);
     try {
       const payload: StockAdjustmentPayload = {
-        reference_no: referenceNo || null,
+        reference_no: formState.reference_no?.trim() || null,
         stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : null,
         employee_id: formState.employee_id ? Number(formState.employee_id) : null,
         adjustment_date: adjustmentDate || null,
@@ -600,7 +561,6 @@ export default function StockAdjustmentPage() {
   };
 
   const handleReset = () => {
-    setReferenceNo("");
     setFormState({});
     setAdjustmentDate(todayLocalDate());
     setRows([emptyRow()]);
@@ -619,11 +579,6 @@ export default function StockAdjustmentPage() {
             type="stock_adjustment_create"
             title="Stock Adjustment"
             onPrintClick={handlePrint}
-            basicOpen={basicOpen}
-            advancedOpen={advancedOpen}
-            onBasicOpenChange={setBasicOpen}
-            onAdvancedOpenChange={setAdvancedOpen}
-            showDropdownControls
             onAction={(action) => {
               if (action === "more_info") setMoreInfoOpen(true);
               if (action === "settings") navigate("/settings");
@@ -637,8 +592,6 @@ export default function StockAdjustmentPage() {
                 onDateChange={setAdjustmentDate}
                 formState={formState}
                 onFormChange={handleFormChange}
-                hideEmployee
-                hideStockLocation
               />
             }
           />
@@ -654,34 +607,18 @@ export default function StockAdjustmentPage() {
             onFormChange={handleFormChange}
           />
 
-          {advancedOpen && (
-            <div className="grid grid-cols-1 gap-4 px-5 py-4 sm:grid-cols-3">
-              <BillingField label="Reference No">
-                <input
-                  className={inputCls}
-                  value={referenceNo}
-                  onChange={(event) => setReferenceNo(event.target.value)}
-                />
-              </BillingField>
-              <BillingField label="Stock Location">
-                <Select
-                  className={inputCls}
-                  value={formState.stock_location_id || ""}
-                  onChange={(event) => void handleStockLocationChange(event.target.value)}
-                  disabled={savingLocation}
-                >
-                  <option value="">Select stock location</option>
-                  {stockLocations.map((location) => (
-                    <option key={location.id} value={location.id}>
-                      {location.name}
-                    </option>
-                  ))}
-                </Select>
-              </BillingField>
-            </div>
-          )}
+          <div className="grid grid-cols-1 gap-4 px-5 py-4 sm:grid-cols-3">
+            <BillingField label="Reference No">
+              <input
+                className={inputCls}
+                value={formState.reference_no || ""}
+                onChange={(event) => handleFormChange("reference_no", event.target.value)}
+                placeholder="Reference No"
+              />
+            </BillingField>
+          </div>
 
-          <div className="p-4 pb-20 space-y-4">
+          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-20">
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-2">
                 <button

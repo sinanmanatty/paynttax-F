@@ -71,7 +71,7 @@ export interface PurchaseCreate {
 }
 
 // ─── Response Types ───────────────────────────────────────────────────────────
-// Used by PurchaseHistoryPage to type the data returned from GET /purchase
+// Used to type the data returned from GET /purchase
 
 export interface PurchaseItemOut {
   id: number;

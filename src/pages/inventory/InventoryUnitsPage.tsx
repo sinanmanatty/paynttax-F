@@ -130,7 +130,7 @@ export default function InventoryUnitsPage() {
           <div className="p-4">
             {error && <div className="mb-3 flex items-center justify-between gap-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700"><span>{error}</span><button type="button" onClick={loadUnits} className="font-medium underline">Retry</button></div>}
             <div className="overflow-x-auto rounded-lg border border-slate-300 bg-white">
-            <table className="w-full min-w-[1100px] border-collapse text-xs">
+            <table className="rt-cards w-full min-w-[1100px] border-collapse text-xs">
               <thead className="bg-[#0146AD] text-left text-white">
                 <tr>
                   <th className="border-r border-[#2f66bd] px-3 py-2">Product</th><th className="border-r border-[#2f66bd] px-3 py-2">Brand / Model</th><th className="border-r border-[#2f66bd] px-3 py-2">Serial</th><th className="border-r border-[#2f66bd] px-3 py-2">IMEI1</th><th className="border-r border-[#2f66bd] px-3 py-2">IMEI2</th><th className="border-r border-[#2f66bd] px-3 py-2">Status</th><th className="border-r border-[#2f66bd] px-3 py-2">Custody</th><th className="border-r border-[#2f66bd] px-3 py-2">Sellability</th><th className="border-r border-[#2f66bd] px-3 py-2">Location</th><th className="border-r border-[#2f66bd] px-3 py-2">Purchase</th><th className="px-3 py-2">Details</th>

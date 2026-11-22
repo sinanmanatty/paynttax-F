@@ -9,6 +9,7 @@ import {
 import { defaultCurrencyForCountry } from "../../utils/currencyFromCountry";
 import Select from "../common/Select";
 import { HIDDEN_PERMISSIONS, buildDrawerGroups, permissionLabel } from "../auth/permissionCatalog";
+import { getCompanySubscription } from "../../services/subscriptionService";
 
 type Props = {
   mode?: "create" | "edit";
@@ -54,6 +55,25 @@ export default function AdminForm({
   isSelfProfile = false,
   inheritedCountry = null,
 }: Props) {
+  // A company on a plan (trial or paid) gets users / branches / expiry from
+  // its subscription; the server refuses manual changes to them.
+  const [planName, setPlanName] = useState<string | null>(null);
+  useEffect(() => {
+    setPlanName(null);
+    if (mode !== "edit" || isSelfProfile || !initialData?.id) return;
+    let cancelled = false;
+    getCompanySubscription(initialData.id)
+      .then((company) => {
+        if (cancelled || company.subscription.state === "legacy") return;
+        setPlanName(company.subscription.plan?.name ?? "a plan");
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, isSelfProfile, initialData?.id]);
+  const planManaged = planName !== null;
+
   const [form, setForm] = useState<AdminFormState>({
     companyName: "",
     companyLocalName: "",
@@ -511,6 +531,12 @@ export default function AdminForm({
               </button>
             </div>
 
+            {planManaged && (
+              <p className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+                This company is on {planName}. Users, branches and expiry follow the plan; change them from
+                the Payment button (record a payment or change the plan).
+              </p>
+            )}
             <div>
               <label>
                 Allowed Users <span className="text-red-500">*</span>
@@ -519,6 +545,7 @@ export default function AdminForm({
                 type="number"
                 name="allowedUsers"
                 min="1"
+                disabled={planManaged}
                 value={form.allowedUsers}
                 placeholder="Allowed Users"
                 className="input"
@@ -534,6 +561,7 @@ export default function AdminForm({
                 type="number"
                 name="allowedBranches"
                 min="1"
+                disabled={planManaged}
                 value={form.allowedBranches}
                 placeholder="Allowed Branches"
                 className="input"
@@ -548,6 +576,7 @@ export default function AdminForm({
               <input
                 type="date"
                 name="expiryDate"
+                disabled={planManaged}
                 value={form.expiryDate}
                 className="input"
                 autoComplete="off"

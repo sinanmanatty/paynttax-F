@@ -228,14 +228,14 @@ export default function PettyCashPage() {
         <ModuleTabs type="accounting" />
         <MineWhiteBody>
           <div className="flex min-h-[calc(100vh-112px)] flex-col">
-            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+            <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h1 className="text-lg font-semibold text-[#102c57]">Petty Cash Book</h1>
                 <p className="text-xs text-slate-500">
                   Expenses paid from the Petty Cash ledger. POS drawer payouts are not included.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
                 <button
                   type="button"
                   onClick={() =>
@@ -251,14 +251,14 @@ export default function PettyCashPage() {
                     })
                   }
                   title="Opens a Contra voucher with Petty Cash as the debit ledger. Choose the Bank or Cash in Hand ledger to credit."
-                  className="flex h-9 items-center gap-1.5 rounded-md border border-[#0146AD] bg-white px-3 text-sm font-bold text-[#0146AD] transition-colors hover:bg-[#EFF6FF]"
+                  className="flex h-10 sm:h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-[#0146AD] bg-white px-3 text-sm font-bold text-[#0146AD] transition-colors hover:bg-[#EFF6FF]"
                 >
                   <ArrowRightLeft size={16} /> Replenish Fund
                 </button>
                 <button
                   type="button"
                   onClick={openModal}
-                  className="flex h-9 items-center gap-1.5 rounded-md bg-[#0146AD] px-3 text-sm font-bold text-white transition-colors hover:bg-[#003f98]"
+                  className="flex h-10 sm:h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-[#0146AD] px-3 text-sm font-bold text-white transition-colors hover:bg-[#003f98]"
                 >
                   <Plus size={16} /> Add Expense
                 </button>
@@ -266,7 +266,7 @@ export default function PettyCashPage() {
             </div>
 
             {defaultFund && (
-              <div className="flex flex-wrap gap-3 border-b border-slate-200 px-5 py-3">
+              <div className="flex flex-wrap gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
                 <div className="min-w-[160px] rounded-md bg-slate-50 px-4 py-2 text-xs">
                   <div className="text-slate-500">{defaultFund.name} balance</div>
                   <div className={`text-sm font-bold ${Number(defaultFund.balance) < 0 ? "text-red-600" : "text-[#081b3f]"}`}>
@@ -276,8 +276,8 @@ export default function PettyCashPage() {
               </div>
             )}
 
-            <div className="flex flex-wrap items-end gap-3 border-b border-slate-200 px-5 py-4">
-              <div className="w-40">
+            <div className="grid grid-cols-2 items-end gap-3 border-b border-slate-200 px-4 py-4 sm:flex sm:flex-wrap sm:px-5">
+              <div className="min-w-0 sm:w-40">
                 <label className={labelClass}>From</label>
                 <input
                   type="date"
@@ -286,7 +286,7 @@ export default function PettyCashPage() {
                   className={inputClass}
                 />
               </div>
-              <div className="w-40">
+              <div className="min-w-0 sm:w-40">
                 <label className={labelClass}>To</label>
                 <input
                   type="date"
@@ -295,15 +295,15 @@ export default function PettyCashPage() {
                   className={inputClass}
                 />
               </div>
-              <div className="ml-auto rounded-md bg-slate-50 px-4 py-2 text-right text-xs">
+              <div className="col-span-2 rounded-md bg-slate-50 px-4 py-2 text-right text-xs sm:col-span-1 sm:ml-auto">
                 <div className="text-slate-500">Expenses (selected period)</div>
                 <div className="text-sm font-bold text-[#081b3f]">{money(total)}</div>
               </div>
             </div>
 
-            <div className="m-4 min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-300 bg-white">
+            <div className="m-2 sm:m-4 min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-300 bg-white">
               <div className="h-full overflow-auto">
-              <table className="w-full min-w-[860px] border-collapse text-xs">
+              <table className="rt-cards w-full min-w-[860px] border-collapse text-xs">
                 <thead className="sticky top-0 z-10 bg-[#0146AD]">
                   <tr>
                     <th className={thClass}>Date</th>

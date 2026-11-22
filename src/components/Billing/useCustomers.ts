@@ -5,6 +5,7 @@ export type CustomerOption = {
   id: number;
   name: string;
   trn: string;
+  creditPeriod?: number;
   phone: string;
   email: string;
   code?: string;
@@ -78,6 +79,8 @@ export function useCustomers() {
             id: Number(c.id),
             name: String(c.name ?? c.ledger_name ?? c.customer_name ?? `Customer #${c.id}`),
             trn: String(c.trn ?? c.trn_no ?? ""),
+            creditPeriod: Number.isFinite(Number(c.credit_period)) && c.credit_period != null
+              ? Number(c.credit_period) : undefined,
             phone: String(c.phone ?? c.mobile ?? c.phone_number ?? ""),
             email: String(c.email ?? ""),
             code: c.code ?? c.customer_code ?? c.ledger_code

@@ -802,6 +802,15 @@ function SpecificationModal({
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
+// Phone/tablet: the line grid scrolls sideways, so the row number and the item
+// column stay pinned on the left. Width is capped on small screens so the
+// pinned part never covers the qty/rate columns.
+const STICKY_NUM_CELL = "sticky left-0 z-[2] w-10 min-w-10 max-w-10";
+const STICKY_ITEM_CELL =
+  "sticky left-10 z-[2] max-w-[55vw] shadow-[2px_0_0_0_#e5e7eb] md:max-w-none";
+const STICKY_ITEM_CELL_FIRST =
+  "sticky left-0 z-[2] max-w-[60vw] shadow-[2px_0_0_0_#e5e7eb] md:max-w-none";
+
 export default function ProductTable({
   onStockError,
   salesStockLocationId,
@@ -2069,7 +2078,7 @@ export default function ProductTable({
           <thead>
             <tr className="bg-[#f0f4fa] text-gray-500 text-[11px] font-semibold uppercase tracking-wide">
               {!isPresetMode && (
-                <th className="px-3 py-2 text-left w-8 border-b border-r border-gray-200">
+                <th className={`${STICKY_NUM_CELL} bg-[#f0f4fa] px-2 py-2 text-left border-b border-r border-gray-200`}>
                   #
                 </th>
               )}
@@ -2086,7 +2095,9 @@ export default function ProductTable({
                 ) : (
                   <th
                     key={col.key}
-                    className={`px-3 py-2 text-left border-b border-r border-gray-200 ${col.width ?? ""}`}
+                    className={`px-3 py-2 text-left border-b border-r border-gray-200 ${col.width ?? ""} ${
+                      col.inputType === "product" ? `${isPresetMode ? STICKY_ITEM_CELL_FIRST : STICKY_ITEM_CELL} bg-[#f0f4fa]` : ""
+                    }`}
                   >
                     {col.label}
                   </th>
@@ -2128,7 +2139,7 @@ export default function ProductTable({
                   className={`hover:bg-blue-50/30 transition-colors ${isPresetMode && row.selected ? "bg-blue-50/40" : ""}`}
                 >
                   {!isPresetMode && (
-                    <td className="px-3 py-1.5 text-gray-400 text-[11px] border-b border-r border-gray-200">
+                    <td className={`${STICKY_NUM_CELL} bg-white px-2 py-1.5 text-gray-400 text-[11px] border-b border-r border-gray-200`}>
                       {rowIdx + 1}
                     </td>
                   )}
@@ -2170,7 +2181,7 @@ export default function ProductTable({
                         return (
                           <td
                             key={col.key}
-                            className="px-3 py-1.5 border-b border-r border-gray-200 min-w-[160px]"
+                            className={`${STICKY_ITEM_CELL_FIRST} bg-white px-3 py-1.5 border-b border-r border-gray-200 min-w-[160px]`}
                           >
                             <div className="font-medium text-gray-700">
                               {row.product_name}
@@ -2210,7 +2221,7 @@ export default function ProductTable({
                       return (
                         <td
                           key={col.key}
-                          className="px-1 py-1 border-b border-r border-gray-200"
+                          className={`${STICKY_ITEM_CELL} bg-white px-1 py-1 border-b border-r border-gray-200`}
                         >
                           {hasSelectedProduct ? (
                             <div className="flex min-h-7 items-center justify-between gap-2 px-2 text-sm">

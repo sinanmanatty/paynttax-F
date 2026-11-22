@@ -14,6 +14,8 @@ export interface Bundle {
   price: number;
   is_active: boolean;
   return_note_available: boolean;
+  start_at?: string | null;
+  end_at?: string | null;
   items: BundleItem[];
 }
 
@@ -28,6 +30,8 @@ export interface BundleCreatePayload {
   price?: number;
   is_active?: boolean;
   return_note_available?: boolean;
+  start_at?: string | null;
+  end_at?: string | null;
   items: BundleItemPayload[];
 }
 

@@ -23,7 +23,7 @@ beforeEach(() => {
 
 describe("User assignment submit", () => {
   const formData = {
-    username: "user01", fullName: "Asha, Ravi", password: "secret",
+    username: "user01", fullName: "Asha, Ravi", password: "secret-99", confirmPassword: "secret-99",
     email: "company@example.com", branch_id: "2", roles: ["SALES"],
     employee_ids: [3, 4],
   };
@@ -48,6 +48,20 @@ describe("User assignment submit", () => {
     await mocks.config.customSubmit({ mode: "create", formData: { ...formData, employee_ids: [3], fullName: "Asha" },
       selectedRow: null, reload: vi.fn(), setError: vi.fn(), closeDrawer: vi.fn() });
     expect(mocks.createUser).toHaveBeenCalledWith(expect.objectContaining({ employee_ids: [3] }));
+  });
+
+  it("refuses a create when the two passwords differ", async () => {
+    const setError = vi.fn();
+    await mocks.config.customSubmit({ mode: "create", formData: { ...formData, confirmPassword: "other-999" },
+      selectedRow: null, reload: vi.fn(), setError, closeDrawer: vi.fn() });
+    expect(setError).toHaveBeenCalledWith("Passwords do not match.");
+    expect(mocks.createUser).not.toHaveBeenCalled();
+  });
+
+  it("edit never sends a password (reset is a separate action)", async () => {
+    await mocks.config.customSubmit({ mode: "edit", formData, selectedRow: { id: 17 },
+      reload: vi.fn(), setError: vi.fn(), closeDrawer: vi.fn() });
+    expect(mocks.updateUser.mock.calls[0][1]).not.toHaveProperty("password");
   });
 
   it("updates employee assignments through existing user API", async () => {

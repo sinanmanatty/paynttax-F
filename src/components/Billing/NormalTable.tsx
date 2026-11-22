@@ -60,6 +60,8 @@ export type TableActions = {
   payment?: boolean;
   returnSale?: boolean;
   view?: boolean;
+  /** Icon-only eye button: opens a read-only detail view (fires onActionClick("eye", row)). */
+  eye?: boolean;
   accept?: boolean;
   reject?: boolean;
   suspend?: boolean;
@@ -316,6 +318,18 @@ export default function NormalTable<T extends object>({
           </button>
         )}
 
+        {actions.eye && (
+          <TouchButton
+            type="button"
+            onClick={() => onActionClick?.("eye", row)}
+            title={t("View details")}
+            aria-label={t("View details")}
+            className="text-gray-600 hover:text-blue-600"
+          >
+            <Eye className="icon" />
+          </TouchButton>
+        )}
+
         {actions.edit &&
           editLockRow?.canEdit !== false &&
           !editLockRow?.isEditLocked && (
@@ -474,7 +488,7 @@ export default function NormalTable<T extends object>({
       }`}
     >
       <div
-        className={`${shouldFillHeight ? "min-h-0 w-full min-w-0 flex-1 overflow-y-auto overflow-x-hidden" : "w-full min-w-0 overflow-x-hidden"} xl:overflow-auto print:overflow-visible`}
+        className={`${shouldFillHeight ? "min-h-0 w-full min-w-0 flex-1 overflow-y-auto overflow-x-hidden" : "w-full min-w-0 overflow-x-hidden"} md:overflow-x-auto xl:overflow-auto print:overflow-visible`}
       >
         <table
           className={`hidden text-sm ${cardsBelowDesktop ? "xl:table xl:min-w-full" : `md:table ${tabletTableWidthClass} xl:min-w-full`} xl:text-xs print:w-full print:min-w-0 print:table print:border-collapse ${fixedLayout ? "table-fixed" : ""}`}

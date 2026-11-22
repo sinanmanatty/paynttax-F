@@ -10,7 +10,7 @@ export type PosPane = "menu" | "cart";
 export function posPaneClass(view: PosPane, pane: PosPane): string {
   if (pane === "menu") {
     return view === "menu"
-      ? "flex min-h-0 min-w-0 flex-1 overflow-hidden lg:contents"
+      ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden sm:flex-row lg:contents"
       : "hidden lg:contents";
   }
   return view === "cart"

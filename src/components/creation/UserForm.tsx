@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getAllBranches } from "../../services/creations/branchService";
 import { getKitchens } from "../../services/creations/kotMasterService";
-import { getAllowedRoles } from "../../services/creations/userService";
+import { getAllowedRoles, resetUserPassword } from "../../services/creations/userService";
 import { getMyProfile } from "../../services/profileService";
 import { getEmployees } from "../../services/creations/employeeService";
 import RightDrawer from "../common/RightDrawer";
@@ -18,7 +18,7 @@ import {
 } from "../auth/userRoleGroups";
 import { useAuthStore } from "../../store/authStore";
 import Select from "../common/Select";
-import { buildDrawerGroups, permissionLabel } from "../auth/permissionCatalog";
+import { HIDDEN_PERMISSIONS, buildDrawerGroups, permissionLabel } from "../auth/permissionCatalog";
 
 // ── Merge every business category's permission groups into one flat,
 // deduplicated grouping source for display purposes only. Whether a
@@ -69,6 +69,69 @@ const PRESET_TABS: UserRolePreset[] = [
   ...FIXED_USER_ROLE_PRESET_ORDER,
   "CUSTOM",
 ];
+
+/** Edit mode: the old password is never shown, the admin sets a new one here. */
+function StaffPasswordReset({ userId }: { userId: number }) {
+  const [open, setOpen] = useState(false);
+  const [pw, setPw] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const save = async () => {
+    if (pw.length < 8) return setMsg({ ok: false, text: "Password must be at least 8 characters." });
+    if (pw !== confirm) return setMsg({ ok: false, text: "Passwords do not match." });
+    try {
+      setBusy(true);
+      const res = await resetUserPassword(userId, pw);
+      setMsg({ ok: true, text: res.data?.message || "Password reset." });
+      setPw("");
+      setConfirm("");
+      setOpen(false);
+    } catch (error: any) {
+      const detail = error?.response?.data?.detail;
+      setMsg({ ok: false, text: typeof detail === "string" ? detail : "Could not reset the password." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="md:col-span-2 rounded-lg border border-gray-200 bg-gray-50 p-3">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-gray-800">Password</p>
+          <p className="text-xs text-gray-500">Set a new password if the user forgot it. They will be logged out everywhere.</p>
+        </div>
+        {!open && (
+          <button type="button" className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-gray-100"
+            onClick={() => { setOpen(true); setMsg(null); }}>
+            Reset password
+          </button>
+        )}
+      </div>
+      {open && (
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <input type="password" className="input" placeholder="New password" value={pw}
+            autoComplete="new-password" onChange={(e) => { setPw(e.target.value); setMsg(null); }} />
+          <input type="password" className="input" placeholder="Confirm new password" value={confirm}
+            autoComplete="new-password" onChange={(e) => { setConfirm(e.target.value); setMsg(null); }} />
+          <div className="flex gap-2 sm:col-span-2">
+            <button type="button" disabled={busy} onClick={save}
+              className="rounded-md bg-blue-700 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
+              {busy ? "Saving..." : "Set new password"}
+            </button>
+            <button type="button" disabled={busy} className="rounded-md px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100"
+              onClick={() => { setOpen(false); setPw(""); setConfirm(""); setMsg(null); }}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+      {msg && <p className={`mt-2 text-sm ${msg.ok ? "text-green-700" : "text-red-600"}`}>{msg.text}</p>}
+    </div>
+  );
+}
 
 interface UserFormProps {
   mode?: "create" | "edit";
@@ -340,8 +403,9 @@ export default function UserForm({
   const groupedPermSet = new Set(
     groupedAvailablePermissions.flatMap((g) => g.permissions),
   );
+  // Umbrella / retired keys are never shown as tickable rows (same rule as the Admin drawer).
   const ungroupedPermissions = liveAdminPermissions.filter(
-    (p) => !groupedPermSet.has(p),
+    (p) => !groupedPermSet.has(p) && !HIDDEN_PERMISSIONS.has(p),
   );
 
   const displayGroups =
@@ -512,7 +576,8 @@ export default function UserForm({
           </div>}
         </div>
 
-        {/* PASSWORD */}
+        {/* PASSWORD (edit: separate reset action; the update API never changes it) */}
+        {mode === "edit" && initialData?.id ? <StaffPasswordReset userId={Number(initialData.id)} /> : <>
         <div>
           <label className="label">
             Password <span className="text-red-500">*</span>
@@ -543,6 +608,7 @@ export default function UserForm({
             autoComplete="new-password"
           />
         </div>
+        </>}
 
         {/* JOIN DATE */}
         <div>

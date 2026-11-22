@@ -8,6 +8,7 @@ import MineWhiteBody from "../../components/common/mineWhiteBody";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
 import CommonModal from "../../components/POS/CommonModal";
+import { validityStatus, validityStatusClass } from "../../utils/validityStatus";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import SearchableSelect from "../../components/common/SearchableSelect";
 import NormalTable, { type Column } from "../../components/Billing/NormalTable";
@@ -64,17 +65,26 @@ const comboColumns: Column<Bundle>[] = [
       row.items.map((i) => `${i.product_name || `#${i.product_id}`} x${i.qty}`).join(", "),
   },
   {
+    key: "start_at",
+    label: "Valid From",
+    render: (row) => (row.start_at ? new Date(row.start_at).toLocaleDateString() : "-"),
+  },
+  {
+    key: "end_at",
+    label: "Valid Until",
+    render: (row) => (row.end_at ? new Date(row.end_at).toLocaleDateString() : "-"),
+  },
+  {
     key: "is_active",
     label: "Status",
-    render: (row) => (
-      <span
-        className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-          row.is_active ? "bg-[#ECFDF5] text-[#047857]" : "bg-slate-100 text-slate-500"
-        }`}
-      >
-        {row.is_active ? "Active" : "Inactive"}
-      </span>
-    ),
+    render: (row) => {
+      const status = validityStatus(row.is_active, row.start_at, row.end_at);
+      return (
+        <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${validityStatusClass[status]}`}>
+          {status}
+        </span>
+      );
+    },
   },
 ];
 
@@ -107,6 +117,8 @@ export default function ComboBuilderPage({ sectionTabs }: { sectionTabs?: React.
   const [price, setPrice] = useState("");
   const [isActive, setIsActive] = useState(true);
   const [returnNoteAvailable, setReturnNoteAvailable] = useState(true);
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [rows, setRows] = useState<ItemRow[]>([newRow()]);
 
   const [deleteTarget, setDeleteTarget] = useState<Bundle | null>(null);
@@ -138,6 +150,8 @@ export default function ComboBuilderPage({ sectionTabs }: { sectionTabs?: React.
     setPrice("");
     setIsActive(true);
     setReturnNoteAvailable(true);
+    setStartDate("");
+    setEndDate("");
     setRows([newRow()]);
     setModalOpen(true);
     await loadProductOptions();
@@ -150,6 +164,8 @@ export default function ComboBuilderPage({ sectionTabs }: { sectionTabs?: React.
     setPrice(String(bundle.price ?? ""));
     setIsActive(bundle.is_active);
     setReturnNoteAvailable(bundle.return_note_available ?? true);
+    setStartDate(bundle.start_at ? String(bundle.start_at).slice(0, 10) : "");
+    setEndDate(bundle.end_at ? String(bundle.end_at).slice(0, 10) : "");
     setRows(
       bundle.items.length > 0
         ? bundle.items.map((i) => ({ key: ++rowKeySeq, product_id: i.product_id, qty: i.qty }))
@@ -220,6 +236,10 @@ export default function ComboBuilderPage({ sectionTabs }: { sectionTabs?: React.
       toast.error("Enter a valid price");
       return;
     }
+    if (startDate && endDate && endDate < startDate) {
+      toast.error("End date must be on or after the start date");
+      return;
+    }
     const items = rows
       .filter((r) => r.product_id)
       .map((r) => ({ product_id: Number(r.product_id), qty: Number(r.qty) || 0 }));
@@ -240,6 +260,8 @@ export default function ComboBuilderPage({ sectionTabs }: { sectionTabs?: React.
         price: parsedPrice,
         is_active: isActive,
         return_note_available: returnNoteAvailable,
+        start_at: startDate ? `${startDate}T00:00:00` : null,
+        end_at: endDate ? `${endDate}T23:59:59` : null,
         items,
       };
       if (editingId) {
@@ -373,6 +395,14 @@ export default function ComboBuilderPage({ sectionTabs }: { sectionTabs?: React.
               </p>
             </div>
             <div>
+              <label className={labelClass}>Valid From (optional)</label>
+              <input className="input" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            </div>
+            <div>
+              <label className={labelClass}>Valid Until (optional)</label>
+              <input className="input" type="date" value={endDate} min={startDate || undefined} onChange={(e) => setEndDate(e.target.value)} />
+            </div>
+            <div>
               <label className={labelClass}>&nbsp;</label>
               <label className="flex h-10 items-center gap-2 text-sm text-[#0d254b]">
                 <input
@@ -455,7 +485,7 @@ export default function ComboBuilderPage({ sectionTabs }: { sectionTabs?: React.
       <DeleteConfirmPopup
         open={!!deleteTarget}
         title="Delete Combo"
-        message={`Delete "${deleteTarget?.name}"? This won't touch any past invoices — those already have their own component lines.`}
+        message={`Delete "${deleteTarget?.name}"? If it was ever sold it is kept as Inactive (history stays); if never sold it is removed. Past invoices are not touched.`}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
         confirmLoading={deleting}

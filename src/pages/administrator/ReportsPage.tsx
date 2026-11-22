@@ -11,6 +11,7 @@ import { getAllAdmins } from "../../services/adminService";
 import { getAllSuperAdmins } from "../../services/superAdminService";
 import { exportTableToExcel } from "../../utils/exportToExcel";
 import { usePrintModal } from "../../context/PrintModalContext";
+import { PlatformAuditPanel } from "./PlatformAuditPage";
 
 type SuperAdminRecord = {
   id: number;
@@ -59,6 +60,7 @@ export default function A_reportPage() {
   const [reportRows, setReportRows] = useState<AdministratorReportRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [tab, setTab] = useState<"sellers" | "audit">("sellers");
 
   const { filteredData, applyFilter } = useTableFilter(reportRows);
   const { openPrintForm } = usePrintModal();
@@ -184,6 +186,29 @@ export default function A_reportPage() {
           <div className="flex min-h-[calc(100dvh-72px)] flex-col gap-3">
             <Breadcrumb type="A_report" />
 
+            <div className="flex gap-1 border-b border-slate-200">
+              {([
+                ["sellers", "Seller report"],
+                ["audit", "Platform audit"],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setTab(key)}
+                  className={`border-b-2 px-3 py-2 text-sm font-semibold ${
+                    tab === key ? "border-[#0146AD] text-[#0146AD]" : "border-transparent text-slate-500 hover:text-[#102c57]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {tab === "audit" ? (
+              <MineWhiteBody>
+                <PlatformAuditPanel />
+              </MineWhiteBody>
+            ) : (
             <MineWhiteBody fillHeight>
               <BillingHeaderCard
                 type="A_report"
@@ -226,6 +251,7 @@ export default function A_reportPage() {
                 )}
               </div>
             </MineWhiteBody>
+            )}
           </div>
         </Layout>
       </div>

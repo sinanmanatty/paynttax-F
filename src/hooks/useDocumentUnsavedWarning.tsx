@@ -15,6 +15,15 @@ const sharedDefaultKeys = new Set([
   "pricelist",
 ]);
 
+// Employee and stock location are pre-filled from the user's saved preference when a
+// document opens, so they are not changes the user made.
+export const preferenceDefaultKeys = new Set([
+  "employee_id",
+  "employee_name",
+  "stock_location_id",
+  "stock_location_name",
+]);
+
 const generatedDocumentKeys = new Set([
   "invoice_no",
   "quotation_no",
@@ -45,6 +54,7 @@ export function hasMeaningfulDocumentValue(
 ) {
   return Object.entries(formState || {}).some(([key, value]) => {
     if (sharedDefaultKeys.has(key)) return false;
+    if (preferenceDefaultKeys.has(key)) return false;
     if (generatedDocumentKeys.has(key)) return false;
     if (key in defaultValues && valuesMatchDefault(value, defaultValues[key])) {
       return false;

@@ -14,6 +14,8 @@ import { getAllSuperAdmins } from "../../services/superAdminService";
 import { exportTableToExcel } from "../../utils/exportToExcel";
 import AdminExpandedDetails from "../../components/superAdmin/AdminExpandedDetails";
 import { usePrintModal } from "../../context/PrintModalContext";
+import RightDrawer from "../../components/common/RightDrawer";
+import CompanySubscriptionPanel from "../../components/subscription/CompanySubscriptionPanel";
 
 export default function AdminRequestsPage() {
   const { openPrintForm } = usePrintModal();
@@ -33,6 +35,8 @@ export default function AdminRequestsPage() {
   // in-flight state separately since it has its own "Yes" button.
   const [actionPendingId, setActionPendingId] = useState<number | null>(null);
   const [suspendConfirmLoading, setSuspendConfirmLoading] = useState(false);
+  // Company whose subscription drawer is open (null = closed).
+  const [subscriptionAdmin, setSubscriptionAdmin] = useState<any>(null);
 
   const extractErrorMessage = (error: any, fallback: string): string =>
     error?.response?.data?.detail || error?.message || fallback;
@@ -78,7 +82,11 @@ export default function AdminRequestsPage() {
         ...admin,
 
         // SUPER ADMIN
-        superAdmin: superAdminNameById[admin.super_admin_id] || "-",
+        // Self-signup companies have no Super Admin; the Administrator manages them.
+        superAdmin:
+          admin.signup_source === "self"
+            ? "Self signup"
+            : superAdminNameById[admin.super_admin_id] || "-",
 
         // ADMIN
         company: admin.company_name,
@@ -103,7 +111,7 @@ export default function AdminRequestsPage() {
           { label: "City", value: admin.city },
           { label: "Address", value: admin.address },
           { label: "Tax Number", value: admin.tax_number },
-          { label: "Plan", value: admin.business_category },
+          { label: "Business Category", value: admin.business_category },
           {
             label: "Create Date",
             value: admin.created_at
@@ -250,8 +258,13 @@ export default function AdminRequestsPage() {
               expandable
               actions={{
                 print: true,
+                payment: true,
               }}
               onActionClick={(type, row) => {
+                if (type === "payment") {
+                  setSubscriptionAdmin(row);
+                }
+
                 if (type === "suspend") {
                   handleSuspendRequest(row);
                 }
@@ -271,6 +284,24 @@ export default function AdminRequestsPage() {
           </div>
         </MineWhiteBody>
       </div>
+
+      {/* SUBSCRIPTION DRAWER */}
+      <RightDrawer
+        open={subscriptionAdmin !== null}
+        onClose={() => setSubscriptionAdmin(null)}
+        title="Subscription"
+        showFooter={false}
+        widthClassName="w-full sm:w-[520px]"
+      >
+        {subscriptionAdmin && (
+          <CompanySubscriptionPanel
+            key={subscriptionAdmin.id}
+            adminId={subscriptionAdmin.id}
+            companyName={subscriptionAdmin.company_name}
+            onChanged={loadRequests}
+          />
+        )}
+      </RightDrawer>
 
       <DeleteConfirmPopup
         open={confirmAction !== null}

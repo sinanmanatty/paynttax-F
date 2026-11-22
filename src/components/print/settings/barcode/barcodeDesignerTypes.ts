@@ -17,6 +17,9 @@ export type BarcodeContentFieldKey =
   | "name"
   | "itemLocalName"
   | "itemCode"
+  | "unit"
+  | "manufacturer"
+  | "category"
   | "code"
   | "price"
   | "taxExclusiveRate"
@@ -39,6 +42,9 @@ export const ADDABLE_SYSTEM_FIELD_KEYS: Exclude<
   "name",
   "itemLocalName",
   "itemCode",
+  "unit",
+  "manufacturer",
+  "category",
   "code",
   "taxExclusiveRate",
   "price",
@@ -171,6 +177,10 @@ export type BarcodeLabelData = {
   /** Item code (SKU) as its own printed line — distinct from `code`/
    * `barcode` below, which drive the human-readable text under the bars. */
   itemCode?: string | null;
+  /** Unit of measure, manufacturer and category names from the product record. */
+  unitName?: string | null;
+  manufacturerName?: string | null;
+  categoryName?: string | null;
   code?: string | null;
   barcode?: string | null;
   /** Symbology for this specific label's barcode (Code39/Code128/EAN13),
@@ -310,6 +320,30 @@ export const defaultBarcodeSettings: BarcodeDesignerSettings = {
       visible: false,
       fontSize: 8,
       fontFamily: "Courier New",
+      color: "#000000",
+      italic: false,
+      weight: "normal",
+    },
+    unit: {
+      visible: false,
+      fontSize: 8,
+      fontFamily: "Arial",
+      color: "#000000",
+      italic: false,
+      weight: "normal",
+    },
+    manufacturer: {
+      visible: false,
+      fontSize: 7,
+      fontFamily: "Arial",
+      color: "#000000",
+      italic: false,
+      weight: "normal",
+    },
+    category: {
+      visible: false,
+      fontSize: 7,
+      fontFamily: "Arial",
       color: "#000000",
       italic: false,
       weight: "normal",

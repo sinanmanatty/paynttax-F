@@ -111,6 +111,12 @@ api.interceptors.response.use((response) => {
   if (axios.isAxiosError(error) && error.config) {
     logBillingTiming(error.config, error.response?.headers, error.response?.status);
   }
+  // 402 = the tenant's trial or paid period has ended and the account is
+  // read-only. The page still shows the server's message; the event lets the
+  // subscription banner refresh without every page knowing about it.
+  if (axios.isAxiosError(error) && error.response?.status === 402) {
+    window.dispatchEvent(new CustomEvent("paynttax:subscription-read-only"));
+  }
   return Promise.reject(error);
 });
 

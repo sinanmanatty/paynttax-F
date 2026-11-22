@@ -34,7 +34,7 @@ const reportReturnStatus = (row: any) => {
   return status ? status.toUpperCase() : "-";
 };
 
-const normalizeSalesReturnRows = (rows: any[]) =>
+export const normalizeSalesReturnRows = (rows: any[]) =>
   rows.map((row) => ({
     ...row,
     paymentStatus: reportReturnStatus(row),

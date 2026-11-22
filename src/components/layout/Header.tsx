@@ -273,7 +273,9 @@ export const Header: React.FC = () => {
             </p>
 
             <p className="text-[12px] text-gray-400">
-              {profile?.username || "Loading..."}
+              {/* Company owners log in by email; show their name rather than the
+                  generated username (self-signup usernames are random). */}
+              {(role === "admin" ? profile?.admin_name : null) || profile?.username || "Loading..."}
             </p>
           </div>
 

@@ -1,3 +1,5 @@
+import { formatDateTimeInTenantTz } from "../../utils/timezoneFormat";
+
 export const superAdminColumns = [
   {
     key: "country",
@@ -23,6 +25,16 @@ export const superAdminColumns = [
     key: "full_name",
     label: "Full Name",
     cardRole: "title" as const,
+    render: (row: any) => (
+      <span>
+        {row.full_name}
+        {row.is_country_owner && (
+          <span className="ms-2 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
+            Country owner
+          </span>
+        )}
+      </span>
+    ),
   },
 
   {
@@ -45,6 +57,15 @@ export const superAdminColumns = [
     key: "admins",
     label: "Admins",
     cardRole: "metric" as const,
+  },
+
+  {
+    key: "last_login",
+    label: "Last Sign-in",
+    cardRole: "detail" as const,
+    render: (row: any) => (
+      <span>{row.last_login ? formatDateTimeInTenantTz(row.last_login) : "Never recorded"}</span>
+    ),
   },
 
   {

@@ -141,16 +141,6 @@ export const ALL_AVAILABLE_PAGES: DashboardShortcutItem[] = [
     group: "Purchase",
     description: "Adjust inventory discrepancies",
   },
-  {
-    id: "purchase-report",
-    title: "Purchase Report",
-    path: "/inventory/purchase-report",
-    iconName: "TrendingUp",
-    permission: "PURCHASE_REPORT",
-    color: "blue",
-    group: "Purchase",
-    description: "Detailed procurement analytics",
-  },
 
   // Sales
   {
@@ -544,16 +534,6 @@ export const ALL_AVAILABLE_PAGES: DashboardShortcutItem[] = [
     requiresCategory: ["HYPERMARKET"],
   },
   {
-    id: "departments",
-    title: "Departments",
-    path: "/creation/departments",
-    iconName: "Building",
-    permission: "DEPARTMENTS",
-    color: "blue",
-    group: "Inventory",
-    description: "Manage departments",
-  },
-  {
     id: "vehicle",
     title: "Vehicle",
     path: "/creation/vehicle",
@@ -562,16 +542,6 @@ export const ALL_AVAILABLE_PAGES: DashboardShortcutItem[] = [
     color: "blue",
     group: "Inventory",
     description: "Manage vehicles",
-  },
-  {
-    id: "counter",
-    title: "Counter",
-    path: "/creation/counter",
-    iconName: "Layers",
-    permission: "COUNTRIES",
-    color: "blue",
-    group: "Inventory",
-    description: "Manage counters",
   },
   {
     id: "account-groups",
