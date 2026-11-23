@@ -114,8 +114,8 @@ export default function TaxSummaryReportPage() {
     // purchaseTax/salesTax/netTax are the actual tax AMOUNTS, which genuinely
     // are additive across components (CGST tax + SGST tax = total tax), so
     // those stay in totalKeys.
-    amountKeys: ["purchaseAmount", "purchaseTax", "salesAmount", "salesTax", "netTax"],
-    totalKeys: ["purchaseTax", "salesTax", "netTax"],
+    amountKeys: ["purchaseAmount", "purchaseTax", "rcmTax", "salesAmount", "salesTax", "netTax"],
+    totalKeys: ["purchaseTax", "rcmTax", "salesTax", "netTax"],
     actions: { print: true },
     serverDateFilter: true,
     filtersSlot,

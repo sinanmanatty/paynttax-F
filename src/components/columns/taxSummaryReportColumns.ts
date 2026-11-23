@@ -41,6 +41,12 @@ export const taxSummaryReportColumns: Column<any>[] = [
     renderTotal: (total) => money(total),
   },
   {
+    key: "rcmTax",
+    label: "REVERSE CHARGE TAX",
+    render: (row) => money(row.rcmTax),
+    renderTotal: (total) => money(total),
+  },
+  {
     key: "salesAmount",
     label: "SALES AMOUNT",
     render: (row) => money(row.salesAmount),
