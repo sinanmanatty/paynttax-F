@@ -100,6 +100,7 @@ import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
 import { useCartPromotionPreviews } from "../../components/hooks/useCartPromotionPreviews";
 import { priceCartLines, setOfferApplied } from "../../services/billing/promotionSelection";
 import { kotHasNoActiveItems, kotOpenAmount } from "../../utils/kotOpenAmount";
+import { roundOffFor, useTotalRoundingStep } from "../../hooks/useTotalRoundingStep";
 import { countUnsentKitchenLines, hasSendableUnsentLines } from "../../utils/kotEligibility";
 
 // ─── shared response-shape helpers (mirrors pos.tsx's own copies) ─────────
@@ -319,6 +320,11 @@ export default function RestaurantCafePOS() {
     + (v2ChargeTotals?.sub_total ?? 0);
   const cartGrandTotal = calcPreviewSalesInvoice(billingPricingCart, "exclusive", orderMeta.discountAmount).totals.grand_total
     + (v2ChargeTotals?.grand_total ?? 0);
+  // Company Round Off (Settings > Accounting). The server applies the same step when auto_round_off is sent, so
+  // the amount the cashier collects and the split below equal the invoice's final grand total.
+  const roundingStep = useTotalRoundingStep();
+  const cartRoundOff = roundOffFor(Math.round(cartGrandTotal * 100) / 100, roundingStep);
+  const cartPayable = Math.round((cartGrandTotal + cartRoundOff) * 100) / 100;
 
 
   // Customer offer-limit notification (informational only -- backend stays
@@ -1510,7 +1516,7 @@ export default function RestaurantCafePOS() {
         return;
       }
       const paid = Math.round(splitPayments.reduce((s, p) => s + p.amount, 0) * 100) / 100;
-      const due = Math.round(cartGrandTotal * 100) / 100;
+      const due = cartPayable;
       if (splitPayments.length === 0 || Math.abs(paid - due) > 0.01) {
         toast.error(`Split payments (₹${paid.toFixed(2)}) must equal total (₹${due.toFixed(2)})`);
         return;
@@ -1600,6 +1606,7 @@ export default function RestaurantCafePOS() {
           phone: orderMeta.customerPhone || undefined,
           employee_id: orderMeta.waiterId ?? undefined,
           discount_amount: orderMeta.discountAmount || undefined,
+          auto_round_off: true,
           payment_method: paymentMode,
           bank_id: paymentMode === "BANK" ? bankId ?? undefined : undefined,
           shift_id: currentShift?.id ?? undefined,
@@ -1646,6 +1653,7 @@ export default function RestaurantCafePOS() {
           phone: orderMeta.customerPhone || undefined,
           employee_id: orderMeta.waiterId ?? undefined,
           discount_amount: orderMeta.discountAmount || undefined,
+          auto_round_off: true,
           status: "posted",
           payment_method: paymentMode,
           bank_id: paymentMode === "BANK" ? bankId ?? undefined : undefined,
@@ -1761,6 +1769,7 @@ export default function RestaurantCafePOS() {
     splitMode,
     splitAmounts,
     cartGrandTotal,
+    cartPayable,
     currentShift,
     loadCurrentShift,
     chargesV2,
@@ -2170,7 +2179,7 @@ export default function RestaurantCafePOS() {
 
       <SplitPaymentModal
         open={splitModalOpen}
-        total={cartGrandTotal}
+        total={cartPayable}
         splitAmounts={splitAmounts}
         onAmountChange={handleSplitAmountChange}
         onClose={() => setSplitModalOpen(false)}
@@ -2369,7 +2378,7 @@ export default function RestaurantCafePOS() {
             splitMode={splitMode}
             splitAmounts={splitAmounts}
             onEditSplit={handleEditSplit}
-            total={cartGrandTotal}
+            total={cartPayable}
             onSendToKot={handleSendToKot}
             onSendToKotAndPrint={handleSendToKotAndPrint}
             onSettleBill={() => handleSettleBill(false)}

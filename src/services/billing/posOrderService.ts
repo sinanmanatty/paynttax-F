@@ -109,6 +109,8 @@ export type PosOrderSettle = {
   payments?: { mode: string; amount: number; bank_id?: number | null }[] | null;
   discount_amount?: number | null;
   adjustment_amount?: number | null;
+  // POS/KOT: server applies the company Round Off and ignores adjustment_amount.
+  auto_round_off?: boolean;
   tax_mode?: string | null;
   narration?: string | null;
   order_meta_json?: Record<string, unknown> | null;

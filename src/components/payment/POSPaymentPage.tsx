@@ -30,6 +30,7 @@ import { printRawEscPos } from "../../utils/PrintService";
 import { getKotById } from "../../services/creations/kotMasterService";
 import { todayLocalDate } from "../../utils/localDate";
 import { round2 } from "../../utils/taxCalculation";
+import { roundOffFor, useTotalRoundingStep } from "../../hooks/useTotalRoundingStep";
 import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../utils/marginPreview";
 import { isKotBillable } from "../../utils/kotBilling";
 import { usePrintModal } from "../../context/PrintModalContext";
@@ -209,9 +210,16 @@ export default function POSPaymentPage({
   );
   const taxableSubTotal = cart.length ? cartTotals.subTotal : total;
   const taxAmount = cart.length ? cartTotals.taxAmount : 0;
-  const grandTotal = cart.length
+  const grandTotalBeforeRoundOff = cart.length
     ? cartTotals.grandTotal
     : round2(total - discount.amount + adjustmentTotal);
+  // Company Round Off (Settings > Accounting). The server adds the same step on top of the adjustment when it
+  // sees auto_round_off, so what is collected here equals the invoice's final grand total. An already
+  // rounded total rounds to itself, so sending it in adjustment_amount too (needed for offline bills) is safe.
+  const roundingStep = useTotalRoundingStep();
+  const roundOffAmount = roundOffFor(round2(grandTotalBeforeRoundOff), roundingStep);
+  const grandTotal = round2(grandTotalBeforeRoundOff + roundOffAmount);
+  const effectiveAdjustment = round2(Number(adjustmentTotal || 0) + roundOffAmount);
   const paidTotal = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
   const invoiceDate = salesInfo?.date || todayLocalDate();
 
@@ -414,7 +422,8 @@ export default function POSPaymentPage({
     bank_id: !multiMode && normalizePaymentModeKey(selectedPaymentMode) === "bank" ? bankId ?? undefined : undefined,
     payments: buildPaymentSplits(),
     discount_amount: Number(discount.amount || 0),
-    adjustment_amount: Number(adjustmentTotal || 0),
+    adjustment_amount: effectiveAdjustment,
+    auto_round_off: true,
     narration,
     source_type: hasKotContext ? "kot" : undefined,
     source_id: hasKotContext ? kotIds[0] : undefined,
@@ -531,7 +540,7 @@ export default function POSPaymentPage({
       subtotal: savedInvoice?.sub_total ?? taxableSubTotal,
       taxAmount: savedInvoice?.tax_amount ?? taxAmount,
       discount: savedInvoice?.discount_amount ?? Number(discount.amount || 0),
-      adjustment: savedInvoice?.adjustment_amount ?? Number(adjustmentTotal || 0),
+      adjustment: savedInvoice?.adjustment_amount ?? effectiveAdjustment,
       total: savedInvoice?.grand_total ?? grandTotal,
       amountInWords: "",
       terms: "",
@@ -920,7 +929,14 @@ export default function POSPaymentPage({
                 ) : (
                   <div className="flex items-center justify-between rounded-lg border border-[#0146AD] px-4 py-3 text-[#263955]">
                     <span className="text-base font-bold">Grand Total:</span>
-                    <span className="text-lg font-bold">{tenantCurrencyLabel} {grandTotal.toFixed(2)}</span>
+                    <span className="text-lg font-bold">
+                      {roundOffAmount !== 0 && (
+                        <span className="mr-2 text-xs font-semibold text-slate-500">
+                          (Round off {roundOffAmount > 0 ? "+" : ""}{roundOffAmount.toFixed(2)})
+                        </span>
+                      )}
+                      {tenantCurrencyLabel} {grandTotal.toFixed(2)}
+                    </span>
                   </div>
                 )}
               </div>

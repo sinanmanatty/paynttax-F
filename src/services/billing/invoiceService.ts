@@ -79,6 +79,8 @@ export interface InvoiceCreate {
   payments?: { mode: string; amount: number; bank_id?: number | null; uses_existing_ledger_credit?: boolean }[];
   discount_amount?: number;
   adjustment_amount?: number;
+  // POS/KOT: server applies the company Round Off and ignores adjustment_amount.
+  auto_round_off?: boolean;
   narration?: string;
   source_type?: InvoiceSourceType;
   source_id?: number;
