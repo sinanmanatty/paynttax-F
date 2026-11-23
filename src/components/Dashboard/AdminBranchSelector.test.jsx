@@ -54,7 +54,7 @@ describe("Admin branch selector", () => {
     expect(isBranchViewOnly(useBranchScopeStore.getState(), 10)).toBe(false);
 
     // Changing branch puts it back in view-only mode.
-    fireEvent.change(select, { target: { value: "1" } });
+    fireEvent.change(select, { target: { value: "all" } });
     expect(useBranchScopeStore.getState().writeEnabled).toBe(false);
     expect(isBranchViewOnly(useBranchScopeStore.getState(), 10)).toBe(true);
   });
@@ -65,5 +65,15 @@ describe("Admin branch selector", () => {
     await screen.findByRole("option", { name: "Outlet" });
     fireEvent.change(select, { target: { value: "all" } });
     expect(isBranchViewOnly(useBranchScopeStore.getState(), 10)).toBe(true);
+  });
+
+  it("treats the default branch picked by name as the Default branch, so it stays editable", async () => {
+    render(<AdminBranchSelector />);
+    const select = await screen.findByLabelText("Dashboard branch");
+    await screen.findByRole("option", { name: "Outlet" });
+    fireEvent.change(select, { target: { value: "1" } });
+    expect(useBranchScopeStore.getState().scope).toBeNull();
+    expect(isBranchViewOnly(useBranchScopeStore.getState(), 10)).toBe(false);
+    expect(select.value).toBe("default");
   });
 });

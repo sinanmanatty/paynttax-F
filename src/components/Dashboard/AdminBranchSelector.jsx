@@ -22,8 +22,11 @@ export default function AdminBranchSelector() {
       const rows = getResponseList(response);
       setBranches(rows);
       const saved = scopeForTenant(useBranchScopeStore.getState(), tenantId);
-      if (typeof saved === "number" && !rows.some((branch) =>
-        branch.id === saved && (branch.status || "Active") === "Active")) {
+      const activeRows = rows.filter((branch) => (branch.status || "Active") === "Active");
+      const defaultRows = activeRows.filter((branch) => branch.is_default_branch === true);
+      if (typeof saved === "number" && (!activeRows.some((branch) => branch.id === saved)
+        // Picking the default branch by name is the same as "Default branch": always editable.
+        || (defaultRows.length === 1 && defaultRows[0].id === saved))) {
         useBranchScopeStore.getState().setScope(tenantId, null);
       }
     }).catch(() => {
@@ -44,7 +47,10 @@ export default function AdminBranchSelector() {
       value={scope === "all" ? "all" : scope == null ? "default" : String(scope)}
       onChange={(event) => {
         const value = event.target.value;
-        stored.setScope(tenantId, value === "all" ? "all" : value === "default" ? null : Number(value));
+        const picked = value === "all" ? "all" : value === "default" ? null : Number(value);
+        // The default branch chosen by name is the Default branch, not "another branch".
+        const isDefault = typeof picked === "number" && defaults.length === 1 && defaults[0].id === picked;
+        stored.setScope(tenantId, isDefault ? null : picked);
       }}>
       <option value="default">{defaults.length === 1 ? `Default branch (${defaults[0].name})` : "Default branch"}</option>
       {activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
