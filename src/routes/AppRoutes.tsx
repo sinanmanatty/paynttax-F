@@ -84,6 +84,8 @@ import InventoryUnitTransfersPage from "../pages/inventory/InventoryUnitTransfer
 import PurchasePage from "../pages/inventory/PurchasePage";
 import PurchaseReturnPage from "../pages/inventory/PurchaseReturn";
 import StockAdjustmentPage from "../pages/inventory/StockAdjustmentPage";
+// @ts-expect-error UOM v3 governance page is authored in JavaScript (like the product unit configurator).
+import UomGovernancePage from "../pages/inventory/UomGovernancePage";
 import PurchaseOrderPage from "../pages/inventory/PurchaseOrderPage";
 import DebitNotePage from "../pages/inventory/DebitNotePage";
 
@@ -548,6 +550,18 @@ export default function AppRoutes() {
             permission="PURCHASE_RETURN"
           >
             <PurchaseReturnPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/inventory/units-pricing"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="INVENTORY"
+          >
+            <UomGovernancePage />
           </ProtectedRoute>
         }
       />

@@ -121,6 +121,8 @@ export type PosOrderSettle = {
   phone?: string | null;
   employee_id?: number | null;
   invoice?: Record<string, unknown> | null;
+  /** UOM v3 S6: reserved settle key, sent only when minimum-price approvals are bound to this bill. */
+  idempotency_key?: string;
 };
 
 export type PosOrderSettleResult = {

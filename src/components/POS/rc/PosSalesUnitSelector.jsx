@@ -23,9 +23,15 @@ export default function PosSalesUnitSelector({ productId, selectedId, qty, conte
              sales_price: null }, ...active] : active;
       setBaseId(base);
       setOptions(eligible);
-      if (base && !selectedId && eligible.some((row) => Number(row.unit_id) === base)) {
-        const name = units.find((unit) => Number(unit.id) === base)?.name || "Base unit";
-        onChange(base, name, "", undefined, 1);
+      // UOM v3 S3: an unsent cart line starts in the product's default sales unit, else the base unit.
+      const wanted = Number(response.data?.default_sales_unit_id) || base;
+      const pick = eligible.find((row) => Number(row.unit_id) === wanted)
+        || eligible.find((row) => Number(row.unit_id) === base);
+      if (base && !selectedId && pick) {
+        const id = Number(pick.unit_id);
+        const name = units.find((unit) => Number(unit.id) === id)?.name || (id === base ? "Base unit" : `Unit ${id}`);
+        onChange(id, name, "", pick.sales_price == null ? undefined : Number(pick.sales_price),
+          pick.variable_package_size ? undefined : Number(pick.default_conversion_factor ?? 1));
       }
     }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
@@ -37,7 +43,8 @@ export default function PosSalesUnitSelector({ productId, selectedId, qty, conte
   if (!options.length) return <span className="text-[10px] text-red-600">No sales units enabled</span>;
 
   const selected = options.find((row) => Number(row.unit_id) === Number(selectedId));
-  const factor = selected?.variable_package_size
+  const editable = selected?.conversion_mode === "EDITABLE";
+  const factor = selected?.variable_package_size || (editable && Number(content) > 0)
     ? Number(content) : Number(selected?.default_conversion_factor ?? 1);
   const preview = Number(qty) * factor;
   return (
@@ -62,6 +69,13 @@ export default function PosSalesUnitSelector({ productId, selectedId, qty, conte
         onChange={(event) => onChange(Number(selectedId),
           units.find((unit) => Number(unit.id) === Number(selectedId))?.name || "", event.target.value,
           undefined, Number(event.target.value))} />}
+      {editable && <input aria-label="POS actual content" type="number" min="0" step="any"
+        placeholder={`Content (default ${selected?.default_conversion_factor})`}
+        value={content || ""} className="w-28 rounded border border-slate-200 px-1 py-0.5"
+        onChange={(event) => onChange(Number(selectedId),
+          units.find((unit) => Number(unit.id) === Number(selectedId))?.name || "", event.target.value,
+          selected?.sales_price == null ? undefined : Number(selected.sales_price),
+          Number(event.target.value) > 0 ? Number(event.target.value) : Number(selected?.default_conversion_factor ?? 1))} />}
       {selected?.variable_package_size && !Number(content) &&
         <span className="text-red-600">Enter package content</span>}
       {Number.isFinite(preview) && preview > 0 &&

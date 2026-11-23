@@ -9,10 +9,17 @@ import { getProducts } from '../../services/creations/productService';
 import { getResponseList } from '../../utils/apiResponse';
 import { apiErrorMessage } from '../../utils/apiError';
 import { createCheckoutStore, isUncertainOutcome } from '../../components/payment/checkoutIdempotency';
+// @ts-expect-error UOM v3 unit picker is authored in JavaScript; its props are typed at each call site.
+import UnitQuantityPicker, { formatQty } from '../../components/inventory/UnitQuantityPicker';
 
 type Loc = { id: number; name: string };
 type Prod = { id: number; name: string; tracking_mode?: string; requires_batch?: boolean; item_type?: string };
-type Row = { product_id: number | ''; qty: string; available?: number };
+// UOM v3 S7: unit_id null = base unit; base_qty / base_unit_id come from the server preview (display and checks).
+type Row = {
+  product_id: number | ''; qty: string; available?: number;
+  unit_id?: number | null; package_content_qty?: string; base_qty?: string | null; base_unit_id?: number | null;
+};
+const emptyRow = (): Row => ({ product_id: '', qty: '', unit_id: null, package_content_qty: '', base_qty: null });
 type DispatchBody = Omit<QuantityTransferCreate, 'idempotency_key'>;
 
 const badge = (s: string) =>
@@ -25,7 +32,7 @@ export default function QuantityTransfersPanel() {
   const [creating, setCreating] = useState(false);
   const [source, setSource] = useState<number | ''>('');
   const [dest, setDest] = useState<number | ''>('');
-  const [rows, setRows] = useState<Row[]>([{ product_id: '', qty: '' }]);
+  const [rows, setRows] = useState<Row[]>([emptyRow()]);
   const [detail, setDetail] = useState<QuantityTransfer | null>(null);
   const [actionQty, setActionQty] = useState<Record<number, string>>({});
   const [msg, setMsg] = useState('');
@@ -60,7 +67,9 @@ export default function QuantityTransfersPanel() {
   };
 
   const setRow = async (i: number, patch: Partial<Row>) => {
-    const next = rows.map((r, k) => (k === i ? { ...r, ...patch } : r));
+    const next = rows.map((r, k) => (k === i
+      ? { ...r, ...('product_id' in patch ? { unit_id: null, package_content_qty: '', base_qty: null } : {}), ...patch }
+      : r));
     setRows(next);
     const r = next[i];
     if (source !== '' && r.product_id !== '' && ('product_id' in patch)) {
@@ -74,10 +83,19 @@ export default function QuantityTransfersPanel() {
 
   const submit = async () => {
     if (lockRef.current) return;
-    const items = rows.filter((r) => r.product_id !== '' && Number(r.qty) > 0)
-      .map((r) => ({ product_id: r.product_id as number, qty: Number(r.qty) })).sort((a, b) => a.product_id - b.product_id);
+    const chosen = rows.filter((r) => r.product_id !== '' && Number(r.qty) > 0);
+    const nonBase = (r: Row) => Boolean(r.unit_id) && r.base_unit_id !== undefined && r.unit_id !== r.base_unit_id;
+    const items = chosen
+      .map((r) => ({
+        product_id: r.product_id as number, qty: Number(r.qty),
+        ...(nonBase(r) ? { unit_id: r.unit_id as number } : {}),
+        ...(nonBase(r) && r.package_content_qty ? { package_content_qty: Number(r.package_content_qty) } : {}),
+      })).sort((a, b) => a.product_id - b.product_id);
     if (source === '' || dest === '' || source === dest) { setMsg('Choose two different locations'); return; }
     if (items.length === 0 || new Set(items.map((i) => i.product_id)).size !== items.length) { setMsg('Add each product once with a quantity'); return; }
+    if (chosen.some((r) => !r.base_qty)) { setMsg('Fix the unit or quantity shown in red before dispatching'); return; }
+    const short = chosen.find((r) => r.available !== undefined && Number(r.base_qty) > r.available);
+    if (short) { setMsg(`Only ${short.available} base units are available for one of the products`); return; }
     lockRef.current = true; setBusy(true); setMsg('');
     try {
       const store = storeRef.current;
@@ -95,7 +113,7 @@ export default function QuantityTransfersPanel() {
         return;
       }
       store.settle('success');
-      setCreating(false); setRows([{ product_id: '', qty: '' }]); await load();
+      setCreating(false); setRows([emptyRow()]); await load();
     } finally { lockRef.current = false; setBusy(false); }
   };
 
@@ -139,12 +157,29 @@ export default function QuantityTransfersPanel() {
                 <option value="">Product</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
               <input className="border rounded p-2 w-28" type="number" min="0" step="any" placeholder="Qty" value={r.qty} onChange={(e) => setRow(i, { qty: e.target.value })} />
-              <span className="text-sm text-gray-500 w-32">{r.available !== undefined ? `Available: ${r.available}` : ''}</span>
+              {r.product_id !== '' && (
+                <div className="w-40">
+                  <UnitQuantityPicker
+                    productId={r.product_id}
+                    unitId={r.unit_id ?? null}
+                    qty={r.qty}
+                    content={r.package_content_qty}
+                    side="stock"
+                    onChange={({ unit_id, package_content_qty }: { unit_id: number; package_content_qty: string }) =>
+                      setRows((cur) => cur.map((x, k) => (k === i ? { ...x, unit_id, package_content_qty } : x)))}
+                    onPreview={(snap: { base_qty?: string; base_unit_id?: number } | null) =>
+                      setRows((cur) => cur.map((x, k) => (k === i ? {
+                        ...x, base_qty: snap?.base_qty ?? null, base_unit_id: snap?.base_unit_id ?? x.base_unit_id,
+                      } : x)))}
+                  />
+                </div>
+              )}
+              <span className="text-sm text-gray-500 w-32">{r.available !== undefined ? `Available: ${r.available} (base)` : ''}</span>
               <button className="text-red-600" onClick={() => setRows(rows.length > 1 ? rows.filter((_, k) => k !== i) : rows)}>Remove</button>
             </div>
           ))}
           <div className="flex gap-2">
-            <button className="px-3 py-1 bg-gray-100 rounded" onClick={() => setRows([...rows, { product_id: '', qty: '' }])}>Add product</button>
+            <button className="px-3 py-1 bg-gray-100 rounded" onClick={() => setRows([...rows, emptyRow()])}>Add product</button>
             <button className="px-4 py-1 bg-indigo-600 text-white rounded disabled:opacity-50" disabled={busy} onClick={submit}>{busy ? 'Dispatching...' : 'Dispatch Transfer'}</button>
             <button className="px-3 py-1" disabled={busy} onClick={() => setCreating(false)}>Close</button>
           </div>
@@ -159,11 +194,18 @@ export default function QuantityTransfersPanel() {
             <button onClick={() => setDetail(null)}>Close</button>
           </div>
           <table className="min-w-full text-sm">
-            <thead><tr className="text-left text-gray-500"><th>Product</th><th>Sent</th><th>Received</th><th>Cancelled</th><th>In transit</th><th /></tr></thead>
+            <thead><tr className="text-left text-gray-500"><th>Product</th><th>Sent (base)</th><th>Received</th><th>Cancelled</th><th>In transit</th><th /></tr></thead>
             <tbody>
               {detail.quantity_items.map((l) => (
                 <tr key={l.id} className="border-t">
-                  <td>{l.product_name}</td><td>{l.qty}</td><td>{l.received_qty}</td><td>{l.cancelled_qty}</td><td>{l.pending_qty}</td>
+                  <td>{l.product_name}</td>
+                  <td>{l.qty}{l.entered_unit_name && l.entered_qty != null && (
+                    <span className="block text-xs text-gray-500" data-testid={`transfer-entered-${l.id}`}>
+                      entered {formatQty(l.entered_qty)} {l.entered_unit_name}
+                      {l.package_content_qty != null ? ` × ${formatQty(l.package_content_qty)}` : ''}
+                    </span>)}
+                  </td>
+                  <td>{l.received_qty}</td><td>{l.cancelled_qty}</td><td>{l.pending_qty}</td>
                   <td className="text-right space-x-2">
                     {l.pending_qty > 0 && detail.status === 'pending' && (<>
                       <input className="border rounded p-1 w-20" type="number" min="0" step="any" value={actionQty[l.id] ?? String(l.pending_qty)} onChange={(e) => setActionQty({ ...actionQty, [l.id]: e.target.value })} />

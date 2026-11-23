@@ -90,6 +90,7 @@ import type { OfferPreview } from "../../services/billing/offerResolutionService
 import Select from "../../components/common/Select";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { resolveBatchPrice } from "../../utils/batchPricing";
+import { getInventoryFeatures, resolvePrice } from "../../services/inventory/uomV3Service";
 
 const normalizeText = (value: any) =>
   String(value || "")
@@ -640,7 +641,8 @@ export default function POS() {
         const map = new Map<number, number>();
         (Array.isArray(raw) ? raw : []).forEach((row: any) => {
           const pid = Number(row.product_id);
-          if (pid) map.set(pid, Number(row.stock ?? 0));
+          // UOM v3 S9: stock in non-sellable locations (damaged, expired) is not offered for sale.
+          if (pid) map.set(pid, Number(row.sellable_stock ?? row.stock ?? 0));
         });
         setStockByProductId(map);
       })
@@ -969,6 +971,43 @@ export default function POS() {
     }
   }, [categoryOptions, selectedCategory]);
 
+  // UOM v3 S7: customer / default price list for a line the cashier has just added (retail POS sells in the
+  // base unit, tax-exclusive). Batch lines keep batch pricing, a price changed since the line was added is
+  // kept, and a list whose prices include tax is ignored (no tax conversion here). Offers still run on top.
+  const [priceListsOn, setPriceListsOn] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    getInventoryFeatures()
+      .then((res: any) => {
+        const row = (res.data?.data || []).find((f: any) => f.feature === "PRICE_LISTS");
+        if (alive) setPriceListsOn(Boolean(row?.effective));
+      })
+      .catch(() => { if (alive) setPriceListsOn(false); });
+    return () => { alive = false; };
+  }, []);
+  const applyPosListPrice = (lineKey: string, productId: number, addedPrice: number) => {
+    if (!priceListsOn || !productId) return;
+    resolvePrice({ product_id: productId, tax_mode: "exclusive",
+                   customer_id: Number(selectedCustomer?.id) > 0 ? Number(selectedCustomer.id) : undefined })
+      .then((res: any) => {
+        const found = res.data?.data;
+        if (!found || (found.source !== "customer_price_list" && found.source !== "default_price_list")) return;
+        if (found.tax_inclusive) return;
+        const price = Number(found.price);
+        if (!Number.isFinite(price) || price < 0) return;
+        let changed = false;
+        const next = latestCart.current.map((item) => {
+          if (item.line_key !== lineKey || item.batch_id || Number(item.price) !== Number(addedPrice)) return item;
+          changed = true;
+          return { ...item, price, rate: price, price_source: "price_list" };
+        });
+        if (!changed) return;
+        latestCart.current = next;
+        setCart(next);
+      })
+      .catch(() => { /* no list price: the line keeps its normal price */ });
+  };
+
   const commitCartChange = (nextCart: any[]) => {
     // Backstop: every cart edit funnels through here.
     if (blockEdit()) return;
@@ -1053,6 +1092,7 @@ export default function POS() {
         line_key: lineKey,
       },
     ]);
+    if (!batchId) applyPosListPrice(lineKey, Number(product.id), pricing.price);
   };
 
   // Resolves which batch (if any) a stock-out of `product` should use,

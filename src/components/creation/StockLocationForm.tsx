@@ -31,6 +31,8 @@ export default function StockLocationForm({
     additional_info: "",
     warehouse_id: "",
     status: "Active",
+    purpose: "NORMAL",
+    is_sellable: true,
   });
   const [vehicles, setVehicles] = useState<any[]>([]);
   const role = useAuthStore((state) => state.role);
@@ -68,6 +70,8 @@ export default function StockLocationForm({
         additional_info: initialData.additional_info ?? "",
         warehouse_id: initialData.warehouse_id ? String(initialData.warehouse_id) : "",
         status: initialData.status ?? "Active",
+        purpose: initialData.purpose ?? "NORMAL",
+        is_sellable: initialData.is_sellable ?? true,
       });
     } else if (mode === "create") {
       setForm({
@@ -80,6 +84,8 @@ export default function StockLocationForm({
         additional_info: "",
         warehouse_id: "",
         status: "Active",
+        purpose: "NORMAL",
+        is_sellable: true,
       });
     }
   }, [mode, initialData]);
@@ -205,6 +211,33 @@ export default function StockLocationForm({
             </Select>
           </div>
         )}
+
+        <div>
+          <label className="label" htmlFor="location-purpose">Stock Purpose</label>
+          <select
+            id="location-purpose"
+            className="input"
+            value={form.purpose}
+            onChange={(e) => {
+              const purpose = e.target.value;
+              setForm((prev) => ({ ...prev, purpose, is_sellable: purpose === "NORMAL" ? prev.is_sellable : false }));
+            }}
+          >
+            <option value="NORMAL">Normal</option>
+            <option value="DAMAGED">Damaged</option>
+            <option value="EXPIRED">Expired</option>
+            <option value="QUARANTINE">Quarantine</option>
+          </select>
+          <label className="mt-2 flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={form.is_sellable}
+              disabled={form.purpose !== "NORMAL"}
+              onChange={(e) => setForm((prev) => ({ ...prev, is_sellable: e.target.checked }))}
+            />
+            Sellable stock (sales, POS and KOT may use it)
+          </label>
+        </div>
 
         <div>
           <label className="label">Additional Info</label>

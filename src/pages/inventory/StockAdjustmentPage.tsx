@@ -56,6 +56,8 @@ import {
 } from "../../services/inventory/stockAdjustmentTypeService";
 import { todayLocalDate } from "../../utils/localDate";
 import { useDocumentUnsavedWarning } from "../../hooks/useDocumentUnsavedWarning";
+// @ts-expect-error UOM v3 unit picker is authored in JavaScript; its props are typed at each call site.
+import UnitQuantityPicker from "../../components/inventory/UnitQuantityPicker";
 
 type LineRow = {
   key: string;
@@ -65,6 +67,12 @@ type LineRow = {
   stock: number;
   unit: string;
   entered_unit_id: number | null;
+  // UOM v3 S6: content for an Editable / Variable unit, the base-unit cost of the product, the server's
+  // converted base quantity (display only) and whether the rate still follows the selected unit.
+  package_content_qty: string;
+  base_rate: number;
+  base_qty: string | null;
+  rate_follows_unit: boolean;
   qty: string;
   rate: string;
   adjustmentTypeId: string;
@@ -95,6 +103,10 @@ const emptyRow = (): LineRow => ({
   stock: 0,
   unit: "Nos",
   entered_unit_id: null,
+  package_content_qty: "",
+  base_rate: 0,
+  base_qty: null,
+  rate_follows_unit: true,
   qty: "",
   rate: "0",
   adjustmentTypeId: "",
@@ -178,6 +190,10 @@ export default function StockAdjustmentPage() {
       stock: toNumber(product.stock_qty),
       unit: product.base_unit_name || product.stock_unit || product.unit_name || "Nos",
       entered_unit_id: product.base_unit_id ? Number(product.base_unit_id) : null,
+      package_content_qty: "",
+      base_rate: toNumber(product.purchase_cost),
+      base_qty: null,
+      rate_follows_unit: true,
       rate: String(product.purchase_cost ?? 0),
       requires_batch: Boolean(product.requires_batch),
       // A newly-selected product always starts with no batch attached —
@@ -190,6 +206,18 @@ export default function StockAdjustmentPage() {
       ...serialResetForProduct(product),
     });
   };
+
+  // The rate is per selected unit. Until the user types a rate, it follows the server's conversion factor
+  // (base cost x factor), so changing the unit never changes the value of the line.
+  const applyUnitPreview = (key: string, snap: { base_qty?: string; conversion_factor?: string } | null) =>
+    setRows((prev) => prev.map((row) => {
+      if (row.key !== key) return row;
+      const next = { ...row, base_qty: snap?.base_qty ?? null };
+      if (snap && row.rate_follows_unit) {
+        next.rate = String(Number((row.base_rate * toNumber(snap.conversion_factor || 1)).toFixed(6)));
+      }
+      return next;
+    }));
 
   const addRow = () => setRows((prev) => [...prev, emptyRow()]);
   const removeRow = (key: string) =>
@@ -272,7 +300,7 @@ export default function StockAdjustmentPage() {
   }) => {
     const row = rows.find((r) => r.key === key);
     if (row && row.effect === "out") {
-      const requested = Math.abs(toNumber(row.qty));
+      const requested = Math.abs(toNumber(row.base_qty ?? row.qty));
       if (requested > 0 && requested > batch.quantity) {
         toast.error(
           `Batch ${batch.batch_no} only has ${batch.quantity} available — requested ${requested}. ` +
@@ -408,6 +436,7 @@ export default function StockAdjustmentPage() {
         adjustment_type_id: adjType ? Number(adjType.id) : null,
         quantity: signedQty,
         ...(row.entered_unit_id ? { entered_unit_id: row.entered_unit_id } : {}),
+        ...(row.entered_unit_id && row.package_content_qty ? { package_content_qty: row.package_content_qty } : {}),
         unit_cost: toNumber(row.rate),
         reason: [adjType?.name, row.note].filter(Boolean).join(" — ") || null,
         batch_id: row.batch_id ?? null,
@@ -682,7 +711,23 @@ export default function StockAdjustmentPage() {
                             );
                           })()}
                         </td>
-                        <td className="px-3 py-1.5 text-gray-500 border-b border-r border-gray-200">{row.unit}</td>
+                        <td className="px-1 py-1 text-gray-500 border-b border-r border-gray-200">
+                          {row.product_id && !isUnitTracked(row.tracking_mode) ? (
+                            <UnitQuantityPicker
+                              productId={Number(row.product_id)}
+                              unitId={row.entered_unit_id}
+                              qty={row.qty}
+                              content={row.package_content_qty}
+                              side="stock"
+                              onChange={({ unit_id, package_content_qty }: { unit_id: number; package_content_qty: string }) =>
+                                updateRow(row.key, { entered_unit_id: unit_id, package_content_qty, rate_follows_unit: true })}
+                              onPreview={(snap: { base_qty?: string; conversion_factor?: string } | null) =>
+                                applyUnitPreview(row.key, snap)}
+                            />
+                          ) : (
+                            <span className="px-2">{row.unit}</span>
+                          )}
+                        </td>
                         <td className="px-2 py-1.5 min-w-[150px] border-b border-r border-gray-200">
                           {row.product_id ? (
                             <button
@@ -724,7 +769,7 @@ export default function StockAdjustmentPage() {
                             min="0"
                             className="w-full border-0 bg-transparent px-2 py-1 text-xs text-right focus:outline-none"
                             value={row.rate}
-                            onChange={(event) => updateRow(row.key, { rate: event.target.value })}
+                            onChange={(event) => updateRow(row.key, { rate: event.target.value, rate_follows_unit: false })}
                           />
                         </td>
                         <td className={`px-3 py-1.5 text-right font-medium border-b border-r border-gray-200 bg-gray-50 ${rowTotal(row) < 0 ? "text-red-600" : "text-gray-700"}`}>{formatAmount(rowTotal(row))}</td>

@@ -9,6 +9,9 @@ import type {
 export type QuantityTransferLine = {
     id: number; product_id: number; product_name?: string | null; qty: number;
     received_qty: number; cancelled_qty: number; pending_qty: number; unit_cost?: number | null;
+    // UOM v3 S7 dispatch snapshot (null for base-unit lines and history). qty / pending are base units.
+    entered_qty?: number | null; entered_unit_id?: number | null; entered_unit_name?: string | null;
+    conversion_factor?: number | null; package_content_qty?: number | null;
 };
 export type QuantityTransfer = {
     id: number; transfer_no: string; source_location_id: number; destination_location_id: number;
@@ -16,7 +19,9 @@ export type QuantityTransfer = {
 };
 export type QuantityTransferCreate = {
     source_location_id: number; destination_location_id: number;
-    items: { product_id: number; qty: number }[]; idempotency_key: string;
+    // unit_id / package_content_qty only for a non-base unit: a base-unit line hashes exactly as before.
+    items: { product_id: number; qty: number; unit_id?: number; package_content_qty?: number }[];
+    idempotency_key: string;
 };
 export type QuantityTransferAction = {
     items: { product_id: number; qty: number; expected_pending_qty: number }[];

@@ -55,6 +55,8 @@ export interface PurchaseCreate {
   adjustment_amount:  number;
   narration?:         string;
   source_type?:       string;
+  // UOM v3 S11: same-bill landed cost charges (net of tax). Sent only while the LANDED_COST feature is on.
+  landed_costs?: { charge_type: string; basis: string; amount: string; description?: string | null }[];
   source_id?:         number;
   source_no?:         string;
   payments?: {

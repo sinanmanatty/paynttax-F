@@ -30,6 +30,9 @@ export interface PurchaseOrderItemCreate {
   // leaves it empty/absent. See billingPage.tsx / POSPaymentPage.tsx,
   // which forward this straight into InvoiceItemCreate.unit_ids.
   unit_ids?: number[];
+  // UOM v3 S6: configured purchase unit of the line and its content (Editable / Variable units).
+  purchase_unit_id?: number;
+  package_content_qty?: string;
 }
 
 export interface PurchaseOrderCreate {

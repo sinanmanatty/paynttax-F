@@ -10,6 +10,7 @@ import { useUIStore } from "../../store/uiStore";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import ProductTable, { type InitialItem } from "../../components/Billing/ProductTable";
+import LandedCostSection, { chargeErrors, landedChargesTotal } from "../../components/inventory/LandedCostSection";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
@@ -400,6 +401,13 @@ export default function PurchasePage() {
     };
   }, [formState.supplier_id, editingPurchaseId]);
 
+  // UOM v3 S11 landed cost: charges on this bill, whether the feature is effective, and the loaded status
+  // (a posted purchase keeps its charges read-only).
+  const [landedCharges, setLandedCharges] = useState<any[]>([]);
+  const [landedAvailable, setLandedAvailable] = useState(false);
+  const [loadedStatus, setLoadedStatus] = useState<string | null>(null);
+  const landedTotal = landedChargesTotal(landedCharges);
+  const payableTotal = grandTotal + landedTotal;
   const unsavedNavigationWarning = useDocumentUnsavedWarning({
     formState,
     pageName: "Purchase",
@@ -577,6 +585,10 @@ export default function PurchasePage() {
         setLegacyTaxPolicy(loaded.tax_calc_version == null && loaded.status !== "draft");
         setPoReference(null);   // a loaded saved purchase is not a conversion in progress
         setAdjustmentAmount(Number(loaded.adjustment_amount || 0));
+        setLoadedStatus(loaded.status || null);
+        setLandedCharges((loaded.landed_costs || []).map((c: any) => ({
+          charge_type: c.charge_type, basis: c.basis, amount: String(c.amount ?? ""), description: c.description || "",
+        })));
         // PaymentSection re-derives Multiple Mode from THIS purchase's splits.
         setPaymentLoadKey((k) => k + 1);
         toast.success(`Loaded ${loaded.purchase_no || fallbackNo || "purchase"}`);
@@ -641,6 +653,10 @@ export default function PurchasePage() {
       const unmappedMessage = unmappedTaxSaveMessage(validItems);
       if (unmappedMessage) { toast.error(unmappedMessage); return false; }
     }
+    if (landedAvailable && loadedStatus !== "posted" && chargeErrors(landedCharges).some(Boolean)) {
+      toast.error("Landed cost: every charge needs an amount greater than zero");
+      return false;
+    }
     return true;
   };
 
@@ -654,8 +670,8 @@ export default function PurchasePage() {
     const splits = formState.payments || [];
     if (splits.length > 0) {
       const paid = splits.reduce((s: number, p: any) => s + p.amount, 0);
-      if (Math.abs(paid - grandTotal) > 0.01) {
-        toast.error(`Split payments (${paid.toFixed(2)}) must equal Grand Total (${grandTotal.toFixed(2)})`);
+      if (Math.abs(paid - payableTotal) > 0.01) {
+        toast.error(`Split payments (${paid.toFixed(2)}) must equal Grand Total (${payableTotal.toFixed(2)})`);
         return;
       }
     }
@@ -700,7 +716,7 @@ export default function PurchasePage() {
       taxAmount,
       discount: discountAmount,
       adjustment: adjustmentAmount,
-      total: grandTotal,
+      total: payableTotal,
       amountInWords: "",
       terms: formState.narration || "",
     };
@@ -786,6 +802,12 @@ export default function PurchasePage() {
         narration: formState.narration || undefined,
         status,
         items: validItems,
+        // Same-bill landed cost: only while the feature is on and the purchase is not posted. The server
+        // re-validates (net of tax, positive amounts, feature switch) and recomputes the allocation.
+        ...(landedAvailable && loadedStatus !== "posted"
+          ? { landed_costs: landedCharges.map((c) => ({ charge_type: c.charge_type, basis: c.basis,
+                                                        amount: String(c.amount), description: c.description || null })) }
+          : {}),
       };
 
       let saveResponse: any;
@@ -864,6 +886,8 @@ export default function PurchasePage() {
       setAdjustmentAmount(0);
       setEditingPurchaseId(null);
       loadedReverseChargeRef.current = null;
+      setLandedCharges([]);
+      setLoadedStatus(null);
       setPrefillItems(null);
       setProductTableResetKey((key) => key + 1);
       setPaymentLoadKey((k) => k + 1);
@@ -905,6 +929,8 @@ export default function PurchasePage() {
     setAdjustmentAmount(0);
     setEditingPurchaseId(null);
     loadedReverseChargeRef.current = null;
+    setLandedCharges([]);
+    setLoadedStatus(null);
     setPaymentLoadKey((k) => k + 1);
   };
 
@@ -972,6 +998,15 @@ export default function PurchasePage() {
               onTaxComponentsChange={setTaxComponents}
             />
 
+            <LandedCostSection
+              charges={landedCharges}
+              onChange={setLandedCharges}
+              getItems={getValidItems}
+              taxMode={formState.tax_mode || "exclusive"}
+              locked={loadedStatus === "posted"}
+              onAvailabilityChange={setLandedAvailable}
+            />
+
             {poReference && (
               <PurchaseOrderVarianceNotice
                 variance={buildPurchaseOrderVariance(poReference, grandTotal, taxAmount)}
@@ -985,7 +1020,7 @@ export default function PurchasePage() {
                   loadKey={paymentLoadKey}
                   supplierBalance={supplierBalance}
                   currency={tenantCurrency}
-                  saleTotal={grandTotal}
+                  saleTotal={payableTotal}
                   paymentMethod={formState.payment_method || "CREDIT"}
                   onPaymentMethodChange={(m) => handleFormChange("payment_method", m)}
                   payments={formState.payments || []}
@@ -1025,7 +1060,10 @@ export default function PurchasePage() {
             }`}
           >
             <div className="flex items-baseline justify-between gap-3 sm:block sm:space-y-0.5">
-              <p className="text-sm font-medium text-gray-700">Grand Total : INR {grandTotal.toFixed(2)}</p>
+              <p className="text-sm font-medium text-gray-700">Grand Total : INR {payableTotal.toFixed(2)}</p>
+              {landedTotal > 0 && (
+                <p className="text-xs text-gray-500">Includes landed cost : INR {landedTotal.toFixed(2)}</p>
+              )}
               <p className="text-xs text-gray-400">Tax Amount : INR {taxAmount.toFixed(2)}</p>
             </div>
             <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center [&>*:last-child:nth-child(odd)]:col-span-2">

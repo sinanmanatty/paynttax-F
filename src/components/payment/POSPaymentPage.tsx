@@ -39,6 +39,8 @@ import { printBranchOf } from "../../utils/printBranch";
 import { getPrintablePaymentMode, resolvePrintBankDetails } from "../../utils/printBankDetails";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import PrinterTypeDialog from "../print/PrinterTypeDialog";
+import PriceApprovalPanel from "../Billing/PriceApprovalPanel";
+import { posPaymentApprovalItems } from "../Billing/minimumPriceLines";
 import type { PrintMode } from "../../context/PrintSettingsContext";
 
 type Props = {
@@ -968,6 +970,19 @@ export default function POSPaymentPage({
                 {saveError}
               </div>
             )}
+
+            {/* UOM v3 S6: below-minimum approvals for this sale. Renders nothing while enforcement is off; the
+                approval binds to the checkout key that Save will send, and posting re-checks everything. */}
+            <div className="mt-3">
+              <PriceApprovalPanel
+                // Every line Save sends (same order, same rate/qty/discount), so the invoice discount is spread
+                // exactly as posting does; bundle and fee lines take their share but are not checked (audit F2).
+                getItems={() => posPaymentApprovalItems(cart)}
+                getHeaderDiscount={() => Number(discount.amount || 0)}
+                customerId={customer?.id && Number(customer.id) > 0 ? Number(customer.id) : null}
+                getDocumentKey={() => checkoutStore.reserveKey()}
+              />
+            </div>
           </div>
         </section>
       </div>

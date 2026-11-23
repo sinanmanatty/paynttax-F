@@ -22,6 +22,10 @@ export default function UnitForm({
     parent_unit: "",
     conversion: "",
     category: "QUANTITY",
+    // UOM v3 S1: null kind = derived by the server from the category; null decimals = no extra limit
+    kind: null as string | null,
+    decimal_places: null as number | null,
+    is_active: true,
   });
 
   const [error, setError] = useState(false);
@@ -65,6 +69,9 @@ export default function UnitForm({
         parent_unit: initialData.parent_unit ?? "",
         conversion: initialData.conversion ?? "",
         category: initialData.category ?? "QUANTITY",
+        kind: initialData.kind ?? null,
+        decimal_places: initialData.decimal_places ?? null,
+        is_active: initialData.is_active ?? true,
       });
     }
   }, [mode, initialData]);
@@ -144,6 +151,47 @@ export default function UnitForm({
             </p>
           )}
         </div>
+
+        <div>
+          <label className="label" htmlFor="unit-kind">Unit Kind</label>
+          <select
+            id="unit-kind"
+            className="input"
+            value={form.kind ?? ""}
+            onChange={(e) => setForm((prev) => ({ ...prev, kind: e.target.value || null }))}
+          >
+            <option value="">From category</option>
+            <option value="MEASURE">Measure (KG, L, M, NOS)</option>
+            <option value="PACKAGE">Package (Bag, Box, Can, Tray)</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="label" htmlFor="unit-decimals">Decimal Places</label>
+          <input
+            id="unit-decimals"
+            className="input"
+            inputMode="numeric"
+            placeholder="No limit"
+            value={form.decimal_places ?? ""}
+            onChange={(e) => {
+              const value = e.target.value.trim();
+              setForm((prev) => ({ ...prev, decimal_places: value === "" ? null : Number(value) }));
+            }}
+          />
+          <p className="text-xs text-slate-500 mt-1">0 to 9. A used unit's decimals cannot be lowered.</p>
+        </div>
+
+        {mode === "edit" && (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={form.is_active}
+              onChange={(e) => setForm((prev) => ({ ...prev, is_active: e.target.checked }))}
+            />
+            Active
+          </label>
+        )}
       </div>
     </div>
   );
