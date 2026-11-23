@@ -69,8 +69,8 @@ type Density = "compact" | "normal";
 // Literal class strings (not interpolated) so Tailwind's scanner picks
 // them up -- two direct layout buttons, no dropdown, no list view.
 const DENSITY_OPTIONS: { key: Density; label: string; hint: string; colsClass: string; icon: typeof Grid3x3 }[] = [
-  { key: "compact", label: "Compact", hint: "5 per row", colsClass: "grid-cols-5", icon: Grid3x3 },
-  { key: "normal", label: "Normal", hint: "4 per row", colsClass: "grid-cols-4", icon: LayoutGrid },
+  { key: "compact", label: "Compact", hint: "Smaller tiles, more per row", colsClass: "grid-cols-2 @xs:grid-cols-3 @lg:grid-cols-4 @2xl:grid-cols-5", icon: Grid3x3 },
+  { key: "normal", label: "Normal", hint: "Larger tiles, fewer per row", colsClass: "grid-cols-2 @sm:grid-cols-3 @2xl:grid-cols-4", icon: LayoutGrid },
 ];
 
 // Rows visible before the grid needs to scroll -- both densities only
@@ -303,7 +303,7 @@ export default function ProductCatalog({
         )}
       </div>
 
-      <div ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scrollContainerRef} className="@container min-h-0 flex-1 overflow-y-auto">
         {/* Combos View */}
         {isCombosOnly ? (
           filteredCombos.length === 0 ? (
@@ -312,7 +312,7 @@ export default function ProductCatalog({
               <span>No active combos found</span>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2.5 @md:grid-cols-2 @3xl:grid-cols-3">
               {filteredCombos.map((combo) => (
                 <ComboCard
                   key={combo.id}
@@ -337,7 +337,7 @@ export default function ProductCatalog({
                     <UtensilsCrossed size={14} className="text-orange-600" />
                     Popular Combos ({popularResolved.popularCombosList.length})
                   </div>
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-2.5 @md:grid-cols-2 @3xl:grid-cols-3">
                     {popularResolved.popularCombosList.map((combo) => (
                       <ComboCard
                         key={combo.id}
@@ -395,7 +395,7 @@ export default function ProductCatalog({
                     Matching Combos ({filteredCombos.length})
                   </span>
                 </div>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-2 @md:grid-cols-2 @3xl:grid-cols-3">
                   {filteredCombos.map((combo) => (
                     <ComboCard
                       key={combo.id}

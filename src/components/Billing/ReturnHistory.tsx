@@ -96,7 +96,7 @@ export default function ReturnHistory({ kind, refreshKey = 0 }: { kind: ReturnKi
     <div className="mt-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
       <h3 className="mb-3 text-sm font-bold uppercase text-[#102c57]">{title}</h3>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[640px] border-collapse border border-slate-200">
+        <table className="rt-cards w-full min-w-[640px] border-collapse border border-slate-200">
           <thead>
             <tr className="bg-slate-100">
               <th className={thClass}>Return No</th>

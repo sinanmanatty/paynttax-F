@@ -198,7 +198,7 @@ export function KotDataTable<T extends { id: number }>({
   return (
     <div className={minHeightClassName}>
       <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] table-fixed text-left text-xs">
+      <table className="rt-cards w-full min-w-[640px] table-fixed text-left text-xs">
         <thead className="bg-slate-50 font-semibold text-slate-500">
           <tr className="border-b border-slate-200">
             {columns.map((column) => (

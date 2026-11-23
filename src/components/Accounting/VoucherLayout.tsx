@@ -13,7 +13,7 @@ export function VoucherInfoCell({
 }: VoucherInfoCellProps) {
   return (
     <div
-      className={`grid min-w-[240px] grid-cols-[116px_1fr] border border-slate-200 ${className}`}
+      className={`grid min-w-0 grid-cols-[104px_minmax(0,1fr)] sm:grid-cols-[116px_minmax(0,1fr)] border border-slate-200 ${className}`}
     >
       <div className="flex min-h-8 items-center justify-center bg-slate-100 px-2 py-1 text-center text-sm font-semibold leading-tight text-[#102c57]">
         {label}

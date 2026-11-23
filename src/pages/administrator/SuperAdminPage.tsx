@@ -5,11 +5,18 @@ import MineWhiteBody from "../../components/common/mineWhiteBody";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow";
 import NormalTable from "../../components/Billing/NormalTable";
+import { getPlatformOperators } from "../../services/adminService";
 import RightDrawer from "../../components/common/RightDrawer";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { superAdminColumns } from "../../components/administrator/superAdminColumns";
 import SuperAdminForm from "../../components/administrator/SuperAdminForm";
+import CountryOwnerSection, {
+  ownerDraftChanged,
+  ownerDraftFrom,
+  type CountryOwnerDraft,
+} from "../../components/subscription/CountryOwnerSection";
+import { setCountryOwner } from "../../services/subscriptionService";
 import {
   getAllSuperAdmins,
   createSuperAdmin,
@@ -33,12 +40,21 @@ export default function SuperAdminPage() {
   const [errorPopup, setErrorPopup] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [formKey, setFormKey] = useState(0);
+  // Billing & territory settings of the Super Admin being edited (saved by UPDATE).
+  const [ownerOriginal, setOwnerOriginal] = useState<CountryOwnerDraft>(ownerDraftFrom(null));
+  const [ownerDraft, setOwnerDraft] = useState<CountryOwnerDraft>(ownerDraftFrom(null));
 
   // FETCH
   const fetchSuperAdmins = async () => {
     try {
       const response = await getAllSuperAdmins();
-      setSuperAdmins(response.data);
+      // Last platform sign-in comes from the audit trail; a failure there must not hide the list.
+      const lastLogin = await getPlatformOperators()
+        .then((ops) => new Map(ops.map((o) => [o.id, o.lastLogin])))
+        .catch(() => new Map<number, string | null>());
+      setSuperAdmins(
+        (response.data || []).map((row: any) => ({ ...row, last_login: lastLogin.get(row.id) ?? null })),
+      );
     } catch (error) {
       console.log(error);
     }
@@ -80,6 +96,8 @@ export default function SuperAdminPage() {
         district: row.district,
         status: row.status,
       });
+      setOwnerOriginal(ownerDraftFrom(row));
+      setOwnerDraft(ownerDraftFrom(row));
       setFormData(null);
       setFormKey((key) => key + 1);
       setOpenDrawer(true);
@@ -133,6 +151,15 @@ export default function SuperAdminPage() {
 
             formData.password,
           );
+        }
+
+        // BILLING & TERRITORY (country owner, invoicing details)
+        if (ownerDraftChanged(ownerDraft, ownerOriginal)) {
+          await setCountryOwner(selectedSuperAdmin.id, {
+            is_owner: ownerDraft.is_owner,
+            legal_name: ownerDraft.legal_name.trim() || null,
+            tax_number: ownerDraft.tax_number.trim() || null,
+          });
         }
       }
       fetchSuperAdmins();
@@ -251,6 +278,13 @@ export default function SuperAdminPage() {
             setOpenStatusPopup(true);
           }}
         />
+        {formMode === "edit" && selectedSuperAdmin && (
+          <CountryOwnerSection
+            country={formData?.country ?? selectedSuperAdmin.country}
+            value={ownerDraft}
+            onChange={setOwnerDraft}
+          />
+        )}
       </RightDrawer>
 
       {/* DELETE POPUP */}

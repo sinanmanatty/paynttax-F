@@ -64,6 +64,9 @@ export type CartLine = {
   sales_unit_id?: number;
   package_content_qty?: string;
   sales_conversion_factor?: number;
+  /** UOM v3 S4: rate per base unit, kept so a unit change prices the line per entered unit. */
+  base_unit_rate?: number;
+  price_source?: "price_list";
   requires_batch?: boolean;
   batch_allocations?: Array<{ batch_id: number; base_qty: string }>;
   rate: number;
@@ -212,6 +215,8 @@ interface PosOrderState {
   updateQty: (lineKey: string, delta: number) => void;
   setQty: (lineKey: string, qty: number) => void;
   setSaleUnit: (lineKey: string, unitId: number, unitName: string, content: string, rate?: number, factor?: number) => void;
+  /** UOM v3 S7: price-list price for unsent lines of a product still at the price they were added with. */
+  applyListPrice: (productId: number, addedRate: number, price: number) => void;
   setBatchAllocations: (lineKey: string, allocations: Array<{ batch_id: number; base_qty: string }>) => void;
   applyKotBilling: (billed: { id: number; billed_qty: number }[]) => void;
   removeLine: (lineKey: string) => void;
@@ -397,12 +402,30 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
 
   setSaleUnit: (lineKey, unitId, unitName, content, rate, factor) => {
     set((state) => ({
-      cart: state.cart.map((line) => line.line_key === lineKey && !line.sentToKot
-        ? { ...line, sales_unit_id: unitId, unit: unitName,
-            package_content_qty: content, sales_conversion_factor: factor,
-            batch_allocations: line.sales_unit_id === unitId && line.package_content_qty === content
-              ? line.batch_allocations : [], rate: rate ?? line.rate }
-        : line),
+      cart: state.cart.map((line) => {
+        if (line.line_key !== lineKey || line.sentToKot) return line;
+        // UOM v3 S4: with no unit price, the line is priced per entered unit from its base-unit rate
+        // (rate = base rate x conversion factor). Before this, a Bag kept the per-KG rate.
+        const baseRate = line.base_unit_rate ?? Number(line.rate) / (Number(line.sales_conversion_factor) || 1);
+        const derived = factor != null && Number(factor) > 0 && Number.isFinite(baseRate)
+          ? baseRate * Number(factor) : line.rate;
+        return { ...line, sales_unit_id: unitId, unit: unitName,
+          package_content_qty: content, sales_conversion_factor: factor, base_unit_rate: baseRate,
+          batch_allocations: line.sales_unit_id === unitId && line.package_content_qty === content
+            ? line.batch_allocations : [], rate: rate ?? derived };
+      }),
+    }));
+  },
+
+  applyListPrice: (productId, addedRate, price) => {
+    set((state) => ({
+      cart: state.cart.map((line) => {
+        if (line.sentToKot || Number(line.product_id) !== Number(productId)) return line;
+        if (Number(line.rate) !== Number(addedRate)) return line;                 // edited or already priced
+        if ((line.batch_allocations || []).length) return line;                   // batch pricing wins
+        if (line.sales_conversion_factor != null && Number(line.sales_conversion_factor) !== 1) return line;
+        return { ...line, rate: price, base_unit_rate: price, price_source: "price_list" };
+      }),
     }));
   },
 

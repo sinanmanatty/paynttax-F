@@ -90,6 +90,8 @@ export interface SalesReturnCreate {
     branch_id?: number | null;
     branch_name?: string;
     stock_location_id?: number | null;
+    // UOM v3 S10: stock enters only through physical receipts (RETURN_RECEIPTS feature on).
+    receipt_mode?: boolean;
     currency?: string;
     tax_mode?: string;
     // Historical settlement codes remain readable; new no-refund returns use CREDIT_NOTE.

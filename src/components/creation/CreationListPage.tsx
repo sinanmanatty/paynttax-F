@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 import Layout from "../layout/Layout";
 import Breadcrumb from "../common/Breadcrumb";
@@ -112,6 +113,11 @@ export type CreationListPageConfig<T extends { id: number }> = {
    * (e.g. a grouped Roles display) without forking NormalTable per page.
    */
   renderExpanded?: (row: T) => React.ReactNode;
+  /**
+   * When provided, each row gets an eye icon that opens this read-only detail
+   * page (e.g. a user's profile + everything they did).
+   */
+  viewPath?: (row: T) => string;
 
   // ── Optional: extra props spread onto FormComponent ───────────────────────
   formExtraProps?: Record<string, any>;
@@ -159,6 +165,7 @@ export default function CreationListPage<T extends { id: number }>({
   const [openStatusPopup, setOpenStatusPopup] = useState(false);
   const [pendingStatus, setPendingStatus] = useState("");
   const [deleteRow, setDeleteRow] = useState<T | null>(null);
+  const navigate = useNavigate();
   const [, setDeleting] = useState(false);
   const [summary, setSummary] = useState<any>(undefined);
   const [activeSummaryFilter, setActiveSummaryFilter] = useState<string | null>(null);
@@ -454,8 +461,9 @@ export default function CreationListPage<T extends { id: number }>({
               loading={loadingRows}
               pagination
               fillHeight={config.fillHeight}
-              actions={{ edit: true, delete: Boolean(config.remove) }}
+              actions={{ eye: Boolean(config.viewPath), edit: true, delete: Boolean(config.remove) }}
               onActionClick={(type, row) => {
+                if (type === "eye" && config.viewPath) navigate(config.viewPath(row));
                 if (type === "edit") handleEdit(row);
                 if (type === "delete") setDeleteRow(row);
               }}

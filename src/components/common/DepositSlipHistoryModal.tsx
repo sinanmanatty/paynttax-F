@@ -433,7 +433,7 @@ export default function DepositSlipHistoryModal({
                   )}
 
                   <div className="overflow-x-auto rounded-lg border border-gray-200">
-                    <table className="w-full text-left text-xs text-gray-700">
+                    <table className="rt-cards w-full text-left text-xs text-gray-700">
                       <thead className="bg-gray-100 text-[11px] font-semibold uppercase text-gray-600">
                         <tr>
                           {showClearanceToolbar && (

@@ -681,9 +681,9 @@ export default function RestaurantMenuConfigPage() {
         )}
 
         {/* Two-Pane Layout */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* LEFT PANE — BUILT-IN & CUSTOM SECTIONS (4 cols on desktop) */}
-          <div className="md:col-span-4 bg-white rounded-xl border border-slate-200 shadow-xs flex flex-col min-h-[600px] overflow-hidden">
+          <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 shadow-xs flex flex-col lg:min-h-[600px] overflow-hidden">
             <div className="p-3 border-b border-slate-100">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
                 Built-In Sections
@@ -911,7 +911,7 @@ export default function RestaurantMenuConfigPage() {
           </div>
 
           {/* RIGHT PANE — SECTION CONTENT (8 cols on desktop) */}
-          <div className="md:col-span-8 bg-white rounded-xl border border-slate-200 shadow-xs flex flex-col min-h-[600px] overflow-hidden">
+          <div className="lg:col-span-8 bg-white rounded-xl border border-slate-200 shadow-xs flex flex-col min-h-[600px] overflow-hidden">
             {/* 1. All Items View */}
             {selectedSectionKey === "builtin-all" && (
               <div className="flex flex-col h-full">
@@ -931,15 +931,15 @@ export default function RestaurantMenuConfigPage() {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <div className="relative">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative min-w-0 flex-1 sm:flex-none">
                       <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                       <input
                         type="text"
                         placeholder="Search products..."
                         value={itemSearch}
                         onChange={(e) => setItemSearch(e.target.value)}
-                        className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-1 focus:ring-[#0D47A1] w-36 sm:w-44"
+                        className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-1 focus:ring-[#0D47A1] w-full sm:w-44"
                       />
                     </div>
 
@@ -988,8 +988,8 @@ export default function RestaurantMenuConfigPage() {
                 </div>
 
                 <div className="p-3 flex-1 overflow-y-auto max-h-[520px]">
-                  <div className="border border-slate-200 rounded-lg overflow-hidden">
-                    <table className="w-full text-left text-xs border-collapse">
+                  <div className="border border-slate-200 rounded-lg overflow-x-auto">
+                    <table className="w-full min-w-[480px] text-left text-xs border-collapse">
                       <thead>
                         <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase text-[10px] tracking-wider">
                           <th className="py-2.5 px-3 w-16 text-center">On menu</th>
@@ -1056,15 +1056,15 @@ export default function RestaurantMenuConfigPage() {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <div className="relative">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative min-w-0 flex-1 sm:flex-none">
                       <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                       <input
                         type="text"
                         placeholder="Search favorites..."
                         value={itemSearch}
                         onChange={(e) => setItemSearch(e.target.value)}
-                        className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-1 focus:ring-[#0D47A1] w-36 sm:w-44"
+                        className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-1 focus:ring-[#0D47A1] w-full sm:w-44"
                       />
                     </div>
 
@@ -1354,15 +1354,15 @@ export default function RestaurantMenuConfigPage() {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <div className="relative">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative min-w-0 flex-1 sm:flex-none">
                       <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                       <input
                         type="text"
                         placeholder="Search in section..."
                         value={itemSearch}
                         onChange={(e) => setItemSearch(e.target.value)}
-                        className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-1 focus:ring-[#0D47A1] w-36 sm:w-44"
+                        className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-1 focus:ring-[#0D47A1] w-full sm:w-44"
                       />
                     </div>
 

@@ -351,7 +351,7 @@ export default function TrialBalanceReportPage() {
 
               {data && (
                 <div className="overflow-x-auto rounded-md border border-gray-200">
-                  <table className="w-full min-w-[720px] border-collapse text-sm">
+                  <table className="rt-cards w-full min-w-[720px] border-collapse text-sm">
                     <thead>
                       <tr className="border-b border-gray-300 bg-[#eeeeee] text-xs font-bold uppercase tracking-wide text-gray-700">
                         <th className="px-4 py-3 text-left">{t("Particulars")}</th>

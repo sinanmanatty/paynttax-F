@@ -214,28 +214,6 @@ export default function MoreSalesInfoDrawer({
   const isPurchaseOrder = variant === "purchase_order";
   const isStockAdjustment = variant === "stock_adjustment_create";
 
-  const defaultSeries = isService
-    ? "BL-SERVICE"
-    : isSalesReturn
-    ? "BL SALE RETURN"
-    : isQuotation
-      ? "QT-Series"
-      : isProforma
-        ? "PRO-Series"
-        : isSalesOrder
-          ? "SO-Series"
-          : isDeliveryNote
-            ? "DN-Series"
-            : isPurchaseReturn
-              ? "PR-Series"
-              : isPurchaseOrder
-                ? "PO-Series"
-                : isPurchase
-                ? "PUR-Series"
-                : isStockAdjustment
-                  ? "STK-ADJ-Series"
-                  : "BL-SALE";
-
   const dueDate = (() => {
     const value = new Date(`${date}T00:00:00`);
     const days = Number(formState.credit_period || 0);
@@ -285,18 +263,6 @@ export default function MoreSalesInfoDrawer({
           <input type="date" value={date} onChange={(e) => onDateChange(e.target.value)} className={inputClass} />
         </DrawerField>
 
-        <DrawerField label="Series">
-          {defaultSeries === "BL-SALE" || isService ? (
-            // Sales / Service Invoice series is assigned by the backend
-            // numbering service when the invoice is posted -- display only.
-            <input value={formState.series || defaultSeries} readOnly disabled className={inputClass} />
-          ) : (
-            <Select value={formState.series || defaultSeries} onChange={(e) => onFormChange("series", e.target.value)} className={inputClass}>
-              <option value={defaultSeries}>{defaultSeries}</option>
-            </Select>
-          )}
-        </DrawerField>
-
         {(isQuotation || isProforma) && (
           <DrawerField label="Stock Location">
             <Select value={formState.stock_location_id || ""} onChange={(e) => void handleStockLocationChange(e.target.value)} disabled={savingLocation} className={inputClass}>
@@ -305,10 +271,6 @@ export default function MoreSalesInfoDrawer({
             </Select>
           </DrawerField>
         )}
-
-        <DrawerField label="User ID">
-          <input readOnly value={currentUserId ?? ""} className="h-9 w-full rounded-md border border-slate-300 bg-gray-50 px-3 text-sm text-gray-400 cursor-not-allowed outline-none" />
-        </DrawerField>
 
         <DrawerField label={variant === "stock_adjustment_create" ? "Employee" : "Employee *"}>
           <Select
@@ -371,38 +333,6 @@ export default function MoreSalesInfoDrawer({
             >
               <option value="">Select stock location</option>
               {stockLocations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
-            </Select>
-          </DrawerField>
-        )}
-
-        {!isService && !isQuotation && !isProforma && !isSalesOrder && !isDeliveryNote && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && !isStockAdjustment && (
-          <DrawerField label={isSalesReturn ? "Sale Return Ledger" : "Sales Ledger"}>
-            <Select value={formState.sales_ledger || (isSalesReturn ? "SALE RETURN" : "SALE")} onChange={(e) => onFormChange("sales_ledger", e.target.value)} className={inputClass}>
-              <option value={isSalesReturn ? "SALE RETURN" : "SALE"}>
-                {isSalesReturn ? "SALE RETURN" : "SALE"}
-              </option>
-            </Select>
-          </DrawerField>
-        )}
-
-        {(isPurchaseReturn || isPurchase || isPurchaseOrder) && (
-          <DrawerField label="Purchase Ledger">
-            <Select value={formState.purchase_ledger || "PURCHASE RETURN"} onChange={(e) => onFormChange("purchase_ledger", e.target.value)} className={inputClass}>
-              <option value="PURCHASE RETURN">PURCHASE RETURN</option>
-            </Select>
-          </DrawerField>
-        )}
-
-        {isService && (
-          <DrawerField label="Pricelist">
-            <input value="Default" readOnly disabled className={inputClass} />
-          </DrawerField>
-        )}
-
-        {!isService && !isSalesReturn && !isPurchaseReturn && !isPurchase && !isPurchaseOrder && !isStockAdjustment && (
-          <DrawerField label="Pricelist">
-            <Select value={formState.pricelist || "Default"} onChange={(e) => onFormChange("pricelist", e.target.value)} className={inputClass}>
-              <option value="Default">Default</option>
             </Select>
           </DrawerField>
         )}

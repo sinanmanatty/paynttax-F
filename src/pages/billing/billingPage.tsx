@@ -15,6 +15,8 @@ import {
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
+import PriceApprovalPanel from "../../components/Billing/PriceApprovalPanel";
+import { usePriceListResolver } from "../../components/Billing/usePriceListResolver";
 import ProductTable, {
   type InitialItem,
 } from "../../components/Billing/ProductTable";
@@ -43,6 +45,7 @@ import CreateInvoiceFromModal from "../../components/billing&inventory/Createinv
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
 import { useUnsavedNavigationWarning } from "../../hooks/useUnsavedNavigationWarning";
+import { preferenceDefaultKeys } from "../../hooks/useDocumentUnsavedWarning";
 import {
   updateFormStateWithSharedMoreInfo,
   useSharedMoreInfoDefaults,
@@ -143,6 +146,8 @@ const sharedDefaultKeys = new Set([
 function hasMeaningfulFormValue(formState: Record<string, any>) {
   return Object.entries(formState).some(([key, value]) => {
     if (sharedDefaultKeys.has(key)) return false;
+    // Employee / stock location are pre-filled from the saved preference.
+    if (preferenceDefaultKeys.has(key)) return false;
     if (key === "tax_mode") return value && value !== "exclusive";
     if (Array.isArray(value)) return value.length > 0;
     if (typeof value === "number") return value !== 0;
@@ -155,7 +160,7 @@ function hasMeaningfulFormValue(formState: Record<string, any>) {
 
 function InfoCell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid min-w-[240px] grid-cols-[116px_1fr] border border-slate-200">
+    <div className="grid min-w-0 grid-cols-[104px_minmax(0,1fr)] sm:grid-cols-[116px_minmax(0,1fr)] border border-slate-200">
       <div className="flex min-h-8 items-center justify-center bg-slate-100 px-2 py-1 text-center text-sm font-semibold leading-tight text-[#102c57]">
         {label}
       </div>
@@ -236,6 +241,8 @@ function InvoiceForm({
     h("trn_no", found?.trn || "");
     h("phone", found?.phone || "");
     h("email", found?.email || "");
+    // Default the invoice Credit Period from the customer's terms (still editable in More Info).
+    if (found?.creditPeriod != null) h("credit_period", String(found.creditPeriod));
   };
 
   const toggleBasicOpen = () => {
@@ -531,6 +538,8 @@ export default function BillingPage() {
   const [editingInvoiceId, setEditingInvoiceId] = useState<number | null>(null);
   const [loadedInvoice, setLoadedInvoice] = useState<InvoiceOut | null>(null);
   const historicalInvoice = isHistoricalInvoice(loadedInvoice?.status) ? loadedInvoice : null;
+  // UOM v3 S7: price list for newly picked lines (never for a historical invoice).
+  const listPriceResolver = usePriceListResolver(formState.customer_id, invoiceDate, Boolean(historicalInvoice));
   const [pendingKotInvoice, setPendingKotInvoice] =
     useState<PendingKotInvoice | null>(null);
   const banks = usePrintableBanks();
@@ -1302,7 +1311,7 @@ export default function BillingPage() {
             onDrafts={() => setDraftsOpen(true)}
           />
 
-          <div className="p-4 pb-20 space-y-3">
+          <div className="space-y-3 p-3 pb-40 sm:p-4 sm:pb-20">
             <ProductTable
               historicalInvoice={historicalInvoice}
               key={tableResetKey}
@@ -1333,6 +1342,7 @@ export default function BillingPage() {
               declinedOfferCampaignIds={declinedOfferCampaignIds}
               onToggleCartPromotion={toggleCartPromotion}
               offerCurrency={formState.currency || tenantCurrency || undefined}
+              resolveListPrice={listPriceResolver}
               rewardDisplayLines={displayRewardLines.map((line) => {
                 const priced = calcPreviewSalesLine(line, formState.tax_mode === "inclusive" ? "inclusive" : "exclusive");
                 return { line, taxAmount: priced.tax_amt, total: priced.total };
@@ -1340,6 +1350,18 @@ export default function BillingPage() {
               onTaxRateChange={setTaxRate}
               onTaxComponentsChange={setTaxComponents}
             />
+
+            {!historicalInvoice && (
+              <PriceApprovalPanel
+                // The lines Save sends (same filter and order) and the invoice discount, so each line's net
+                // unit price is computed exactly as posting will (audit F2).
+                getItems={() => (getItemsRef.current ? getItemsRef.current() : []).filter(isValidInvoiceItem)}
+                getHeaderDiscount={() => discountAmount}
+                customerId={formState.customer_id || null}
+                documentKey={submissionKey.current}
+                invoiceId={editingInvoiceId}
+              />
+            )}
 
             <div className="grid grid-cols-1 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe] lg:grid-cols-12">
               <div className="lg:col-span-7">

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft,
   Building2,
   ChevronDown,
   ImageIcon,
@@ -1065,16 +1064,6 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
           {/* HEADER */}
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 px-4 py-4">
             <div className="flex items-start gap-3">
-              {isContra && (
-                <button
-                  type="button"
-                  onClick={() => navigate(-1)}
-                  aria-label="Back"
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-[#0146AD] text-white hover:bg-[#003f98]"
-                >
-                  <ArrowLeft size={20} />
-                </button>
-              )}
               <div>
                 <h2 className="text-lg font-bold uppercase text-[#102c57]">
                   {config.title}
@@ -1139,7 +1128,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
           </div>
 
           {/* BODY */}
-          <div className="space-y-4 p-4 pb-20">
+          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-20">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
@@ -1166,14 +1155,14 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
 
             {/* TABLE */}
             <div className="overflow-x-auto">
-              <table className="w-full min-w-275 border-collapse border border-slate-200 text-xs">
+              <table className="w-full min-w-[600px] md:min-w-275 border-collapse border border-slate-200 text-xs">
                 <thead>
                   <tr className="bg-slate-100 text-left text-xs font-semibold text-gray-500">
-                    <th className="w-42.5 border border-slate-200 px-3 py-2">Debit/Credit</th>
+                    <th className="w-24 border border-slate-200 px-2 py-2 sm:w-42.5 sm:px-3">Debit/Credit</th>
                     <th className="border border-slate-200 px-3 py-2">Ledger Name</th>
-                    <th className="w-45 border border-slate-200 px-3 py-2">Debit Amount</th>
-                    <th className="w-45 border border-slate-200 px-3 py-2">Credit Amount</th>
-                    <th className="w-37.5 border border-slate-200 px-3 py-2"></th>
+                    <th className="w-28 border border-slate-200 px-2 py-2 sm:w-45 sm:px-3">Debit Amount</th>
+                    <th className="w-28 border border-slate-200 px-2 py-2 sm:w-45 sm:px-3">Credit Amount</th>
+                    <th className="w-20 border border-slate-200 px-2 py-2 sm:w-37.5 sm:px-3"></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1238,12 +1227,13 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                         />
                       </td>
 
-                      <td className="border border-slate-200 px-2 py-2 text-center">
+                      <td className="border border-slate-200 px-1 py-2 text-center sm:px-2">
+                        <div className="flex flex-col items-stretch gap-1 sm:block">
                         {config.allowRemoveRow && rows.length > 1 && (
                           <button
                             type="button"
                             onClick={() => removeRow(row.id)}
-                            className="mr-2 rounded-md border border-red-300 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50"
+                            className="rounded-md border border-red-300 px-2 py-2 sm:mr-2 sm:px-3 text-xs font-semibold text-red-600 hover:bg-red-50"
                           >
                             Remove
                           </button>
@@ -1252,11 +1242,12 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                           <button
                             type="button"
                             onClick={addRow}
-                            className="rounded-md bg-[#0146AD] px-4 py-2 text-xs font-semibold text-white hover:bg-[#003f98]"
+                            className="whitespace-nowrap rounded-md bg-[#0146AD] px-2 py-2 text-xs font-semibold text-white hover:bg-[#003f98] sm:px-4"
                           >
                             Add Row
                           </button>
                         )}
+                        </div>
                       </td>
                     </tr>
                   ))}

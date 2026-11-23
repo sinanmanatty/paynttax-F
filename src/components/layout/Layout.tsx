@@ -1,6 +1,9 @@
 import Sidebar from "./Sidebar";
 import { Header } from "./Header";
 import { useUIStore } from "../../store/uiStore";
+import SubscriptionBanner from "../subscription/SubscriptionBanner";
+import SupportSessionBanner from "./SupportSessionBanner";
+import AssistantWidget from "./AssistantWidget";
 
 const Layout = ({ children }: { children: React.ReactNode }) => {
   const { collapsed } = useUIStore();
@@ -24,8 +27,11 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
         </div>
 
         <main className="min-h-[calc(100dvh-56px)] min-w-0 overflow-x-hidden bg-gray-100 p-2 text-sm text-slate-900 print:min-h-0 print:overflow-visible print:bg-white print:p-0">
+          <SupportSessionBanner />
+          <SubscriptionBanner />
           {children}
         </main>
+        <AssistantWidget />
       </div>
     </div>
   );

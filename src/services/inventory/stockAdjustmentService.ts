@@ -8,6 +8,8 @@ export interface StockAdjustmentItemPayload {
   adjustment_type_id?: number | null;
   quantity: number; // signed: positive = increase, negative = decrease
   entered_unit_id?: number;
+  // UOM v3 S6: content per unit for an Editable / Variable unit (the server converts and validates).
+  package_content_qty?: string;
   unit_cost: number;
   reason?: string | null;
   // Which batch this line applies to — optional unless the product has

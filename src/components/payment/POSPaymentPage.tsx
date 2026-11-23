@@ -26,6 +26,8 @@ import { printBranchOf } from "../../utils/printBranch";
 import { getPrintablePaymentMode, resolvePrintBankDetails } from "../../utils/printBankDetails";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import PrinterTypeDialog from "../print/PrinterTypeDialog";
+import PriceApprovalPanel from "../Billing/PriceApprovalPanel";
+import { posPaymentApprovalItems } from "../Billing/minimumPriceLines";
 import type { PrintMode } from "../../context/PrintSettingsContext";
 
 type Props = {
@@ -35,11 +37,8 @@ type Props = {
   employee?: any;
   salesInfo?: {
     date?: string;
-    series?: string;
-    salesLedger?: string;
-    pricelist?: string;
     stockLocation?: string;
-    storeLocation?: string;
+    stockLocationId?: number | null;
   };
   cart?: any[];
   pricingCart?: Props["cart"];
@@ -394,10 +393,8 @@ export default function POSPaymentPage({
     employee_id: employee?.id ? Number(employee.id) : undefined,
     invoice_date: invoiceDate,
     // series/invoice_no are assigned by the backend when the invoice is posted
-    sales_ledger: salesInfo?.salesLedger || "SALE",
-    pricelist: salesInfo?.pricelist || "Default",
-    stock_location: salesInfo?.stockLocation,
-    store_location: salesInfo?.storeLocation,
+    stock_location: salesInfo?.stockLocation || undefined,
+    stock_location_id: salesInfo?.stockLocationId ? Number(salesInfo.stockLocationId) : undefined,
     currency: tenantCurrencyRef.current || undefined,
     tax_mode: "exclusive",
     payment_method: multiMode ? "MULTIPLE" : selectedPaymentMode,
@@ -887,6 +884,19 @@ export default function POSPaymentPage({
                 {saveError}
               </div>
             )}
+
+            {/* UOM v3 S6: below-minimum approvals for this sale. Renders nothing while enforcement is off; the
+                approval binds to the checkout key that Save will send, and posting re-checks everything. */}
+            <div className="mt-3">
+              <PriceApprovalPanel
+                // Every line Save sends (same order, same rate/qty/discount), so the invoice discount is spread
+                // exactly as posting does; bundle and fee lines take their share but are not checked (audit F2).
+                getItems={() => posPaymentApprovalItems(cart)}
+                getHeaderDiscount={() => Number(discount.amount || 0)}
+                customerId={customer?.id && Number(customer.id) > 0 ? Number(customer.id) : null}
+                getDocumentKey={() => checkoutStore.reserveKey()}
+              />
+            </div>
           </div>
         </section>
       </div>

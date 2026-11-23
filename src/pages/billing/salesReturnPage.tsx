@@ -23,6 +23,7 @@ import ModuleTabs from "../../components/common/ModuleTabs";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import BillingBasicInfoFields from "../../components/Billing/BillingBasicInfoFields";
 import ProductTable, { type InitialItem } from "../../components/Billing/ProductTable";
+import { getInventoryFeatures } from "../../services/inventory/uomV3Service";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import ActionFooter from "../../components/Billing/ActionFooter";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
@@ -273,6 +274,18 @@ export default function SalesReturnPage() {
   const [saving, setSaving] = useState(false);
   const submissionKey = useRef(crypto.randomUUID());
   const historicalReturn = useRef(false);
+  // UOM v3 S10 (K11): receipt mode is offered only while RETURN_RECEIPTS is effective (release + tenant switch).
+  const [receiptsAvailable, setReceiptsAvailable] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    getInventoryFeatures()
+      .then((res: any) => {
+        const row = (res.data?.data || []).find((f: any) => f.feature === "RETURN_RECEIPTS");
+        if (alive) setReceiptsAvailable(Boolean(row?.effective));
+      })
+      .catch(() => { if (alive) setReceiptsAvailable(false); });
+    return () => { alive = false; };
+  }, []);
   const [showFromSource, setShowFromSource] = useState(false);
   // Phase 3E.2 PART 6 -- "Return by IMEI / Serial" no-bill entry point.
   const [showNoBillReturn, setShowNoBillReturn] = useState(false);
@@ -449,6 +462,7 @@ export default function SalesReturnPage() {
           branch_id: loaded.branch_id || "",
           branch_name: loaded.branch_name || "",
           stock_location_id: loaded.stock_location_id || "",
+          receipt_mode: Boolean(loaded.receipt_mode),
           currency: loaded.currency || tenantCurrencyRef.current || undefined,
           tax_mode: loaded.tax_mode || "exclusive",
           refund_method: loaded.refund_method || "CASH",
@@ -642,6 +656,7 @@ export default function SalesReturnPage() {
         branch_id: formState.branch_id ? Number(formState.branch_id) : undefined,
         branch_name: formState.branch_name || undefined,
         stock_location_id: formState.stock_location_id ? Number(formState.stock_location_id) : undefined,
+        ...(receiptsAvailable && !historicalReturn.current ? { receipt_mode: Boolean(formState.receipt_mode) } : {}),
         currency: formState.currency || tenantCurrencyRef.current || undefined,
         tax_mode: formState.tax_mode || "exclusive",
         idempotency_key: submissionKey.current,
@@ -692,6 +707,11 @@ export default function SalesReturnPage() {
         : await createSalesReturn(payload);
       submissionKey.current = crypto.randomUUID();
       historicalReturn.current = false;
+      if (status !== "draft" && payload.receipt_mode) {
+        const savedId = (saveResponse as any)?.data?.data?.id;
+        toast(`Return ${returnNo} added no stock yet. Record the goods received under Units, Pricing & Returns`
+          + (savedId ? ` (return ID ${savedId}).` : "."), { duration: 9000 });
+      }
 
       if (status === "draft") {
         toast.success(`Draft ${returnNo} saved`);
@@ -847,7 +867,7 @@ export default function SalesReturnPage() {
             </div>
           )}
 
-          <div className="p-4 pb-20 space-y-4">
+          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-20">
 
             <ReturnForm
               formState={formState}
@@ -858,6 +878,20 @@ export default function SalesReturnPage() {
               basicOpen={false}
               advancedOpen={advancedOpen}
             />
+
+            {receiptsAvailable && !historicalReturn.current && (
+              <label className="flex items-start gap-2 rounded-lg border border-blue-100 bg-blue-50/50 px-3 py-2 text-sm">
+                <input type="checkbox" className="mt-0.5" checked={Boolean(formState.receipt_mode)}
+                  onChange={(e) => handleFormChange("receipt_mode", e.target.checked)} />
+                <span>
+                  Receive goods after inspection
+                  <span className="block text-xs text-gray-500">
+                    Posting adds no stock. Good, damaged and expired quantities are received later; Credit Only
+                    quantities never enter stock. Moving-average products only, no batch or serial lines.
+                  </span>
+                </span>
+              </label>
+            )}
 
             <ProductTable
               key={tableResetKey}

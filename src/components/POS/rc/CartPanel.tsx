@@ -158,7 +158,7 @@ export default function CartPanel({
   }, [productTotals, chargeLines]);
 
   return (
-    <aside className="flex min-h-0 w-full flex-1 flex-col border-l border-[#E0E0E0] bg-white lg:w-[640px]">
+    <aside className="flex min-h-0 w-full flex-1 flex-col border-l border-[#E0E0E0] bg-white lg:w-[400px] xl:w-[480px] 2xl:w-[640px]">
       <div
         className="flex gap-2 border-b border-slate-200 p-2"
         aria-busy={orderTypesStatus === "loading"}

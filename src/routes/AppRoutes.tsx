@@ -16,6 +16,8 @@ function KotDetailRedirect() {
 // ======================================================
 
 import Login from "../pages/login";
+import ForgotPassword from "../pages/ForgotPassword";
+import Signup from "../pages/Signup";
 
 // ======================================================
 // DASHBOARD
@@ -82,14 +84,16 @@ import InventoryUnitTransfersPage from "../pages/inventory/InventoryUnitTransfer
 import PurchasePage from "../pages/inventory/PurchasePage";
 import PurchaseReturnPage from "../pages/inventory/PurchaseReturn";
 import StockAdjustmentPage from "../pages/inventory/StockAdjustmentPage";
+// @ts-expect-error UOM v3 governance page is authored in JavaScript (like the product unit configurator).
+import UomGovernancePage from "../pages/inventory/UomGovernancePage";
 import PurchaseOrderPage from "../pages/inventory/PurchaseOrderPage";
-import PurchaseHistoryPage from "../pages/inventory/PurchaseHistoryPage";
 import DebitNotePage from "../pages/inventory/DebitNotePage";
 
 // ======================================================
 // CREATION
 // ======================================================
 import UsersPage from "../pages/creation/UserPage";
+import UserDetailPage from "../pages/creation/UserDetailPage";
 import CustomerPage from "../pages/creation/CustomerPage";
 import BranchPage from "../pages/creation/BranchPage";
 // @ts-ignore Existing Vite application also supports JavaScript pages.
@@ -148,6 +152,7 @@ import KotReportPage from "../pages/reports/KotReportPage";
 // ======================================================
 
 import GeneralSettingsPage from "../pages/settings/GeneralSettingsPage";
+import PlanBillingPage from "../pages/settings/BillingPage";
 import DashboardShortcutsPage from "../pages/settings/DashboardShortcutsPage";
 
 // ======================================================
@@ -155,6 +160,8 @@ import DashboardShortcutsPage from "../pages/settings/DashboardShortcutsPage";
 // ======================================================
 
 import CompanyPage from "../pages/superAdmin/AdminPage";
+import AdminDetailPage from "../pages/superAdmin/AdminDetailPage";
+import PlatformAuditPage from "../pages/administrator/PlatformAuditPage";
 import SA_reportPage from "../pages/superAdmin/ReportsPage";
 
 // ======================================================
@@ -162,7 +169,8 @@ import SA_reportPage from "../pages/superAdmin/ReportsPage";
 // ======================================================
 import SuperAdminPage from "../pages/administrator/SuperAdminPage";
 import A_reportPage from "../pages/administrator/ReportsPage";
-// import PlansPage from "../pages/administrator/PlansPage";
+import PlansPage from "../pages/administrator/PlansPage";
+import PlanRequestsPage from "../pages/administrator/PlanRequestsPage";
 import A_SettingsPage from "../pages/administrator/SettingsPage";
 import SA_SettingsPage from "../pages/superAdmin/SettingsPage";
 import AdminRequestsPage from "../pages/administrator/AdminRequestsPage";
@@ -186,6 +194,10 @@ export default function AppRoutes() {
       {/* ====================================================== */}
 
       <Route path="/" element={<Login />} />
+      {/* The marketing site links here. Same page as "/". */}
+      <Route path="/login" element={<Login />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/signup" element={<Signup />} />
 
       {/* ====================================================== */}
       {/* DASHBOARD */}
@@ -543,6 +555,18 @@ export default function AppRoutes() {
       />
 
       <Route
+        path="/inventory/units-pricing"
+        element={
+          <ProtectedRoute
+            allowedRoles={["user", "admin"]}
+            permission="INVENTORY"
+          >
+            <UomGovernancePage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
         path="/inventory/stock-adjustment"
         element={
           <ProtectedRoute
@@ -566,16 +590,10 @@ export default function AppRoutes() {
         }
       />
 
+      {/* Old Purchase tab link — one Purchase Report now, under Report */}
       <Route
         path="/inventory/purchase-report"
-        element={
-          <ProtectedRoute
-            allowedRoles={["user", "admin"]}
-            permission="PURCHASE_REPORT"
-          >
-            <PurchaseHistoryPage />
-          </ProtectedRoute>
-        }
+        element={<Navigate to="/report/purchase-report" replace />}
       />
 
       <Route
@@ -1262,6 +1280,15 @@ export default function AppRoutes() {
 
 
       <Route
+        path="/settings/billing"
+        element={
+          <ProtectedRoute allowedRoles={["admin"]}>
+            <PlanBillingPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
         path="/settings/general"
         element={
           <ProtectedRoute
@@ -1403,6 +1430,18 @@ export default function AppRoutes() {
         }
       />
 
+      <Route
+        path="/creation/users/:userId"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "administrator"]}
+            permission="USERS"
+          >
+            <UserDetailPage />
+          </ProtectedRoute>
+        }
+      />
+
       {/* ====================================================== */}
       {/* SUPER ADMIN*/}
       {/* ====================================================== */}
@@ -1412,6 +1451,24 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={["superAdmin"]}>
             <CompanyPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/platform-audit"
+        element={
+          <ProtectedRoute allowedRoles={["superAdmin", "administrator"]}>
+            <PlatformAuditPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/companies/:adminId"
+        element={
+          <ProtectedRoute allowedRoles={["superAdmin", "administrator"]}>
+            <AdminDetailPage />
           </ProtectedRoute>
         }
       />
@@ -1456,18 +1513,23 @@ export default function AppRoutes() {
         }
       />
 
-      {/* <Route
+      <Route
+        path="/plan-requests"
+        element={
+          <ProtectedRoute allowedRoles={["administrator", "superAdmin"]}>
+            <PlanRequestsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
         path="/A_plans"
         element={
-          <ProtectedRoute
-            allowedRoles={[
-              "administrator",
-            ]}
-          >
+          <ProtectedRoute allowedRoles={["administrator"]}>
             <PlansPage />
           </ProtectedRoute>
         }
-      /> */}
+      />
 
       <Route
         path="/adminRequests"

@@ -1,8 +1,7 @@
-// Shared More Info drawer, "service_invoice" variant: only fields a Service
-// Invoice really uses (Date, read-only Series, User ID, Employee) are shown.
-// Credit Period, Stock Location, Sales Ledger and Pricelist are not supported by
-// the Service Invoice API / are inventory-specific, so they must not appear.
-// The Sales Invoice variant keeps every field (regression guard).
+// Shared More Info drawer. Only fields that do something are shown: Date,
+// Employee, Credit Period and Stock Location. Series, User ID, Sales/Purchase
+// Ledger and Pricelist were display-only (the backend assigns the series and
+// posts to the system ledgers) and are hidden for every variant.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
@@ -32,7 +31,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-const renderDrawer = (variant: "service_invoice" | "sale", extra: Record<string, unknown> = {}) => {
+const renderDrawer = (variant: "service_invoice" | "sale" | "stock_adjustment_create", extra: Record<string, unknown> = {}) => {
   const onFormChange = vi.fn();
   const onClose = vi.fn();
   render(
@@ -52,17 +51,15 @@ const renderDrawer = (variant: "service_invoice" | "sale", extra: Record<string,
 const labels = () => Array.from(document.querySelectorAll("span.label")).map((n) => n.textContent);
 
 describe("MoreSalesInfoDrawer service_invoice variant", () => {
-  it("shows the Sales fields except Sales Ledger; only Employee and Credit Period are editable", async () => {
+  it("shows only the fields that do something; Stock Location is display only", async () => {
     renderDrawer("service_invoice");
     await waitFor(() => expect(getEmployeeSelection).toHaveBeenCalled());
     expect(labels()).toEqual([
-      "Date", "Series", "User ID", "Employee *", "Credit Period (Days)", "Stock Location", "Pricelist",
+      "Date", "Employee *", "Credit Period (Days)", "Stock Location",
     ]);
     expect(screen.queryByDisplayValue("SERVICE REVENUE")).toBeNull();
-    for (const value of ["IN Store", "Default"]) {
-      const input = screen.getByDisplayValue(value) as HTMLInputElement;     // display only, never inputs
-      expect(input.readOnly && input.disabled).toBe(true);
-    }
+    const input = screen.getByDisplayValue("IN Store") as HTMLInputElement;  // display only, never an input
+    expect(input.readOnly && input.disabled).toBe(true);
   });
 
   it("Credit Period is reported as typed and the due date follows it", async () => {
@@ -72,12 +69,10 @@ describe("MoreSalesInfoDrawer service_invoice variant", () => {
     expect(onFormChange).toHaveBeenCalledWith("credit_period", "15");
   });
 
-  it("Series is the read-only service series; stock locations are never fetched (no stock moves)", async () => {
+  it("stock locations are never fetched for a service invoice (no stock moves)", async () => {
     renderDrawer("service_invoice");
     await waitFor(() => expect(getEmployeeSelection).toHaveBeenCalled());
-    const series = screen.getByDisplayValue("BL-SERVICE") as HTMLInputElement;
-    expect(series.readOnly).toBe(true);
-    expect(series.disabled).toBe(true);
+    expect(screen.queryByText("Series")).toBeNull();
     expect(getStockLocations).not.toHaveBeenCalled();
   });
 
@@ -111,14 +106,13 @@ describe("MoreSalesInfoDrawer service_invoice variant", () => {
   });
 });
 
-describe("MoreSalesInfoDrawer sale variant is unchanged", () => {
-  it("keeps Credit Period, Stock Location, Sales Ledger and Pricelist", async () => {
+describe("MoreSalesInfoDrawer sale variant", () => {
+  it("shows Credit Period and Stock Location, and hides the display-only fields", async () => {
     renderDrawer("sale");
     await waitFor(() => expect(getStockLocations).toHaveBeenCalled());
     expect(labels()).toEqual([
-      "Date", "Series", "User ID", "Employee *", "Credit Period (Days)", "Stock Location", "Sales Ledger", "Pricelist",
+      "Date", "Employee *", "Credit Period (Days)", "Stock Location",
     ]);
-    expect((screen.getByDisplayValue("BL-SALE") as HTMLInputElement).readOnly).toBe(true);
   });
 
   it("loads scoped stock location preference before manual selection", async () => {
@@ -207,5 +201,13 @@ describe("Employee selection", () => {
     const { onFormChange } = renderDrawer("sale", { employee_id: "3" });
     await waitFor(() => expect(getEmployeeSelection).toHaveBeenCalled());
     expect(onFormChange).not.toHaveBeenCalledWith("employee_id", "4");
+  });
+});
+
+describe("MoreSalesInfoDrawer stock_adjustment_create variant", () => {
+  it("matches Purchase: Date, Employee and Stock Location (no Credit Period)", async () => {
+    renderDrawer("stock_adjustment_create");
+    await waitFor(() => expect(getEmployeeSelection).toHaveBeenCalled());
+    expect(labels()).toEqual(["Date", "Employee", "Stock Location"]);
   });
 });

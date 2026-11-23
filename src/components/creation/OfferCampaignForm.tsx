@@ -156,6 +156,9 @@ export default function OfferCampaignForm({
   // ── Validation ────────────────────────────────────────────────────────
   const nameMissing = !formData.name.trim();
   const datesMissing = !formData.start_date || !formData.end_date;
+  // A new campaign cannot already be over (backend rejects it too). Compare calendar days.
+  const todayStr = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const endInPast = mode === "create" && !!formData.end_date && formData.end_date < todayStr;
   const endBeforeStart =
     !datesMissing && new Date(formData.end_date) < new Date(formData.start_date);
 
@@ -172,7 +175,7 @@ export default function OfferCampaignForm({
       Number(formData.default_max_qty_per_customer) <= 0);
 
   const isValid =
-    !nameMissing && !datesMissing && !endBeforeStart &&
+    !nameMissing && !datesMissing && !endBeforeStart && !endInPast &&
     (formData.promotion_type !== "PRICE_DISCOUNT" || (!discountValueInvalid && !maxQtyInvalid)) &&
     (formData.promotion_type !== "BUY_X_GET_Y" ||
       (Number.isFinite(Number(formData.buy_quantity)) && Number(formData.buy_quantity) > 0 &&
@@ -260,7 +263,7 @@ export default function OfferCampaignForm({
         <div className="w-1/2">
           <label className="label">End Date *</label>
           <input
-            className={`input ${(datesMissing && !formData.end_date) || endBeforeStart ? "border-red-300" : ""}`}
+            className={`input ${(datesMissing && !formData.end_date) || endBeforeStart || endInPast ? "border-red-300" : ""}`}
             type="date"
             name="end_date"
             value={formData.end_date}
@@ -270,6 +273,9 @@ export default function OfferCampaignForm({
       </div>
       {endBeforeStart && (
         <p className="text-xs text-red-600">End date must be on or after the start date.</p>
+      )}
+      {endInPast && !endBeforeStart && (
+        <p className="text-xs text-red-600">End date is already in the past. Pick today or a later date.</p>
       )}
 
       <div>

@@ -1,16 +1,12 @@
 import { useState } from "react";
 import axios from "axios";
 import { useAuthStore } from "../store/authStore";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, User as UserIcon } from "lucide-react";
 import { useLanguage } from "../i18n";
-import {
-  administratorLogin,
-  superAdminLogin,
-  adminLogin,
-  userLogin,
-} from "../services/authService";
+import { unifiedLogin, userLogin } from "../services/authService";
+import AuthBrandPanel from "../components/auth/AuthBrandPanel";
 
 type Mode = "admin" | "user";
 
@@ -18,6 +14,8 @@ const Login = () => {
   const { t } = useLanguage();
   const login = useAuthStore((state) => state.login);
   const navigate = useNavigate();
+  // Set by the sign-up page: show a "created" notice and prefill the email.
+  const signupEmail = (useLocation().state as { signupEmail?: string } | null)?.signupEmail ?? "";
 
   // Two login modes: ADMIN covers the existing Super Admin / Administrator
   // / Admin waterfall (unchanged), USER is the operational-user login,
@@ -29,7 +27,7 @@ const Login = () => {
   // number ever being shown.
   const [mode, setMode] = useState<Mode>("admin");
 
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(signupEmail);
   const [companyEmail, setCompanyEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -47,6 +45,10 @@ const Login = () => {
     const response = (error as { response?: { status?: number; data?: { detail?: string } } })?.response;
     if (axios.isAxiosError(error) && !error.response) {
       setError(t("Cannot connect to server. Check your connection and try again."));
+      return true;
+    }
+    if (response?.status === 429) {
+      setError(t("Too many attempts. Try again later."));
       return true;
     }
     if (accountError && response?.status === 403 && response.data?.detail === accountError) {
@@ -74,70 +76,36 @@ const Login = () => {
     try {
       setLoading(true);
 
+      // One request: the server works out whether this email belongs to
+      // the platform Administrator, a Super Admin or a company Admin.
       try {
-        const data = await administratorLogin(email, password);
-
-        localStorage.setItem("token", data.access_token);
-
-        localStorage.setItem("user", JSON.stringify(data.administrator));
-
-        login(
-          data.administrator.full_name,
-          "administrator",
-          ["ALL"],
-          data.administrator.id,
-        );
-
-        navigate("/dashboard");
-
-        return;
-      } catch (error) {
-        if (handleAuthenticationError(error)) return;
-      }
-
-      try {
-        const data = await superAdminLogin(email, password);
-
-        localStorage.setItem("token", data.access_token);
-
-        localStorage.setItem("user", JSON.stringify(data.super_admin));
-
-        login(
-          data.super_admin.full_name,
-          "superAdmin",
-          ["ALL"],
-          data.super_admin.id,
-        );
-
-        navigate("/dashboard");
-
-        return;
-      } catch (error) {
-        if (handleAuthenticationError(error, "Account Disabled")) return;
-      }
-
-      try {
-        const data = await adminLogin(email, password);
+        const data = await unifiedLogin(email, password);
 
         localStorage.setItem("token", data.token);
+        localStorage.setItem("user", JSON.stringify(data.account));
 
-        localStorage.setItem("user", JSON.stringify(data.data));
-
-        login(
-          data.data.company_name,
-          "admin",
-          data.data.custom_roles || [],
-          data.data.id,
-          data.data.business_category || null,
-          null,
-          null,
-        );
+        if (data.tier === "administrator") {
+          login(data.account.full_name, "administrator", ["ALL"], data.account.id);
+        } else if (data.tier === "superAdmin") {
+          login(data.account.full_name, "superAdmin", ["ALL"], data.account.id);
+        } else {
+          login(
+            data.account.company_name,
+            "admin",
+            data.account.custom_roles || [],
+            data.account.id,
+            data.account.business_category || null,
+            null,
+            null,
+          );
+        }
 
         navigate("/dashboard");
 
         return;
       } catch (error) {
-        if (handleAuthenticationError(error, "Admin Not Approved")) return;
+        const detail = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+        if (handleAuthenticationError(error, detail === "Account Disabled" ? "Account Disabled" : "Admin Not Approved")) return;
       }
 
       setError(t("Invalid credentials"));
@@ -228,29 +196,13 @@ const Login = () => {
     <div className="flex min-h-dvh w-full min-w-0 items-center justify-center overflow-x-hidden bg-slate-50 px-4 py-6 md:px-0 md:py-6">
       {/* MAIN CONTAINER */}
       <div className="mx-auto flex w-full max-w-md min-w-0 flex-col md:h-[min(760px,calc(100dvh-3rem))] md:min-h-[620px] md:w-[90%] md:max-w-5xl md:flex-row md:overflow-hidden md:rounded-xl md:bg-white md:shadow-2xl xl:h-[620px] xl:min-h-0 xl:max-w-[900px]">
-        {/* LEFT BLUE */}
-        <div className="hidden max-md:!hidden bg-linear-to-br from-blue-700 to-blue-900 p-6 text-white md:flex md:w-[42%] md:shrink-0 md:flex-col md:items-center md:justify-center lg:p-8 xl:w-1/2">
-          <div className="bg-white/20 p-6 rounded-xl w-64 mb-6">
-            <div className="h-12 bg-white/30 rounded mb-4"></div>
-            <div className="h-3 bg-white/30 rounded mb-2"></div>
-            <div className="h-3 bg-white/30 rounded"></div>
-          </div>
-
-          <h2 className="text-lg font-semibold mb-2">
-            {t("Enterprise Unified Access")}
-          </h2>
-
-          <p className="text-sm opacity-80 text-center">
-            {t(
-              "Access all modules through a single secure portal. Our system automatically redirects you to your dashboard.",
-            )}
-          </p>
-        </div>
+        {/* LEFT: PAYNTTAX brand panel (shared with Signup) */}
+        <AuthBrandPanel variant="login" />
 
         {/* RIGHT SIDE */}
         <div className="relative flex w-full min-w-0 flex-1 flex-col md:p-5">
           {/* LOGO */}
-          <div className="mb-5 flex justify-center md:mb-3 md:justify-end">
+          <div className="mb-5 flex justify-center md:hidden">
             <span className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
               PAYNTTAX
             </span>
@@ -274,6 +226,15 @@ const Login = () => {
                   )}
                 </p>
               </div>
+
+              {signupEmail && (
+                <p
+                  role="status"
+                  className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
+                >
+                  {t("Account created. Sign in to start your free trial.")}
+                </p>
+              )}
 
               {/* MODE TOGGLE */}
               <div className="flex mb-4 bg-slate-100 rounded-lg p-1">
@@ -409,9 +370,13 @@ const Login = () => {
                     <label className="text-xs font-semibold text-slate-700 uppercase">
                       {t("Password")}
                     </label>
-                    <span className="text-xs text-blue-600 cursor-pointer">
+                    <button
+                      type="button"
+                      onClick={() => navigate("/forgot-password")}
+                      className="text-xs text-blue-600 cursor-pointer hover:underline"
+                    >
                       {t("Forgot?")}
-                    </span>
+                    </button>
                   </div>
 
                   <div className="relative mt-2">
@@ -466,6 +431,16 @@ const Login = () => {
                   {loading ? t("Signing in...") : t("Login to Dashboard")}
                 </button>
               </form>
+              <p className="mt-4 text-center text-sm text-slate-600">
+                {t("New to PAYNTTAX?")}{" "}
+                <button
+                  type="button"
+                  onClick={() => navigate("/signup")}
+                  className="font-semibold text-blue-600 hover:underline"
+                >
+                  {t("Start free trial")}
+                </button>
+              </p>
             </motion.div>
           </div>
 

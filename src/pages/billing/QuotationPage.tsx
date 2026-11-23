@@ -17,6 +17,7 @@ import ModuleTabs from "../../components/common/ModuleTabs";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import BillingBasicInfoFields from "../../components/Billing/BillingBasicInfoFields";
 import ProductTable, { type InitialItem } from "../../components/Billing/ProductTable";
+import { usePriceListResolver } from "../../components/Billing/usePriceListResolver";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import { formPrintExtras } from "../../utils/savedDocumentPrint";
@@ -194,6 +195,8 @@ export default function QuotationPage() {
     todayLocalDate(),
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
+  // UOM v3 S7: customer / default price list for newly picked lines (server-resolved; entered prices kept).
+  const listPriceResolver = usePriceListResolver(formState.customer_id, quotationDate);
   useSharedMoreInfoDefaults(setFormState);
 
   // Tenant's own resolved currency, fetched once. Below, the fallback
@@ -585,7 +588,7 @@ export default function QuotationPage() {
             onFormChange={handleFormChange}
           />
 
-          <div className="p-4 pb-20 space-y-4">
+          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-20">
             <QuotationForm
               formState={formState}
               onFormChange={handleFormChange}
@@ -600,6 +603,7 @@ export default function QuotationPage() {
               key={tableResetKey}
               type="quotation"
               taxMode={formState.tax_mode || "exclusive"}
+              resolveListPrice={listPriceResolver}
               initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               toolbarRight={

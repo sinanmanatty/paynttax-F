@@ -146,7 +146,7 @@ export default function InvoiceHistoryModal({
               {query ? `No invoices match "${query}"` : "No invoices yet"}
             </div>
           ) : (
-            <table className="w-full text-sm border-collapse">
+            <table className="rt-cards w-full text-sm border-collapse">
               <thead className="bg-slate-50 text-slate-600 sticky top-0">
                 <tr>
                   <th className="border-b border-slate-200 p-2.5 text-left font-semibold">Invoice No</th>

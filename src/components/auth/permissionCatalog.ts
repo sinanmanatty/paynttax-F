@@ -50,6 +50,9 @@ export const HIDDEN_PERMISSIONS = new Set<string>([
   "FINAL_REPORT",
   "TAX_REPORT",
   "CHEQUE_REPORT",
+  // Pages hidden from the menu (unused): no point granting them. Presets still carry the keys.
+  "DEPARTMENTS",
+  "COUNTRIES",
 ]);
 
 // Every page permission a sidebar item can require, under its sidebar
@@ -78,9 +81,12 @@ const CATALOG_GROUPS: { label: string; permissions: string[] }[] = [
       "PURCHASE",
       "PURCHASE_RETURN",
       "PURCHASE_ORDER",
-      "PURCHASE_REPORT",
       "STOCK",
       "STOCK_ADJUSTMENT",
+      "UOM_BASE_UNIT_APPROVE",
+      "PRICE_OVERRIDE_APPROVE",
+      "PRICE_LIST",
+      "STOCK_WRITE_OFF",
     ],
   },
   {
@@ -123,6 +129,7 @@ const CATALOG_GROUPS: { label: string; permissions: string[] }[] = [
   {
     label: "Report",
     permissions: [
+      "PURCHASE_REPORT",
       "PURCHASE_RETURN_REPORT",
       "SALES_REPORT",
       "SERVICE_REPORT",
@@ -185,6 +192,10 @@ const PERMISSION_LABELS: Record<string, string> = {
   JOURNAL: "Journal / Contra",
   CREDIT_NOTE: "Credit Note",
   DEBIT_NOTE: "Debit Note",
+  UOM_BASE_UNIT_APPROVE: "Approve Legacy Base Unit",
+  PRICE_OVERRIDE_APPROVE: "Approve Below-Minimum Price",
+  PRICE_LIST: "Price Lists",
+  STOCK_WRITE_OFF: "Stock Write-off",
   PETTY_CASH: "Petty Cash",
   BANK_RECONCILIATION: "Bank Reconciliation",
 

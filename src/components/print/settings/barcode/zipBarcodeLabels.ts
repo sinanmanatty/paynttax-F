@@ -171,6 +171,15 @@ function labelToPngBlob(
     if (fields.itemCode.visible && label.itemCode) {
       render(label.itemCode, fields.itemCode);
     }
+    if (fields.unit.visible && label.unitName) {
+      render(label.unitName, fields.unit);
+    }
+    if (fields.manufacturer.visible && label.manufacturerName) {
+      render(label.manufacturerName, fields.manufacturer);
+    }
+    if (fields.category.visible && label.categoryName) {
+      render(label.categoryName, fields.category);
+    }
     if (
       fields.price.visible &&
       label.price !== null &&

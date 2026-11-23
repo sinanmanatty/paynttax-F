@@ -23,6 +23,8 @@ import { useAuthStore } from "../../store/authStore";
 import { apiErrorMessage } from "../../utils/apiError";
 import InfoTooltip from "../common/InfoTooltip";
 import Select from "../common/Select";
+// @ts-expect-error UOM v3 unit picker is authored in JavaScript; its props are typed at each call site.
+import UnitQuantityPicker from "../inventory/UnitQuantityPicker";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -48,6 +50,10 @@ export interface OpeningStockRow {
   }>;
   location_label?: string;
   unit_label?: string;
+  // UOM v3 S5: content per unit for an Editable / Variable unit; the server converts the row to the base
+  // unit when the product is saved. base_qty_preview is display only (server preview, edit mode).
+  package_content_qty?: string | null;
+  base_qty_preview?: string | null;
 }
 
 // Portion/Size grid row (Distinct-SKU bulk create/edit, 2026-09-03) — one
@@ -1003,7 +1009,10 @@ export default function ProductForm({
           }
         : null,
       opening_stocks: openingStocks.map(
-        ({ location_label, unit_label, ...rest }) => rest,
+        ({ location_label, unit_label, base_qty_preview, package_content_qty, ...rest }) => ({
+          ...rest,
+          ...(package_content_qty ? { package_content_qty } : {}),
+        }),
       ),
       variantGroup: portionEnabled
         ? {
@@ -2381,6 +2390,7 @@ export default function ProductForm({
             setEntries={setOpeningStocks}
             units={units}
             trackingMode={form.tracking_mode}
+            productId={mode === "edit" && initialData?.base_unit_id ? Number(initialData.id) : undefined}
           />
         )}
 
@@ -2717,12 +2727,17 @@ interface OpeningStockTabProps {
   setEntries: React.Dispatch<React.SetStateAction<OpeningStockRow[]>>;
   units: any[];
   trackingMode: string;
+  // Saved product with a verified base unit: unit choice and base quantity come from the server preview.
+  productId?: number;
 }
 
-function OpeningStockTab({ entries, setEntries, units, trackingMode }: OpeningStockTabProps) {
+function OpeningStockTab({ entries, setEntries, units, trackingMode, productId }: OpeningStockTabProps) {
   const [locationId, setLocationId] = useState("");
   const [unitId, setUnitId] = useState("");
   const [qty, setQty] = useState("");
+  const [content, setContent] = useState("");
+  const [basePreview, setBasePreview] = useState<string | null>(null);
+  const usesPicker = Boolean(productId) && trackingMode !== "serial" && trackingMode !== "imei";
   const [cost, setCost] = useState("");
   const [effectiveDate, setEffectiveDate] = useState(() => tenantToday());
   const [primaryIdentifiers, setPrimaryIdentifiers] = useState("");
@@ -2746,6 +2761,10 @@ function OpeningStockTab({ entries, setEntries, units, trackingMode }: OpeningSt
   const handleAdd = () => {
     if (!locationId || !unitId || !qty) {
       toast.error("Please fill stock location, unit and opening stock");
+      return;
+    }
+    if (usesPicker && !basePreview) {
+      toast.error("The quantity in this unit is not valid yet; fix the highlighted message first");
       return;
     }
     const quantity = Number(qty);
@@ -2804,11 +2823,15 @@ function OpeningStockTab({ entries, setEntries, units, trackingMode }: OpeningSt
         units: serializedUnits,
         location_label: selectedLocation?.name ?? locationId,
         unit_label: selectedUnit?.name ?? unitId,
+        package_content_qty: content.trim() || null,
+        base_qty_preview: basePreview,
       },
     ]);
     setLocationId("");
     setUnitId("");
     setQty("");
+    setContent("");
+    setBasePreview(null);
     setCost("");
     setEffectiveDate(tenantToday());
     setPrimaryIdentifiers("");
@@ -2880,18 +2903,46 @@ function OpeningStockTab({ entries, setEntries, units, trackingMode }: OpeningSt
         )}
         <div>
           <label className="label">Opening Unit</label>
-          <Select
-            className="input"
-            value={unitId}
-            onChange={(e) => setUnitId(e.target.value)}
-          >
-            <option value="">Select</option>
-            {units.map((unit) => (
-              <option key={unit.id} value={unit.id}>
-                {unit.name}
-              </option>
-            ))}
-          </Select>
+          {usesPicker ? (
+            <UnitQuantityPicker
+              productId={productId}
+              unitId={unitId ? Number(unitId) : null}
+              qty={qty}
+              content={content}
+              side="stock"
+              applyDefault
+              onChange={({ unit_id, package_content_qty }: { unit_id: number; package_content_qty: string }) => {
+                setUnitId(String(unit_id));
+                setContent(package_content_qty);
+              }}
+              onPreview={(snap: { base_qty?: string } | null) => setBasePreview(snap?.base_qty ?? null)}
+            />
+          ) : (
+            <>
+              <Select
+                className="input"
+                value={unitId}
+                onChange={(e) => setUnitId(e.target.value)}
+              >
+                <option value="">Select</option>
+                {units.map((unit) => (
+                  <option key={unit.id} value={unit.id}>
+                    {unit.name}
+                  </option>
+                ))}
+              </Select>
+              {trackingMode !== "serial" && trackingMode !== "imei" && (
+                <input
+                  className="input mt-2"
+                  inputMode="decimal"
+                  aria-label="Content per unit"
+                  placeholder="Content per unit (Editable / Variable units only)"
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                />
+              )}
+            </>
+          )}
         </div>
         <div>
           <label className="label">Opening Stock *</label>
@@ -2906,7 +2957,7 @@ function OpeningStockTab({ entries, setEntries, units, trackingMode }: OpeningSt
           />
         </div>
         <div>
-          <label className="label">Purchase Cost (Single Unit)</label>
+          <label className="label">Purchase Cost (per selected unit)</label>
           <input
             className="input"
             type="number"
@@ -2960,8 +3011,16 @@ function OpeningStockTab({ entries, setEntries, units, trackingMode }: OpeningSt
                 <td className="p-3 text-slate-700">
                   {e.location_label ?? (e.location_id === 0 ? "IN Store" : e.location_id)}
                 </td>
-                <td className="p-3 text-slate-700">{e.quantity}</td>
-                <td className="p-3 text-slate-700">{e.unit_label ?? e.unit_id}</td>
+                <td className="p-3 text-slate-700">
+                  {e.quantity}
+                  {e.base_qty_preview && String(e.base_qty_preview) !== String(e.quantity) && (
+                    <span className="block text-xs text-slate-500">= {e.base_qty_preview} base</span>
+                  )}
+                </td>
+                <td className="p-3 text-slate-700">
+                  {e.unit_label ?? e.unit_id}
+                  {e.package_content_qty && <span className="block text-xs text-slate-500">content {e.package_content_qty}</span>}
+                </td>
                 <td className="p-3 text-slate-700">{e.purchase_cost}</td>
                 <td className="p-3 text-slate-700">{e.effective_date ? formatDisplayDate(e.effective_date) : "—"}</td>
                 <td className="p-3 text-slate-700">

@@ -146,6 +146,16 @@ export default function TemplateDesigner() {
     setZoom(next);
   };
 
+  // Phones and tablets: open with the page fitted to the screen width instead
+  // of the desktop 75% default, which is wider than the viewport there.
+  useEffect(() => {
+    if (window.innerWidth >= 1024) return;
+    const id = window.setTimeout(zoomFit, 0);
+    return () => window.clearTimeout(id);
+    // Run once on open; later zoom changes are the user's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const [settings, setSettings] = useState<DesignerSettings>(
     defaultDesignerSettings,
   );
