@@ -62,6 +62,9 @@ type Props = {
   v2Charges?: { id: number; name: string; amount: string; tax_exempt?: boolean; tax_rate?: string | null; status: string; billed?: boolean }[];
   canVoidItem?: boolean;
   onVoidSentItem?: (line: CartLine) => void;
+  // Company Round Off for this bill (signed, 0 when the setting is off). The Total row shows the amount
+  // actually payable (grand total + round off), the same figure the payment and split use.
+  roundOff?: number;
 };
 
 // Same 3-stage vocabulary as KDSPage.tsx / WaiterOrderScreen.tsx
@@ -120,6 +123,7 @@ export default function CartPanel({
   v2Charges,
   canVoidItem = false,
   onVoidSentItem,
+  roundOff = 0,
 }: Props) {
   const isWaiter = useAuthStore((state) => state.staffRole === "waiter");
 
@@ -482,6 +486,14 @@ export default function CartPanel({
           <span>Tax</span>
           <span>₹{totals.tax_amount.toFixed(2)}</span>
         </div>
+        {roundOff !== 0 && (
+          <div className="flex justify-between text-slate-600" data-testid="cart-round-off">
+            <span>Round off</span>
+            <span>
+              {roundOff > 0 ? "+" : "-"}₹{Math.abs(roundOff).toFixed(2)}
+            </span>
+          </div>
+        )}
         <div className="flex items-center justify-between border-t border-slate-200 pt-1.5">
           {!isWaiter ? (
             <button
@@ -500,7 +512,7 @@ export default function CartPanel({
           )}
           <span className="flex items-baseline gap-2 text-base font-bold text-[#081b3f]">
             <span className="text-sm font-semibold text-slate-500">Total</span>
-            <span>₹{totals.grand_total.toFixed(2)}</span>
+            <span>₹{(totals.grand_total + roundOff).toFixed(2)}</span>
           </span>
         </div>
       </div>

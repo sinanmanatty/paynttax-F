@@ -2324,6 +2324,7 @@ export default function RestaurantCafePOS() {
             onCustomerClick={() => setShowCustomerModal(true)}
             offerPreviews={offerPreviews}
             v2Charges={posOrder?.charges}
+            roundOff={cartRoundOff}
             additionalChargesSlot={
               chargesV2 ? (
                 <AdditionalCharges
