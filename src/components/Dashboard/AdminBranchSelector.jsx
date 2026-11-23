@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { getAllBranches } from "../../services/creations/branchService";
 import { getResponseList } from "../../utils/apiResponse";
 import { useAuthStore } from "../../store/authStore";
-import { isBranchViewOnly, scopeForTenant, useBranchScopeStore } from "../../store/branchScopeStore";
+import { scopeForTenant, useBranchScopeStore } from "../../store/branchScopeStore";
 
 export default function AdminBranchSelector() {
   const role = useAuthStore((state) => state.role);
@@ -50,13 +50,6 @@ export default function AdminBranchSelector() {
       {activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
       <option value="all">All Branches</option>
     </select>
-    {typeof scope === "number" && <label className="mt-2 flex items-center gap-2 font-medium">
-      <input type="checkbox" checked={stored.writeEnabled === true}
-        onChange={(event) => stored.setWriteEnabled(event.target.checked)} />
-      Make changes in selected branch
-    </label>}
-    {isBranchViewOnly(stored, tenantId) &&
-      <p className="mt-1 text-xs text-amber-700">View only. Reports and lists work; saving is blocked.</p>}
     {error && <p role="alert" className="text-red-700">{error}</p>}
     {!loading && !error && defaults.length !== 1 &&
       <p role="alert" className="text-amber-700">Exactly one active default branch must be configured for transactions.</p>}

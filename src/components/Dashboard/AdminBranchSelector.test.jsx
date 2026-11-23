@@ -44,14 +44,13 @@ describe("Admin branch selector", () => {
     const select = await screen.findByLabelText("Dashboard branch");
     await screen.findByRole("option", { name: "Outlet" });
 
-    // Default branch stays editable and offers no switch.
+    // Default branch stays editable.
     expect(isBranchViewOnly(useBranchScopeStore.getState(), 10)).toBe(false);
-    expect(screen.queryByLabelText("Make changes in selected branch")).toBeNull();
 
     fireEvent.change(select, { target: { value: "2" } });
     expect(isBranchViewOnly(useBranchScopeStore.getState(), 10)).toBe(true);
-    const toggle = screen.getByLabelText("Make changes in selected branch");
-    fireEvent.click(toggle);
+    // The banner (BranchViewOnlyBanner) owns the "Make changes" switch.
+    useBranchScopeStore.getState().setWriteEnabled(true);
     expect(isBranchViewOnly(useBranchScopeStore.getState(), 10)).toBe(false);
 
     // Changing branch puts it back in view-only mode.
@@ -60,12 +59,11 @@ describe("Admin branch selector", () => {
     expect(isBranchViewOnly(useBranchScopeStore.getState(), 10)).toBe(true);
   });
 
-  it("keeps All Branches view-only with no switch to edit", async () => {
+  it("keeps All Branches view-only", async () => {
     render(<AdminBranchSelector />);
     const select = await screen.findByLabelText("Dashboard branch");
     await screen.findByRole("option", { name: "Outlet" });
     fireEvent.change(select, { target: { value: "all" } });
     expect(isBranchViewOnly(useBranchScopeStore.getState(), 10)).toBe(true);
-    expect(screen.queryByLabelText("Make changes in selected branch")).toBeNull();
   });
 });
