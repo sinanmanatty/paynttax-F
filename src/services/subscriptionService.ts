@@ -229,6 +229,55 @@ export const createPlanRequest = async (input: {
   return { message: res.data.message, data: res.data.data };
 };
 
+export type SubscriptionCheckoutOrder = {
+  id: number;
+  order_id: string;
+  admin_id: number;
+  plan_id: number;
+  plan_name: string | null;
+  billing_interval: BillingInterval;
+  periods: number;
+  currency: string;
+  amount: number;
+  tax_amount: number;
+  total_amount: number;
+  gateway: string;
+  status: "pending" | "completed" | "failed" | "cancelled";
+  gateway_payment_id: string | null;
+  payment_id: number | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export const initiateSelfPayOrder = async (input: {
+  plan_id: number;
+  billing_interval: BillingInterval;
+  periods?: number;
+}): Promise<SubscriptionCheckoutOrder> => {
+  const res = await api.post("/subscription/self-pay/orders", {
+    plan_id: input.plan_id,
+    billing_interval: input.billing_interval,
+    periods: input.periods ?? 1,
+  });
+  return res.data.data;
+};
+
+export const confirmSelfPayOrder = async (input: {
+  order_id: string;
+  gateway_payment_id?: string;
+  payment_method?: string;
+  reference?: string;
+}): Promise<{ order: SubscriptionCheckoutOrder; subscription: SubscriptionState }> => {
+  const res = await api.post("/subscription/self-pay/confirm", {
+    order_id: input.order_id,
+    gateway_payment_id: input.gateway_payment_id,
+    payment_method: input.payment_method ?? "mock_card",
+    reference: input.reference,
+  });
+  clearMySubscriptionCache();
+  return res.data.data;
+};
+
 export const cancelPlanRequest = async (requestId: number): Promise<PlanRequest> =>
   (await api.post(`/subscription/requests/${requestId}/cancel`)).data.data;
 
@@ -246,6 +295,9 @@ export const getCompanySubscription = async (adminId: number): Promise<CompanySu
 
 export const startCompanyTrial = async (adminId: number, planId?: number, days?: number): Promise<CompanySubscription> =>
   (await api.post(`/admin/${adminId}/subscription/trial`, { plan_id: planId ?? null, days: days ?? null })).data.data;
+
+export const extendCompanyTrial = async (adminId: number, days: number = 2): Promise<CompanySubscription> =>
+  (await api.post(`/admin/${adminId}/subscription/extend-trial`, { days })).data.data;
 
 export const recordCompanyPayment = async (adminId: number, input: RecordPaymentInput): Promise<CompanySubscription> =>
   (await api.post(`/admin/${adminId}/subscription/payments`, input)).data.data;

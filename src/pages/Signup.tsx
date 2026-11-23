@@ -10,23 +10,38 @@ import {
   completeSignup,
   getSignupOptions,
   requestSignupCode,
+  type SignupCountryOption,
   type SignupOptions,
 } from "../services/authService";
 
-type Step = "business" | "account" | "code";
+type Step = "verify" | "business" | "account";
 
 const STEPS: { key: Step; label: string }[] = [
+  { key: "verify", label: "Verify" },
   { key: "business", label: "Business" },
   { key: "account", label: "Account" },
-  { key: "code", label: "Verify" },
 ];
 
 const MIN_PASSWORD = 8;
 const WEBSITE_URL = (import.meta.env.VITE_WEBSITE_URL || (import.meta.env.DEV ? "http://localhost:5174" : "https://paynttax.com")).replace(/\/$/, "");
-const PHONE_PREFIX: Record<string, string> = {
+const FALLBACK_PHONE_PREFIX: Record<string, string> = {
   India: "+91 ",
   "United Arab Emirates": "+971 ",
   "Saudi Arabia": "+966 ",
+  Qatar: "+974 ",
+  Oman: "+968 ",
+  Kuwait: "+965 ",
+  Bahrain: "+973 ",
+  "United Kingdom": "+44 ",
+  "United States": "+1 ",
+};
+
+const getCountryPrefix = (countryName: string, availableCountries?: SignupCountryOption[]): string => {
+  const match = availableCountries?.find(
+    (c) => c.name.toLowerCase() === countryName.toLowerCase()
+  );
+  if (match?.prefix) return match.prefix;
+  return FALLBACK_PHONE_PREFIX[countryName] ?? "+";
 };
 
 const inputCls =
@@ -36,27 +51,28 @@ const plainCls =
 const labelCls = "text-xs font-semibold uppercase text-slate-600";
 const iconCls = "absolute start-3 top-3 text-slate-400";
 const primaryBtn =
-  "flex w-full items-center justify-center gap-2 rounded-lg bg-blue-700 py-2.5 font-semibold text-white hover:bg-blue-800 disabled:opacity-60";
+  "flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-blue-700 py-2.5 font-semibold text-white hover:bg-blue-800 disabled:opacity-60";
 
 const categories = BUSINESS_CATEGORIES.filter((c) => c.value !== "SELECT_ALL");
 
-/** Public sign-up in three short steps: business, account, email code. */
+/** Public sign-up in three steps: contact verification first, then business and account details. */
 const Signup = () => {
   const { t } = useLanguage();
   const navigate = useNavigate();
   // The website's "Start free trial" passes ?country=... from its price tab.
   const [searchParams] = useSearchParams();
   const requestedCountry = searchParams.get("country");
-  const initialCountry = requestedCountry && PHONE_PREFIX[requestedCountry] ? requestedCountry : "India";
+  const initialCountry = requestedCountry || "India";
 
   const [options, setOptions] = useState<SignupOptions | null>(null);
   const [optionsError, setOptionsError] = useState(false);
-  const [step, setStep] = useState<Step>("business");
+  const [step, setStep] = useState<Step>("verify");
+  const [codeSent, setCodeSent] = useState(false);
   const [form, setForm] = useState({
     company_name: "",
     admin_name: "",
     email: "",
-    phone: PHONE_PREFIX[initialCountry],
+    phone: getCountryPrefix(initialCountry),
     country: initialCountry,
     business_category: "",
     tax_number: "",
@@ -72,9 +88,29 @@ const Signup = () => {
 
   useEffect(() => {
     getSignupOptions()
-      .then(setOptions)
+      .then((opts) => {
+        setOptions(opts);
+        if (opts.countries && opts.countries.length > 0) {
+          const matched = requestedCountry
+            ? opts.countries.find((c) => c.name.toLowerCase() === requestedCountry.toLowerCase())
+            : null;
+          const selected = matched || opts.countries[0];
+          setForm((f) => {
+            const prefix = selected.prefix || getCountryPrefix(selected.name, opts.countries);
+            const isInitialPrefix =
+              !f.phone.trim() ||
+              f.phone === "+91 " ||
+              Object.values(FALLBACK_PHONE_PREFIX).includes(f.phone);
+            return {
+              ...f,
+              country: selected.name,
+              phone: isInitialPrefix ? prefix : f.phone,
+            };
+          });
+        }
+      })
       .catch(() => setOptionsError(true));
-  }, []);
+  }, [requestedCountry]);
 
   const set = (key: keyof typeof form, value: string) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -88,8 +124,15 @@ const Signup = () => {
 
   const changeCountry = (country: string) => {
     setForm((f) => {
-      const oldPrefix = PHONE_PREFIX[f.country] ?? "";
-      const phone = !f.phone.trim() || f.phone === oldPrefix ? PHONE_PREFIX[country] ?? "" : f.phone;
+      const oldPrefix = getCountryPrefix(f.country, options?.countries);
+      const newPrefix = getCountryPrefix(country, options?.countries);
+      let digits = f.phone;
+      if (oldPrefix && digits.startsWith(oldPrefix)) {
+        digits = digits.slice(oldPrefix.length);
+      } else if (digits.startsWith("+")) {
+        digits = digits.replace(/^\+[0-9]{1,4}\s*/, "");
+      }
+      const phone = digits.trim() ? `${newPrefix}${digits.trim()}` : newPrefix;
       return { ...f, country, phone };
     });
     setError("");
@@ -106,6 +149,12 @@ const Signup = () => {
     return t("Something went wrong. Try again.");
   };
 
+  const validateContact = () => {
+    if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) return t("Enter a valid email");
+    if (form.phone.replace(/\D/g, "").length < 7) return t("Enter your mobile number");
+    return "";
+  };
+
   const validateBusiness = () => {
     if (form.company_name.trim().length < 2) return t("Enter your company name");
     if (!form.business_category) return t("Choose your business type");
@@ -114,22 +163,14 @@ const Signup = () => {
 
   const validateAccount = () => {
     if (form.admin_name.trim().length < 2) return t("Enter your name");
-    if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) return t("Enter a valid email");
-    if (form.phone.replace(/\D/g, "").length < 7) return t("Enter your mobile number");
     if (form.password.length < MIN_PASSWORD) return t("Password must be at least 8 characters");
     if (form.password !== form.confirm) return t("Passwords do not match");
     if (!acceptTerms) return t("Please accept the Terms of Service and Privacy Policy");
     return "";
   };
 
-  const continueToAccount = () => {
-    const problem = validateBusiness();
-    if (problem) return setError(problem);
-    goTo("account");
-  };
-
   const sendCode = async () => {
-    const problem = validateBusiness() || validateAccount();
+    const problem = validateContact();
     if (problem) return setError(problem);
     try {
       setLoading(true);
@@ -138,11 +179,9 @@ const Signup = () => {
         email: form.email.trim(),
         phone: form.phone.trim(),
         country: form.country,
-        tax_number: form.tax_number.trim() || undefined,
       });
       setInfo(t(res.message));
-      setCode("");
-      setStep("code");
+      setCodeSent(true);
     } catch (err) {
       setError(readError(err));
     } finally {
@@ -150,8 +189,24 @@ const Signup = () => {
     }
   };
 
-  const createAccount = async () => {
+  const continueToBusiness = () => {
     if (!/^\d{6}$/.test(code.trim())) return setError(t("Enter the 6-digit code"));
+    goTo("business");
+  };
+
+  const continueToAccount = () => {
+    const problem = validateBusiness();
+    if (problem) return setError(problem);
+    goTo("account");
+  };
+
+  const createAccount = async () => {
+    const problem = validateContact() || validateBusiness() || validateAccount();
+    if (problem) return setError(problem);
+    if (!/^\d{6}$/.test(code.trim())) {
+      goTo("verify");
+      return setError(t("Enter the 6-digit code"));
+    }
     try {
       setLoading(true);
       setError("");
@@ -167,8 +222,6 @@ const Signup = () => {
         password: form.password,
         accept_terms: true,
       });
-      // The new owner signs in once with the password just chosen; the
-      // token returned by sign-up is deliberately not kept.
       navigate("/login", { replace: true, state: { signupEmail: form.email.trim() } });
     } catch (err) {
       setError(readError(err));
@@ -177,7 +230,7 @@ const Signup = () => {
     }
   };
 
-  const unavailable = optionsError || (options !== null && !options.available);
+  const unavailable = optionsError || (options !== null && (!options.available || options.countries.length === 0));
   const stepIndex = STEPS.findIndex((s) => s.key === step);
   const errorBox = error && (
     <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
@@ -202,18 +255,18 @@ const Signup = () => {
 
             {/* step indicator */}
             {!unavailable && (
-              <ol className="mt-5 mb-6 flex items-center gap-2" aria-label={t("Sign-up steps")}>
+              <ol className="mt-5 mb-6 flex items-center gap-1.5 sm:gap-2" aria-label={t("Sign-up steps")}>
                 {STEPS.map((s, i) => {
                   const done = i < stepIndex;
                   const current = i === stepIndex;
                   return (
-                    <li key={s.key} className="flex flex-1 items-center gap-2" aria-current={current ? "step" : undefined}>
-                      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                    <li key={s.key} className="flex flex-1 items-center gap-1 sm:gap-2 min-w-0" aria-current={current ? "step" : undefined}>
+                      <span className={`flex h-6 w-6 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
                         done ? "bg-green-600 text-white" : current ? "bg-blue-700 text-white" : "bg-slate-200 text-slate-500"}`}>
-                        {done ? <Check className="h-4 w-4" aria-hidden="true" /> : i + 1}
+                        {done ? <Check className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" /> : i + 1}
                       </span>
-                      <span className={`text-sm ${current ? "font-semibold text-slate-900" : "text-slate-500"}`}>{t(s.label)}</span>
-                      {i < STEPS.length - 1 && <span className={`h-px flex-1 ${done ? "bg-green-600" : "bg-slate-200"}`} />}
+                      <span className={`truncate text-xs sm:text-sm ${current ? "font-semibold text-slate-900" : "text-slate-500"}`}>{t(s.label)}</span>
+                      {i < STEPS.length - 1 && <span className={`h-px flex-1 min-w-2 ${done ? "bg-green-600" : "bg-slate-200"}`} />}
                     </li>
                   );
                 })}
@@ -226,6 +279,72 @@ const Signup = () => {
               </p>
             )}
 
+            {/* STEP 1: VERIFY CONTACT */}
+            {!unavailable && step === "verify" && (
+              <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (codeSent) continueToBusiness(); else sendCode(); }}>
+                {!codeSent ? (
+                  <>
+                    <div>
+                      <label className={labelCls} htmlFor="su-country">{t("Country")}</label>
+                      <select id="su-country" className={`${plainCls} mt-1`} value={form.country}
+                        onChange={(e) => changeCountry(e.target.value)}>
+                        {(options?.countries ?? []).map((c) => (
+                          <option key={c.name} value={c.name}>{c.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className={labelCls} htmlFor="su-email">{t("Work email")}</label>
+                      <div className="relative mt-1">
+                        <Mail className={iconCls} size={18} />
+                        <input id="su-email" type="email" className={inputCls} value={form.email} autoFocus
+                          autoComplete="email" onChange={(e) => set("email", e.target.value)} />
+                      </div>
+                    </div>
+                    <div>
+                      <label className={labelCls} htmlFor="su-phone">{t("Mobile number")}</label>
+                      <div className="relative mt-1">
+                        <Phone className={iconCls} size={18} />
+                        <input id="su-phone" type="tel" className={inputCls} value={form.phone} maxLength={20}
+                          autoComplete="tel" onChange={(e) => set("phone", e.target.value)} />
+                      </div>
+                    </div>
+                    {errorBox}
+                    <button type="submit" disabled={loading || options === null} className={primaryBtn}>
+                      {loading ? t("Sending code...") : t("Send verification code")} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {info && <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-800">{info}</p>}
+                    <p className="text-sm text-slate-600">
+                      {t("Enter the 6-digit code sent to")} <span className="font-semibold">{form.email.trim()}</span>
+                    </p>
+                    <div className="relative">
+                      <KeyRound className={iconCls} size={18} />
+                      <input inputMode="numeric" maxLength={6} value={code} autoComplete="one-time-code" autoFocus
+                        onChange={(e) => { setCode(e.target.value.replace(/\D/g, "")); setError(""); }}
+                        placeholder={t("6-digit code")} className={`${inputCls} text-lg tracking-[0.4em]`} />
+                    </div>
+                    {errorBox}
+                    <button type="submit" disabled={loading} className={primaryBtn}>
+                      {t("Continue to Business Details")} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <div className="flex justify-between text-sm">
+                      <button type="button" className="text-blue-600 hover:underline" disabled={loading}
+                        onClick={() => { setCodeSent(false); setError(""); }}>
+                        {t("Change email or phone")}
+                      </button>
+                      <button type="button" className="text-blue-600 hover:underline" disabled={loading} onClick={sendCode}>
+                        {t("Resend code")}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </form>
+            )}
+
+            {/* STEP 2: BUSINESS DETAILS */}
             {!unavailable && step === "business" && (
               <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); continueToAccount(); }}>
                 <div>
@@ -236,26 +355,15 @@ const Signup = () => {
                       autoComplete="organization" onChange={(e) => set("company_name", e.target.value)} />
                   </div>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className={labelCls} htmlFor="su-country">{t("Country")}</label>
-                    <select id="su-country" className={`${plainCls} mt-1`} value={form.country}
-                      onChange={(e) => changeCountry(e.target.value)}>
-                      {(options?.countries ?? [{ name: "India", currency: "INR" }]).map((c) => (
-                        <option key={c.name} value={c.name}>{c.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className={labelCls} htmlFor="su-category">{t("Business type")}</label>
-                    <select id="su-category" className={`${plainCls} mt-1`} value={form.business_category}
-                      onChange={(e) => set("business_category", e.target.value)}>
-                      <option value="">{t("Select")}</option>
-                      {categories.map((c) => (
-                        <option key={c.value} value={c.value}>{t(c.label)}</option>
-                      ))}
-                    </select>
-                  </div>
+                <div>
+                  <label className={labelCls} htmlFor="su-category">{t("Business type")}</label>
+                  <select id="su-category" className={`${plainCls} mt-1`} value={form.business_category}
+                    onChange={(e) => set("business_category", e.target.value)}>
+                    <option value="">{t("Select")}</option>
+                    {categories.map((c) => (
+                      <option key={c.value} value={c.value}>{t(c.label)}</option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className={labelCls} htmlFor="su-tax">
@@ -266,38 +374,27 @@ const Signup = () => {
                   <p className="mt-1 text-xs text-slate-500">{t("Printed on your invoices. You can add it later.")}</p>
                 </div>
                 {errorBox}
-                <button type="submit" disabled={options === null} className={primaryBtn}>
-                  {t("Continue")} <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
+                <div className="flex gap-3">
+                  <button type="button" onClick={() => goTo("verify")}
+                    className="flex items-center gap-1 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {t("Back")}
+                  </button>
+                  <button type="submit" className={primaryBtn}>
+                    {t("Continue to Account")} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
               </form>
             )}
 
+            {/* STEP 3: ACCOUNT & PASSWORD */}
             {!unavailable && step === "account" && (
-              <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); sendCode(); }}>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className={labelCls} htmlFor="su-name">{t("Your name")}</label>
-                    <div className="relative mt-1">
-                      <User className={iconCls} size={18} />
-                      <input id="su-name" className={inputCls} value={form.admin_name} maxLength={120} autoFocus
-                        autoComplete="name" onChange={(e) => set("admin_name", e.target.value)} />
-                    </div>
-                  </div>
-                  <div>
-                    <label className={labelCls} htmlFor="su-phone">{t("Mobile number")}</label>
-                    <div className="relative mt-1">
-                      <Phone className={iconCls} size={18} />
-                      <input id="su-phone" type="tel" className={inputCls} value={form.phone} maxLength={20}
-                        autoComplete="tel" onChange={(e) => set("phone", e.target.value)} />
-                    </div>
-                  </div>
-                </div>
+              <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); createAccount(); }}>
                 <div>
-                  <label className={labelCls} htmlFor="su-email">{t("Work email")}</label>
+                  <label className={labelCls} htmlFor="su-name">{t("Your name")}</label>
                   <div className="relative mt-1">
-                    <Mail className={iconCls} size={18} />
-                    <input id="su-email" type="email" className={inputCls} value={form.email}
-                      autoComplete="email" onChange={(e) => set("email", e.target.value)} />
+                    <User className={iconCls} size={18} />
+                    <input id="su-name" className={inputCls} value={form.admin_name} maxLength={120} autoFocus
+                      autoComplete="name" onChange={(e) => set("admin_name", e.target.value)} />
                   </div>
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -343,35 +440,7 @@ const Signup = () => {
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {t("Back")}
                   </button>
                   <button type="submit" disabled={loading} className={primaryBtn}>
-                    {loading ? t("Sending...") : t("Send verification code")}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {!unavailable && step === "code" && (
-              <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); createAccount(); }}>
-                {info && <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-800">{info}</p>}
-                <p className="text-sm text-slate-600">
-                  {t("Enter the 6-digit code sent to")} <span className="font-semibold">{form.email.trim()}</span>
-                </p>
-                <div className="relative">
-                  <KeyRound className={iconCls} size={18} />
-                  <input inputMode="numeric" maxLength={6} value={code} autoComplete="one-time-code" autoFocus
-                    onChange={(e) => { setCode(e.target.value.replace(/\D/g, "")); setError(""); }}
-                    placeholder={t("6-digit code")} className={`${inputCls} text-lg tracking-[0.4em]`} />
-                </div>
-                {errorBox}
-                <button type="submit" disabled={loading} className={primaryBtn}>
-                  {loading ? t("Creating your account...") : t("Create account")}
-                </button>
-                <div className="flex justify-between text-sm">
-                  <button type="button" className="text-blue-600 hover:underline" disabled={loading}
-                    onClick={() => goTo("account")}>
-                    {t("Change details")}
-                  </button>
-                  <button type="button" className="text-blue-600 hover:underline" disabled={loading} onClick={sendCode}>
-                    {t("Send a new code")}
+                    {loading ? t("Creating your account...") : t("Start free trial")}
                   </button>
                 </div>
               </form>

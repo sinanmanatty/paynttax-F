@@ -3,7 +3,9 @@ import {
   Building2,
   CalendarClock,
   Check,
+  CheckCircle2,
   Clock,
+  CreditCard,
   Download,
   Mail,
   Phone,
@@ -13,22 +15,26 @@ import {
   Users,
   Warehouse,
   X,
+  Zap,
 } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import {
   apiErrorMessage,
   cancelPlanRequest,
+  confirmSelfPayOrder,
   createPlanRequest,
   formatDate,
   formatMoney,
   getActivePlans,
   getBillingOverview,
+  initiateSelfPayOrder,
   type BillingInterval,
   type BillingOverview,
   type LimitUsage,
   type Plan,
   type PlanRequest,
+  type SubscriptionCheckoutOrder,
   type SubscriptionStateName,
 } from "../../services/subscriptionService";
 
@@ -100,6 +106,9 @@ export default function BillingPage() {
   const [interval, setBillingInterval] = useState<BillingInterval>("yearly");
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<RequestDraft | null>(null);
+  const [modalTab, setModalTab] = useState<"self_pay" | "assisted">("self_pay");
+  const [activeOrder, setActiveOrder] = useState<SubscriptionCheckoutOrder | null>(null);
+  const [payMethod, setPayMethod] = useState<"mock_card" | "mock_upi" | "mock_netbanking">("mock_card");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
@@ -125,7 +134,48 @@ export default function BillingPage() {
   const openRequest = (plan: Plan, value: BillingInterval) => {
     setDraft({ plan, interval: value });
     setNote(pending && pending.plan_id === plan.id ? pending.note ?? "" : "");
+    setModalTab("self_pay");
+    setActiveOrder(null);
     setFormError("");
+  };
+
+  const initiateSelfPay = async () => {
+    if (!draft) return;
+    try {
+      setBusy(true);
+      setFormError("");
+      const order = await initiateSelfPayOrder({
+        plan_id: draft.plan.id,
+        billing_interval: draft.interval,
+        periods: 1,
+      });
+      setActiveOrder(order);
+    } catch (err) {
+      setFormError(apiErrorMessage(err, "Could not create checkout order."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmSelfPay = async () => {
+    if (!activeOrder) return;
+    try {
+      setBusy(true);
+      setFormError("");
+      const res = await confirmSelfPayOrder({
+        order_id: activeOrder.order_id,
+        payment_method: payMethod,
+        reference: `MOCK-${Date.now().toString(36).toUpperCase()}`,
+      });
+      setNotice(`Subscription activated! Your ${res.subscription.plan?.name ?? draft?.plan.name ?? ""} plan is now active.`);
+      setActiveOrder(null);
+      setDraft(null);
+      await load();
+    } catch (err) {
+      setFormError(apiErrorMessage(err, "Payment confirmation failed."));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const sendRequest = async () => {
@@ -493,77 +543,252 @@ export default function BillingPage() {
         const price = draft.plan.prices.find((p) => p.currency === currency && p.billing_interval === draft.interval);
         const rate = data.billing.tax_rate ?? 0;
         const taxAmount = price ? Math.round(price.amount * rate) / 100 : 0;
+        const totalAmount = price ? price.amount + taxAmount : 0;
+
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="req-title">
-            <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl">
+            <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl overflow-hidden">
+              {/* Header */}
               <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
-                <h2 id="req-title" className="text-base font-bold text-gray-900">Request {draft.plan.name} plan</h2>
-                <button type="button" aria-label="Close" onClick={() => setDraft(null)} className="rounded p-1 text-gray-500 hover:bg-gray-100">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-[#0146AD]">
+                    {activeOrder ? <CreditCard className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
+                  </span>
+                  <div>
+                    <h2 id="req-title" className="text-base font-bold text-gray-900">
+                      {activeOrder ? "Mock Payment Gateway" : `${draft.plan.name} Plan`}
+                    </h2>
+                    <p className="text-xs text-gray-500">
+                      {activeOrder ? "Sandbox checkout simulation" : "Choose instant online payment or assisted bank transfer"}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close"
+                  onClick={() => {
+                    setDraft(null);
+                    setActiveOrder(null);
+                  }}
+                  className="rounded p-1 text-gray-500 hover:bg-gray-100"
+                >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
-              <div className="space-y-4 px-5 py-4 text-sm">
-                <div className="inline-flex rounded-lg bg-gray-100 p-0.5" role="group" aria-label="Billing period">
-                  {(["monthly", "yearly"] as BillingInterval[]).map((value) => (
+
+              {activeOrder ? (
+                /* Mock Gateway Sandbox Checkout View */
+                <div className="p-5 space-y-4 text-sm">
+                  <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-blue-700">Order Summary</span>
+                      <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-semibold text-blue-800">
+                        {activeOrder.gateway.toUpperCase()} SANDBOX
+                      </span>
+                    </div>
+                    <p className="mt-2 text-lg font-bold text-gray-900">
+                      {formatMoney(activeOrder.total_amount, activeOrder.currency)}
+                    </p>
+                    <p className="text-xs text-gray-600 mt-0.5">
+                      {activeOrder.plan_name ?? draft.plan.name} · 1 × {activeOrder.billing_interval} (incl. {formatMoney(activeOrder.tax_amount, activeOrder.currency)} tax)
+                    </p>
+                    <p className="text-[11px] font-mono text-gray-500 mt-1">Ref: {activeOrder.order_id}</p>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-semibold uppercase text-gray-500">Select Test Payment Method</label>
+                    <div className="mt-2 grid grid-cols-3 gap-2">
+                      {[
+                        { id: "mock_card", label: "Card", icon: CreditCard },
+                        { id: "mock_upi", label: "UPI / QR", icon: Zap },
+                        { id: "mock_netbanking", label: "NetBanking", icon: Building2 },
+                      ].map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setPayMethod(item.id as "mock_card" | "mock_upi" | "mock_netbanking")}
+                          className={`flex flex-col items-center justify-center gap-1 rounded-lg border p-3 text-xs font-semibold transition-all ${
+                            payMethod === item.id
+                              ? "border-[#0146AD] bg-blue-50/50 text-[#0146AD] ring-1 ring-[#0146AD]"
+                              : "border-gray-200 text-gray-700 hover:border-gray-300"
+                          }`}
+                        >
+                          <item.icon className="h-4 w-4" />
+                          <span>{item.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800 border border-amber-200">
+                    <p className="font-semibold">Simulated Gateway Environment</p>
+                    <p className="mt-0.5">
+                      No real money will be charged. Clicking <strong>Complete Test Payment</strong> simulates authorization and immediately activates your subscription.
+                    </p>
+                  </div>
+
+                  {formError && <p className="rounded-lg bg-red-50 px-3 py-2 text-red-700 text-xs" role="alert">{formError}</p>}
+
+                  <div className="flex justify-end gap-2 border-t border-gray-100 pt-4">
                     <button
-                      key={value}
                       type="button"
-                      aria-pressed={draft.interval === value}
-                      onClick={() => setDraft({ ...draft, interval: value })}
-                      className={`rounded-md px-3 py-1 font-medium capitalize ${draft.interval === value ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"}`}
+                      disabled={busy}
+                      onClick={() => setActiveOrder(null)}
+                      className="rounded-lg px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-100"
                     >
-                      {value}
+                      Back
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={confirmSelfPay}
+                      className="rounded-lg bg-[#0146AD] px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60 flex items-center gap-2"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      {busy ? "Processing..." : `Complete Test Payment (${formatMoney(activeOrder.total_amount, activeOrder.currency)})`}
+                    </button>
+                  </div>
                 </div>
-                {price ? (
-                  <dl className="grid grid-cols-2 gap-y-1.5 rounded-lg bg-gray-50 p-3">
-                    <dt className="text-gray-500">Plan price</dt>
-                    <dd className="text-right">{formatMoney(price.amount, price.currency)}</dd>
-                    <dt className="text-gray-500">{data.billing.tax_label ?? "Tax"} {rate}%</dt>
-                    <dd className="text-right">{formatMoney(taxAmount, price.currency)}</dd>
-                    <dt className="border-t border-gray-200 pt-1.5 font-semibold text-gray-900">Total per {draft.interval === "yearly" ? "year" : "month"}</dt>
-                    <dd className="border-t border-gray-200 pt-1.5 text-right font-semibold text-gray-900">
-                      {formatMoney(price.amount + taxAmount, price.currency)}
-                    </dd>
-                  </dl>
-                ) : (
-                  <p className="rounded-lg bg-amber-50 p-3 text-amber-800">No {draft.interval} price for this plan. Try the other period.</p>
-                )}
-                <div>
-                  <label htmlFor="req-note" className="text-xs font-semibold uppercase text-gray-500">Note (optional)</label>
-                  <textarea
-                    id="req-note"
-                    rows={3}
-                    maxLength={500}
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    placeholder="Preferred payment method, best time to call, extra users needed..."
-                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-[#0146AD] focus:outline-none focus:ring-1 focus:ring-[#0146AD]"
-                  />
+              ) : (
+                /* Plan Selection & Flow Tabs View */
+                <div className="p-5 space-y-4 text-sm">
+                  {/* Flow Tabs */}
+                  <div className="grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1">
+                    <button
+                      type="button"
+                      onClick={() => setModalTab("self_pay")}
+                      className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-all ${
+                        modalTab === "self_pay" ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
+                      }`}
+                    >
+                      <Zap className="h-3.5 w-3.5 text-amber-500" />
+                      <span>Pay Online (Instant)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModalTab("assisted")}
+                      className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-all ${
+                        modalTab === "assisted" ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
+                      }`}
+                    >
+                      <Receipt className="h-3.5 w-3.5 text-gray-500" />
+                      <span>Bank Transfer / Invoice</span>
+                    </button>
+                  </div>
+
+                  {/* Billing Period Selector */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase text-gray-500">Billing Period</span>
+                    <div className="inline-flex rounded-lg bg-gray-100 p-0.5" role="group" aria-label="Billing period">
+                      {(["monthly", "yearly"] as BillingInterval[]).map((value) => (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={draft.interval === value}
+                          onClick={() => setDraft({ ...draft, interval: value })}
+                          className={`rounded-md px-3 py-1 text-xs font-medium capitalize ${
+                            draft.interval === value ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"
+                          }`}
+                        >
+                          {value}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Pricing Breakdown */}
+                  {price ? (
+                    <dl className="grid grid-cols-2 gap-y-1.5 rounded-lg bg-gray-50 p-3 text-xs">
+                      <dt className="text-gray-500">Plan price ({draft.interval})</dt>
+                      <dd className="text-right font-medium">{formatMoney(price.amount, price.currency)}</dd>
+                      <dt className="text-gray-500">{data.billing.tax_label ?? "Tax"} {rate}%</dt>
+                      <dd className="text-right font-medium">{formatMoney(taxAmount, price.currency)}</dd>
+                      <dt className="border-t border-gray-200 pt-1.5 font-bold text-gray-900">Total payable</dt>
+                      <dd className="border-t border-gray-200 pt-1.5 text-right font-bold text-gray-900">
+                        {formatMoney(totalAmount, price.currency)}
+                      </dd>
+                    </dl>
+                  ) : (
+                    <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
+                      No {draft.interval} price configured for this plan. Please select another interval.
+                    </p>
+                  )}
+
+                  {/* Tab-specific body */}
+                  {modalTab === "self_pay" ? (
+                    <div className="space-y-3">
+                      <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-xs text-emerald-900 space-y-1">
+                        <p className="font-semibold flex items-center gap-1.5">
+                          <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Instant Activation
+                        </p>
+                        <p className="text-emerald-800">
+                          Your limits ({draft.plan.max_users} users, {draft.plan.max_branches} {draft.plan.max_branches === 1 ? "branch" : "branches"}) will upgrade instantly without waiting for manual invoice clearance.
+                        </p>
+                      </div>
+                      <p className="text-[11px] text-gray-500">
+                        One-click prepaid renewal for 1 {draft.interval === "yearly" ? "year" : "month"}. No saved cards or surprise recurring charges.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <div>
+                        <label htmlFor="req-note" className="text-xs font-semibold uppercase text-gray-500">
+                          Note for Account Manager (optional)
+                        </label>
+                        <textarea
+                          id="req-note"
+                          rows={3}
+                          maxLength={500}
+                          value={note}
+                          onChange={(e) => setNote(e.target.value)}
+                          placeholder="Preferred payment method (NEFT/RTGS/Cheque), company PO number, best time to call..."
+                          className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-xs focus:border-[#0146AD] focus:outline-none focus:ring-1 focus:ring-[#0146AD]"
+                        />
+                      </div>
+                      <p className="text-xs text-gray-500">
+                        {data.contact?.name ?? "Your account manager"} will receive your request and send an invoice with bank transfer details. Nothing is charged now.
+                      </p>
+                      {pending && pending.plan_id !== draft.plan.id && (
+                        <p className="text-xs text-amber-700">This replaces your pending request for {pending.plan_name}.</p>
+                      )}
+                    </div>
+                  )}
+
+                  {formError && <p className="rounded-lg bg-red-50 px-3 py-2 text-red-700 text-xs" role="alert">{formError}</p>}
+
+                  {/* Footer buttons */}
+                  <div className="flex justify-end gap-2 border-t border-gray-100 pt-4">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setDraft(null)}
+                      className="rounded-lg px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-100"
+                    >
+                      Cancel
+                    </button>
+                    {modalTab === "self_pay" ? (
+                      <button
+                        type="button"
+                        disabled={busy || !price}
+                        onClick={initiateSelfPay}
+                        className="rounded-lg bg-[#0146AD] px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60 flex items-center gap-1.5"
+                      >
+                        <Zap className="h-4 w-4" />
+                        {busy ? "Starting checkout..." : `Proceed to Pay (${price ? formatMoney(totalAmount, price.currency) : "-"})`}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busy || !price}
+                        onClick={sendRequest}
+                        className="rounded-lg bg-[#0146AD] px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+                      >
+                        {busy ? "Sending..." : "Send Request"}
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <p className="text-xs text-gray-500">
-                  {data.contact?.name ?? "Your account manager"} gets your request and contacts you to complete the payment.
-                  Nothing is charged now.
-                </p>
-                {pending && pending.plan_id !== draft.plan.id && (
-                  <p className="text-xs text-amber-700">This replaces your pending request for {pending.plan_name}.</p>
-                )}
-                {formError && <p className="rounded-lg bg-red-50 px-3 py-2 text-red-700" role="alert">{formError}</p>}
-              </div>
-              <div className="flex justify-end gap-2 border-t border-gray-100 px-5 py-3">
-                <button type="button" onClick={() => setDraft(null)} className="rounded-lg px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-100">
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={busy || !price}
-                  onClick={sendRequest}
-                  className="rounded-lg bg-[#0146AD] px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
-                >
-                  {busy ? "Sending..." : "Send request"}
-                </button>
-              </div>
+              )}
             </div>
           </div>
         );

@@ -129,10 +129,17 @@ export const confirmPasswordReset = async (
 // =====================================
 // SELF-SIGNUP (new company with a free trial)
 // =====================================
+export type SignupCountryOption = {
+  name: string;
+  currency: string;
+  dial?: string;
+  prefix?: string;
+};
+
 export type SignupOptions = {
   available: boolean;
   trial_days: number;
-  countries: { name: string; currency: string }[];
+  countries: SignupCountryOption[];
 };
 
 export type SignupInput = {

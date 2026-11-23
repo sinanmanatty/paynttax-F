@@ -9,6 +9,7 @@ import {
   getCompanySubscription,
   recordCompanyPayment,
   startCompanyTrial,
+  extendCompanyTrial,
   voidCompanyPayment,
   type BillingInterval,
   type CompanySubscription,
@@ -78,6 +79,7 @@ export default function CompanySubscriptionPanel({ adminId, companyName, onChang
 
   const [voidId, setVoidId] = useState<number | null>(null);
   const [voidReason, setVoidReason] = useState("");
+  const [extendDays, setExtendDays] = useState(2);
 
   useEffect(() => {
     let cancelled = false;
@@ -145,6 +147,23 @@ export default function CompanySubscriptionPanel({ adminId, companyName, onChang
       apply(await startCompanyTrial(adminId), "Trial started.");
     } catch (err) {
       setError(apiErrorMessage(err, "Could not start the trial."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExtendTrial = async () => {
+    setBusy(true);
+    setNotice("");
+    setError("");
+    try {
+      const next = await extendCompanyTrial(adminId, extendDays);
+      apply(
+        next,
+        `Trial extended by ${extendDays} day${extendDays === 1 ? "" : "s"}. Now valid until ${formatDate(next.subscription.ends_at)}.`,
+      );
+    } catch (err) {
+      setError(apiErrorMessage(err, "Could not extend the trial."));
     } finally {
       setBusy(false);
     }
@@ -269,6 +288,40 @@ export default function CompanySubscriptionPanel({ adminId, companyName, onChang
             <button type="button" className={primaryButton} disabled={busy} onClick={handleStartTrial}>
               Start trial
             </button>
+          </div>
+        )}
+        {(sub.state === "trial" || (sub.state === "expired" && (sub.trial_days !== null || sub.plan?.code === "trial"))) && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3">
+            <div>
+              <p className="text-xs font-semibold text-gray-800">Extend Free Trial</p>
+              <p className="text-[11px] text-gray-500">
+                Grant extra trial days if the customer requested more evaluation time.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <select
+                aria-label="Extra trial days"
+                value={extendDays}
+                onChange={(e) => setExtendDays(Number(e.target.value))}
+                disabled={busy}
+                className="h-8 rounded-md border border-gray-300 bg-white px-2 text-xs font-medium text-gray-700 focus:border-[#0146AD] focus:outline-none"
+              >
+                <option value={1}>+1 Day</option>
+                <option value={2}>+2 Days</option>
+                <option value={3}>+3 Days</option>
+                <option value={7}>+7 Days (1 Week)</option>
+                <option value={14}>+14 Days</option>
+                <option value={30}>+30 Days</option>
+              </select>
+              <button
+                type="button"
+                className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                disabled={busy}
+                onClick={handleExtendTrial}
+              >
+                {busy ? "Extending..." : "Extend Trial"}
+              </button>
+            </div>
           </div>
         )}
       </section>

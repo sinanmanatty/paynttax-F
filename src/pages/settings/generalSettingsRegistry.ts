@@ -140,9 +140,23 @@ const totalRoundingAdapter: SelectAdapter = {
     String((await saveTaxSettings({ total_rounding: value as "none" | "0.05" | "1" }))?.data?.data?.total_rounding ?? value),
 };
 
+import {
+  getAssistantUserPreference,
+  setAssistantUserPreference,
+} from "../../services/assistantService";
+
+export { getAssistantUserPreference, setAssistantUserPreference };
+
 function getLockValue(res: any): string {
   return res?.data?.data?.tax_locked_until ?? "";
 }
+
+const assistantPreferenceAdapter: ToggleAdapter = {
+  load: async () => getAssistantUserPreference(),
+  save: async (value: boolean) => {
+    setAssistantUserPreference(value);
+  },
+};
 
 export const SETTINGS_REGISTRY: SettingEntry[] = [
   // -------------------------------------------------------------- Accounting
@@ -180,6 +194,19 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
     adminOnlyEdit: true,
   },
   // ---------------------------------------------------------------- General
+  {
+    id: "chatbot-assistant",
+    kind: "toggle",
+    category: "general",
+    group: "Assistant",
+    label: "AI Chatbot Assistant",
+    description:
+      "Show floating AI assistant across the ERP for querying sales, stock, reports, and screen navigation.",
+    scope: "user",
+    keywords: ["chatbot", "assistant", "ai", "bot", "chat", "floating", "help"],
+    adapter: assistantPreferenceAdapter,
+    adminOnlyEdit: false,
+  },
   {
     id: "print",
     kind: "link",

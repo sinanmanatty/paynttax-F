@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bot, Maximize2, Minimize2, Send, X } from "lucide-react";
+import { Bot, GripHorizontal, Maximize2, Minimize2, Send, Settings, X } from "lucide-react";
 import { useAuthStore } from "../../store/authStore";
 import { useLanguage } from "../../i18n";
-import { askAssistant, getAssistantStatus, type AssistantMessage } from "../../services/assistantService";
+import {
+  askAssistant,
+  getAssistantStatus,
+  getAssistantUserPreference,
+  type AssistantMessage,
+} from "../../services/assistantService";
 import AssistantViews from "./AssistantViews";
 
 const SUGGESTIONS = [
@@ -25,7 +30,9 @@ const REPLY_LANGUAGES = [
   { code: "hi", label: "हिन्दी" },
 ];
 
-/** Floating read-only ERP assistant for company admins and staff. Hidden when the server has it switched off. */
+const clamp = (val: number, min: number, max: number) => Math.min(Math.max(min, val), Math.max(min, max));
+
+/** Floating read-only ERP assistant for company admins and staff. Draggable across the ERP and can be disabled in Settings. */
 export default function AssistantWidget() {
   const role = useAuthStore((s) => s.role);
   const navigate = useNavigate();
@@ -33,12 +40,49 @@ export default function AssistantWidget() {
   const [replyLanguage, setReplyLanguage] = useState(() => localStorage.getItem("assistant-language") || "auto");
   const [wide, setWide] = useState(false);
   const [enabled, setEnabled] = useState(false);
+  const [userEnabled, setUserEnabled] = useState(() => getAssistantUserPreference());
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<AssistantMessage[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+
+  // Position state (persisted per session)
+  const [btnPos, setBtnPos] = useState<{ x: number; y: number } | null>(() => {
+    try {
+      const saved = sessionStorage.getItem("paynttax_assistant_btn_pos");
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const [winPos, setWinPos] = useState<{ x: number; y: number } | null>(() => {
+    try {
+      const saved = sessionStorage.getItem("paynttax_assistant_win_pos");
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const btnDragRef = useRef<{
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+    moved: boolean;
+  } | null>(null);
+  const justDraggedBtnRef = useRef(false);
+
+  const winDragRef = useRef<{
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+    moved: boolean;
+  } | null>(null);
 
   useEffect(() => {
     if (role !== "admin" && role !== "user") {
@@ -54,11 +98,169 @@ export default function AssistantWidget() {
     };
   }, [role]);
 
+  // Listen for preference changes from Settings > General Settings
+  useEffect(() => {
+    const onPref = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail && typeof detail.enabled === "boolean") {
+        setUserEnabled(detail.enabled);
+      } else {
+        setUserEnabled(getAssistantUserPreference());
+      }
+    };
+    window.addEventListener("paynttax-assistant-preference-changed", onPref);
+    window.addEventListener("storage", onPref);
+    return () => {
+      window.removeEventListener("paynttax-assistant-preference-changed", onPref);
+      window.removeEventListener("storage", onPref);
+    };
+  }, []);
+
+  // Viewport resize keeps widget clamped within bounds
+  useEffect(() => {
+    const onResize = () => {
+      if (typeof window === "undefined") return;
+      if (btnPos) {
+        setBtnPos((prev) =>
+          prev
+            ? {
+                x: clamp(prev.x, 8, window.innerWidth - 56),
+                y: clamp(prev.y, 8, window.innerHeight - 56),
+              }
+            : null
+        );
+      }
+      if (winPos) {
+        const w = wide ? Math.min(640, window.innerWidth - 16) : Math.min(380, window.innerWidth - 16);
+        const h = wide ? Math.min(640, window.innerHeight - 16) : Math.min(520, window.innerHeight - 16);
+        setWinPos((prev) =>
+          prev
+            ? {
+                x: clamp(prev.x, 8, window.innerWidth - w - 8),
+                y: clamp(prev.y, 8, window.innerHeight - h - 8),
+              }
+            : null
+        );
+      }
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [btnPos, winPos, wide]);
+
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "end" });
   }, [messages, busy]);
 
-  if (!enabled) return null;
+  if (!enabled || !userEnabled) return null;
+
+  const defaultBtnX = typeof window !== "undefined" ? Math.max(8, window.innerWidth - 68) : 20;
+  const defaultBtnY = typeof window !== "undefined" ? Math.max(8, window.innerHeight - 68) : 20;
+  const currentBtnX = btnPos ? btnPos.x : defaultBtnX;
+  const currentBtnY = btnPos ? btnPos.y : defaultBtnY;
+
+  const winW = typeof window !== "undefined"
+    ? wide ? Math.min(640, window.innerWidth - 16) : Math.min(380, window.innerWidth - 16)
+    : 380;
+  const winH = typeof window !== "undefined"
+    ? wide ? Math.min(640, window.innerHeight - 16) : Math.min(520, window.innerHeight - 16)
+    : 520;
+
+  const defaultWinX = typeof window !== "undefined" ? Math.max(8, window.innerWidth - winW - 20) : 20;
+  const defaultWinY = typeof window !== "undefined" ? Math.max(8, window.innerHeight - winH - 20) : 20;
+  const currentWinX = winPos ? winPos.x : defaultWinX;
+  const currentWinY = winPos ? winPos.y : defaultWinY;
+
+  // Pointer event handlers for floating button dragging
+  const handleBtnPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return;
+    btnDragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: currentBtnX,
+      origY: currentBtnY,
+      moved: false,
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+  };
+
+  const handleBtnPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!btnDragRef.current) return;
+    const dx = e.clientX - btnDragRef.current.startX;
+    const dy = e.clientY - btnDragRef.current.startY;
+    if (!btnDragRef.current.moved && Math.hypot(dx, dy) > 4) {
+      btnDragRef.current.moved = true;
+    }
+    if (btnDragRef.current.moved) {
+      const nextX = clamp(btnDragRef.current.origX + dx, 8, window.innerWidth - 56);
+      const nextY = clamp(btnDragRef.current.origY + dy, 8, window.innerHeight - 56);
+      setBtnPos({ x: nextX, y: nextY });
+    }
+  };
+
+  const handleBtnPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!btnDragRef.current) return;
+    const wasMoved = btnDragRef.current.moved;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {}
+    btnDragRef.current = null;
+    if (wasMoved) {
+      justDraggedBtnRef.current = true;
+      setTimeout(() => {
+        justDraggedBtnRef.current = false;
+      }, 100);
+      if (btnPos) {
+        try {
+          sessionStorage.setItem("paynttax_assistant_btn_pos", JSON.stringify(btnPos));
+        } catch {}
+      }
+    } else {
+      setOpen(true);
+    }
+  };
+
+  // Pointer event handlers for chat window header dragging
+  const handleWinPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    if ((e.target as HTMLElement).closest("button, select, input, a")) return;
+    winDragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: currentWinX,
+      origY: currentWinY,
+      moved: false,
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+  };
+
+  const handleWinPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!winDragRef.current) return;
+    const dx = e.clientX - winDragRef.current.startX;
+    const dy = e.clientY - winDragRef.current.startY;
+    if (!winDragRef.current.moved && Math.hypot(dx, dy) > 3) {
+      winDragRef.current.moved = true;
+    }
+    const nextX = clamp(winDragRef.current.origX + dx, 8, window.innerWidth - winW - 8);
+    const nextY = clamp(winDragRef.current.origY + dy, 8, window.innerHeight - winH - 8);
+    setWinPos({ x: nextX, y: nextY });
+  };
+
+  const handleWinPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!winDragRef.current) return;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {}
+    winDragRef.current = null;
+    if (winPos) {
+      try {
+        sessionStorage.setItem("paynttax_assistant_win_pos", JSON.stringify(winPos));
+      } catch {}
+    }
+  };
 
   const send = async (text: string) => {
     const q = text.trim();
@@ -85,10 +287,18 @@ export default function AssistantWidget() {
       {!open && (
         <button
           type="button"
-          onClick={() => setOpen(true)}
-          className="fixed bottom-5 right-5 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-[#0146AD] text-white shadow-lg hover:bg-[#003f98]"
+          onClick={() => {
+            if (justDraggedBtnRef.current) return;
+            setOpen(true);
+          }}
+          onPointerDown={handleBtnPointerDown}
+          onPointerMove={handleBtnPointerMove}
+          onPointerUp={handleBtnPointerUp}
+          onPointerCancel={handleBtnPointerUp}
+          style={{ left: `${currentBtnX}px`, top: `${currentBtnY}px` }}
+          className="fixed z-40 flex h-12 w-12 cursor-grab touch-none items-center justify-center rounded-full bg-[#0146AD] text-white shadow-xl hover:bg-[#003f98] active:cursor-grabbing select-none"
           aria-label="Open assistant"
-          title="Ask the assistant"
+          title="Drag to move or click to open assistant"
         >
           <Bot size={22} />
         </button>
@@ -96,16 +306,39 @@ export default function AssistantWidget() {
       {open && (
         <div
           data-no-translate
-          className={`fixed bottom-5 right-5 z-40 flex max-h-[85dvh] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl ${
-            wide ? "h-[640px] w-[640px]" : "h-[520px] w-[380px]"
-          }`}
+          style={{
+            left: `${currentWinX}px`,
+            top: `${currentWinY}px`,
+            width: `${winW}px`,
+            height: `${winH}px`,
+          }}
+          className="fixed z-40 flex max-h-[92dvh] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
         >
-          <div className="flex items-center justify-between bg-[#0146AD] px-3 py-2 text-white">
-            <div>
-              <div className="text-sm font-bold">Assistant</div>
-              <div className="text-[11px] opacity-80">Read-only. Answers from your company data.</div>
+          <div
+            onPointerDown={handleWinPointerDown}
+            onPointerMove={handleWinPointerMove}
+            onPointerUp={handleWinPointerUp}
+            onPointerCancel={handleWinPointerUp}
+            className="flex cursor-grab touch-none items-center justify-between bg-[#0146AD] px-3 py-2 text-white active:cursor-grabbing select-none"
+            title="Drag header to move window"
+          >
+            <div className="flex items-center gap-1.5 min-w-0">
+              <GripHorizontal size={14} className="opacity-70 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-sm font-bold truncate">Assistant</div>
+                <div className="text-[10px] opacity-80 truncate">Read-only · Drag to move</div>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 shrink-0" onPointerDown={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={() => navigate("/settings/general")}
+                className="rounded p-1 hover:bg-white/20 text-white/90 hover:text-white"
+                title="Open Settings to configure or disable assistant"
+                aria-label="Settings"
+              >
+                <Settings size={15} />
+              </button>
               <select
                 value={replyLanguage}
                 onChange={(e) => {
@@ -121,10 +354,20 @@ export default function AssistantWidget() {
                   </option>
                 ))}
               </select>
-              <button type="button" onClick={() => setWide((w) => !w)} aria-label={wide ? "Smaller" : "Larger"}>
+              <button
+                type="button"
+                onClick={() => setWide((w) => !w)}
+                className="rounded p-1 hover:bg-white/20"
+                aria-label={wide ? "Smaller" : "Larger"}
+              >
                 {wide ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
               </button>
-              <button type="button" onClick={() => setOpen(false)} aria-label="Close assistant">
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="rounded p-1 hover:bg-white/20"
+                aria-label="Close assistant"
+              >
                 <X size={18} />
               </button>
             </div>
@@ -211,3 +454,4 @@ export default function AssistantWidget() {
     </div>
   );
 }
+

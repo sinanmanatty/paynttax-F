@@ -254,3 +254,25 @@ describe("tracking info and read-only accounting facts", () => {
     expect(screen.getByText(/not to every workflow/)).toBeDefined();
   });
 });
+
+describe("AI Chatbot Assistant toggle in General Settings", () => {
+  it("renders the chatbot assistant toggle and allows turning off and on", async () => {
+    localStorage.removeItem("paynttax_assistant_enabled");
+    renderPage();
+    // In General category (default category)
+    const toggle = screen.getByRole("switch", { name: /ai chatbot assistant/i });
+    expect(toggle).toBeDefined();
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
+
+    // Click to turn OFF
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("false"));
+    expect(localStorage.getItem("paynttax_assistant_enabled")).toBe("false");
+
+    // Click to turn ON
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
+    expect(localStorage.getItem("paynttax_assistant_enabled")).toBe("true");
+  });
+});
+

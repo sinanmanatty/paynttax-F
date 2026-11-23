@@ -39,3 +39,25 @@ export const askAssistant = async (messages: AssistantMessage[], language = "en"
   const data = response.data?.data ?? {};
   return { reply: data.reply ?? "", toolsUsed: data.toolsUsed ?? [], views: data.views ?? [], links: data.links ?? [] };
 };
+
+export const ASSISTANT_PREF_KEY = "paynttax_assistant_enabled";
+
+export const getAssistantUserPreference = (): boolean => {
+  try {
+    const val = localStorage.getItem(ASSISTANT_PREF_KEY);
+    return val === null ? true : val === "true";
+  } catch {
+    return true;
+  }
+};
+
+export const setAssistantUserPreference = (enabled: boolean): void => {
+  try {
+    localStorage.setItem(ASSISTANT_PREF_KEY, String(enabled));
+  } catch {
+    // ignore
+  }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("paynttax-assistant-preference-changed", { detail: { enabled } }));
+  }
+};
