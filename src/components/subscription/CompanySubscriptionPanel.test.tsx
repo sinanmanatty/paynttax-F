@@ -60,10 +60,17 @@ describe("CompanySubscriptionPanel Extend Trial", () => {
     expect((select as HTMLSelectElement).value).toBe("7");
 
     const extendBtn = screen.getByRole("button", { name: "Extend Trial" });
+
+    // A reason is required: nothing is sent without one.
+    fireEvent.click(extendBtn);
+    expect(await screen.findByText(/Enter a reason for the extension/i)).toBeTruthy();
+    expect(extendSpy).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Reason for extension"), { target: { value: "Needs time to test billing" } });
     fireEvent.click(extendBtn);
 
     await waitFor(() => {
-      expect(extendSpy).toHaveBeenCalledWith(42, 7);
+      expect(extendSpy).toHaveBeenCalledWith(42, 7, "Needs time to test billing");
     });
 
     expect(await screen.findByText(/Trial extended by 7 days/i)).toBeTruthy();

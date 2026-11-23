@@ -298,8 +298,8 @@ export const getCompanySubscription = async (adminId: number): Promise<CompanySu
 export const startCompanyTrial = async (adminId: number, planId?: number, days?: number): Promise<CompanySubscription> =>
   (await api.post(`/admin/${adminId}/subscription/trial`, { plan_id: planId ?? null, days: days ?? null })).data.data;
 
-export const extendCompanyTrial = async (adminId: number, days: number = 2): Promise<CompanySubscription> =>
-  (await api.post(`/admin/${adminId}/subscription/extend-trial`, { days })).data.data;
+export const extendCompanyTrial = async (adminId: number, days: number, reason: string): Promise<CompanySubscription> =>
+  (await api.post(`/admin/${adminId}/subscription/extend-trial`, { days, reason })).data.data;
 
 export const recordCompanyPayment = async (adminId: number, input: RecordPaymentInput): Promise<CompanySubscription> =>
   (await api.post(`/admin/${adminId}/subscription/payments`, input)).data.data;

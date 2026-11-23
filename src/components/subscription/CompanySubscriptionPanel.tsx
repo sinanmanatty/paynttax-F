@@ -80,6 +80,7 @@ export default function CompanySubscriptionPanel({ adminId, companyName, onChang
   const [voidId, setVoidId] = useState<number | null>(null);
   const [voidReason, setVoidReason] = useState("");
   const [extendDays, setExtendDays] = useState(2);
+  const [extendReason, setExtendReason] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -153,11 +154,18 @@ export default function CompanySubscriptionPanel({ adminId, companyName, onChang
   };
 
   const handleExtendTrial = async () => {
+    const reason = extendReason.trim();
+    if (reason.length < 3) {
+      setNotice("");
+      setError("Enter a reason for the extension (at least 3 characters).");
+      return;
+    }
     setBusy(true);
     setNotice("");
     setError("");
     try {
-      const next = await extendCompanyTrial(adminId, extendDays);
+      const next = await extendCompanyTrial(adminId, extendDays, reason);
+      setExtendReason("");
       apply(
         next,
         `Trial extended by ${extendDays} day${extendDays === 1 ? "" : "s"}. Now valid until ${formatDate(next.subscription.ends_at)}.`,
@@ -311,8 +319,17 @@ export default function CompanySubscriptionPanel({ adminId, companyName, onChang
                 <option value={3}>+3 Days</option>
                 <option value={7}>+7 Days (1 Week)</option>
                 <option value={14}>+14 Days</option>
-                <option value={30}>+30 Days</option>
               </select>
+              <input
+                type="text"
+                aria-label="Reason for extension"
+                placeholder="Reason (required)"
+                maxLength={300}
+                value={extendReason}
+                onChange={(e) => setExtendReason(e.target.value)}
+                disabled={busy}
+                className="h-8 w-44 rounded-md border border-gray-300 bg-white px-2 text-xs text-gray-700 focus:border-[#0146AD] focus:outline-none"
+              />
               <button
                 type="button"
                 className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
