@@ -335,7 +335,7 @@ export default function POSSidebar({
           </div>
         </div>
 
-        <div className="grid grid-cols-[1.5fr_1fr_.85fr_1fr] gap-3 px-1 pb-1">
+        <div className={`grid ${variant === "sheet" ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-[1.5fr_1fr_.85fr_1fr]"} gap-2 sm:gap-3 px-1 ${variant === "sheet" ? "pb-[max(0.75rem,env(safe-area-inset-bottom))]" : "pb-1"}`}>
           <div className="relative">
             {isBrowsing ? (
               <button

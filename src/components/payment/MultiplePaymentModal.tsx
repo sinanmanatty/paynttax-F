@@ -259,7 +259,7 @@ export function PaymentModeModal({
           </div>
         )}
 
-        <div className="flex gap-5">
+        <div className="flex flex-col sm:flex-row gap-3 sm:gap-5">
           <input
             type="number"
             min={0}
@@ -275,7 +275,7 @@ export function PaymentModeModal({
           <button
             type="button"
             onClick={handleAdd}
-            className="h-11 w-44 rounded-md bg-[#0b74c4] text-sm font-bold text-white transition hover:bg-[#075f9f]"
+            className="h-11 w-full sm:w-44 rounded-md bg-[#0b74c4] text-sm font-bold text-white transition hover:bg-[#075f9f]"
           >
             Add
           </button>

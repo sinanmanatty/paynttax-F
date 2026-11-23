@@ -2128,7 +2128,7 @@ export default function POS() {
               totalCount={searchedProducts.length + searchedBundles.length}
             />
 
-            <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-20 pt-3">
+            <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] pt-3">
               <ProductGrid
                 products={filteredProducts}
                 bundles={visibleBundles}
@@ -2142,7 +2142,7 @@ export default function POS() {
             <button
               type="button"
               onClick={() => setCartSheetOpen(true)}
-              className="fixed inset-x-0 bottom-0 z-40 flex h-14 items-center justify-between gap-3 border-t border-slate-300 bg-[#0146AD] px-4 text-white shadow-[0_-4px_12px_rgba(0,0,0,0.18)]"
+              className="fixed inset-x-0 bottom-0 z-40 flex min-h-14 pb-[max(0px,env(safe-area-inset-bottom))] items-center justify-between gap-3 border-t border-slate-300 bg-[#0146AD] px-4 text-white shadow-[0_-4px_12px_rgba(0,0,0,0.18)]"
             >
               <span className="flex items-center gap-2 text-sm font-bold">
                 <ShoppingCart size={20} />

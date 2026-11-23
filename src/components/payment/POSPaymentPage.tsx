@@ -853,9 +853,9 @@ export default function POSPaymentPage({
               </button>
             </div>
 
-            <div className="mt-6 flex flex-1 items-end justify-between gap-6">
-              <div className="min-w-[565px]">
-                <div className="mb-2.5 flex flex-wrap gap-3">
+            <div className="mt-6 flex flex-1 flex-col sm:flex-row sm:items-end justify-between gap-4 sm:gap-6">
+              <div className="w-full sm:min-w-0 sm:flex-1 lg:max-w-2xl">
+                <div className="mb-2.5 flex flex-wrap gap-2 sm:gap-3">
                   {paymentModes.map((mode) => (
                     <PaymentModeTile
                       key={mode}
@@ -894,7 +894,7 @@ export default function POSPaymentPage({
                 )}
 
                 {multiMode ? (
-                  <div className="grid grid-cols-2 gap-3.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <label>
                       <span className="mb-2 block text-[13px] font-bold text-[#263955]">
                         Paid Amount
@@ -925,12 +925,12 @@ export default function POSPaymentPage({
                 )}
               </div>
 
-              <div className="flex items-center gap-2.5 pb-1">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 pb-1 w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={() => handleSave(false)}
                   disabled={isSaving}
-                  className="inline-flex h-[45px] w-[90px] items-center justify-center gap-2 rounded-md bg-[#0146AD] text-[13px] font-bold text-white transition hover:bg-[#003f98]"
+                  className="inline-flex h-[45px] w-full sm:w-[90px] flex-1 sm:flex-none items-center justify-center gap-2 rounded-md bg-[#0146AD] text-[13px] font-bold text-white transition hover:bg-[#003f98]"
                 >
                   <Save size={18} />
                   {isSaving ? "Saving" : "Save"}
@@ -939,7 +939,7 @@ export default function POSPaymentPage({
                   type="button"
                   onClick={() => handleSave(true)}
                   disabled={isSaving}
-                  className="inline-flex h-[45px] w-[132px] items-center justify-center gap-2 rounded-md bg-[#0146AD] text-[13px] font-bold text-white transition hover:bg-[#003f98]"
+                  className="inline-flex h-[45px] w-full sm:w-[132px] flex-1 sm:flex-none items-center justify-center gap-2 rounded-md bg-[#0146AD] text-[13px] font-bold text-white transition hover:bg-[#003f98]"
                 >
                   <Download size={19} />
                   Save & Print
@@ -1090,7 +1090,7 @@ function PaymentModeTile({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`flex h-11 min-w-[110px] items-center justify-center rounded-lg border px-4 text-[13px] font-bold shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`flex h-11 min-w-[90px] sm:min-w-[110px] flex-1 sm:flex-none items-center justify-center rounded-lg border px-3 sm:px-4 text-[13px] font-bold shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${
         active
           ? "border-slate-900 bg-[#0146AD] text-white"
           : "border-[#0146AD] bg-white text-[#0146AD] hover:bg-blue-50"
