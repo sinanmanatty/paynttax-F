@@ -228,4 +228,24 @@ describe("BillingPage Hybrid Subscription Flow", () => {
 
     expect(await screen.findByText("Request sent successfully")).toBeTruthy();
   });
+
+  it("hides Pay Online and shows only the invoice flow when the server disables self-pay", async () => {
+    vi.spyOn(subService, "getBillingOverview").mockResolvedValue({ ...mockBillingOverview, self_pay_enabled: false });
+    const initSpy = vi.spyOn(subService, "initiateSelfPayOrder");
+
+    render(
+      <MemoryRouter>
+        <BillingPage />
+      </MemoryRouter>,
+    );
+
+    const requestBtns = await screen.findAllByRole("button", { name: /Request this plan/i });
+    fireEvent.click(requestBtns[0]);
+
+    expect(await screen.findByText("Starter Plan")).toBeTruthy();
+    expect(screen.queryByText("Pay Online (Instant)")).toBeNull();
+    expect(screen.getByText("Bank Transfer / Invoice")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Proceed to Pay/i })).toBeNull();
+    expect(initSpy).not.toHaveBeenCalled();
+  });
 });

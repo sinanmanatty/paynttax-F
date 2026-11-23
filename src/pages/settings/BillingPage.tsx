@@ -541,6 +541,8 @@ export default function BillingPage() {
 
       {draft && data && (() => {
         const price = draft.plan.prices.find((p) => p.currency === currency && p.billing_interval === draft.interval);
+        const selfPayEnabled = data.self_pay_enabled !== false;
+        const tab: "self_pay" | "assisted" = selfPayEnabled ? modalTab : "assisted";
         const rate = data.billing.tax_rate ?? 0;
         const taxAmount = price ? Math.round(price.amount * rate) / 100 : 0;
         const totalAmount = price ? price.amount + taxAmount : 0;
@@ -653,22 +655,24 @@ export default function BillingPage() {
                 /* Plan Selection & Flow Tabs View */
                 <div className="p-5 space-y-4 text-sm">
                   {/* Flow Tabs */}
-                  <div className="grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1">
+                  <div className={`grid ${selfPayEnabled ? "grid-cols-2" : "grid-cols-1"} gap-1 rounded-xl bg-gray-100 p-1`}>
+                    {selfPayEnabled && (
                     <button
                       type="button"
                       onClick={() => setModalTab("self_pay")}
                       className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-all ${
-                        modalTab === "self_pay" ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
+                        tab === "self_pay" ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
                       }`}
                     >
                       <Zap className="h-3.5 w-3.5 text-amber-500" />
                       <span>Pay Online (Instant)</span>
                     </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setModalTab("assisted")}
                       className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-all ${
-                        modalTab === "assisted" ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
+                        tab === "assisted" ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
                       }`}
                     >
                       <Receipt className="h-3.5 w-3.5 text-gray-500" />
@@ -715,7 +719,7 @@ export default function BillingPage() {
                   )}
 
                   {/* Tab-specific body */}
-                  {modalTab === "self_pay" ? (
+                  {tab === "self_pay" ? (
                     <div className="space-y-3">
                       <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-xs text-emerald-900 space-y-1">
                         <p className="font-semibold flex items-center gap-1.5">
@@ -766,7 +770,7 @@ export default function BillingPage() {
                     >
                       Cancel
                     </button>
-                    {modalTab === "self_pay" ? (
+                    {tab === "self_pay" ? (
                       <button
                         type="button"
                         disabled={busy || !price}

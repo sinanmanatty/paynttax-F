@@ -126,6 +126,8 @@ export type LimitUsage = { used: number; allowed: number | null };
 export type BillingOverview = CompanySubscription & {
   usage: { users: LimitUsage; branches: LimitUsage; warehouses: LimitUsage };
   contact: { name: string; email: string | null; phone: string | null } | null;
+  /** False when the server refuses online payment (production without a live gateway). */
+  self_pay_enabled?: boolean;
 };
 
 export type RecordPaymentInput = {
