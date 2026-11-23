@@ -52,7 +52,9 @@ export default function AssistantWidget() {
   const [btnPos, setBtnPos] = useState<{ x: number; y: number } | null>(() => {
     try {
       const saved = sessionStorage.getItem("paynttax_assistant_btn_pos");
-      return saved ? JSON.parse(saved) : null;
+      if (!saved) return null;
+      const p = JSON.parse(saved) as { x: number; y: number };
+      return { x: clamp(p.x, 8, window.innerWidth - 56), y: clamp(p.y, 8, window.innerHeight - 56) };
     } catch {
       return null;
     }
@@ -61,7 +63,9 @@ export default function AssistantWidget() {
   const [winPos, setWinPos] = useState<{ x: number; y: number } | null>(() => {
     try {
       const saved = sessionStorage.getItem("paynttax_assistant_win_pos");
-      return saved ? JSON.parse(saved) : null;
+      if (!saved) return null;
+      const p = JSON.parse(saved) as { x: number; y: number };
+      return { x: clamp(p.x, 8, window.innerWidth - 380 - 8), y: clamp(p.y, 8, window.innerHeight - 520 - 8) };
     } catch {
       return null;
     }
@@ -121,28 +125,25 @@ export default function AssistantWidget() {
     const onResize = () => {
       if (typeof window === "undefined") return;
       if (btnPos) {
-        setBtnPos((prev) =>
-          prev
-            ? {
-                x: clamp(prev.x, 8, window.innerWidth - 56),
-                y: clamp(prev.y, 8, window.innerHeight - 56),
-              }
-            : null
-        );
+        setBtnPos((prev) => {
+          if (!prev) return null;
+          const x = clamp(prev.x, 8, window.innerWidth - 56);
+          const y = clamp(prev.y, 8, window.innerHeight - 56);
+          return x === prev.x && y === prev.y ? prev : { x, y };
+        });
       }
       if (winPos) {
         const w = wide ? Math.min(640, window.innerWidth - 16) : Math.min(380, window.innerWidth - 16);
         const h = wide ? Math.min(640, window.innerHeight - 16) : Math.min(520, window.innerHeight - 16);
-        setWinPos((prev) =>
-          prev
-            ? {
-                x: clamp(prev.x, 8, window.innerWidth - w - 8),
-                y: clamp(prev.y, 8, window.innerHeight - h - 8),
-              }
-            : null
-        );
+        setWinPos((prev) => {
+          if (!prev) return null;
+          const x = clamp(prev.x, 8, window.innerWidth - w - 8);
+          const y = clamp(prev.y, 8, window.innerHeight - h - 8);
+          return x === prev.x && y === prev.y ? prev : { x, y };
+        });
       }
     };
+    onResize(); // also re-clamp right away when the window is toggled larger
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, [btnPos, winPos, wide]);
