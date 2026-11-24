@@ -79,7 +79,12 @@ it("advances to OTP input after sending code, then to business details", async (
 
 it("completes full 3-step signup with contact verification first", async () => {
   mockRequestCode.mockResolvedValueOnce({ success: true, message: "Code sent" });
-  mockComplete.mockResolvedValueOnce({} as never);
+  mockComplete.mockResolvedValueOnce({
+    success: true,
+    tier: "admin",
+    token: "trial-token",
+    account: { id: 21, company_name: "Fresh Mart", custom_roles: ["ITEM"], business_category: "GROCERY" },
+  } as never);
 
   render(<Signup />);
 
@@ -119,11 +124,9 @@ it("completes full 3-step signup with contact verification first", async () => {
       password: "ValidPassword123",
       accept_terms: true,
     });
-    expect(navigate).toHaveBeenCalledWith("/login", {
-      replace: true,
-      state: { signupEmail: "owner@company.com" },
-    });
+    expect(navigate).toHaveBeenCalledWith("/dashboard", { replace: true });
   });
+  expect(localStorage.getItem("token")).toBe("trial-token");
 });
 
 it("only displays countries returned by options and sets matching prefix", async () => {

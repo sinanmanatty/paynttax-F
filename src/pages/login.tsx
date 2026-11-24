@@ -17,7 +17,9 @@ const Login = () => {
   // Set by the sign-up page: show a "created" notice and prefill the email.
   const signupEmail = (useLocation().state as { signupEmail?: string } | null)?.signupEmail ?? "";
 
-  // Two login modes: ADMIN covers the existing Super Admin / Administrator
+  // Two login modes (no visible tabs): "admin" is the default single
+  // email + password form (server resolves the account tier); "user" is
+  // reached only via the "Staff member?" link. ADMIN covers the existing Super Admin / Administrator
   // / Admin waterfall (unchanged), USER is the operational-user login,
   // scoped to a parent Admin/company via Company Email + Username +
   // Password. Company Email is the parent Admin's own email — it's typed
@@ -32,6 +34,7 @@ const Login = () => {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -76,29 +79,23 @@ const Login = () => {
     try {
       setLoading(true);
 
-      // One request: the server works out whether this email belongs to
-      // the platform Administrator, a Super Admin or a company Admin.
+      // One request. Company Admin accounts only: platform accounts sign in
+      // at /platform/login.
       try {
-        const data = await unifiedLogin(email, password);
+        const data = await unifiedLogin(email, password, rememberMe);
 
         localStorage.setItem("token", data.token);
         localStorage.setItem("user", JSON.stringify(data.account));
 
-        if (data.tier === "administrator") {
-          login(data.account.full_name, "administrator", ["ALL"], data.account.id);
-        } else if (data.tier === "superAdmin") {
-          login(data.account.full_name, "superAdmin", ["ALL"], data.account.id);
-        } else {
-          login(
-            data.account.company_name,
-            "admin",
-            data.account.custom_roles || [],
-            data.account.id,
-            data.account.business_category || null,
-            null,
-            null,
-          );
-        }
+        login(
+          data.account.company_name,
+          "admin",
+          data.account.custom_roles || [],
+          data.account.id,
+          data.account.business_category || null,
+          null,
+          null,
+        );
 
         navigate("/dashboard");
 
@@ -139,7 +136,7 @@ const Login = () => {
       setLoading(true);
 
       try {
-        const data = await userLogin(companyEmail, username, password);
+        const data = await userLogin(companyEmail, username, password, rememberMe);
 
         localStorage.setItem("token", data.token);
 
@@ -221,9 +218,9 @@ const Login = () => {
                   {t("Sign In to PAYNTTAX")}
                 </h2>
                 <p className="text-sm leading-5 text-slate-500">
-                  {t(
-                    "Secure access for all user roles and administrative functions.",
-                  )}
+                  {mode === "admin"
+                    ? t("Sign in to your business.")
+                    : t("Staff sign in. Use the company email and username your admin gave you.")}
                 </p>
               </div>
 
@@ -235,32 +232,6 @@ const Login = () => {
                   {t("Account created. Sign in to start your free trial.")}
                 </p>
               )}
-
-              {/* MODE TOGGLE */}
-              <div className="flex mb-4 bg-slate-100 rounded-lg p-1">
-                <button
-                  type="button"
-                  onClick={() => switchMode("admin")}
-                  className={`flex-1 py-2 rounded-md text-sm font-semibold transition ${
-                    mode === "admin"
-                      ? "bg-white text-blue-700 shadow"
-                      : "text-slate-500"
-                  }`}
-                >
-                  {t("ADMIN")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchMode("user")}
-                  className={`flex-1 py-2 rounded-md text-sm font-semibold transition ${
-                    mode === "user"
-                      ? "bg-white text-blue-700 shadow"
-                      : "text-slate-500"
-                  }`}
-                >
-                  {t("USER")}
-                </button>
-              </div>
 
               <form
                 className="space-y-4"
@@ -417,10 +388,16 @@ const Login = () => {
 
                 {/* REMEMBER */}
                 <div className="flex min-w-0 items-center">
-                  <input type="checkbox" className="me-2 h-4 w-4 shrink-0" />
-                  <span className="text-sm text-slate-600">
+                  <input
+                    id="remember-me"
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="me-2 h-4 w-4 shrink-0"
+                  />
+                  <label htmlFor="remember-me" className="text-sm text-slate-600">
                     {t("Keep me logged in for 30 days")}
-                  </span>
+                  </label>
                 </div>
 
                 {/* BUTTON */}
@@ -432,6 +409,25 @@ const Login = () => {
                 </button>
               </form>
               <p className="mt-4 text-center text-sm text-slate-600">
+                {mode === "admin" ? (
+                  <button
+                    type="button"
+                    onClick={() => switchMode("user")}
+                    className="font-medium text-slate-600 hover:text-blue-700 hover:underline"
+                  >
+                    {t("Staff member? Sign in with company email")}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => switchMode("admin")}
+                    className="font-medium text-slate-600 hover:text-blue-700 hover:underline"
+                  >
+                    {t("Back to owner / admin sign in")}
+                  </button>
+                )}
+              </p>
+              <p className="mt-3 text-center text-sm text-slate-600">
                 {t("New to PAYNTTAX?")}{" "}
                 <button
                   type="button"

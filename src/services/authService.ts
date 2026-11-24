@@ -74,6 +74,8 @@ export const userLogin = async (
   username: string,
 
   password: string,
+
+  rememberMe = false,
 ) => {
   const response = await api.post(
     "/auth/user-login",
@@ -82,6 +84,7 @@ export const userLogin = async (
       company_email: companyEmail,
       username,
       password,
+      remember_me: rememberMe,
     },
   );
 
@@ -95,8 +98,22 @@ export const userLogin = async (
 // =====================================
 export type LoginTier = "administrator" | "superAdmin" | "admin";
 
-export const unifiedLogin = async (email: string, password: string) => {
-  const response = await api.post("/auth/login", { email, password });
+export const unifiedLogin = async (email: string, password: string, rememberMe = false) => {
+  const response = await api.post("/auth/login", { email, password, remember_me: rememberMe });
+  return response.data as {
+    success: boolean;
+    tier: LoginTier;
+    token: string;
+    account: any;
+  };
+};
+
+// =====================================
+// PLATFORM LOGIN (Administrator / Super Admin) — /platform/login page only.
+// The public company form no longer matches these accounts.
+// =====================================
+export const platformLogin = async (email: string, password: string) => {
+  const response = await api.post("/auth/platform-login", { email, password });
   return response.data as {
     success: boolean;
     tier: LoginTier;

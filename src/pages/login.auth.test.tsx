@@ -45,7 +45,7 @@ it("makes exactly one login request for the admin form", async () => {
   submit();
   expect(await screen.findByText("Invalid credentials")).toBeTruthy();
   expect(unified).toHaveBeenCalledOnce();
-  expect(unified).toHaveBeenCalledWith("admin@example.test", "sample-password");
+  expect(unified).toHaveBeenCalledWith("admin@example.test", "sample-password", false);
 });
 
 it("shows connection error after network failure", async () => {
@@ -71,27 +71,6 @@ it("shows Admin Not Approved and Account Disabled from the server", async () => 
   expect(await screen.findByText("Account Disabled")).toBeTruthy();
 });
 
-it("logs in the Administrator tier", async () => {
-  unified.mockResolvedValueOnce({
-    success: true, tier: "administrator", token: "test-token",
-    account: { id: 7, full_name: "Administrator", email: "admin@example.test" },
-  });
-  submit();
-  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/dashboard"));
-  expect(localStorage.getItem("token")).toBe("test-token");
-  expect(useAuthStore.getState()).toMatchObject({ role: "administrator", userId: 7, user: "Administrator" });
-});
-
-it("logs in the Super Admin tier", async () => {
-  unified.mockResolvedValueOnce({
-    success: true, tier: "superAdmin", token: "sa-token",
-    account: { id: 8, full_name: "Super Admin" },
-  });
-  submit();
-  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/dashboard"));
-  expect(useAuthStore.getState()).toMatchObject({ role: "superAdmin", userId: 8 });
-});
-
 it("logs in the company Admin tier", async () => {
   unified.mockResolvedValueOnce({
     success: true, tier: "admin", token: "admin-token",
@@ -115,7 +94,7 @@ it("sends User mode company email and username to the User login endpoint", asyn
     user: { id: 13, username: "clerk", permissions: ["ITEM"], staff_role: "admin" },
   });
   render(<Login />);
-  fireEvent.click(screen.getByRole("button", { name: "USER" }));
+  fireEvent.click(screen.getByRole("button", { name: "Staff member? Sign in with company email" }));
   fireEvent.change(screen.getByPlaceholderText("Company Email"), {
     target: { value: "tenant@example.com" },
   });
@@ -125,7 +104,7 @@ it("sends User mode company email and username to the User login endpoint", asyn
   });
   fireEvent.click(screen.getByRole("button", { name: "Login to Dashboard" }));
   await waitFor(() => expect(navigate).toHaveBeenCalledWith("/dashboard"));
-  expect(user).toHaveBeenCalledWith("tenant@example.com", "clerk", "sample-password");
+  expect(user).toHaveBeenCalledWith("tenant@example.com", "clerk", "sample-password", false);
   expect(useAuthStore.getState()).toMatchObject({ role: "user", userId: 13 });
   expect(unified).not.toHaveBeenCalled();
 });

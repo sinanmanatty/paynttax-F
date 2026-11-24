@@ -106,6 +106,12 @@ const en = {
     "Sign In to PAYNTTAX": "Sign In to PAYNTTAX",
     "Secure access for all user roles and administrative functions.":
       "Secure access for all user roles and administrative functions.",
+    "Sign in to your business.": "Sign in to your business.",
+    "Staff sign in. Use the company email and username your admin gave you.":
+      "Staff sign in. Use the company email and username your admin gave you.",
+    "Staff member? Sign in with company email":
+      "Staff member? Sign in with company email",
+    "Back to owner / admin sign in": "Back to owner / admin sign in",
     "Email / Username": "Email / Username",
     "Email or Username": "Email or Username",
     Password: "Password",
