@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import AdminBranchSelector from "./AdminBranchSelector";
 import { useAuthStore } from "../../store/authStore";
-import { isBranchViewOnly, scopeForTenant, useBranchScopeStore } from "../../store/branchScopeStore";
+import { isAdminBranchViewOnly, scopeForTenant, useBranchScopeStore } from "../../store/branchScopeStore";
 
 const branches = vi.hoisted(() => ({ getAllBranches: vi.fn() }));
 vi.mock("../../services/creations/branchService", () => branches);
@@ -16,7 +16,7 @@ beforeEach(() => {
     { id: 3, name: "Closed", status: "Inactive" },
   ] });
   useAuthStore.setState({ role: "admin", userId: 10 });
-  useBranchScopeStore.setState({ tenantId: null, scope: null, writeEnabled: false });
+  useBranchScopeStore.setState({ tenantId: null, scope: null });
 });
 
 describe("Admin branch selector", () => {
@@ -39,32 +39,24 @@ describe("Admin branch selector", () => {
     expect(branches.getAllBranches).not.toHaveBeenCalled();
   });
 
-  it("is view-only on another branch until the admin turns on Make changes", async () => {
+  it("makes another branch view-only for the admin and keeps the Default branch editable", async () => {
     render(<AdminBranchSelector />);
     const select = await screen.findByLabelText("Dashboard branch");
     await screen.findByRole("option", { name: "Outlet" });
 
-    // Default branch stays editable.
-    expect(isBranchViewOnly(useBranchScopeStore.getState(), 10)).toBe(false);
-
+    expect(isAdminBranchViewOnly(useBranchScopeStore.getState(), 10)).toBe(false);
     fireEvent.change(select, { target: { value: "2" } });
-    expect(isBranchViewOnly(useBranchScopeStore.getState(), 10)).toBe(true);
-    // The banner (BranchViewOnlyBanner) owns the "Make changes" switch.
-    useBranchScopeStore.getState().setWriteEnabled(true);
-    expect(isBranchViewOnly(useBranchScopeStore.getState(), 10)).toBe(false);
-
-    // Changing branch puts it back in view-only mode.
-    fireEvent.change(select, { target: { value: "all" } });
-    expect(useBranchScopeStore.getState().writeEnabled).toBe(false);
-    expect(isBranchViewOnly(useBranchScopeStore.getState(), 10)).toBe(true);
+    expect(isAdminBranchViewOnly(useBranchScopeStore.getState(), 10)).toBe(true);
+    fireEvent.change(select, { target: { value: "default" } });
+    expect(isAdminBranchViewOnly(useBranchScopeStore.getState(), 10)).toBe(false);
   });
 
-  it("keeps All Branches view-only", async () => {
+  it("keeps All Branches editable: its new documents go to the Default branch", async () => {
     render(<AdminBranchSelector />);
     const select = await screen.findByLabelText("Dashboard branch");
     await screen.findByRole("option", { name: "Outlet" });
     fireEvent.change(select, { target: { value: "all" } });
-    expect(isBranchViewOnly(useBranchScopeStore.getState(), 10)).toBe(true);
+    expect(isAdminBranchViewOnly(useBranchScopeStore.getState(), 10)).toBe(false);
   });
 
   it("treats the default branch picked by name as the Default branch, so it stays editable", async () => {
@@ -73,7 +65,7 @@ describe("Admin branch selector", () => {
     await screen.findByRole("option", { name: "Outlet" });
     fireEvent.change(select, { target: { value: "1" } });
     expect(useBranchScopeStore.getState().scope).toBeNull();
-    expect(isBranchViewOnly(useBranchScopeStore.getState(), 10)).toBe(false);
+    expect(isAdminBranchViewOnly(useBranchScopeStore.getState(), 10)).toBe(false);
     expect(select.value).toBe("default");
   });
 });

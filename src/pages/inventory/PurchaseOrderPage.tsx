@@ -42,6 +42,7 @@ import {
 } from "../../utils/printBankDetails";
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 import { printBranchOf } from "../../utils/printBranch";
+import { ADMIN_BRANCH_VIEW_ONLY_HINT, useAdminBranchViewOnly } from "../../store/useAdminBranchViewOnly";
 
 function InfoCell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -227,6 +228,9 @@ export default function PurchaseOrderPage() {
     });
   }, []);
   const [saving, setSaving] = useState(false);
+  // Admin looking at another branch: saving is refused by the server, so Save is disabled.
+  const branchViewOnly = useAdminBranchViewOnly();
+  const saveTitle = branchViewOnly ? ADMIN_BRANCH_VIEW_ONLY_HINT : undefined;
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
 
   const [subTotal, setSubTotal] = useState(0);
@@ -564,13 +568,16 @@ export default function PurchaseOrderPage() {
               </button>
               <button
                 onClick={handleSaveAndPrint}
-                className="h-10 w-full whitespace-nowrap px-3 sm:h-9 sm:w-auto sm:px-4 rounded-lg border border-blue-600 text-sm text-blue-600 transition-colors hover:bg-blue-50"
+                disabled={branchViewOnly}
+                title={saveTitle}
+                className="h-10 w-full whitespace-nowrap px-3 sm:h-9 sm:w-auto sm:px-4 rounded-lg border border-blue-600 text-sm text-blue-600 transition-colors hover:bg-blue-50 disabled:opacity-60"
               >
                 Save &amp; Print
               </button>
               <button
                 onClick={handleSaveClick}
-                disabled={saving}
+                disabled={saving || branchViewOnly}
+                title={saveTitle}
                 className="h-10 w-full whitespace-nowrap px-3 sm:h-9 sm:w-auto sm:px-4 rounded-lg bg-blue-600 text-sm text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
               >
                 {saving ? "Saving..." : "Save"}

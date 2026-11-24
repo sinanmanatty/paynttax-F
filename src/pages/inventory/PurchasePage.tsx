@@ -58,6 +58,7 @@ import {
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 import { printBranchOf } from "../../utils/printBranch";
 import { buildSavedPurchasePrintSnapshot, unwrapSavedPurchase } from "../../utils/purchasePrint";
+import { ADMIN_BRANCH_VIEW_ONLY_HINT, useAdminBranchViewOnly } from "../../store/useAdminBranchViewOnly";
 
 // ─── Info Cell ────────────────────────────────────────────────────────────────
 
@@ -342,6 +343,9 @@ export default function PurchasePage() {
     });
   }, []);
   const [saving, setSaving] = useState(false);
+  // Admin looking at another branch: saving is refused by the server, so Save is disabled.
+  const branchViewOnly = useAdminBranchViewOnly();
+  const saveTitle = branchViewOnly ? ADMIN_BRANCH_VIEW_ONLY_HINT : undefined;
   const [showFromSource, setShowFromSource] = useState(false);
   const [loadingSource, setLoadingSource] = useState(false);
   const [moreInfoOpen, setMoreInfoOpen] = useState(false);
@@ -1075,20 +1079,24 @@ export default function PurchasePage() {
               </button>
               <button
                 onClick={handleSaveDraftClick}
-                disabled={saving}
+                disabled={saving || branchViewOnly}
+                title={saveTitle}
                 className="h-10 w-full whitespace-nowrap px-3 sm:h-9 sm:w-auto sm:px-4 rounded-lg border border-gray-400 text-gray-600 text-sm hover:bg-gray-50 disabled:opacity-60 transition-colors"
               >
                 {saving ? "Saving..." : "Save Draft"}
               </button>
               <button
                 onClick={handleSaveAndPrint}
-                className="h-10 w-full whitespace-nowrap px-3 sm:h-9 sm:w-auto sm:px-4 rounded-lg border border-[#0146AD] text-[#0146AD] text-sm hover:bg-blue-50 transition-colors"
+                disabled={branchViewOnly}
+                title={saveTitle}
+                className="h-10 w-full whitespace-nowrap px-3 sm:h-9 sm:w-auto sm:px-4 rounded-lg border border-[#0146AD] text-[#0146AD] text-sm hover:bg-blue-50 disabled:opacity-60 transition-colors"
               >
                 Save &amp; Print
               </button>
               <button
                 onClick={handleSaveClick}
-                disabled={saving}
+                disabled={saving || branchViewOnly}
+                title={saveTitle}
                 className="h-10 w-full whitespace-nowrap px-3 sm:h-9 sm:w-auto sm:px-6 rounded-lg bg-[#0146AD] text-white text-sm hover:bg-[#003f98] disabled:opacity-60 transition-colors"
               >
                 {saving ? "Saving..." : "Save"}

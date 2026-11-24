@@ -1,4 +1,5 @@
 import { useUIStore } from "../../store/uiStore";
+import { ADMIN_BRANCH_VIEW_ONLY_HINT, useAdminBranchViewOnly } from "../../store/useAdminBranchViewOnly";
 import { NEUTRAL_FALLBACK_CURRENCY } from "../../utils/currencyFromCountry";
 
 type ActionFooterProps = {
@@ -52,6 +53,10 @@ export default function ActionFooter({
   // Sidebar's collapsed state (Layout.tsx: ms-24/ms-64) so the bar lines up
   // with the main content column instead of running under the sidebar.
   const { collapsed } = useUIStore();
+  // Admin looking at another branch: saving is refused by the server, so the save buttons are disabled.
+  const branchViewOnly = useAdminBranchViewOnly();
+  const saveBlocked = actionsDisabled || branchViewOnly;
+  const saveTitle = branchViewOnly ? ADMIN_BRANCH_VIEW_ONLY_HINT : undefined;
   // Below md the desktop sidebar is off-canvas (see Sidebar.tsx / Layout.tsx
   // -- content takes the full width there), so the fixed footer's left
   // offset only applies from md up; below that it uses the same small
@@ -107,7 +112,8 @@ export default function ActionFooter({
             <button
               type="button"
               onClick={onSaveDraft}
-              disabled={saveDraftLoading}
+              disabled={saveDraftLoading || branchViewOnly}
+              title={saveTitle}
               className="h-10 sm:h-9 w-full sm:w-auto sm:min-w-[112px] rounded-lg border border-gray-400 bg-white px-3 sm:px-4 text-sm font-medium whitespace-nowrap text-gray-600 transition-colors hover:bg-gray-50 disabled:opacity-60"
             >
               {saveDraftLoading ? "Saving..." : saveDraftLabel}
@@ -125,7 +131,8 @@ export default function ActionFooter({
               // guard at all, unlike primary/draft, so a rapid double-click
               // (or click Save & Print then Save) could fire two save
               // requests before either completed.
-              disabled={primaryLoading || actionsDisabled}
+              disabled={primaryLoading || saveBlocked}
+              title={saveTitle}
               className="h-10 sm:h-9 w-full sm:w-auto sm:min-w-[132px] rounded-lg border border-blue-600 bg-white px-3 sm:px-4 text-sm font-medium whitespace-nowrap text-blue-600 transition-colors hover:bg-blue-50 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {secondaryLabel}
@@ -135,7 +142,8 @@ export default function ActionFooter({
           <button
             type="button"
             onClick={onPrimary}
-            disabled={primaryLoading || actionsDisabled}
+            disabled={primaryLoading || saveBlocked}
+            title={saveTitle}
             className="h-10 sm:h-9 w-full sm:w-auto sm:min-w-[96px] rounded-lg bg-blue-600 px-3 sm:px-5 text-sm font-medium whitespace-nowrap text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
           >
             {primaryLoading ? "Saving..." : primaryLabel}
