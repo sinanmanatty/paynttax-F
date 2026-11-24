@@ -3,7 +3,7 @@
 import axios, { type InternalAxiosRequestConfig } from "axios";
 import { useAuthStore } from "../store/authStore";
 // @ts-expect-error Branch scope store is JavaScript, matching the existing frontend runtime.
-import { isBranchViewOnly, scopeForTenant, useBranchScopeStore } from "../store/branchScopeStore.js";
+import { scopeForTenant, useBranchScopeStore } from "../store/branchScopeStore.js";
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000",
@@ -31,10 +31,6 @@ api.interceptors.request.use(
         if (typeof branchScope === "number") {
           config.headers.set("X-Transaction-Branch-Id", String(branchScope));
         }
-      }
-      // Viewing another branch is read-only: the server refuses writes while this is set.
-      if (isBranchViewOnly(useBranchScopeStore.getState(), auth.userId)) {
-        config.headers.set("X-Branch-View-Only", "1");
       }
     }
 
