@@ -5,6 +5,7 @@ import type { TableOption } from "./NewOrderModal";
 import TableGridPicker, { type ActiveKot } from "../TableGridPicker";
 import Select from "../../common/Select";
 import { backdropDismiss } from "../../../utils/backdropDismiss";
+import { todayLocalDate } from "../../../utils/localDate";
 import type { LoadStatus } from "../../../utils/loadStatus";
 
 export type CustomerOption = {
@@ -131,7 +132,7 @@ const MODE_TITLE: Record<OrderMode, string> = {
 const TOKEN_FALLBACK_STORAGE_KEY = "paynttax_pos_takeaway_token_fallback";
 
 function fallbackLocalToken(): string {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocalDate();
   let state: { date: string; seq: number };
   try {
     state = JSON.parse(window.localStorage.getItem(TOKEN_FALLBACK_STORAGE_KEY) || "null") ?? { date: today, seq: 0 };
