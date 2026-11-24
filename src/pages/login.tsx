@@ -79,23 +79,29 @@ const Login = () => {
     try {
       setLoading(true);
 
-      // One request. Company Admin accounts only: platform accounts sign in
-      // at /platform/login.
+      // One request: the server works out whether this email belongs to
+      // the platform Administrator, a Super Admin or a company Admin.
       try {
         const data = await unifiedLogin(email, password, rememberMe);
 
         localStorage.setItem("token", data.token);
         localStorage.setItem("user", JSON.stringify(data.account));
 
-        login(
-          data.account.company_name,
-          "admin",
-          data.account.custom_roles || [],
-          data.account.id,
-          data.account.business_category || null,
-          null,
-          null,
-        );
+        if (data.tier === "administrator") {
+          login(data.account.full_name, "administrator", ["ALL"], data.account.id);
+        } else if (data.tier === "superAdmin") {
+          login(data.account.full_name, "superAdmin", ["ALL"], data.account.id);
+        } else {
+          login(
+            data.account.company_name,
+            "admin",
+            data.account.custom_roles || [],
+            data.account.id,
+            data.account.business_category || null,
+            null,
+            null,
+          );
+        }
 
         navigate("/dashboard");
 

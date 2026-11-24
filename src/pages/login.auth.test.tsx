@@ -71,6 +71,27 @@ it("shows Admin Not Approved and Account Disabled from the server", async () => 
   expect(await screen.findByText("Account Disabled")).toBeTruthy();
 });
 
+it("logs in the Administrator tier", async () => {
+  unified.mockResolvedValueOnce({
+    success: true, tier: "administrator", token: "test-token",
+    account: { id: 7, full_name: "Administrator", email: "admin@example.test" },
+  });
+  submit();
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/dashboard"));
+  expect(localStorage.getItem("token")).toBe("test-token");
+  expect(useAuthStore.getState()).toMatchObject({ role: "administrator", userId: 7, user: "Administrator" });
+});
+
+it("logs in the Super Admin tier", async () => {
+  unified.mockResolvedValueOnce({
+    success: true, tier: "superAdmin", token: "sa-token",
+    account: { id: 8, full_name: "Super Admin" },
+  });
+  submit();
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/dashboard"));
+  expect(useAuthStore.getState()).toMatchObject({ role: "superAdmin", userId: 8 });
+});
+
 it("logs in the company Admin tier", async () => {
   unified.mockResolvedValueOnce({
     success: true, tier: "admin", token: "admin-token",

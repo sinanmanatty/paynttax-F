@@ -109,8 +109,8 @@ export const unifiedLogin = async (email: string, password: string, rememberMe =
 };
 
 // =====================================
-// PLATFORM LOGIN (Administrator / Super Admin) — /platform/login page only.
-// The public company form no longer matches these accounts.
+// PLATFORM LOGIN (Administrator / Super Admin) — /platform/login page.
+// The public company form still accepts these accounts too.
 // =====================================
 export const platformLogin = async (email: string, password: string) => {
   const response = await api.post("/auth/platform-login", { email, password });
