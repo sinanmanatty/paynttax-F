@@ -387,7 +387,7 @@ export default function PurchaseReturnPage() {
         setFormState((prev) => ({
           ...prev,
           return_no: loaded.return_no || "",
-          return_date: String(loaded.return_date || "").split("T")[0] || new Date().toISOString().split("T")[0],
+          return_date: String(loaded.return_date || "").split("T")[0] || todayLocalDate(),
           purchase_id: loaded.purchase_id || "",
           purchase_no: loaded.receipt_no || "",
           supplier_id: loaded.supplier_id || "",

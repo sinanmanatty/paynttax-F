@@ -327,7 +327,7 @@ export default function DeliveryNotePage() {
       .then((res) => {
         const loaded = res.data?.data ?? res.data;
         setNoteNo(loaded.note_no || "");
-        setNoteDate(String(loaded.note_date || "").split("T")[0] || new Date().toISOString().split("T")[0]);
+        setNoteDate(String(loaded.note_date || "").split("T")[0] || todayLocalDate());
         setFormState((prev) => ({
           ...prev,
           customer_id: loaded.customer_id || "",

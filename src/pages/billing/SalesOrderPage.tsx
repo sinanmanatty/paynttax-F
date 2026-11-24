@@ -330,7 +330,7 @@ export default function SalesOrderPage() {
       .then((res) => {
         const loaded = res.data?.data ?? res.data;
         setOrderNo(loaded.order_no || "");
-        setOrderDate(String(loaded.order_date || "").split("T")[0] || new Date().toISOString().split("T")[0]);
+        setOrderDate(String(loaded.order_date || "").split("T")[0] || todayLocalDate());
         setFormState((prev) => ({
           ...prev,
           customer_id: loaded.customer_id || "",

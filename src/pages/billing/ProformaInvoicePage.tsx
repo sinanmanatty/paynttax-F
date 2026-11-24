@@ -310,7 +310,7 @@ export default function ProformaInvoicePage() {
       .then((res) => {
         const loaded = res.data?.data ?? res.data;
         setProformaNo(loaded.proforma_no || "");
-        setProformaDate(String(loaded.proforma_date || "").split("T")[0] || new Date().toISOString().split("T")[0]);
+        setProformaDate(String(loaded.proforma_date || "").split("T")[0] || todayLocalDate());
         setFormState((prev) => ({
           ...prev,
           customer_id: loaded.customer_id || "",

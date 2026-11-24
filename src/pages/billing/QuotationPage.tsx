@@ -291,7 +291,7 @@ export default function QuotationPage() {
       .then((res) => {
         const loaded = res.data?.data ?? res.data;
         setQuotationNo(loaded.quotation_no || "");
-        setQuotationDate(String(loaded.quotation_date || "").split("T")[0] || new Date().toISOString().split("T")[0]);
+        setQuotationDate(String(loaded.quotation_date || "").split("T")[0] || todayLocalDate());
         setFormState((prev) => ({
           ...prev,
           customer_id: loaded.customer_id || "",
