@@ -404,7 +404,7 @@ export default function PettyCashPage() {
           <div>
             <label className={labelClass}>Expense Category</label>
             <SearchableSelect
-              options={ledgers.map((l) => ({ value: l.id, label: l.name }))}
+              options={ledgers.map((l) => ({ value: String(l.id), label: l.name }))}
               value={expenseAccountId || null}
               placeholder="Search category…"
               onChange={(v) => { setExpenseAccountId(String(v)); setErrors((x) => ({ ...x, category: undefined, form: undefined })); }}
