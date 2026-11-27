@@ -8,6 +8,7 @@ import { inputCls, selectCls } from "../../components/Billing/billingStyles";
 import { apiErrorMessage } from "../../utils/apiError";
 import { narrow } from "./laundryFormat";
 import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
+import { LaundryAddonsTab, LaundryServicesTab } from "./LaundryMasterForms";
 import { Empty, LaundryShell, btnPrimary, btnSecondary, tdCls, thCls } from "./LaundryCommon";
 
 const GROUPS = ["men", "women", "kids", "household", "footwear", "accessories", "other"];
@@ -61,31 +62,6 @@ function GarmentsTab({ services }: { services: LaundryAny[] }) {
       ) : <Empty>No garments yet. Run Set up defaults in Laundry Settings.</Empty>}
     </>
   );
-}
-
-function ServicesTab({ services, reload }: { services: LaundryAny[]; reload: () => void }) {
-  const save = async (body: LaundryAny, id: number) => {
-    try {
-      await laundryApi.saveService(body, id);
-      toast.success("Saved");
-      reload();
-    } catch (error) {
-      toast.error(apiErrorMessage(error, "Could not save."));
-    }
-  };
-  return services.length ? (
-    <table className="w-full">
-      <thead><tr>{["Code", "Name", "Pricing", "Turnaround (h)", "Min kg", "Active"].map((h) => <th key={h} className={thCls}>{h}</th>)}</tr></thead>
-      <tbody>{services.map((s) => (
-        <tr key={s.id}>
-          <td className={tdCls}>{s.code}</td><td className={tdCls}>{s.name}</td><td className={tdCls}>{s.pricing_basis === "per_kg" ? "per kg" : "per piece"}</td>
-          <td className={tdCls}><input className={`${narrow(inputCls)} w-24`} defaultValue={s.tat_hours ?? ""} onBlur={(e) => e.target.value && Number(e.target.value) !== s.tat_hours && void save({ tat_hours: Number(e.target.value) }, s.id)} /></td>
-          <td className={tdCls}>{s.pricing_basis === "per_kg" ? <input className={`${narrow(inputCls)} w-24`} defaultValue={s.min_kg ?? ""} onBlur={(e) => e.target.value !== String(s.min_kg ?? "") && void save({ min_kg: Number(e.target.value) || 0 }, s.id)} /> : "-"}</td>
-          <td className={tdCls}><input type="checkbox" checked={s.is_active} aria-label={`Active ${s.name}`} onChange={(e) => void save({ is_active: e.target.checked }, s.id)} /></td>
-        </tr>
-      ))}</tbody>
-    </table>
-  ) : <Empty>No services yet. Run Set up defaults in Laundry Settings.</Empty>;
 }
 
 function PriceListTab({ services }: { services: LaundryAny[] }) {
@@ -184,33 +160,6 @@ function PriceListTab({ services }: { services: LaundryAny[] }) {
   );
 }
 
-function AddonsTab() {
-  const [rows, setRows] = useState<LaundryAny[]>([]);
-  const load = useCallback(() => { laundryApi.addons().then(setRows).catch(() => setRows([])); }, []);
-  useEffect(load, [load]);
-  const save = async (body: LaundryAny, id: number) => {
-    try {
-      await laundryApi.saveAddon(body, id);
-      toast.success("Saved");
-      load();
-    } catch (error) {
-      toast.error(apiErrorMessage(error, "Could not save."));
-    }
-  };
-  return rows.length ? (
-    <table className="w-full">
-      <thead><tr>{["Name", "Charge", "Rate", "Active"].map((h) => <th key={h} className={thCls}>{h}</th>)}</tr></thead>
-      <tbody>{rows.map((a) => (
-        <tr key={a.id}>
-          <td className={tdCls}>{a.name}</td><td className={tdCls}>{a.charge_basis.replace("_", " ")}</td>
-          <td className={tdCls}><input className={`${narrow(inputCls)} w-24`} defaultValue={a.rate} onBlur={(e) => Number(e.target.value) !== a.rate && void save({ rate: Number(e.target.value) || 0 }, a.id)} /></td>
-          <td className={tdCls}><input type="checkbox" checked={a.is_active} aria-label={`Active ${a.name}`} onChange={(e) => void save({ is_active: e.target.checked }, a.id)} /></td>
-        </tr>
-      ))}</tbody>
-    </table>
-  ) : <Empty>No add-ons yet. Run Set up defaults in Laundry Settings.</Empty>;
-}
-
 export default function LaundryMastersPage() {
   const { tab = "garments" } = useParams();
   const [services, setServices] = useState<LaundryAny[]>([]);
@@ -222,9 +171,9 @@ export default function LaundryMastersPage() {
     <LaundryShell page="laundry_masters" tabs="laundryMasters" title={titles[current]}
       actions={<button type="button" className={btnSecondary} onClick={reload}>Refresh</button>}>
       {current === "garments" ? <GarmentsTab services={services} /> : null}
-      {current === "services" ? <ServicesTab services={services} reload={reload} /> : null}
+      {current === "services" ? <LaundryServicesTab services={services} reload={reload} /> : null}
       {current === "price-list" ? <PriceListTab services={services} /> : null}
-      {current === "addons" ? <AddonsTab /> : null}
+      {current === "addons" ? <LaundryAddonsTab /> : null}
     </LaundryShell>
   );
 }

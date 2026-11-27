@@ -96,3 +96,13 @@ describe("General Settings for LAUNDRY (spec section 3.4)", async () => {
     }
   });
 });
+
+describe("Laundry sidebar: Customer under Creation", () => {
+  it("has no top-level Customer item; Customer is the first Creation entry with the existing route", () => {
+    const admin = laundrySidebarConfig.admin as Item[];
+    expect(admin.map((i) => i.name)).not.toContain("Customers");
+    expect(admin.map((i) => i.path)).not.toContain("/creation/customer");
+    const creation = admin.find((i) => i.name === "Creation")!;
+    expect(creation.children?.[0]).toMatchObject({ name: "Customer", path: "/creation/customer", permission: "CUSTOMER" });
+  });
+});

@@ -34,6 +34,8 @@ const api = vi.hoisted(() => ({
   handover: vi.fn(),
   customerSummary: vi.fn(),
   savePrices: vi.fn(),
+  saveService: vi.fn(),
+  saveAddon: vi.fn(),
 }));
 vi.mock("../../services/laundry/laundryService", () => ({ laundryApi: api, newRequestKey: (p = "lo") => `${p}-key-1` }));
 vi.mock("../../api/api", () => ({ default: { get: vi.fn(async (url: string) => ({ data: { data: url === "/branch" ? [{ id: 1, name: "MG Road" }, { id: 2, name: "Edappally" }] : [] } })) } }));
@@ -190,5 +192,56 @@ describe("Laundry v5 UI additions", () => {
     expect(api.handover).toHaveBeenCalledTimes(2);
     expect(api.handover.mock.calls[0][1]).toMatchObject({ garment_ids: [70], payment: { method: "CASH", amount: 40 } });
     expect(api.handover.mock.calls[1][1]).toMatchObject({ garment_ids: [80], payment: { method: "CASH", amount: 30 } });
+  });
+});
+
+describe("Laundry Masters: Services and Add-ons", () => {
+  it("creates a per-kg service, validates input, edits and deactivates", async () => {
+    api.services.mockResolvedValue([{ id: 10, code: "WI", name: "Wash & Iron", pricing_basis: "per_unit", tat_hours: 48, min_kg: null, is_active: true }]);
+    api.saveService.mockResolvedValue({});
+    at("/laundry/masters/services", <LaundryMastersPage />, "/laundry/masters/:tab");
+    fireEvent.click(await screen.findByText("Create Service"));
+    fireEvent.click(screen.getByText("Save"));
+    expect(api.saveService).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Service code"), { target: { value: "wf" } });
+    fireEvent.change(screen.getByLabelText("Service name"), { target: { value: "Wash & Fold" } });
+    fireEvent.change(screen.getByLabelText("Pricing"), { target: { value: "per_kg" } });
+    fireEvent.change(screen.getByLabelText("Turnaround hours"), { target: { value: "0" } });
+    fireEvent.click(screen.getByText("Save"));
+    expect(api.saveService).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Turnaround hours"), { target: { value: "24" } });
+    fireEvent.change(screen.getByLabelText("Minimum kg"), { target: { value: "3" } });
+    await act(async () => { fireEvent.click(screen.getByText("Save")); });
+    expect(api.saveService).toHaveBeenLastCalledWith(
+      { code: "wf", name: "Wash & Fold", pricing_basis: "per_kg", tat_hours: 24, min_kg: 3, is_active: true, tax_id: null }, undefined);
+    fireEvent.click(screen.getByText("Edit"));
+    fireEvent.change(screen.getByLabelText("Turnaround hours"), { target: { value: "36" } });
+    await act(async () => { fireEvent.click(screen.getByText("Save")); });
+    expect(api.saveService).toHaveBeenLastCalledWith(
+      { code: "WI", name: "Wash & Iron", pricing_basis: "per_unit", tat_hours: 36, min_kg: null, is_active: true }, 10);
+    await act(async () => { fireEvent.click(screen.getByLabelText("Active Wash & Iron")); });
+    expect(api.saveService).toHaveBeenLastCalledWith({ is_active: false }, 10);
+  });
+
+  it("creates an add-on, rejects a negative rate, edits and deactivates", async () => {
+    api.addons.mockResolvedValue([{ id: 4, name: "Starch", charge_basis: "per_piece", rate: 5, is_active: true }]);
+    api.saveAddon.mockResolvedValue({});
+    at("/laundry/masters/addons", <LaundryMastersPage />, "/laundry/masters/:tab");
+    fireEvent.click(await screen.findByText("Create Add-on"));
+    fireEvent.change(screen.getByLabelText("Add-on name"), { target: { value: "Special Handling" } });
+    fireEvent.change(screen.getByLabelText("Add-on rate"), { target: { value: "-2" } });
+    fireEvent.click(screen.getByText("Save"));
+    expect(api.saveAddon).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Add-on rate"), { target: { value: "25" } });
+    fireEvent.change(screen.getByLabelText("Charge"), { target: { value: "per_order" } });
+    await act(async () => { fireEvent.click(screen.getByText("Save")); });
+    expect(api.saveAddon).toHaveBeenLastCalledWith(
+      { name: "Special Handling", charge_basis: "per_order", rate: 25, is_active: true, tax_id: null }, undefined);
+    fireEvent.click(await screen.findByText("Edit"));
+    fireEvent.change(screen.getByLabelText("Add-on rate"), { target: { value: "6" } });
+    await act(async () => { fireEvent.click(screen.getByText("Save")); });
+    expect(api.saveAddon).toHaveBeenLastCalledWith({ name: "Starch", charge_basis: "per_piece", rate: 6, is_active: true }, 4);
+    await act(async () => { fireEvent.click(screen.getByLabelText("Active Starch")); });
+    expect(api.saveAddon).toHaveBeenLastCalledWith({ is_active: false }, 4);
   });
 });

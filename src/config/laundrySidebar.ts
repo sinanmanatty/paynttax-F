@@ -10,7 +10,6 @@ import {
   Settings,
   Shirt,
   Tags,
-  Users,
 } from "lucide-react";
 
 import type { SidebarItem } from "../types/sidebar";
@@ -54,7 +53,6 @@ export const laundrySidebarConfig: Record<string, SidebarItem[]> = {
   admin: [
     { name: "Dashboard", icon: LayoutDashboard, path: "/dashboard", permission: "DASHBOARD" },
     laundryWork,
-    { name: "Customers", icon: Users, path: "/creation/customer", permission: "CUSTOMER" },
     laundryMasters,
     {
       name: "Billing",
@@ -84,6 +82,7 @@ export const laundrySidebarConfig: Record<string, SidebarItem[]> = {
       icon: Package,
       path: "#",
       children: [
+        { name: "Customer", path: "/creation/customer", permission: "CUSTOMER" },
         { name: "Branch", path: "/creation/branch", permission: "BRANCH" },
         { name: "Users", path: "/creation/users", permission: "USERS" },
         { name: "Employee", path: "/creation/employee", permission: "EMPLOYEE" },

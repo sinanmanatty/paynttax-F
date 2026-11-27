@@ -160,7 +160,12 @@ export default function ModuleTabs({
                 ? laundryMastersTabs
                 : billingTabs;
 
-  const filteredTabs = tabs.filter((tab) => {
+  // LAUNDRY companies reach Creation and Accounting pages from their own sidebar group, so the
+  // module-wide quick-switch row there only repeats the sidebar (and lists modules Laundry does not
+  // have). Page-specific tab sets (Laundry, Laundry Masters) stay. Other categories are unchanged.
+  const hiddenForCategory = businessCategory === "LAUNDRY" && (type === "creation" || type === "accounting");
+
+  const filteredTabs = hiddenForCategory ? [] : tabs.filter((tab) => {
     if (
       tab.requiresCategory &&
       !tab.requiresCategory.includes(businessCategory || "")
@@ -224,6 +229,8 @@ export default function ModuleTabs({
     window.addEventListener("resize", updateOverflow);
     return () => window.removeEventListener("resize", updateOverflow);
   }, [updateOverflow, filteredTabs.length]);
+
+  if (hiddenForCategory) return null;
 
   const arrowClass =
     "flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-gray-300 bg-white text-[#0146AD] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40";
