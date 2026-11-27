@@ -11,6 +11,7 @@ import { getBanks } from "../../services/creations/bankService";
 import { getLedgerReport } from "../../services/reports/reportsService";
 import { exportTableToExcel } from "../../utils/exportToExcel";
 import { getResponseList } from "../../utils/apiResponse";
+import { usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 import Select from "../../components/common/Select";
 
 type LedgerRow = {
@@ -103,16 +104,18 @@ const formatDateForInput = (value?: string) => {
   return Number.isNaN(parsed.getTime()) ? "" : formatLocalDate(parsed);
 };
 
-const money = (value: unknown) => {
+// `currency` is the company's configured currency (usePrintCompanyProfile),
+// never a hardcoded "INR"; empty until the profile has resolved.
+const money = (value: unknown, currency: string) => {
   const amount = Number(value || 0);
-  return `INR ${amount.toFixed(2)}`;
+  return `${currency} ${amount.toFixed(2)}`.trim();
 };
 
-const balanceText = (row?: LedgerRow) => {
+const balanceText = (row: LedgerRow | undefined, currency: string) => {
   const amount = Math.abs(Number(row?.balance ?? 0));
   if (!row && amount === 0) return "";
   const type = row?.balanceType || (Number(row?.balance ?? 0) >= 0 ? "Dr" : "Cr");
-  return `${money(amount)} ${type}`;
+  return `${money(amount, currency)} ${type}`;
 };
 
 const reportColumns = [
@@ -140,6 +143,8 @@ const rowKeyFor = (row: LedgerRow, index: number) => row.id || `${row.voucherNo 
 export default function LedgerReportPage() {
   const location = useLocation();
   const { openPrintForm } = usePrintModal();
+  const { currencySymbol, currencyResolved } = usePrintCompanyProfile();
+  const currency = currencyResolved ? currencySymbol : "";
   const routeState = location.state as
     | { ledgerName?: string; fromDate?: string; toDate?: string }
     | null;
@@ -644,7 +649,8 @@ export default function LedgerReportPage() {
                           label="Opening Balance"
                           debit={openingRow?.debit}
                           credit={openingRow?.credit}
-                          balance={balanceText(openingRow)}
+                          balance={balanceText(openingRow, currency)}
+                          currency={currency}
                         />
                         {sortedRows.length === 0 && (
                           <tr className="border-b border-gray-300">
@@ -664,15 +670,17 @@ export default function LedgerReportPage() {
                             displayItemDetails={displayItemDetails}
                             itemDetailsOpen={Boolean(expandedItemRows[rowKey])}
                             onToggleItemDetails={toggleItemRow}
+                            currency={currency}
                           />
                           );
                         })}
-                        <SummaryRow label="Total" debit={debitTotal} credit={creditTotal} emphasis />
+                        <SummaryRow label="Total" debit={debitTotal} credit={creditTotal} emphasis currency={currency} />
                         <SummaryRow
                           label="Closing Balance"
                           debit={closingRow?.debit}
                           credit={closingRow?.credit}
-                          balance={balanceText(closingRow)}
+                          balance={balanceText(closingRow, currency)}
+                          currency={currency}
                         />
                       </>
                     ) : (
@@ -700,6 +708,7 @@ function LedgerStatementRow({
   displayItemDetails,
   itemDetailsOpen,
   onToggleItemDetails,
+  currency,
 }: {
   row: LedgerRow;
   rowKey: string;
@@ -707,6 +716,7 @@ function LedgerStatementRow({
   displayItemDetails: boolean;
   itemDetailsOpen: boolean;
   onToggleItemDetails: (rowKey: string) => void;
+  currency: string;
 }) {
   const itemDetails = resolveItemDetails(row);
   const canShowItemDetails = displayItemDetails && itemDetails.length > 0;
@@ -741,9 +751,9 @@ function LedgerStatementRow({
             <div className="mt-1 text-xs text-slate-400">{row.narration}</div>
           )}
         </td>
-        <td className={`${tdClass} text-right`}>{Number(row.debit || 0) ? money(row.debit) : "-"}</td>
-        <td className={`${tdClass} text-right`}>{Number(row.credit || 0) ? money(row.credit) : "-"}</td>
-        <td className={`${tdClass} text-right`}>{balanceText(row)}</td>
+        <td className={`${tdClass} text-right`}>{Number(row.debit || 0) ? money(row.debit, currency) : "-"}</td>
+        <td className={`${tdClass} text-right`}>{Number(row.credit || 0) ? money(row.credit, currency) : "-"}</td>
+        <td className={`${tdClass} text-right`}>{balanceText(row, currency)}</td>
       </tr>
       {canShowItemDetails && itemDetailsOpen && (
         <tr className="border-b border-gray-300 bg-[#f8fafc]">
@@ -772,10 +782,10 @@ function LedgerStatementRow({
                       <td className="border-r border-[#edf2f7] px-3 py-2 text-slate-500 last:border-r-0">{item.productCode || "-"}</td>
                       <td className="border-r border-[#edf2f7] px-3 py-2 text-right text-slate-700 last:border-r-0">{Number(item.qty || 0).toFixed(2)}</td>
                       <td className="border-r border-[#edf2f7] px-3 py-2 text-slate-700 last:border-r-0">{item.unit || "-"}</td>
-                      <td className="border-r border-[#edf2f7] px-3 py-2 text-right text-slate-700 last:border-r-0">{money(item.rate)}</td>
-                      <td className="border-r border-[#edf2f7] px-3 py-2 text-right text-slate-700 last:border-r-0">{money(item.amount)}</td>
-                      <td className="border-r border-[#edf2f7] px-3 py-2 text-right text-slate-700 last:border-r-0">{money(item.tax)}</td>
-                      <td className="px-3 py-2 text-right font-semibold text-[#0d254b]">{money(item.total)}</td>
+                      <td className="border-r border-[#edf2f7] px-3 py-2 text-right text-slate-700 last:border-r-0">{money(item.rate, currency)}</td>
+                      <td className="border-r border-[#edf2f7] px-3 py-2 text-right text-slate-700 last:border-r-0">{money(item.amount, currency)}</td>
+                      <td className="border-r border-[#edf2f7] px-3 py-2 text-right text-slate-700 last:border-r-0">{money(item.tax, currency)}</td>
+                      <td className="px-3 py-2 text-right font-semibold text-[#0d254b]">{money(item.total, currency)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -794,12 +804,14 @@ function SummaryRow({
   credit,
   balance,
   emphasis = false,
+  currency,
 }: {
   label: string;
   debit?: number;
   credit?: number;
   balance?: string;
   emphasis?: boolean;
+  currency: string;
 }) {
   const rowClass = emphasis
     ? "border-b border-gray-300 bg-gray-300 font-semibold"
@@ -812,10 +824,10 @@ function SummaryRow({
         {label}
       </td>
       <td className="px-3 py-2 text-right text-xs font-semibold text-[#0d254b]">
-        {Number(debit || 0) ? money(debit) : label === "Total" ? money(0) : ""}
+        {Number(debit || 0) ? money(debit, currency) : label === "Total" ? money(0, currency) : ""}
       </td>
       <td className="px-3 py-2 text-right text-xs font-semibold text-[#0d254b]">
-        {Number(credit || 0) ? money(credit) : label === "Total" ? money(0) : ""}
+        {Number(credit || 0) ? money(credit, currency) : label === "Total" ? money(0, currency) : ""}
       </td>
       <td className="px-3 py-2 text-right text-xs font-semibold text-[#0d254b]">
         {balance || ""}

@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
 import cashBookColumns from "../../components/reports/cashBookColumns";
 import { getCashBook, getReportErrorMessage } from "../../services/reports/reportsService";
+import { usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 
 const localDate = (date: Date) => {
   const year = date.getFullYear();
@@ -13,6 +14,9 @@ const localDate = (date: Date) => {
 
 export default function CashBookReportPage() {
   const navigate = useNavigate();
+  const { currencySymbol, currencyResolved } = usePrintCompanyProfile();
+  const currency = currencyResolved ? currencySymbol : "";
+  const columns = useMemo(() => cashBookColumns(currency), [currency]);
   const today = localDate(new Date());
   const [initialFilters] = useState(() => ({ fromDate: today, toDate: today }));
   const [data, setData] = useState<any[]>([]);
@@ -45,7 +49,7 @@ export default function CashBookReportPage() {
     title: "Cash Book",
     subtitle: "Cash in / cash out with running balance",
     subtitleSingle: "Selected cash entry",
-    columns: cashBookColumns,
+    columns,
     data,
     amountKeys: ["openingBalance", "debit", "credit", "closingBalance"],
     totalKeys: ["openingBalance", "debit", "credit", "closingBalance"],

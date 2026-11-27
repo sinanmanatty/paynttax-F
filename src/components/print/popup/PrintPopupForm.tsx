@@ -6,8 +6,12 @@ import PrintRenderer from "../renderer/PrintRenderer";
 import { dotMatrixPageSize } from "../../../utils/dotMatrixGeometry";
 import {
   REGULAR_DOCUMENT_ISOLATION_CSS,
+  THERMAL_PAGE_CSS,
+  THERMAL_PAGE_SIZE,
+  THERMAL_RECEIPT_PRINT_CSS,
   isDotMatrixDocumentPrint,
   isRegularDocumentPrint,
+  isThermalDocumentPrint,
   regularPageSize,
   type RegularLayoutKind,
 } from "../../../utils/printPage";
@@ -65,9 +69,13 @@ export default function PrintPopupForm() {
   if (!isOpen) return null;
 
   const isRegularDocument = isRegularDocumentPrint(printType, effectivePrintMode);
-  // The app shell must not add height behind either document flow.
+  const isThermalDocument = isThermalDocumentPrint(printType, effectivePrintMode);
+  // The app shell must not add height behind any document flow (on a receipt
+  // roll that height would be fed as blank paper).
   const isolatesAppShell =
-    isRegularDocument || isDotMatrixDocumentPrint(printType, effectivePrintMode);
+    isRegularDocument ||
+    isThermalDocument ||
+    isDotMatrixDocumentPrint(printType, effectivePrintMode);
 
   // D1 fix: barcode prints previously fell through to the generic A4
   // branch below regardless of the Designer's configured label size —
@@ -82,7 +90,7 @@ export default function PrintPopupForm() {
   const pageSize = isBarcodePrint
     ? `${barcode.labelWidth}mm ${barcode.labelHeight}mm`
     : effectivePrintMode === "thermal"
-      ? `${settings.thermalReceiptWidth} auto`
+      ? THERMAL_PAGE_SIZE
       : effectivePrintMode === "dot_matrix"
         ? dotMatrixPageSize(dotMatrixPage)
         : isRegularDocument
@@ -139,6 +147,10 @@ export default function PrintPopupForm() {
           }
 
           ${isolatesAppShell ? REGULAR_DOCUMENT_ISOLATION_CSS : ""}
+
+          ${effectivePrintMode === "thermal" && !isBarcodePrint ? THERMAL_PAGE_CSS : ""}
+
+          ${isThermalDocument ? THERMAL_RECEIPT_PRINT_CSS : ""}
 
           table {
             page-break-inside: auto;

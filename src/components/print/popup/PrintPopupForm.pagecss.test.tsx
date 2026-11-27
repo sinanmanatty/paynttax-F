@@ -36,6 +36,7 @@ import PrintPopupForm from "./PrintPopupForm";
 const css = () => document.querySelector("#print-area style")?.textContent || "";
 const pageRule = () => (css().match(/size:\s*([^;]+);/) || [])[1];
 const ISOLATION = "#root > *:not(#print-area)";
+const MIN_WIDTH_RESET = /html,\s*body\s*\{\s*min-width:\s*0\s*!important/;
 
 beforeEach(() => {
   state.printType = "purchase";
@@ -73,11 +74,64 @@ describe("PrintPopupForm @page", () => {
     expect(css()).toContain(ISOLATION);
   });
 
-  it("thermal page rule unchanged and not isolated", () => {
+  it("thermal document: valid page rule (printer paper decides), isolated, receipt fits the paper", () => {
     state.settings = { ...state.settings, printMode: "thermal", paperSize: "Letter" };
     render(<PrintPopupForm />);
-    expect(pageRule()).toBe("80mm auto");
+    expect(pageRule()).toBe("auto");
+    expect(css()).toMatch(/margin:\s*0;/);
+    expect(css()).toContain(ISOLATION);
+    expect(css()).toContain('[data-thermal-receipt="sheet"]');
+    expect(css()).toMatch(/max-width:\s*100%\s*!important/);
+    expect(css()).toMatch(/min-height:\s*0\s*!important/);
+    // No shrink-to-fit on a page narrower than 320 px (XP-76C: 240 px).
+    expect(css()).toMatch(MIN_WIDTH_RESET);
+    expect(css()).toContain("body > *:not(#root)");
+  });
+
+  it("thermal page-width fix applies to non-document thermal prints too, without receipt rules", () => {
+    state.printType = "sales_report";
+    state.settings = { ...state.settings, printMode: "thermal" };
+    render(<PrintPopupForm />);
+    expect(css()).toMatch(MIN_WIDTH_RESET);
+    expect(css()).not.toContain("body > *:not(#root)");
+  });
+
+  it("A4 and dot-matrix prints keep the html/body minimum width", () => {
+    render(<PrintPopupForm />);
+    expect(css()).not.toMatch(MIN_WIDTH_RESET);
+    cleanup();
+    state.settings = { ...state.settings, printMode: "dot_matrix" };
+    render(<PrintPopupForm />);
+    expect(css()).not.toMatch(MIN_WIDTH_RESET);
+  });
+
+  it("thermal never emits the invalid '<length> auto' page size", () => {
+    // `size: 80mm auto` is rejected by browsers, which then print on Letter/A4.
+    for (const width of ["80mm", "58mm"]) {
+      state.settings = { ...state.settings, printMode: "thermal", thermalReceiptWidth: width };
+      render(<PrintPopupForm />);
+      expect(pageRule()).toBe("auto");
+      expect(css()).not.toMatch(/size:\s*\d+(\.\d+)?mm\s+auto/);
+      cleanup();
+    }
+  });
+
+  it("thermal non-document print keeps page auto, no isolation, no receipt rules", () => {
+    state.printType = "sales_report";
+    state.settings = { ...state.settings, printMode: "thermal" };
+    render(<PrintPopupForm />);
+    expect(pageRule()).toBe("auto");
     expect(css()).not.toContain(ISOLATION);
+    expect(css()).not.toContain("data-thermal-receipt");
+  });
+
+  it("A4 and dot-matrix documents carry no thermal receipt rules", () => {
+    render(<PrintPopupForm />);
+    expect(css()).not.toContain("data-thermal-receipt");
+    cleanup();
+    state.settings = { ...state.settings, printMode: "dot_matrix" };
+    render(<PrintPopupForm />);
+    expect(css()).not.toContain("data-thermal-receipt");
   });
 
   it("dot-matrix page rule unchanged by paperSize", () => {
@@ -90,7 +144,7 @@ describe("PrintPopupForm @page", () => {
     state.printData = { _printMode: "thermal" };
     state.settings = { ...state.settings, paperSize: "A5" };
     render(<PrintPopupForm />);
-    expect(pageRule()).toBe("80mm auto");
+    expect(pageRule()).toBe("auto");
   });
 
   it("non-document prints keep A4 portrait and no isolation", () => {
@@ -152,7 +206,7 @@ describe("PrintPopupForm dot-matrix paper size", () => {
     state.dotPage = { paperWidth: 21, paperHeight: 29.7 };
     state.settings = { printMode: "thermal", thermalReceiptWidth: "80mm" };
     render(<PrintPopupForm />);
-    expect(pageRule()).toBe("80mm auto");
+    expect(pageRule()).toBe("auto");
     cleanup();
     state.settings = { printMode: "regular", paperSize: "A4" };
     render(<PrintPopupForm />);

@@ -93,6 +93,11 @@ export default function ThermalReceiptPreview({
         : "text-[9px]";
 
   const paddingClass = is58mm ? "px-2.5 py-4" : "px-3.5 py-4";
+  // Print text size key (utils/printPage.ts THERMAL_PRINT_FONT_PX).
+  const printFontSize =
+    settings.thermalFontSize === "small" || settings.thermalFontSize === "large"
+      ? settings.thermalFontSize
+      : "normal";
 
   // Real receipts never show designer placeholder tokens: a missing company
   // field is omitted. Tokens are kept only for the designer preview
@@ -171,8 +176,13 @@ export default function ThermalReceiptPreview({
   }
 
   return (
-    <div className="flex justify-center bg-[#f4f7fb] p-5">
+    // data-thermal-receipt / data-thermal-part: hooks for the print-only
+    // receipt geometry and typography in utils/printPage.ts
+    // (THERMAL_RECEIPT_PRINT_CSS). Screen layout unchanged.
+    <div data-thermal-receipt="root" className="flex justify-center bg-[#f4f7fb] p-5">
       <div
+        data-thermal-receipt="sheet"
+        data-thermal-font-size={printFontSize}
         className={`${widthClass} ${fontClass} ${paddingClass} ${showAll ? "" : "min-h-[760px]"} bg-white text-[#0f172a] shadow-sm`}
       >
         {/* A Service Invoice is a tax invoice: the supplier name and tax
@@ -180,51 +190,51 @@ export default function ThermalReceiptPreview({
         {(!settings.hideThermalHeader || showAll) && (
           <div className="text-center">
             {settings.thermalShowLogo && (
-              <div className="mx-auto mb-2 flex h-12 w-16 flex-col items-center justify-center border border-slate-200 bg-slate-50 text-[7px] text-slate-400">
+              <div data-thermal-part="placeholder" className="mx-auto mb-2 flex h-12 w-16 flex-col items-center justify-center border border-slate-200 bg-slate-50 text-[7px] text-slate-400">
                 <div className="mb-1 h-3 w-4 rounded-sm bg-slate-400" />
                 {translate("LOGO")}
               </div>
             )}
 
             {companyNameText && (
-              <h1 className="text-[12px] font-bold leading-tight">
+              <h1 data-thermal-part="store" className="text-[12px] font-bold leading-tight">
                 {companyNameText}
               </h1>
             )}
 
             {headerSubtitle && (
-              <h2 className="mt-1 text-[10px] font-bold leading-tight">
+              <h2 data-thermal-part="subtitle" className="mt-1 text-[10px] font-bold leading-tight">
                 {headerSubtitle}
               </h2>
             )}
 
             {companyAddressText && (
-              <p className="mt-4 text-[7px] font-semibold text-slate-500">
+              <p data-thermal-part="company" className="mt-4 text-[7px] font-semibold text-slate-500">
                 {companyAddressText}
               </p>
             )}
 
             {companyPhoneText && (
-              <p className="mt-1 text-[7px] font-semibold text-slate-500">
+              <p data-thermal-part="company" className="mt-1 text-[7px] font-semibold text-slate-500">
                 {companyPhoneText}
               </p>
             )}
 
             {(settings.thermalShowTax || showAll) && companyTaxText && (
-              <p className="mt-3 text-[8px] font-bold">{companyTaxText}</p>
+              <p data-thermal-part="company" className="mt-3 text-[8px] font-bold">{companyTaxText}</p>
             )}
           </div>
         )}
 
-        <div className="my-4 border-t-2 border-slate-700" />
+        <div data-thermal-part="rule" className="my-4 border-t-2 border-slate-700" />
 
         {documentTitleText && (
           <div className="text-center">
-            <h3 className={`text-[8px] font-bold ${showAll ? "uppercase" : ""}`}>{documentTitleText}</h3>
+            <h3 data-thermal-part="title" className={`text-[8px] font-bold ${showAll ? "uppercase" : ""}`}>{documentTitleText}</h3>
           </div>
         )}
 
-        <div className="mt-6 space-y-2">
+        <div data-thermal-part="meta" className="mt-6 space-y-2">
           <div className="flex justify-between gap-2">
             <span className="text-[7px] text-slate-500 shrink-0">{translate(printData?.numberLabel ? printData.numberLabel.toUpperCase() : "INVOICE NO")}:</span>
             <span className="font-bold break-words text-right">
@@ -336,7 +346,7 @@ export default function ThermalReceiptPreview({
           )}
         </div>
 
-        <div className="my-4 border-t border-dashed border-slate-900" />
+        <div data-thermal-part="rule" className="my-4 border-t border-dashed border-slate-900" />
 
         <div>
           {isPreview ? (
@@ -350,13 +360,13 @@ export default function ThermalReceiptPreview({
             </>
           ) : is58mm && (showQty || showRate) ? (
             <div>
-              <div className="mb-1 flex justify-between items-center text-[7px] text-slate-500 font-medium">
+              <div data-thermal-part="items-caption" className="mb-1 flex justify-between items-center text-[7px] text-slate-500 font-medium">
                 <span>{translate("ITEMS")}</span>
                 {currency && (
                   <span>({translate("Amounts in")} {currency})</span>
                 )}
               </div>
-              <table className="w-full table-fixed border-collapse">
+              <table data-thermal-part="items" className="w-full table-fixed border-collapse">
                 <thead>
                   <tr className="border-b border-dashed border-slate-900">
                     <th className="py-1 pr-1 text-left w-[62%]">{translate("Item / Details")}</th>
@@ -395,13 +405,13 @@ export default function ThermalReceiptPreview({
             </div>
           ) : (
             <div>
-              <div className="mb-1 flex justify-between items-center text-[7px] text-slate-500 font-medium">
+              <div data-thermal-part="items-caption" className="mb-1 flex justify-between items-center text-[7px] text-slate-500 font-medium">
                 <span>{translate("ITEMS")}</span>
                 {currency && (
                   <span>({translate("Amounts in")} {currency})</span>
                 )}
               </div>
-              <table className="w-full table-fixed border-collapse">
+              <table data-thermal-part="items" className="w-full table-fixed border-collapse">
                 <thead>
                   <tr className="border-b border-dashed border-slate-900">
                     <th className={`py-1 pr-1 text-left ${itemWidth}`}>{translate("Item")}</th>
@@ -448,9 +458,9 @@ export default function ThermalReceiptPreview({
           )}
         </div>
 
-        <div className="border-t-2 border-slate-700 pt-3">
+        <div data-thermal-part="totals" className="border-t-2 border-slate-700 pt-3">
           {showSingleTotal ? (
-            <div className="flex justify-between items-baseline gap-2">
+            <div data-thermal-part="grand-total" className="flex justify-between items-baseline gap-2">
               <span className="font-bold break-words">
                 {translate(totalLabelText || "TOTAL")}:
               </span>
@@ -509,7 +519,7 @@ export default function ThermalReceiptPreview({
               </div>
             )}
 
-            <div className="flex justify-between items-baseline gap-2 border-t border-dotted border-slate-400 pt-2">
+            <div data-thermal-part="grand-total" className="flex justify-between items-baseline gap-2 border-t border-dotted border-slate-400 pt-2">
               <span className="font-bold break-words">{translate(totalLabelText || (printData?.grandTotalLabel ? "GRAND TOTAL" : "NET AMOUNT"))}:</span>
               <span className="shrink-0 text-right font-bold whitespace-nowrap">
                 {printData ? formatMoney(printData.total, currency) : "DETAILS.NETAMOUNT"}
@@ -534,7 +544,7 @@ export default function ThermalReceiptPreview({
         )}
 
         {!settings.hideThermalFooter && footerText && (
-          <div className="mt-8 text-center text-[6px] font-semibold text-slate-500">
+          <div data-thermal-part="footer" className="mt-8 text-center text-[6px] font-semibold text-slate-500">
             {footerText.toUpperCase()}
           </div>
         )}
