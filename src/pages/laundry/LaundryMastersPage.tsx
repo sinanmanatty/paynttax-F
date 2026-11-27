@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import toast from "react-hot-toast";
+import api from "../../api/api";
 import { inputCls, selectCls } from "../../components/Billing/billingStyles";
 import { apiErrorMessage } from "../../utils/apiError";
+import { narrow } from "./laundryFormat";
 import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
 import { Empty, LaundryShell, btnPrimary, btnSecondary, tdCls, thCls } from "./LaundryCommon";
 
@@ -77,8 +79,8 @@ function ServicesTab({ services, reload }: { services: LaundryAny[]; reload: () 
       <tbody>{services.map((s) => (
         <tr key={s.id}>
           <td className={tdCls}>{s.code}</td><td className={tdCls}>{s.name}</td><td className={tdCls}>{s.pricing_basis === "per_kg" ? "per kg" : "per piece"}</td>
-          <td className={tdCls}><input className={`${inputCls} w-24`} defaultValue={s.tat_hours ?? ""} onBlur={(e) => e.target.value && Number(e.target.value) !== s.tat_hours && void save({ tat_hours: Number(e.target.value) }, s.id)} /></td>
-          <td className={tdCls}>{s.pricing_basis === "per_kg" ? <input className={`${inputCls} w-24`} defaultValue={s.min_kg ?? ""} onBlur={(e) => e.target.value !== String(s.min_kg ?? "") && void save({ min_kg: Number(e.target.value) || 0 }, s.id)} /> : "-"}</td>
+          <td className={tdCls}><input className={`${narrow(inputCls)} w-24`} defaultValue={s.tat_hours ?? ""} onBlur={(e) => e.target.value && Number(e.target.value) !== s.tat_hours && void save({ tat_hours: Number(e.target.value) }, s.id)} /></td>
+          <td className={tdCls}>{s.pricing_basis === "per_kg" ? <input className={`${narrow(inputCls)} w-24`} defaultValue={s.min_kg ?? ""} onBlur={(e) => e.target.value !== String(s.min_kg ?? "") && void save({ min_kg: Number(e.target.value) || 0 }, s.id)} /> : "-"}</td>
           <td className={tdCls}><input type="checkbox" checked={s.is_active} aria-label={`Active ${s.name}`} onChange={(e) => void save({ is_active: e.target.checked }, s.id)} /></td>
         </tr>
       ))}</tbody>
@@ -87,28 +89,56 @@ function ServicesTab({ services, reload }: { services: LaundryAny[]; reload: () 
 }
 
 function PriceListTab({ services }: { services: LaundryAny[] }) {
+  // Rates for all branches, or branch-specific rates that win over them (spec section 7.6:
+  // branch row first, then the all-branch row). Clearing a branch cell removes the branch rate.
   const [garments, setGarments] = useState<LaundryAny[]>([]);
+  const [prices, setPrices] = useState<LaundryAny[]>([]);
+  const [branches, setBranches] = useState<{ id: number; name: string }[]>([]);
+  const [branchId, setBranchId] = useState<number | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const key = (serviceId: number, garmentId: number | null) => `${serviceId}:${garmentId ?? 0}`;
+  const valuesFor = (rows: LaundryAny[], branch: number | null) => {
+    const next: Record<string, string> = {};
+    for (const row of rows) {
+      if (row.is_active && (row.branch_id ?? null) === branch) next[key(row.service_id, row.garment_type_id)] = String(row.rate);
+    }
+    return next;
+  };
   useEffect(() => {
     Promise.all([laundryApi.garments(), laundryApi.prices()]).then(([g, p]) => {
       setGarments((g || []).filter((x: LaundryAny) => x.is_active));
-      const next: Record<string, string> = {};
-      for (const row of p || []) if (!row.branch_id) next[key(row.service_id, row.garment_type_id)] = String(row.rate);
-      setValues(next);
+      setPrices(p || []);
+      setValues(valuesFor(p || [], null));
     }).catch(() => undefined);
-  }, []);
+    api.get("/branch").then((r) => setBranches((r.data?.data || []).map((b: LaundryAny) => ({ id: b.id, name: b.name }))))
+      .catch(() => setBranches([]));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const allBranch = useMemo(() => valuesFor(prices, null), [prices]); // eslint-disable-line react-hooks/exhaustive-deps
   const unit = useMemo(() => services.filter((s) => s.pricing_basis === "per_unit" && s.is_active), [services]);
   const perKg = useMemo(() => services.filter((s) => s.pricing_basis === "per_kg" && s.is_active), [services]);
+  const chooseBranch = (value: string) => {
+    const next = value ? Number(value) : null;
+    setBranchId(next);
+    setValues(valuesFor(prices, next));
+  };
   const save = async () => {
-    const rows = Object.entries(values).filter(([, v]) => v !== "" && !Number.isNaN(Number(v))).map(([k, v]) => {
+    const rows: LaundryAny[] = Object.entries(values).filter(([, v]) => v !== "" && !Number.isNaN(Number(v))).map(([k, v]) => {
       const [serviceId, garmentId] = k.split(":").map(Number);
-      return { service_id: serviceId, garment_type_id: garmentId || null, branch_id: null, rate: Number(v) };
+      return { service_id: serviceId, garment_type_id: garmentId || null, branch_id: branchId, rate: Number(v) };
     });
+    // A cleared cell that had a rate for this branch: switch that row off (no hard delete).
+    for (const row of prices) {
+      const k = key(row.service_id, row.garment_type_id);
+      if (row.is_active && (row.branch_id ?? null) === branchId && (values[k] ?? "") === "") {
+        rows.push({ service_id: row.service_id, garment_type_id: row.garment_type_id, branch_id: branchId, rate: row.rate, is_active: false });
+      }
+    }
     setSaving(true);
     try {
-      await laundryApi.savePrices(rows);
+      const saved = await laundryApi.savePrices(rows);
+      setPrices(saved || []);
+      setValues(valuesFor(saved || [], branchId));
       toast.success(`${rows.length} prices saved`);
     } catch (error) {
       toast.error(apiErrorMessage(error, "Could not save prices."));
@@ -117,13 +147,24 @@ function PriceListTab({ services }: { services: LaundryAny[] }) {
     }
   };
   const cell = (serviceId: number, garmentId: number | null) => (
-    <input className={`${inputCls} h-8 w-24 text-right`} inputMode="decimal" value={values[key(serviceId, garmentId)] ?? ""}
+    <input className={`${narrow(inputCls)} h-8 w-24 text-right`} inputMode="decimal" value={values[key(serviceId, garmentId)] ?? ""}
+      placeholder={branchId ? (allBranch[key(serviceId, garmentId)] ?? "") : ""}
       aria-label="Rate" onChange={(e) => setValues({ ...values, [key(serviceId, garmentId)]: e.target.value })} />
   );
   return (
     <>
-      <div className="mb-2 flex items-center gap-2">
-        <p className="text-xs text-slate-500">Rates for all branches (tax as set in Laundry Settings). Empty cell = not offered.</p>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        {branches.length > 1 ? (
+          <select className={`${narrow(selectCls)} w-56`} aria-label="Price list branch" value={branchId ?? ""} onChange={(e) => chooseBranch(e.target.value)}>
+            <option value="">All branches</option>
+            {branches.map((b) => <option key={b.id} value={b.id}>{b.name} (own rates)</option>)}
+          </select>
+        ) : null}
+        <p className="text-xs text-slate-500">
+          {branchId
+            ? "Rates for this branch only. Empty cell = the all-branch rate (shown in grey) applies."
+            : "Rates for all branches (tax as set in Laundry Settings). Empty cell = not offered."}
+        </p>
         <button type="button" className={`${btnPrimary} ml-auto`} disabled={saving} onClick={() => void save()}>{saving ? "Saving…" : "Save prices"}</button>
       </div>
       <div className="overflow-x-auto">
@@ -162,7 +203,7 @@ function AddonsTab() {
       <tbody>{rows.map((a) => (
         <tr key={a.id}>
           <td className={tdCls}>{a.name}</td><td className={tdCls}>{a.charge_basis.replace("_", " ")}</td>
-          <td className={tdCls}><input className={`${inputCls} w-24`} defaultValue={a.rate} onBlur={(e) => Number(e.target.value) !== a.rate && void save({ rate: Number(e.target.value) || 0 }, a.id)} /></td>
+          <td className={tdCls}><input className={`${narrow(inputCls)} w-24`} defaultValue={a.rate} onBlur={(e) => Number(e.target.value) !== a.rate && void save({ rate: Number(e.target.value) || 0 }, a.id)} /></td>
           <td className={tdCls}><input type="checkbox" checked={a.is_active} aria-label={`Active ${a.name}`} onChange={(e) => void save({ is_active: e.target.checked }, a.id)} /></td>
         </tr>
       ))}</tbody>

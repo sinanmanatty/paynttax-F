@@ -12,7 +12,7 @@ import { hasPermission } from "../../utils/permissionAliases";
 import { laundryApi, newRequestKey, type LaundryAny } from "../../services/laundry/laundryService";
 import { printLaundryReceipt, printLaundryTags, type PrintChannel } from "../../utils/laundryPrint";
 import { LaundryShell, StatusBadge, btnDanger, btnPrimary, btnSecondary, cardCls, tdCls, thCls } from "./LaundryCommon";
-import { money, shortDateTime } from "./laundryFormat";
+import { money, shortDateTime, narrow } from "./laundryFormat";
 
 export default function LaundryOrderDetailPage() {
   const { id } = useParams();
@@ -22,6 +22,7 @@ export default function LaundryOrderDetailPage() {
   const permissions = useAuthStore((s) => s.permissions);
   const can = (p: string) => hasPermission(permissions, p);
   const [order, setOrder] = useState<LaundryAny>(null);
+  const [loadError, setLoadError] = useState("");
   const [boot, setBoot] = useState<LaundryAny>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -33,6 +34,8 @@ export default function LaundryOrderDetailPage() {
   const [cancelReason, setCancelReason] = useState("");
   const [handoverKey, setHandoverKey] = useState(newRequestKey("ho"));
   const [dueEdit, setDueEdit] = useState("");
+  // Piece notes after confirmation (spec section 8.4 PATCH: colour, brand, conditions; never lines or prices).
+  const [pieceEdit, setPieceEdit] = useState<{ id: number; colour: string; type: string; location: string } | null>(null);
   const [notesEdit, setNotesEdit] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -42,7 +45,8 @@ export default function LaundryOrderDetailPage() {
         setSelected(new Set((data.pieces || []).filter((p: LaundryAny) => p.status === "READY").map((p: LaundryAny) => p.id)));
         setPay((current) => ({ ...current, amount: Number(data.invoice?.balance || 0) }));
       })
-      .catch((error) => toast.error(apiErrorMessage(error, "Order not found.")));
+      // Another branch's or another tenant's order answers "not found" (branch isolation): show it on the page.
+      .catch((error) => setLoadError(apiErrorMessage(error, "Order not found.")));
   }, [orderId]);
 
   useEffect(load, [load]);
@@ -90,7 +94,13 @@ export default function LaundryOrderDetailPage() {
   };
 
   const readyIds = useMemo(() => (order?.pieces || []).filter((p: LaundryAny) => p.status === "READY").map((p: LaundryAny) => p.id), [order]);
-  if (!order) return <LaundryShell title="Order"><p className="text-sm text-slate-500">Loading…</p></LaundryShell>;
+  if (!order) {
+    return (
+      <LaundryShell title="Order" actions={<button type="button" className={btnSecondary} onClick={() => navigate("/laundry/orders")}>Back</button>}>
+        <p className={`text-sm ${loadError ? "text-red-600" : "text-slate-500"}`}>{loadError || "Loading…"}</p>
+      </LaundryShell>
+    );
+  }
 
   const toggle = (pid: number) => setSelected((s) => {
     const next = new Set(s);
@@ -132,7 +142,7 @@ export default function LaundryOrderDetailPage() {
 
       <div className="mb-3 overflow-x-auto rounded-lg border border-slate-200">
         <table className="w-full min-w-[720px]">
-          <thead><tr>{["", "#", "Tag", "Garment", "Notes", "Status"].map((h) => <th key={h} className={thCls}>{h}</th>)}</tr></thead>
+          <thead><tr>{["", "#", "Tag", "Garment", "Notes", "Status", ""].map((h, i) => <th key={i} className={thCls}>{h}</th>)}</tr></thead>
           <tbody>
             {(order.pieces || []).map((p: LaundryAny) => (
               <tr key={p.id}>
@@ -141,8 +151,54 @@ export default function LaundryOrderDetailPage() {
                 <td className={tdCls}>{String(p.piece_seq).padStart(2, "0")}</td>
                 <td className={`${tdCls} font-mono`}>{p.tag_code}</td>
                 <td className={tdCls}>{p.garment_label}</td>
-                <td className={tdCls}>{(p.conditions || []).map((c: LaundryAny) => [c.type, c.location].filter(Boolean).join(" - ")).join(", ") || "-"}</td>
+                <td className={tdCls}>
+                  {pieceEdit && pieceEdit.id === p.id ? (
+                    <div className="flex flex-wrap items-center gap-1">
+                      <input className={`${narrow(inputCls)} h-7 w-20`} placeholder="Colour" value={pieceEdit.colour}
+                        onChange={(e) => setPieceEdit((cur) => (cur ? { ...cur, colour: e.target.value } : cur))} />
+                      <select className={`${narrow(selectCls)} h-7 w-32`} aria-label="Condition" value={pieceEdit.type}
+                        onChange={(e) => setPieceEdit((cur) => (cur ? { ...cur, type: e.target.value } : cur))}>
+                        <option value="">No issue</option>
+                        {["stain", "tear", "hole", "missing button", "colour fade", "burn", "shrink", "other"].map((t) => <option key={t} value={t}>{t}</option>)}
+                      </select>
+                      <select className={`${narrow(selectCls)} h-7 w-24`} aria-label="Location" value={pieceEdit.location}
+                        onChange={(e) => setPieceEdit((cur) => (cur ? { ...cur, location: e.target.value } : cur))}>
+                        {["", "collar", "cuff", "front", "back", "sleeve", "pocket", "hem"].map((l) => <option key={l} value={l}>{l || "where?"}</option>)}
+                      </select>
+                    </div>
+                  ) : (
+                    <>{[p.colour, ...(p.conditions || []).map((c: LaundryAny) => [c.type, c.location].filter(Boolean).join(" - "))].filter(Boolean).join(", ") || "-"}</>
+                  )}
+                </td>
                 <td className={tdCls}><StatusBadge status={p.status} /></td>
+                <td className={tdCls}>
+                  {open && (p.status === "RECEIVED" || p.status === "READY") ? (
+                    pieceEdit && pieceEdit.id === p.id ? (
+                      <div className="flex gap-1">
+                        <button type="button" className={btnSecondary} disabled={busy}
+                          onClick={() => {
+                            const edit = pieceEdit;
+                            if (!edit) return;
+                            void run(async () => {
+                            const updated = await laundryApi.patchOrder(orderId, {
+                              version: order.version,
+                              pieces: [{ id: p.id, colour: edit.colour || null,
+                                conditions: edit.type ? [{ type: edit.type, location: edit.location || undefined }] : [] }],
+                            });
+                            setPieceEdit(null);
+                            return { order: updated };
+                            }, "Piece notes saved");
+                          }}>Save</button>
+                        <button type="button" className={btnSecondary} onClick={() => setPieceEdit(null)}>Cancel</button>
+                      </div>
+                    ) : (
+                      <button type="button" className="text-xs font-semibold text-[#0146AD]"
+                        onClick={() => setPieceEdit({ id: p.id, colour: p.colour ?? "", type: p.conditions?.[0]?.type ?? "", location: p.conditions?.[0]?.location ?? "" })}>
+                        Edit notes
+                      </button>
+                    )
+                  ) : null}
+                </td>
               </tr>
             ))}
           </tbody>

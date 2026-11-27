@@ -12,7 +12,7 @@ import { laundryApi, newRequestKey, type LaundryAny, type LaundryLineDraft, type
 import { LAUNDRY_COUNTRY_OPTIONS, isoForCountry, normalizeMobile } from "../../utils/laundryPhone";
 import { printLaundryReceipt, printLaundryTags, type PrintChannel } from "../../utils/laundryPrint";
 import { LaundryShell, btnPrimary, btnSecondary, cardCls } from "./LaundryCommon";
-import { money } from "./laundryFormat";
+import { money, narrow } from "./laundryFormat";
 
 const DRAFT_KEY = "laundry-new-order-draft";
 const GROUP_LABELS: Record<string, string> = {
@@ -389,20 +389,20 @@ export default function LaundryNewOrderPage() {
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   {!perKg ? (
                     <>
-                      <select className={`${selectCls} h-8 w-40`} value={line.service_id}
+                      <select className={`${narrow(selectCls)} h-8 w-40`} value={line.service_id}
                         onChange={(e) => setLine(line.client_ref, { service_id: Number(e.target.value) })}>
                         {unitServices.map((s: LaundryAny) => <option key={s.id} value={s.id}>{s.name}</option>)}
                       </select>
                       <button type="button" className={btnSecondary} aria-label="Less" onClick={() => line.qty > 1 && setLine(line.client_ref, { qty: Number(line.qty) - 1 })}><Minus size={12} /></button>
-                      <input className={`${inputCls} h-8 w-14 text-center`} value={line.qty} inputMode="numeric"
+                      <input className={`${narrow(inputCls)} h-8 w-14 text-center`} value={line.qty} inputMode="numeric"
                         onChange={(e) => setLine(line.client_ref, { qty: Math.max(1, Math.min(200, Number(e.target.value.replace(/\D/g, "")) || 1)) })} />
                       <button type="button" className={btnSecondary} aria-label="More" onClick={() => setLine(line.client_ref, { qty: Number(line.qty) + 1 })}><Plus size={12} /></button>
                     </>
                   ) : (
                     <>
-                      <input className={`${inputCls} h-8 w-24`} value={line.qty} inputMode="decimal" aria-label="Weight in kg"
+                      <input className={`${narrow(inputCls)} h-8 w-24`} value={line.qty} inputMode="decimal" aria-label="Weight in kg"
                         onChange={(e) => setLine(line.client_ref, { qty: Number(e.target.value) || 0 })} /> <span className="text-xs">kg</span>
-                      <input className={`${inputCls} h-8 w-16`} value={line.piece_count ?? 1} inputMode="numeric" aria-label="Bags"
+                      <input className={`${narrow(inputCls)} h-8 w-16`} value={line.piece_count ?? 1} inputMode="numeric" aria-label="Bags"
                         onChange={(e) => setLine(line.client_ref, { piece_count: Math.max(1, Number(e.target.value) || 1) })} /> <span className="text-xs">bags</span>
                     </>
                   )}
@@ -421,9 +421,9 @@ export default function LaundryNewOrderPage() {
                 {canOverride && detailsFor === line.client_ref ? (
                   <div className="mt-1 flex flex-wrap items-center gap-1 text-xs">
                     <span className="text-slate-500">Change rate:</span>
-                    <input className={`${inputCls} h-7 w-24`} inputMode="decimal" aria-label="Changed rate" value={line.rate ?? ""}
+                    <input className={`${narrow(inputCls)} h-7 w-24`} inputMode="decimal" aria-label="Changed rate" value={line.rate ?? ""}
                       onChange={(e) => setLine(line.client_ref, { rate: e.target.value === "" ? null : Number(e.target.value) })} />
-                    <input className={`${inputCls} h-7 min-w-[160px] flex-1`} placeholder="Reason (required)" value={line.override_reason ?? ""}
+                    <input className={`${narrow(inputCls)} h-7 min-w-[160px] flex-1`} placeholder="Reason (required)" value={line.override_reason ?? ""}
                       onChange={(e) => setLine(line.client_ref, { override_reason: e.target.value })} />
                   </div>
                 ) : null}
@@ -452,7 +452,7 @@ export default function LaundryNewOrderPage() {
             <div className="flex justify-between"><span>Sub-total</span><span>{money(preview?.sub_total)}</span></div>
             {canDiscount ? (
               <div className="flex items-center justify-between gap-2"><span>Discount</span>
-                <input className={`${inputCls} h-8 w-28 text-right`} value={draft.discount} inputMode="decimal"
+                <input className={`${narrow(inputCls)} h-8 w-28 text-right`} value={draft.discount} inputMode="decimal"
                   onChange={(e) => update({ discount: Number(e.target.value) || 0 })} /></div>
             ) : null}
             <div className="flex justify-between"><span>Tax ({preview?.tax_mode === "exclusive" ? "excl" : "incl"})</span><span>{money(preview?.tax_amount)}</span></div>
@@ -512,15 +512,15 @@ function PieceNotes({ line, pieceCount, onChange }: { line: LaundryLineDraft; pi
         return (
           <div key={seq} className="flex flex-wrap items-center gap-1 text-xs">
             <span className="w-8 font-semibold text-[#102c57]">#{String(seq).padStart(2, "0")}</span>
-            <input className={`${inputCls} h-7 w-20`} placeholder="Colour" value={piece?.colour ?? ""}
+            <input className={`${narrow(inputCls)} h-7 w-20`} placeholder="Colour" value={piece?.colour ?? ""}
               onChange={(e) => setPiece(seq, { colour: e.target.value })} />
-            <select className={`${selectCls} h-7 w-32`} value={condition?.type ?? ""} aria-label={`Condition piece ${seq}`}
+            <select className={`${narrow(selectCls)} h-7 w-32`} value={condition?.type ?? ""} aria-label={`Condition piece ${seq}`}
               onChange={(e) => setPiece(seq, { conditions: e.target.value ? [{ type: e.target.value, location: condition?.location || undefined }] : [] })}>
               <option value="">No issue</option>
               {CONDITION_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
             {condition ? (
-              <select className={`${selectCls} h-7 w-24`} value={condition.location ?? ""} aria-label={`Location piece ${seq}`}
+              <select className={`${narrow(selectCls)} h-7 w-24`} value={condition.location ?? ""} aria-label={`Location piece ${seq}`}
                 onChange={(e) => setPiece(seq, { conditions: [{ type: condition.type, location: e.target.value || undefined }] })}>
                 {CONDITION_PLACES.map((l) => <option key={l} value={l}>{l || "where?"}</option>)}
               </select>

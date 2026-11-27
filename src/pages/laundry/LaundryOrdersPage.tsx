@@ -7,8 +7,9 @@ import { ScanLine, Search } from "lucide-react";
 import { inputCls, selectCls } from "../../components/Billing/billingStyles";
 import { apiErrorMessage } from "../../utils/apiError";
 import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
+import LaundryCollectAll from "./LaundryCollectAll";
 import { Empty, LaundryShell, StatusBadge, btnPrimary, btnSecondary, tdCls, thCls } from "./LaundryCommon";
-import { money, shortDateTime } from "./laundryFormat";
+import { money, shortDateTime, narrow } from "./laundryFormat";
 
 type Mode = "orders" | "processing" | "handover";
 
@@ -62,6 +63,7 @@ export default function LaundryOrdersPage({ mode = "orders" }: { mode?: Mode }) 
   const [found, setFound] = useState<LaundryAny>(null);
   const [scan, setScan] = useState("");
   const [loading, setLoading] = useState(true);
+  const [collectFor, setCollectFor] = useState<number | null>(null);
 
   const load = useCallback(() => {
     const params: Record<string, unknown> = { limit: 200 };
@@ -139,7 +141,7 @@ export default function LaundryOrdersPage({ mode = "orders" }: { mode?: Mode }) 
         <button type="button" className={btnSecondary} onClick={() => void runLookup()}>Search</button>
         {mode === "orders" ? (
           <>
-            <select className={`${selectCls} w-44`} value={status} onChange={(e) => setStatus(e.target.value)}>
+            <select className={`${narrow(selectCls)} w-44`} value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="">All open & delivered</option>
               <option value="RECEIVED">Received</option>
               <option value="READY">Ready</option>
@@ -147,7 +149,7 @@ export default function LaundryOrdersPage({ mode = "orders" }: { mode?: Mode }) 
               <option value="DELIVERED">Delivered</option>
               <option value="CANCELLED">Cancelled</option>
             </select>
-            <select className={`${selectCls} w-36`} value={due} onChange={(e) => setDue(e.target.value)}>
+            <select className={`${narrow(selectCls)} w-36`} value={due} onChange={(e) => setDue(e.target.value)}>
               <option value="">Any due date</option>
               <option value="today">Due today</option>
               <option value="overdue">Overdue</option>
@@ -172,7 +174,14 @@ export default function LaundryOrdersPage({ mode = "orders" }: { mode?: Mode }) 
         <div className="mb-3 rounded-xl border border-blue-100 bg-blue-50/40 p-3">
           <div className="mb-2 text-xs font-semibold text-[#102c57]">Search result ({found.kind})</div>
           {(found.customers || []).map((c: LaundryAny) => (
-            <div key={c.id} className="text-sm text-slate-700">{c.name} · {c.mobile} · {c.pending_orders} pending · balance {money(c.balance)}</div>
+            <div key={c.id} className="text-sm text-slate-700">
+              {c.name} · {c.mobile} · {c.pending_orders} pending · balance {money(c.balance)}
+              {mode === "handover" && c.ready_orders > 0 ? (
+                collectFor === c.id ? <LaundryCollectAll customer={c} onDone={load} /> : (
+                  <button type="button" className={`${btnSecondary} ml-2 h-7`} onClick={() => setCollectFor(c.id)}>Collect all ready</button>
+                )
+              ) : null}
+            </div>
           ))}
           <div className="mt-2"><OrdersTable rows={found.orders || []} onOpen={open} /></div>
         </div>

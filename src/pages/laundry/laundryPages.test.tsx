@@ -30,9 +30,13 @@ const api = vi.hoisted(() => ({
   services: vi.fn(),
   prices: vi.fn(),
   addons: vi.fn(),
+  patchOrder: vi.fn(),
+  handover: vi.fn(),
+  customerSummary: vi.fn(),
+  savePrices: vi.fn(),
 }));
 vi.mock("../../services/laundry/laundryService", () => ({ laundryApi: api, newRequestKey: (p = "lo") => `${p}-key-1` }));
-vi.mock("../../api/api", () => ({ default: { get: vi.fn(async () => ({ data: { data: [] } })) } }));
+vi.mock("../../api/api", () => ({ default: { get: vi.fn(async (url: string) => ({ data: { data: url === "/branch" ? [{ id: 1, name: "MG Road" }, { id: 2, name: "Edappally" }] : [] } })) } }));
 
 import LaundryNewOrderPage from "./LaundryNewOrderPage";
 import LaundryOrdersPage from "./LaundryOrdersPage";
@@ -134,5 +138,57 @@ describe("Laundry pages", () => {
     view.unmount();
     at("/laundry/reports", <LaundryReportsPage />);
     expect((await screen.findAllByText("Daily Orders & Collections")).length).toBeGreaterThan(0);
+  });
+});
+
+describe("Laundry v5 UI additions", () => {
+  it("Price List: branch rates override the all-branch rate; clearing a branch rate switches it off", async () => {
+    api.services.mockResolvedValue([{ id: 10, name: "Wash & Iron", pricing_basis: "per_unit", is_active: true }]);
+    api.prices.mockResolvedValue([
+      { service_id: 10, garment_type_id: 1, branch_id: null, rate: 40, is_active: true },
+      { service_id: 10, garment_type_id: 1, branch_id: 2, rate: 45, is_active: true },
+    ]);
+    api.savePrices.mockImplementation(async (rows: unknown) => rows);
+    at("/laundry/masters/price-list", <LaundryMastersPage />, "/laundry/masters/:tab");
+    const select = await screen.findByLabelText("Price list branch");
+    expect(((await screen.findByLabelText("Rate")) as HTMLInputElement).value).toBe("40");
+    fireEvent.change(select, { target: { value: "2" } });
+    const cell = screen.getByLabelText("Rate") as HTMLInputElement;
+    expect(cell.value).toBe("45");
+    expect(cell.placeholder).toBe("40");
+    fireEvent.change(cell, { target: { value: "" } });
+    await act(async () => { fireEvent.click(screen.getByText("Save prices")); });
+    expect(api.savePrices).toHaveBeenCalledWith([{ service_id: 10, garment_type_id: 1, branch_id: 2, rate: 45, is_active: false }]);
+  });
+
+  it("Order detail: piece notes are edited after confirmation through PATCH (no lines or prices)", async () => {
+    api.patchOrder.mockResolvedValue(order);
+    at("/laundry/orders/7", <LaundryOrderDetailPage />, "/laundry/orders/:id");
+    fireEvent.click(await screen.findByText("Edit notes"));
+    fireEvent.change(screen.getByPlaceholderText("Colour"), { target: { value: "blue" } });
+    fireEvent.change(screen.getByLabelText("Condition"), { target: { value: "stain" } });
+    fireEvent.change(screen.getByLabelText("Location"), { target: { value: "collar" } });
+    await act(async () => { fireEvent.click(screen.getByText("Save")); });
+    expect(api.patchOrder).toHaveBeenCalledWith(7, { version: 2, pieces: [{ id: 70, colour: "blue", conditions: [{ type: "stain", location: "collar" }] }] });
+  });
+
+  it("Collect all ready: one handover (with its own payment) per order", async () => {
+    api.lookup.mockResolvedValue({ kind: "mobile", orders: [], customers: [{ id: 3, name: "Sajjad", mobile: "+919876543210", pending_orders: 2, ready_orders: 2, balance: 70 }] });
+    api.customerSummary.mockResolvedValue({ orders: [
+      { id: 7, order_no: "LO-00007", token_display: "005", pieces_ready: 1, status: "READY", balance: 40 },
+      { id: 8, order_no: "LO-00008", token_display: "006", pieces_ready: 1, status: "READY", balance: 30 },
+    ] });
+    api.order.mockImplementation(async (id: number) => ({ ...order, id, order_no: `LO-0000${id}`, invoice: { balance: id === 7 ? 40 : 30 },
+      pieces: [{ id: id * 10, status: "READY" }] }));
+    api.handover.mockResolvedValue({ order });
+    at("/laundry/handover", <LaundryOrdersPage mode="handover" />);
+    fireEvent.change(screen.getByPlaceholderText("Mobile / token / order no. / tag / QR"), { target: { value: "9876543210" } });
+    await act(async () => { fireEvent.click(screen.getByText("Search")); });
+    fireEvent.click(await screen.findByText("Collect all ready"));
+    await screen.findByText(/LO-00008 · token 006/);
+    await act(async () => { fireEvent.click(await screen.findByText("Hand over all (2 orders)")); });
+    expect(api.handover).toHaveBeenCalledTimes(2);
+    expect(api.handover.mock.calls[0][1]).toMatchObject({ garment_ids: [70], payment: { method: "CASH", amount: 40 } });
+    expect(api.handover.mock.calls[1][1]).toMatchObject({ garment_ids: [80], payment: { method: "CASH", amount: 30 } });
   });
 });

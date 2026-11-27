@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { inputCls, selectCls } from "../../components/Billing/billingStyles";
 import { apiErrorMessage } from "../../utils/apiError";
 import { exportTableToExcel } from "../../utils/exportToExcel";
+import { narrow } from "./laundryFormat";
 import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
 import { Empty, LaundryShell, btnSecondary, tdCls, thCls } from "./LaundryCommon";
 
@@ -42,11 +43,11 @@ export default function LaundryReportsPage() {
     <LaundryShell page="laundry_reports" tabs={null} title={REPORTS[name]}
       actions={<button type="button" className={btnSecondary} disabled={!rows.length} onClick={exportRows}>Export</button>}>
       <div className="mb-3 flex flex-wrap gap-2">
-        <select className={`${selectCls} w-64`} value={name} onChange={(e) => setParams({ report: e.target.value })}>
+        <select className={`${narrow(selectCls)} w-64`} value={name} onChange={(e) => setParams({ report: e.target.value })}>
           {Object.entries(REPORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
-        <input type="date" className={`${inputCls} w-40`} value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From date" />
-        <input type="date" className={`${inputCls} w-40`} value={to} onChange={(e) => setTo(e.target.value)} aria-label="To date" />
+        <input type="date" className={`${narrow(inputCls)} w-40`} value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From date" />
+        <input type="date" className={`${narrow(inputCls)} w-40`} value={to} onChange={(e) => setTo(e.target.value)} aria-label="To date" />
       </div>
       {rows.length ? (
         <div className="overflow-x-auto rounded-lg border border-slate-200">

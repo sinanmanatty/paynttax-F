@@ -10,7 +10,7 @@ import { useAuthStore } from "../../store/authStore";
 import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
 import { OrdersTable } from "./LaundryOrdersPage";
 import { btnPrimary, btnSecondary, cardCls } from "./LaundryCommon";
-import { money } from "./laundryFormat";
+import { money, narrow } from "./laundryFormat";
 
 const tone: Record<string, string> = {
   blue: "border-blue-200 bg-blue-50 text-blue-800",
@@ -52,7 +52,7 @@ export default function LaundryDashboard() {
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="mr-auto text-lg font-semibold text-[#102c57]">Laundry Dashboard</h1>
           {isAdmin && branches.length > 1 ? (
-            <select className={`${selectCls} w-48`} aria-label="Branch" value={branchId ?? ""}
+            <select className={`${narrow(selectCls)} w-48`} aria-label="Branch" value={branchId ?? ""}
               onChange={(e) => setBranchId(e.target.value ? Number(e.target.value) : null)}>
               <option value="">All branches</option>
               {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
