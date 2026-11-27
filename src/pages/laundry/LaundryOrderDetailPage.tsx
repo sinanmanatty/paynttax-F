@@ -1,0 +1,292 @@
+// Laundry order detail: pieces, mark ready / undo, handover (partial delivery) with
+// payment through the existing Receipt, payment collection, cancellation, reprint
+// and the ready message (spec v5 sections 9.7, 10, 11.8, 12).
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import toast from "react-hot-toast";
+import { Copy, Printer } from "lucide-react";
+import { inputCls, selectCls } from "../../components/Billing/billingStyles";
+import { apiErrorMessage } from "../../utils/apiError";
+import { useAuthStore } from "../../store/authStore";
+import { hasPermission } from "../../utils/permissionAliases";
+import { laundryApi, newRequestKey, type LaundryAny } from "../../services/laundry/laundryService";
+import { printLaundryReceipt, printLaundryTags, type PrintChannel } from "../../utils/laundryPrint";
+import { LaundryShell, StatusBadge, btnDanger, btnPrimary, btnSecondary, cardCls, tdCls, thCls } from "./LaundryCommon";
+import { money, shortDateTime } from "./laundryFormat";
+
+export default function LaundryOrderDetailPage() {
+  const { id } = useParams();
+  const orderId = Number(id);
+  const navigate = useNavigate();
+  const [search] = useSearchParams();
+  const permissions = useAuthStore((s) => s.permissions);
+  const can = (p: string) => hasPermission(permissions, p);
+  const [order, setOrder] = useState<LaundryAny>(null);
+  const [boot, setBoot] = useState<LaundryAny>(null);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [pay, setPay] = useState({ method: "CASH", amount: 0, bankId: null as number | null });
+  const [collectedBy, setCollectedBy] = useState<"customer" | "other">("customer");
+  const [collectorName, setCollectorName] = useState("");
+  const [verification, setVerification] = useState("token");
+  const [overrideReason, setOverrideReason] = useState("");
+  const [cancelReason, setCancelReason] = useState("");
+  const [handoverKey, setHandoverKey] = useState(newRequestKey("ho"));
+  const [dueEdit, setDueEdit] = useState("");
+  const [notesEdit, setNotesEdit] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    laundryApi.order(orderId)
+      .then((data: LaundryAny) => {
+        setOrder(data);
+        setSelected(new Set((data.pieces || []).filter((p: LaundryAny) => p.status === "READY").map((p: LaundryAny) => p.id)));
+        setPay((current) => ({ ...current, amount: Number(data.invoice?.balance || 0) }));
+      })
+      .catch((error) => toast.error(apiErrorMessage(error, "Order not found.")));
+  }, [orderId]);
+
+  useEffect(load, [load]);
+  useEffect(() => {
+    laundryApi.bootstrap().then(setBoot).catch(() => setBoot(null));
+  }, []);
+
+  const run = async (action: () => Promise<LaundryAny>, success: string) => {
+    setBusy(true);
+    try {
+      const result = await action();
+      toast.success(success);
+      if (result?.order) setOrder(result.order);
+      load();
+      return result;
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "The action failed."));
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reprint = async (kind: "receipt" | "tags", channel: PrintChannel, garmentIds?: number[]) => {
+    try {
+      const payload = await laundryApi.printPayload(orderId, kind, garmentIds);
+      const reprintTag = kind === "tags" && !!garmentIds?.length;
+      const ok = kind === "receipt" ? await printLaundryReceipt(payload, channel) : await printLaundryTags(payload, channel, reprintTag);
+      await laundryApi.printEvent(orderId, { kind, result: ok ? (channel === "qz" ? "printed" : "browser") : "failed", garment_ids: garmentIds, reprint: true });
+      if (!ok) toast.error("Printing failed. Try Browser print.");
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "Could not load the print data."));
+    }
+  };
+
+  const copyReadyMessage = async () => {
+    try {
+      const msg = await laundryApi.readyMessage(orderId);
+      await navigator.clipboard?.writeText(msg.text);
+      toast.success("Ready message copied");
+      window.open(msg.whatsapp_url, "_blank", "noopener");
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "Could not build the message."));
+    }
+  };
+
+  const readyIds = useMemo(() => (order?.pieces || []).filter((p: LaundryAny) => p.status === "READY").map((p: LaundryAny) => p.id), [order]);
+  if (!order) return <LaundryShell title="Order"><p className="text-sm text-slate-500">Loading…</p></LaundryShell>;
+
+  const toggle = (pid: number) => setSelected((s) => {
+    const next = new Set(s);
+    if (next.has(pid)) next.delete(pid); else next.add(pid);
+    return next;
+  });
+  const chosen = Array.from(selected);
+  const chosenReceived = (order.pieces || []).filter((p: LaundryAny) => selected.has(p.id) && p.status === "RECEIVED").map((p: LaundryAny) => p.id);
+  const modes = boot?.payment?.modes || [{ code: "CASH", label: "Cash", needs_bank: false }];
+  const needsBank = modes.find((m: LaundryAny) => m.code === pay.method)?.needs_bank;
+  const open = !order.is_cancelled && order.status !== "DELIVERED";
+  const handoverFocus = search.get("tab") === "handover";
+
+  return (
+    <LaundryShell
+      title={`${order.order_no} · Token ${order.token_display}`}
+      subtitle={`${order.customer_name} · ${order.customer_mobile} · ${order.branch_name ?? ""}`}
+      actions={
+        <>
+          <button type="button" className={btnSecondary} onClick={() => navigate("/laundry/orders")}>Back</button>
+          <button type="button" className={btnSecondary} onClick={() => void reprint("receipt", "browser")}><Printer size={14} /> Receipt</button>
+          <button type="button" className={btnSecondary} onClick={() => void reprint("tags", "browser")}><Printer size={14} /> Tags</button>
+          <button type="button" className={btnSecondary} onClick={() => void reprint("receipt", "qz")}>QZ receipt</button>
+          <button type="button" className={btnSecondary} onClick={() => void reprint("tags", "qz")}>QZ tags</button>
+          <button type="button" className={btnSecondary} onClick={() => void copyReadyMessage()}><Copy size={14} /> Ready message</button>
+        </>
+      }
+    >
+      <div className="mb-3 grid gap-3 md:grid-cols-4">
+        <div className={cardCls}><div className="text-xs text-slate-500">Status</div><StatusBadge status={order.status} />
+          {!order.tags_printed && !order.is_cancelled ? <div className="mt-1 text-[11px] font-semibold text-amber-700">Tags not printed</div> : null}</div>
+        <div className={cardCls}><div className="text-xs text-slate-500">Received / Due</div>
+          <div className="text-sm">{shortDateTime(order.received_at_local)}</div><div className="text-sm font-semibold">{shortDateTime(order.promised_at_local)}</div></div>
+        <div className={cardCls}><div className="text-xs text-slate-500">Total · Paid</div>
+          <div className="text-sm">{money(order.grand_total)} · {money(order.invoice?.paid)}</div>
+          <div className="text-xs text-slate-500">Invoice {order.invoice?.invoice_no ?? "-"}</div></div>
+        <div className={cardCls}><div className="text-xs text-slate-500">Balance</div><div className="text-lg font-bold text-[#102c57]">{money(order.invoice?.balance)}</div></div>
+      </div>
+
+      <div className="mb-3 overflow-x-auto rounded-lg border border-slate-200">
+        <table className="w-full min-w-[720px]">
+          <thead><tr>{["", "#", "Tag", "Garment", "Notes", "Status"].map((h) => <th key={h} className={thCls}>{h}</th>)}</tr></thead>
+          <tbody>
+            {(order.pieces || []).map((p: LaundryAny) => (
+              <tr key={p.id}>
+                <td className={tdCls}><input type="checkbox" aria-label={`Select ${p.tag_code}`} checked={selected.has(p.id)}
+                  disabled={p.status === "DELIVERED" || p.status === "CANCELLED"} onChange={() => toggle(p.id)} /></td>
+                <td className={tdCls}>{String(p.piece_seq).padStart(2, "0")}</td>
+                <td className={`${tdCls} font-mono`}>{p.tag_code}</td>
+                <td className={tdCls}>{p.garment_label}</td>
+                <td className={tdCls}>{(p.conditions || []).map((c: LaundryAny) => [c.type, c.location].filter(Boolean).join(" - ")).join(", ") || "-"}</td>
+                <td className={tdCls}><StatusBadge status={p.status} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {open ? (
+        <div className="mb-3 flex flex-wrap gap-2">
+          {can("LAUNDRY_PROCESS") ? (
+            <>
+              <button type="button" className={btnSecondary} disabled={busy} onClick={() => void run(() => laundryApi.ready(orderId, "all", order.version), "All pieces ready")}>Mark all ready</button>
+              <button type="button" className={btnSecondary} disabled={busy || !chosenReceived.length}
+                onClick={() => void run(() => laundryApi.ready(orderId, chosenReceived, order.version), "Selected pieces ready")}>Mark selected ready</button>
+              <button type="button" className={btnSecondary} disabled={busy || !chosen.length}
+                onClick={() => {
+                  const reason = window.prompt("Reason for moving the selected ready pieces back?") || "";
+                  if (reason.trim().length >= 3) void run(() => laundryApi.unready(orderId, chosen, reason, order.version), "Moved back");
+                }}>Undo ready</button>
+            </>
+          ) : null}
+          <button type="button" className={btnSecondary} disabled={!chosen.length} onClick={() => void reprint("tags", "browser", chosen)}>Reprint selected tags</button>
+        </div>
+      ) : null}
+
+      {open && can("LAUNDRY_DELIVERY") ? (
+        <div className={`${cardCls} mb-3 ${handoverFocus ? "ring-2 ring-[#0146AD]/30" : ""}`}>
+          <h2 className="mb-2 text-sm font-semibold text-[#102c57]">Hand over ({chosen.length} of {order.pieces_total - order.pieces_delivered} remaining, {readyIds.length} ready)</h2>
+          <div className="grid gap-2 md:grid-cols-4">
+            <div>
+              <label className="mb-1 block text-xs text-slate-600">Collect now</label>
+              <input className={inputCls} inputMode="decimal" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: Number(e.target.value) || 0 })} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-slate-600">Mode</label>
+              <select className={selectCls} value={pay.method} onChange={(e) => setPay({ ...pay, method: e.target.value, bankId: null })}>
+                {modes.map((m: LaundryAny) => <option key={m.code} value={m.code}>{m.label}</option>)}
+              </select>
+            </div>
+            {needsBank ? (
+              <div>
+                <label className="mb-1 block text-xs text-slate-600">Bank</label>
+                <select className={selectCls} value={pay.bankId ?? ""} onChange={(e) => setPay({ ...pay, bankId: e.target.value ? Number(e.target.value) : null })}>
+                  <option value="">Choose bank</option>
+                  {(boot?.payment?.banks || []).map((b: LaundryAny) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+              </div>
+            ) : null}
+            <div>
+              <label className="mb-1 block text-xs text-slate-600">Verified by</label>
+              <select className={selectCls} value={verification} onChange={(e) => setVerification(e.target.value)}>
+                <option value="token">Token</option><option value="receipt_qr">Receipt QR</option><option value="mobile">Mobile</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-slate-600">Collected by</label>
+              <select className={selectCls} value={collectedBy} onChange={(e) => setCollectedBy(e.target.value as "customer" | "other")}>
+                <option value="customer">Customer</option><option value="other">Someone else</option>
+              </select>
+            </div>
+            {collectedBy === "other" ? (
+              <div><label className="mb-1 block text-xs text-slate-600">Name *</label>
+                <input className={inputCls} value={collectorName} onChange={(e) => setCollectorName(e.target.value)} /></div>
+            ) : null}
+            {can("LAUNDRY_OVERRIDE") ? (
+              <div className="md:col-span-2"><label className="mb-1 block text-xs text-slate-600">Override reason (balance due or pieces not ready)</label>
+                <input className={inputCls} value={overrideReason} onChange={(e) => setOverrideReason(e.target.value)} /></div>
+            ) : null}
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" className={btnPrimary} disabled={busy || !chosen.length || (needsBank && pay.amount > 0 && !pay.bankId)}
+              onClick={async () => {
+                const result = await run(() => laundryApi.handover(orderId, {
+                  idempotency_key: handoverKey, garment_ids: chosen, version: order.version,
+                  payment: pay.amount > 0 ? { method: pay.method, amount: pay.amount, bank_id: pay.bankId } : null,
+                  collected_by: collectedBy, collected_by_name: collectorName || null, verification,
+                  override: overrideReason.trim().length >= 3, override_reason: overrideReason || null,
+                }), "Handed over");
+                setHandoverKey(newRequestKey("ho"));
+                if (result) setOverrideReason("");
+              }}>HAND OVER {chosen.length} PIECES</button>
+            {can("RECEIPT") ? (
+              <button type="button" className={btnSecondary} disabled={busy || pay.amount <= 0 || (needsBank && !pay.bankId)}
+                onClick={() => void run(() => laundryApi.payment(orderId, {
+                  method: pay.method, amount: pay.amount, bank_id: pay.bankId, idempotency_key: newRequestKey("pay"),
+                }), "Payment saved")}>Take payment only</button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {open ? (
+        <div className={`${cardCls} mb-3 flex flex-wrap items-end gap-2`}>
+          <div>
+            <label className="mb-1 block text-xs text-slate-600">Change due date</label>
+            <input type="datetime-local" className={inputCls} value={dueEdit} onChange={(e) => setDueEdit(e.target.value)} />
+          </div>
+          <div className="min-w-[220px] flex-1">
+            <label className="mb-1 block text-xs text-slate-600">Order notes</label>
+            <input className={inputCls} value={notesEdit ?? order.notes ?? ""} onChange={(e) => setNotesEdit(e.target.value)} />
+          </div>
+          <button type="button" className={btnSecondary} disabled={busy || (!dueEdit && notesEdit === null)}
+            onClick={() => void run(async () => {
+              const updated = await laundryApi.patchOrder(orderId, {
+                ...(dueEdit ? { promised_at: dueEdit } : {}), ...(notesEdit !== null ? { notes: notesEdit } : {}), version: order.version,
+              });
+              setDueEdit("");
+              setNotesEdit(null);
+              return { order: updated };
+            }, "Order updated")}>Save changes</button>
+        </div>
+      ) : null}
+
+      {!order.is_cancelled && order.pieces_delivered === 0 && can("LAUNDRY_CANCEL") ? (
+        <div className={`${cardCls} mb-3 flex flex-wrap items-end gap-2`}>
+          <div className="min-w-[260px] flex-1">
+            <label className="mb-1 block text-xs text-slate-600">Cancel order: reason (payments are reversed through the existing receipt and invoice cancellation)</label>
+            <input className={inputCls} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
+          </div>
+          <button type="button" className={btnDanger} disabled={busy || cancelReason.trim().length < 3}
+            onClick={() => window.confirm(`Cancel ${order.order_no}?`) &&
+              void run(() => laundryApi.cancel(orderId, cancelReason, newRequestKey("cx")), "Order cancelled")}>Cancel order</button>
+        </div>
+      ) : null}
+
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className={cardCls}>
+          <h3 className="mb-1 text-sm font-semibold text-[#102c57]">Lines</h3>
+          {(order.lines || []).map((l: LaundryAny) => (
+            <div key={l.id} className="flex justify-between text-sm"><span>{l.description} × {Number(l.qty)}</span><span>{money(l.amount)}</span></div>
+          ))}
+          {(order.addons || []).map((a: LaundryAny) => (
+            <div key={a.id} className="flex justify-between text-sm"><span>+ {a.name} × {Number(a.qty)}</span><span>{money(a.amount)}</span></div>
+          ))}
+          {order.cancel_reason ? <p className="mt-2 text-xs text-red-600">Cancelled: {order.cancel_reason}</p> : null}
+        </div>
+        <div className={cardCls}>
+          <h3 className="mb-1 text-sm font-semibold text-[#102c57]">History</h3>
+          <div className="max-h-64 overflow-y-auto text-xs">
+            {(order.events || []).map((e: LaundryAny, i: number) => (
+              <div key={i} className="border-b border-slate-100 py-1">{shortDateTime(e.at)} · {e.event}{e.to_status ? ` → ${e.to_status}` : ""} · {e.username || ""} {e.note ? `· ${e.note}` : ""}</div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </LaundryShell>
+  );
+}

@@ -25,6 +25,12 @@ import Signup from "../pages/Signup";
 // ======================================================
 
 import Dashboard from "../pages/dashboards/Dashboard";
+import LaundryNewOrderPage from "../pages/laundry/LaundryNewOrderPage";
+import LaundryOrdersPage from "../pages/laundry/LaundryOrdersPage";
+import LaundryOrderDetailPage from "../pages/laundry/LaundryOrderDetailPage";
+import LaundryMastersPage from "../pages/laundry/LaundryMastersPage";
+import LaundrySettingsPage from "../pages/laundry/LaundrySettingsPage";
+import LaundryReportsPage from "../pages/laundry/LaundryReportsPage";
 import KDSPage from "../pages/kds/KDSPage";
 import WaiterTableGrid from "../pages/waiter/WaiterTableGrid";
 import WaiterOrderScreen from "../pages/waiter/WaiterOrderScreen";
@@ -218,6 +224,19 @@ export default function AppRoutes() {
           </ProtectedRoute>
         }
       />
+
+
+      {/* ====================================================== */}
+      {/* LAUNDRY (Laundry & Dry Cleaning, Phase 1): LAUNDRY companies only */}
+      {/* ====================================================== */}
+      <Route path="/laundry/new" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_ORDER" requiresCategory={["LAUNDRY"]}><LaundryNewOrderPage /></ProtectedRoute>} />
+      <Route path="/laundry/orders" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_ORDER" requiresCategory={["LAUNDRY"]}><LaundryOrdersPage mode="orders" /></ProtectedRoute>} />
+      <Route path="/laundry/orders/:id" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_ORDER" requiresCategory={["LAUNDRY"]}><LaundryOrderDetailPage /></ProtectedRoute>} />
+      <Route path="/laundry/processing" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_PROCESS" requiresCategory={["LAUNDRY"]}><LaundryOrdersPage mode="processing" /></ProtectedRoute>} />
+      <Route path="/laundry/handover" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_DELIVERY" requiresCategory={["LAUNDRY"]}><LaundryOrdersPage mode="handover" /></ProtectedRoute>} />
+      <Route path="/laundry/masters/:tab" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_MASTERS" requiresCategory={["LAUNDRY"]}><LaundryMastersPage /></ProtectedRoute>} />
+      <Route path="/laundry/settings" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_SETTINGS" requiresCategory={["LAUNDRY"]}><LaundrySettingsPage /></ProtectedRoute>} />
+      <Route path="/laundry/reports" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_REPORT" requiresCategory={["LAUNDRY"]}><LaundryReportsPage /></ProtectedRoute>} />
 
       {/* Kitchen Display Screen -- kitchen_staff is force-redirected here
           by ProtectedRoute from every other route (see

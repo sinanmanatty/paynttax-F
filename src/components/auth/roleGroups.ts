@@ -9,6 +9,7 @@ export type BusinessCategory =
   | "BAKERY"
   | "WHOLESALE"
   | "PHARMACY"
+  | "LAUNDRY"
   | "SELECT_ALL";
 
 export type CategoryPermission = {
@@ -51,6 +52,10 @@ export const BUSINESS_CATEGORIES: {
   {
     value: "PHARMACY",
     label: "Pharmacy",
+  },
+  {
+    value: "LAUNDRY",
+    label: "Laundry & Dry Cleaning",
   },
   {
     value: "SELECT_ALL",
@@ -1017,7 +1022,92 @@ export const CATEGORY_PERMISSIONS: Record<
   SELECT_ALL: [
     {
       label: "Full Access",
-      permissions: Object.values(PERMISSIONS),
+      // Full Access never includes Laundry (spec D2/F4): the LAUNDRY_* codes
+      // are left out so this list stays exactly what it was before Laundry.
+      permissions: Object.values(PERMISSIONS).filter((p) => !p.startsWith("LAUNDRY_")),
+    },
+  ],
+
+  // ============================================================
+  // LAUNDRY (Laundry & Dry Cleaning, Phase 1)
+  // Same list as the backend allow-list (common/categoryModules.py):
+  // no POS, Sales, Purchase, Inventory, KOT, Offers, Credit Note.
+  // ============================================================
+  LAUNDRY: [
+    { label: "Dashboard", permissions: [PERMISSIONS.DASHBOARD] },
+    {
+      label: "Laundry",
+      permissions: [
+        PERMISSIONS.LAUNDRY_ORDER,
+        PERMISSIONS.LAUNDRY_PROCESS,
+        PERMISSIONS.LAUNDRY_DELIVERY,
+        PERMISSIONS.LAUNDRY_CANCEL,
+        PERMISSIONS.LAUNDRY_DISCOUNT,
+        PERMISSIONS.LAUNDRY_PRICE_OVERRIDE,
+        PERMISSIONS.LAUNDRY_OVERRIDE,
+      ],
+    },
+    { label: "Laundry Masters", permissions: [PERMISSIONS.LAUNDRY_MASTERS] },
+    // SERVICE_INVOICE only because the Service Invoices list API needs it; manual
+    // creation stays blocked for LAUNDRY by the backend route gate (spec F18).
+    { label: "Billing", permissions: [PERMISSIONS.SERVICE_REPORT, PERMISSIONS.SERVICE_INVOICE, PERMISSIONS.RECEIPT] },
+    {
+      label: "Accounts",
+      permissions: [
+        PERMISSIONS.ACCOUNTS,
+        PERMISSIONS.ACCOUNTS_RECEIVABLE,
+        PERMISSIONS.PAYMENT,
+        PERMISSIONS.JOURNAL,
+        PERMISSIONS.PETTY_CASH,
+        PERMISSIONS.BANK_RECONCILIATION,
+      ],
+    },
+    {
+      label: "Creation",
+      permissions: [
+        PERMISSIONS.CREATION,
+        PERMISSIONS.CUSTOMER,
+        PERMISSIONS.BRANCH,
+        PERMISSIONS.USERS,
+        PERMISSIONS.EMPLOYEE,
+        PERMISSIONS.LEDGER,
+        PERMISSIONS.ACCOUNT_GROUPS,
+        PERMISSIONS.BANK,
+        PERMISSIONS.TAX_MASTER,
+      ],
+    },
+    {
+      label: "Report",
+      permissions: [
+        PERMISSIONS.REPORT,
+        PERMISSIONS.LAUNDRY_REPORT,
+        PERMISSIONS.CHEQUE_REPORT,
+        PERMISSIONS.CHEQUE_REGISTER_REPORT,
+        PERMISSIONS.PDC_REPORT,
+        PERMISSIONS.TAX_REPORT,
+        PERMISSIONS.OUTPUT_TAX_REPORT,
+        PERMISSIONS.TAX_SUMMARY_REPORT,
+        PERMISSIONS.FINAL_REPORT,
+        PERMISSIONS.PROFIT_LOSS_REPORT,
+        PERMISSIONS.BALANCE_SHEET_REPORT,
+        PERMISSIONS.TRIAL_BALANCE_REPORT,
+        PERMISSIONS.LEDGER_REPORT,
+        PERMISSIONS.DAY_BOOK_REPORT,
+        PERMISSIONS.CASH_BOOK_REPORT,
+        PERMISSIONS.BANK_BOOK_REPORT,
+        PERMISSIONS.USER_ACTIVITY_REPORT,
+        PERMISSIONS.AUDIT_REPORT,
+        PERMISSIONS.BRANCH_REPORT,
+      ],
+    },
+    {
+      label: "Settings",
+      permissions: [
+        PERMISSIONS.SETTINGS,
+        PERMISSIONS.COMPANY_SETTINGS,
+        PERMISSIONS.TAX_SETTINGS,
+        PERMISSIONS.LAUNDRY_SETTINGS,
+      ],
     },
   ],
 };

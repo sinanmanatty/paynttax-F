@@ -16,6 +16,7 @@ import type { CreationListPageConfig } from "../../components/creation/CreationL
 import { apiErrorMessage } from "../../utils/apiError";
 import { isValidOptionalEmail } from "../../utils/emailValidation";
 import PartyExpandedDetails from "../../components/creation/PartyExpandedDetails";
+import LaundryCustomerHistory from "../laundry/LaundryCustomerHistory";
 
 const printColumns = [
   { key: "ledger_name", label: "Customer Name" },
@@ -58,6 +59,8 @@ function buildPayload(f: any) {
 export default function CustomerPage() {
   const role = useAuthStore((state) => state.role);
   const isAdmin = role === "admin";
+  // LAUNDRY companies also see the customer's Laundry orders in the expanded row.
+  const isLaundry = useAuthStore((state) => state.businessCategory) === "LAUNDRY";
   const columns = customerColumns(isAdmin);
 
   const config: CreationListPageConfig<Customer> = {
@@ -81,7 +84,12 @@ export default function CustomerPage() {
     },
     printColumns,
     expandable: true,
-    renderExpanded: (row) => <PartyExpandedDetails party={row} type="customer" />,
+    renderExpanded: (row) => (
+      <>
+        <PartyExpandedDetails party={row} type="customer" />
+        {isLaundry ? <LaundryCustomerHistory customerId={Number(row.id)} /> : null}
+      </>
+    ),
     buildPayload,
     customSubmit: async ({ mode, formData, selectedRow, reload, reloadSummary, setError, closeDrawer }) => {
       if (

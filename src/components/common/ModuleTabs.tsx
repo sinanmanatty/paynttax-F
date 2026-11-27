@@ -63,6 +63,20 @@ const creationTabs: ModuleTab[] = inventorySubmenuItems.map((item) => ({
 }));
 
 // Accounting module header tabs per AG-UX-02 preferred order
+const laundryTabs: ModuleTab[] = [
+  { name: "New Order", path: "/laundry/new", permission: "LAUNDRY_ORDER", requiresCategory: ["LAUNDRY"] },
+  { name: "Orders", path: "/laundry/orders", permission: "LAUNDRY_ORDER", requiresCategory: ["LAUNDRY"] },
+  { name: "Processing", path: "/laundry/processing", permission: "LAUNDRY_PROCESS", requiresCategory: ["LAUNDRY"] },
+  { name: "Ready & Handover", path: "/laundry/handover", permission: "LAUNDRY_DELIVERY", requiresCategory: ["LAUNDRY"] },
+];
+
+const laundryMastersTabs: ModuleTab[] = [
+  { name: "Garments", path: "/laundry/masters/garments", permission: "LAUNDRY_MASTERS", requiresCategory: ["LAUNDRY"] },
+  { name: "Services", path: "/laundry/masters/services", permission: "LAUNDRY_MASTERS", requiresCategory: ["LAUNDRY"] },
+  { name: "Price List", path: "/laundry/masters/price-list", permission: "LAUNDRY_MASTERS", requiresCategory: ["LAUNDRY"] },
+  { name: "Add-ons", path: "/laundry/masters/addons", permission: "LAUNDRY_MASTERS", requiresCategory: ["LAUNDRY"] },
+];
+
 const accountingTabs: ModuleTab[] = [
   { name: "Payment", path: "/accounting/payment", permission: "PAYMENT" },
   { name: "Receipt", path: "/accounting/receipt", permission: "RECEIPT" },
@@ -103,7 +117,7 @@ const savedTabScroll: Partial<Record<string, number>> = {};
 export default function ModuleTabs({
   type = "billing",
 }: {
-  type?: "billing" | "inventory" | "creation" | "kot" | "accounting";
+  type?: "billing" | "inventory" | "creation" | "kot" | "accounting" | "laundry" | "laundryMasters";
 }) {
   const location = useLocation();
   const permissions = useAuthStore((state) => state.permissions);
@@ -140,7 +154,11 @@ export default function ModuleTabs({
           ? creationTabs
           : type === "accounting"
             ? accountingTabs
-            : billingTabs;
+            : type === "laundry"
+              ? laundryTabs
+              : type === "laundryMasters"
+                ? laundryMastersTabs
+                : billingTabs;
 
   const filteredTabs = tabs.filter((tab) => {
     if (

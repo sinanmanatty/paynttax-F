@@ -52,6 +52,9 @@ type SettingBase = {
   permission?: string;
   // Entry is hidden unless the tenant's business category is one of these.
   requiresCategory?: string[];
+  // Entry is hidden for these business categories (Laundry: no stock, tracking,
+  // costing or barcode designer). Absent on every pre-Laundry entry check.
+  excludeCategories?: string[];
 };
 
 export type ToggleSetting = SettingBase & {
@@ -222,6 +225,7 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
   },
   {
     id: "barcode-designer",
+    excludeCategories: ["LAUNDRY"],
     kind: "link",
     category: "general",
     group: "Printing",
@@ -237,6 +241,7 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
   // -------------------------------------------------------------- Inventory
   {
     id: "allow-negative-stock",
+    excludeCategories: ["LAUNDRY"],
     kind: "toggle",
     category: "inventory",
     group: "Stock policy",
@@ -253,6 +258,7 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
 
   {
     id: "expiry-sale-policy",
+    excludeCategories: ["LAUNDRY"],
     kind: "select",
     category: "inventory",
     group: "Stock policy",
@@ -269,6 +275,7 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
   // Tracking is a per-product property (Item > Pricing/Stock options); there is deliberately no company-wide switch.
   {
     id: "tracking-batch",
+    excludeCategories: ["LAUNDRY"],
     kind: "link",
     category: "inventory",
     group: "Tracking configuration",
@@ -283,6 +290,7 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
   },
   {
     id: "tracking-serial",
+    excludeCategories: ["LAUNDRY"],
     kind: "link",
     category: "inventory",
     group: "Tracking configuration",
@@ -299,6 +307,7 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
   // ------------------------------------------------------------- Accounting
   {
     id: "inventory-costing",
+    excludeCategories: ["LAUNDRY"],
     kind: "info",
     category: "accounting",
     group: "Inventory costing",
@@ -371,6 +380,20 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
 
   // -------------------------------------------------------------- Dashboard
   {
+    id: "laundry-settings",
+    category: "general",
+    group: "Laundry",
+    label: "Laundry Settings",
+    description: "Turnaround, express, tokens, receipt terms and garment-tag output for Laundry orders.",
+    scope: "tenant",
+    keywords: ["laundry", "dry cleaning", "token", "tags", "terms"],
+    permission: "LAUNDRY_SETTINGS",
+    requiresCategory: ["LAUNDRY"],
+    kind: "link",
+    to: "/laundry/settings",
+    linkLabel: "Open",
+  },
+  {
     id: "dashboard-shortcuts",
     kind: "link",
     category: "dashboard",
@@ -391,6 +414,7 @@ export function isEntryVisible(entry: SettingEntry, ctx: SettingsContext): boole
     const category = (ctx.businessCategory ?? "").toUpperCase();
     if (!entry.requiresCategory.includes(category)) return false;
   }
+  if (entry.excludeCategories?.includes((ctx.businessCategory ?? "").toUpperCase())) return false;
   return true;
 }
 

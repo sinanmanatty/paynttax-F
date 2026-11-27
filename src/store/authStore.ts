@@ -26,7 +26,8 @@ export type BusinessCategory =
   | "CAFE"
   | "BAKERY"
   | "WHOLESALE"
-  | "PHARMACY";
+  | "PHARMACY"
+  | "LAUNDRY";
 
 const normalizeBusinessCategory = (category: BusinessCategory | null | undefined) =>
   category ? (category.trim().toUpperCase() as BusinessCategory) : null;

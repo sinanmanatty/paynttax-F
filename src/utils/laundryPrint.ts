@@ -1,0 +1,292 @@
+// Laundry receipt and garment-tag printing (spec v5 section 11).
+// Uses ONLY the existing print settings (thermalReceiptWidth, thermalShowQrCode,
+// barcode label size) and the existing QZ Tray raw printing (printRawEscPos).
+// Printer and scanner capabilities are NOT assumed (Q1/Q2 pending hardware
+// verification): barcode on/off and the tag output are Laundry Settings, and a
+// receipt QR is only sent as the printer's native ESC/POS QR command.
+import JsBarcode from "jsbarcode";
+import { printRawEscPos } from "./PrintService";
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Any = any;
+
+const ESC = "\x1B";
+const GS = "\x1D";
+export const CMD = {
+  init: `${ESC}@`,
+  codePage: `${ESC}t\x00`,
+  left: `${ESC}a\x00`,
+  center: `${ESC}a\x01`,
+  boldOn: `${ESC}E\x01`,
+  boldOff: `${ESC}E\x00`,
+  normal: `${GS}!\x00`,
+  double: `${GS}!\x11`,
+  big: `${GS}!\x33`,
+  cut: `${ESC}i`,
+  feed: (n: number) => `${ESC}d${String.fromCharCode(n)}`,
+};
+
+export function columnsFor(width: string | null | undefined): number {
+  return String(width || "").startsWith("80") ? 48 : 32;
+}
+
+// PC437 has no rupee sign; non-ASCII text falls back to plain ASCII.
+export function ascii(text: unknown): string {
+  return String(text ?? "")
+    .replace(/₹/g, "Rs.")
+    .replace(/[·•]/g, "-")
+    .replace(/[–—]/g, "-")
+    .replace(/[^\x20-\x7E\n]/g, "");
+}
+
+const pad = (text: string, width: number) => (text.length >= width ? text.slice(0, width) : text + " ".repeat(width - text.length));
+const padLeft = (text: string, width: number) => (text.length >= width ? text.slice(0, width) : " ".repeat(width - text.length) + text);
+const money = (value: unknown) => Number(value || 0).toFixed(2);
+
+export function wrap(text: string, width: number): string[] {
+  const out: string[] = [];
+  for (const paragraph of ascii(text).split("\n")) {
+    let line = "";
+    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+      if ((line + " " + word).trim().length > width) {
+        if (line) out.push(line);
+        line = word.length > width ? word.slice(0, width) : word;
+      } else {
+        line = (line + " " + word).trim();
+      }
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+const rule = (cols: number) => "-".repeat(cols);
+const twoCol = (left: string, right: string, cols: number) =>
+  pad(ascii(left), cols - Math.max(right.length, 1) - 1) + " " + padLeft(ascii(right), Math.max(right.length, 1));
+
+function code128(data: string): string {
+  const payload = `{B${data}`;
+  return `${GS}h\x50${GS}w\x02${GS}H\x00${GS}k\x49${String.fromCharCode(payload.length)}${payload}`;
+}
+
+function nativeQr(data: string): string {
+  const len = data.length + 3;
+  const pL = String.fromCharCode(len % 256);
+  const pH = String.fromCharCode(Math.floor(len / 256));
+  return (
+    `${GS}(k\x04\x00\x31\x41\x32\x00` + // model 2
+    `${GS}(k\x03\x00\x31\x43\x05` + // module size 5
+    `${GS}(k\x03\x00\x31\x45\x31` + // error correction M
+    `${GS}(k${pL}${pH}\x31\x50\x30${data}` + // store
+    `${GS}(k\x03\x00\x31\x51\x30` // print
+  );
+}
+
+export function buildReceiptEscPos(payload: Any): string {
+  const r = payload.receipt;
+  const thermal = payload.print?.thermal || {};
+  const company = payload.print?.company || {};
+  const cols = columnsFor(thermal.thermalReceiptWidth);
+  const wide = cols >= 48;
+  const out: string[] = [CMD.init, CMD.codePage, CMD.center, CMD.boldOn];
+  if (!thermal.hideThermalHeader) {
+    out.push(`${ascii(company.name || thermal.thermalHeaderText || "")}\n`, CMD.boldOff);
+    for (const line of wrap(company.address || "", cols)) if (line) out.push(`${line}\n`);
+    if (company.phone) out.push(`Ph ${ascii(company.phone)}\n`);
+    if (company.tax_number) out.push(`${ascii(company.tax_number)}\n`);
+  }
+  out.push(CMD.boldOff, `${rule(cols)}\n`, "TOKEN\n", CMD.big, `${ascii(r.token)}\n`, CMD.normal);
+  if (r.is_express) out.push(CMD.boldOn, "*** EXPRESS ***\n", CMD.boldOff);
+  out.push(`${rule(cols)}\n`, CMD.left);
+  out.push(`${twoCol(`Order: ${r.order_no}`, r.invoice_no ? `Inv: ${r.invoice_no}` : "", cols)}\n`);
+  out.push(`In : ${ascii(String(r.received_at || "").replace("T", " "))}\n`);
+  out.push(CMD.boldOn, `Due: ${ascii(String(r.promised_at || "").replace("T", " "))}\n`, CMD.boldOff);
+  out.push(`Cust: ${ascii(r.customer_name)}\n`, `Mob : ${ascii(r.customer_mobile)}\n`, `${rule(cols)}\n`);
+  if (wide) out.push(`${pad("Item / Service", 26)}${padLeft("Qty", 5)}${padLeft("Rate", 8)}${padLeft("Amt", 9)}\n`);
+  else out.push(`${pad("Item / Service", 18)}${padLeft("Qty", 5)}${padLeft("Amt", 9)}\n`);
+  for (const line of r.lines || []) {
+    const qty = Number(line.qty) % 1 ? Number(line.qty).toFixed(3) : String(Number(line.qty));
+    const name = ascii(line.description);
+    if (wide) {
+      out.push(`${pad(name, 26)}${padLeft(qty, 5)}${padLeft(money(line.rate), 8)}${padLeft(money(line.amount), 9)}\n`);
+      if (name.length > 26) out.push(`  ${name.slice(26, 26 + cols - 2)}\n`);
+    } else {
+      out.push(`${pad(name, 18)}${padLeft(qty, 5)}${padLeft(money(line.amount), 9)}\n`);
+      if (name.length > 18) out.push(`  ${name.slice(18, 18 + cols - 2)}\n`);
+    }
+  }
+  for (const addon of r.addons || []) out.push(`${twoCol(`+ ${addon.name} x${Number(addon.qty)}`, money(addon.amount), cols)}\n`);
+  out.push(`${rule(cols)}\n`);
+  out.push(`${twoCol(`Pieces: ${r.pieces_total}   Total`, money(r.grand_total), cols)}\n`);
+  if (Number(r.discount_amount)) out.push(`${twoCol("Discount", money(r.discount_amount), cols)}\n`);
+  out.push(`${twoCol(`Tax (${r.tax_mode === "inclusive" ? "incl" : "excl"})`, money(r.tax_amount), cols)}\n`);
+  out.push(`${twoCol("Paid", money(r.paid), cols)}\n`, CMD.boldOn, `${twoCol("BALANCE", money(r.balance), cols)}\n`, CMD.boldOff);
+  if ((r.conditions || []).length) {
+    out.push(`${rule(cols)}\n`, "Noted at receipt (pre-existing):\n");
+    for (const c of r.conditions) {
+      const notes = (c.conditions || []).map((x: Any) => [x.type, x.location].filter(Boolean).join(" - ")).join(", ");
+      for (const line of wrap(`#${String(c.piece_seq).padStart(2, "0")} ${c.garment_label}: ${notes}`, cols)) out.push(`${line}\n`);
+    }
+  }
+  out.push(`${rule(cols)}\n`, CMD.center);
+  if (thermal.thermalShowQrCode && r.qr) out.push(nativeQr(r.qr), "\n");
+  else out.push(CMD.double, `${ascii(r.order_no)}\n`, CMD.normal);
+  for (const line of wrap("Show this receipt or token to collect.", cols)) out.push(`${line}\n`);
+  out.push(CMD.left);
+  for (const line of wrap(r.terms || "", cols)) out.push(`${line}\n`);
+  if (!thermal.hideThermalFooter && thermal.thermalFooterText) out.push(CMD.center, `${ascii(thermal.thermalFooterText)}\n`, CMD.left);
+  out.push(CMD.feed(4), CMD.cut);
+  return out.join("");
+}
+
+export function buildTagsEscPos(payload: Any, reprint = false): string {
+  const thermal = payload.print?.thermal || {};
+  const cols = columnsFor(thermal.thermalReceiptWidth);
+  const barcode = payload.settings?.tag_barcode !== false;
+  const out: string[] = [CMD.init, CMD.codePage];
+  for (const tag of payload.tags || []) {
+    const seq = `${String(tag.piece_seq).padStart(2, "0")}/${tag.pieces_total}${reprint ? " R" : ""}`;
+    out.push(CMD.left, CMD.double, `${ascii(tag.token)} `, CMD.normal, `${twoCol(ascii(tag.order_no), seq, cols - 8)}\n`);
+    out.push(CMD.boldOn, `${ascii(tag.garment_label).toUpperCase()}${tag.is_express ? "  EXP" : ""}\n`, CMD.boldOff);
+    out.push(`${ascii(tag.service).slice(0, cols)}\n`);
+    out.push(`${twoCol(`Due ${ascii(String(tag.due || "").replace("T", " ").slice(5, 16))}`, ascii(tag.branch_name || ""), cols)}\n`);
+    if (barcode) out.push(CMD.center, code128(tag.tag_code), "\n", ascii(tag.tag_code), "\n", CMD.left);
+    else out.push(CMD.center, CMD.double, `${ascii(tag.tag_code)}\n`, CMD.normal, CMD.left);
+    if ((tag.conditions || []).length) out.push(`! ${ascii(tag.conditions.join(", ")).slice(0, cols - 2)}\n`);
+    out.push(CMD.feed(3), CMD.cut);
+  }
+  return out.join("");
+}
+
+// ── Browser fallback (existing OS print dialog) ──────────────────────────────
+
+const esc = (value: unknown) =>
+  String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
+
+function pageWidthMm(payload: Any): number {
+  return columnsFor(payload.print?.thermal?.thermalReceiptWidth) >= 48 ? 72 : 48;
+}
+
+export function buildReceiptHtml(payload: Any): string {
+  const r = payload.receipt;
+  const company = payload.print?.company || {};
+  const lines = (r.lines || []).map((l: Any) =>
+    `<tr><td>${esc(l.description)}</td><td class="n">${esc(Number(l.qty))}</td><td class="n">${money(l.amount)}</td></tr>`).join("");
+  const addons = (r.addons || []).map((a: Any) =>
+    `<tr><td>+ ${esc(a.name)}</td><td class="n">${esc(Number(a.qty))}</td><td class="n">${money(a.amount)}</td></tr>`).join("");
+  const conditions = (r.conditions || []).map((c: Any) =>
+    `<div>#${String(c.piece_seq).padStart(2, "0")} ${esc(c.garment_label)}: ${esc((c.conditions || []).map((x: Any) => [x.type, x.location].filter(Boolean).join(" - ")).join(", "))}</div>`).join("");
+  return `<div class="sheet" data-laundry-print="receipt">
+    <div class="c b">${esc(company.name)}</div>
+    ${company.address ? `<div class="c">${esc(company.address)}</div>` : ""}
+    ${company.tax_number ? `<div class="c">${esc(company.tax_number)}</div>` : ""}
+    <hr/><div class="c">TOKEN</div><div class="token c">${esc(r.token)}</div>
+    ${r.is_express ? '<div class="c b">*** EXPRESS ***</div>' : ""}<hr/>
+    <div>Order: <b>${esc(r.order_no)}</b>${r.invoice_no ? ` &nbsp; Inv: ${esc(r.invoice_no)}` : ""}</div>
+    <div>In: ${esc(String(r.received_at || "").replace("T", " "))}</div>
+    <div class="b">Due: ${esc(String(r.promised_at || "").replace("T", " "))}</div>
+    <div>${esc(r.customer_name)} &nbsp; ${esc(r.customer_mobile)}</div><hr/>
+    <table><thead><tr><th>Item / Service</th><th class="n">Qty</th><th class="n">Amt</th></tr></thead><tbody>${lines}${addons}</tbody></table><hr/>
+    <table><tbody>
+      <tr><td>Pieces ${esc(r.pieces_total)} &nbsp; Total</td><td class="n">${money(r.grand_total)}</td></tr>
+      ${Number(r.discount_amount) ? `<tr><td>Discount</td><td class="n">${money(r.discount_amount)}</td></tr>` : ""}
+      <tr><td>Tax (${r.tax_mode === "inclusive" ? "incl" : "excl"})</td><td class="n">${money(r.tax_amount)}</td></tr>
+      <tr><td>Paid</td><td class="n">${money(r.paid)}</td></tr>
+      <tr class="b"><td>BALANCE</td><td class="n">${money(r.balance)}</td></tr>
+    </tbody></table>
+    ${conditions ? `<hr/><div class="b">Noted at receipt (pre-existing):</div>${conditions}` : ""}
+    <hr/><div class="c big">${esc(r.order_no)}</div><div class="c">Show this receipt or token to collect.</div>
+    <div class="terms">${esc(r.terms).replace(/\n/g, "<br/>")}</div>
+  </div>`;
+}
+
+export function tagBarcodeSvg(code: string, moduleMm = 0.25, heightMm = 10): string {
+  if (typeof document === "undefined") return "";
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  try {
+    JsBarcode(svg, code, { format: "CODE128", width: 1, height: 40, margin: 10, displayValue: false });
+  } catch {
+    return "";
+  }
+  const modules = Number(svg.getAttribute("width")) || 0;
+  if (modules) {
+    svg.setAttribute("viewBox", `0 0 ${modules} 40`);
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("width", `${(modules * moduleMm).toFixed(1)}mm`);
+    svg.setAttribute("height", `${heightMm}mm`);
+  }
+  return svg.outerHTML;
+}
+
+export function buildTagsHtml(payload: Any, reprint = false): string {
+  const barcode = payload.settings?.tag_barcode !== false;
+  const label = payload.settings?.tag_print_mode === "label_printer" ? payload.print?.barcode || {} : null;
+  return (payload.tags || []).map((tag: Any) => `<div class="tag" data-laundry-print="tag"${
+    label?.labelWidth ? ` style="width:${Number(label.labelWidth)}mm;min-height:${Number(label.labelHeight || 25)}mm"` : ""}>
+      <div class="row"><span class="token">${esc(tag.token)}</span><span>${esc(tag.order_no)}</span>
+      <span class="b">${String(tag.piece_seq).padStart(2, "0")}/${esc(tag.pieces_total)}${reprint ? " R" : ""}</span></div>
+      <div class="b">${esc(String(tag.garment_label).toUpperCase())}${tag.is_express ? " &middot; EXP" : ""}</div>
+      <div>${esc(tag.service)}</div>
+      <div>Due ${esc(String(tag.due || "").replace("T", " ").slice(5, 16))} &nbsp; ${esc(tag.branch_name || "")}</div>
+      ${barcode ? `<div class="c">${tagBarcodeSvg(tag.tag_code)}</div><div class="c code">${esc(tag.tag_code)}</div>`
+        : `<div class="c big">${esc(tag.tag_code)}</div>`}
+      ${(tag.conditions || []).length ? `<div>! ${esc(tag.conditions.join(", "))}</div>` : ""}
+    </div>`).join("");
+}
+
+export function printHtmlDocument(bodyHtml: string, widthMm: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const frame = document.createElement("iframe");
+    frame.setAttribute("aria-hidden", "true");
+    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
+    document.body.appendChild(frame);
+    const doc = frame.contentDocument;
+    if (!doc || !frame.contentWindow) {
+      frame.remove();
+      resolve(false);
+      return;
+    }
+    doc.open();
+    doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Laundry print</title><style>
+      @page { margin: 0; size: auto; }
+      html, body { margin: 0; padding: 0; background: #fff; }
+      body { width: ${widthMm}mm; padding: 1mm; font-family: Arial, Helvetica, sans-serif; font-size: 12px; font-weight: 700; color: #000; }
+      * { color: #000; }
+      hr { border: 0; border-top: 2px solid #000; margin: 2mm 0; }
+      table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: 0.3mm 0; vertical-align: top; }
+      .n { text-align: right; white-space: nowrap; } .c { text-align: center; } .b { font-weight: 800; }
+      .token { font-size: 40px; line-height: 1.05; } .big { font-size: 18px; } .terms { font-size: 11px; margin-top: 2mm; }
+      .tag { border-bottom: 2px dashed #000; padding: 2mm 0; page-break-after: always; break-after: page; }
+      .tag .row { display: flex; justify-content: space-between; align-items: center; } .tag .token { font-size: 24px; }
+      .code { font-family: "Courier New", monospace; } svg { display: block; margin: 1mm auto 0; shape-rendering: crispEdges; }
+    </style></head><body>${bodyHtml}</body></html>`);
+    doc.close();
+    window.setTimeout(() => {
+      try {
+        frame.contentWindow!.focus();
+        frame.contentWindow!.print();
+        resolve(true);
+      } catch {
+        resolve(false);
+      } finally {
+        window.setTimeout(() => frame.remove(), 1000);
+      }
+    }, 250);
+  });
+}
+
+export type PrintChannel = "qz" | "browser";
+
+export async function printLaundryReceipt(payload: Any, channel: PrintChannel): Promise<boolean> {
+  if (channel === "qz") return printRawEscPos(buildReceiptEscPos(payload));
+  return printHtmlDocument(buildReceiptHtml(payload), pageWidthMm(payload));
+}
+
+export async function printLaundryTags(payload: Any, channel: PrintChannel, reprint = false): Promise<boolean> {
+  if (!(payload.tags || []).length || payload.settings?.tag_print_mode === "none") return true;
+  if (channel === "qz" && payload.settings?.tag_print_mode === "receipt_printer") {
+    return printRawEscPos(buildTagsEscPos(payload, reprint));
+  }
+  const label = payload.settings?.tag_print_mode === "label_printer" ? Number(payload.print?.barcode?.labelWidth || 0) : 0;
+  return printHtmlDocument(buildTagsHtml(payload, reprint), label || pageWidthMm(payload));
+}

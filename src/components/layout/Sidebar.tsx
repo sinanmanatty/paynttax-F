@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useLanguage } from "../../i18n";
 import { sidebarConfig } from "../../config/sidebar";
+import { laundrySidebarConfig } from "../../config/laundrySidebar";
 import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
 import { useUIStore } from "../../store/uiStore";
@@ -565,7 +566,10 @@ const Sidebar = () => {
       });
   }
 
-  const rawMenu = (sidebarConfig[role as keyof typeof sidebarConfig] ||
+  // LAUNDRY companies get their own menu tree (spec section 4); every other
+  // category keeps the existing sidebarConfig exactly as before.
+  const menuSource = businessCategory === "LAUNDRY" ? laundrySidebarConfig : sidebarConfig;
+  const rawMenu = (menuSource[role as keyof typeof menuSource] ||
     []) as MenuItem[];
 
   const menu = filterMenu(rawMenu, permissions || [], businessCategory);

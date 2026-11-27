@@ -1,0 +1,90 @@
+// Laundry & Dry Cleaning API (backend route_handler/laundry/laundryRouteHandler.py).
+import api from "../../api/api";
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export type LaundryAny = any;
+
+const unwrap = (response: { data?: { data?: LaundryAny } }) => response.data?.data;
+
+export type LaundryLineDraft = {
+  client_ref: string;
+  garment_type_id: number | null;
+  service_id: number;
+  qty: number;
+  piece_count?: number;
+  rate?: number | null;
+  override_reason?: string;
+  is_express?: boolean;
+  pieces?: { seq: number; colour?: string; brand?: string; conditions?: { type: string; location?: string }[] }[];
+};
+
+export type LaundryOrderBody = {
+  idempotency_key: string;
+  branch_id?: number | null;
+  customer: { customer_id?: number | null; country_code?: string | null; mobile?: string; name?: string };
+  is_express: boolean;
+  promised_at?: string | null;
+  lines: LaundryLineDraft[];
+  addons: { addon_id: number; line_ref?: string; qty?: number }[];
+  discount_amount: number;
+  payment: { method: string; amount: number; bank_id?: number | null };
+  client_total?: number;
+  notes?: string;
+};
+
+export const laundryApi = {
+  bootstrap: () => api.get("/laundry/bootstrap").then(unwrap),
+  getSettings: () => api.get("/laundry/settings").then(unwrap),
+  saveSettings: (body: LaundryAny) => api.put("/laundry/settings", body).then(unwrap),
+  seed: (serviceTaxId: number | null) => api.post("/laundry/setup/seed", { service_tax_id: serviceTaxId }).then(unwrap),
+
+  garments: () => api.get("/laundry/garment-types").then(unwrap),
+  saveGarment: (body: LaundryAny, id?: number) =>
+    (id ? api.put(`/laundry/garment-types/${id}`, body) : api.post("/laundry/garment-types", body)).then(unwrap),
+  services: () => api.get("/laundry/services").then(unwrap),
+  saveService: (body: LaundryAny, id?: number) =>
+    (id ? api.put(`/laundry/services/${id}`, body) : api.post("/laundry/services", body)).then(unwrap),
+  addons: () => api.get("/laundry/addons").then(unwrap),
+  saveAddon: (body: LaundryAny, id?: number) =>
+    (id ? api.put(`/laundry/addons/${id}`, body) : api.post("/laundry/addons", body)).then(unwrap),
+  prices: () => api.get("/laundry/price-matrix").then(unwrap),
+  savePrices: (rows: LaundryAny[]) => api.put("/laundry/price-matrix", { rows }).then(unwrap),
+
+  lookup: (q: string, country?: string | null) =>
+    api.get("/laundry/lookup", { params: { q, country: country || undefined } }).then(unwrap),
+  customerSummary: (id: number) => api.get(`/laundry/customers/${id}/summary`).then(unwrap),
+
+  preview: (body: LaundryOrderBody) => api.post("/laundry/orders/preview", body).then(unwrap),
+  confirm: (body: LaundryOrderBody) => api.post("/laundry/orders", body).then(unwrap),
+  orders: (params: Record<string, unknown>) => api.get("/laundry/orders", { params }).then(unwrap),
+  order: (id: number) => api.get(`/laundry/orders/${id}`).then(unwrap),
+  orderByKey: (key: string) => api.get(`/laundry/orders/by-key/${encodeURIComponent(key)}`).then(unwrap),
+  patchOrder: (id: number, body: LaundryAny) => api.patch(`/laundry/orders/${id}`, body).then(unwrap),
+  ready: (id: number, garmentIds: number[] | "all", version?: number) =>
+    api.post(`/laundry/orders/${id}/ready`, { garment_ids: garmentIds, version }).then(unwrap),
+  unready: (id: number, garmentIds: number[], reason: string, version?: number) =>
+    api.post(`/laundry/orders/${id}/unready`, { garment_ids: garmentIds, reason, version }).then(unwrap),
+  scan: (tagCode: string) => api.post("/laundry/garments/scan", { tag_code: tagCode, action: "ready" }).then(unwrap),
+  cancel: (id: number, reason: string, key: string) =>
+    api.post(`/laundry/orders/${id}/cancel`, { reason, idempotency_key: key }).then(unwrap),
+  printPayload: (id: number, kind: "all" | "receipt" | "tags", garmentIds?: number[]) =>
+    api.get(`/laundry/orders/${id}/print`, {
+      params: { kind, garment_ids: garmentIds?.length ? garmentIds.join(",") : undefined },
+    }).then(unwrap),
+  printEvent: (id: number, body: { kind: "receipt" | "tags"; result: "printed" | "failed" | "browser"; garment_ids?: number[]; reprint?: boolean }) =>
+    api.post(`/laundry/orders/${id}/print-events`, body).then(unwrap).catch(() => null),
+  readyMessage: (id: number) => api.get(`/laundry/orders/${id}/ready-message`).then(unwrap),
+  handover: (id: number, body: LaundryAny) => api.post(`/laundry/orders/${id}/handover`, body).then(unwrap),
+  payment: (id: number, body: LaundryAny) => api.post(`/laundry/orders/${id}/payments`, body).then(unwrap),
+
+  dashboard: (branchId?: number | null) =>
+    api.get("/laundry/dashboard", { params: { branch_id: branchId || undefined } }).then(unwrap),
+  report: (name: string, params: Record<string, unknown>) => api.get(`/laundry/reports/${name}`, { params }).then(unwrap),
+};
+
+export function newRequestKey(prefix = "lo"): string {
+  const random = typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID().replace(/-/g, "")
+    : `${Date.now().toString(16)}${Math.random().toString(16).slice(2, 18)}`;
+  return `${prefix}-${random}`.slice(0, 64);
+}

@@ -1,6 +1,7 @@
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { hasPermission } from "../utils/permissionAliases";
+import { isPathAllowedForCategory } from "../config/laundryNavigation";
 
 export default function ProtectedRoute({
   children,
@@ -33,6 +34,12 @@ export default function ProtectedRoute({
     requiresCategory &&
     !requiresCategory.includes(businessCategory)
   ) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  // LAUNDRY companies reach only the Laundry pages and the existing pages in
+  // the Laundry sidebar (deny by default). A no-op for every other category.
+  if (!isPathAllowedForCategory(businessCategory, role, location.pathname)) {
     return <Navigate to="/dashboard" replace />;
   }
 

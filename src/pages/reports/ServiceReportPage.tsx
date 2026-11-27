@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useAuthStore } from "../../store/authStore";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 
@@ -33,6 +34,8 @@ type Filters = { fromDate?: string; toDate?: string } | null | undefined;
 
 export default function ServiceReportPage() {
   const navigate = useNavigate();
+  // LAUNDRY companies bill garments only through Laundry orders (spec F18): no manual Service Invoice.
+  const isLaundry = useAuthStore((state) => state.businessCategory) === "LAUNDRY";
   const banks = usePrintableBanks();
   const today = localDate(new Date());
   const [initialFilters] = useState(() => ({ fromDate: today, toDate: today }));
@@ -119,12 +122,12 @@ export default function ServiceReportPage() {
     initialFilters,
     serverDateFilter: true,
     onFilterChange: loadServiceReport,
-    createRoute: "/billing/service",
+    createRoute: isLaundry ? undefined : "/billing/service",
     expandable: true,
     actions: { print: true },
     buildPrintData,
     onActionClick: (type) => {
-      if (type === "create") navigate("/billing/service");
+      if (type === "create" && !isLaundry) navigate("/billing/service");
     },
   };
 
