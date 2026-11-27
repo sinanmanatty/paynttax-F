@@ -2,15 +2,15 @@
 // ⚠️ Assumes Column<any> supports `render` — verify against your actual
 // Billing/NormalTable.tsx Column type and adjust if it uses `format` instead.
 import type { Column } from "../Billing/NormalTable";
+import { formatMoney as formatAmount } from "../../utils/currency";
 
-const formatMoney = (value: unknown, showZero = false) => {
+// `currency` is the company's configured currency (usePrintCompanyProfile),
+// never India-specific formatting; empty until the profile has resolved.
+const formatMoney = (value: unknown, currency: string, showZero = false) => {
   const amount = Number(value ?? 0);
   if (!showZero && Math.abs(amount) < 0.005) return "";
 
-  return amount.toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  return `${currency} ${formatAmount(amount)}`.trim();
 };
 
 const typeColor: Record<string, string> = {
@@ -23,7 +23,7 @@ const typeColor: Record<string, string> = {
   JOURNAL: "bg-gray-100 text-gray-700",
 };
 
-const dayBookColumns: Column<any>[] = [
+const dayBookColumns = (currency: string): Column<any>[] => [
   { key: "date", label: "Date" },
   { key: "voucherNo", label: "Voucher No" },
   {
@@ -52,12 +52,12 @@ const dayBookColumns: Column<any>[] = [
   {
     key: "debit",
     label: "Debit",
-    render: (row: any) => formatMoney(row.debit),
+    render: (row: any) => formatMoney(row.debit, currency),
   },
   {
     key: "credit",
     label: "Credit",
-    render: (row: any) => formatMoney(row.credit),
+    render: (row: any) => formatMoney(row.credit, currency),
   },
   {
     key: "balance",
@@ -66,7 +66,7 @@ const dayBookColumns: Column<any>[] = [
       const hasBalance = row.balance !== undefined && row.balance !== null;
       return hasBalance ? (
         <span className={row.balanceType === "Cr" ? "text-red-600" : "text-[#102c57]"}>
-          {formatMoney(row.balance, true)} {row.balanceType}
+          {formatMoney(row.balance, currency, true)} {row.balanceType}
         </span>
       ) : "";
     },

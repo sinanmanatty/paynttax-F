@@ -1,11 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
 import dayBookColumns from "../../components/reports/dayBookColumns";
 import { getDayBook, getReportErrorMessage } from "../../services/reports/reportsService";
+import { usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 
 const getToday = () => new Date().toLocaleDateString("en-CA");
 
 export default function DayBookReportPage() {
+  const { currencySymbol, currencyResolved } = usePrintCompanyProfile();
+  const currency = currencyResolved ? currencySymbol : "";
+  const columns = useMemo(() => dayBookColumns(currency), [currency]);
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -38,7 +42,7 @@ export default function DayBookReportPage() {
     title: "Day Book",
     subtitle: "All vouchers for the selected period",
     subtitleSingle: "Selected voucher",
-    columns: dayBookColumns,
+    columns,
     data,
     dateKey: "date",
     dateColumnKey: "date",
