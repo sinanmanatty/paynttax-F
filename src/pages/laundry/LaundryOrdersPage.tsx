@@ -34,7 +34,7 @@ export function OrdersTable({ rows, onOpen }: { rows: LaundryAny[]; onOpen: (id:
         <tbody>
           {rows.map((o) => (
             <tr key={o.id} className="cursor-pointer hover:bg-slate-50" onClick={() => onOpen(o.id)}>
-              <td className={`${tdCls} font-bold text-[#102c57]`}>{o.token_display}<div className="text-[10px] font-normal text-slate-400">{o.token_date}</div></td>
+              <td className={`${tdCls} font-bold text-[#102c57]`}>{o.token_display ?? "-"}<div className="text-[10px] font-normal text-slate-400">{o.token_date}</div></td>
               <td className={tdCls}>{o.order_no}</td>
               <td className={tdCls}>{o.customer_name}</td>
               <td className={tdCls}>{o.customer_mobile}</td>
@@ -193,7 +193,7 @@ export default function LaundryOrdersPage({ mode = "orders" }: { mode?: Mode }) 
           <div className="space-y-2">
             {rows.map((o) => (
               <div key={o.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 p-2 text-sm">
-                <span className="text-lg font-bold text-[#102c57]">{o.token_display}</span>
+                {o.token_display ? <span className="text-lg font-bold text-[#102c57]">{o.token_display}</span> : null}
                 <span>{o.order_no}</span><span>{o.customer_name}</span>
                 <span>{o.pieces_ready}/{o.pieces_total} ready</span><span>Due {shortDateTime(o.promised_at)}</span>
                 <div className="ml-auto flex gap-2">

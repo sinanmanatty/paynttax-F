@@ -7,3 +7,12 @@ export const shortDateTime = (value: string | null | undefined) =>
 
 // Shared billing input/select classes are full width; drop that where a fixed width (w-24 ...) is given.
 export const narrow = (cls: string) => cls.replace("w-full", "");
+
+// Token text for an order: "Token 012", "Token 012-014" (category tokens), or nothing (no-token order).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const tokenSuffix = (order: any): string => (order?.token_display ? ` · Token ${order.token_display}` : "");
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const printsTokens = (order: any): boolean => !!order && order.token_mode !== "none";
+// Orders made before token modes print one tag per garment; newer orders print token slips.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const slipWord = (order: any): string => (order?.token_mode === "piece" ? "Tags" : "Tokens");

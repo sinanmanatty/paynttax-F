@@ -65,7 +65,7 @@ export default function LaundryCollectAll({ customer, onDone }: { customer: Laun
         <>
           {orders.map((o) => (
             <div key={o.id} className="flex justify-between text-sm">
-              <span>{o.order_no} · token {o.token_display} · {o.pieces_ready} ready</span><span>{money(o.balance)}</span>
+              <span>{o.order_no}{o.token_display ? ` · token ${o.token_display}` : ""} · {o.pieces_ready} ready</span><span>{money(o.balance)}</span>
             </div>
           ))}
           <div className="mt-1 flex justify-between text-sm font-semibold"><span>Total due</span><span>{money(total)}</span></div>

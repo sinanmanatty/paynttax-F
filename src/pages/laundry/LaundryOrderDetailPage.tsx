@@ -12,7 +12,7 @@ import { hasPermission } from "../../utils/permissionAliases";
 import { laundryApi, newRequestKey, type LaundryAny } from "../../services/laundry/laundryService";
 import { printLaundryReceipt, printLaundryTags, type PrintChannel } from "../../utils/laundryPrint";
 import { LaundryShell, StatusBadge, btnDanger, btnPrimary, btnSecondary, cardCls, tdCls, thCls } from "./LaundryCommon";
-import { money, shortDateTime, narrow } from "./laundryFormat";
+import { money, shortDateTime, narrow, printsTokens, slipWord, tokenSuffix } from "./laundryFormat";
 
 export default function LaundryOrderDetailPage() {
   const { id } = useParams();
@@ -113,25 +113,32 @@ export default function LaundryOrderDetailPage() {
   const needsBank = modes.find((m: LaundryAny) => m.code === pay.method)?.needs_bank;
   const open = !order.is_cancelled && order.status !== "DELIVERED";
   const handoverFocus = search.get("tab") === "handover";
+  // An order made with no token is verified by receipt QR or mobile.
+  const verifyBy = order.token_no == null && verification === "token" ? "receipt_qr" : verification;
+  const hasTokenColumn = order.token_mode === "single" || order.token_mode === "category";
 
   return (
     <LaundryShell
-      title={`${order.order_no} · Token ${order.token_display}`}
+      title={`${order.order_no}${tokenSuffix(order)}`}
       subtitle={`${order.customer_name} · ${order.customer_mobile} · ${order.branch_name ?? ""}`}
       actions={
         <>
           <button type="button" className={btnSecondary} onClick={() => navigate("/laundry/orders")}>Back</button>
           <button type="button" className={btnSecondary} onClick={() => void reprint("receipt", "browser")}><Printer size={14} /> Receipt</button>
-          <button type="button" className={btnSecondary} onClick={() => void reprint("tags", "browser")}><Printer size={14} /> Tags</button>
+          {printsTokens(order) ? (
+            <button type="button" className={btnSecondary} onClick={() => void reprint("tags", "browser")}><Printer size={14} /> {slipWord(order)}</button>
+          ) : null}
           <button type="button" className={btnSecondary} onClick={() => void reprint("receipt", "qz")}>QZ receipt</button>
-          <button type="button" className={btnSecondary} onClick={() => void reprint("tags", "qz")}>QZ tags</button>
+          {printsTokens(order) ? (
+            <button type="button" className={btnSecondary} onClick={() => void reprint("tags", "qz")}>QZ {slipWord(order).toLowerCase()}</button>
+          ) : null}
           <button type="button" className={btnSecondary} onClick={() => void copyReadyMessage()}><Copy size={14} /> Ready message</button>
         </>
       }
     >
       <div className="mb-3 grid gap-3 md:grid-cols-4">
         <div className={cardCls}><div className="text-xs text-slate-500">Status</div><StatusBadge status={order.status} />
-          {!order.tags_printed && !order.is_cancelled ? <div className="mt-1 text-[11px] font-semibold text-amber-700">Tags not printed</div> : null}</div>
+          {!order.tags_printed && !order.is_cancelled ? <div className="mt-1 text-[11px] font-semibold text-amber-700">{slipWord(order)} not printed</div> : null}</div>
         <div className={cardCls}><div className="text-xs text-slate-500">Received / Due</div>
           <div className="text-sm">{shortDateTime(order.received_at_local)}</div><div className="text-sm font-semibold">{shortDateTime(order.promised_at_local)}</div></div>
         <div className={cardCls}><div className="text-xs text-slate-500">Total · Paid</div>
@@ -142,13 +149,15 @@ export default function LaundryOrderDetailPage() {
 
       <div className="mb-3 overflow-x-auto rounded-lg border border-slate-200">
         <table className="w-full min-w-[720px]">
-          <thead><tr>{["", "#", "Tag", "Garment", "Notes", "Status", ""].map((h, i) => <th key={i} className={thCls}>{h}</th>)}</tr></thead>
+          <thead><tr>{["", "#", hasTokenColumn ? "Token" : null, "Tag", "Garment", "Notes", "Status", ""].filter((h) => h !== null)
+            .map((h, i) => <th key={i} className={thCls}>{h}</th>)}</tr></thead>
           <tbody>
             {(order.pieces || []).map((p: LaundryAny) => (
               <tr key={p.id}>
                 <td className={tdCls}><input type="checkbox" aria-label={`Select ${p.tag_code}`} checked={selected.has(p.id)}
                   disabled={p.status === "DELIVERED" || p.status === "CANCELLED"} onChange={() => toggle(p.id)} /></td>
                 <td className={tdCls}>{String(p.piece_seq).padStart(2, "0")}</td>
+                {hasTokenColumn ? <td className={`${tdCls} font-bold text-[#102c57]`}>{p.token ?? "-"}</td> : null}
                 <td className={`${tdCls} font-mono`}>{p.tag_code}</td>
                 <td className={tdCls}>{p.garment_label}</td>
                 <td className={tdCls}>
@@ -219,7 +228,11 @@ export default function LaundryOrderDetailPage() {
                 }}>Undo ready</button>
             </>
           ) : null}
-          <button type="button" className={btnSecondary} disabled={!chosen.length} onClick={() => void reprint("tags", "browser", chosen)}>Reprint selected tags</button>
+          {printsTokens(order) ? (
+            <button type="button" className={btnSecondary} disabled={!chosen.length} onClick={() => void reprint("tags", "browser", chosen)}>
+              Reprint {slipWord(order).toLowerCase()} for selected
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -248,8 +261,9 @@ export default function LaundryOrderDetailPage() {
             ) : null}
             <div>
               <label className="mb-1 block text-xs text-slate-600">Verified by</label>
-              <select className={selectCls} value={verification} onChange={(e) => setVerification(e.target.value)}>
-                <option value="token">Token</option><option value="receipt_qr">Receipt QR</option><option value="mobile">Mobile</option>
+              <select className={selectCls} value={verifyBy} onChange={(e) => setVerification(e.target.value)}>
+                {order.token_no != null ? <option value="token">Token</option> : null}
+                <option value="receipt_qr">Receipt QR</option><option value="mobile">Mobile</option>
               </select>
             </div>
             <div>
@@ -273,7 +287,7 @@ export default function LaundryOrderDetailPage() {
                 const result = await run(() => laundryApi.handover(orderId, {
                   idempotency_key: handoverKey, garment_ids: chosen, version: order.version,
                   payment: pay.amount > 0 ? { method: pay.method, amount: pay.amount, bank_id: pay.bankId } : null,
-                  collected_by: collectedBy, collected_by_name: collectorName || null, verification,
+                  collected_by: collectedBy, collected_by_name: collectorName || null, verification: verifyBy,
                   override: overrideReason.trim().length >= 3, override_reason: overrideReason || null,
                 }), "Handed over");
                 setHandoverKey(newRequestKey("ho"));

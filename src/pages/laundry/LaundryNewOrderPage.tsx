@@ -12,7 +12,7 @@ import { laundryApi, newRequestKey, type LaundryAny, type LaundryLineDraft, type
 import { LAUNDRY_COUNTRY_OPTIONS, isoForCountry, normalizeMobile } from "../../utils/laundryPhone";
 import { printLaundryReceipt, printLaundryTags, type PrintChannel } from "../../utils/laundryPrint";
 import { LaundryShell, btnPrimary, btnSecondary, cardCls } from "./LaundryCommon";
-import { money, narrow } from "./laundryFormat";
+import { money, narrow, printsTokens, slipWord, tokenSuffix } from "./laundryFormat";
 
 const DRAFT_KEY = "laundry-new-order-draft";
 const GROUP_LABELS: Record<string, string> = {
@@ -196,7 +196,7 @@ export default function LaundryNewOrderPage() {
       setDraft(emptyDraft(draft.country));
       setLookup(null);
       setPreview(null);
-      toast.success(`Saved ${result.order.order_no} · Token ${result.order.token_display}`);
+      toast.success(`Saved ${result.order.order_no}${tokenSuffix(result.order)}`);
     } catch (error: LaundryAny) {
       const status = error?.response?.status;
       if (!status) {
@@ -269,16 +269,19 @@ export default function LaundryNewOrderPage() {
   return (
     <LaundryShell
       title="New Order"
-      subtitle={`Token today: ${String(boot.tokens_today ?? 0).padStart(boot.settings?.token_digits || 3, "0")} · F2 lookup · F9 confirm`}
+      subtitle={`${boot.settings?.token_mode === "none" ? "" : `Token today: ${String(boot.tokens_today ?? 0).padStart(boot.settings?.token_digits || 3, "0")} · `}F2 lookup · F9 confirm`}
       actions={<button type="button" className={btnSecondary} onClick={() => { setDraft(emptyDraft(draft.country)); setSaved(null); setLookup(null); }}>Clear</button>}
     >
       {saved ? (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-green-200 bg-green-50 p-3 text-sm">
-          <span className="font-semibold text-green-800">Saved: {saved.order.order_no} · Token {saved.order.token_display}</span>
+          <span className="font-semibold text-green-800">Saved: {saved.order.order_no}{tokenSuffix(saved.order)}</span>
           <span className="text-green-800">Balance {money(saved.order.invoice?.balance)}</span>
           <button type="button" className={btnSecondary} onClick={() => doPrint("receipt", "browser")}><Printer size={14} /> Receipt</button>
-          <button type="button" className={btnSecondary} onClick={() => doPrint("tags", "browser")}><Printer size={14} /> Tags</button>
-          <button type="button" className={btnSecondary} onClick={async () => { await doPrint("receipt", "qz"); await doPrint("tags", "qz"); }}>Print via QZ Tray</button>
+          {printsTokens(saved.order) ? (
+            <button type="button" className={btnSecondary} onClick={() => doPrint("tags", "browser")}><Printer size={14} /> {slipWord(saved.order)}</button>
+          ) : null}
+          <button type="button" className={btnSecondary}
+            onClick={async () => { await doPrint("receipt", "qz"); if (printsTokens(saved.order)) await doPrint("tags", "qz"); }}>Print via QZ Tray</button>
           <button type="button" className={btnSecondary} onClick={() => navigate(`/laundry/orders/${saved.order.id}`)}>Open order</button>
           <button type="button" className="ml-auto text-green-800" aria-label="Close" onClick={() => setSaved(null)}><X size={16} /></button>
         </div>

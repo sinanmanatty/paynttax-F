@@ -1,4 +1,7 @@
-// Laundry receipt and garment-tag printing (spec v5 section 11).
+// Laundry receipt, customer token and garment-tag printing (spec v5 section 11).
+// Token modes (Laundry Settings, kept per order): "single" = one token slip for the order,
+// "category" = one slip per garment category, "none" = no token slip (receipt only).
+// Orders made before token modes ("piece") still print one tag per garment.
 // Uses ONLY the existing print settings (thermalReceiptWidth, thermalShowQrCode,
 // barcode label size) and the existing QZ Tray raw printing (printRawEscPos).
 // Printer and scanner capabilities are NOT assumed (Q1/Q2 pending hardware
@@ -95,7 +98,16 @@ export function buildReceiptEscPos(payload: Any): string {
     if (company.phone) out.push(`Ph ${ascii(company.phone)}\n`);
     if (company.tax_number) out.push(`${ascii(company.tax_number)}\n`);
   }
-  out.push(CMD.boldOff, `${rule(cols)}\n`, "TOKEN\n", CMD.big, `${ascii(r.token)}\n`, CMD.normal);
+  out.push(CMD.boldOff, `${rule(cols)}\n`);
+  if ((r.tokens || []).length) {
+    out.push("TOKENS\n", CMD.left);
+    for (const t of r.tokens) out.push(CMD.double, `${ascii(t.token)} `, CMD.normal, `${ascii(t.label)} x${t.pieces}\n`);
+    out.push(CMD.center);
+  } else if (r.token) {
+    out.push("TOKEN\n", CMD.big, `${ascii(r.token)}\n`, CMD.normal);
+  } else {
+    out.push("ORDER\n", CMD.double, `${ascii(r.order_no)}\n`, CMD.normal);
+  }
   if (r.is_express) out.push(CMD.boldOn, "*** EXPRESS ***\n", CMD.boldOff);
   out.push(`${rule(cols)}\n`, CMD.left);
   out.push(`${twoCol(`Order: ${r.order_no}`, r.invoice_no ? `Inv: ${r.invoice_no}` : "", cols)}\n`);
@@ -131,7 +143,7 @@ export function buildReceiptEscPos(payload: Any): string {
   out.push(`${rule(cols)}\n`, CMD.center);
   if (thermal.thermalShowQrCode && r.qr) out.push(nativeQr(r.qr), "\n");
   else out.push(CMD.double, `${ascii(r.order_no)}\n`, CMD.normal);
-  for (const line of wrap("Show this receipt or token to collect.", cols)) out.push(`${line}\n`);
+  for (const line of wrap(collectText(r), cols)) out.push(`${line}\n`);
   out.push(CMD.left);
   for (const line of wrap(r.terms || "", cols)) out.push(`${line}\n`);
   if (!thermal.hideThermalFooter && thermal.thermalFooterText) out.push(CMD.center, `${ascii(thermal.thermalFooterText)}\n`, CMD.left);
@@ -158,7 +170,27 @@ export function buildTagsEscPos(payload: Any, reprint = false): string {
   return out.join("");
 }
 
+export function buildTokensEscPos(payload: Any, reprint = false): string {
+  const thermal = payload.print?.thermal || {};
+  const cols = columnsFor(thermal.thermalReceiptWidth);
+  const out: string[] = [CMD.init, CMD.codePage];
+  for (const t of payload.tokens || []) {
+    out.push(CMD.center, "TOKEN", t.count > 1 ? ` ${t.seq}/${t.count}` : "", reprint ? " R" : "", "\n");
+    out.push(CMD.big, `${ascii(t.token)}\n`, CMD.normal, CMD.boldOn, `${ascii(t.label).toUpperCase()} - ${t.pieces} pcs\n`, CMD.boldOff);
+    out.push(CMD.left, `${twoCol(ascii(t.order_no), t.is_express ? "EXPRESS" : "", cols)}\n`);
+    for (const item of t.items || []) out.push(`${twoCol(ascii(item.label), `x${Number(item.qty)}`, cols)}\n`);
+    out.push(`${twoCol(`Due ${ascii(String(t.due || "").replace("T", " ").slice(5, 16))}`, ascii(t.branch_name || ""), cols)}\n`);
+    if (t.customer_mobile) out.push(`${ascii(t.customer_mobile)}\n`);
+    out.push(CMD.feed(3), CMD.cut);
+  }
+  return out.join("");
+}
+
 // ── Browser fallback (existing OS print dialog) ──────────────────────────────
+
+function collectText(r: Any): string {
+  return r.token || (r.tokens || []).length ? "Show this receipt or token to collect." : "Show this receipt to collect.";
+}
 
 const esc = (value: unknown) =>
   String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
@@ -180,7 +212,7 @@ export function buildReceiptHtml(payload: Any): string {
     <div class="c b">${esc(company.name)}</div>
     ${company.address ? `<div class="c">${esc(company.address)}</div>` : ""}
     ${company.tax_number ? `<div class="c">${esc(company.tax_number)}</div>` : ""}
-    <hr/><div class="c">TOKEN</div><div class="token c">${esc(r.token)}</div>
+    <hr/>${tokenBlockHtml(r)}
     ${r.is_express ? '<div class="c b">*** EXPRESS ***</div>' : ""}<hr/>
     <div>Order: <b>${esc(r.order_no)}</b>${r.invoice_no ? ` &nbsp; Inv: ${esc(r.invoice_no)}` : ""}</div>
     <div>In: ${esc(String(r.received_at || "").replace("T", " "))}</div>
@@ -195,9 +227,30 @@ export function buildReceiptHtml(payload: Any): string {
       <tr class="b"><td>BALANCE</td><td class="n">${money(r.balance)}</td></tr>
     </tbody></table>
     ${conditions ? `<hr/><div class="b">Noted at receipt (pre-existing):</div>${conditions}` : ""}
-    <hr/><div class="c big">${esc(r.order_no)}</div><div class="c">Show this receipt or token to collect.</div>
+    <hr/><div class="c big">${esc(r.order_no)}</div><div class="c">${esc(collectText(r))}</div>
     <div class="terms">${esc(r.terms).replace(/\n/g, "<br/>")}</div>
   </div>`;
+}
+
+function tokenBlockHtml(r: Any): string {
+  if ((r.tokens || []).length) {
+    return `<div class="c">TOKENS</div>${r.tokens.map((t: Any) =>
+      `<div class="row"><span class="big b">${esc(t.token)}</span><span>${esc(t.label)} x${esc(t.pieces)}</span></div>`).join("")}`;
+  }
+  if (r.token) return `<div class="c">TOKEN</div><div class="token c">${esc(r.token)}</div>`;
+  return `<div class="c">ORDER</div><div class="c big b">${esc(r.order_no)}</div>`;
+}
+
+export function buildTokensHtml(payload: Any, reprint = false): string {
+  return (payload.tokens || []).map((t: Any) => `<div class="tag" data-laundry-print="token">
+      <div class="c">TOKEN${t.count > 1 ? ` ${esc(t.seq)}/${esc(t.count)}` : ""}${reprint ? " R" : ""}</div>
+      <div class="token c">${esc(t.token)}</div>
+      <div class="c b">${esc(String(t.label).toUpperCase())} &middot; ${esc(t.pieces)} pcs</div>
+      <div class="row"><span>${esc(t.order_no)}</span><span class="b">${t.is_express ? "EXPRESS" : ""}</span></div>
+      ${(t.items || []).map((i: Any) => `<div class="row"><span>${esc(i.label)}</span><span>x${esc(Number(i.qty))}</span></div>`).join("")}
+      <div>Due ${esc(String(t.due || "").replace("T", " ").slice(5, 16))} &nbsp; ${esc(t.branch_name || "")}</div>
+      ${t.customer_mobile ? `<div>${esc(t.customer_mobile)}</div>` : ""}
+    </div>`).join("");
 }
 
 export function tagBarcodeSvg(code: string, moduleMm = 0.25, heightMm = 10): string {
@@ -282,11 +335,14 @@ export async function printLaundryReceipt(payload: Any, channel: PrintChannel): 
   return printHtmlDocument(buildReceiptHtml(payload), pageWidthMm(payload));
 }
 
+// Prints the order's customer token slips, or for orders made before token modes, one tag per
+// garment. Nothing to print (no-token order, or output set to "none") counts as done.
 export async function printLaundryTags(payload: Any, channel: PrintChannel, reprint = false): Promise<boolean> {
-  if (!(payload.tags || []).length || payload.settings?.tag_print_mode === "none") return true;
+  const tokens = (payload.tokens || []).length > 0;
+  if ((!tokens && !(payload.tags || []).length) || payload.settings?.tag_print_mode === "none") return true;
   if (channel === "qz" && payload.settings?.tag_print_mode === "receipt_printer") {
-    return printRawEscPos(buildTagsEscPos(payload, reprint));
+    return printRawEscPos(tokens ? buildTokensEscPos(payload, reprint) : buildTagsEscPos(payload, reprint));
   }
   const label = payload.settings?.tag_print_mode === "label_printer" ? Number(payload.print?.barcode?.labelWidth || 0) : 0;
-  return printHtmlDocument(buildTagsHtml(payload, reprint), label || pageWidthMm(payload));
+  return printHtmlDocument(tokens ? buildTokensHtml(payload, reprint) : buildTagsHtml(payload, reprint), label || pageWidthMm(payload));
 }

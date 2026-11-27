@@ -82,7 +82,15 @@ export default function LaundrySettingsPage() {
         <div className={`${cardCls} space-y-2`}>
           {check("mask_mobile_on_receipt", "Mask mobile on receipt")}
           {check("hide_phone_on_tags", "No phone number on tags")}
-          <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">Garment tags print on (pending hardware check, Q1)</span>
+          <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">Token printing mode</span>
+            <select className={selectCls} aria-label="Token printing mode" value={settings.token_mode ?? "single"}
+              onChange={(e) => set({ token_mode: e.target.value })}>
+              <option value="single">Single order token (one token for the whole order)</option>
+              <option value="category">Category-wise tokens (one token per garment category)</option>
+              <option value="none">No token printing (order number and receipt only)</option>
+            </select>
+            <span className="mt-1 block text-[11px] text-slate-500">Applies to new orders. Existing orders keep their tokens.</span></label>
+          <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">Tokens and tags print on (pending hardware check, Q1)</span>
             <select className={selectCls} value={settings.tag_print_mode} onChange={(e) => set({ tag_print_mode: e.target.value })}>
               <option value="receipt_printer">Receipt printer (tag strip)</option>
               <option value="label_printer">Label printer (browser, label size from Print settings)</option>

@@ -36,6 +36,8 @@ const api = vi.hoisted(() => ({
   savePrices: vi.fn(),
   saveService: vi.fn(),
   saveAddon: vi.fn(),
+  saveSettings: vi.fn(),
+  printPayload: vi.fn(),
 }));
 vi.mock("../../services/laundry/laundryService", () => ({ laundryApi: api, newRequestKey: (p = "lo") => `${p}-key-1` }));
 vi.mock("../../api/api", () => ({ default: { get: vi.fn(async (url: string) => ({ data: { data: url === "/branch" ? [{ id: 1, name: "MG Road" }, { id: 2, name: "Edappally" }] : [] } })) } }));
@@ -47,6 +49,8 @@ import LaundryDashboard from "./LaundryDashboard";
 import LaundryMastersPage from "./LaundryMastersPage";
 import LaundrySettingsPage from "./LaundrySettingsPage";
 import LaundryReportsPage from "./LaundryReportsPage";
+import { printLaundryTags } from "../../utils/laundryPrint";
+import { useAuthStore } from "../../store/authStore";
 
 const boot = {
   settings: { seeded: true, express_enabled: true, token_digits: 3 },
@@ -57,7 +61,7 @@ const boot = {
   payment: { modes: [{ code: "CASH", label: "Cash", needs_bank: false }], banks: [] }, permissions: ["LAUNDRY_ORDER"],
 };
 const order = {
-  id: 7, order_no: "LO-00007", token_display: "005", customer_name: "Sajjad", customer_mobile: "+919876543210",
+  id: 7, order_no: "LO-00007", token_no: 5, token_mode: "piece", token_display: "005", customer_name: "Sajjad", customer_mobile: "+919876543210",
   branch_name: "MG Road", status: "READY", is_cancelled: false, pieces_total: 1, pieces_ready: 1, pieces_delivered: 0,
   grand_total: 40, version: 2, tags_printed: false, received_at_local: "2026-11-27T11:00", promised_at_local: "2026-11-29T11:00",
   invoice: { invoice_no: "SRV-0001", paid: 0, balance: 40 },
@@ -243,5 +247,55 @@ describe("Laundry Masters: Services and Add-ons", () => {
     expect(api.saveAddon).toHaveBeenLastCalledWith({ name: "Starch", charge_basis: "per_piece", rate: 6, is_active: true }, 4);
     await act(async () => { fireEvent.click(screen.getByLabelText("Active Starch")); });
     expect(api.saveAddon).toHaveBeenLastCalledWith({ is_active: false }, 4);
+  });
+});
+
+describe("Laundry token printing modes", () => {
+  beforeEach(() => useAuthStore.setState({ role: "admin", permissions: ["LAUNDRY_ORDER", "LAUNDRY_PROCESS", "LAUNDRY_DELIVERY", "RECEIPT"] } as never));
+
+  it("Settings: the company chooses the token printing mode", async () => {
+    api.saveSettings.mockImplementation(async (body: unknown) => body);
+    at("/laundry/settings", <LaundrySettingsPage />);
+    const select = (await screen.findByLabelText("Token printing mode")) as HTMLSelectElement;
+    expect(select.value).toBe("single");
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(["single", "category", "none"]);
+    fireEvent.change(select, { target: { value: "category" } });
+    await act(async () => { fireEvent.click(screen.getByText("Save")); });
+    expect(api.saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({ token_mode: "category" }));
+  });
+
+  it("Category-wise order: token column, Tokens print button and token range in the title", async () => {
+    api.order.mockResolvedValue({ ...order, token_mode: "category", token_display: "005-006",
+      tokens: [{ token_display: "005", label: "Shirt", pieces: 1 }, { token_display: "006", label: "Trouser", pieces: 1 }],
+      pieces: [{ ...order.pieces[0], token: "005" }] });
+    api.printPayload.mockResolvedValue({ tokens: [{ token: "005" }], tags: [], settings: {} });
+    at("/laundry/orders/7", <LaundryOrderDetailPage />, "/laundry/orders/:id");
+    expect(await screen.findByText(/LO-00007 · Token 005-006/)).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Token" })).toBeTruthy();
+    expect(screen.getByText("005")).toBeTruthy();
+    expect(screen.getByText("Tokens not printed")).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Tokens$/ })); });
+    expect(api.printPayload).toHaveBeenCalledWith(7, "tags", undefined);
+    expect(printLaundryTags).toHaveBeenCalled();
+  });
+
+  it("No-token order: no token text or print button, handover verified by receipt QR", async () => {
+    api.order.mockResolvedValue({ ...order, token_mode: "none", token_no: null, token_display: null, tags_printed: true,
+      tokens: [], pieces: [{ ...order.pieces[0], token: null }] });
+    api.handover.mockResolvedValue({ order });
+    at("/laundry/orders/7", <LaundryOrderDetailPage />, "/laundry/orders/:id");
+    expect(await screen.findByText("LO00007-01")).toBeTruthy();
+    expect(screen.queryByText(/Token/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Tokens$|^Tags$/ })).toBeNull();
+    expect(screen.queryByText(/not printed/)).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /HAND OVER 1 PIECES/ })); });
+    expect(api.handover).toHaveBeenCalledWith(7, expect.objectContaining({ verification: "receipt_qr", garment_ids: [70] }));
+  });
+
+  it("Lists show no token for a no-token order", async () => {
+    api.orders.mockResolvedValue({ total: 1, items: [{ ...order, token_mode: "none", token_no: null, token_display: null }] });
+    at("/laundry/orders", <LaundryOrdersPage mode="orders" />);
+    expect((await screen.findAllByText("LO-00007")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("null")).toBeNull();
   });
 });
