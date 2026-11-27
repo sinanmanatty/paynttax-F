@@ -47,6 +47,7 @@ import DashboardOverview from "./DashboardOverview";
 import DashboardTable from "./DashboardTable";
 import StatsCards from "./StatsCards";
 import DashboardShortcutsRow from "./DashboardShortcutsRow";
+import AdminFinancialPosition from "./AdminFinancialPosition";
 import { type DashboardRoleConfig } from "../../config/dashboardConfig";
 import { hasPermission } from "../../utils/permissionAliases";
 import {
@@ -1537,6 +1538,8 @@ function AdminOperationsDashboard({
           )}
         </section>
       </div>
+
+      <AdminFinancialPosition />
     </div>
   );
 }

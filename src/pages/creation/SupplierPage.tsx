@@ -83,7 +83,7 @@ export default function SupplierPage() {
     entityLabel: "Supplier",
     importEntity: "supplier",
     columns,
-    getAll: () => getAllSuppliers({ direct_only: false }),
+    getAll: () => getAllSuppliers({ direct_only: true }),
     create: createSupplier,
     update: updateSupplier,
     FormComponent: CustomerForm,

@@ -2,7 +2,8 @@ import { useState } from "react";
 import type { RefObject } from "react";
 
 type Props = {
-  onAddItem: () => void;
+  /** Omitted when the account may not create items (no ITEM permission). */
+  onAddItem?: () => void;
   search: string;
   setSearch: (value: string) => void;
   /** Called with the scanned value on Enter. Exact-match lookup happens in
@@ -72,14 +73,16 @@ export default function POSHeader({
             />
           </div>
 
-          <button
-            type="button"
-            onClick={onAddItem}
-            title="Create a new product"
-            className="h-10 shrink-0 rounded-md bg-[#0146AD] px-6 text-sm font-bold text-white transition hover:bg-[#003f98]"
-          >
-            Add Item
-          </button>
+          {onAddItem && (
+            <button
+              type="button"
+              onClick={onAddItem}
+              title="Create a new product"
+              className="h-10 shrink-0 rounded-md bg-[#0146AD] px-6 text-sm font-bold text-white transition hover:bg-[#003f98]"
+            >
+              Add Item
+            </button>
+          )}
         </div>
       </div>
     </div>

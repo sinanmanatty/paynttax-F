@@ -376,9 +376,10 @@ export default function PaymentSection({
                     ? supplierBalance && supplierBalance.customerId
                       ? formatCustomerLedgerBalance(supplierBalance, currency)
                       : "Select supplier"
-                    : customerBalance ? formatCustomerLedgerBalance(customerBalance, currency) : "Select customer"}
+                    : customerBalance ? formatCustomerLedgerBalance(customerBalance, currency)
+                      : type === "purchase_return" ? "" : "Select customer"}
                 </span>
-                {!billingPaymentUi && type !== "purchase" && <span className="ml-2 text-slate-500">New unpaid CREDIT</span>}
+                {!billingPaymentUi && type !== "purchase" && type !== "purchase_return" && <span className="ml-2 text-slate-500">New unpaid CREDIT</span>}
               </div>
             )}
           </div>

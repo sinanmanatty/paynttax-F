@@ -2,6 +2,7 @@ import { useState } from "react";
 import RightDrawer from "../common/RightDrawer";
 import EmployeeForm from "../creation/employeeForm";
 import { createEmployee } from "../../services/creations/employeeService";
+import { apiErrorMessage } from "../../utils/apiError";
 
 type EmployeeOption = {
   id: number;
@@ -30,7 +31,11 @@ export default function EmployeeCreationDrawer({
   };
 
   const handleSubmit = async () => {
-    if (!formData) return;
+    if (!formData || saving) return;
+    if (!formData.name?.trim()) {
+      alert("Employee name is required.");
+      return;
+    }
 
     const payload = {
       code: formData?.code || "",
@@ -55,7 +60,7 @@ export default function EmployeeCreationDrawer({
         });
       }
     } catch (err: any) {
-      alert(err?.response?.data?.detail || "Failed to create employee");
+      alert(apiErrorMessage(err, "Failed to create employee"));
     } finally {
       setSaving(false);
     }
@@ -68,6 +73,7 @@ export default function EmployeeCreationDrawer({
       title="Create Employee"
       submitLabel={saving ? "CREATING..." : "CREATE"}
       onSubmit={handleSubmit}
+      submitDisabled={saving}
     >
       <EmployeeForm
         key={formKey}

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import Layout from "../../components/layout/Layout";
+import { useAuthStore } from "../../store/authStore";
 import {
   createPriceList, createReturnReceipt, decidePriceApproval, getInventoryFeatures, getPriceApprovals,
   getPriceListItems, getPriceLists, getReturnReceipts, reverseReturnReceipt, savePriceListItem, setCreditOnly,
@@ -25,6 +27,7 @@ const FEATURE_LABELS = {
 };
 
 function Features() {
+  const isAdmin = useAuthStore((state) => state.role) === "admin";
   const [rows, setRows] = useState([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -43,7 +46,8 @@ function Features() {
     {rows.map((row) => <div key={row.feature} className="flex items-center justify-between gap-3 text-sm">
       <span>{FEATURE_LABELS[row.feature] || row.feature}
         {!row.released && <span className="ml-2 text-xs text-amber-700">(awaiting accountant approval)</span>}</span>
-      <button type="button" className={button} disabled={busy || (!row.released && !row.enabled)}
+      <button type="button" className={button} disabled={!isAdmin || busy || (!row.released && !row.enabled)}
+        title={isAdmin ? undefined : "Only the company admin can change this"}
         onClick={() => toggle(row)}>{row.enabled ? "Turn off" : "Turn on"}</button>
     </div>)}
   </section>;
@@ -283,7 +287,7 @@ export function PriceLists() {
         </table></div>}
       <h3 className="text-sm font-semibold text-[#0d254b]">Customers on this list</h3>
       {!assigned.length ? <p className="text-sm text-slate-600">No customer is assigned to this list.</p>
-        : <p className="text-sm">{assigned.map((c) => c.name || c.customer_name || `#${c.id}`).join(", ")}</p>}
+        : <p className="text-sm">{assigned.map((c) => c.name || c.customer_name || c.ledger_name || `#${c.id}`).join(", ")}</p>}
     </>}
     <div className="flex flex-wrap items-center gap-2 border-t pt-3">
       <select className={input} aria-label="Customer" value={assign.customer_id}
@@ -292,7 +296,7 @@ export function PriceLists() {
           setAssign({ customer_id: e.target.value, price_list_id: customer?.price_list_id ? String(customer.price_list_id) : "" });
         }}>
         <option value="">Customer</option>
-        {customers.map((c) => <option key={c.id} value={c.id}>{c.name || c.customer_name || `#${c.id}`}</option>)}
+        {customers.map((c) => <option key={c.id} value={c.id}>{c.name || c.customer_name || c.ledger_name || `#${c.id}`}</option>)}
       </select>
       <select className={input} aria-label="Customer price list" value={assign.price_list_id}
         onChange={(e) => setAssign({ ...assign, price_list_id: e.target.value })}>
@@ -440,11 +444,11 @@ export function ReturnReceipts({ initialReturnId = "" }) {
 }
 
 export default function UomGovernancePage() {
-  return <div className="space-y-4 p-4">
+  return <Layout><div className="space-y-4 p-4">
     <h1 className="text-lg font-semibold text-[#0d254b]">Units, pricing and returns</h1>
     <Features />
     <Approvals />
     <PriceLists />
     <ReturnReceipts initialReturnId={new URLSearchParams(window.location.search).get("return") || ""} />
-  </div>;
+  </div></Layout>;
 }

@@ -65,7 +65,7 @@ export default function CustomerPage() {
     entityLabel: "Customer",
     importEntity: "customer",
     columns,
-    getAll: () => getAllCustomers({ direct_only: false }),
+    getAll: () => getAllCustomers({ direct_only: true }),
     create: createCustomer,
     update: updateCustomer,
     FormComponent: CustomerForm,

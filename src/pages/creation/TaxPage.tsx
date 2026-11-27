@@ -19,6 +19,7 @@ import { taxColumns } from "../../components/creation/taxColumns";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { getResponseList } from "../../utils/apiResponse";
+import { apiErrorMessage } from "../../utils/apiError";
 import { exportTableToExcel } from "../../utils/exportToExcel";
 import ImportWizard from "../../components/importExport/ImportWizard";
 
@@ -121,8 +122,7 @@ export default function TaxPage({
       setSelectedTax(null);
       setOpenDrawer(false);
     } catch (error: any) {
-      const message = error?.response?.data?.detail || "Something went wrong";
-      setErrorMessage(message);
+      setErrorMessage(apiErrorMessage(error, "Something went wrong"));
       setErrorPopup(true);
     }
   };

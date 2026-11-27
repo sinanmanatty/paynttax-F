@@ -27,6 +27,7 @@ const config: CreationListPageConfig<Employee> = {
     const res = await getEmployeeSummary();
     return getResponseObject(res, { total_employees: 0 });
   },
+  validate: (f) => (f?.name?.trim() ? null : "Employee name is required."),
   buildPayload: (f) => ({
     code: f?.code || "",
     name: f?.name || "",
@@ -34,6 +35,7 @@ const config: CreationListPageConfig<Employee> = {
     mobile: f?.mobile || "",
     email: f?.email || "",
     address: f?.address || "",
+    status: f?.status || "Active",
   }),
 };
 

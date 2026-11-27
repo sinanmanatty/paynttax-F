@@ -52,6 +52,7 @@ import { resolveBatchPrice } from "../../utils/batchPricing";
 import { isUnmappedTaxLine } from "../../utils/purchaseOrderTaxMapping";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { useAuthStore } from "../../store/authStore";
+import { canWrite } from "../../utils/permissionAliases";
 import { offerPreviewKey } from "../../services/billing/promotionSelection";
 import type { CartPromotionPreview } from "../../services/billing/offerResolutionService";
 import { BillingRewardRow, type RewardPreviewDisplay } from "./PromotionRewardPreview";
@@ -850,6 +851,8 @@ export default function ProductTable({
   country = null,
 }: Props) {
   const businessCategory = useAuthStore((state) => state.businessCategory);
+  // Creating an item needs the ITEM permission on the API; hide the shortcut otherwise.
+  const canCreateItem = useAuthStore((state) => canWrite(state.role, state.permissions, "ITEM"));
   const canUseSerializedInventory = businessCategory === "HYPERMARKET";
   const isPresetMode = presetItems !== undefined;
   const baseCols = isPresetMode ? presetCols : (columnConfig[type] ?? standardCols);
@@ -928,12 +931,19 @@ export default function ProductTable({
         break;
       }
       const mappings = salesUnits[productId];
-      const mapping = mappings?.find((unit: any) => Number(unit.unit_id) === Number(row.sales_unit_id));
-      if (!mapping) {
-        message = `Checking sales unit for ${String(row.product_name)}.`;
+      // An item saved before units existed has no base unit and no unit setup: its quantity is
+      // already in its own unit, which is what the server does when no unit is sent.
+      const legacyUnit = mappings !== undefined && !salesBaseIds[productId] && !row.sales_unit_id;
+      const mapping = legacyUnit ? null
+        : mappings?.find((unit: any) => Number(unit.unit_id) === Number(row.sales_unit_id));
+      if (!mapping && !legacyUnit) {
+        message = mappings === undefined
+          ? `Checking sales unit for ${String(row.product_name)}.`
+          : `No sales unit is set up for ${String(row.product_name)}. Set its units on the Item page.`;
         break;
       }
-      const factor = mapping.variable_package_size
+      const factor = !mapping ? 1
+        : mapping.variable_package_size
         || (mapping.conversion_mode === "EDITABLE" && Number(row.package_content_qty) > 0)
         ? Number(row.package_content_qty) : Number(mapping.default_conversion_factor);
       if (!Number.isFinite(factor) || factor <= 0) {
@@ -957,7 +967,7 @@ export default function ProductTable({
       }
     }
     onStockError(message);
-  }, [rows, salesUnits, locationStock, stockLoadFailed, salesStockLocationId, type, onStockError]);
+  }, [rows, salesUnits, salesBaseIds, locationStock, stockLoadFailed, salesStockLocationId, type, onStockError]);
   const loadSalesUnits = (productId: number) => {
     if (type !== "billing" || !productId || isPresetMode) return;
     getProductUnits(productId).then((res: any) => {
@@ -2057,7 +2067,7 @@ export default function ProductTable({
           <span className="text-xs text-gray-400">
             Select items above to add them to this return.
           </span>
-        ) : onCreateItemClick ? (
+        ) : onCreateItemClick && canCreateItem ? (
           <button
             type="button"
             onClick={onCreateItemClick}

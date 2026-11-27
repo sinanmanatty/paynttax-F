@@ -8,6 +8,9 @@ import {
 import { getResponseList } from "../../utils/apiResponse";
 import RightDrawer from "../common/RightDrawer";
 import EmployeeForm from "./employeeForm";
+import { useAuthStore } from "../../store/authStore";
+import { canManageEmployees } from "../../utils/permissionAliases";
+import { apiErrorMessage } from "../../utils/apiError";
 
 interface VehicleFormProps {
   mode?: "create" | "edit";
@@ -36,6 +39,8 @@ export default function VehicleForm({
   const [openEmployeeDrawer, setOpenEmployeeDrawer] = useState(false);
   const [employeeFormData, setEmployeeFormData] = useState<any>(null);
   const [employeeFormKey, setEmployeeFormKey] = useState(0);
+  const [savingEmployee, setSavingEmployee] = useState(false);
+  const canAddEmployee = useAuthStore((state) => canManageEmployees(state.role, state.permissions));
 
   const loadEmployees = async () => {
     try {
@@ -92,6 +97,12 @@ export default function VehicleForm({
   };
 
   const handleCreateEmployee = async () => {
+    if (savingEmployee) return;
+    if (!employeeFormData?.name?.trim()) {
+      alert("Employee name is required.");
+      return;
+    }
+    setSavingEmployee(true);
     try {
       const payload = {
         code: employeeFormData?.code || "",
@@ -104,12 +115,14 @@ export default function VehicleForm({
       await createEmployee(payload);
       await loadEmployees();
       // Auto-select the newly created employee
-      setForm((prev) => ({ ...prev, employee: payload.name }));
+      setForm((prev) => ({ ...prev, employee: payload.name.trim() }));
       setEmployeeFormData(null);
       setEmployeeFormKey((key) => key + 1);
       setOpenEmployeeDrawer(false);
     } catch (err: any) {
-      console.log(err?.response?.data?.detail || "Failed to create employee");
+      alert(apiErrorMessage(err, "Failed to create employee"));
+    } finally {
+      setSavingEmployee(false);
     }
   };
 
@@ -170,17 +183,20 @@ export default function VehicleForm({
                 }
               />
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setEmployeeFormData(null);
-                setEmployeeFormKey((key) => key + 1);
-                setOpenEmployeeDrawer(true);
-              }}
-              className="w-9 h-9 flex items-center justify-center rounded-md bg-blue-600 text-white hover:bg-blue-700 shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-            </button>
+            {canAddEmployee && (
+              <button
+                type="button"
+                aria-label="New employee"
+                onClick={() => {
+                  setEmployeeFormData(null);
+                  setEmployeeFormKey((key) => key + 1);
+                  setOpenEmployeeDrawer(true);
+                }}
+                className="w-9 h-9 flex items-center justify-center rounded-md bg-blue-600 text-white hover:bg-blue-700 shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -229,6 +245,7 @@ export default function VehicleForm({
         title="Create Employee"
         submitLabel="CREATE"
         onSubmit={handleCreateEmployee}
+        submitDisabled={savingEmployee}
       >
         <EmployeeForm
           key={employeeFormKey}

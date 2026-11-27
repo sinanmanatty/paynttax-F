@@ -6,7 +6,6 @@ import {
   Paperclip,
   PlusCircle,
   Printer,
-  Settings,
   Trash2,
   Upload,
   X,
@@ -40,7 +39,7 @@ import {
   VoucherNarrationModal,
 } from "./VoucherControls";
 import { createLedger, getAllLedgers, getPaymentModeLedgers } from "../../services/creations/ledgerService";
-import { getEmployees } from "../../services/creations/employeeService";
+import * as employeeService from "../../services/creations/employeeService";
 import { getBanks } from "../../services/creations/bankService";
 import { createAccountingVoucher, getNextAccountingVoucherNo } from "../../services/accounting/voucherService";
 import type { Ledger } from "../../types/creationTable";
@@ -170,6 +169,10 @@ export type VoucherPageConfig = {
   onSaved?: () => void;
   /** Rendered below the voucher card (e.g. voucher history). */
   afterForm?: React.ReactNode;
+  /** Optional button/action rendered in the top-right header action bar. */
+  headerAction?: React.ReactNode;
+  /** Optional report route for the Report shortcut button. */
+  reportRoute?: string;
   saveFn?: (payload: {
     voucher_date?: string;
     currency?: string;
@@ -496,10 +499,28 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
       .catch(() => setSettlementLedgers([]));
     loadPaymentModeOptions();
     loadBanks();
-    getEmployees()
-      .then((res) => {
-        const data = res?.data?.data ?? res?.data ?? [];
-        setEmployees(data.map((e: any) => ({ id: e.id, name: e.name ?? e.employee_name ?? `Employee #${e.id}` })));
+    const hasSelectionApi = Object.keys(employeeService).includes("getEmployeeSelection");
+    const loadEmployeesList: () => Promise<any> = hasSelectionApi
+      ? (employeeService as any).getEmployeeSelection
+      : employeeService.getEmployees;
+    loadEmployeesList()
+      .then((res: any) => {
+        const raw = res?.data?.data ?? res?.data ?? {};
+        const data = Array.isArray(raw?.employees) ? raw.employees : Array.isArray(raw) ? raw : [];
+        const mapped = data.map((e: any) => ({
+          id: e.id,
+          name: e.name ?? e.employee_name ?? `Employee #${e.id}`,
+        }));
+        setEmployees(mapped);
+        const defaultEmpId = raw?.employee_id ?? (mapped.length === 1 ? mapped[0].id : null);
+        if (defaultEmpId != null) {
+          const matched = mapped.find((e: { id: number; name: string }) => Number(e.id) === Number(defaultEmpId));
+          if (matched) {
+            setMoreInfo((prev) => (prev.employee ? prev : { ...prev, employee: matched.name }));
+            updateSharedMoreInfo("employee_id", String(matched.id));
+            updateSharedMoreInfo("employee_name", matched.name);
+          }
+        }
       })
       .catch(() => setEmployees([]));
     loadVoucherNoPreview();
@@ -526,9 +547,14 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
 
   const handleMoreInfoChange = (next: MoreVoucherInfo) => {
     if (next.employee !== moreInfo.employee) {
-      const employee = employees.find((item) => String(item.id) === String(next.employee));
-      updateSharedMoreInfo("employee_id", next.employee);
-      updateSharedMoreInfo("employee_name", employee?.name || "");
+      const employee = employees.find(
+        (item) => item.name === next.employee || String(item.id) === String(next.employee),
+      );
+      updateSharedMoreInfo("employee_id", employee ? String(employee.id) : next.employee);
+      updateSharedMoreInfo("employee_name", employee?.name || next.employee || "");
+      if (employee?.id && Object.keys(employeeService).includes("saveEmployeeSelection")) {
+        void Promise.resolve((employeeService as any).saveEmployeeSelection(Number(employee.id))).catch(() => {});
+      }
     }
     setMoreInfo(next);
   };
@@ -1101,6 +1127,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
               </div>
 
               <div className="flex flex-wrap justify-end gap-2">
+                {config.headerAction}
                 <button
                   type="button"
                   onClick={() => setShowMoreInfo(true)}
@@ -1108,20 +1135,22 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                 >
                   More Voucher Info
                 </button>
+                {config.reportRoute ? (
+                  <button
+                    type="button"
+                    onClick={() => navigate(config.reportRoute!)}
+                    className="rounded-md bg-[#0146AD] px-4 py-2 text-sm font-semibold text-white hover:bg-[#003f98]"
+                  >
+                    Report
+                  </button>
+                ) : null}
                 <button
                   type="button"
-                  onClick={() => openVoucherPrint()}
+                  onClick={() => navigate("/settings/print")}
                   className="flex h-9 w-9 items-center justify-center rounded-md bg-[#0146AD] text-white hover:bg-[#003f98]"
                   aria-label="Print"
                 >
                   <Printer size={17} />
-                </button>
-                <button
-                  type="button"
-                  className="flex h-9 w-9 items-center justify-center rounded-md bg-[#0146AD] text-white hover:bg-[#003f98]"
-                  aria-label="Settings"
-                >
-                  <Settings size={17} />
                 </button>
               </div>
             </div>
@@ -1183,7 +1212,12 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                         <div className="flex items-center gap-2">
                           <LedgerSelect
                             value={row.ledgerName}
-                            ledgers={ledgers}
+                            currency={tenantCurrency}
+                            ledgers={
+                              config.voucherType === "receipt" || config.voucherType === "payment"
+                                ? (resolverLedgers as unknown as Ledger[])
+                                : ledgers
+                            }
                             onChange={(ledger) => {
                               updateRow(row.id, "ledgerId", ledger.id);
                               updateRow(row.id, "ledgerName", ledger.ledger_name);

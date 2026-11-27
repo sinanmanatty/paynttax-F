@@ -20,6 +20,7 @@ import { formatMoney } from "../../utils/currency";
 import { tenantToday } from "../../utils/timezoneFormat";
 import { formatDisplayDate } from "../../utils/localDate";
 import { useAuthStore } from "../../store/authStore";
+import { canWrite } from "../../utils/permissionAliases";
 import { apiErrorMessage } from "../../utils/apiError";
 import InfoTooltip from "../common/InfoTooltip";
 import Select from "../common/Select";
@@ -576,6 +577,7 @@ export default function ProductForm({
   // as admin, matching backend roleGuard._staff_role() default.
   const staffRole = useAuthStore((state) => state.staffRole);
   const businessCategory = useAuthStore((state) => state.businessCategory);
+  const canCreateCategory = useAuthStore((state) => canWrite(state.role, state.permissions, "CATEGORY"));
   const canUseElectronics = businessCategory === "HYPERMARKET";
   const isRestaurantOrCafe = businessCategory === "RESTAURANT" || businessCategory === "CAFE";
   const isAdminStaff = !staffRole || staffRole === "admin";
@@ -1627,16 +1629,19 @@ export default function ProductForm({
                 ))}
               </Select>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setCategoryFormKey((key) => key + 1);
-                setOpenCategory(true);
-              }}
-              className="bg-[#0146AD] text-white px-3 rounded mt-4"
-            >
-              +
-            </button>
+            {canCreateCategory && (
+              <button
+                type="button"
+                aria-label="New category"
+                onClick={() => {
+                  setCategoryFormKey((key) => key + 1);
+                  setOpenCategory(true);
+                }}
+                className="bg-[#0146AD] text-white px-3 rounded mt-4"
+              >
+                +
+              </button>
+            )}
           </div>
         </div>
 
@@ -1816,16 +1821,19 @@ export default function ProductForm({
                 ))}
               </Select>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setCategoryFormKey((key) => key + 1);
-                setOpenCategory(true);
-              }}
-              className="bg-[#0146AD] text-white px-3 rounded mt-4"
-            >
-              +
-            </button>
+            {canCreateCategory && (
+              <button
+                type="button"
+                aria-label="New category"
+                onClick={() => {
+                  setCategoryFormKey((key) => key + 1);
+                  setOpenCategory(true);
+                }}
+                className="bg-[#0146AD] text-white px-3 rounded mt-4"
+              >
+                +
+              </button>
+            )}
           </div>
         </div>
 

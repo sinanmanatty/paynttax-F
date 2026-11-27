@@ -104,6 +104,11 @@ export default function TaxModelPage({
   };
 
   const handleSubmit = async () => {
+    if (!formData?.name?.trim()) {
+      setErrorMessage("Tax Model Name is required.");
+      setErrorPopup(true);
+      return;
+    }
     try {
       if (drawerMode === "create") {
         await createTaxModel(formData);
@@ -115,7 +120,10 @@ export default function TaxModelPage({
       setSelectedTaxModel(null);
       setOpenDrawer(false);
     } catch (error: any) {
-      const message = error?.response?.data?.detail || "Something went wrong";
+      const detail = error?.response?.data?.detail;
+      const message = Array.isArray(detail)
+        ? detail.map((d: any) => d?.msg || String(d)).join("; ")
+        : detail || "Something went wrong";
       setErrorMessage(message);
       setErrorPopup(true);
     }

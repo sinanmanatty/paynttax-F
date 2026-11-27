@@ -31,7 +31,7 @@ export const supplierColumns = (isAdmin: boolean): Column<Supplier>[] => {
         <>
           <p>{row.address || "-"}</p>
           <p className="text-[10px] text-gray-400">
-            {row.phone || row.mobile || "-"}
+            {row.phone_number || row.phone || row.mobile || "-"}
           </p>
         </>
       ),

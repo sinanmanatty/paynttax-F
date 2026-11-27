@@ -87,6 +87,7 @@ interface PurchaseFormProps {
   onDateChange: (d: string) => void;
   onCreateFromPO: () => void;
   onMoreInfo: () => void;
+  onReport: () => void;
   onPrint: () => void;
   onDrafts: () => void;
 }
@@ -101,6 +102,7 @@ function PurchaseForm({
   onDateChange,
   onCreateFromPO,
   onMoreInfo,
+  onReport,
   onPrint,
   onDrafts,
 }: PurchaseFormProps) {
@@ -198,22 +200,19 @@ function PurchaseForm({
                 </button>
                 <button
                   type="button"
+                  onClick={onReport}
+                  className="h-9 rounded-md bg-[#0146AD] px-3 text-sm font-bold text-white transition-colors hover:bg-[#003f98]"
+                >
+                  Report
+                </button>
+                <button
+                  type="button"
                   onClick={onPrint}
                   className="flex h-9 w-9 items-center justify-center rounded-md bg-[#0146AD] text-white transition-colors hover:bg-[#003f98]"
                   aria-label="Print"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { }}
-                  className="flex h-9 w-9 items-center justify-center rounded-md bg-[#0146AD] text-white transition-colors hover:bg-[#003f98]"
-                  aria-label="Settings"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
                   </svg>
                 </button>
               </div>
@@ -482,6 +481,7 @@ export default function PurchasePage() {
         tax_mode: prefill.tax_mode,
         purchase_order_id: prefill.purchase_order_id,
         purchase_order_no: prefill.purchase_order_no,
+        purchase_order_date: String(prefill.purchase_order_date || "").split("T")[0] || prev.purchase_order_date,
         stock_location_id: prefill.stock_location_id ?? prev.stock_location_id,
         source_type: sourceType,
         source_id: sourceId,
@@ -635,6 +635,11 @@ export default function PurchasePage() {
     if (!isPartySelected()) { toast.error("Please select a Supplier or Cash Purchase"); return false; }
     const validItems = getValidItems();
     if (validItems.length === 0) { toast.error("Please add at least one item"); return false; }
+    const badQtyItem = validItems.find((item) => !(Number(item.qty) > 0));
+    if (badQtyItem) {
+      toast.error(`${badQtyItem.product_name || "Item"}: quantity must be greater than 0`);
+      return false;
+    }
     const invalidTrackedItem = validItems.find(
       (item) =>
         (item.tracking_mode === "serial" || item.tracking_mode === "imei") &&
@@ -661,6 +666,20 @@ export default function PurchasePage() {
       toast.error("Landed cost: every charge needs an amount greater than zero");
       return false;
     }
+    if (!formState.employee_id) {
+      toast.error("Please select an employee");
+      setMoreInfoOpen(true);
+      return false;
+    }
+    return true;
+  };
+
+  // Supplier bill number is required to post (drafts may leave it blank).
+  const validateInvoiceNumber = () => {
+    if (!String(formState.invoice_number ?? "").trim()) {
+      toast.error("Invoice Number is required");
+      return false;
+    }
     return true;
   };
 
@@ -679,13 +698,13 @@ export default function PurchasePage() {
         return;
       }
     }
-    if (!validate()) return;
+    if (!validate() || !validateInvoiceNumber()) return;
     printAfterSaveRef.current = false;
     setConfirmOpen(true);
   };
 
   const handleSaveAndPrint = () => {
-    if (!validate()) return;
+    if (!validate() || !validateInvoiceNumber()) return;
     printAfterSaveRef.current = true;
     setConfirmOpen(true);
   };
@@ -961,7 +980,8 @@ export default function PurchasePage() {
             onDateChange={setPurchaseDate}
             onCreateFromPO={() => setShowFromSource(true)}
             onMoreInfo={() => setMoreInfoOpen(true)}
-            onPrint={async () => openPrintForm("purchase", await buildPrintSnapshot(purchaseNo))}
+            onReport={() => navigate("/report/purchase-report")}
+            onPrint={() => navigate("/settings/print")}
             onDrafts={() => setDraftsOpen(true)}
           />
 

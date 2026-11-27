@@ -10,7 +10,6 @@ import {
   ChevronDown,
   ChevronUp,
   Printer,
-  Settings,
 } from "lucide-react";
 
 import Layout from "../../components/layout/Layout";
@@ -328,11 +327,11 @@ function InvoiceForm({
                   <button type="button" onClick={() => setMoreInfoOpen(true)} className="h-9 rounded-md bg-[#0146AD] px-3 text-sm font-bold text-white transition-colors hover:bg-[#003f98]">
                     More Info
                   </button>
+                  <button type="button" onClick={() => navigate("/report/sales-report")} className="h-9 rounded-md bg-[#0146AD] px-3 text-sm font-bold text-white transition-colors hover:bg-[#003f98]">
+                    Report
+                  </button>
                   <button type="button" onClick={() => navigate("/settings/print")} className="flex h-9 w-9 items-center justify-center rounded-md bg-[#0146AD] text-white transition-colors hover:bg-[#003f98]" aria-label="Print">
                     <Printer size={16} />
-                  </button>
-                  <button type="button" onClick={() => navigate("/settings/print")} className="flex h-9 w-9 items-center justify-center rounded-md bg-[#0146AD] text-white transition-colors hover:bg-[#003f98]" aria-label="Settings">
-                    <Settings size={16} />
                   </button>
                 </div>
               </>
@@ -957,6 +956,10 @@ export default function BillingPage() {
       toast.error("Please select a Customer or Cash Sale");
       return;
     }
+    if (!formState.employee_id) {
+      toast.error("Please select an employee in More Info");
+      return;
+    }
 
     const items = getItemsRef.current ? getItemsRef.current() : [];
     const validItems = items.filter(isValidInvoiceItem);
@@ -1172,6 +1175,10 @@ export default function BillingPage() {
     const isCashSale = formState.customer_name === "Cash Sale";
     if (!formState.customer_id && !isCashSale && !pendingKotInvoice) {
       toast.error("Please select a Customer or Cash Sale");
+      return;
+    }
+    if (!formState.employee_id) {
+      toast.error("Please select an employee in More Info");
       return;
     }
     const items = getItemsRef.current ? getItemsRef.current() : [];

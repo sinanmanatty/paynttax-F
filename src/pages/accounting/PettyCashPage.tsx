@@ -19,6 +19,8 @@ import {
   type PettyCashFund,
 } from "../../services/billing/shiftService";
 import SearchableSelect from "../../components/common/SearchableSelect";
+import Select from "../../components/common/Select";
+import { useAuthStore } from "../../store/authStore";
 
 // Same "which Chart-of-Accounts groups count as Expense" rule the backend
 // enforces (ShiftRepository._resolve_expense_ledger) and ShiftModal.tsx's
@@ -64,12 +66,15 @@ const errMsg = (err: any, fallback: string) =>
 
 export default function PettyCashPage() {
   const navigate = useNavigate();
+  const role = useAuthStore((s) => s.role);
+  const isAdmin = role === "admin";
   const [fromDate, setFromDate] = useState(firstDayOfMonth());
   const [toDate, setToDate] = useState(today());
   const [expenses, setExpenses] = useState<Expense[]>([]);
   // Start true: first fetch runs on mount, so never flash the empty state.
   const [loading, setLoading] = useState(true);
   const [funds, setFunds] = useState<PettyCashFund[]>([]);
+  const [selectedFundId, setSelectedFundId] = useState<string>("");
   const [cancelTarget, setCancelTarget] = useState<Expense | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
@@ -95,7 +100,7 @@ export default function PettyCashPage() {
         date_from: `${fromDate}T00:00:00`,
         date_to: `${toDate}T23:59:59`,
         limit: 200,
-        fund: "petty", // dedicated Petty Cash ledger only; POS drawer payouts stay out
+        fund: "backoffice", // all back-office Petty Cash / Cash in Hand expenses; POS drawer payouts stay out
       });
       const data = res?.data?.data ?? res?.data ?? [];
       setExpenses(Array.isArray(data) ? data : []);
@@ -106,13 +111,29 @@ export default function PettyCashPage() {
     }
   };
 
+  const pickPreferredFundId = (fundList: PettyCashFund[]) => {
+    const def = fundList.find((f) => f.is_default);
+    if (def && Number(def.balance || 0) > 0) return String(def.id);
+    const funded = fundList.find((f) => f.kind === "fund" && Number(f.balance || 0) > 0);
+    if (funded) return String(funded.id);
+    const general = fundList.find((f) => f.kind === "general");
+    if (general) return String(general.id);
+    return def ? String(def.id) : fundList[0] ? String(fundList[0].id) : "";
+  };
+
   const loadFunds = async () => {
     try {
       const res = await getPettyCashFunds();
       const data = res?.data?.data ?? [];
-      setFunds(Array.isArray(data) ? data : []);
+      const list = Array.isArray(data) ? data : [];
+      setFunds(list);
+      setSelectedFundId((prev) =>
+        prev && list.some((f) => String(f.id) === prev) ? prev : pickPreferredFundId(list),
+      );
+      return list;
     } catch (err: any) {
       toast.error(errMsg(err, "Failed to load petty cash funds"));
+      return [];
     }
   };
 
@@ -125,8 +146,10 @@ export default function PettyCashPage() {
     loadFunds();
   }, []);
 
-  // One default "Petty Cash" ledger per company -- the fixed "Paid From" source.
+  // One default "Petty Cash" ledger per company.
   const defaultFund = funds.find((f) => f.is_default);
+  const selectedFund =
+    funds.find((f) => String(f.id) === String(selectedFundId)) ?? defaultFund;
 
   const openModal = async () => {
     setModalOpen(true);
@@ -135,7 +158,9 @@ export default function PettyCashPage() {
     setExpenseAccountId("");
     setDate(today());
     setErrors({});
-    loadFunds();
+    loadFunds().then((list) => {
+      if (list.length > 0) setSelectedFundId(pickPreferredFundId(list));
+    });
     try {
       const [ledgerRes, groupRes] = await Promise.all([getAllLedgers(), getAccountGroups()]);
       const rawLedgers = ledgerRes?.data?.data ?? ledgerRes?.data ?? [];
@@ -162,8 +187,8 @@ export default function PettyCashPage() {
     if (isNaN(parsedAmount) || parsedAmount <= 0) next.amount = "Enter an amount greater than 0.";
     if (!expenseAccountId) next.category = "Expense Category is required.";
     if (!reason.trim()) next.reason = "Reason / Narration is required.";
-    if (!next.amount && defaultFund && defaultFund.balance != null && parsedAmount > defaultFund.balance) {
-      next.amount = `Insufficient Petty Cash balance: ${money(defaultFund.balance)} available. Replenish it first.`;
+    if (!next.amount && selectedFund?.kind === "fund" && selectedFund.balance != null && parsedAmount > selectedFund.balance) {
+      next.amount = `Insufficient ${selectedFund.name} balance: ${money(selectedFund.balance)} available.${isAdmin ? " Replenish it first." : " Choose Cash in Hand (general) or ask an administrator to replenish it."}`;
     }
     setErrors(next);
     if (Object.keys(next).length > 0) return;
@@ -175,6 +200,7 @@ export default function PettyCashPage() {
         amount: parsedAmount,
         reason: reason.trim(),
         expense_account_id: Number(expenseAccountId),
+        ...(selectedFund ? { fund_ledger_id: selectedFund.id } : {}),
         date: date ? `${date}T00:00:00` : undefined,
       };
       const sig = JSON.stringify(body);
@@ -235,26 +261,28 @@ export default function PettyCashPage() {
                   Expenses paid from the Petty Cash ledger. POS drawer payouts are not included.
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate("/accounting/contra", {
-                      state: {
-                        source: "petty-cash",
-                        narration: "Petty Cash Replenishment",
-                        addBlankCreditRow: true,
-                        selectedLedger: defaultFund
-                          ? { ledgerId: defaultFund.id, ledgerName: defaultFund.name, amount: 0 }
-                          : undefined,
-                      },
-                    })
-                  }
-                  title="Opens a Contra voucher with Petty Cash as the debit ledger. Choose the Bank or Cash in Hand ledger to credit."
-                  className="flex h-10 sm:h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-[#0146AD] bg-white px-3 text-sm font-bold text-[#0146AD] transition-colors hover:bg-[#EFF6FF]"
-                >
-                  <ArrowRightLeft size={16} /> Replenish Fund
-                </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate("/accounting/contra", {
+                        state: {
+                          source: "petty-cash",
+                          narration: "Petty Cash Replenishment",
+                          addBlankCreditRow: true,
+                          selectedLedger: defaultFund
+                            ? { ledgerId: defaultFund.id, ledgerName: defaultFund.name, amount: 0 }
+                            : undefined,
+                        },
+                      })
+                    }
+                    title="Opens a Contra voucher with Petty Cash as the debit ledger. Choose the Bank or Cash in Hand ledger to credit."
+                    className="flex h-10 sm:h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-[#0146AD] bg-white px-3 text-sm font-bold text-[#0146AD] transition-colors hover:bg-[#EFF6FF]"
+                  >
+                    <ArrowRightLeft size={16} /> Replenish Fund
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={openModal}
@@ -266,13 +294,18 @@ export default function PettyCashPage() {
             </div>
 
             {defaultFund && (
-              <div className="flex flex-wrap gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
+              <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
                 <div className="min-w-[160px] rounded-md bg-slate-50 px-4 py-2 text-xs">
                   <div className="text-slate-500">{defaultFund.name} balance</div>
                   <div className={`text-sm font-bold ${Number(defaultFund.balance) < 0 ? "text-red-600" : "text-[#081b3f]"}`}>
                     {money(defaultFund.balance)}
                   </div>
                 </div>
+                {!isAdmin && Number(defaultFund.balance || 0) <= 0 && (
+                  <p className="text-xs text-amber-700">
+                    Replenishing Petty Cash is administrator-only; select <b>Cash in Hand (general)</b> in Add Expense or ask an administrator to replenish it.
+                  </p>
+                )}
               </div>
             )}
 
@@ -393,13 +426,33 @@ export default function PettyCashPage() {
             {errors.amount && <p role="alert" className={errorTextClass}>{errors.amount}</p>}
           </div>
           <div>
-            <label className={labelClass}>Paid From</label>
-            <input
-              type="text"
-              readOnly
-              value={defaultFund ? `${defaultFund.name} — ${money(defaultFund.balance)} available` : "Petty Cash"}
-              className={`${inputClass} bg-slate-50`}
-            />
+            <label htmlFor="petty-cash-paid-from" className={labelClass}>Paid From</label>
+            {funds.length > 0 ? (
+              <Select
+                id="petty-cash-paid-from"
+                value={selectedFund ? String(selectedFund.id) : ""}
+                onChange={(e) => {
+                  setSelectedFundId(e.target.value);
+                  setErrors((x) => ({ ...x, amount: undefined, form: undefined }));
+                }}
+                className={inputClass}
+              >
+                {funds.map((f) => (
+                  <option key={f.id} value={String(f.id)}>
+                    {f.kind === "fund" && f.balance != null
+                      ? `${f.name} — ${money(f.balance)} available`
+                      : f.name}
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              <input
+                type="text"
+                readOnly
+                value="Petty Cash"
+                className={`${inputClass} bg-slate-50`}
+              />
+            )}
           </div>
           <div>
             <label className={labelClass}>Expense Category</label>

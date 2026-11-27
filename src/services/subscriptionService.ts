@@ -3,10 +3,61 @@ import api from "../api/api";
 export type BillingInterval = "monthly" | "yearly";
 export type SubscriptionStateName = "legacy" | "trial" | "active" | "grace" | "expired";
 
+export type OfferDiscountType = "percentage" | "flat";
+export type OfferEligibility = "all" | "first_purchase";
+export type OfferStatus = "active" | "scheduled" | "expired" | "paused";
+
+export type PlanOfferSummary = {
+  id: number;
+  name: string;
+  badge_text: string | null;
+  discount_type: OfferDiscountType;
+  discount_value: number;
+  eligibility: OfferEligibility;
+  ends_at: string | null;
+};
+
+export type PlanOffer = {
+  id: number;
+  name: string;
+  badge_text: string | null;
+  plan_id: number | null;
+  plan_name: string | null;
+  billing_interval: BillingInterval | null;
+  currency: string | null;
+  discount_type: OfferDiscountType;
+  discount_value: number;
+  eligibility: OfferEligibility;
+  starts_at: string;
+  ends_at: string;
+  is_active: boolean;
+  status: OfferStatus;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+export type PlanOfferInput = {
+  name: string;
+  badge_text?: string | null;
+  plan_id?: number | null;
+  billing_interval?: BillingInterval | null;
+  currency?: string | null;
+  discount_type: OfferDiscountType;
+  discount_value: number;
+  eligibility: OfferEligibility;
+  starts_at: string;
+  ends_at: string;
+  is_active: boolean;
+};
+
 export type PlanPrice = {
   currency: string;
   billing_interval: BillingInterval;
   amount: number;
+  list_amount?: number;
+  offer_amount?: number | null;
+  discount_amount?: number;
+  offer?: PlanOfferSummary | null;
 };
 
 export type Plan = {
@@ -54,6 +105,9 @@ export type SubscriptionPayment = {
   currency: string;
   amount: number;
   list_amount: number;
+  discount_amount?: number;
+  offer_id?: number | null;
+  offer_name?: string | null;
   tax_label: string | null;
   tax_rate: number | null;
   tax_amount: number;
@@ -84,6 +138,9 @@ export type CompanyBilling = {
 
 export type PlanRequestQuote = {
   currency: string;
+  list_amount?: number | null;
+  discount_amount?: number | null;
+  offer_name?: string | null;
   amount: number | null;
   tax_label: string | null;
   tax_rate: number;
@@ -142,6 +199,7 @@ export type RecordPaymentInput = {
   /** yyyy-mm-dd, the day the money was received. */
   paid_on?: string;
   plan_change_confirmed?: boolean;
+  offer_id?: number | null;
 };
 
 export type PlanInput = {
@@ -241,6 +299,10 @@ export type SubscriptionCheckoutOrder = {
   periods: number;
   currency: string;
   amount: number;
+  list_amount?: number | null;
+  discount_amount?: number | null;
+  offer_id?: number | null;
+  offer_name?: string | null;
   tax_amount: number;
   total_amount: number;
   gateway: string;
@@ -269,7 +331,11 @@ export const confirmSelfPayOrder = async (input: {
   gateway_payment_id?: string;
   payment_method?: string;
   reference?: string;
-}): Promise<{ order: SubscriptionCheckoutOrder; subscription: SubscriptionState }> => {
+}): Promise<{
+  order: SubscriptionCheckoutOrder;
+  subscription: SubscriptionState;
+  payment?: SubscriptionPayment | null;
+}> => {
   const res = await api.post("/subscription/self-pay/confirm", {
     order_id: input.order_id,
     gateway_payment_id: input.gateway_payment_id,
@@ -288,8 +354,8 @@ export const getPlanRequests = async (): Promise<PlanRequest[]> =>
   (await api.get("/plan-requests")).data.data;
 
 // Any signed-in account
-export const getActivePlans = async (): Promise<Plan[]> =>
-  (await api.get("/plans")).data.data;
+export const getActivePlans = async (adminId?: number): Promise<Plan[]> =>
+  (await api.get("/plans", adminId ? { params: { admin_id: adminId } } : undefined)).data.data;
 
 // Super Admin / Administrator, per company
 export const getCompanySubscription = async (adminId: number): Promise<CompanySubscription> =>
@@ -316,6 +382,95 @@ export const createPlan = async (input: PlanInput): Promise<Plan> =>
 
 export const updatePlan = async (planId: number, input: Omit<PlanInput, "code">): Promise<Plan> =>
   (await api.put(`/administrator/plans/${planId}`, input)).data.data;
+
+export const getAllPlanOffers = async (): Promise<PlanOffer[]> =>
+  (await api.get("/administrator/plan-offers")).data.data;
+
+export const createPlanOffer = async (input: PlanOfferInput): Promise<PlanOffer> =>
+  (await api.post("/administrator/plan-offers", input)).data.data;
+
+export const updatePlanOffer = async (offerId: number, input: Partial<PlanOfferInput>): Promise<PlanOffer> =>
+  (await api.put(`/administrator/plan-offers/${offerId}`, input)).data.data;
+
+export type SubscriptionPaymentReportRow = SubscriptionPayment & {
+  admin_id: number;
+  company_name: string | null;
+  country: string | null;
+  super_admin_id: number | null;
+  plan_id: number;
+};
+
+export type CurrencyPaymentTotal = {
+  currency: string;
+  payment_count: number;
+  list_amount: number;
+  discount_amount: number;
+  net_amount: number;
+  tax_amount: number;
+  total_amount: number;
+};
+
+export type SubscriptionPaymentsReport = {
+  rows: SubscriptionPaymentReportRow[];
+  totals_by_currency: CurrencyPaymentTotal[];
+};
+
+export type SubscriptionRenewalReportRow = {
+  admin_id: number;
+  company_name: string | null;
+  country: string | null;
+  contact_name: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  seller_name: string | null;
+  plan_id: number;
+  plan_name: string;
+  state: SubscriptionStateName;
+  read_only: boolean;
+  days_left: number;
+  ends_at: string | null;
+  grace_ends_at: string | null;
+  billing_interval: BillingInterval | null;
+  currency: string | null;
+};
+
+export type SubscriptionRenewalsReport = {
+  rows: SubscriptionRenewalReportRow[];
+  counts: {
+    expired: number;
+    grace: number;
+    trial: number;
+    active_expiring: number;
+    total: number;
+  };
+};
+
+export const getSubscriptionPaymentsReport = async (params?: {
+  from_date?: string;
+  to_date?: string;
+  plan_id?: number;
+  currency?: string;
+  include_voided?: boolean;
+}): Promise<SubscriptionPaymentsReport> =>
+  (await api.get("/subscription/payments-report", { params })).data.data;
+
+export const getSubscriptionRenewalsReport = async (params?: {
+  days?: number;
+  state?: string;
+}): Promise<SubscriptionRenewalsReport> =>
+  (await api.get("/subscription/renewals-report", { params })).data.data;
+
+export const runSubscriptionReminders = async (): Promise<{
+  checked: number;
+  sent: number;
+  skipped: number;
+  failed: number;
+}> => (await api.post("/subscription/reminders/run")).data.data;
+
+export const sendCompanyReminder = async (
+  adminId: number,
+): Promise<{ admin_id: number; company_name: string | null; sent_channels: string[]; recipient: string }> =>
+  (await api.post(`/admin/${adminId}/subscription/remind`)).data.data;
 
 /** Readable message from an API error (FastAPI `detail` string or validation list). */
 export const apiErrorMessage = (error: unknown, fallback: string): string => {

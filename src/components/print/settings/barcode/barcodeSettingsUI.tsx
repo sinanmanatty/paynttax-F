@@ -37,9 +37,14 @@ export function NumberField({
         max={max}
         step={step}
         onChange={(event) => {
+          if (event.target.value === "") return;
           const parsed = Number(event.target.value);
-          if (Number.isNaN(parsed)) return;
+          if (Number.isNaN(parsed) || (min > 0 && parsed <= 0)) return;
           onChange(parsed);
+        }}
+        onBlur={() => {
+          const clamped = Math.min(max, Math.max(min, value));
+          if (clamped !== value) onChange(clamped);
         }}
         className="h-9 w-full rounded-lg border border-gray-300 px-3 text-[13px] outline-none focus:border-[#0146AD]"
       />

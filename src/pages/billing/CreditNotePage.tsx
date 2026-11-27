@@ -12,6 +12,7 @@ const config: VoucherPageConfig = {
   initialRowType: "Credit",
   grandTotalSource: "credit",
   moduleTabs: "accounting",
+  reportRoute: "/report/credit-note-report",
   nextVoucherNoFn: () =>
     getNextVoucherNo().then((res) => res.data?.data?.voucher_no ?? ""),
   saveFn: (payload) =>

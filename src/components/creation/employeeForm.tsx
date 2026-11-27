@@ -18,6 +18,7 @@ export default function EmployeeForm({
     mobile: "",
     email: "",
     address: "",
+    status: "Active",
   });
 
   useEffect(() => {
@@ -29,6 +30,7 @@ export default function EmployeeForm({
         mobile: initialData.mobile ?? "",
         email: initialData.email ?? "",
         address: initialData.address ?? "",
+        status: initialData.status || "Active",
       });
     } else if (mode === "create") {
       setForm({
@@ -38,6 +40,7 @@ export default function EmployeeForm({
         mobile: "",
         email: "",
         address: "",
+        status: "Active",
       });
     }
   }, [mode, initialData]);
@@ -46,7 +49,7 @@ export default function EmployeeForm({
     setFormData?.(form);
   }, [form, setFormData]);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
   };
@@ -66,7 +69,9 @@ export default function EmployeeForm({
         </div>
 
         <div>
-          <label className="label">Employee Name</label>
+          <label className="label">
+            Employee Name <span className="text-red-500">*</span>
+          </label>
           <input
             name="name"
             className="input"
@@ -91,6 +96,7 @@ export default function EmployeeForm({
           <label className="label">Mobile</label>
           <input
             name="mobile"
+            type="tel"
             className="input"
             placeholder="Enter mobile number"
             value={form.mobile}
@@ -102,6 +108,7 @@ export default function EmployeeForm({
           <label className="label">Email</label>
           <input
             name="email"
+            type="email"
             className="input"
             placeholder="Enter email"
             value={form.email}
@@ -119,6 +126,28 @@ export default function EmployeeForm({
             onChange={handleChange}
           />
         </div>
+
+        {mode === "edit" && (
+          <div>
+            <label className="label" htmlFor="employee-status">Status</label>
+            <select
+              id="employee-status"
+              name="status"
+              className="input"
+              value={form.status}
+              onChange={handleChange}
+              disabled={Boolean(initialData?.is_admin_default)}
+            >
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+            </select>
+            <p className="mt-1 text-xs text-gray-500">
+              {initialData?.is_admin_default
+                ? "The default admin employee is always active."
+                : "Inactive employees cannot be selected on new transactions."}
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );

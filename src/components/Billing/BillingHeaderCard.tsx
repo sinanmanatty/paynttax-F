@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useLanguage } from "../../i18n";
 
@@ -25,6 +26,24 @@ interface Props {
   hiddenActions?: string[];
 }
 
+const REPORT_ROUTES: Partial<Record<PageType, string>> = {
+  service_invoice: "/report/service-report",
+  sales_return: "/report/sales-return-report",
+  purchase_return: "/report/purchase-return-report",
+  stock_adjustment_create: "/report/stock-adjustment-report",
+};
+
+const PRINT_SETTINGS_TYPES = new Set<PageType>([
+  "service_invoice",
+  "sales_return",
+  "quotation",
+  "sales_order",
+  "delivery_note",
+  "proforma_invoice",
+  "purchase_return",
+  "stock_adjustment_create",
+]);
+
 export default function BillingHeaderCard({
   type = "billing",
   onCreateClick,
@@ -42,6 +61,7 @@ export default function BillingHeaderCard({
   hiddenActions = [],
 }: Props) {
   const { t } = useLanguage();
+  const navigate = useNavigate();
   const [internalAdvancedOpen, setInternalAdvancedOpen] = useState(true);
   const [internalBasicOpen, setInternalBasicOpen] = useState(true);
   const actions = headerActions[type as keyof typeof headerActions] || [];
@@ -53,7 +73,13 @@ export default function BillingHeaderCard({
     const action = "action" in btn ? btn.action : undefined;
 
     if (btn.label === "Create" || action === "create") return onCreateClick?.();
-    if (btn.label === "Print" || action === "print") return onPrintClick?.();
+    if (btn.label === "Print" || action === "print") {
+      if (PRINT_SETTINGS_TYPES.has(type)) return navigate("/settings/print");
+      return onPrintClick?.();
+    }
+    if (action === "report" && REPORT_ROUTES[type]) {
+      return navigate(REPORT_ROUTES[type]!);
+    }
     if (action === "from_quotation") return onFromQuotationClick?.();
     if (action) return onAction?.(action);
   };

@@ -3,6 +3,7 @@ import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import RightDrawer from "../../components/common/RightDrawer";
+import PlanOffersSection from "../../components/subscription/PlanOffersSection";
 import TaxRatesSection from "../../components/subscription/TaxRatesSection";
 import {
   apiErrorMessage,
@@ -257,6 +258,7 @@ export default function PlansPage() {
             {plans.length === 0 && !loadError && <p className="text-sm text-gray-500">No plans yet.</p>}
           </div>
 
+          <PlanOffersSection plans={plans} />
           <TaxRatesSection />
         </MineWhiteBody>
       </div>

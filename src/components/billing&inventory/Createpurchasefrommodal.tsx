@@ -120,13 +120,17 @@ export default function CreatePurchaseFromModal({
     try {
       const res = await fetchDocsFor(sourceType, supplier.id);
       const raw = res?.data?.data ?? res?.data ?? [];
+      // Closed documents cannot be converted again: hide them instead of failing after "Done".
+      const closed = new Set(["converted", "cancelled", "rejected"]);
       setDocuments(
-        raw.map((d: any) => ({
-          id: d.id,
-          doc_no: d.po_no ?? d.order_no ?? d.grn_no ?? `#${d.id}`,
-          date: d.po_date ?? d.order_date ?? d.grn_date ?? d.date ?? "",
-          amount: Number(d.grand_total ?? d.amount ?? 0),
-        }))
+        raw
+          .filter((d: any) => !closed.has(String(d.status ?? "").toLowerCase()))
+          .map((d: any) => ({
+            id: d.id,
+            doc_no: d.po_no ?? d.order_no ?? d.grn_no ?? `#${d.id}`,
+            date: String(d.po_date ?? d.order_date ?? d.grn_date ?? d.date ?? "").split("T")[0],
+            amount: Number(d.grand_total ?? d.amount ?? 0),
+          }))
       );
     } catch {
       setDocuments([]);

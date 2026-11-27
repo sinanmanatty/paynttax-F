@@ -48,9 +48,11 @@ const names = (v: AccountingVoucherRecord, entry: "Debit" | "Credit") =>
 export default function AccountingVoucherHistory({
   voucherType,
   refreshKey = 0,
+  allowCancel,
 }: {
   voucherType: VoucherKind;
   refreshKey?: number;
+  allowCancel?: boolean;
 }) {
   const { openPrintForm } = usePrintModal();
   const [vouchers, setVouchers] = useState<AccountingVoucherRecord[]>([]);
@@ -60,6 +62,7 @@ export default function AccountingVoucherHistory({
   const [cancelling, setCancelling] = useState(false);
 
   const isContra = voucherType === "contra";
+  const canCancel = allowCancel ?? isContra;
 
   const load = useCallback(async () => {
     try {
@@ -103,7 +106,7 @@ export default function AccountingVoucherHistory({
   };
 
   const confirmCancel = async () => {
-    if (!isContra || !cancelTarget || cancelling) return;
+    if (!canCancel || !cancelTarget || cancelling) return;
     setCancelling(true);
     try {
       await cancelAccountingVoucher(cancelTarget.id);
@@ -180,8 +183,7 @@ export default function AccountingVoucherHistory({
                         >
                           <Printer size={14} />
                         </button>
-                        {/* Cancel is strictly restricted to Contra vouchers only */}
-                        {isContra && !reversed && (
+                        {canCancel && !reversed && (
                           <button
                             type="button"
                             className="text-xs font-semibold text-red-600 hover:underline"
@@ -206,13 +208,13 @@ export default function AccountingVoucherHistory({
         onSelect={handlePrint}
       />
 
-      {isContra && (
+      {canCancel && (
         <DeleteConfirmPopup
           open={Boolean(cancelTarget)}
           title="Cancel Voucher"
           message={
             cancelTarget
-              ? `Cancel contra voucher ${cancelTarget.voucher_no}? A reversing entry will be posted; the original stays on record.`
+              ? `Cancel ${voucherType} voucher ${cancelTarget.voucher_no}? A reversing entry will be posted; the original stays on record.`
               : ""
           }
           confirmLoading={cancelling}

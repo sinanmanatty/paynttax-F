@@ -105,6 +105,11 @@ export default function PlanRequestsPage() {
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right font-semibold text-gray-900">
                         {r.quote?.total_amount != null ? formatMoney(r.quote.total_amount, r.quote.currency) : "-"}
+                        {r.quote?.discount_amount ? (
+                          <p className="text-xs font-normal text-emerald-700">
+                            {r.quote.offer_name || "Offer"} (-{formatMoney(r.quote.discount_amount, r.quote.currency)})
+                          </p>
+                        ) : null}
                         {r.quote?.tax_label && (
                           <p className="text-xs font-normal text-gray-500">incl. {r.quote.tax_label} {r.quote.tax_rate}%</p>
                         )}

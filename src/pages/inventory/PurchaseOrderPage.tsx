@@ -321,8 +321,14 @@ export default function PurchaseOrderPage() {
     }
 
     const items = getItemsRef.current ? getItemsRef.current() : [];
-    if (items.filter((item) => item.product_id && item.product_id !== 0).length === 0) {
+    const filledItems = items.filter((item) => item.product_id && item.product_id !== 0);
+    if (filledItems.length === 0) {
       toast.error("Please add at least one item");
+      return false;
+    }
+    const badQty = filledItems.find((item) => !(Number(item.qty) > 0));
+    if (badQty) {
+      toast.error(`${badQty.product_name || "Item"}: quantity must be greater than 0`);
       return false;
     }
 
@@ -399,10 +405,6 @@ export default function PurchaseOrderPage() {
       "supplier",
       Number(formState.supplier_id) || null,
     );
-
-  const openPurchaseOrderPrint = async () => {
-    openPrintForm("purchase_order", await buildPrintSnapshot());
-  };
 
   const handleSaveAndPrint = async () => {
     if (!validatePurchaseOrder()) return;
@@ -494,7 +496,7 @@ export default function PurchaseOrderPage() {
             formState={formState}
             onFormChange={handleFormChange}
             onMoreInfo={() => setMoreInfoOpen(true)}
-            onPrint={openPurchaseOrderPrint}
+            onPrint={() => navigate("/settings/print")}
           />
 
           <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-20">

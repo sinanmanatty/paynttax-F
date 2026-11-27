@@ -20,8 +20,8 @@ export const headerActions = {
   service_invoice: [
     { label: "Create Invoice From", action: "create_invoice_from", variant: "primary" },
     { label: "More Info", action: "more_info", variant: "primary" },
+    { label: "Report", action: "report", variant: "primary" },
     { label: "Print", action: "print", icon: "printer", iconOnly: true, variant: "primary" },
-    { label: "Settings", action: "settings", icon: "settings", iconOnly: true, variant: "primary" },
   ],
 
   sales_return: [
@@ -30,15 +30,14 @@ export const headerActions = {
     // NoBillReturnModal; see salesReturnPage.tsx's onAction handler).
     { label: "Return by IMEI / Serial", action: "no_bill_return", variant: "primary" },
     { label: "More Info", action: "more_info", variant: "primary" },
+    { label: "Report", action: "report", variant: "primary" },
     { label: "Print", action: "print", icon: "printer", iconOnly: true, variant: "primary" },
-    { label: "Settings", action: "settings", icon: "settings", iconOnly: true, variant: "primary" },
   ],
 
   quotation: [
     { label: "Drafts", action: "drafts", variant: "primary" },
     { label: "More Info", action: "more_info", variant: "primary" },
     { label: "Print", action: "print", icon: "printer", iconOnly: true, variant: "primary" },
-    { label: "Settings", action: "settings", icon: "settings", iconOnly: true, variant: "primary" },
   ],
 
   sales_order: [
@@ -46,7 +45,6 @@ export const headerActions = {
     { label: "Create Sales Order From", action: "from_quotation", variant: "primary" },
     { label: "More Info", action: "more_info", variant: "primary" },
     { label: "Print", action: "print", icon: "printer", iconOnly: true, variant: "primary" },
-    { label: "Settings", action: "settings", icon: "settings", iconOnly: true, variant: "primary" },
   ],
 
   delivery_note: [
@@ -54,7 +52,6 @@ export const headerActions = {
     { label: "Create Delivery Note From", action: "delivery_note_form", variant: "primary" },
     { label: "More Info", action: "more_info", variant: "primary" },
     { label: "Print", action: "print", icon: "printer", iconOnly: true, variant: "primary" },
-    { label: "Settings", action: "settings", icon: "settings", iconOnly: true, variant: "primary" },
   ],
 
   proforma_invoice: [
@@ -97,8 +94,8 @@ purchase: [
   purchase_return: [
     { label: "Drafts", action: "drafts", variant: "primary" },
     { label: "More Info", action: "more_info", variant: "primary" },
+    { label: "Report", action: "report", variant: "primary" },
     { label: "Print", action: "print", icon: "printer", iconOnly: true, variant: "primary" },
-    { label: "Settings", action: "settings", icon: "settings", iconOnly: true, variant: "primary" },
   ],
 
   purchase_order: [
@@ -146,8 +143,8 @@ purchase: [
   stock_adjustment_report: PRINT_EXPORT_CREATE_ACTIONS,
   stock_adjustment_create: [
     { label: "More Info", action: "more_info", variant: "primary" },
+    { label: "Report", action: "report", variant: "primary" },
     { label: "Print", action: "print", icon: "printer", iconOnly: true, variant: "primary" },
-    { label: "Settings", action: "settings", icon: "settings", iconOnly: true, variant: "primary" },
   ],
   item_expiry_report: CRUD_ACTIONS_2,
   tax_summary_report: CRUD_ACTIONS_2,

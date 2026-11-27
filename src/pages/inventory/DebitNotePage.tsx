@@ -12,6 +12,7 @@ const config: VoucherPageConfig = {
   initialRowType: "Debit",
   grandTotalSource: "debit",
   moduleTabs: "accounting",
+  reportRoute: "/report/debit-note-report",
   nextVoucherNoFn: () =>
     getNextVoucherNo().then((res) => res.data?.data?.voucher_no ?? ""),
   saveFn: (payload) =>

@@ -19,6 +19,9 @@ import {
 } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
+import SubscriptionReceiptModal from "../../components/subscription/SubscriptionReceiptModal";
+import { getMyProfile } from "../../services/profileService";
+import type { ReceiptBuyerInfo } from "../../utils/subscriptionReceipt";
 import {
   apiErrorMessage,
   cancelPlanRequest,
@@ -35,6 +38,7 @@ import {
   type Plan,
   type PlanRequest,
   type SubscriptionCheckoutOrder,
+  type SubscriptionPayment,
   type SubscriptionStateName,
 } from "../../services/subscriptionService";
 
@@ -113,6 +117,9 @@ export default function BillingPage() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState("");
+  const [buyerProfile, setBuyerProfile] = useState<ReceiptBuyerInfo | null>(null);
+  const [receiptPayment, setReceiptPayment] = useState<SubscriptionPayment | null>(null);
+  const [lastPaidReceipt, setLastPaidReceipt] = useState<SubscriptionPayment | null>(null);
 
   const load = () =>
     getBillingOverview()
@@ -120,13 +127,20 @@ export default function BillingPage() {
         setData(overview);
         const preferred = overview.pending_request?.billing_interval ?? overview.subscription.billing_interval;
         if (preferred) setBillingInterval(preferred);
+        return overview;
       })
-      .catch((err) => setError(apiErrorMessage(err, "Could not load your plan.")));
+      .catch((err) => {
+        setError(apiErrorMessage(err, "Could not load your plan."));
+        return null;
+      });
 
   useEffect(() => {
     load();
-    // Plans are extra information: the page still works without them.
+    // Plans and company profile are supplementary; billing view still works if either fails.
     getActivePlans().then(setPlans).catch(() => setPlans([]));
+    getMyProfile()
+      .then((res) => setBuyerProfile(res.data ?? null))
+      .catch(() => setBuyerProfile(null));
   }, []);
 
   const pending: PlanRequest | null = data?.pending_request ?? null;
@@ -170,7 +184,13 @@ export default function BillingPage() {
       setNotice(`Subscription activated! Your ${res.subscription.plan?.name ?? draft?.plan.name ?? ""} plan is now active.`);
       setActiveOrder(null);
       setDraft(null);
-      await load();
+      const refreshed = await load();
+      const matched =
+        res.payment ??
+        (res.order.payment_id
+          ? refreshed?.payments.find((p) => p.id === res.order.payment_id) ?? null
+          : null);
+      setLastPaidReceipt(matched);
     } catch (err) {
       setFormError(apiErrorMessage(err, "Payment confirmation failed."));
     } finally {
@@ -323,11 +343,31 @@ export default function BillingPage() {
         </section>
 
         {notice && (
-          <div className="flex items-center justify-between rounded-lg border border-green-200 bg-green-50 px-4 py-2 text-sm text-green-800" role="status">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-2 text-sm text-green-800" role="status">
             <span>{notice}</span>
-            <button type="button" aria-label="Close" onClick={() => setNotice("")} className="text-green-700 hover:text-green-900">
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
+            <div className="flex items-center gap-2">
+              {lastPaidReceipt && (
+                <button
+                  type="button"
+                  onClick={() => setReceiptPayment(lastPaidReceipt)}
+                  className="inline-flex items-center gap-1 rounded-md border border-green-300 bg-white px-2.5 py-1 text-xs font-semibold text-green-800 hover:bg-green-100"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  Download Receipt
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => {
+                  setNotice("");
+                  setLastPaidReceipt(null);
+                }}
+                className="text-green-700 hover:text-green-900"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         )}
 
@@ -398,19 +438,36 @@ export default function BillingPage() {
                   const price = plan.prices.find((p) => p.currency === currency && p.billing_interval === interval);
                   const current = !isTrial && sub.plan?.id === plan.id;
                   const requested = pending?.plan_id === plan.id && pending.billing_interval === interval;
+                  const hasOffer = price?.offer_amount != null && price.offer_amount < price.amount;
+                  const displayAmount = hasOffer ? (price!.offer_amount as number) : price?.amount;
+                  const badgeLabel = price?.offer?.badge_text || price?.offer?.name;
                   return (
                     <div
                       key={plan.id}
                       className={`flex flex-col rounded-xl border p-4 ${current ? "border-[#0146AD] ring-1 ring-[#0146AD]" : "border-gray-200"}`}
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-1.5">
                         <p className="font-semibold text-gray-900">{plan.name}</p>
-                        {current && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-semibold text-blue-800">Current</span>}
+                        <div className="flex items-center gap-1">
+                          {hasOffer && badgeLabel && (
+                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                              {badgeLabel}
+                            </span>
+                          )}
+                          {current && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-semibold text-blue-800">Current</span>}
+                        </div>
                       </div>
-                      <p className="mt-2 text-xl font-bold text-gray-900">
-                        {price ? formatMoney(price.amount, price.currency) : "On request"}
-                        {price && <span className="text-xs font-medium text-gray-500"> / {interval === "yearly" ? "year" : "month"}</span>}
-                      </p>
+                      <div className="mt-2">
+                        <p className="text-xl font-bold text-gray-900">
+                          {price && displayAmount !== undefined ? formatMoney(displayAmount, price.currency) : "On request"}
+                          {price && <span className="text-xs font-medium text-gray-500"> / {interval === "yearly" ? "year" : "month"}</span>}
+                        </p>
+                        {hasOffer && price && (
+                          <p className="text-xs text-gray-400 line-through">
+                            {formatMoney(price.amount, price.currency)}
+                          </p>
+                        )}
+                      </div>
                       <ul className="mt-3 flex-1 space-y-1.5 text-sm text-gray-600">
                         <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 text-green-600" aria-hidden="true" />{plan.max_users} users</li>
                         <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 text-green-600" aria-hidden="true" />{plan.max_branches} {plan.max_branches === 1 ? "branch" : "branches"}</li>
@@ -486,7 +543,7 @@ export default function BillingPage() {
                 <Download className="h-5 w-5" aria-hidden="true" />
               </span>
               <p className="mt-3 text-sm font-medium text-gray-700">No payments yet</p>
-              <p className="text-xs text-gray-500">Payments recorded by your account manager will appear here.</p>
+              <p className="text-xs text-gray-500">Payments you complete or those recorded by your account manager will appear here.</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -500,10 +557,13 @@ export default function BillingPage() {
                     <th className="px-5 py-2.5 text-right font-semibold">Tax</th>
                     <th className="px-5 py-2.5 text-right font-semibold">Total</th>
                     <th className="px-5 py-2.5 font-semibold">Reference</th>
+                    <th className="px-5 py-2.5 text-right font-semibold">Receipt</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {payments.map((p) => (
+                  {payments.map((p) => {
+                    const saved = Math.max(0, Math.round(((p.discount_amount ?? p.list_amount - p.amount)) * 100) / 100);
+                    return (
                     <tr key={p.id} className="hover:bg-gray-50">
                       <td className="whitespace-nowrap px-5 py-2.5">{formatDate(p.paid_on ?? p.created_at)}</td>
                       <td className="px-5 py-2.5">
@@ -511,14 +571,34 @@ export default function BillingPage() {
                         <span className="text-gray-500"> · {p.periods} × {p.billing_interval}</span>
                       </td>
                       <td className="whitespace-nowrap px-5 py-2.5 text-gray-600">{formatDate(p.period_start)} – {formatDate(p.period_end)}</td>
-                      <td className="whitespace-nowrap px-5 py-2.5 text-right">{formatMoney(p.amount, p.currency)}</td>
+                      <td className="whitespace-nowrap px-5 py-2.5 text-right">
+                        <div>{formatMoney(p.amount, p.currency)}</div>
+                        {saved > 0 && (
+                          <div className="text-[11px] text-emerald-700">
+                            Saved {formatMoney(saved, p.currency)}
+                            {p.offer_name ? ` · ${p.offer_name}` : ""}
+                          </div>
+                        )}
+                      </td>
                       <td className="whitespace-nowrap px-5 py-2.5 text-right text-gray-600">
                         {p.tax_amount ? `${formatMoney(p.tax_amount, p.currency)}${p.tax_label ? ` (${p.tax_label} ${p.tax_rate}%)` : ""}` : "-"}
                       </td>
                       <td className="whitespace-nowrap px-5 py-2.5 text-right font-semibold">{formatMoney(p.total_amount, p.currency)}</td>
                       <td className="px-5 py-2.5 text-gray-600">{p.reference}</td>
+                      <td className="whitespace-nowrap px-5 py-2.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => setReceiptPayment(p)}
+                          aria-label={`Download receipt for ${p.reference}`}
+                          className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2.5 py-1 text-xs font-semibold text-[#0146AD] hover:bg-blue-50"
+                        >
+                          <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                          Receipt
+                        </button>
+                      </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -544,8 +624,12 @@ export default function BillingPage() {
         const selfPayEnabled = data.self_pay_enabled !== false;
         const tab: "self_pay" | "assisted" = selfPayEnabled ? modalTab : "assisted";
         const rate = data.billing.tax_rate ?? 0;
-        const taxAmount = price ? Math.round(price.amount * rate) / 100 : 0;
-        const totalAmount = price ? price.amount + taxAmount : 0;
+        const listAmount = price ? (price.list_amount ?? price.amount) : 0;
+        const hasOffer = price?.offer_amount != null && price.offer_amount < listAmount;
+        const netAmount = price ? (hasOffer ? (price.offer_amount as number) : price.amount) : 0;
+        const discountAmount = hasOffer ? Math.max(0, Math.round((listAmount - netAmount) * 100) / 100) : 0;
+        const taxAmount = price ? Math.round(netAmount * rate) / 100 : 0;
+        const totalAmount = price ? Math.round((netAmount + taxAmount) * 100) / 100 : 0;
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="req-title">
@@ -594,6 +678,11 @@ export default function BillingPage() {
                     <p className="text-xs text-gray-600 mt-0.5">
                       {activeOrder.plan_name ?? draft.plan.name} · 1 × {activeOrder.billing_interval} (incl. {formatMoney(activeOrder.tax_amount, activeOrder.currency)} tax)
                     </p>
+                    {activeOrder.discount_amount && activeOrder.discount_amount > 0 ? (
+                      <p className="text-xs font-medium text-emerald-700 mt-0.5">
+                        {activeOrder.offer_name || "Offer"} applied (-{formatMoney(activeOrder.discount_amount, activeOrder.currency)})
+                      </p>
+                    ) : null}
                     <p className="text-[11px] font-mono text-gray-500 mt-1">Ref: {activeOrder.order_id}</p>
                   </div>
 
@@ -703,8 +792,21 @@ export default function BillingPage() {
                   {/* Pricing Breakdown */}
                   {price ? (
                     <dl className="grid grid-cols-2 gap-y-1.5 rounded-lg bg-gray-50 p-3 text-xs">
-                      <dt className="text-gray-500">Plan price ({draft.interval})</dt>
-                      <dd className="text-right font-medium">{formatMoney(price.amount, price.currency)}</dd>
+                      {discountAmount > 0 ? (
+                        <>
+                          <dt className="text-gray-500">List price ({draft.interval})</dt>
+                          <dd className="text-right font-medium">{formatMoney(listAmount, price.currency)}</dd>
+                          <dt className="text-emerald-700">{price.offer?.name || "Offer discount"}</dt>
+                          <dd className="text-right font-medium text-emerald-700">- {formatMoney(discountAmount, price.currency)}</dd>
+                          <dt className="text-gray-500">Subtotal</dt>
+                          <dd className="text-right font-medium">{formatMoney(netAmount, price.currency)}</dd>
+                        </>
+                      ) : (
+                        <>
+                          <dt className="text-gray-500">Plan price ({draft.interval})</dt>
+                          <dd className="text-right font-medium">{formatMoney(netAmount, price.currency)}</dd>
+                        </>
+                      )}
                       <dt className="text-gray-500">{data.billing.tax_label ?? "Tax"} {rate}%</dt>
                       <dd className="text-right font-medium">{formatMoney(taxAmount, price.currency)}</dd>
                       <dt className="border-t border-gray-200 pt-1.5 font-bold text-gray-900">Total payable</dt>
@@ -797,6 +899,15 @@ export default function BillingPage() {
           </div>
         );
       })()}
+
+      {receiptPayment && (
+        <SubscriptionReceiptModal
+          payment={receiptPayment}
+          buyer={buyerProfile}
+          fallbackSellerName={data?.contact?.name ?? null}
+          onClose={() => setReceiptPayment(null)}
+        />
+      )}
     </Layout>
   );
 }

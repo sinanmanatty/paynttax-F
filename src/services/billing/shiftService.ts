@@ -107,7 +107,7 @@ export const createExpense = (data: {
 export const getExpenses = (params?: {
   date_from?: string;
   date_to?: string;
-  // "petty" = dedicated Petty Cash ledger only, "cash" = general/legacy Cash in Hand, or a fund ledger id.
+  // "petty" = dedicated Petty Cash ledger only, "backoffice" = all back-office funds, "cash" = general/legacy Cash in Hand, or a fund ledger id.
   fund?: string;
   limit?: number;
   offset?: number;

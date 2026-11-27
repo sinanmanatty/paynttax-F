@@ -29,7 +29,7 @@ const config: CreationListPageConfig<User> = {
     { key: "branch_name", label: "Branch" },
     { key: "rolesText", label: "Roles" },
     { key: "status", label: "Status" },
-    { key: "createdAtText", label: "Joining Date" },
+    { key: "createdAtText", label: "Created On" },
   ],
   processResponse: (res) =>
     getResponseList<any>(res).map((user: any) => ({
@@ -50,7 +50,7 @@ const config: CreationListPageConfig<User> = {
         { label: "Branch", value: user.branch_name || user.branch?.name || "" },
         { label: "Status", value: user.status },
         {
-          label: "Joining Date",
+          label: "Created On",
           value: user.created_at
             ? formatDateTimeInTenantTz(user.created_at)
             : "-",
@@ -66,6 +66,23 @@ const config: CreationListPageConfig<User> = {
     }
     if (!formData?.email?.trim()) {
       setError("Company Email is unavailable. Refresh and try again.");
+      return;
+    }
+    if (!formData?.username?.trim()) {
+      setError("Username is required.");
+      return;
+    }
+    if (!Number(formData?.branch_id)) {
+      setError("Select a branch.");
+      return;
+    }
+    if (!formData?.roles?.length) {
+      setError("Select at least one role.");
+      return;
+    }
+    const staffRole = formData?.staffRole || "admin";
+    if (staffRole === "kitchen_staff" && !formData?.assignedKitchenId) {
+      setError("Select a kitchen for Kitchen Staff.");
       return;
     }
     if (mode === "create") {
@@ -87,18 +104,12 @@ const config: CreationListPageConfig<User> = {
         branch_id: Number(formData?.branch_id),
         roles: formData?.roles || [],
         status: formData?.status,
-        staff_role: formData?.staffRole || "admin",
-        assigned_kitchen_id: formData?.assignedKitchenId
+        staff_role: staffRole,
+        assigned_kitchen_id: staffRole === "kitchen_staff"
           ? Number(formData.assignedKitchenId)
           : null,
         employee_ids: formData?.employee_ids || [],
       };
-      // Blank PIN on edit means "leave unchanged" -- only send the key
-      // when the admin actually typed something (create always sends it,
-      // even as null, since UserCreate.pin is optional and None is fine).
-      if (mode === "create" || formData?.pin) {
-        payload.pin = formData?.pin || null;
-      }
       if (mode === "create") {
         await createUser(payload);
       } else {

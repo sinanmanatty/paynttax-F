@@ -12,6 +12,7 @@ import { getAllSuperAdmins } from "../../services/superAdminService";
 import { exportTableToExcel } from "../../utils/exportToExcel";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { PlatformAuditPanel } from "./PlatformAuditPage";
+import SubscriptionReportsPanel from "../../components/subscription/SubscriptionReportsPanel";
 
 type SuperAdminRecord = {
   id: number;
@@ -60,7 +61,7 @@ export default function A_reportPage() {
   const [reportRows, setReportRows] = useState<AdministratorReportRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<"sellers" | "audit">("sellers");
+  const [tab, setTab] = useState<"sellers" | "payments" | "renewals" | "audit">("sellers");
 
   const { filteredData, applyFilter } = useTableFilter(reportRows);
   const { openPrintForm } = usePrintModal();
@@ -189,6 +190,8 @@ export default function A_reportPage() {
             <div className="flex gap-1 border-b border-slate-200">
               {([
                 ["sellers", "Seller report"],
+                ["payments", "Plan payments"],
+                ["renewals", "Renewals & trials"],
                 ["audit", "Platform audit"],
               ] as const).map(([key, label]) => (
                 <button
@@ -207,6 +210,10 @@ export default function A_reportPage() {
             {tab === "audit" ? (
               <MineWhiteBody>
                 <PlatformAuditPanel />
+              </MineWhiteBody>
+            ) : tab === "payments" || tab === "renewals" ? (
+              <MineWhiteBody>
+                <SubscriptionReportsPanel mode={tab} />
               </MineWhiteBody>
             ) : (
             <MineWhiteBody fillHeight>

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
 import { ChevronDown, Pencil, X } from "lucide-react";
 import { backdropDismiss } from "../../utils/backdropDismiss";
@@ -101,21 +102,65 @@ export function PaymentModeSelect({
   );
 }
 
-type LedgerSelectProps = {
-  value: string;
-  ledgers: LedgerOption[];
-  onChange: (ledger: LedgerOption) => void;
+type LedgerSelectOption = LedgerOption & {
+  account_group?: string;
+  current_ledger_balance?: number | null;
 };
 
-export function LedgerSelect({ value, ledgers, onChange }: LedgerSelectProps) {
+type LedgerSelectProps = {
+  value: string;
+  ledgers: LedgerSelectOption[];
+  currency?: string;
+  onChange: (ledger: LedgerSelectOption) => void;
+};
+
+const formatLedgerClosingBalance = (raw: number | null | undefined, currency: string) => {
+  const bal = Number(raw ?? 0);
+  if (!Number.isFinite(bal) || Math.abs(bal) < 0.005) {
+    return {
+      text: `CLOSING BALANCE: ${currency} 0.00`,
+      tone: "text-slate-500",
+    };
+  }
+  const side = bal > 0 ? "Dr" : "Cr";
+  const tone = bal > 0 ? "text-emerald-600" : "text-red-600";
+  return {
+    text: `CLOSING BALANCE: ${currency} ${Math.abs(bal).toFixed(2)} ${side}`,
+    tone,
+  };
+};
+
+export function LedgerSelect({ value, ledgers, currency = "INR", onChange }: LedgerSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState(value);
   const [hasTypedSearch, setHasTypedSearch] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [menuStyle, setMenuStyle] = useState<{ top: number; left: number; width: number } | null>(null);
 
   useEffect(() => {
     setQuery(value);
     setHasTypedSearch(false);
   }, [value]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const updatePosition = () => {
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      setMenuStyle({
+        top: rect.bottom + 6,
+        left: rect.left,
+        width: rect.width,
+      });
+    };
+    updatePosition();
+    window.addEventListener("scroll", updatePosition, true);
+    window.addEventListener("resize", updatePosition);
+    return () => {
+      window.removeEventListener("scroll", updatePosition, true);
+      window.removeEventListener("resize", updatePosition);
+    };
+  }, [open]);
 
   const filteredLedgers = useMemo(() => {
     const search = query.trim().toLowerCase();
@@ -138,8 +183,62 @@ export function LedgerSelect({ value, ledgers, onChange }: LedgerSelectProps) {
       );
   }, [hasTypedSearch, ledgers, query]);
 
+  const dropdown = open && menuStyle ? (
+    <div
+      style={{ top: menuStyle.top, left: menuStyle.left, width: menuStyle.width }}
+      className="fixed z-[9999] max-h-56 overflow-x-hidden overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 shadow-[0_10px_24px_rgba(15,23,42,0.16)]"
+    >
+      {filteredLedgers.length > 0 ? (
+        filteredLedgers.map((ledger) => {
+          const bal = formatLedgerClosingBalance(ledger.current_ledger_balance, currency);
+          return (
+            <button
+              key={ledger.id}
+              type="button"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                onChange(ledger);
+                setQuery(ledger.ledger_name);
+                setHasTypedSearch(false);
+                setOpen(false);
+              }}
+              className="flex w-full items-start justify-between gap-3 rounded-md border-b border-slate-100 px-3 py-2.5 text-left text-xs text-[#102c57] last:border-b-0 hover:bg-slate-50"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-semibold text-slate-800">
+                  {ledger.ledger_name}
+                </span>
+                {ledger.ledger_code && (
+                  <span className="mt-0.5 block text-[11px] font-normal text-slate-500">
+                    CODE : {ledger.ledger_code}
+                  </span>
+                )}
+                <span className={`mt-1 block text-[11px] font-semibold ${bal.tone}`}>
+                  {bal.text}
+                </span>
+              </span>
+              {ledger.account_group && (
+                <span className="mt-5 shrink-0 text-[11px] font-medium uppercase italic text-sky-400">
+                  {ledger.account_group}
+                </span>
+              )}
+            </button>
+          );
+        })
+      ) : !hasTypedSearch || !query.trim() ? (
+        <div className="px-3 py-3 text-center text-sm text-slate-400">
+          Type to search
+        </div>
+      ) : (
+        <div className="px-3 py-3 text-xs text-slate-400">
+          No ledgers found
+        </div>
+      )}
+    </div>
+  ) : null;
+
   return (
-    <div className="relative flex-1">
+    <div ref={containerRef} className="relative flex-1">
       <input
         value={query}
         onFocus={() => setOpen(true)}
@@ -160,43 +259,7 @@ export function LedgerSelect({ value, ledgers, onChange }: LedgerSelectProps) {
         }`}
       />
 
-      {open && (
-        <div className="absolute left-0 top-[calc(100%+6px)] z-50 max-h-56 w-full overflow-x-hidden overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 shadow-[0_10px_24px_rgba(15,23,42,0.16)]">
-          {filteredLedgers.length > 0 ? (
-            filteredLedgers.map((ledger) => (
-              <button
-                key={ledger.id}
-                type="button"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  onChange(ledger);
-                  setQuery(ledger.ledger_name);
-                  setHasTypedSearch(false);
-                  setOpen(false);
-                }}
-                className="w-full rounded-md px-3 py-2 text-left text-xs text-[#102c57] hover:bg-slate-100"
-              >
-                <span className="block font-semibold">
-                  {ledger.ledger_name}
-                </span>
-                {ledger.ledger_code && (
-                  <span className="block text-[11px] text-slate-400">
-                    {ledger.ledger_code}
-                  </span>
-                )}
-              </button>
-            ))
-          ) : !hasTypedSearch || !query.trim() ? (
-            <div className="px-3 py-3 text-center text-sm text-slate-400">
-              Type to search
-            </div>
-          ) : (
-            <div className="px-3 py-3 text-xs text-slate-400">
-              No ledgers found
-            </div>
-          )}
-        </div>
-      )}
+      {dropdown && typeof document !== "undefined" ? createPortal(dropdown, document.body) : dropdown}
     </div>
   );
 }

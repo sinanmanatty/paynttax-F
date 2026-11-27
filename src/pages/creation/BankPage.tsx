@@ -79,6 +79,7 @@ const config: CreationListPageConfig<Bank> = {
   // reached the backend. Same pattern as CategoryPage/UnitPage/BranchPage.
   validate: (f) => {
     if (!f?.name?.trim()) return "Bank Name is required.";
+    if (!f?.account_number?.trim()) return "Account Number is required.";
     return null;
   },
 };

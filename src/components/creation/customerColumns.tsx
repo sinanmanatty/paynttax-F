@@ -39,9 +39,9 @@ export const customerColumns = (isAdmin: boolean): Column<Customer>[] => {
     },
 
     {
-      key: "phone",
+      key: "phone_number",
       label: "PHONE",
-      render: (row) => <span>{row.phone || row.mobile || "-"}</span>,
+      render: (row) => <span>{row.phone_number || row.phone || row.mobile || "-"}</span>,
     },
 
     {

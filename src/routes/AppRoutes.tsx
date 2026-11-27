@@ -146,6 +146,8 @@ import BalanceSheetReportPage from "../pages/reports/BalanceSheetReportPage";
 import TrialBalanceReportPage from "../pages/reports/TrialBalanceReportPage";
 import ProfitLossReportPage from "../pages/reports/ProfitLossReportPage";
 import KotReportPage from "../pages/reports/KotReportPage";
+import AccountingVoucherReportPage from "../pages/reports/AccountingVoucherReportPage";
+import NoteVoucherReportPage from "../pages/reports/NoteVoucherReportPage";
 
 
 // ======================================================
@@ -698,6 +700,11 @@ export default function AppRoutes() {
         }
       />
 
+      <Route
+        path="/accounting/vouchers"
+        element={<Navigate to="/report/payment-report" replace />}
+      />
+
       {/* ====================================================== */}
       {/* CREATION */}
       {/* ====================================================== */}
@@ -1229,6 +1236,95 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={["admin", "user"]} permission="PDC_REPORT">
             <PdcReportPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/report/payment-report"
+        element={
+          <ProtectedRoute allowedRoles={["admin", "user"]} permission="PAYMENT">
+            <AccountingVoucherReportPage
+              voucherType="payment"
+              title="Payment Report"
+              subtitle="Saved payment vouchers"
+              breadcrumbType="payment_report"
+              createRoute="/accounting/payment"
+              permission="PAYMENT"
+            />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/report/receipt-report"
+        element={
+          <ProtectedRoute allowedRoles={["admin", "user"]} permission="RECEIPT">
+            <AccountingVoucherReportPage
+              voucherType="receipt"
+              title="Receipt Report"
+              subtitle="Saved receipt vouchers"
+              breadcrumbType="receipt_report"
+              createRoute="/accounting/receipt"
+              permission="RECEIPT"
+            />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/report/journal-report"
+        element={
+          <ProtectedRoute allowedRoles={["admin", "user"]} permission="JOURNAL">
+            <AccountingVoucherReportPage
+              voucherType="journal"
+              title="Journal Report"
+              subtitle="Saved journal vouchers"
+              breadcrumbType="journal_report"
+              createRoute="/accounting/journal"
+              permission="JOURNAL"
+            />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/report/contra-report"
+        element={
+          <ProtectedRoute allowedRoles={["admin", "user"]} permission="JOURNAL">
+            <AccountingVoucherReportPage
+              voucherType="contra"
+              title="Contra Report"
+              subtitle="Saved contra vouchers"
+              breadcrumbType="contra_report"
+              createRoute="/accounting/contra"
+              permission="JOURNAL"
+            />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/report/credit-note-report"
+        element={
+          <ProtectedRoute allowedRoles={["admin", "user"]} permission="CREDIT_NOTE">
+            <NoteVoucherReportPage
+              kind="credit"
+              title="Credit Note Report"
+              subtitle="Saved credit notes"
+              breadcrumbType="credit_note_report"
+              createRoute="/billing/credit-note"
+            />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/report/debit-note-report"
+        element={
+          <ProtectedRoute allowedRoles={["admin", "user"]} permission="DEBIT_NOTE">
+            <NoteVoucherReportPage
+              kind="debit"
+              title="Debit Note Report"
+              subtitle="Saved debit notes"
+              breadcrumbType="debit_note_report"
+              createRoute="/inventory/debit-note"
+            />
           </ProtectedRoute>
         }
       />

@@ -46,6 +46,7 @@ import { offerPreviewKey, previewPrice, selectedPreviewRewardLines, setOfferAppl
 import BatchPickerModal from "../../components/Billing/BatchPickerModal";
 import SelectInventoryUnitsModal from "../../components/Billing/SelectInventoryUnitsModal";
 import { useAuthStore } from "../../store/authStore";
+import { canManageEmployees, canWrite } from "../../utils/permissionAliases";
 
 import {
   getProducts,
@@ -66,7 +67,7 @@ import { bundlePriceScale } from "../../services/inventory/bundleCart";
 import { getStockReport } from "../../services/inventory/StockService";
 import { getCategories } from "../../services/creations/categoryService";
 import { getStockLocationPreference } from "../../services/creations/stockLocationService";
-import { getEmployees } from "../../services/creations/employeeService";
+import { getEmployeeSelection } from "../../services/creations/employeeService";
 import { getAllCustomers } from "../../services/creations/customerService";
 import {
   getAllInvoices,
@@ -176,6 +177,8 @@ export default function POS() {
   const [showTerminalSetup, setShowTerminalSetup] = useState(false);
   const [terminalId, setTerminalIdState] = useState(() => getTerminalId());
   const businessCategory = useAuthStore((state) => state.businessCategory);
+  const canAddEmployee = useAuthStore((state) => canManageEmployees(state.role, state.permissions));
+  const canCreateItem = useAuthStore((state) => canWrite(state.role, state.permissions, "ITEM"));
   const canUseSerializedInventory = businessCategory === "HYPERMARKET";
   const navigate = useNavigate();
   const { currencySymbol: tenantCurrency } = usePrintCompanyProfile();
@@ -249,6 +252,8 @@ export default function POS() {
 
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
   const [selectedEmployee, setSelectedEmployee] = useState<any>(null);
+  // The employee a new bill starts with: the account's last choice, or its only one.
+  const [defaultEmployee, setDefaultEmployee] = useState<any>(null);
   const [declinedOfferCampaignIds, setDeclinedOfferCampaignIds] = useState<number[]>([]);
   const [selectedBundleIds, setSelectedBundleIds] = useState<number[]>([]);
 
@@ -706,29 +711,38 @@ export default function POS() {
       .catch(() => {});
   }, []);
 
-  const loadEmployees = async () => {
+  // Only the employees this account may bill as (the server refuses any other),
+  // so staff never see colleagues they are not assigned to.
+  const loadEmployees = async (): Promise<any[]> => {
     try {
-      const res = await getEmployees();
-      const raw = extractRows(res);
-      const employeeRows = Array.isArray(raw)
-        ? raw
-            .map((employee: any) => ({
-              ...employee,
-              id: employee.id,
-              name:
-                employee.name ??
-                employee.employee_name ??
-                employee.ledger_name ??
-                `Employee #${employee.id}`,
-            }))
-            .filter((employee) => employee.id && employee.name)
-        : [];
+      const res = await getEmployeeSelection();
+      const data = res.data?.data ?? {};
+      const employeeRows = (Array.isArray(data.employees) ? data.employees : [])
+        .map((employee: any) => ({
+          ...employee,
+          id: employee.id,
+          name: employee.name ?? `Employee #${employee.id}`,
+        }))
+        .filter((employee: any) => employee.id && employee.name);
 
       setEmployees(employeeRows);
+      setDefaultEmployee(
+        employeeRows.find((employee: any) => employee.id === data.employee_id) ?? null,
+      );
+      return employeeRows;
     } catch {
       setEmployees([]);
+      setDefaultEmployee(null);
+      return [];
     }
   };
+
+  // A new bill (not one being browsed) starts with the default employee.
+  useEffect(() => {
+    if (!selectedEmployee && defaultEmployee && browsingInvoiceId == null) {
+      setSelectedEmployee(defaultEmployee);
+    }
+  }, [selectedEmployee, defaultEmployee, browsingInvoiceId]);
 
   const loadCustomers = async () => {
     try {
@@ -1913,6 +1927,11 @@ export default function POS() {
     recallCount: heldInvoices.length,
     onPayClick: () => {
       if (browsingInvoiceId != null) return;
+      if (!selectedEmployee) {
+        toast.error("Please select an employee");
+        setShowEmployee(true);
+        return;
+      }
       if (!hasPayableItems(cart)) {
         toast.error("Add at least one item before payment.");
         return;
@@ -2053,7 +2072,7 @@ export default function POS() {
 
             <main className="flex min-w-0 flex-1 flex-col p-2">
               <POSHeader
-                onAddItem={handleOpenCreateItem}
+                onAddItem={canCreateItem ? handleOpenCreateItem : undefined}
                 search={search}
                 setSearch={setSearch}
                 onScan={handleScan}
@@ -2096,7 +2115,7 @@ export default function POS() {
 
             <main className="flex min-w-0 flex-1 flex-col p-2">
               <POSHeader
-                onAddItem={handleOpenCreateItem}
+                onAddItem={canCreateItem ? handleOpenCreateItem : undefined}
                 search={search}
                 setSearch={setSearch}
                 onScan={handleScan}
@@ -2151,7 +2170,7 @@ export default function POS() {
 
             <div className="border-b border-slate-200 bg-white p-2">
               <POSHeader
-                onAddItem={handleOpenCreateItem}
+                onAddItem={canCreateItem ? handleOpenCreateItem : undefined}
                 search={search}
                 setSearch={setSearch}
                 onScan={handleScan}
@@ -2315,19 +2334,20 @@ export default function POS() {
           onClose={() => setShowEmployee(false)}
           onSelect={handleSelectEmployee}
           employees={employees}
-          onNewEmployee={() => {
+          onNewEmployee={canAddEmployee ? () => {
             setShowEmployee(false);
             setShowNewEmployee(true);
-          }}
+          } : undefined}
         />
 
         <EmployeeCreationDrawer
           open={showNewEmployee}
           onClose={() => setShowNewEmployee(false)}
-          onCreated={(employee) => {
-            handleSelectEmployee(employee);
+          onCreated={async (employee) => {
             setShowNewEmployee(false);
-            loadEmployees();
+            const allowed = await loadEmployees();
+            // A new employee is billable only once it is assigned to this account.
+            if (allowed.some((row: any) => row.id === employee?.id)) handleSelectEmployee(employee);
           }}
         />
 

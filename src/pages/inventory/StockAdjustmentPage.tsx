@@ -58,6 +58,8 @@ import { todayLocalDate } from "../../utils/localDate";
 import { useDocumentUnsavedWarning } from "../../hooks/useDocumentUnsavedWarning";
 // @ts-expect-error UOM v3 unit picker is authored in JavaScript; its props are typed at each call site.
 import UnitQuantityPicker from "../../components/inventory/UnitQuantityPicker";
+import { useAuthStore } from "../../store/authStore";
+import { canWrite } from "../../utils/permissionAliases";
 
 type LineRow = {
   key: string;
@@ -129,6 +131,7 @@ const formatAmount = (value: unknown) =>
 
 export default function StockAdjustmentPage() {
   const navigate = useNavigate();
+  const canCreateItem = useAuthStore((state) => canWrite(state.role, state.permissions, "ITEM"));
   const { openPrintForm } = usePrintModal();
 
   const [adjustmentNo, setAdjustmentNo] = useState("");
@@ -621,13 +624,15 @@ export default function StockAdjustmentPage() {
           <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-20">
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setItemDrawerOpen(true)}
-                  className="flex items-center gap-1 rounded-lg bg-[#0146AD] px-4 py-2 text-xs font-medium text-white"
-                >
-                  <Plus size={14} /> Create New Item
-                </button>
+                {canCreateItem && (
+                  <button
+                    type="button"
+                    onClick={() => setItemDrawerOpen(true)}
+                    className="flex items-center gap-1 rounded-lg bg-[#0146AD] px-4 py-2 text-xs font-medium text-white"
+                  >
+                    <Plus size={14} /> Create New Item
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setTypeDrawerOpen(true)}

@@ -19,6 +19,7 @@ import { ledgerColumns } from "../../components/creation/ledgerColumns";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { getResponseList, getResponseObject } from "../../utils/apiResponse";
+import { apiErrorMessage } from "../../utils/apiError";
 import { exportTableToExcel } from "../../utils/exportToExcel";
 import ImportWizard from "../../components/importExport/ImportWizard";
 
@@ -160,6 +161,23 @@ export default function LedgerPage() {
     // up as two separate ledger rows (see uq_ledgers_admin_lower_name /
     // ledgerRepository.create_ledger for the DB/backend side of this fix).
     if (submitting) return;
+    if (editSource === "ledger") {
+      if (!formData?.ledger_name?.trim()) {
+        setErrorMessage("Ledger Name is required.");
+        setErrorPopup(true);
+        return;
+      }
+      if (!formData?.ledger_code?.trim()) {
+        setErrorMessage("Ledger Code is required.");
+        setErrorPopup(true);
+        return;
+      }
+      if (!formData?.account_group?.trim()) {
+        setErrorMessage("Account Group is required.");
+        setErrorPopup(true);
+        return;
+      }
+    }
     setSubmitting(true);
     try {
       if (editSource === "customer") {
@@ -177,8 +195,7 @@ export default function LedgerPage() {
       setSelectedLedger(null);
       setOpenDrawer(false);
     } catch (error: any) {
-      const message = error?.response?.data?.detail || "Something went wrong";
-      setErrorMessage(message);
+      setErrorMessage(apiErrorMessage(error, "Something went wrong"));
       setErrorPopup(true);
     } finally {
       setSubmitting(false);

@@ -11,7 +11,9 @@ export function apiErrorMessage(error: unknown, fallback: string): string {
       if (typeof item === "string") return item;
       if (!item || typeof item !== "object") return "";
       const validation = item as ValidationDetail;
-      const message = typeof validation.msg === "string" ? validation.msg : "";
+      const message = typeof validation.msg === "string"
+        ? validation.msg.replace(/^Value error, /, "")
+        : "";
       const field = Array.isArray(validation.loc)
         ? validation.loc.filter((part) => part !== "body").join(".")
         : "";

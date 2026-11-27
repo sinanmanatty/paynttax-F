@@ -23,6 +23,10 @@ const config: CreationListPageConfig<StockAdjustmentTypeRow> = {
     name: f?.name || "",
     effect: f?.effect === "in" ? "in" : "out",
   }),
+  validate: (f) => {
+    if (!f?.name?.trim()) return "Stock Adjustment Type Name is required.";
+    return null;
+  },
 };
 
 export default function StockAdjustmentTypePage() {

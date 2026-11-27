@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
 import { purchaseReportColumns } from "../../components/columns/purchaseReportColumns";
+import toast from "react-hot-toast";
 import { getPurchaseReport, getReportErrorMessage } from "../../services/reports/reportsService";
+import { cancelPurchase } from "../../services/inventory/purchaseService";
+import { canWrite } from "../../utils/permissionAliases";
 import { useAuthStore } from "../../store/authStore";
 // @ts-ignore Branch scope store is JavaScript, matching the existing frontend runtime.
 import { scopeForTenant, useBranchScopeStore } from "../../store/branchScopeStore.js";
@@ -18,6 +21,11 @@ const localDate = (date: Date) => {
 
 export default function PurchaseReportPage() {
   const tenantId = useAuthStore((state) => state.userId);
+  const role = useAuthStore((state) => state.role);
+  const permissions = useAuthStore((state) => state.permissions);
+  const canCancelPurchase = canWrite(role, permissions, "PURCHASE");
+  const [cancelTarget, setCancelTarget] = useState<any | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const selectedScope = useBranchScopeStore((state: { tenantId: number | null; scope: number | "all" | null }) =>
     scopeForTenant(state, tenantId));
   const requestId = useRef(0);
@@ -61,7 +69,11 @@ export default function PurchaseReportPage() {
       : "Selected branch",
     subtitleSingle: "Selected purchase transaction",
     columns: purchaseReportColumns,
-    data,
+    data: data.map((row) => ({
+      ...row,
+      isCancelled: String(row.status ?? "").toLowerCase() === "cancelled",
+      canCancel: canCancelPurchase && String(row.status ?? "").toLowerCase() === "posted",
+    })),
     dateKey: "purchaseDate",
     dateColumnKey: "purchaseDate",
     amountKeys: ["netValue", "taxAmount", "netAmount"],
@@ -75,8 +87,12 @@ export default function PurchaseReportPage() {
     filtersSlot: <AdminBranchSelector />,
     createRoute: "/user/inventory/purchase",
     expandable: true,
-    actions: { print: true, returnSale: true, edit: true },
+    actions: { print: true, returnSale: true, edit: true, cancel: canCancelPurchase },
     onActionClick: (type, row) => {
+      if (type === "cancel") {
+        setCancelTarget(row);
+        return;
+      }
       if (type === "edit") {
         navigate("/inventory/purchase", {
           state: {
@@ -100,5 +116,43 @@ export default function PurchaseReportPage() {
     },
   };
 
-  return <ReportListPage config={config} />;
+  const confirmCancel = async () => {
+    if (!cancelTarget || cancelling) return;
+    setCancelling(true);
+    try {
+      await cancelPurchase(cancelTarget.id);
+      toast.success("Purchase cancelled");
+      setCancelTarget(null);
+      loadPurchaseReport(appliedFilters.current);
+    } catch (error: any) {
+      const detail = error?.response?.data?.detail;
+      toast.error(typeof detail === "string" ? detail : "Failed to cancel purchase");
+      setCancelTarget(null);
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  return (
+    <>
+      <ReportListPage config={config} />
+      {cancelTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" role="dialog" aria-modal="true">
+          <div className="w-full max-w-sm rounded-lg bg-white p-5 shadow-xl">
+            <h2 className="text-base font-semibold text-gray-900">Cancel purchase?</h2>
+            <p className="mt-2 text-sm text-gray-600">
+              {cancelTarget.purchaseNo || `#${cancelTarget.id}`} will be reversed: stock and the supplier balance
+              go back. This cannot be undone.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" className="rounded border px-3 py-1.5 text-sm" disabled={cancelling}
+                onClick={() => setCancelTarget(null)}>Keep</button>
+              <button type="button" className="rounded bg-red-600 px-3 py-1.5 text-sm text-white" disabled={cancelling}
+                onClick={confirmCancel}>{cancelling ? "Cancelling..." : "Cancel purchase"}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
 }

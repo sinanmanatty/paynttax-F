@@ -25,12 +25,23 @@ export function hasPermission(permissions: string[] | undefined, permission?: st
     // either original permission. Tabs still enforce each permission.
     UNITS_CATEGORIES: ["CATEGORY", "UNIT"],
     OFFERS_COMBOS: ["OFFER", "BUNDLE"],
+    VOUCHER_REGISTER: ["PAYMENT", "RECEIPT", "JOURNAL", "CREDIT_NOTE", "DEBIT_NOTE"],
   };
   return (
     available.includes("ALL") ||
     available.includes(permission) ||
     (aliases[permission] ?? []).some((alias) => available.includes(alias))
   );
+}
+
+/** Company admin, or staff holding `permission`: the API rule for master-data writes. */
+export function canWrite(role: string | null | undefined, permissions: string[] | undefined, permission: string) {
+  return role === "admin" || hasPermission(permissions, permission);
+}
+
+/** Mirrors the API rule for creating and editing employees. */
+export function canManageEmployees(role: string | null | undefined, permissions: string[] | undefined) {
+  return role === "admin" || hasPermission(permissions, "EMPLOYEE");
 }
 
 export function normalizePermissions(permissions: string[] | undefined) {

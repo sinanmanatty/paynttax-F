@@ -87,6 +87,8 @@ type Props<T> = {
   totalKeys?: (keyof T)[];
   /** Rows for which this returns true are left out of the footer totals (still listed). */
   excludeFromTotals?: (row: T) => boolean;
+  /** Precomputed totals map overriding computeColumnTotals when provided. */
+  customTotals?: Record<string, number | string>;
   pagination?: boolean;
   fillHeight?: boolean;
   onActionClick?: (type: string, row: any) => void;
@@ -111,6 +113,7 @@ export default function NormalTable<T extends object>({
   showTotal = false,
   totalKeys = [],
   excludeFromTotals,
+  customTotals,
   pagination = false,
   fillHeight = true,
   onActionClick,
@@ -147,10 +150,12 @@ export default function NormalTable<T extends object>({
 
   const totalPages = Math.max(1, Math.ceil(safeData.length / limit));
 
-  const totals: Record<string, number> =
-    showTotal && totalKeys
-      ? computeColumnTotals(safeData, totalKeys, excludeFromTotals)
-      : {};
+  const totals: Record<string, number | string> =
+    customTotals
+      ? customTotals
+      : showTotal && totalKeys
+        ? computeColumnTotals(safeData, totalKeys, excludeFromTotals)
+        : {};
 
   const getRowKey = (row: T, index: number) => {
     const rowWithId = row as { id?: string | number; _id?: string | number };
@@ -563,7 +568,7 @@ export default function NormalTable<T extends object>({
                     return (
                       <td key={key} className={`td ${alignClass(col.align)}`}>
                         {col.renderTotal
-                          ? col.renderTotal(totals[key] ?? 0, safeData)
+                          ? col.renderTotal(Number(totals[key] ?? 0), safeData)
                           : totals[key]?.toLocaleString()}
                       </td>
                     );

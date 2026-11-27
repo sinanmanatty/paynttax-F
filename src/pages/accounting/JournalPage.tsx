@@ -9,6 +9,7 @@ const config: VoucherPageConfig = {
   seriesOptions: ["JOURNAL"],
   initialRowType: "Debit",
   grandTotalSource: "debit",
+  reportRoute: "/report/journal-report",
 };
 
 export default function JournalPage() {

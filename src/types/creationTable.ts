@@ -66,6 +66,7 @@ export type Employee = {
   email: string;
   address: string;
   mobile: string;
+  status?: string;
 };
 
 export type Bank = {

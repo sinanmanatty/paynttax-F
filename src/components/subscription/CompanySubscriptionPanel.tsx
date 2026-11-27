@@ -86,7 +86,7 @@ export default function CompanySubscriptionPanel({ adminId, companyName, onChang
     let cancelled = false;
     setLoading(true);
     setError("");
-    Promise.all([getCompanySubscription(adminId), getActivePlans()])
+    Promise.all([getCompanySubscription(adminId), getActivePlans(adminId)])
       .then(([company, active]) => {
         if (cancelled) return;
         setData(company);
@@ -107,15 +107,21 @@ export default function CompanySubscriptionPanel({ adminId, companyName, onChang
 
   const currency = data?.billing.currency ?? "";
   const selectedPlan = plans.find((p) => p.id === planId);
-  const unitPrice = selectedPlan?.prices.find(
+  const priceRow = selectedPlan?.prices.find(
     (p) => p.currency === currency && p.billing_interval === interval,
-  )?.amount;
+  );
+  const unitPrice = priceRow?.amount;
+  const offerUnitPrice =
+    priceRow?.offer_amount != null && priceRow.offer_amount < priceRow.amount ? priceRow.offer_amount : null;
   const listTotal = unitPrice !== undefined ? roundMoney(unitPrice * periods) : null;
+  const offerTotal = offerUnitPrice !== null ? roundMoney(offerUnitPrice * periods) : null;
+  const activeOffer = offerTotal !== null ? (priceRow?.offer ?? null) : null;
 
-  // Prefill the price with the list price; it stays editable for a discount.
+  // Prefill with the active offer price (or list price); it stays editable for an extra discount.
   useEffect(() => {
-    if (listTotal !== null) setAmount(listTotal.toFixed(2));
-  }, [listTotal]);
+    const prefill = offerTotal ?? listTotal;
+    if (prefill !== null) setAmount(prefill.toFixed(2));
+  }, [offerTotal, listTotal]);
 
   const sub = data?.subscription;
   const net = Number(amount) > 0 ? roundMoney(Number(amount)) : 0;
@@ -207,6 +213,7 @@ export default function CompanySubscriptionPanel({ adminId, companyName, onChang
         reference: reference.trim(),
         note: note.trim() || undefined,
         plan_change_confirmed: confirmPlanChange,
+        offer_id: activeOffer && offerTotal !== null && net <= offerTotal ? activeOffer.id : undefined,
       });
       setReference("");
       setNote("");
@@ -438,9 +445,11 @@ export default function CompanySubscriptionPanel({ adminId, companyName, onChang
               onChange={(e) => setAmount(e.target.value)}
             />
             <p className="mt-1 text-[11px] text-gray-500">
-              {listTotal !== null
-                ? `List price ${formatMoney(listTotal, currency)}. Enter less to give a discount.`
-                : `No ${interval} ${currency} price for this plan.`}
+              {activeOffer && offerTotal !== null && listTotal !== null
+                ? `List ${formatMoney(listTotal, currency)} · Offer "${activeOffer.name}" ${formatMoney(offerTotal, currency)}. Enter less for an extra discount.`
+                : listTotal !== null
+                  ? `List price ${formatMoney(listTotal, currency)}. Enter less to give a discount.`
+                  : `No ${interval} ${currency} price for this plan.`}
             </p>
           </div>
 
@@ -483,7 +492,12 @@ export default function CompanySubscriptionPanel({ adminId, companyName, onChang
         {/* SUMMARY OF THIS PAYMENT */}
         <div className="mt-4 space-y-1 rounded-md bg-gray-50 p-3 text-sm">
           <Row label={`${selectedPlan?.name ?? "Plan"} · ${periods} ${periodWord}`} value={formatMoney(listTotal ?? net, currency)} />
-          {discount > 0 && <Row label="Discount" value={`- ${formatMoney(discount, currency)}`} />}
+          {discount > 0 && (
+            <Row
+              label={activeOffer && offerTotal !== null && net <= offerTotal ? `Offer (${activeOffer.name})` : "Discount"}
+              value={`- ${formatMoney(discount, currency)}`}
+            />
+          )}
           <Row label="Subtotal" value={formatMoney(net, currency)} />
           <Row label={taxText} value={formatMoney(tax, currency)} />
           <div className="flex justify-between border-t border-gray-200 pt-1.5 text-base font-semibold text-gray-900">
@@ -540,6 +554,9 @@ export default function CompanySubscriptionPanel({ adminId, companyName, onChang
                 </div>
                 <div className="text-xs text-gray-500">
                   {formatMoney(p.amount, p.currency)}
+                  {p.list_amount > p.amount
+                    ? ` (list ${formatMoney(p.list_amount, p.currency)}${p.offer_name ? ` · ${p.offer_name}` : ""})`
+                    : ""}
                   {p.tax_amount > 0 ? ` + ${p.tax_label} ${p.tax_rate}% ${formatMoney(p.tax_amount, p.currency)}` : ""}
                   {" · "}
                   {PAYMENT_METHODS.find((m) => m.value === p.method)?.label ?? p.method} · {p.reference}

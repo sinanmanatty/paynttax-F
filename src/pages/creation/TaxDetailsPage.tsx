@@ -18,6 +18,7 @@ import TaxComponentForm from "../../components/creation/TaxComponentForm";
 import { taxComponentColumns } from "../../components/creation/taxComponentColumns";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { getResponseList } from "../../utils/apiResponse";
+import { apiErrorMessage } from "../../utils/apiError";
 
 import { getTaxById } from "../../services/creations/taxService";
 import {
@@ -131,8 +132,7 @@ export default function TaxDetailsPage() {
       setSelectedComponent(null);
       setOpenDrawer(false);
     } catch (error: any) {
-      const message = error?.response?.data?.detail || "Something went wrong";
-      setErrorMessage(message);
+      setErrorMessage(apiErrorMessage(error, "Something went wrong"));
       setErrorPopup(true);
     }
   };

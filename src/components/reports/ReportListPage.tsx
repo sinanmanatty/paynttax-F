@@ -392,11 +392,6 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
                     {t(config.errorMessage)}
                   </div>
                 )}
-                {!config.loading && !config.errorMessage && filteredData.length === 0 && config.emptyMessage && (
-                  <div className="mb-3 rounded-md border border-amber-100 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">
-                    {t(config.emptyMessage)}
-                  </div>
-                )}
                 {config.renderBody ? (
                   config.renderBody(filteredData)
                 ) : (
@@ -418,6 +413,7 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
                     showTotal={totalKeys.length > 0}
                     totalKeys={totalKeys.length > 0 ? totalKeys : undefined}
                     excludeFromTotals={config.excludeFromTotals}
+                    customTotals={config.computeCustomTotals ? totals : undefined}
                   />
                 )}
                 {config.footer && (

@@ -17,11 +17,13 @@ import { reportColumns } from "../../components/superAdmin/reportColumns";
 
 import { getAdminReport } from "../../services/adminService";
 import { usePrintModal } from "../../context/PrintModalContext";
+import SubscriptionReportsPanel from "../../components/subscription/SubscriptionReportsPanel";
 
 export default function ReportsPage() {
   const [reportRows, setReportRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [tab, setTab] = useState<"companies" | "payments" | "renewals">("companies");
 
   const { filteredData, applyFilter } = useTableFilter(reportRows);
   const { openPrintForm } = usePrintModal();
@@ -90,6 +92,30 @@ export default function ReportsPage() {
             {/* BREADCRUMB */}
             <Breadcrumb type="SA_report" />
 
+            <div className="flex gap-1 border-b border-slate-200">
+              {([
+                ["companies", "Companies report"],
+                ["payments", "Plan payments"],
+                ["renewals", "Renewals & trials"],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setTab(key)}
+                  className={`border-b-2 px-3 py-2 text-sm font-semibold ${
+                    tab === key ? "border-[#0146AD] text-[#0146AD]" : "border-transparent text-slate-500 hover:text-[#102c57]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {tab === "payments" || tab === "renewals" ? (
+              <MineWhiteBody>
+                <SubscriptionReportsPanel mode={tab} />
+              </MineWhiteBody>
+            ) : (
             <MineWhiteBody fillHeight>
               {/* HEADER */}
               <BillingHeaderCard type="SA_report" onPrintClick={() => handlePrint(filteredData)} />
@@ -130,6 +156,7 @@ export default function ReportsPage() {
                 )}
               </div>
             </MineWhiteBody>
+            )}
           </div>
         </Layout>
       </div>

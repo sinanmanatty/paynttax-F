@@ -549,6 +549,43 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
           ],
         },
         {
+          name: "Accounting",
+          path: "#",
+          permission: "VOUCHER_REGISTER",
+          children: [
+            {
+              name: "Payment Report",
+              path: "/report/payment-report",
+              permission: "PAYMENT",
+            },
+            {
+              name: "Receipt Report",
+              path: "/report/receipt-report",
+              permission: "RECEIPT",
+            },
+            {
+              name: "Journal Report",
+              path: "/report/journal-report",
+              permission: "JOURNAL",
+            },
+            {
+              name: "Contra Report",
+              path: "/report/contra-report",
+              permission: "JOURNAL",
+            },
+            {
+              name: "Credit Note Report",
+              path: "/report/credit-note-report",
+              permission: "CREDIT_NOTE",
+            },
+            {
+              name: "Debit Note Report",
+              path: "/report/debit-note-report",
+              permission: "DEBIT_NOTE",
+            },
+          ],
+        },
+        {
           name: "User Activity Report",
           path: "/report/user-activity",
           permission: "USER_ACTIVITY_REPORT",
@@ -917,6 +954,43 @@ export const sidebarConfig: Record<string, SidebarItem[]> = {
               name: "PDC Report",
               path: "/report/pdc-report",
               permission: "PDC_REPORT",
+            },
+          ],
+        },
+        {
+          name: "Accounting",
+          path: "#",
+          permission: "VOUCHER_REGISTER",
+          children: [
+            {
+              name: "Payment Report",
+              path: "/report/payment-report",
+              permission: "PAYMENT",
+            },
+            {
+              name: "Receipt Report",
+              path: "/report/receipt-report",
+              permission: "RECEIPT",
+            },
+            {
+              name: "Journal Report",
+              path: "/report/journal-report",
+              permission: "JOURNAL",
+            },
+            {
+              name: "Contra Report",
+              path: "/report/contra-report",
+              permission: "JOURNAL",
+            },
+            {
+              name: "Credit Note Report",
+              path: "/report/credit-note-report",
+              permission: "CREDIT_NOTE",
+            },
+            {
+              name: "Debit Note Report",
+              path: "/report/debit-note-report",
+              permission: "DEBIT_NOTE",
             },
           ],
         },

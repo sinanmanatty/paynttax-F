@@ -53,6 +53,8 @@ export default function LedgerForm({
     useState(false);
   const [success, setSuccess] =
     useState(false);
+  const [savedDocNo, setSavedDocNo] =
+    useState("");
   const [banks, setBanks] = useState<
     { id?: number; bank_id?: number; name?: string; is_primary?: boolean; is_default?: boolean; payment_eligible?: boolean }[]
   >([]);
@@ -128,38 +130,38 @@ export default function LedgerForm({
   // FETCH INVOICES/BILLS
   // ════════════════════════════════════════════════════════════════════════════
 
+  const fetchDocuments = async () => {
+    if (!data?.id) return;
+    setLoading(true);
+    setError(null);
+
+    try {
+      const response = isCustomer
+        ? await getCustomerInvoices(
+            data.id
+          )
+        : await getSupplierBills(data.id);
+
+      if (response.data.success) {
+        setDocuments(response.data.data);
+      } else {
+        setError(
+          "Failed to load invoices/bills"
+        );
+      }
+    } catch (err: any) {
+      const errorMsg =
+        err.response?.data?.detail ||
+        err.message ||
+        "Error loading documents";
+      setError(errorMsg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (!data?.id) return;
-
-    const fetchDocuments = async () => {
-      setLoading(true);
-      setError(null);
-
-      try {
-        const response = isCustomer
-          ? await getCustomerInvoices(
-              data.id
-            )
-          : await getSupplierBills(data.id);
-
-        if (response.data.success) {
-          setDocuments(response.data.data);
-        } else {
-          setError(
-            "Failed to load invoices/bills"
-          );
-        }
-      } catch (err: any) {
-        const errorMsg =
-          err.response?.data?.detail ||
-          err.message ||
-          "Error loading documents";
-        setError(errorMsg);
-      } finally {
-        setLoading(false);
-      }
-    };
-
     fetchDocuments();
   }, [data?.id, isCustomer]);
 
@@ -418,6 +420,7 @@ export default function LedgerForm({
 
         if (response.data.success) {
           attempt.current = { sig: "", key: "" };
+          setSavedDocNo(String(response.data.data?.receipt_no || ""));
           setSuccess(true);
           // Reset form
           setSelectedBankId(null);
@@ -431,6 +434,7 @@ export default function LedgerForm({
             chequeDate: "",
             pdcCheque: false,
           });
+          fetchDocuments();
         } else {
           setError(
             response.data.detail ||
@@ -460,6 +464,7 @@ export default function LedgerForm({
 
         if (response.data.success) {
           attempt.current = { sig: "", key: "" };
+          setSavedDocNo(String(response.data.data?.payment_no || ""));
           setSuccess(true);
           // Reset form
           setSelectedBankId(null);
@@ -473,6 +478,7 @@ export default function LedgerForm({
             chequeDate: "",
             pdcCheque: false,
           });
+          fetchDocuments();
         } else {
           setError(
             response.data.detail ||
@@ -759,7 +765,8 @@ export default function LedgerForm({
             ✓{" "}
             {isCustomer
               ? "Receipt"
-              : "Payment"}{" "}
+              : "Payment"}
+            {savedDocNo ? ` ${savedDocNo}` : ""}{" "}
             created successfully!
           </p>
         </div>

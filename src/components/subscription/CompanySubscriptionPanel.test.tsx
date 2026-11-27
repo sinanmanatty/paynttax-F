@@ -79,4 +79,87 @@ describe("CompanySubscriptionPanel Extend Trial", () => {
     plansSpy.mockRestore();
     extendSpy.mockRestore();
   });
+
+  it("prefills active plan offer price and allows Super Admin to enter an extra discount", async () => {
+    const mockCompany: any = {
+      subscription: {
+        state: "trial",
+        read_only: false,
+        days_left: 5,
+        trial_days: 14,
+        ends_at: "2026-12-01T12:00:00Z",
+        grace_ends_at: null,
+        plan: { id: 1, code: "trial", name: "Free trial", max_users: 2, max_branches: 1, max_warehouses: 1 },
+        billing_interval: null,
+        currency: null,
+      },
+      payments: [],
+      billing: { currency: "INR", country: "India", tax_label: "GST", tax_rate: 18 },
+      pending_request: null,
+    };
+
+    const getSpy = vi.spyOn(subService, "getCompanySubscription").mockResolvedValue(mockCompany);
+    const plansSpy = vi.spyOn(subService, "getActivePlans").mockResolvedValue([
+      {
+        id: 10,
+        code: "starter",
+        name: "Starter",
+        description: null,
+        max_users: 3,
+        max_branches: 1,
+        max_warehouses: 1,
+        is_active: true,
+        is_sellable: true,
+        sort_order: 1,
+        prices: [
+          {
+            currency: "INR",
+            billing_interval: "monthly",
+            amount: 1000,
+            list_amount: 1000,
+            offer_amount: 800,
+            discount_amount: 200,
+            offer: {
+              id: 3,
+              name: "Launch 20%",
+              badge_text: "20% OFF",
+              discount_type: "percentage",
+              discount_value: 20,
+              eligibility: "all",
+              ends_at: "2026-12-31T23:59:59Z",
+            },
+          },
+        ],
+      },
+    ]);
+    const paySpy = vi.spyOn(subService, "recordCompanyPayment").mockResolvedValue(mockCompany);
+
+    render(<CompanySubscriptionPanel adminId={42} companyName="Acme Corp" />);
+
+    const amountInput = (await screen.findByLabelText(/Price before tax \(INR\)/i)) as HTMLInputElement;
+    await waitFor(() => expect(amountInput.value).toBe("800.00"));
+    expect(plansSpy).toHaveBeenCalledWith(42);
+    expect(screen.getByText(/Offer "Launch 20%"/i)).toBeTruthy();
+
+    // Super Admin lowers further to 700
+    fireEvent.change(amountInput, { target: { value: "700" } });
+    fireEvent.change(screen.getByLabelText(/Reference/i), { target: { value: "UTR-700" } });
+    fireEvent.click(screen.getByRole("button", { name: /Record INR 826\.00/i }));
+
+    await waitFor(() => {
+      expect(paySpy).toHaveBeenCalledWith(
+        42,
+        expect.objectContaining({
+          plan_id: 10,
+          amount: 700,
+          offer_id: 3,
+          reference: "UTR-700",
+        }),
+      );
+    });
+
+    getSpy.mockRestore();
+    plansSpy.mockRestore();
+    paySpy.mockRestore();
+  });
 });

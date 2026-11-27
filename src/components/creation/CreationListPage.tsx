@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import Layout from "../layout/Layout";
@@ -13,6 +13,7 @@ import DeleteConfirmPopup from "../common/DeleteConfirmPopup";
 import { useTableFilter } from "../hooks/useTableFilter";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { getResponseList } from "../../utils/apiResponse";
+import { apiErrorMessage } from "../../utils/apiError";
 import { exportTableToExcel } from "../../utils/exportToExcel";
 import ImportWizard from "../importExport/ImportWizard";
 import ModuleTabs from "../common/ModuleTabs";
@@ -172,6 +173,9 @@ export default function CreationListPage<T extends { id: number }>({
   const [filterResetKey, setFilterResetKey] = useState(0);
   const [formKey, setFormKey] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  // A ref blocks a second click that lands before React re-renders.
+  const submittingRef = useRef(false);
 
   const { openPrintForm } = usePrintModal();
   const { filteredData, applyFilter } = useTableFilter(rows);
@@ -241,7 +245,7 @@ export default function CreationListPage<T extends { id: number }>({
       try {
         await config.checkEditable(Number(rowId));
       } catch (error: any) {
-        setErrorMessage(error?.response?.data?.detail || "Something went wrong");
+        setErrorMessage(apiErrorMessage(error, "Something went wrong"));
         setErrorPopup(true);
         return;
       }
@@ -281,6 +285,18 @@ export default function CreationListPage<T extends { id: number }>({
   };
 
   const handleSubmit = async () => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      await submitForm();
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  };
+
+  const submitForm = async () => {
     if (config.customSubmit) {
       await config.customSubmit({
         mode: drawerMode,
@@ -327,7 +343,7 @@ export default function CreationListPage<T extends { id: number }>({
       setSelectedRow(null);
       setOpenDrawer(false);
     } catch (error: any) {
-      setErrorMessage(error?.response?.data?.detail || "Something went wrong");
+      setErrorMessage(apiErrorMessage(error, "Something went wrong"));
       setErrorPopup(true);
     }
   };
@@ -363,18 +379,18 @@ export default function CreationListPage<T extends { id: number }>({
 
   const handleConfirmStatus = async () => {
     if (!selectedRow) return;
-    if (config.customConfirmStatus) {
-      await config.customConfirmStatus(
-        selectedRow,
-        pendingStatus,
-        loadData,
-        config.loadSummary ? doLoadSummary : undefined,
-      );
-      setOpenStatusPopup(false);
-      setOpenDrawer(false);
-      return;
-    }
     try {
+      if (config.customConfirmStatus) {
+        await config.customConfirmStatus(
+          selectedRow,
+          pendingStatus,
+          loadData,
+          config.loadSummary ? doLoadSummary : undefined,
+        );
+        setOpenStatusPopup(false);
+        setOpenDrawer(false);
+        return;
+      }
       const rowId = getRowId(selectedRow);
       if (rowId === undefined || rowId === null || rowId === "") {
         setErrorMessage(`Unable to update this ${config.entityLabel.toLowerCase()} because its id is missing.`);
@@ -387,7 +403,9 @@ export default function CreationListPage<T extends { id: number }>({
       setOpenStatusPopup(false);
       setOpenDrawer(false);
     } catch (error) {
-      console.log(error);
+      setOpenStatusPopup(false);
+      setErrorMessage(apiErrorMessage(error, "Unable to change the status"));
+      setErrorPopup(true);
     }
   };
 
@@ -479,6 +497,7 @@ export default function CreationListPage<T extends { id: number }>({
         submitLabel={config.drawerClassNames?.submitLabel ?? (drawerMode === "create" ? "CREATE" : "UPDATE")}
         cancelLabel={config.drawerClassNames?.cancelLabel}
         onSubmit={handleSubmit}
+        submitDisabled={submitting}
         widthClassName={config.drawerClassNames?.widthClassName}
         headerClassName={config.drawerClassNames?.headerClassName}
         bodyClassName={config.drawerClassNames?.bodyClassName}

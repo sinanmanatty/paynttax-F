@@ -147,6 +147,8 @@ export const getAllPurchases = (params?: {
 
 export const getPurchaseById = (id: number) => api.get(`/purchase/${id}`);
 
+export const cancelPurchase = (id: number) => api.put(`/purchase/${id}/cancel`);
+
 export const getPurchaseFromPO = (po_id: number) =>
   api.get(`/purchase/from-po/${po_id}`);
 

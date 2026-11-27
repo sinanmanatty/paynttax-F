@@ -26,6 +26,11 @@ const config: CreationListPageConfig<AccountGroup> = {
     account_type: f?.account_type || "",
     is_default: f?.is_default ?? false,
   }),
+  validate: (f) => {
+    if (!f?.name?.trim()) return "Account Group Name is required.";
+    if (!f?.account_type?.trim()) return "Account Type is required.";
+    return null;
+  },
 };
 
 export default function AccountGroupPage() {

@@ -26,6 +26,10 @@ const config: CreationListPageConfig<BarcodeSeries> = {
     starting_number: Number(f?.starting_number) || 1,
     is_active: f?.is_active ?? true,
   }),
+  validate: (f) => {
+    if (!f?.name?.trim()) return "Barcode Series Name is required.";
+    return null;
+  },
 };
 
 export default function BarcodeSeriesPage() {

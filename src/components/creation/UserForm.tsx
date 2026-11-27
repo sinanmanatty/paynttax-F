@@ -151,7 +151,6 @@ export default function UserForm({
     fullName: "",
     password: "",
     confirmPassword: "",
-    joiningDate: "",
     email: "",
     branch_id: "",
     status: "Active",
@@ -181,7 +180,8 @@ export default function UserForm({
 
   const [branches, setBranches] = useState<any[]>([]);
   const [kitchens, setKitchens] = useState<any[]>([]);
-  const [employees, setEmployees] = useState<{ id: number; name: string }[]>([]);
+  // All employees, so an already-assigned inactive one can still be unticked.
+  const [employees, setEmployees] = useState<{ id: number; name: string; active: boolean }[]>([]);
   const [employeesLoading, setEmployeesLoading] = useState(true);
   const [employeesError, setEmployeesError] = useState(false);
   const [employeePopupOpen, setEmployeePopupOpen] = useState(false);
@@ -189,6 +189,7 @@ export default function UserForm({
   const employeePickerRef = useRef<HTMLDivElement>(null);
   const employeeSearchRef = useRef<HTMLInputElement>(null);
   const [companyEmailError, setCompanyEmailError] = useState("");
+  const [permissionsError, setPermissionsError] = useState("");
 
   // business_category gate (same values POSEntry.tsx checks) -- staff_role/
   // assigned_kitchen are KOT-only concepts, meaningless for a Grocery/
@@ -207,17 +208,19 @@ export default function UserForm({
   // ── Fetches the Admin's live permissions and updates state. Returns
   // the value directly too, so callers that need it immediately (the
   // seed effect below, and drawer-open) don't have to wait on a second
-  // render for state to catch up. ──
-  const fetchLiveAdminPermissions = async (): Promise<string[]> => {
+  // render for state to catch up. Returns null when the fetch fails, which
+  // must never be read as "the Admin has no permissions". ──
+  const fetchLiveAdminPermissions = async (): Promise<string[] | null> => {
     try {
       const res = await getAllowedRoles();
       const live = normalizePermissions(res.data?.user?.permissions || []);
       setLiveAdminPermissions(live);
+      setPermissionsError("");
       return live;
     } catch (err) {
       console.log(err);
-      setLiveAdminPermissions([]);
-      return [];
+      setPermissionsError("Unable to load role permissions. Refresh and try again.");
+      return null;
     }
   };
 
@@ -245,7 +248,6 @@ export default function UserForm({
           fullName: initialData.full_name || "",
           password: "",
           confirmPassword: "",
-          joiningDate: initialData.joining_date || "",
           email: companyEmail,
           branch_id: initialData.branch_id || "",
           status: initialData.status || "Active",
@@ -258,15 +260,15 @@ export default function UserForm({
           initialData.roles || initialData.permissions || [],
         );
 
-        setRawStoredRoles(stored);
-        setSelectedPermissions(stored.filter((p) => live.includes(p)));
+        // Without the live list, keep the saved roles exactly as they are.
+        setRawStoredRoles(live ? stored : []);
+        setSelectedPermissions(live ? stored.filter((p) => live.includes(p)) : stored);
       } else {
         setForm({
           username: "",
           fullName: "",
           password: "",
           confirmPassword: "",
-          joiningDate: "",
           email: companyEmail,
           branch_id: "",
           status: "Active",
@@ -334,8 +336,9 @@ export default function UserForm({
     getEmployees().then((response) => {
       if (cancelled) return;
       const rows = response?.data?.data ?? response?.data ?? [];
-      setEmployees(rows.filter((row: any) => row.status === "Active")
-        .map((row: any) => ({ id: Number(row.id), name: row.name })));
+      setEmployees(rows.map((row: any) => ({
+        id: Number(row.id), name: row.name, active: row.status === "Active",
+      })));
     }).catch(() => {
       if (!cancelled) setEmployeesError(true);
     }).finally(() => {
@@ -363,11 +366,13 @@ export default function UserForm({
     }));
   };
 
-  const selectedEmployees = form.employee_ids.map((id) => ({
-    id,
-    name: employees.find((employee) => employee.id === id)?.name || `Employee #${id}`,
-  }));
+  const selectedEmployees = form.employee_ids.map((id) => {
+    const match = employees.find((employee) => employee.id === id);
+    return { id, name: match?.name || `Employee #${id}`, inactive: match?.active === false };
+  });
+  const hasInactiveSelection = selectedEmployees.some((employee) => employee.inactive);
   const filteredEmployees = employees.filter((employee) =>
+    (employee.active || form.employee_ids.includes(employee.id)) &&
     employee.name.toLocaleLowerCase().includes(employeeSearch.trim().toLocaleLowerCase()),
   );
 
@@ -421,6 +426,7 @@ export default function UserForm({
   // seed staged state from the committed selection. ──
   const handleOpenRoleDrawer = async () => {
     const live = await fetchLiveAdminPermissions();
+    if (!live) return;
     const seeded = selectedPermissions.filter((p) => live.includes(p));
 
     setTempSelectedPermissions(seeded);
@@ -550,7 +556,7 @@ export default function UserForm({
             className="input mt-1 flex min-h-10 h-auto w-full items-center justify-between gap-2 text-left">
             <span className="flex min-w-0 flex-1 flex-wrap gap-1">
               {selectedEmployees.length ? selectedEmployees.map((employee) => (
-                <span key={employee.id} className="max-w-full truncate rounded bg-blue-50 px-2 py-0.5 text-xs text-[#0146AD]">{employee.name}</span>
+                <span key={employee.id} className={`max-w-full truncate rounded px-2 py-0.5 text-xs ${employee.inactive ? "bg-amber-100 text-amber-800" : "bg-blue-50 text-[#0146AD]"}`}>{employee.name}</span>
               )) : <span className="text-gray-400">Select employees</span>}
             </span>
             <span className="shrink-0 text-xs text-gray-600">{selectedEmployees.length} selected ▾</span>
@@ -568,12 +574,16 @@ export default function UserForm({
                     <input type="checkbox" checked={form.employee_ids.includes(employee.id)}
                       onChange={() => toggleEmployee(employee.id)} />
                     <span className="min-w-0 truncate">{employee.name}</span>
+                    {!employee.active && <span className="shrink-0 text-xs text-amber-700">Inactive</span>}
                   </label>
                 )) : <p role="status" className="p-2 text-gray-500">
                   {employeeSearch.trim() ? "No employees match your search." : "No active employees available."}
                 </p>}
             </div>
           </div>}
+          {hasInactiveSelection && <p className="mt-1 text-xs text-amber-700">
+            Untick inactive employees before saving.
+          </p>}
         </div>
 
         {/* PASSWORD (edit: separate reset action; the update API never changes it) */}
@@ -609,20 +619,6 @@ export default function UserForm({
           />
         </div>
         </>}
-
-        {/* JOIN DATE */}
-        <div>
-          <label className="label">
-            Joining Date <span className="text-red-500">*</span>
-          </label>
-          <input
-            type="date"
-            name="joiningDate"
-            value={form.joiningDate}
-            className="input"
-            onChange={handleChange}
-          />
-        </div>
 
         {/* Company Email comes from the authenticated Admin profile. */}
         <div>
@@ -735,6 +731,9 @@ export default function UserForm({
             </span>
             <span className="text-xs text-blue-600">Manage</span>
           </button>
+          {permissionsError && (
+            <p role="alert" className="mt-1 text-xs text-red-700">{permissionsError}</p>
+          )}
           {orphanedPermissions.length > 0 && (
             <p className="text-xs text-amber-600 mt-1">
               {orphanedPermissions.length} previously-granted permission

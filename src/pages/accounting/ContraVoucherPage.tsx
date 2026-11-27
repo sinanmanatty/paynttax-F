@@ -29,6 +29,7 @@ export default function ContraVoucherPage() {
     seriesOptions: ["CONTRA"],
     initialRowType: "Debit",
     grandTotalSource: "debit",
+    reportRoute: "/report/contra-report",
     allowRemoveRow: true,
     newLedgerGroup: "CASH-IN-HAND",
     ledgersFn: async () => {

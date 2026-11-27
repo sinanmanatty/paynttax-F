@@ -84,6 +84,25 @@ export default function DirectionalTaxReportPage({
 
   const taxKey = direction === "output" ? "outputTax" : "inputTax";
 
+  const computeDirectionalTotals = (rows: TaxReportRow[]) => {
+    let taxable = 0;
+    let tax = 0;
+    let net = 0;
+    for (const row of rows) {
+      const isReturn = String(row.docType || row.type || "").toLowerCase().includes("return");
+      const sign = isReturn ? -1 : 1;
+      taxable += sign * Math.abs(numberValue(row.taxableAmount));
+      tax += sign * Math.abs(numberValue(row[taxKey] ?? row.taxAmount));
+      net += sign * Math.abs(numberValue(row.netAmount));
+    }
+    const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+    return {
+      taxableAmount: round2(taxable),
+      [taxKey]: round2(tax),
+      netAmount: round2(net),
+    };
+  };
+
   const config: ReportPageConfig = {
     breadcrumbType,
     title,
@@ -95,6 +114,7 @@ export default function DirectionalTaxReportPage({
     dateColumnKey: "date",
     amountKeys: ["taxableAmount", taxKey, "netAmount"],
     totalKeys: ["taxableAmount", taxKey, "netAmount"],
+    computeCustomTotals: computeDirectionalTotals,
     actions: { print: true },
     initialFilters,
     serverDateFilter: true,
