@@ -8,48 +8,75 @@ import { inputCls, selectCls } from "../../components/Billing/billingStyles";
 import { apiErrorMessage } from "../../utils/apiError";
 import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
 import LaundryCollectAll from "./LaundryCollectAll";
-import { Empty, LaundryShell, StatusBadge, btnPrimary, btnSecondary, tdCls, thCls } from "./LaundryCommon";
-import { money, shortDateTime, narrow, paymentLabel } from "./laundryFormat";
+import { Empty, LaundryShell, PaymentBadge, StatusBadge, btnPrimary, btnSecondary, tdCls, thCls } from "./LaundryCommon";
+import { money, shortDateTime, narrow } from "./laundryFormat";
+import { longDate, printTokenSlip } from "../../utils/laundryPrint";
 
 type Mode = "orders" | "processing" | "handover";
 
 const TITLES: Record<Mode, [string, string]> = {
-  orders: ["Orders & Lookup", "Search by mobile, token, order number, tag or receipt QR"],
+  orders: ["Orders & History", "Find any order by token, order number, customer name or mobile"],
   processing: ["Processing", "Scan tags or mark whole orders ready"],
   handover: ["Ready & Handover", "Orders with pieces ready for pickup"],
 };
 
+// Reprint of the customer token from a list row (reads the saved order; never a new token).
+async function reprintToken(id: number) {
+  try {
+    const payload = await laundryApi.printPayload(id, "receipt");
+    const ok = await printTokenSlip(payload, "browser", true);
+    await laundryApi.printEvent(id, { kind: payload?.token_mode === "single" ? "tags" : "slip", result: ok ? "browser" : "failed", reprint: true });
+    if (!ok) toast.error("Printing failed.");
+  } catch (error) {
+    toast.error(apiErrorMessage(error, "Could not load the print data."));
+  }
+}
+
 export function OrdersTable({ rows, onOpen }: { rows: LaundryAny[]; onOpen: (id: number) => void }) {
-  if (!rows.length) return <Empty>No orders.</Empty>;
+  if (!rows.length) return <Empty>No orders found.</Empty>;
+  const showBranch = new Set(rows.map((o) => o.branch_id)).size > 1;
+  const heads = ["Token", "Order no.", "Customer", "Status", "Payment", "Pieces ready", "Delivery", "Balance", ""];
+  if (showBranch) heads.splice(3, 0, "Branch");
   return (
     <div className="overflow-x-auto rounded-lg border border-slate-200">
-      <table className="w-full min-w-[860px]">
+      <table className="w-full min-w-[820px]">
         <thead>
-          <tr>
-            {["Token", "Order", "Customer", "Mobile", "Branch", "Pieces", "Due", "Status", "Payment", "Total", "Balance"].map((h) => (
-              <th key={h} className={thCls}>{h}</th>
-            ))}
-          </tr>
+          <tr>{heads.map((h, i) => <th key={i} className={thCls}>{h}</th>)}</tr>
         </thead>
         <tbody>
           {rows.map((o) => (
             <tr key={o.id} className="cursor-pointer hover:bg-slate-50" onClick={() => onOpen(o.id)}>
-              <td className={`${tdCls} font-bold text-[#102c57]`}>{o.token_display ?? "-"}<div className="text-[10px] font-normal text-slate-400">{o.token_date}</div></td>
-              <td className={tdCls}>{o.order_no}</td>
-              <td className={tdCls}>{o.customer_name}</td>
-              <td className={tdCls}>{o.customer_mobile}</td>
-              <td className={tdCls}>{o.branch_name ?? "-"}</td>
-              <td className={tdCls}>{o.pieces_ready}/{o.pieces_delivered}/{o.pieces_total}</td>
-              <td className={tdCls}>{shortDateTime(o.promised_at)}</td>
+              <td className={tdCls}>
+                <div className="text-base font-bold leading-tight text-[#102c57]">{o.token_display ?? "—"}</div>
+                <div className="text-[11px] text-slate-500">{longDate(o.token_date)}</div>
+              </td>
+              <td className={`${tdCls} font-medium`}>{o.order_no}</td>
+              <td className={tdCls}>
+                <div className="font-medium text-slate-800">{o.customer_name}</div>
+                <div className="text-[11px] text-slate-500">{o.customer_mobile}</div>
+              </td>
+              {showBranch ? <td className={tdCls}>{o.branch_name ?? "-"}</td> : null}
               <td className={tdCls}><StatusBadge status={o.status} /></td>
-              <td className={`${tdCls} text-xs font-semibold`}>{paymentLabel(o)}</td>
-              <td className={`${tdCls} text-right`}>{money(o.grand_total)}</td>
-              <td className={`${tdCls} text-right font-semibold`}>{o.balance === undefined ? "-" : money(o.balance)}</td>
+              <td className={tdCls}><PaymentBadge status={o.payment_status} /></td>
+              <td className={tdCls}>{o.pieces_ready} of {o.pieces_total}</td>
+              <td className={tdCls}>{shortDateTime(o.promised_at)}</td>
+              <td className={`${tdCls} text-right font-semibold`}>
+                {o.balance === undefined ? "-" : money(o.balance)}
+                <div className="text-[11px] font-normal text-slate-400">of {money(o.grand_total)}</div>
+              </td>
+              <td className={`${tdCls} text-right`} onClick={(e) => e.stopPropagation()}>
+                <span className="flex justify-end gap-1">
+                  <button type="button" className={`${btnSecondary} h-7 px-2 text-xs`} onClick={() => onOpen(o.id)}>Open</button>
+                  {!o.is_cancelled ? (
+                    <button type="button" className={`${btnSecondary} h-7 px-2 text-xs`} title="Reprint customer token"
+                      onClick={() => void reprintToken(o.id)}>{o.token_display ? "Token" : "Slip"}</button>
+                  ) : null}
+                </span>
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="px-3 py-1 text-[11px] text-slate-400">Pieces: ready / delivered / total</p>
     </div>
   );
 }
@@ -61,7 +88,8 @@ export default function LaundryOrdersPage({ mode = "orders" }: { mode?: Mode }) 
   const [due, setDue] = useState("");
   const [tagsNotPrinted, setTagsNotPrinted] = useState(false);
   // History filters (server side): text, token number + token date, received dates, payment state.
-  const [hist, setHist] = useState({ q: "", token_no: "", token_date: "", from_date: "", to_date: "", payment_status: "" });
+  const EMPTY_HIST = { q: "", token_no: "", token_date: "", from_date: "", to_date: "", payment_status: "" };
+  const [hist, setHist] = useState(EMPTY_HIST);
   const [histApplied, setHistApplied] = useState(hist);
   const [rows, setRows] = useState<LaundryAny[]>([]);
   const [found, setFound] = useState<LaundryAny>(null);
@@ -95,7 +123,16 @@ export default function LaundryOrdersPage({ mode = "orders" }: { mode?: Mode }) 
   useEffect(load, [load]);
 
   const runLookup = async () => {
-    if (!q.trim()) {
+    const text = q.trim();
+    const isScan = /^LQ:/i.test(text) || /^[A-Za-z]{2}\d+-\d+$/.test(text.replace(/\s/g, ""));
+    if (mode === "orders" && !isScan) {
+      setFound(null);
+      const next = { ...hist, q: text };
+      setHist(next);
+      setHistApplied(next);
+      return;
+    }
+    if (!text) {
       setFound(null);
       return;
     }
@@ -142,27 +179,27 @@ export default function LaundryOrdersPage({ mode = "orders" }: { mode?: Mode }) 
       <div className="mb-3 flex flex-wrap items-end gap-2">
         <div className="relative min-w-[260px] flex-1">
           <Search size={14} className="absolute left-2 top-2.5 text-slate-400" />
-          <input autoFocus={mode !== "processing"} className={`${inputCls} pl-7`} value={q} placeholder="Mobile / token / order no. / tag / QR"
+          <input autoFocus={mode !== "processing"} className={`${inputCls} pl-7`} value={q} placeholder={mode === "orders" ? "Token, order no., customer name or mobile" : "Mobile / token / order no. / tag / QR"}
             onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void runLookup()} />
         </div>
         <button type="button" className={btnSecondary} onClick={() => void runLookup()}>Search</button>
         {mode === "orders" ? (
           <>
             <select className={`${narrow(selectCls)} w-44`} value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">All open & delivered</option>
-              <option value="RECEIVED">Received</option>
-              <option value="READY">Ready</option>
+              <option value="">All orders (not cancelled)</option>
+              <option value="RECEIVED">In process</option>
+              <option value="READY">Ready for pickup</option>
               <option value="PARTIALLY_DELIVERED">Partly delivered</option>
               <option value="DELIVERED">Delivered</option>
               <option value="CANCELLED">Cancelled</option>
             </select>
             <select className={`${narrow(selectCls)} w-36`} value={due} onChange={(e) => setDue(e.target.value)}>
-              <option value="">Any due date</option>
-              <option value="today">Due today</option>
-              <option value="overdue">Overdue</option>
+              <option value="">Any delivery date</option>
+              <option value="today">Delivery today</option>
+              <option value="overdue">Late</option>
             </select>
             <label className="flex items-center gap-1 text-xs text-slate-600">
-              <input type="checkbox" checked={tagsNotPrinted} onChange={(e) => setTagsNotPrinted(e.target.checked)} /> Tags not printed
+              <input type="checkbox" checked={tagsNotPrinted} onChange={(e) => setTagsNotPrinted(e.target.checked)} /> Token not printed
             </label>
           </>
         ) : null}
@@ -171,10 +208,7 @@ export default function LaundryOrdersPage({ mode = "orders" }: { mode?: Mode }) 
       {mode === "orders" ? (
         <form className="mb-3 flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2"
           onSubmit={(e) => { e.preventDefault(); setHistApplied(hist); }}>
-          <div className="min-w-[180px] flex-1">
-            <label className="mb-0.5 block text-[11px] text-slate-500">History: name / mobile / order no.</label>
-            <input className={inputCls} value={hist.q} aria-label="History search" onChange={(e) => setHist({ ...hist, q: e.target.value })} />
-          </div>
+          <div className="w-full text-[11px] font-semibold text-slate-600 sm:w-auto sm:self-center">Older orders:</div>
           <div className="w-24">
             <label className="mb-0.5 block text-[11px] text-slate-500">Token no.</label>
             <input className={inputCls} inputMode="numeric" aria-label="Token number" value={hist.token_no}
@@ -185,7 +219,7 @@ export default function LaundryOrdersPage({ mode = "orders" }: { mode?: Mode }) 
             <input type="date" className={inputCls} aria-label="Token date" value={hist.token_date} onChange={(e) => setHist({ ...hist, token_date: e.target.value })} />
           </div>
           <div>
-            <label className="mb-0.5 block text-[11px] text-slate-500">Received from</label>
+            <label className="mb-0.5 block text-[11px] text-slate-500">Order date from</label>
             <input type="date" className={inputCls} aria-label="Received from" value={hist.from_date} onChange={(e) => setHist({ ...hist, from_date: e.target.value })} />
           </div>
           <div>
@@ -198,11 +232,8 @@ export default function LaundryOrdersPage({ mode = "orders" }: { mode?: Mode }) 
               <option value="">Any</option><option value="UNPAID">Unpaid</option><option value="PARTIAL">Partly paid</option><option value="PAID">Paid</option>
             </select>
           </div>
-          <button type="submit" className={btnSecondary}>Filter</button>
-          <button type="button" className={btnSecondary} onClick={() => {
-            const empty = { q: "", token_no: "", token_date: "", from_date: "", to_date: "", payment_status: "" };
-            setHist(empty); setHistApplied(empty);
-          }}>Clear</button>
+          <button type="submit" className={btnPrimary}>Show</button>
+          <button type="button" className={btnSecondary} onClick={() => { setQ(""); setHist(EMPTY_HIST); setHistApplied(EMPTY_HIST); }}>Clear</button>
         </form>
       ) : null}
 

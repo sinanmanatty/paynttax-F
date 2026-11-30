@@ -29,7 +29,7 @@ const MODES = [
     title: "Thermal Print",
     description: "Receipt printers",
     sectionLabel: "THERMAL PRINT",
-    sectionDescription: "Receipt and thermal-printer configuration",
+    sectionDescription: "Sales receipt printer (POS / invoices). Laundry token printing has its own section below.",
   },
   {
     value: "dot_matrix" as const,

@@ -59,6 +59,8 @@ function loadDraft(): Draft | null {
 
 export default function LaundryNewOrderPage() {
   const navigate = useNavigate();
+  // Advance chosen: show the amount field even before an amount is typed.
+  const [advanceMode, setAdvanceMode] = useState(false);
   const [boot, setBoot] = useState<LaundryAny>(null);
   const [bootError, setBootError] = useState("");
   const [draft, setDraft] = useState<Draft | null>(loadDraft());
@@ -196,6 +198,7 @@ export default function LaundryNewOrderPage() {
       setSaved(result);
       sessionStorage.removeItem(DRAFT_KEY);
       setDraft(emptyDraft(draft.country));
+      setAdvanceMode(false);
       setLookup(null);
       setPreview(null);
       toast.success(`Saved ${result.order.order_no}${tokenSuffix(result.order)}`);
@@ -303,18 +306,18 @@ export default function LaundryNewOrderPage() {
           {intakePayment ? (
             <button type="button" className={btnSecondary} onClick={() => void printIntakeReceipt("browser")}><Printer size={14} /> Payment receipt</button>
           ) : null}
-          <button type="button" className={btnSecondary} onClick={() => doPrint("receipt", "browser")}><Printer size={14} /> Full receipt</button>
           {saved.order.token_mode === "category" || saved.order.token_mode === "piece" ? (
             <button type="button" className={btnSecondary} onClick={() => doPrint("tags", "browser")}><Printer size={14} /> {slipWord(saved.order)}</button>
           ) : null}
           <button type="button" className={btnSecondary}
-            onClick={async () => { await printSlip("qz"); if (intakePayment) await printIntakeReceipt("qz"); }}>Print via QZ Tray</button>
+            onClick={async () => { await printSlip("qz"); if (intakePayment) await printIntakeReceipt("qz"); }}>Print with QZ Tray</button>
           <button type="button" className={btnSecondary} onClick={() => navigate(`/laundry/orders/${saved.order.id}`)}>Open order</button>
           <button type="button" className="ml-auto text-green-800" aria-label="Close" onClick={() => setSaved(null)}><X size={16} /></button>
         </div>
       ) : null}
 
       <div className={`${cardCls} mb-3`}>
+        <StepTitle n={1} title="Customer" hint="Type the mobile number. A saved customer appears below; tap to choose." />
         <div className="flex flex-wrap items-end gap-2">
           <div className="w-44">
             <label className="mb-1 block text-xs font-medium text-slate-600">Country code</label>
@@ -326,7 +329,7 @@ export default function LaundryNewOrderPage() {
             <label className="mb-1 block text-xs font-medium text-slate-600">Mobile number <span className="text-red-500">*</span></label>
             <div className="relative">
               <Search size={14} className="absolute left-2 top-2.5 text-slate-400" />
-              <input ref={mobileRef} autoFocus className={`${inputCls} pl-7`} value={draft.mobile} placeholder="Mobile (F2)"
+              <input ref={mobileRef} autoFocus className={`${inputCls} pl-7`} value={draft.mobile} placeholder="Mobile number (F2)"
                 disabled={!!draft.customerId} onChange={(e) => update({ mobile: e.target.value })} />
             </div>
           </div>
@@ -337,7 +340,7 @@ export default function LaundryNewOrderPage() {
             </div>
           ) : (
             <div className="min-w-[220px] flex-1">
-              <label className="mb-1 block text-xs font-medium text-slate-600">Customer name <span className="text-red-500">*</span> (new customer)</label>
+              <label className="mb-1 block text-xs font-medium text-slate-600">Name (new customer) <span className="text-red-500">*</span></label>
               <input className={inputCls} value={draft.name} placeholder="Customer name" onChange={(e) => update({ name: e.target.value })} />
             </div>
           )}
@@ -352,7 +355,7 @@ export default function LaundryNewOrderPage() {
               <button key={c.id} type="button" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-xs hover:border-[#0146AD]"
                 onClick={() => update({ customerId: c.id, customerLabel: `${c.name} · ${c.mobile || ""}`, mobile: c.mobile || draft.mobile })}>
                 <div className="font-semibold text-[#102c57]">{c.name}</div>
-                <div className="text-slate-500">{c.mobile} · {c.pending_orders} pending · balance {money(c.balance)}</div>
+                <div className="text-slate-500">{c.mobile} · {c.pending_orders} open order(s){Number(c.balance) > 0 ? ` · due ${money(c.balance)}` : ""}</div>
               </button>
             ))}
           </div>
@@ -361,6 +364,7 @@ export default function LaundryNewOrderPage() {
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_400px]">
         <div className={cardCls}>
+          <StepTitle n={2} title="Clothes" hint="Choose a group, then tap each garment. Tap again to add one more." />
           <div className="mb-2 flex flex-wrap items-center gap-2">
             {groups.map((g) => (
               <button key={g} type="button" onClick={() => setGroup(g)}
@@ -369,8 +373,9 @@ export default function LaundryNewOrderPage() {
               </button>
             ))}
             <div className="ml-auto w-56">
-              <select className={selectCls} value={String(nextService)} onChange={(e) => setNextService(e.target.value === "default" ? "default" : Number(e.target.value))}>
-                <option value="default">Service: garment default</option>
+              <label className="mb-0.5 block text-[11px] text-slate-500">Service for the next garment</label>
+              <select className={selectCls} aria-label="Service for the next garment" value={String(nextService)} onChange={(e) => setNextService(e.target.value === "default" ? "default" : Number(e.target.value))}>
+                <option value="default">Usual service of the garment</option>
                 {unitServices.map((s: LaundryAny) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </div>
@@ -398,11 +403,8 @@ export default function LaundryNewOrderPage() {
         </div>
 
         <div className={`${cardCls} flex flex-col gap-2`}>
-          <label className="flex items-center gap-2 text-sm font-medium text-[#102c57]">
-            <input type="checkbox" checked={draft.isExpress} disabled={!boot.settings?.express_enabled}
-              onChange={(e) => update({ isExpress: e.target.checked })} /> Express
-          </label>
-          {draft.lines.length === 0 ? <p className="text-sm text-slate-500">Tap garments to add them.</p> : null}
+          <StepTitle n={3} title="Order and payment" />
+          {draft.lines.length === 0 ? <p className="rounded-md bg-slate-50 p-3 text-center text-sm text-slate-500">No clothes added yet. Tap garments on the left.</p> : null}
           {draft.lines.map((line) => {
             const service = services.get(line.service_id);
             const garment = line.garment_type_id ? garments.get(line.garment_type_id) : null;
@@ -436,7 +438,7 @@ export default function LaundryNewOrderPage() {
                         onChange={(e) => setLine(line.client_ref, { piece_count: Math.max(1, Number(e.target.value) || 1) })} /> <span className="text-xs">bags</span>
                     </>
                   )}
-                  <span className="text-xs text-slate-500">{priced ? `${priced.piece_count} pcs · ${money(priced.rate)}` : ""}</span>
+                  <span className="text-xs text-slate-500">{priced ? `${priced.piece_count} pcs × ${money(priced.rate)}` : ""}</span>
                   {!perKg ? (
                     <button type="button" className="ml-auto text-xs font-semibold text-[#0146AD]"
                       onClick={() => setDetailsFor(detailsFor === line.client_ref ? null : line.client_ref)}>
@@ -478,7 +480,11 @@ export default function LaundryNewOrderPage() {
           ) : null}
           {previewError ? <p className="text-xs text-red-600">{previewError}</p> : null}
           <div className="mt-1 space-y-1 border-t border-slate-200 pt-2 text-sm">
-            <div className="flex justify-between"><span>Pieces</span><span>{preview?.pieces_total ?? 0}</span></div>
+            <label className="flex items-center gap-2 font-medium text-[#102c57]">
+              <input type="checkbox" checked={draft.isExpress} disabled={!boot.settings?.express_enabled}
+                onChange={(e) => update({ isExpress: e.target.checked })} /> Express service (faster, extra charge)
+            </label>
+            <div className="flex justify-between"><span>Total pieces</span><span className="font-semibold">{preview?.pieces_total ?? 0}</span></div>
             <div className="flex justify-between"><span>Sub-total</span><span>{money(preview?.sub_total)}</span></div>
             {canDiscount ? (
               <div className="flex items-center justify-between gap-2"><span>Discount</span>
@@ -488,22 +494,41 @@ export default function LaundryNewOrderPage() {
             <div className="flex justify-between"><span>Tax ({preview?.tax_mode === "exclusive" ? "excl" : "incl"})</span><span>{money(preview?.tax_amount)}</span></div>
             <div className="flex justify-between text-base font-bold text-[#102c57]"><span>Total</span><span>{money(total)}</span></div>
           </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-600">Delivery date (optional, else the usual time)</label>
+            <input type="datetime-local" className={inputCls} value={draft.promisedAt} onChange={(e) => update({ promisedAt: e.target.value })} />
+          </div>
+          <div>
+            <div className="mb-1 text-xs font-medium text-slate-600">Payment</div>
+            <div className="grid grid-cols-3 gap-1" role="radiogroup" aria-label="Payment">
+              {([["later", "Pay later"], ["full", "Pay full"], ["part", "Advance"]] as const).map(([key, label]) => {
+                const choice = Number(draft.payAmount || 0) <= 0 ? "later" : Number(draft.payAmount) >= total && total > 0 ? "full" : "part";
+                const active = choice === key || (key === "part" && advanceMode && choice !== "full" && choice !== "later");
+                return (
+                  <button key={key} type="button" role="radio" aria-checked={active}
+                    className={`h-9 rounded-md border text-sm font-semibold ${active ? "border-[#0146AD] bg-[#0146AD] text-white" : "border-slate-300 bg-white text-[#102c57]"}`}
+                    onClick={() => {
+                      setAdvanceMode(key === "part");
+                      update({ payAmount: key === "later" ? 0 : key === "full" ? total : Math.min(Number(draft.payAmount || 0), total) });
+                    }}>
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          {Number(draft.payAmount || 0) > 0 || advanceMode ? (
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">Due (optional)</label>
-              <input type="datetime-local" className={inputCls} value={draft.promisedAt} onChange={(e) => update({ promisedAt: e.target.value })} />
+              <label className="mb-1 block text-xs font-medium text-slate-600">Amount received now</label>
+              <input className={inputCls} value={draft.payAmount} inputMode="decimal" aria-label="Amount paid now"
+                onChange={(e) => update({ payAmount: Number(e.target.value) || 0 })} />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">Pay now</label>
+              <label className="mb-1 block text-xs font-medium text-slate-600">Paid by</label>
               <select className={selectCls} value={draft.payMethod} onChange={(e) => update({ payMethod: e.target.value, bankId: null })}>
                 {modes.map((m: LaundryAny) => <option key={m.code} value={m.code}>{m.label}</option>)}
               </select>
-            </div>
-            <input className={inputCls} value={draft.payAmount} inputMode="decimal" aria-label="Amount paid now"
-              onChange={(e) => update({ payAmount: Number(e.target.value) || 0 })} />
-            <div className="flex gap-1">
-              <button type="button" className={btnSecondary} onClick={() => update({ payAmount: total })}>Full</button>
-              <button type="button" className={btnSecondary} onClick={() => update({ payAmount: 0 })}>Later</button>
             </div>
             {needsBank ? (
               <select className={`${selectCls} col-span-2`} value={draft.bankId ?? ""} onChange={(e) => update({ bankId: e.target.value ? Number(e.target.value) : null })}>
@@ -512,10 +537,12 @@ export default function LaundryNewOrderPage() {
               </select>
             ) : null}
           </div>
-          <div className="flex justify-between text-sm font-semibold"><span>Balance</span><span>{money(Math.max(total - Number(draft.payAmount || 0), 0))}</span></div>
-          <button type="button" className={`${btnPrimary} h-11 text-base`} disabled={!canConfirm || (needsBank && !draft.bankId)} onClick={() => void confirm()}>
-            {saving ? "Saving…" : "CONFIRM & SAVE (F9)"}
+          ) : null}
+          <div className="flex justify-between text-sm font-semibold"><span>Balance to collect later</span><span>{money(Math.max(total - Number(draft.payAmount || 0), 0))}</span></div>
+          <button type="button" className={`${btnPrimary} h-11 text-base`} disabled={!canConfirm || (needsBank && Number(draft.payAmount || 0) > 0 && !draft.bankId)} onClick={() => void confirm()}>
+            {saving ? "Saving…" : "Save order (F9)"}
           </button>
+          <p className="text-center text-[11px] text-slate-500">After saving, print the customer token.</p>
         </div>
       </div>
     </LaundryShell>
@@ -558,6 +585,18 @@ function PieceNotes({ line, pieceCount, onChange }: { line: LaundryLineDraft; pi
           </div>
         );
       })}
+    </div>
+  );
+}
+
+function StepTitle({ n, title, hint }: { n: number; title: string; hint?: string }) {
+  return (
+    <div className="mb-2">
+      <div className="flex items-center gap-2 text-sm font-semibold text-[#102c57]">
+        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#0146AD] text-[11px] text-white">{n}</span>
+        {title}
+      </div>
+      {hint ? <p className="ml-7 text-[11px] text-slate-500">{hint}</p> : null}
     </div>
   );
 }

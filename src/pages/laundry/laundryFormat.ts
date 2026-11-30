@@ -18,6 +18,6 @@ export const printsTokens = (order: any): boolean => !!order && order.token_mode
 export const slipWord = (order: any): string => (order?.token_mode === "piece" ? "Tags" : "Tokens");
 
 // Payment state of an order (backend order_summary.payment_status): PAID / PARTIAL / UNPAID / CANCELLED.
-const PAYMENT_LABELS: Record<string, string> = { PAID: "Paid", PARTIAL: "Partly paid", UNPAID: "Unpaid", CANCELLED: "Cancelled" };
+const PAYMENT_LABELS: Record<string, string> = { PAID: "Paid", PARTIAL: "Part paid", UNPAID: "Not paid", CANCELLED: "Cancelled" };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const paymentLabel = (order: any): string => PAYMENT_LABELS[order?.payment_status] ?? "-";

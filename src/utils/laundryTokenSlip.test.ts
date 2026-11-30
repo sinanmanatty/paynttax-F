@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   buildPaymentReceiptEscPos, buildPaymentReceiptHtml, buildTokenSlipEscPos, buildTokenSlipHtml, isPrintablePayment,
-  printPaymentReceipt,
+  printPaymentReceipt, slipCss,
 } from "./laundryPrint";
 import { resolveTokenPrint } from "./tokenPrintProfiles";
 import { printRawEscPos } from "./PrintService";
@@ -48,7 +48,24 @@ describe("customer token slip", () => {
     for (const text of ["LO-00042", "Sajjad", "30-11-2026 10:15", "02-12-2026 18:00", "Shirt - Wash &amp; Iron", "3.5kg", "present this token"]) {
       expect(html).toContain(text);
     }
-    expect(html).not.toMatch(/998|Balance|Paid|Tax/);
+    expect(html).not.toMatch(/998|Balance|Paid|Tax|Total|Rs\.|\d+\.\d{2}/);
+  });
+
+  it("shows the token's own business date directly under the number (also on a reprint)", () => {
+    const html = buildTokenSlipHtml(payload({}, { token_date: "2026-11-29", received_at: "2026-11-29T23:50" }), { reprint: true });
+    expect(html).toMatch(/class="tok">007<\/div>\s*<div class="tdate" data-slip-part="token-date">29 Nov 2026<\/div>/);
+    expect(html).not.toContain("Ph ");
+    const esc = buildTokenSlipEscPos(payload({}, { token_date: "2026-11-29" }));
+    expect(escLines(esc).join("\n")).toMatch(/007\n29 Nov 2026/);
+  });
+
+  it("prints the shop phone when known and keeps the token number moderate", () => {
+    const p = payload();
+    (p.print.company as Record<string, unknown>).phone = "0484 2345678";
+    const html = buildTokenSlipHtml(p);
+    expect(html).toContain("Ph 0484 2345678");
+    const css = /\.slip \.tok \{[^}]*font-size: ([\d.]+)em/.exec(slipCss(resolveTokenPrint({})))!;
+    expect(Number(css[1])).toBeLessThanOrEqual(2.2);
   });
 
   it("no-token order prints an order slip, category order shows its token range", () => {

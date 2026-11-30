@@ -53,12 +53,34 @@ const STATUS_TONE: Record<string, string> = {
   CANCELLED: "bg-red-50 text-red-700 border-red-200",
 };
 
+// Words shop staff use for each order status.
+export const STATUS_LABEL: Record<string, string> = {
+  RECEIVED: "In process",
+  READY: "Ready for pickup",
+  PARTIALLY_DELIVERED: "Partly delivered",
+  DELIVERED: "Delivered",
+  CANCELLED: "Cancelled",
+};
+
 export function StatusBadge({ status }: { status: string }) {
   return (
-    <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_TONE[status] ?? STATUS_TONE.DELIVERED}`}>
-      {status.replace("_", " ")}
+    <span className={`inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_TONE[status] ?? STATUS_TONE.DELIVERED}`}>
+      {STATUS_LABEL[status] ?? status.replace(/_/g, " ")}
     </span>
   );
+}
+
+const PAYMENT_TONE: Record<string, [string, string]> = {
+  PAID: ["Paid", "bg-green-50 text-green-700 border-green-200"],
+  PARTIAL: ["Part paid", "bg-amber-50 text-amber-700 border-amber-200"],
+  UNPAID: ["Not paid", "bg-red-50 text-red-700 border-red-200"],
+  CANCELLED: ["Cancelled", "bg-slate-100 text-slate-600 border-slate-200"],
+};
+
+export function PaymentBadge({ status }: { status?: string | null }) {
+  const tone = status ? PAYMENT_TONE[status] : undefined;
+  if (!tone) return <span className="text-xs text-slate-400">-</span>;
+  return <span className={`inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${tone[1]}`}>{tone[0]}</span>;
 }
 
 export const btnPrimary =

@@ -31,6 +31,7 @@ const inputClass =
 
 const SAMPLE_RECEIPT = {
   token: "007",
+  token_date: "2026-11-30",
   tokens: [],
   order_no: "LO-0042",
   invoice_no: "INV-0042",
@@ -74,7 +75,7 @@ export default function TokenPrintSettings({ search = "" }: { search?: string })
   const maxMm = papers[cfg.paper]?.printableMm ?? cfg.printable_mm;
   const companyName = settings.thermalHeaderText || "Your Laundry";
   const samplePayload = useMemo(
-    () => ({ receipt: SAMPLE_RECEIPT, print: { token: cfg, company: { name: companyName } } }),
+    () => ({ receipt: SAMPLE_RECEIPT, print: { token: cfg, company: { name: companyName, phone: "0484 2345678" } } }),
     [cfg, companyName],
   );
 
@@ -96,13 +97,28 @@ export default function TokenPrintSettings({ search = "" }: { search?: string })
   const previewWidthPx = Math.round((cfg.printable_mm / 25.4) * 96);
 
   return (
-    <div className="mt-4">
-      <h2 className="text-[12px] font-bold uppercase tracking-wide text-slate-500">Token Print (Laundry)</h2>
-      <p className="mb-3 mt-0.5 text-[12px] text-slate-400">
-        Customer token slip and payment receipt printer. The thermal receipt settings above are not changed.
-      </p>
+    <section className="mt-8 rounded-xl border-2 border-[#0073c8]/30 bg-blue-50/30 p-4" aria-label="Token Print settings">
+      <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 className="text-[15px] font-bold text-slate-800">Token Print (Laundry)</h2>
+          <p className="mt-0.5 text-[12px] text-slate-500">
+            Printer for the customer token and the payment receipt. Separate from the Thermal Print settings above,
+            which stay as they are.
+          </p>
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <button type="button" onClick={() => testPrint("token")}
+            className="h-9 rounded-lg bg-[#0073c8] px-3 text-[13px] font-semibold text-white hover:bg-[#005fa6]">
+            Test print token
+          </button>
+          <button type="button" onClick={() => testPrint("payment")}
+            className="h-9 rounded-lg border border-[#0073c8] bg-white px-3 text-[13px] font-semibold text-[#0073c8] hover:bg-blue-50">
+            Test print payment receipt
+          </button>
+        </div>
+      </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <PrintSettingsCard title="Token Printer">
+        <PrintSettingsCard title="Printer and paper">
           <SettingsField label="Printer model">
             <select
               aria-label="Token printer model"
@@ -136,7 +152,7 @@ export default function TokenPrintSettings({ search = "" }: { search?: string })
               ))}
             </select>
           </SettingsField>
-          <SettingsField label={`Printable width (mm, ${MIN_PRINTABLE_MM}-${maxMm})`}>
+          <SettingsField label={`Print width in mm (${MIN_PRINTABLE_MM}-${maxMm})`}>
             <input
               aria-label="Token printable width"
               type="number"
@@ -153,7 +169,7 @@ export default function TokenPrintSettings({ search = "" }: { search?: string })
             />
           </SettingsField>
           <div className="py-1 text-[12px] text-slate-500">
-            Prints {cfg.printable_mm} mm wide on {cfg.paper} paper, {cfg.columns} characters per line (QZ Tray).
+            Prints {cfg.printable_mm} mm wide on {cfg.paper} paper ({cfg.columns} characters per line with QZ Tray).
             {settings.tokenPrintableWidthMm != null && Number(settings.tokenPrintableWidthMm) !== cfg.printable_mm
               ? ` Entered width is outside this paper's range; ${cfg.printable_mm} mm is used.`
               : ""}
@@ -185,18 +201,18 @@ export default function TokenPrintSettings({ search = "" }: { search?: string })
           </SettingsField>
         </PrintSettingsCard>
 
-        <PrintSettingsCard title="Token Content">
+        <PrintSettingsCard title="What the token shows">
           <SettingsField
-            label="Show item summary"
+            label="Clothes list (names only, no prices)"
             checked={settings.tokenShowItems !== false}
             onToggle={() => updateSetting("tokenShowItems", settings.tokenShowItems === false)}
           />
           <SettingsField
-            label="Show customer mobile"
+            label="Customer mobile number"
             checked={settings.tokenShowMobile !== false}
             onToggle={() => updateSetting("tokenShowMobile", settings.tokenShowMobile === false)}
           />
-          <SettingsField label="Footer note">
+          <SettingsField label="Message at the bottom">
             <input
               aria-label="Token footer note"
               type="text"
@@ -207,29 +223,14 @@ export default function TokenPrintSettings({ search = "" }: { search?: string })
               className={`${inputClass} w-[260px]`}
             />
           </SettingsField>
-          <div className="flex gap-2 py-2">
-            <button
-              type="button"
-              onClick={() => testPrint("token")}
-              className="h-9 rounded-lg border border-[#0073c8] px-3 text-[13px] font-semibold text-[#0073c8] hover:bg-blue-50"
-            >
-              Test print token
-            </button>
-            <button
-              type="button"
-              onClick={() => testPrint("payment")}
-              className="h-9 rounded-lg border border-[#0073c8] px-3 text-[13px] font-semibold text-[#0073c8] hover:bg-blue-50"
-            >
-              Test print receipt
-            </button>
-          </div>
         </PrintSettingsCard>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-start gap-6" data-testid="token-print-preview">
+      <h3 className="mb-1 mt-4 text-[13px] font-semibold text-slate-700">Preview (actual paper width)</h3>
+      <div className="flex flex-wrap items-start gap-6" data-testid="token-print-preview">
         {[
-          ["Token slip preview", buildTokenSlipHtml(samplePayload)],
-          ["Payment receipt preview", buildPaymentReceiptHtml(samplePayload, SAMPLE_PAYMENT)],
+          ["Customer token", buildTokenSlipHtml(samplePayload)],
+          ["Payment receipt", buildPaymentReceiptHtml(samplePayload, SAMPLE_PAYMENT)],
         ].map(([label, html]) => (
           <div key={label}>
             <div className="mb-1 text-[12px] font-semibold text-slate-500">{label}</div>
@@ -243,6 +244,6 @@ export default function TokenPrintSettings({ search = "" }: { search?: string })
           </div>
         ))}
       </div>
-    </div>
+    </section>
   );
 }

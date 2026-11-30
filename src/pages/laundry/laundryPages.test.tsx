@@ -8,7 +8,11 @@ vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { error: vi.
 vi.mock("../../components/layout/Layout", () => ({ default: ({ children }: { children: unknown }) => <div>{children as never}</div> }));
 vi.mock("../../components/common/Breadcrumb", () => ({ default: () => null }));
 vi.mock("../../components/common/ModuleTabs", () => ({ default: () => null }));
-vi.mock("../../utils/laundryPrint", () => ({ printLaundryReceipt: vi.fn(async () => true), printLaundryTags: vi.fn(async () => true) }));
+vi.mock("../../utils/laundryPrint", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../utils/laundryPrint")>()),
+  printLaundryReceipt: vi.fn(async () => true), printLaundryTags: vi.fn(async () => true),
+  printTokenSlip: vi.fn(async () => true), printPaymentReceipt: vi.fn(async () => true),
+}));
 vi.mock("recharts", () => {
   const Pass = ({ children }: { children?: unknown }) => <div>{children as never}</div>;
   return { ResponsiveContainer: Pass, LineChart: Pass, Line: () => null, XAxis: () => null, YAxis: () => null, CartesianGrid: () => null, Tooltip: () => null };
@@ -96,16 +100,16 @@ describe("Laundry pages", () => {
     at("/laundry/new", <LaundryNewOrderPage />);
     await screen.findByText("Shirt");
     fireEvent.click(screen.getByText("Shirt"));
-    fireEvent.change(screen.getByPlaceholderText("Mobile (F2)"), { target: { value: "9876543210" } });
+    fireEvent.change(screen.getByPlaceholderText("Mobile number (F2)"), { target: { value: "9876543210" } });
     await waitFor(() => expect(api.preview).toHaveBeenCalled());
-    const button = await screen.findByText("CONFIRM & SAVE (F9)");
+    const button = await screen.findByText("Save order (F9)");
     expect(screen.getByText("Customer name is required for a new customer.")).toBeTruthy();
     expect((button as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByPlaceholderText("Customer name"), { target: { value: "Sajjad" } });
-    await waitFor(() => expect((screen.getByText("CONFIRM & SAVE (F9)") as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((screen.getByText("Save order (F9)") as HTMLButtonElement).disabled).toBe(false));
     await act(async () => {
-      fireEvent.click(screen.getByText("CONFIRM & SAVE (F9)"));
-      fireEvent.click(screen.getByText("CONFIRM & SAVE (F9)"));
+      fireEvent.click(screen.getByText("Save order (F9)"));
+      fireEvent.click(screen.getByText("Save order (F9)"));
     });
     await screen.findByText(/Saved: LO-00007/);
     expect(api.confirm).toHaveBeenCalledTimes(1);
@@ -270,7 +274,7 @@ describe("Laundry token printing modes", () => {
       pieces: [{ ...order.pieces[0], token: "005" }] });
     api.printPayload.mockResolvedValue({ tokens: [{ token: "005" }], tags: [], settings: {} });
     at("/laundry/orders/7", <LaundryOrderDetailPage />, "/laundry/orders/:id");
-    expect(await screen.findByText(/LO-00007 · Token 005-006/)).toBeTruthy();
+    expect(await screen.findByText(/Token 005-006 · LO-00007/)).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "Token" })).toBeTruthy();
     expect(screen.getByText("005")).toBeTruthy();
     expect(screen.getByText("Tokens not printed")).toBeTruthy();

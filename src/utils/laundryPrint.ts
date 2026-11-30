@@ -309,6 +309,17 @@ const shortDate = (value: unknown) => {
   return `${m[3]}-${m[2]}-${m[1]}${m[4] ? ` ${m[4]}` : ""}`;
 };
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2026-11-30" -> "30 Nov 2026" (the token's business date, as stored; no timezone shift). */
+export const longDate = (value: unknown) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ""));
+  return m ? `${m[3]} ${MONTHS[Number(m[2]) - 1] ?? m[2]} ${m[1]}` : "";
+};
+
+/** Business date printed under the token: the token date, else the order's received date. */
+const slipDate = (r: Any) => longDate(r.token_date || r.received_at);
+
 const qtyText = (value: unknown) => {
   const n = Number(value || 0);
   return String(Number(n.toFixed(2)));
@@ -346,11 +357,13 @@ function tokenText(r: Any): string {
 const SLIP_CSS = (cfg: TokenPrintConfig) => `
       .slip { font-size: ${TOKEN_FONT_PX[cfg.font_size] || 12}px; line-height: 1.25; padding: 1mm 0 3mm; page-break-after: always; break-after: page; }
       .slip:last-child { page-break-after: auto; break-after: auto; }
-      .slip .shop { font-size: 1.2em; text-align: center; font-weight: 800; overflow-wrap: anywhere; }
-      .slip .kind { text-align: center; letter-spacing: 0.08em; margin-top: 1mm; }
-      .slip .tok { text-align: center; font-size: 3.1em; font-weight: 800; line-height: 1; margin: 0.5mm 0; overflow-wrap: anywhere; }
-      .slip .tok.order { font-size: 1.7em; }
-      .slip hr { border: 0; border-top: 2px solid #000; margin: 1.2mm 0; }
+      .slip .shop { font-size: 1.15em; text-align: center; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+      .slip .phone { text-align: center; font-size: 0.9em; }
+      .slip .kind { text-align: center; font-size: 0.9em; letter-spacing: 0.08em; margin-top: 0.8mm; }
+      .slip .tok { text-align: center; font-size: 2.1em; font-weight: 800; line-height: 1; margin-top: 0.3mm; overflow-wrap: anywhere; }
+      .slip .tok.order { font-size: 1.5em; }
+      .slip .tdate { text-align: center; font-size: 0.95em; margin-top: 0.3mm; }
+      .slip hr { border: 0; border-top: 2px solid #000; margin: 1mm 0; }
       .slip .kv { display: flex; gap: 1.5mm; } .slip .kv > span:first-child { flex: 0 0 14mm; }
       .slip .kv > span:last-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
       .slip .it { display: flex; gap: 1.5mm; } .slip .it > span:first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
@@ -374,17 +387,20 @@ export function buildTokenSlipHtml(payload: Any, opts: { reprint?: boolean } = {
   const cfg = tokenConfig(payload);
   const head = slipHeadline(r);
   const { items, more } = slipItems(r);
+  const phone = payload.print?.company?.phone;
   const one = (copy: string) => `<div class="slip" data-laundry-print="token-slip">
       <div class="shop">${esc(shopName(payload))}</div>
+      ${phone ? `<div class="phone">Ph ${esc(phone)}</div>` : ""}
       <div class="kind">${head.title}${opts.reprint ? " &middot; REPRINT" : ""}</div>
       <div class="tok${head.title === "ORDER SLIP" ? " order" : ""}">${esc(head.big)}</div>
+      <div class="tdate" data-slip-part="token-date">${esc(slipDate(r))}</div>
       ${r.is_express ? '<div class="kind">*** EXPRESS ***</div>' : ""}
       ${head.extra.map((t) => `<div class="it"><span>${esc(t.token)} ${esc(t.label)}</span><span>${esc(t.pieces)} pcs</span></div>`).join("")}
       <hr/>
       ${head.title === "ORDER SLIP" ? "" : kv("Order", r.order_no)}
       ${kv("Name", r.customer_name)}
       ${cfg.show_mobile ? kv("Mobile", r.customer_mobile) : ""}
-      ${kv("Date", shortDate(r.received_at))}
+      ${kv("Received", shortDate(r.received_at))}
       ${kv("Delivery", shortDate(r.promised_at))}
       ${kv("Pieces", r.pieces_total)}
       ${cfg.show_items && items.length
@@ -443,8 +459,10 @@ export function buildTokenSlipEscPos(payload: Any, opts: { reprint?: boolean } =
   const one = (copy: string) => {
     const out: string[] = [CMD.center, CMD.boldOn];
     for (const line of wrap(shopName(payload), cols)) if (line) out.push(`${line}\n`);
-    out.push(CMD.boldOff, `${head.title}${opts.reprint ? " - REPRINT" : ""}\n`);
-    out.push(head.title === "ORDER SLIP" ? CMD.double : CMD.big, `${ascii(head.big)}\n`, CMD.normal);
+    out.push(CMD.boldOff);
+    if (payload.print?.company?.phone) out.push(`Ph ${ascii(payload.print.company.phone)}\n`);
+    out.push(`${head.title}${opts.reprint ? " - REPRINT" : ""}\n`);
+    out.push(CMD.boldOn, CMD.double, `${ascii(head.big)}\n`, CMD.normal, `${slipDate(r)}\n`, CMD.boldOff);
     if (r.is_express) out.push(CMD.boldOn, "*** EXPRESS ***\n", CMD.boldOff);
     out.push(CMD.left);
     for (const t of head.extra) out.push(`${twoCol(`${t.token} ${t.label}`, `${t.pieces} pcs`, cols)}\n`);
@@ -453,7 +471,7 @@ export function buildTokenSlipEscPos(payload: Any, opts: { reprint?: boolean } =
       ...(head.title === "ORDER SLIP" ? [] : kvLines("Order", r.order_no, cols)),
       ...kvLines("Name", r.customer_name, cols),
       ...(cfg.show_mobile ? kvLines("Mobile", r.customer_mobile, cols) : []),
-      ...kvLines("Date", shortDate(r.received_at), cols),
+      ...kvLines("Received", shortDate(r.received_at), cols),
       ...kvLines("Delivery", shortDate(r.promised_at), cols),
       ...kvLines("Pieces", r.pieces_total, cols),
     ];
