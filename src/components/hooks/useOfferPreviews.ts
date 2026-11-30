@@ -7,7 +7,7 @@ export function useOfferPreviews(
   lines: PromotionLine[], customerId: number | null | undefined,
   declinedCampaignIds: number[] = [], selectedBundleIds: number[] = [], taxMode = "exclusive",
 ): Record<string, OfferPreview> {
-  const [result, setResult] = useState<{ key: string; cartKey: string; rows: Record<string, OfferPreview> }>({ key: "", cartKey: "", rows: {} });
+  const [result, setResult] = useState<{ key: string; linesKey: string; cartKey: string; rows: Record<string, OfferPreview> }>({ key: "", linesKey: "", cartKey: "", rows: {} });
   const requestSeq = useRef(0);
   const linesKey = JSON.stringify(promotionRequestLines(lines));
   const declinedKey = JSON.stringify([...declinedCampaignIds].sort((a, b) => a - b));
@@ -19,6 +19,8 @@ export function useOfferPreviews(
     let cancelled = false;
     const requestLines = JSON.parse(linesKey);
     if (!requestLines.length) return;
+    // Customer/checkbox toggles keep existing lines identical; re-resolve immediately without flashing 0% discount.
+    const delayMs = result.linesKey === linesKey ? 0 : 300;
     const timer = setTimeout(() => {
       resolveOffersBatch(requestLines, customerId, JSON.parse(declinedKey), JSON.parse(bundleKey), taxMode)
         .then((response) => {
@@ -28,12 +30,12 @@ export function useOfferPreviews(
           requestLines.forEach((line: { preview_key: string }, i: number) => {
             if (rows[i]) next[line.preview_key] = rows[i];
           });
-          setResult({ key, cartKey, rows: next });
+          setResult({ key, linesKey, cartKey, rows: next });
         })
-        .catch(() => { if (!cancelled && requestSeq.current === seq) setResult({ key, cartKey, rows: {} }); });
-    }, 300);
+        .catch(() => { if (!cancelled && requestSeq.current === seq) setResult({ key, linesKey, cartKey, rows: {} }); });
+    }, delayMs);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [linesKey, customerId, taxMode, declinedKey, bundleKey, cartKey, key]);
-  // Keep the last authoritative price during independent checkbox repricing.
-  return result.cartKey === cartKey ? result.rows : EMPTY;
+  }, [linesKey, customerId, taxMode, declinedKey, bundleKey, cartKey, key, result.linesKey]);
+  // Keep the last authoritative price during customer / checkbox repricing for the same cart lines.
+  return result.linesKey === linesKey ? result.rows : EMPTY;
 }

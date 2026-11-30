@@ -135,6 +135,7 @@ const pickMode = async (current: string, next: string) => {
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: next })); });
 };
 const drawer = () => screen.getByRole("dialog", { hidden: true });
+const closedDrawer = () => screen.queryByRole("dialog", { hidden: true });       // a closed drawer is unmounted
 // More Info > Employee: the list comes from GET /employee/selection; the shared Select opens on click and picks on
 // mousedown; the choice is remembered (PUT /employee/selection) and then put on the form.
 const chooseEmployee = async (name: string, id: number) => {
@@ -157,7 +158,7 @@ describe("More Info", () => {
   it("opens and closes the shared drawer, with only the Service-applicable fields", async () => {
     getEmployeeSelection.mockResolvedValue(employeeSelection(3));     // remembered employee: DONE requires one
     await renderPage();
-    expect(drawer().getAttribute("aria-hidden")).toBe("true");
+    expect(closedDrawer()).toBeNull();
     await click("More Info");
     expect(drawer().getAttribute("aria-hidden")).toBe("false");
     expect(within(drawer()).getByText("More Service Info")).toBeTruthy();
@@ -168,10 +169,10 @@ describe("More Info", () => {
       expect(within(drawer()).queryByText(gone)).toBeNull();
     }
     await click("CANCEL");
-    expect(drawer().getAttribute("aria-hidden")).toBe("true");
+    expect(closedDrawer()).toBeNull();
     await click("More Info");
     await click("DONE");
-    expect(drawer().getAttribute("aria-hidden")).toBe("true");
+    expect(closedDrawer()).toBeNull();
   });
 
   it("the Employee chosen in More Info is saved through POST /service-invoice", async () => {
@@ -207,9 +208,17 @@ describe("More Info", () => {
     await click("More Info");
     await chooseEmployee("Asha", 3);
     await click("DONE");
-    expect(within(drawer()).queryByText("Asha")).not.toBeNull();
+    await click("More Info");
+    await waitFor(() => expect(within(drawer()).queryByText("Asha")).not.toBeNull());   // kept after reopening
+    await click("DONE");
     await click("Reset");
+    await click("More Info");
+    await waitFor(() => expect(within(drawer()).queryByText("Select employee")).not.toBeNull());
     expect(within(drawer()).queryByText("Asha")).toBeNull();
+    await click("DONE");
+    fireEvent.click(screen.getByText("pick A"));
+    await click("Save");
+    expect(createServiceInvoice.mock.calls[1][0].employee_id).toBeUndefined();
   });
 });
 

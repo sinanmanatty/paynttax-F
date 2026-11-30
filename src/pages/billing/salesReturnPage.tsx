@@ -756,6 +756,7 @@ export default function SalesReturnPage() {
       setDiscountAmount(0);
       setAdjustmentAmount(0);
       setEditingReturnId(null);
+      setReturnNo("");
       loadNextNo();
 
     } catch (err: any) {

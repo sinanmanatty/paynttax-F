@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import DeleteConfirmPopup from "./DeleteConfirmPopup";
 import { backdropDismiss } from "../../utils/backdropDismiss";
+import { formatDisplayDate } from "../../utils/localDate";
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -100,7 +101,7 @@ export default function DraftsModal({
   return (
     <>
       <div {...backdropDismiss(onClose)} className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-        <div className="bg-white rounded-xl shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col">
+        <div className="bg-white rounded-xl shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col">
           {/* Header */}
           <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
             <h3 className="text-base font-semibold text-gray-800">{title}</h3>
@@ -138,24 +139,24 @@ export default function DraftsModal({
               <table className="rt-cards w-full text-sm border-collapse">
                 <thead className="bg-slate-50 text-slate-600 sticky top-0">
                   <tr>
-                    <th className="border-b border-slate-200 p-2.5 text-left font-semibold">{docNoLabel}</th>
-                    <th className="border-b border-slate-200 p-2.5 text-left font-semibold">Date</th>
+                    <th className="border-b border-slate-200 p-2.5 text-left font-semibold whitespace-nowrap">{docNoLabel}</th>
+                    <th className="border-b border-slate-200 p-2.5 text-left font-semibold whitespace-nowrap">Date</th>
                     <th className="border-b border-slate-200 p-2.5 text-left font-semibold">{partyLabel}</th>
-                    <th className="border-b border-slate-200 p-2.5 text-right font-semibold">Net Amount</th>
-                    <th className="border-b border-slate-200 p-2.5 text-left font-semibold">Created By</th>
-                    <th className="border-b border-slate-200 p-2.5 text-left font-semibold">Last Updated</th>
+                    <th className="border-b border-slate-200 p-2.5 text-right font-semibold whitespace-nowrap">Net Amount</th>
+                    <th className="border-b border-slate-200 p-2.5 text-left font-semibold whitespace-nowrap">Created By</th>
+                    <th className="border-b border-slate-200 p-2.5 text-left font-semibold whitespace-nowrap">Last Updated</th>
                     <th className="border-b border-slate-200 p-2.5 text-center font-semibold">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filtered.map((d) => (
                     <tr key={d.id} className="border-b border-slate-100 hover:bg-slate-50">
-                      <td className="p-2.5 text-slate-700 font-medium">{d.docNo}</td>
-                      <td className="p-2.5 text-slate-600">{d.date}</td>
+                      <td className="p-2.5 text-slate-700 font-medium whitespace-nowrap">{d.docNo}</td>
+                      <td className="p-2.5 text-slate-600 whitespace-nowrap">{formatDisplayDate(d.date) || "-"}</td>
                       <td className="p-2.5 text-slate-600">{d.partyName || "-"}</td>
-                      <td className="p-2.5 text-slate-700 text-right">{d.netAmount.toFixed(2)}</td>
-                      <td className="p-2.5 text-slate-500">{d.createdBy || "-"}</td>
-                      <td className="p-2.5 text-slate-500">{d.updatedAt || "-"}</td>
+                      <td className="p-2.5 text-slate-700 text-right whitespace-nowrap">{d.netAmount.toFixed(2)}</td>
+                      <td className="p-2.5 text-slate-500 whitespace-nowrap">{d.createdBy || "-"}</td>
+                      <td className="p-2.5 text-slate-500 whitespace-nowrap">{d.updatedAt ? formatDisplayDate(d.updatedAt) : "-"}</td>
                       <td className="p-2.5">
                         <div className="flex items-center justify-center gap-2">
                           <button
