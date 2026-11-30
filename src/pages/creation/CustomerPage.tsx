@@ -28,7 +28,12 @@ const printColumns = [
   { key: "status", label: "Status" },
 ];
 
-function buildPayload(f: any) {
+function blankToNull<T>(value: unknown, convert: (v: unknown) => T): T | null {
+  if (value === null || value === undefined || String(value).trim() === "") return null;
+  return convert(value);
+}
+
+export function buildPayload(f: any) {
   return {
     ledger_name: f?.ledger_name || "",
     ledger_code: f?.ledger_code || "",
@@ -53,6 +58,10 @@ function buildPayload(f: any) {
     country: f?.country || "",
     state: f?.state || "",
     status: f?.status || "Active",
+    // Credit terms (D-02): blank -> null ("not set"); the backend validates the ranges.
+    credit_limit: blankToNull(f?.credit_limit, Number),
+    credit_period: blankToNull(f?.credit_period, (v) => Math.trunc(Number(v))),
+    crn_number: blankToNull(f?.crn_number, (v) => String(v).trim()),
   };
 }
 

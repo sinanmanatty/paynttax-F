@@ -76,6 +76,7 @@ import LedgerFundVoucher from "../components/pages/Ledger/LedgerVoucherPage";
 import PaymentPage from "../pages/accounting/PaymentPage";
 import ReceiptPage from "../pages/accounting/ReceiptPage";
 import JournalPage from "../pages/accounting/JournalPage";
+import PeriodicInventoryClosePage from "../pages/accounting/PeriodicInventoryClosePage";
 import PettyCashPage from "../pages/accounting/PettyCashPage";
 import BankReconciliationPage from "../pages/accounting/BankReconciliationPage";
 import ContraVoucherPage from "../pages/accounting/ContraVoucherPage";
@@ -707,7 +708,11 @@ export default function AppRoutes() {
 
       <Route
         path="/accounting/periodic-close"
-        element={<Navigate to="/accounting/payment" replace />}
+        element={
+          <ProtectedRoute allowedRoles={["admin"]} permission="JOURNAL">
+            <PeriodicInventoryClosePage />
+          </ProtectedRoute>
+        }
       />
 
       <Route

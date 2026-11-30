@@ -28,6 +28,7 @@ import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDra
 import BillingField from "../../components/Billing/BillingField";
 import { inputCls } from "../../components/Billing/billingStyles";
 import { useCustomers, useCustomerLedgerBalance, type CustomerLedgerBalance } from "../../components/Billing/useCustomers";
+import { creditLimitWarning, newUnpaidCredit } from "./creditLimitWarning";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import { mapInvoiceItemsForEdit } from "./invoiceEditMapping";
 import {
@@ -539,6 +540,16 @@ export default function BillingPage() {
   const [editingInvoiceId, setEditingInvoiceId] = useState<number | null>(null);
   const [loadedInvoice, setLoadedInvoice] = useState<InvoiceOut | null>(null);
   const historicalInvoice = isHistoricalInvoice(loadedInvoice?.status) ? loadedInvoice : null;
+  // D-02: warn (never block) when this sale takes the customer above their credit limit. Skipped while
+  // editing an already-posted invoice, whose amount the customer's ledger balance already includes.
+  const creditWarning = loadedInvoice?.status === "posted" || historicalInvoice
+    ? null
+    : creditLimitWarning({
+        creditLimit: customerBalance.creditLimit,
+        balance: customerBalance,
+        newCredit: newUnpaidCredit(formState.payment_method, formState.payments, grandTotal),
+        currency: tenantCurrency,
+      });
   // UOM v3 S7: price list for newly picked lines (never for a historical invoice).
   const listPriceResolver = usePriceListResolver(formState.customer_id, invoiceDate, Boolean(historicalInvoice));
   const [pendingKotInvoice, setPendingKotInvoice] =
@@ -1370,6 +1381,16 @@ export default function BillingPage() {
                 documentKey={submissionKey.current}
                 invoiceId={editingInvoiceId}
               />
+            )}
+
+            {creditWarning && (
+              <div
+                role="alert"
+                data-testid="credit-limit-warning"
+                className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800"
+              >
+                {creditWarning}
+              </div>
             )}
 
             <div className="grid grid-cols-1 gap-4 border border-gray-200 rounded-xl p-2 bg-[#ebf2fe] lg:grid-cols-12">

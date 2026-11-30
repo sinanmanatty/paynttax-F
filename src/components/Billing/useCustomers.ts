@@ -16,7 +16,14 @@ export type CustomerLedgerBalance = {
   customerId: number | null;
   status: "idle" | "loading" | "ready" | "error";
   amount?: number;
+  // D-02: the customer's saved credit limit; undefined when not set (blank or 0).
+  creditLimit?: number;
 };
+
+function positiveOrUndefined(value: unknown): number | undefined {
+  const n = Number(value);
+  return value !== null && value !== undefined && value !== "" && Number.isFinite(n) && n > 0 ? n : undefined;
+}
 
 export function customerLedgerBalanceTone(balance: CustomerLedgerBalance): string {
   if (balance.status !== "ready" || balance.amount === undefined) return "text-slate-600";
@@ -45,11 +52,12 @@ export function useCustomerLedgerBalance(customerId: number | null) {
     getCustomerById(customerId).then((response) => {
       if (currentRequest !== requestId.current) return;
       const amount = response?.data?.current_ledger_balance;
+      const creditLimit = positiveOrUndefined(response?.data?.credit_limit);
       if (typeof amount !== "number" || !Number.isFinite(amount)) {
-        setBalance({ customerId, status: "error" });
+        setBalance({ customerId, status: "error", creditLimit });
         return;
       }
-      setBalance({ customerId, status: "ready", amount });
+      setBalance({ customerId, status: "ready", amount, creditLimit });
     }).catch(() => {
       if (currentRequest === requestId.current) setBalance({ customerId, status: "error" });
     });
