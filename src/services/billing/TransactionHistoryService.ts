@@ -20,6 +20,7 @@ export interface TransactionOut {
   doc_type:          string;   // invoice | sales_return | credit_note | sales_order | delivery_note | quotation | proforma
   doc_no:            string;
   date?:             string;
+  created_at?:       string;
   customer_id?:      number;
   customer_name:     string;
   phone:             string;
