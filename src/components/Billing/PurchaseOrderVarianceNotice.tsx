@@ -1,27 +1,35 @@
 import type { PurchaseOrderVariance } from "../../utils/purchaseOrderVariance";
+import { getTaxProfile } from "../../utils/taxLabels";
 
 // ACC-06H2B: shown on the Purchase Invoice screen while a Purchase Order is being converted. Informational only:
 // it never disables Save -- the invoice is the statutory document and is always calculated from its own inputs.
-// Payable (grand total) and VAT are compared separately: a tax-inclusive legacy PO keeps the same payable while its
-// VAT changes, so a payable-only comparison would hide a real difference.
+// Payable (grand total) and VAT/GST are compared separately: a tax-inclusive legacy PO keeps the same payable while its
+// tax changes, so a payable-only comparison would hide a real difference.
 const fmt = (n: number) => n.toFixed(2);
 const signed = (n: number) => `${n > 0 ? "+" : ""}${fmt(n)}`;
 
-export function describeVariance(variance: PurchaseOrderVariance): string {
+export function describeVariance(variance: PurchaseOrderVariance, taxLabel = "VAT"): string {
   const { totalMatches, taxMatches, legacyOrder } = variance;
-  if (totalMatches && taxMatches) return "Invoice totals and VAT match the Purchase Order.";
+  if (totalMatches && taxMatches) return `Invoice totals and ${taxLabel} match the Purchase Order.`;
   if (legacyOrder) {
-    const cause = "This Purchase Order was saved before the trade discount was applied before VAT; "
-      + "the invoice takes VAT on the discounted value.";
-    if (totalMatches) return `${cause} The payable is unchanged, but the VAT amount differs.`;
-    if (taxMatches) return `${cause} The payable differs; the VAT amount is the same.`;
-    return `${cause} Both the payable and the VAT amount differ.`;
+    const cause = `This Purchase Order was saved before the trade discount was applied before ${taxLabel}; `
+      + `the invoice takes ${taxLabel} on the discounted value.`;
+    if (totalMatches) return `${cause} The payable is unchanged, but the ${taxLabel} amount differs.`;
+    if (taxMatches) return `${cause} The payable differs; the ${taxLabel} amount is the same.`;
+    return `${cause} Both the payable and the ${taxLabel} amount differ.`;
   }
   return "The invoice figures differ from the Purchase Order because its quantities, rates, discount, "
     + "tax or adjustment were changed after loading.";
 }
 
-export default function PurchaseOrderVarianceNotice({ variance }: { variance: PurchaseOrderVariance }) {
+export default function PurchaseOrderVarianceNotice({
+  variance,
+  country,
+}: {
+  variance: PurchaseOrderVariance;
+  country?: string | null;
+}) {
+  const taxLabel = country ? getTaxProfile(country).taxLabel : "VAT";
   const differs = !variance.totalMatches || !variance.taxMatches;
   const tone = differs
     ? "border-amber-300 bg-amber-50 text-amber-900"
@@ -53,7 +61,7 @@ export default function PurchaseOrderVarianceNotice({ variance }: { variance: Pu
         >
           {signed(variance.totalDifference)}
         </span>
-        <span>VAT amount</span>
+        <span>{taxLabel} amount</span>
         <span data-testid="po-variance-order-tax">{fmt(variance.orderTax)}</span>
         <span data-testid="po-variance-invoice-tax">{fmt(variance.invoiceTax)}</span>
         <span
@@ -64,7 +72,7 @@ export default function PurchaseOrderVarianceNotice({ variance }: { variance: Pu
           {signed(variance.taxDifference)}
         </span>
       </div>
-      <div className="mt-1" data-testid="po-variance-message">{describeVariance(variance)}</div>
+      <div className="mt-1" data-testid="po-variance-message">{describeVariance(variance, taxLabel)}</div>
     </div>
   );
 }

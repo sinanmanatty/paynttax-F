@@ -195,7 +195,7 @@ export function PaymentModeModal({
     }
 
     if (!isPaid) {
-      setError("Payments must match sale total");
+      setError(`Payments must match ${partyLabel === "supplier" ? "purchase" : "sale"} total`);
       return;
     }
 
@@ -326,7 +326,7 @@ export function PaymentModeModal({
               Remaining: {currency ? `${currency} ` : ""}{formatAmount(Math.max(balance, 0))}
             </span>
           </>
-          <span>Sale Total: {currency ? `${currency} ` : ""}{formatAmount(saleTotal)}</span>
+          <span>{partyLabel === "supplier" ? "Purchase Total" : "Sale Total"}: {currency ? `${currency} ` : ""}{formatAmount(saleTotal)}</span>
           <span className="text-right">Total: {currency ? `${currency} ` : ""}{formatAmount(paidTotal)}</span>
         </div>
       </div>

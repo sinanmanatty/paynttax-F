@@ -38,29 +38,60 @@ export type PurchaseReportRow = {
   }[];
 };
 
+const formatReportMoney = (value: unknown) =>
+  (Number(value ?? 0) || 0).toFixed(2);
+
 export const purchaseReportColumns: Column<PurchaseReportRow>[] = [
-  { key: "purchaseNo", label: "PURCHASE NO" },
-  { key: "purchaseDate", label: "PURCHASE DATE" },
-  { key: "invoiceNo", label: "INVOICE NO" },
-  { key: "invoiceDate", label: "INVOICE DATE" },
-  { key: "supplierName", label: "SUPPLIER NAME" },
-  { key: "payMode", label: "PAY MODE" },
+  { key: "purchaseNo", label: "PURCHASE NO", sortable: true },
+  {
+    key: "purchaseDate",
+    label: "PURCHASE DATE",
+    sortable: true,
+    render: (row) => <span className="whitespace-nowrap">{row.purchaseDate || "-"}</span>,
+  },
+  { key: "invoiceNo", label: "INVOICE NO", sortable: true },
+  {
+    key: "invoiceDate",
+    label: "INVOICE DATE",
+    sortable: true,
+    render: (row) => <span className="whitespace-nowrap">{row.invoiceDate || "-"}</span>,
+  },
+  { key: "supplierName", label: "SUPPLIER NAME", sortable: true },
+  { key: "payMode", label: "PAY MODE", sortable: true },
   {
     key: "purchaseType",
     label: "PURCHASE TYPE",
+    sortable: true,
     render: (row) => (
       <span className={row.purchaseType === "Cash" ? "text-green-600 font-medium" : "text-amber-600 font-medium"}>
         {row.purchaseType || "-"}
       </span>
     ),
   },
-  { key: "netValue", label: "NET VALUE" },
-  { key: "taxAmount", label: "TAX AMOUNT" },
+  {
+    key: "netValue",
+    label: "NET VALUE",
+    align: "right",
+    sortable: true,
+    render: (row) => formatReportMoney(row.netValue),
+    renderTotal: (total) => formatReportMoney(total),
+  },
+  {
+    key: "taxAmount",
+    label: "TAX AMOUNT",
+    align: "right",
+    sortable: true,
+    render: (row) => formatReportMoney(row.taxAmount),
+    renderTotal: (total) => formatReportMoney(total),
+  },
   {
     key: "netAmount",
     label: "NET AMOUNT",
+    align: "right",
+    sortable: true,
     render: (row) => (
-      <span className="text-blue-600 font-medium">{row.netAmount}</span>
+      <span className="text-blue-600 font-medium">{formatReportMoney(row.netAmount)}</span>
     ),
+    renderTotal: (total) => formatReportMoney(total),
   },
 ];

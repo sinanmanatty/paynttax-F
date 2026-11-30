@@ -110,7 +110,7 @@ function PurchaseReturnForm({
           />
         </BillingField>
 
-        <BillingField label="Purchase Invoice">
+        <BillingField label="Purchase Invoice *">
           <Select
             value={formState.purchase_id || ""}
             onChange={(e) => onSelectPurchase(e.target.value)}
@@ -123,6 +123,9 @@ function PurchaseReturnForm({
               </option>
             ))}
           </Select>
+          <p className="mt-1 text-[11px] text-slate-500">
+            Select the source purchase invoice to load returnable lines.
+          </p>
         </BillingField>
       </div>
 
@@ -234,6 +237,8 @@ export default function PurchaseReturnPage() {
   // refund preview, mirroring what the server derives on save.
   const [sourceLines, setSourceLines] = useState<ReturnableItem[]>([]);
   const [editingReturnId, setEditingReturnId] = useState<number | null>(null);
+  const [productTableResetKey, setProductTableResetKey] = useState(0);
+  const [paymentLoadKey, setPaymentLoadKey] = useState(0);
 
   // New return: linked purchase snapshot wins; an unlinked return follows the supplier's flag.
   useEffect(() => {
@@ -706,6 +711,7 @@ export default function PurchaseReturnPage() {
       setSelectedUnitIds([]);
       unitReturnIdempotencyRef.current = null;
       setSourceLines([]);
+      setSourceReverseCharge(null);
       returnableLimitRef.current = new Map();
       returnableBaseLimitRef.current = new Map();
       setSubTotal(0);
@@ -716,6 +722,8 @@ export default function PurchaseReturnPage() {
       setAdjustmentAmount(0);
       setEditingReturnId(null);
       loadedReturnReverseChargeRef.current = null;
+      setProductTableResetKey((k) => k + 1);
+      setPaymentLoadKey((k) => k + 1);
       loadNextReturnNo();
     } catch (err: unknown) {
       toast.error(apiErrorMessage(
@@ -772,6 +780,9 @@ export default function PurchaseReturnPage() {
     setAdjustmentAmount(0);
     setEditingReturnId(null);
     loadedReturnReverseChargeRef.current = null;
+    setProductTableResetKey((k) => k + 1);
+    setPaymentLoadKey((k) => k + 1);
+    if (!isPurchaseReturnReportOpen) loadNextReturnNo();
   };
 
   return (
@@ -780,7 +791,7 @@ export default function PurchaseReturnPage() {
         <Breadcrumb type="purchase_return" />
         <ModuleTabs type="inventory" />
 
-        <div className="bg-white rounded-xl shadow">
+        <div className="min-w-0 bg-white rounded-xl shadow">
           <BillingHeaderCard
             type="purchase_return"
             title="Purchase Return"
@@ -824,7 +835,7 @@ export default function PurchaseReturnPage() {
             disableEmployeeBranch={isNormalUser}
           />
 
-          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-20">
+          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-24">
             <PurchaseReturnForm
               formState={formState}
               onFormChange={handleFormChange}
@@ -834,11 +845,14 @@ export default function PurchaseReturnPage() {
             />
 
             <ProductTable
+              key={productTableResetKey}
               type="purchase_return"
               enableBarcodeScanner
               taxMode={formState.tax_mode || "exclusive"}
               presetItems={presetItems}
               sourceLines={sourceLines}
+              salesStockLocationId={Number(formState.stock_location_id) || undefined}
+              salesStockLocationName={formState.stock_location_name || undefined}
               loadingPreset={loadingItems}
               loadingMessage="Loading returnable items..."
               emptyMessage={
@@ -874,6 +888,7 @@ export default function PurchaseReturnPage() {
               <div className="col-span-7">
                 <PaymentSection
                   type={type}
+                  loadKey={paymentLoadKey}
                   saleTotal={grandTotal}
                   paymentMethod={formState.payment_method || "CREDIT"}
                   onPaymentMethodChange={(m) => handleFormChange("payment_method", m)}

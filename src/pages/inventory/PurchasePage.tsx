@@ -33,6 +33,7 @@ import {
 import { usePersistentBooleanState } from "../../hooks/usePersistentBooleanState";
 import { useDocumentUnsavedWarning } from "../../hooks/useDocumentUnsavedWarning";
 import { todayLocalDate } from "../../utils/localDate";
+import { getTaxProfile } from "../../utils/taxLabels";
 
 import {
   createPurchase,
@@ -272,6 +273,9 @@ function PurchaseForm({
                   h("supplier_id", id);
                   h("supplier_name", supplier.name);
                   h("phone", id === CASH_PURCHASE_ID ? "" : supplier.phone || "");
+                  if (id === CASH_PURCHASE_ID && (!formState.payment_method || formState.payment_method === "CREDIT")) {
+                    h("payment_method", "CASH");
+                  }
                 }}
                 onClear={() => {
                   h("supplier_id", undefined);
@@ -511,7 +515,10 @@ export default function PurchasePage() {
         );
       }
       toast.success(`Loaded from ${prefill.source_no ?? sourceType}`);
-      const unmappedNotice = unmappedTaxLoadMessage(prefill.items || []);
+      const unmappedNotice = unmappedTaxLoadMessage(
+        prefill.items || [],
+        getTaxProfile(companyTaxProfile.country).taxLabel,
+      );
       if (unmappedNotice) toast(unmappedNotice, { icon: "⚠️", duration: 9000 });
     } catch (err: any) {
       // 409 = Purchase Order is cancelled / converted: say so now instead of failing at Save.
@@ -656,10 +663,13 @@ export default function PurchasePage() {
       toast.error(`${missingContent.product_name}: enter positive content per package`);
       return false;
     }
-    // PO conversion: a line carrying VAT with no Tax Master entry would post to a legacy tax ledger -- the user
+    // PO conversion: a line carrying tax with no Tax Master entry would post to a legacy tax ledger -- the user
     // must select the Tax first (ACC-06J). Applies only while a Purchase Order is being converted.
     if (poReference) {
-      const unmappedMessage = unmappedTaxSaveMessage(validItems);
+      const unmappedMessage = unmappedTaxSaveMessage(
+        validItems,
+        getTaxProfile(companyTaxProfile.country).taxLabel,
+      );
       if (unmappedMessage) { toast.error(unmappedMessage); return false; }
     }
     if (landedAvailable && loadedStatus !== "posted" && chargeErrors(landedCharges).some(Boolean)) {
@@ -942,6 +952,7 @@ export default function PurchasePage() {
     const freshDate = todayLocalDate();
     setFormState({ invoice_date: freshDate });
     setDefaultInvoiceDate(freshDate);
+    setPurchaseDate(freshDate);
     setSubTotal(0);
     setTaxAmount(0);
     setItemsTotal(0);
@@ -954,6 +965,8 @@ export default function PurchasePage() {
     loadedReverseChargeRef.current = null;
     setLandedCharges([]);
     setLoadedStatus(null);
+    setPrefillItems(null);
+    setProductTableResetKey((key) => key + 1);
     setPaymentLoadKey((k) => k + 1);
   };
 
@@ -963,7 +976,7 @@ export default function PurchasePage() {
         <Breadcrumb type="purchase" />
         <ModuleTabs type="inventory" />
 
-        <div className="bg-white rounded-xl shadow">
+        <div className="min-w-0 bg-white rounded-xl shadow">
           {loadingSource && (
             <div className="mx-4 mt-2 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-700">
               Loading source document data...
@@ -981,7 +994,7 @@ export default function PurchasePage() {
             onCreateFromPO={() => setShowFromSource(true)}
             onMoreInfo={() => setMoreInfoOpen(true)}
             onReport={() => navigate("/report/purchase-report")}
-            onPrint={() => navigate("/settings/print")}
+            onPrint={async () => openPrintForm("purchase", await buildPrintSnapshot(purchaseNo || "—"))}
             onDrafts={() => setDraftsOpen(true)}
           />
 
@@ -996,7 +1009,7 @@ export default function PurchasePage() {
             onFormChange={handleFormChange}
           />
 
-          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-20">
+          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-24">
             <ProductTable
               key={productTableResetKey}
               type="purchase"
@@ -1005,6 +1018,8 @@ export default function PurchasePage() {
               headerDiscount={discountAmount}
               headerDiscountBeforeTax={!legacyTaxPolicy}
               flagUnmappedTax={Boolean(poReference)}
+              salesStockLocationId={Number(formState.stock_location_id) || undefined}
+              salesStockLocationName={formState.stock_location_name || undefined}
               initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               toolbarRight={
@@ -1034,6 +1049,7 @@ export default function PurchasePage() {
             {poReference && (
               <PurchaseOrderVarianceNotice
                 variance={buildPurchaseOrderVariance(poReference, grandTotal, taxAmount)}
+                country={companyTaxProfile.country}
               />
             )}
 
