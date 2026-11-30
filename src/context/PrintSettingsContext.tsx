@@ -32,6 +32,12 @@ import {
   resolvePrintTenantKey,
   writeCachedPrintSettings,
 } from "../utils/printSettingsCache";
+import {
+  DEFAULT_TOKEN_FOOTER,
+  type TokenFontSize,
+  type TokenPaperWidth,
+  type TokenPrinterModel,
+} from "../utils/tokenPrintProfiles";
 
 export type PrintMode = "regular" | "thermal" | "dot_matrix";
 export type PaperSize = "A4" | "A5" | "Letter" | "80mm" | "58mm";
@@ -138,6 +144,18 @@ type PrintSettings = {
   // Canonical replacement for the misnamed thermalShowBarcode. Gates the
   // "Paymode" row in ThermalReceiptPreview.tsx.
   thermalShowPaymode: boolean;
+
+  // Laundry token / payment-slip printer (Thermal Print > Token Print). Saved in
+  // global_settings like the thermal fields; the backend normalises them
+  // (laundryMasterService.token_print_config) and sends them with each print payload.
+  tokenPrinterModel: TokenPrinterModel;
+  tokenPaperWidth: TokenPaperWidth;
+  tokenPrintableWidthMm: number | null;
+  tokenCopies: "1" | "2";
+  tokenFontSize: TokenFontSize;
+  tokenShowItems: boolean;
+  tokenShowMobile: boolean;
+  tokenFooterText: string;
 };
 
 type PrintSettingsContextType = {
@@ -208,6 +226,15 @@ const defaultSettings: PrintSettings = {
   thermalShowDiscount: true,
   thermalShowQrCode: false,
   thermalShowPaymode: false,
+
+  tokenPrinterModel: "same",
+  tokenPaperWidth: "80mm",
+  tokenPrintableWidthMm: null,
+  tokenCopies: "1",
+  tokenFontSize: "normal",
+  tokenShowItems: true,
+  tokenShowMobile: true,
+  tokenFooterText: DEFAULT_TOKEN_FOOTER,
 };
 
 // Edits made before the tenant's settings have been loaded from the

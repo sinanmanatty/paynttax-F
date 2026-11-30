@@ -16,3 +16,8 @@ export const printsTokens = (order: any): boolean => !!order && order.token_mode
 // Orders made before token modes print one tag per garment; newer orders print token slips.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const slipWord = (order: any): string => (order?.token_mode === "piece" ? "Tags" : "Tokens");
+
+// Payment state of an order (backend order_summary.payment_status): PAID / PARTIAL / UNPAID / CANCELLED.
+const PAYMENT_LABELS: Record<string, string> = { PAID: "Paid", PARTIAL: "Partly paid", UNPAID: "Unpaid", CANCELLED: "Cancelled" };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const paymentLabel = (order: any): string => PAYMENT_LABELS[order?.payment_status] ?? "-";

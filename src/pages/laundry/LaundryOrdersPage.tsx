@@ -9,7 +9,7 @@ import { apiErrorMessage } from "../../utils/apiError";
 import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
 import LaundryCollectAll from "./LaundryCollectAll";
 import { Empty, LaundryShell, StatusBadge, btnPrimary, btnSecondary, tdCls, thCls } from "./LaundryCommon";
-import { money, shortDateTime, narrow } from "./laundryFormat";
+import { money, shortDateTime, narrow, paymentLabel } from "./laundryFormat";
 
 type Mode = "orders" | "processing" | "handover";
 
@@ -26,7 +26,7 @@ export function OrdersTable({ rows, onOpen }: { rows: LaundryAny[]; onOpen: (id:
       <table className="w-full min-w-[860px]">
         <thead>
           <tr>
-            {["Token", "Order", "Customer", "Mobile", "Branch", "Pieces", "Due", "Status", "Total", "Balance"].map((h) => (
+            {["Token", "Order", "Customer", "Mobile", "Branch", "Pieces", "Due", "Status", "Payment", "Total", "Balance"].map((h) => (
               <th key={h} className={thCls}>{h}</th>
             ))}
           </tr>
@@ -42,6 +42,7 @@ export function OrdersTable({ rows, onOpen }: { rows: LaundryAny[]; onOpen: (id:
               <td className={tdCls}>{o.pieces_ready}/{o.pieces_delivered}/{o.pieces_total}</td>
               <td className={tdCls}>{shortDateTime(o.promised_at)}</td>
               <td className={tdCls}><StatusBadge status={o.status} /></td>
+              <td className={`${tdCls} text-xs font-semibold`}>{paymentLabel(o)}</td>
               <td className={`${tdCls} text-right`}>{money(o.grand_total)}</td>
               <td className={`${tdCls} text-right font-semibold`}>{o.balance === undefined ? "-" : money(o.balance)}</td>
             </tr>
@@ -59,6 +60,9 @@ export default function LaundryOrdersPage({ mode = "orders" }: { mode?: Mode }) 
   const [status, setStatus] = useState(mode === "processing" ? "RECEIVED" : "");
   const [due, setDue] = useState("");
   const [tagsNotPrinted, setTagsNotPrinted] = useState(false);
+  // History filters (server side): text, token number + token date, received dates, payment state.
+  const [hist, setHist] = useState({ q: "", token_no: "", token_date: "", from_date: "", to_date: "", payment_status: "" });
+  const [histApplied, setHistApplied] = useState(hist);
   const [rows, setRows] = useState<LaundryAny[]>([]);
   const [found, setFound] = useState<LaundryAny>(null);
   const [scan, setScan] = useState("");
@@ -76,6 +80,9 @@ export default function LaundryOrdersPage({ mode = "orders" }: { mode?: Mode }) 
     }
     if (due) params.due = due;
     if (tagsNotPrinted) params.tags_not_printed = true;
+    if (mode === "orders") {
+      for (const [key, value] of Object.entries(histApplied)) if (String(value).trim()) params[key] = String(value).trim();
+    }
     laundryApi.orders(params)
       .then((data: LaundryAny) => {
         const items = data.items || [];
@@ -83,7 +90,7 @@ export default function LaundryOrdersPage({ mode = "orders" }: { mode?: Mode }) 
       })
       .catch((error) => toast.error(apiErrorMessage(error, "Could not load orders.")))
       .finally(() => setLoading(false));
-  }, [mode, status, due, tagsNotPrinted]);
+  }, [mode, status, due, tagsNotPrinted, histApplied]);
 
   useEffect(load, [load]);
 
@@ -160,6 +167,44 @@ export default function LaundryOrdersPage({ mode = "orders" }: { mode?: Mode }) 
           </>
         ) : null}
       </div>
+
+      {mode === "orders" ? (
+        <form className="mb-3 flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2"
+          onSubmit={(e) => { e.preventDefault(); setHistApplied(hist); }}>
+          <div className="min-w-[180px] flex-1">
+            <label className="mb-0.5 block text-[11px] text-slate-500">History: name / mobile / order no.</label>
+            <input className={inputCls} value={hist.q} aria-label="History search" onChange={(e) => setHist({ ...hist, q: e.target.value })} />
+          </div>
+          <div className="w-24">
+            <label className="mb-0.5 block text-[11px] text-slate-500">Token no.</label>
+            <input className={inputCls} inputMode="numeric" aria-label="Token number" value={hist.token_no}
+              onChange={(e) => setHist({ ...hist, token_no: e.target.value.replace(/\D/g, "") })} />
+          </div>
+          <div>
+            <label className="mb-0.5 block text-[11px] text-slate-500">Token date</label>
+            <input type="date" className={inputCls} aria-label="Token date" value={hist.token_date} onChange={(e) => setHist({ ...hist, token_date: e.target.value })} />
+          </div>
+          <div>
+            <label className="mb-0.5 block text-[11px] text-slate-500">Received from</label>
+            <input type="date" className={inputCls} aria-label="Received from" value={hist.from_date} onChange={(e) => setHist({ ...hist, from_date: e.target.value })} />
+          </div>
+          <div>
+            <label className="mb-0.5 block text-[11px] text-slate-500">to</label>
+            <input type="date" className={inputCls} aria-label="Received to" value={hist.to_date} onChange={(e) => setHist({ ...hist, to_date: e.target.value })} />
+          </div>
+          <div>
+            <label className="mb-0.5 block text-[11px] text-slate-500">Payment</label>
+            <select className={`${narrow(selectCls)} w-32`} aria-label="Payment status" value={hist.payment_status} onChange={(e) => setHist({ ...hist, payment_status: e.target.value })}>
+              <option value="">Any</option><option value="UNPAID">Unpaid</option><option value="PARTIAL">Partly paid</option><option value="PAID">Paid</option>
+            </select>
+          </div>
+          <button type="submit" className={btnSecondary}>Filter</button>
+          <button type="button" className={btnSecondary} onClick={() => {
+            const empty = { q: "", token_no: "", token_date: "", from_date: "", to_date: "", payment_status: "" };
+            setHist(empty); setHistApplied(empty);
+          }}>Clear</button>
+        </form>
+      ) : null}
 
       {mode === "processing" ? (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">

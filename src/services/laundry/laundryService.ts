@@ -71,7 +71,7 @@ export const laundryApi = {
     api.get(`/laundry/orders/${id}/print`, {
       params: { kind, garment_ids: garmentIds?.length ? garmentIds.join(",") : undefined },
     }).then(unwrap),
-  printEvent: (id: number, body: { kind: "receipt" | "tags"; result: "printed" | "failed" | "browser"; garment_ids?: number[]; reprint?: boolean }) =>
+  printEvent: (id: number, body: { kind: "receipt" | "tags" | "slip"; result: "printed" | "failed" | "browser"; garment_ids?: number[]; reprint?: boolean }) =>
     api.post(`/laundry/orders/${id}/print-events`, body).then(unwrap).catch(() => null),
   readyMessage: (id: number) => api.get(`/laundry/orders/${id}/ready-message`).then(unwrap),
   handover: (id: number, body: LaundryAny) => api.post(`/laundry/orders/${id}/handover`, body).then(unwrap),

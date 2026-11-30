@@ -11,6 +11,7 @@ import PrintSettingsCard from "../cards/PrintSettingsCard";
 import CompactSettingToggle from "../cards/CompactSettingToggle";
 import RegularPrintSettings from "../regular/RegularPrintSettings";
 import ThermalPrintSettings from "../thermal/ThermalPrintSettings";
+import TokenPrintSettings from "../thermal/TokenPrintSettings";
 import DotMatrixPrintSettings from "../dotMatrix/DotMatrixPrintSettings";
 
 const MODES = [
@@ -158,6 +159,7 @@ export default function PrintSettingsPanel() {
 
         {activeTab === "regular" && <RegularPrintSettings search={search} />}
         {activeTab === "thermal" && <ThermalPrintSettings search={search} />}
+        {activeTab === "thermal" && <TokenPrintSettings search={search} />}
         {activeTab === "dot_matrix" && (
           <DotMatrixPrintSettings search={search} />
         )}

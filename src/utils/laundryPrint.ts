@@ -9,6 +9,7 @@
 // receipt QR is only sent as the printer's native ESC/POS QR command.
 import JsBarcode from "jsbarcode";
 import { printRawEscPos } from "./PrintService";
+import { resolveTokenPrint, type TokenPrintConfig } from "./tokenPrintProfiles";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -287,7 +288,238 @@ export function buildTagsHtml(payload: Any, reprint = false): string {
     </div>`).join("");
 }
 
-export function printHtmlDocument(bodyHtml: string, widthMm: number): Promise<boolean> {
+// ── Customer token slip and payment receipt (Print Settings > Thermal Print > Token Print) ──
+// Short, shop-style slips on the token printer's configured paper (payload.print.token, normalised
+// by the backend). The token slip is printed at intake (also for Pay Later); the payment receipt
+// only for a payment that was actually recorded. Printing never writes a payment or a token.
+
+const TOKEN_FONT_PX = { small: 11, normal: 12, large: 13 } as const;
+const MAX_SLIP_ITEMS = 6;
+
+export function tokenConfig(payload: Any): TokenPrintConfig {
+  const t = payload?.print?.token;
+  if (t && t.printable_mm) return t as TokenPrintConfig;
+  return resolveTokenPrint({ thermalReceiptWidth: payload?.print?.thermal?.thermalReceiptWidth });
+}
+
+const shortDate = (value: unknown) => {
+  const text = String(value || "").replace("T", " ");
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2}))?/.exec(text);
+  if (!m) return text;
+  return `${m[3]}-${m[2]}-${m[1]}${m[4] ? ` ${m[4]}` : ""}`;
+};
+
+const qtyText = (value: unknown) => {
+  const n = Number(value || 0);
+  return String(Number(n.toFixed(2)));
+};
+
+type SlipItem = { label: string; qty: string };
+
+function slipItems(r: Any): { items: SlipItem[]; more: number } {
+  const all: SlipItem[] = (r.lines || []).map((l: Any) => ({
+    label: String(l.description || ""),
+    qty: l.pricing_basis === "per_kg" ? `${qtyText(l.qty)}kg` : `x${qtyText(l.piece_count || l.qty)}`,
+  }));
+  return { items: all.slice(0, MAX_SLIP_ITEMS), more: Math.max(0, all.length - MAX_SLIP_ITEMS) };
+}
+
+type SlipHead = { title: string; big: string; extra: { token: string; label: string; pieces: number }[] };
+
+/** The customer's reference on the slip: token(s), or the order number for a no-token order. */
+function slipHeadline(r: Any): SlipHead {
+  if ((r.tokens || []).length > 1) {
+    const first = r.tokens[0].token;
+    const last = r.tokens[r.tokens.length - 1].token;
+    return { title: "TOKENS", big: `${first}-${last}`, extra: r.tokens };
+  }
+  if ((r.tokens || []).length === 1) return { title: "TOKEN", big: String(r.tokens[0].token), extra: [] };
+  if (r.token) return { title: "TOKEN", big: String(r.token), extra: [] };
+  return { title: "ORDER SLIP", big: String(r.order_no || ""), extra: [] };
+}
+
+function tokenText(r: Any): string {
+  if ((r.tokens || []).length > 1) return `${r.tokens[0].token}-${r.tokens[r.tokens.length - 1].token}`;
+  return r.token || "";
+}
+
+const SLIP_CSS = (cfg: TokenPrintConfig) => `
+      .slip { font-size: ${TOKEN_FONT_PX[cfg.font_size] || 12}px; line-height: 1.25; padding: 1mm 0 3mm; page-break-after: always; break-after: page; }
+      .slip:last-child { page-break-after: auto; break-after: auto; }
+      .slip .shop { font-size: 1.2em; text-align: center; font-weight: 800; overflow-wrap: anywhere; }
+      .slip .kind { text-align: center; letter-spacing: 0.08em; margin-top: 1mm; }
+      .slip .tok { text-align: center; font-size: 3.1em; font-weight: 800; line-height: 1; margin: 0.5mm 0; overflow-wrap: anywhere; }
+      .slip .tok.order { font-size: 1.7em; }
+      .slip hr { border: 0; border-top: 2px solid #000; margin: 1.2mm 0; }
+      .slip .kv { display: flex; gap: 1.5mm; } .slip .kv > span:first-child { flex: 0 0 14mm; }
+      .slip .kv > span:last-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+      .slip .it { display: flex; gap: 1.5mm; } .slip .it > span:first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+      .slip .it > span:last-child { flex: 0 0 auto; white-space: nowrap; }
+      .slip .amt { display: flex; justify-content: space-between; gap: 1.5mm; } .slip .amt > span:last-child { white-space: nowrap; }
+      .slip .big { font-size: 1.3em; font-weight: 800; }
+      .slip .note { text-align: center; margin-top: 1mm; overflow-wrap: anywhere; }
+      .slip .copy { text-align: center; font-size: 0.85em; margin-top: 1mm; }`;
+
+const kv = (label: string, value: unknown) =>
+  value === null || value === undefined || value === ""
+    ? ""
+    : `<div class="kv"><span>${esc(label)}</span><span>${esc(value)}</span></div>`;
+
+function shopName(payload: Any): string {
+  return payload.print?.company?.name || payload.print?.thermal?.thermalHeaderText || "";
+}
+
+export function buildTokenSlipHtml(payload: Any, opts: { reprint?: boolean } = {}): string {
+  const r = payload.receipt || {};
+  const cfg = tokenConfig(payload);
+  const head = slipHeadline(r);
+  const { items, more } = slipItems(r);
+  const one = (copy: string) => `<div class="slip" data-laundry-print="token-slip">
+      <div class="shop">${esc(shopName(payload))}</div>
+      <div class="kind">${head.title}${opts.reprint ? " &middot; REPRINT" : ""}</div>
+      <div class="tok${head.title === "ORDER SLIP" ? " order" : ""}">${esc(head.big)}</div>
+      ${r.is_express ? '<div class="kind">*** EXPRESS ***</div>' : ""}
+      ${head.extra.map((t) => `<div class="it"><span>${esc(t.token)} ${esc(t.label)}</span><span>${esc(t.pieces)} pcs</span></div>`).join("")}
+      <hr/>
+      ${head.title === "ORDER SLIP" ? "" : kv("Order", r.order_no)}
+      ${kv("Name", r.customer_name)}
+      ${cfg.show_mobile ? kv("Mobile", r.customer_mobile) : ""}
+      ${kv("Date", shortDate(r.received_at))}
+      ${kv("Delivery", shortDate(r.promised_at))}
+      ${kv("Pieces", r.pieces_total)}
+      ${cfg.show_items && items.length
+        ? `<hr/>${items.map((i) => `<div class="it"><span>${esc(i.label)}</span><span>${esc(i.qty)}</span></div>`).join("")}${more ? `<div>+ ${more} more</div>` : ""}`
+        : ""}
+      <hr/>
+      <div class="note">${esc(cfg.footer)}</div>
+      ${copy ? `<div class="copy">${copy}</div>` : ""}
+    </div>`;
+  return cfg.copies === 2 ? one("CUSTOMER COPY") + one("SHOP COPY") : one("");
+}
+
+function paymentRef(r: Any, payment: Any): string {
+  if (payment.receipt_no) return payment.receipt_no;
+  if (payment.kind === "advance") return `${r.invoice_no || r.order_no} (at order)`;
+  return `#${payment.ref_id}`;
+}
+
+export function buildPaymentReceiptHtml(payload: Any, payment: Any, opts: { reprint?: boolean } = {}): string {
+  const r = payload.receipt || {};
+  const currency = payload.print?.company?.currency;
+  const cur = currency ? `${currency} ` : "";
+  const paidInFull = Number(payment.balance_after) <= 0.009;
+  return `<div class="slip" data-laundry-print="payment-receipt">
+      <div class="shop">${esc(shopName(payload))}</div>
+      <div class="kind">PAYMENT RECEIPT${opts.reprint ? " &middot; REPRINT" : ""}</div>
+      <hr/>
+      ${kv("Receipt", paymentRef(r, payment))}
+      ${kv("Date", shortDate(payment.at_local))}
+      ${kv("Token", tokenText(r))}
+      ${kv("Order", r.order_no)}
+      ${kv("Name", r.customer_name)}
+      <hr/>
+      <div class="amt big"><span>RECEIVED</span><span>${esc(cur)}${money(payment.amount)}</span></div>
+      ${kv("Method", payment.method)}
+      <hr/>
+      <div class="amt"><span>Order total</span><span>${money(r.grand_total)}</span></div>
+      <div class="amt"><span>Paid before</span><span>${money(payment.previously_paid)}</span></div>
+      <div class="amt"><span>This payment</span><span>${money(payment.amount)}</span></div>
+      <div class="amt big"><span>Balance</span><span>${money(payment.balance_after)}</span></div>
+      <div class="note">${paidInFull ? "PAID IN FULL" : "PARTIALLY PAID"}</div>
+      <hr/>
+      <div class="note">Thank you</div>
+    </div>`;
+}
+
+const kvLines = (label: string, value: unknown, cols: number): string[] =>
+  value === null || value === undefined || value === "" ? [] : wrap(`${pad(label, 9)}${ascii(value)}`, cols);
+
+export function buildTokenSlipEscPos(payload: Any, opts: { reprint?: boolean } = {}): string {
+  const r = payload.receipt || {};
+  const cfg = tokenConfig(payload);
+  const cols = cfg.columns;
+  const head = slipHeadline(r);
+  const { items, more } = slipItems(r);
+  const one = (copy: string) => {
+    const out: string[] = [CMD.center, CMD.boldOn];
+    for (const line of wrap(shopName(payload), cols)) if (line) out.push(`${line}\n`);
+    out.push(CMD.boldOff, `${head.title}${opts.reprint ? " - REPRINT" : ""}\n`);
+    out.push(head.title === "ORDER SLIP" ? CMD.double : CMD.big, `${ascii(head.big)}\n`, CMD.normal);
+    if (r.is_express) out.push(CMD.boldOn, "*** EXPRESS ***\n", CMD.boldOff);
+    out.push(CMD.left);
+    for (const t of head.extra) out.push(`${twoCol(`${t.token} ${t.label}`, `${t.pieces} pcs`, cols)}\n`);
+    out.push(`${rule(cols)}\n`);
+    const rows = [
+      ...(head.title === "ORDER SLIP" ? [] : kvLines("Order", r.order_no, cols)),
+      ...kvLines("Name", r.customer_name, cols),
+      ...(cfg.show_mobile ? kvLines("Mobile", r.customer_mobile, cols) : []),
+      ...kvLines("Date", shortDate(r.received_at), cols),
+      ...kvLines("Delivery", shortDate(r.promised_at), cols),
+      ...kvLines("Pieces", r.pieces_total, cols),
+    ];
+    for (const line of rows) out.push(`${line}\n`);
+    if (cfg.show_items && items.length) {
+      out.push(`${rule(cols)}\n`);
+      for (const i of items) out.push(`${twoCol(ascii(i.label).slice(0, cols - i.qty.length - 1), i.qty, cols)}\n`);
+      if (more) out.push(`+ ${more} more\n`);
+    }
+    out.push(`${rule(cols)}\n`, CMD.center);
+    for (const line of wrap(cfg.footer, cols)) out.push(`${line}\n`);
+    if (copy) out.push(`${copy}\n`);
+    out.push(CMD.left, CMD.feed(3), CMD.cut);
+    return out.join("");
+  };
+  return CMD.init + CMD.codePage + (cfg.copies === 2 ? one("CUSTOMER COPY") + one("SHOP COPY") : one(""));
+}
+
+export function buildPaymentReceiptEscPos(payload: Any, payment: Any, opts: { reprint?: boolean } = {}): string {
+  const r = payload.receipt || {};
+  const cols = tokenConfig(payload).columns;
+  const out: string[] = [CMD.init, CMD.codePage, CMD.center, CMD.boldOn];
+  for (const line of wrap(shopName(payload), cols)) if (line) out.push(`${line}\n`);
+  out.push(CMD.boldOff, `PAYMENT RECEIPT${opts.reprint ? " - REPRINT" : ""}\n`, CMD.left, `${rule(cols)}\n`);
+  const rows: [string, unknown][] = [
+    ["Receipt", paymentRef(r, payment)], ["Date", shortDate(payment.at_local)], ["Token", tokenText(r)],
+    ["Order", r.order_no], ["Name", r.customer_name],
+  ];
+  for (const [label, value] of rows) for (const line of kvLines(label, value, cols)) out.push(`${line}\n`);
+  out.push(`${rule(cols)}\n`, CMD.boldOn, `${twoCol("RECEIVED", money(payment.amount), cols)}\n`, CMD.boldOff);
+  for (const line of kvLines("Method", payment.method, cols)) out.push(`${line}\n`);
+  out.push(`${rule(cols)}\n`);
+  out.push(`${twoCol("Order total", money(r.grand_total), cols)}\n`, `${twoCol("Paid before", money(payment.previously_paid), cols)}\n`);
+  out.push(`${twoCol("This payment", money(payment.amount), cols)}\n`);
+  out.push(CMD.boldOn, `${twoCol("BALANCE", money(payment.balance_after), cols)}\n`, CMD.boldOff);
+  out.push(CMD.center, Number(payment.balance_after) <= 0.009 ? "PAID IN FULL\n" : "PARTIALLY PAID\n");
+  out.push(`${rule(cols)}\n`, "Thank you\n", CMD.left, CMD.feed(3), CMD.cut);
+  return out.join("");
+}
+
+/** True for a payment that may be printed as a receipt: recorded, above zero, not cancelled. */
+export function isPrintablePayment(payment: Any): boolean {
+  return !!payment && Number(payment.amount) > 0 && !payment.cancelled;
+}
+
+/** Print the customer token / order slip. Works in every token mode and with no payment. */
+export async function printTokenSlip(payload: Any, channel: PrintChannel, reprint = false): Promise<boolean> {
+  const cfg = tokenConfig(payload);
+  if (channel === "qz") return printRawEscPos(buildTokenSlipEscPos(payload, { reprint }));
+  return printHtmlDocument(buildTokenSlipHtml(payload, { reprint }), cfg.printable_mm, SLIP_CSS(cfg));
+}
+
+/** Print the receipt of one recorded payment. Refuses a zero or cancelled payment. */
+export async function printPaymentReceipt(payload: Any, payment: Any, channel: PrintChannel, reprint = false): Promise<boolean> {
+  if (!isPrintablePayment(payment)) return false;
+  const cfg = tokenConfig(payload);
+  if (channel === "qz") return printRawEscPos(buildPaymentReceiptEscPos(payload, payment, { reprint }));
+  return printHtmlDocument(buildPaymentReceiptHtml(payload, payment, { reprint }), cfg.printable_mm, SLIP_CSS(cfg));
+}
+
+/** CSS for the on-screen preview of a slip (same rules as on paper). */
+export function slipCss(cfg: TokenPrintConfig): string {
+  return SLIP_CSS(cfg);
+}
+
+export function printHtmlDocument(bodyHtml: string, widthMm: number, extraCss = ""): Promise<boolean> {
   return new Promise((resolve) => {
     const frame = document.createElement("iframe");
     frame.setAttribute("aria-hidden", "true");
@@ -302,8 +534,9 @@ export function printHtmlDocument(bodyHtml: string, widthMm: number): Promise<bo
     doc.open();
     doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Laundry print</title><style>
       @page { margin: 0; size: auto; }
-      html, body { margin: 0; padding: 0; background: #fff; }
-      body { width: ${widthMm}mm; padding: 1mm; font-family: Arial, Helvetica, sans-serif; font-size: 12px; font-weight: 700; color: #000; }
+      *, *::before, *::after { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; background: #fff; min-width: 0; }
+      body { width: ${widthMm}mm; max-width: 100%; padding: 0 1.5mm; overflow: hidden; font-family: Arial, Helvetica, sans-serif; font-size: 12px; font-weight: 700; color: #000; }
       * { color: #000; }
       hr { border: 0; border-top: 2px solid #000; margin: 2mm 0; }
       table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: 0.3mm 0; vertical-align: top; }
@@ -312,6 +545,7 @@ export function printHtmlDocument(bodyHtml: string, widthMm: number): Promise<bo
       .tag { border-bottom: 2px dashed #000; padding: 2mm 0; page-break-after: always; break-after: page; }
       .tag .row { display: flex; justify-content: space-between; align-items: center; } .tag .token { font-size: 24px; }
       .code { font-family: "Courier New", monospace; } svg { display: block; margin: 1mm auto 0; shape-rendering: crispEdges; }
+      ${extraCss}
     </style></head><body>${bodyHtml}</body></html>`);
     doc.close();
     window.setTimeout(() => {

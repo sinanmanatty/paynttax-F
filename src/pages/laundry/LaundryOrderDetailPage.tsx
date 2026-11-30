@@ -10,9 +10,11 @@ import { apiErrorMessage } from "../../utils/apiError";
 import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
 import { laundryApi, newRequestKey, type LaundryAny } from "../../services/laundry/laundryService";
-import { printLaundryReceipt, printLaundryTags, type PrintChannel } from "../../utils/laundryPrint";
+import {
+  isPrintablePayment, printLaundryReceipt, printLaundryTags, printPaymentReceipt, printTokenSlip, type PrintChannel,
+} from "../../utils/laundryPrint";
 import { LaundryShell, StatusBadge, btnDanger, btnPrimary, btnSecondary, cardCls, tdCls, thCls } from "./LaundryCommon";
-import { money, shortDateTime, narrow, printsTokens, slipWord, tokenSuffix } from "./laundryFormat";
+import { money, shortDateTime, narrow, paymentLabel, printsTokens, slipWord, tokenSuffix } from "./laundryFormat";
 
 export default function LaundryOrderDetailPage() {
   const { id } = useParams();
@@ -37,6 +39,8 @@ export default function LaundryOrderDetailPage() {
   // Piece notes after confirmation (spec section 8.4 PATCH: colour, brand, conditions; never lines or prices).
   const [pieceEdit, setPieceEdit] = useState<{ id: number; colour: string; type: string; location: string } | null>(null);
   const [notesEdit, setNotesEdit] = useState<string | null>(null);
+  // Receipt id of the payment taken on this screen (first print of it is not a reprint).
+  const [lastReceiptId, setLastReceiptId] = useState<number | null>(null);
 
   const load = useCallback(() => {
     laundryApi.order(orderId)
@@ -76,6 +80,32 @@ export default function LaundryOrderDetailPage() {
       const reprintTag = kind === "tags" && !!garmentIds?.length;
       const ok = kind === "receipt" ? await printLaundryReceipt(payload, channel) : await printLaundryTags(payload, channel, reprintTag);
       await laundryApi.printEvent(orderId, { kind, result: ok ? (channel === "qz" ? "printed" : "browser") : "failed", garment_ids: garmentIds, reprint: true });
+      if (!ok) toast.error("Printing failed. Try Browser print.");
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "Could not load the print data."));
+    }
+  };
+
+  // Reprint of the customer token / order slip: reads the saved order, never allocates a token.
+  const reprintSlip = async (channel: PrintChannel) => {
+    try {
+      const payload = await laundryApi.printPayload(orderId, "receipt");
+      const ok = await printTokenSlip(payload, channel, true);
+      const kind = order?.token_mode === "single" ? "tags" : "slip";
+      await laundryApi.printEvent(orderId, { kind, result: ok ? (channel === "qz" ? "printed" : "browser") : "failed", reprint: true });
+      if (!ok) toast.error("Printing failed. Try Browser print.");
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "Could not load the print data."));
+    }
+  };
+
+  // Receipt of one recorded payment (read only: printing never records a payment).
+  const printPayment = async (payment: LaundryAny, channel: PrintChannel, reprint: boolean) => {
+    if (!isPrintablePayment(payment)) return;
+    try {
+      const payload = await laundryApi.printPayload(orderId, "receipt");
+      const ok = await printPaymentReceipt(payload, payment, channel, reprint);
+      await laundryApi.printEvent(orderId, { kind: "slip", result: ok ? (channel === "qz" ? "printed" : "browser") : "failed", reprint });
       if (!ok) toast.error("Printing failed. Try Browser print.");
     } catch (error) {
       toast.error(apiErrorMessage(error, "Could not load the print data."));
@@ -124,8 +154,11 @@ export default function LaundryOrderDetailPage() {
       actions={
         <>
           <button type="button" className={btnSecondary} onClick={() => navigate("/laundry/orders")}>Back</button>
-          <button type="button" className={btnSecondary} onClick={() => void reprint("receipt", "browser")}><Printer size={14} /> Receipt</button>
-          {printsTokens(order) ? (
+          <button type="button" className={btnSecondary} onClick={() => void reprintSlip("browser")}>
+            <Printer size={14} /> {order.token_display ? "Token" : "Order slip"}
+          </button>
+          <button type="button" className={btnSecondary} onClick={() => void reprint("receipt", "browser")}><Printer size={14} /> Full receipt</button>
+          {order.token_mode === "category" || order.token_mode === "piece" ? (
             <button type="button" className={btnSecondary} onClick={() => void reprint("tags", "browser")}><Printer size={14} /> {slipWord(order)}</button>
           ) : null}
           <button type="button" className={btnSecondary} onClick={() => void reprint("receipt", "qz")}>QZ receipt</button>
@@ -295,9 +328,12 @@ export default function LaundryOrderDetailPage() {
               }}>HAND OVER {chosen.length} PIECES</button>
             {can("RECEIPT") ? (
               <button type="button" className={btnSecondary} disabled={busy || pay.amount <= 0 || (needsBank && !pay.bankId)}
-                onClick={() => void run(() => laundryApi.payment(orderId, {
-                  method: pay.method, amount: pay.amount, bank_id: pay.bankId, idempotency_key: newRequestKey("pay"),
-                }), "Payment saved")}>Take payment only</button>
+                onClick={async () => {
+                  const result = await run(() => laundryApi.payment(orderId, {
+                    method: pay.method, amount: pay.amount, bank_id: pay.bankId, idempotency_key: newRequestKey("pay"),
+                  }), "Payment saved. Print its receipt from Payments.");
+                  if (result?.recorded_receipt_id) setLastReceiptId(result.recorded_receipt_id);
+                }}>Take payment only</button>
             ) : null}
           </div>
         </div>
@@ -336,6 +372,43 @@ export default function LaundryOrderDetailPage() {
               void run(() => laundryApi.cancel(orderId, cancelReason, newRequestKey("cx")), "Order cancelled")}>Cancel order</button>
         </div>
       ) : null}
+
+      <div className={`${cardCls} mb-3`}>
+        <h3 className="mb-1 text-sm font-semibold text-[#102c57]">
+          Payments <span className="font-normal text-slate-500">· {paymentLabel(order)}</span>
+        </h3>
+        {(order.payments || []).length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead>
+                <tr>{["Date", "Receipt", "Method", "Amount", "Paid after", "Balance after", ""].map((h) => <th key={h} className={thCls}>{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {(order.payments || []).map((p: LaundryAny) => (
+                  <tr key={`${p.ref_type}-${p.ref_id}`} className={lastReceiptId === p.ref_id && p.ref_type === "receipt" ? "bg-green-50" : ""}>
+                    <td className={tdCls}>{shortDateTime(p.at_local)}</td>
+                    <td className={tdCls}>{p.receipt_no || (p.kind === "advance" ? "Advance at order" : `#${p.ref_id}`)}</td>
+                    <td className={tdCls}>{p.method}</td>
+                    <td className={`${tdCls} text-right`}>{money(p.amount)}</td>
+                    <td className={`${tdCls} text-right`}>{money(p.paid_after)}</td>
+                    <td className={`${tdCls} text-right`}>{money(p.balance_after)}</td>
+                    <td className={`${tdCls} text-right`}>
+                      {p.cancelled ? <span className="text-xs font-semibold text-red-600">Cancelled</span> : (
+                        <span className="flex justify-end gap-1">
+                          <button type="button" className={`${btnSecondary} h-7`} onClick={() => void printPayment(p, "browser", lastReceiptId !== p.ref_id)}>
+                            <Printer size={12} /> Receipt
+                          </button>
+                          <button type="button" className={`${btnSecondary} h-7`} onClick={() => void printPayment(p, "qz", lastReceiptId !== p.ref_id)}>QZ</button>
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="text-sm text-slate-500">No payment yet.</p>}
+      </div>
 
       <div className="grid gap-3 md:grid-cols-2">
         <div className={cardCls}>
