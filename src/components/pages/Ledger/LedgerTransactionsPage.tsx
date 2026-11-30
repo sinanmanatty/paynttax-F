@@ -121,7 +121,7 @@ export default function LedgerTransactionsPage() {
         {/* MODULE TABS */}
         <ModuleTabs type="billing" />
 
-        <div className="bg-white rounded-xl shadow">
+        <div className="min-w-0 bg-white rounded-xl shadow">
           <div className="space-y-2">
             {/* HEADER */}
             <BillingHeaderCard type="ledger_fund" title={pageTitle} />

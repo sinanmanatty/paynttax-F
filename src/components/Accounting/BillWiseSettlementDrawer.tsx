@@ -174,6 +174,7 @@ export default function BillWiseSettlementDrawer({
 
             <div className="rounded-lg border border-slate-200 bg-white">
               <ReceiptForm
+                key={selectedParty.id}
                 type={mode}
                 data={selectedParty}
                 onSuccess={() => {
