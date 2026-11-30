@@ -190,6 +190,7 @@ export default function InvoiceHistoryModal({
         open={Boolean(printTarget)}
         onClose={() => setPrintTarget(null)}
         onSelect={handleExecutePrint}
+        forceMode="thermal"
       />
     </div>
   );

@@ -505,6 +505,12 @@ function PrintRendererInner({
       return (
         <ThermalReceiptPreview
           printData={printData}
+          builtInTemplate={(() => {
+            // Built-in pick (thermal_template_1..6) selects the layout; a custom
+            // template (customTemplate below) still takes precedence.
+            const picked = resolveModeTemplate(settings, "thermal");
+            return picked.kind === "builtin" ? picked.key : settings.thermalTemplate;
+          })()}
           customTemplate={
             backendTemplate?.settings as
               | Parameters<typeof ThermalReceiptPreview>[0]["customTemplate"]

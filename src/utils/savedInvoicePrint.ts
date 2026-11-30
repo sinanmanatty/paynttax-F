@@ -1,13 +1,38 @@
 import type { InvoiceOut } from "../services/billing/invoiceService";
 import { createBasePrintSnapshot } from "./printCompanyProfile";
 import { printBranchOf } from "./printBranch";
-import { withPartyIdentity } from "./printPartyIdentity";
+import { PARTY_LOOKUP_TIMEOUT_MS, withPartyIdentity } from "./printPartyIdentity";
+import { getEmployees } from "../services/creations/employeeService";
 import {
   getPrintablePaymentMode,
   resolvePrintBankDetails,
 } from "./printBankDetails";
 
 type PrintableBanks = Parameters<typeof resolvePrintBankDetails>[0];
+
+/** Name of the employee saved on a document (More Info > Employee), looked up
+ *  from the tenant-scoped employee list. "" when none, unknown, unreadable or
+ *  slow -- never guessed, and printing is never blocked. */
+export async function savedEmployeeName(employeeId: unknown): Promise<string> {
+  const id = Number(employeeId);
+  if (!(id > 0)) return "";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const response = await Promise.race([
+      getEmployees(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("employee lookup timed out")), PARTY_LOOKUP_TIMEOUT_MS);
+      }),
+    ]);
+    const rows = response?.data?.data ?? response?.data ?? [];
+    const match = (Array.isArray(rows) ? rows : []).find((e: { id?: number }) => Number(e.id) === id);
+    return String(match?.name ?? match?.employee_name ?? "");
+  } catch {
+    return "";
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 /** Local yyyy-mm-dd for a saved API timestamp -- never the raw ISO/UTC string. */
 export function printableDate(value?: string | null): string {
@@ -75,7 +100,7 @@ export async function buildSavedInvoicePrintSnapshotWithoutParty(
       total: Number(item.total ?? item.amount ?? 0),
       discountAmount: Number(item.discount_amt ?? 0),
       discountPercent: Number(item.discount_pct ?? 0),
-      components: [],
+      components: item.components || [],
       // Saved taxable_base/tax_amt come back for every line (margin or not)
       // -- forward them always, never re-derive.
       taxableAmount: Number(item.taxable_base ?? 0),
@@ -93,16 +118,17 @@ export async function buildSavedInvoicePrintSnapshotWithoutParty(
   };
 }
 
-/** Saved-invoice snapshot plus the customer's address / missing tax id from
- *  the tenant-scoped customer master (persisted values are never replaced).
- *  Restaurant bills use the ...WithoutParty form (no party lookup). */
+/** Saved-invoice snapshot plus the saved employee's name and the customer's
+ *  address / missing tax id from the tenant-scoped masters (persisted values
+ *  are never replaced). Restaurant bills use the ...WithoutParty form (no
+ *  employee or party lookup). */
 export async function buildSavedInvoicePrintSnapshot(
   full: InvoiceOut,
   banks: PrintableBanks,
 ) {
-  return withPartyIdentity(
-    await buildSavedInvoicePrintSnapshotWithoutParty(full, banks),
-    "customer",
-    full.customer_id,
-  );
+  const [snapshot, salesman] = await Promise.all([
+    buildSavedInvoicePrintSnapshotWithoutParty(full, banks),
+    savedEmployeeName(full.employee_id),
+  ]);
+  return withPartyIdentity({ ...snapshot, salesman }, "customer", full.customer_id);
 }

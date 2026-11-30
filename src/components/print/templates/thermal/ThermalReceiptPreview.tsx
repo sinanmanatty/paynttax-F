@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { usePrintSettings } from "../../../../context/PrintSettingsContext";
 import type { InvoiceTemplateProps } from "../invoice/invoiceTemplateTypes";
 import { formatMoney } from "../invoice/invoiceTemplateTypes";
@@ -5,6 +6,8 @@ import { translate, useLanguage } from "../../../../i18n";
 import { getTaxProfile, printTaxNumberLabel } from "../../../../utils/taxLabels";
 import { hasFinancialBreakdown } from "../../../../utils/printTotalLabel";
 import { thermalFooterText } from "../../../../utils/printDocumentFields";
+import { thermalVariant } from "./thermalVariants";
+import { receiptLineAmounts, receiptTaxParts, receiptTaxSummary } from "./thermalReceiptMath";
 import {
   isLegacyThermalTaxPlaceholder,
   taxSummaryLabel,
@@ -25,6 +28,9 @@ export function formatAmount(
 type Props = {
   printData?: Partial<InvoiceTemplateProps> | null;
   customTemplate?: ThermalTemplateState | null;
+  /** Built-in layout id (thermal_template_1/2; older ids map to these).
+   *  Unknown/absent = Retail Pro. */
+  builtInTemplate?: string | null;
 };
 
 export type ThermalElement = {
@@ -58,8 +64,10 @@ type ThermalTemplateState = {
 export default function ThermalReceiptPreview({
   printData,
   customTemplate,
+  builtInTemplate,
 }: Props) {
   useLanguage();
+  const v = thermalVariant(builtInTemplate);
   const { settings } = usePrintSettings();
   const isPreview = !printData;
   const items = printData?.items || [];
@@ -79,25 +87,24 @@ export default function ThermalReceiptPreview({
   // Documents that must print every row (Service Invoice) override the
   // display toggles below; for every other receipt this is false.
   const showAll = Boolean(printData?.thermalShowAll);
+  const showTax = settings.thermalShowTax || showAll;
   const extraDetailRows = (printData?.extraDetailRows || []).filter((row) => row.value?.trim());
   const taxBreakdown = printData?.taxBreakdown || [];
 
   const is58mm = settings.thermalReceiptWidth === "58mm";
   const widthClass = is58mm ? "w-[220px]" : "w-[280px]";
+  // Column layout needs the 80mm width; 58mm always uses the retail lines.
+  const columnLayout = v.layout === "column" && !is58mm;
 
-  const fontClass =
-    settings.thermalFontSize === "small"
-      ? "text-[8px]"
-      : settings.thermalFontSize === "large"
-        ? "text-[10px]"
-        : "text-[9px]";
-
-  const paddingClass = is58mm ? "px-2.5 py-4" : "px-3.5 py-4";
   // Print text size key (utils/printPage.ts THERMAL_PRINT_FONT_PX).
   const printFontSize =
     settings.thermalFontSize === "small" || settings.thermalFontSize === "large"
       ? settings.thermalFontSize
       : "normal";
+  // The screen preview uses the same sizes as the printed receipt.
+  const fontClass =
+    printFontSize === "small" ? "text-[11px]" : printFontSize === "large" ? "text-[13px]" : "text-[12px]";
+  const paddingClass = is58mm ? "px-2.5 py-4" : "px-3.5 py-4";
 
   // Real receipts never show designer placeholder tokens: a missing company
   // field is omitted. Tokens are kept only for the designer preview
@@ -122,16 +129,19 @@ export default function ThermalReceiptPreview({
   const companyAddressText =
     printData?.companyAddress?.trim() ||
     (isPreview ? "COMPANYDETAILS.ADDRESS" : "");
-  const companyPhoneText =
-    printData?.companyPhone?.trim() ||
-    (isPreview ? "COMPANYDETAILS.PHONENO" : "");
+  const companyPhone = printData?.companyPhone?.trim();
+  const companyPhoneText = companyPhone
+    ? `${translate("Ph")}: ${companyPhone}`
+    : isPreview
+      ? "COMPANYDETAILS.PHONENO"
+      : "";
   const companyTaxText = printData?.trn
     ? `${printTaxNumberLabel(printData.country)}: ${printData.trn}`
     : isPreview
       ? "COMPANYDETAILS.TAXNO"
       : "";
   // Document-specific final label (supplied by the snapshot builder); empty
-  // keeps the legacy "NET AMOUNT" (breakdown) / "TOTAL" (single total).
+  // keeps "GRAND TOTAL" (breakdown) / "TOTAL" (single total).
   const totalLabelText =
     typeof printData?.totalLabel === "string"
       ? printData.totalLabel.trim().toUpperCase()
@@ -155,35 +165,74 @@ export default function ThermalReceiptPreview({
 
   const showQty = settings.thermalShowQty;
   const showRate = settings.thermalShowRate;
+  const { amounts, subtotalLabel, gross } = receiptLineAmounts(printData || {});
+  // A saved breakdown (Service Invoice) wins over the line components.
+  const taxParts = printData && taxBreakdown.length === 0 ? receiptTaxParts(printData) : [];
+  const taxSummary =
+    printData && showTax ? receiptTaxSummary(printData, translate(taxProfile.taxLabel)) : null;
+  const adjustment = Number(printData?.adjustment ?? 0);
+  // Large figures do not fit side by side: the tax table then lists one value per row.
+  const stackedSummary =
+    !!taxSummary &&
+    [...taxSummary.rows, { taxable: taxSummary.taxable, taxes: taxSummary.taxes }].some(
+      (r) =>
+        formatAmount(r.taxable, currency).length > (is58mm ? 10 : 12) ||
+        r.taxes.some((t) => formatAmount(t, currency).length > (is58mm ? 8 : 12)),
+    );
 
-  // On 80mm: generous width allocation for monetary columns so amounts up to 12,50,000.00 never overflow
-  let itemWidth = "w-[34%]";
-  let qtyWidth = "w-[11%]";
-  let rateWidth = "w-[26%]";
-  let totalWidth = "w-[29%]";
+  // Column widths: amounts up to 12,50,000.00 must fit on 80mm. Header cells
+  // and the figures under each item name use the same percentages.
+  const qtyColumn = columnLayout && showQty;
+  const rateColumn = columnLayout && showRate;
+  const columnCount = columnLayout ? 2 + Number(qtyColumn) + Number(rateColumn) : 2;
+  const firstWidth = !columnLayout
+    ? "w-[62%]"
+    : qtyColumn && rateColumn
+      ? "w-[24%]"
+      : rateColumn
+        ? "w-[38%]"
+        : qtyColumn
+          ? "w-[54%]"
+          : "w-[68%]";
+  const amountWidth = columnLayout ? "w-[32%]" : "w-[38%]";
 
-  if (showQty && !showRate) {
-    itemWidth = "w-[56%]";
-    qtyWidth = "w-[15%]";
-    totalWidth = "w-[29%]";
-  } else if (!showQty && showRate) {
-    itemWidth = "w-[45%]";
-    rateWidth = "w-[26%]";
-    totalWidth = "w-[29%]";
-  } else if (!showQty && !showRate) {
-    itemWidth = "w-[70%]";
-    totalWidth = "w-[30%]";
-  }
+  const dashed = "my-1.5 border-t-2 border-dashed border-black";
+  const solid = "my-1.5 border-t-2 border-black";
+
+  const row = (label: string, value: string, key?: string) => (
+    <div key={key ?? label} className="flex justify-between items-baseline gap-2">
+      <span className="break-words">{label}:</span>
+      <span className="shrink-0 text-right whitespace-nowrap">{value}</span>
+    </div>
+  );
+  const plain = (amount: number | undefined) => formatAmount(amount, currency);
+  const withCurrency = (amount: number | undefined) =>
+    currency ? `${currency} ${plain(amount)}` : formatMoney(amount, currency);
+  const detail = (label: string, value: ReactNode, key?: string) => (
+    <div key={key ?? label} className="break-words">
+      <span>{label}: </span>
+      <span>{value}</span>
+    </div>
+  );
+
+  // Employee on the document. Skipped when the snapshot already lists it.
+  const salesman =
+    printData?.partyLabel !== "Supplier" &&
+    !extraDetailRows.some((r) => r.label.toLowerCase() === "salesman")
+      ? (printData?.salesman || "").trim()
+      : "";
 
   return (
     // data-thermal-receipt / data-thermal-part: hooks for the print-only
     // receipt geometry and typography in utils/printPage.ts
-    // (THERMAL_RECEIPT_PRINT_CSS). Screen layout unchanged.
+    // (THERMAL_RECEIPT_PRINT_CSS).
     <div data-thermal-receipt="root" className="flex justify-center bg-[#f4f7fb] p-5">
       <div
         data-thermal-receipt="sheet"
         data-thermal-font-size={printFontSize}
-        className={`${widthClass} ${fontClass} ${paddingClass} ${showAll ? "" : "min-h-[760px]"} bg-white text-[#0f172a] shadow-sm`}
+        data-thermal-layout={columnLayout ? "column" : "retail"}
+        className={`${widthClass} ${fontClass} ${paddingClass} h-fit bg-white font-bold leading-snug text-black shadow-sm`}
+        style={{ fontFamily: "Arial, Helvetica, sans-serif" }}
       >
         {/* A Service Invoice is a tax invoice: the supplier name and tax
             number always print, even when the tenant hides the header. */}
@@ -197,337 +246,294 @@ export default function ThermalReceiptPreview({
             )}
 
             {companyNameText && (
-              <h1 data-thermal-part="store" className="text-[12px] font-bold leading-tight">
+              <h1 data-thermal-part="store" className="text-[18px] font-bold leading-tight break-words" style={{ textTransform: "uppercase" }}>
                 {companyNameText}
               </h1>
             )}
 
             {headerSubtitle && (
-              <h2 data-thermal-part="subtitle" className="mt-1 text-[10px] font-bold leading-tight">
+              <h2 data-thermal-part="subtitle" className="mt-0.5 text-[13px] font-bold leading-tight">
                 {headerSubtitle}
               </h2>
             )}
 
-            {companyAddressText && (
-              <p data-thermal-part="company" className="mt-4 text-[7px] font-semibold text-slate-500">
-                {companyAddressText}
-              </p>
-            )}
-
-            {companyPhoneText && (
-              <p data-thermal-part="company" className="mt-1 text-[7px] font-semibold text-slate-500">
-                {companyPhoneText}
-              </p>
-            )}
-
-            {(settings.thermalShowTax || showAll) && companyTaxText && (
-              <p data-thermal-part="company" className="mt-3 text-[8px] font-bold">{companyTaxText}</p>
-            )}
+            {companyAddressText && <p data-thermal-part="company" className="mt-0.5">{companyAddressText}</p>}
+            {companyPhoneText && <p data-thermal-part="company">{companyPhoneText}</p>}
+            {showTax && companyTaxText && <p data-thermal-part="company">{companyTaxText}</p>}
           </div>
         )}
 
-        <div data-thermal-part="rule" className="my-4 border-t-2 border-slate-700" />
+        <div data-thermal-part="rule" className={solid} />
 
         {documentTitleText && (
-          <div className="text-center">
-            <h3 data-thermal-part="title" className={`text-[8px] font-bold ${showAll ? "uppercase" : ""}`}>{documentTitleText}</h3>
+          <>
+            <div className="text-center">
+              <h3
+                data-thermal-part="title"
+                className={`text-[14px] font-bold ${showAll ? "uppercase" : ""}`}
+                style={{ textTransform: "uppercase" }}
+              >
+                {documentTitleText}
+              </h3>
+            </div>
+            <div className={solid} />
+          </>
+        )}
+
+        <div data-thermal-part="meta">
+          <div className="flex flex-wrap justify-between gap-x-2">
+            <div className="break-words">
+              <span>{translate(printData?.numberLabel ? printData.numberLabel.toUpperCase() : "INVOICE NO")}: </span>
+              <span>{printData?.invoiceNo || "DETAILS.INVOICENO"}</span>
+            </div>
+            <div className="whitespace-nowrap">{printData?.invoiceDate || "DETAILS.SALEDATE"}</div>
+          </div>
+
+          {printData?.referenceNo &&
+            detail(
+              translate((printData.referenceLabel ?? "Reference").toUpperCase()),
+              `${printData.referenceNo}${printData.referenceDate ? ` (${printData.referenceDate})` : ""}`,
+              "reference",
+            )}
+          {printData?.orderTypeLabel && detail(translate("ORDER TYPE"), printData.orderTypeLabel)}
+          {printData?.orderTypeLabel === "Dine In" && Number(printData?.coverCount) > 0 &&
+            detail(translate("COVERS"), printData.coverCount)}
+          {printData?.tableName && detail(translate("TABLE"), printData.tableName)}
+          {printData?.tokenNumber && detail(translate("TOKEN"), printData.tokenNumber)}
+          {printData?.deliveryAddress && detail(translate("ADDRESS"), printData.deliveryAddress)}
+          {salesman && detail(translate("SALESMAN"), salesman)}
+          {(settings.thermalShowCustomer || showAll) &&
+            detail(
+              translate(printData?.partyLabel === "Supplier" ? "SUPPLIER" : "CUSTOMER"),
+              printData?.customerName || "DETAILS.CUSTOMERNAME",
+              "party",
+            )}
+          {/* Designer preview (no printData) keeps its sample placeholder; a
+              real print hides the row when there is no phone -- never the key. */}
+          {settings.thermalShowCustomerPhone && (isPreview || Boolean(printData?.customerPhone?.trim())) &&
+            detail(translate("PHONE"), printData?.customerPhone || "DETAILS.CUSTOMERPHONE")}
+          {extraDetailRows.map((r) => detail(translate(r.label.toUpperCase()), r.value, r.label))}
+        </div>
+
+        <div data-thermal-part="rule" className={dashed} />
+
+        {isPreview ? (
+          <>
+            <div className="border-y-2 border-black py-1 text-center">{translate("ITEMS TABLE.TABLE")}</div>
+            <div className="h-24" />
+          </>
+        ) : (
+          <table data-thermal-part="items" className="w-full table-fixed border-collapse">
+            <thead style={{ textTransform: "uppercase" }}>
+              <tr className="border-b-2 border-black">
+                <th className={`py-0.5 pr-1 text-left align-bottom ${firstWidth}`}>
+                  {translate(columnLayout || !(showQty || showRate) ? "Item" : "Item / Qty × Rate")}
+                </th>
+                {qtyColumn && <th className="w-[14%] py-0.5 text-right align-bottom">{translate("Qty")}</th>}
+                {rateColumn && <th className="w-[30%] py-0.5 text-right align-bottom">{translate("Rate")}</th>}
+                <th className={`py-0.5 pl-1 text-right align-bottom ${amountWidth}`}>{translate("Amount")}</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {items.map((item, index) => {
+                const quantity = item.qty ?? 0;
+                const rate = plain(item.price);
+                const taxRate = showTax && Number(item.tax) > 0 ? Number(item.tax) : 0;
+                const description =
+                  (settings.thermalShowItemDescription || showAll) && item.description ? item.description : "";
+                const quantityLine =
+                  showQty && showRate
+                    ? `${quantity} × ${rate}`
+                    : showQty
+                      ? `${translate("Qty")}: ${quantity}`
+                      : showRate
+                        ? `${translate("Rate")}: ${rate}`
+                        : "";
+                const amount = (
+                  <span data-thermal-cell="amount" className={`${amountWidth} min-w-max shrink-0 pl-1 text-right whitespace-nowrap`}>
+                    {plain(amounts[index])}
+                  </span>
+                );
+                const name = (
+                  <div className="break-words">
+                    {columnLayout && <span>{index + 1}. </span>}
+                    <span>{item.name || "-"}</span>
+                  </div>
+                );
+                const notes = (
+                  <>
+                    {description && <div className="break-words">{description}</div>}
+                    {item.comboName && (
+                      <div className="break-words">
+                        {translate("Combo")}: {item.comboName}
+                      </div>
+                    )}
+                  </>
+                );
+                const discount = Number(item.discountAmount ?? 0);
+                return (
+                  <tr key={`${item.name}-${index}`}>
+                    <td colSpan={columnCount} className="pt-1.5 text-left align-top break-words">
+                      {!columnLayout && !quantityLine ? (
+                        // Nothing to put under the name: amount beside it.
+                        <div className="flex items-start">
+                          <div className={`${firstWidth} min-w-0`}>{name}{notes}</div>
+                          {amount}
+                        </div>
+                      ) : (
+                        <>
+                          {name}
+                          {notes}
+                          {columnLayout ? (
+                            <div className="flex items-start">
+                              <span className={`${firstWidth} min-w-0 pl-1`}>
+                                {taxRate > 0 ? `${translate(taxProfile.taxLabel)} ${taxRate}%` : ""}
+                              </span>
+                              {qtyColumn && (
+                                <span data-thermal-cell="qty" className="w-[14%] text-right whitespace-nowrap">{quantity}</span>
+                              )}
+                              {rateColumn && (
+                                <span data-thermal-cell="rate" className="w-[30%] text-right whitespace-nowrap">{rate}</span>
+                              )}
+                              {amount}
+                            </div>
+                          ) : (
+                            <div className="flex items-start">
+                              <span data-thermal-cell="detail" className={`${firstWidth} min-w-0 pl-2`}>
+                                {quantityLine}
+                                {taxRate > 0 && <span className="whitespace-nowrap">  @{taxRate}%</span>}
+                              </span>
+                              {amount}
+                            </div>
+                          )}
+                        </>
+                      )}
+                      {discount > 0 &&
+                        (gross ? (
+                          // Amount shows qty x rate: the saved discount is taken off in the same column.
+                          <div className="flex items-start">
+                            <span className="min-w-0 flex-1 pl-2">{translate("Disc")}</span>
+                            <span data-thermal-cell="line-discount" className={`${amountWidth} min-w-max shrink-0 pl-1 text-right whitespace-nowrap`}>
+                              -{plain(discount)}
+                            </span>
+                          </div>
+                        ) : (
+                          // The saved line total already carries the discount.
+                          <div className="pl-2">
+                            {translate("Disc")}: -{plain(discount)}
+                          </div>
+                        ))}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+
+        {!isPreview && items.length > 0 && (
+          <>
+            <div className={dashed} />
+            <div data-thermal-part="item-summary" className="flex justify-between gap-2">
+              <span>{translate("Items")}: {items.length}</span>
+              {showQty && (
+                <span>
+                  {translate("Qty")}: {Math.round(items.reduce((total, item) => total + Number(item.qty ?? 0), 0) * 1000) / 1000}
+                </span>
+              )}
+            </div>
+          </>
+        )}
+
+        <div className={dashed} />
+
+        <div data-thermal-part="totals">
+          {showSingleTotal ? (
+            <div data-thermal-part="grand-total" className="flex flex-wrap justify-between items-baseline gap-x-2 border-y-2 border-black py-1 text-[16px]">
+              <span className="break-words">{translate(totalLabelText || "TOTAL")}:</span>
+              <span className="ml-auto text-right whitespace-nowrap">{withCurrency(printData?.total)}</span>
+            </div>
+          ) : (
+            <div>
+              {row(translate(subtotalLabel), printData ? plain(printData.subtotal) : "DETAILS.GROSSAMOUNT", "subtotal")}
+
+              {(settings.thermalShowDiscount || showAll) &&
+                (isPreview || Number(printData?.discount) > 0) &&
+                row(translate("DISCOUNT"), printData ? plain(printData.discount) : "DETAILS.DISCOUNT", "discount")}
+
+              {/* The saved tax amount, split by saved components when they add
+                  up exactly. Printed only for real tax (or in the preview). */}
+              {showTax && (isPreview || Number(printData?.taxAmount) > 0) &&
+                (taxParts.length > 0
+                  ? taxParts.map((part) => row(part.name, plain(part.amount)))
+                  : row(translate(taxProfile.taxLabel), printData ? plain(printData.taxAmount) : "DETAILS.TAXAMOUNT", "tax"))}
+
+              {showTax && taxBreakdown.map((r) => (
+                <div key={r.label} className="flex justify-between items-baseline gap-2 pl-2">
+                  <span className="break-words">{r.label}:</span>
+                  <span className="shrink-0 text-right whitespace-nowrap">{plain(r.amount)}</span>
+                </div>
+              ))}
+
+              {adjustment !== 0 &&
+                row(translate(Math.abs(adjustment) < 1 ? "ROUND OFF" : "ADJUSTMENT"), plain(adjustment), "adjustment")}
+
+              <div data-thermal-part="grand-total" className="mt-1.5 flex flex-wrap justify-between items-baseline gap-x-2 border-y-2 border-black py-1 text-[16px]">
+                <span className="break-words">{translate(totalLabelText || "GRAND TOTAL")}:</span>
+                <span className="ml-auto text-right whitespace-nowrap">
+                  {printData ? withCurrency(printData.total) : "DETAILS.NETAMOUNT"}
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {(settings.thermalShowPaymode || showAll) && (
+          <div data-thermal-part="payments" className="mt-1.5">
+            {detail(translate("PAYMODE"), printData?.paymentMode || "DETAILS.PAYMODE")}
+            {Array.isArray(printData?.payments) && printData.payments.length > 1 &&
+              printData.payments.map((p, idx) => row(p.mode, plain(p.amount), `${p.mode}-${idx}`))}
           </div>
         )}
 
-        <div data-thermal-part="meta" className="mt-6 space-y-2">
-          <div className="flex justify-between gap-2">
-            <span className="text-[7px] text-slate-500 shrink-0">{translate(printData?.numberLabel ? printData.numberLabel.toUpperCase() : "INVOICE NO")}:</span>
-            <span className="font-bold break-words text-right">
-              {printData?.invoiceNo || "DETAILS.INVOICENO"}
-            </span>
-          </div>
-
-          {printData?.referenceNo && (
-            <div className="flex justify-between gap-2">
-              <span className="text-[7px] text-slate-500 shrink-0">
-                {translate((printData.referenceLabel ?? "Reference").toUpperCase())}:
-              </span>
-              <span className="break-words text-right">
-                {printData.referenceNo}
-                {printData.referenceDate ? ` (${printData.referenceDate})` : ""}
-              </span>
-            </div>
-          )}
-
-          <div className="flex justify-between gap-2">
-            <span className="text-[7px] text-slate-500 shrink-0">{translate("DATE")}:</span>
-            <span className="break-words text-right">{printData?.invoiceDate || "DETAILS.SALEDATE"}</span>
-          </div>
-
-          {printData?.orderTypeLabel && (
-            <div className="flex justify-between gap-2">
-              <span className="text-[7px] text-slate-500 shrink-0">{translate("ORDER TYPE")}:</span>
-              <span className="font-bold break-words text-right">{printData.orderTypeLabel}</span>
-            </div>
-          )}
-
-          {printData?.orderTypeLabel === "Dine In" && Number(printData?.coverCount) > 0 && (
-            <div className="flex justify-between gap-2">
-              <span className="text-[7px] text-slate-500 shrink-0">{translate("COVERS")}:</span>
-              <span className="break-words text-right">{printData.coverCount}</span>
-            </div>
-          )}
-
-          {printData?.tableName && (
-            <div className="flex justify-between gap-2">
-              <span className="text-[7px] text-slate-500 shrink-0">{translate("TABLE")}:</span>
-              <span className="break-words text-right">{printData.tableName}</span>
-            </div>
-          )}
-
-          {printData?.tokenNumber && (
-            <div className="flex justify-between gap-2">
-              <span className="text-[7px] text-slate-500 shrink-0">{translate("TOKEN")}:</span>
-              <span className="break-words text-right">{printData.tokenNumber}</span>
-            </div>
-          )}
-
-          {printData?.deliveryAddress && (
-            <div className="flex justify-between gap-2">
-              <span className="text-[7px] text-slate-500 shrink-0">{translate("ADDRESS")}:</span>
-              <span className="break-words text-right">{printData.deliveryAddress}</span>
-            </div>
-          )}
-
-          {(settings.thermalShowCustomer || showAll) && (
-            <div className="flex justify-between gap-2">
-              <span className="text-[7px] text-slate-500 shrink-0">
-                {translate(printData?.partyLabel === "Supplier" ? "SUPPLIER" : "CUSTOMER")}:
-              </span>
-              <span className="break-words text-right">{printData?.customerName || "DETAILS.CUSTOMERNAME"}</span>
-            </div>
-          )}
-
-          {/* Designer preview (no printData) keeps its sample placeholder; a
-              real print hides the row when there is no phone -- never the key. */}
-          {settings.thermalShowCustomerPhone && (isPreview || Boolean(printData?.customerPhone?.trim())) && (
-            <div className="flex justify-between gap-2">
-              <span className="text-[7px] text-slate-500 shrink-0">{translate("PHONE")}:</span>
-              <span className="break-words text-right">{printData?.customerPhone || "DETAILS.CUSTOMERPHONE"}</span>
-            </div>
-          )}
-
-          {(settings.thermalShowPaymode || showAll) && (
-            <>
-              <div className="flex justify-between gap-2">
-                <span className="text-[7px] text-slate-500 shrink-0">{translate("PAYMODE")}:</span>
-                <span className="break-words text-right">{printData?.paymentMode || "DETAILS.PAYMODE"}</span>
-              </div>
-              {Array.isArray(printData?.payments) && printData.payments.length > 1 && (
-                <div className="pl-2 space-y-0.5 text-[7px] text-slate-600">
-                  {printData.payments.map((p, idx) => (
-                    <div key={idx} className="flex justify-between">
-                      <span>{p.mode}:</span>
-                      <span>{formatMoney(p.amount, currency)}</span>
-                    </div>
+        {taxSummary && (
+          <div data-thermal-part="tax-summary">
+            <div className={dashed} />
+            <div className="text-center">{translate("TAX SUMMARY")}</div>
+            {stackedSummary ? (
+              [
+                ...taxSummary.rows.map((r) => ({ key: String(r.rate), title: `${r.rate}%`, taxable: r.taxable, taxes: r.taxes })),
+                { key: "total", title: translate("Total"), taxable: taxSummary.taxable, taxes: taxSummary.taxes },
+              ].map((group) => (
+                <div key={group.key} className="border-t-2 border-black">
+                  <div>{group.title}</div>
+                  {row(translate("Taxable"), plain(group.taxable))}
+                  {taxSummary.columns.map((column, n) => row(column, plain(group.taxes[n])))}
+                </div>
+              ))
+            ) : (
+              [
+                { key: "head", border: "border-b-2 border-black", cells: [`${translate(taxProfile.taxLabel)}%`, translate("Taxable"), ...taxSummary.columns] },
+                ...taxSummary.rows.map((r) => ({
+                  key: String(r.rate), border: "", cells: [`${r.rate}%`, plain(r.taxable), ...r.taxes.map(plain)],
+                })),
+                { key: "total", border: "border-t-2 border-black", cells: [translate("Total"), plain(taxSummary.taxable), ...taxSummary.taxes.map(plain)] },
+              ].map((line) => (
+                <div key={line.key} className={`flex gap-1 ${line.border}`}>
+                  {line.cells.map((cell, n) => (
+                    <span
+                      key={n}
+                      className={n === 0 ? "w-[17%] min-w-max text-left" : n === 1 ? "flex-[1.3] text-right" : "flex-1 text-right"}
+                    >
+                      {cell}
+                    </span>
                   ))}
                 </div>
-              )}
-            </>
-          )}
-
-          {extraDetailRows.map((row) => (
-            <div key={row.label} className="flex justify-between gap-2">
-              <span className="text-[7px] text-slate-500 shrink-0">{translate(row.label.toUpperCase())}:</span>
-              <span className="break-words text-right">{row.value}</span>
-            </div>
-          ))}
-
-          {currency && (
-            <div className="flex justify-between gap-2">
-              <span className="text-[7px] text-slate-500 shrink-0">{translate("CURRENCY")}:</span>
-              <span className="font-bold text-right">{currency}</span>
-            </div>
-          )}
-        </div>
-
-        <div data-thermal-part="rule" className="my-4 border-t border-dashed border-slate-900" />
-
-        <div>
-          {isPreview ? (
-            <>
-              <div className="flex items-center gap-2 bg-emerald-50 px-2 py-2 text-emerald-600">
-                <span className="text-[10px] font-black">|||</span>
-                <span className="font-bold">{translate("ITEMS TABLE.TABLE")}</span>
-              </div>
-
-              <div className="h-[190px]" />
-            </>
-          ) : is58mm && (showQty || showRate) ? (
-            <div>
-              <div data-thermal-part="items-caption" className="mb-1 flex justify-between items-center text-[7px] text-slate-500 font-medium">
-                <span>{translate("ITEMS")}</span>
-                {currency && (
-                  <span>({translate("Amounts in")} {currency})</span>
-                )}
-              </div>
-              <table data-thermal-part="items" className="w-full table-fixed border-collapse">
-                <thead>
-                  <tr className="border-b border-dashed border-slate-900">
-                    <th className="py-1 pr-1 text-left w-[62%]">{translate("Item / Details")}</th>
-                    <th className="py-1 pl-1 text-right w-[38%]">{translate("Total")}</th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {items.map((item, index) => (
-                    <tr key={`${item.name}-${index}`} className="border-b border-dotted border-slate-300">
-                      <td className="py-1.5 pr-1 text-left align-top">
-                        <div className="font-medium break-words leading-tight">{item.name || "-"}</div>
-                        {(settings.thermalShowItemDescription || showAll) && item.description && (
-                          <div className="text-[7px] text-slate-500 break-words mt-0.5">
-                            {item.description}
-                          </div>
-                        )}
-                        <RestaurantLineNotes item={item} currency={currency} />
-                        <div className="text-[7.5px] text-slate-600 mt-1">
-                          {showQty && showRate ? (
-                            `${item.qty ?? 0} × ${formatAmount(item.price, currency)}`
-                          ) : showQty ? (
-                            `${translate("Qty")}: ${item.qty ?? 0}`
-                          ) : showRate ? (
-                            `${translate("Rate")}: ${formatAmount(item.price, currency)}`
-                          ) : null}
-                        </div>
-                      </td>
-                      <td className="py-1.5 pl-1 text-right align-bottom whitespace-nowrap font-bold">
-                        {formatAmount(item.total, currency)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div>
-              <div data-thermal-part="items-caption" className="mb-1 flex justify-between items-center text-[7px] text-slate-500 font-medium">
-                <span>{translate("ITEMS")}</span>
-                {currency && (
-                  <span>({translate("Amounts in")} {currency})</span>
-                )}
-              </div>
-              <table data-thermal-part="items" className="w-full table-fixed border-collapse">
-                <thead>
-                  <tr className="border-b border-dashed border-slate-900">
-                    <th className={`py-1 pr-1 text-left ${itemWidth}`}>{translate("Item")}</th>
-                    {showQty && (
-                      <th className={`py-1 px-1 text-right ${qtyWidth}`}>{translate("Qty")}</th>
-                    )}
-                    {showRate && (
-                      <th className={`py-1 px-1 text-right ${rateWidth}`}>{translate("Rate")}</th>
-                    )}
-                    <th className={`py-1 pl-1 text-right ${totalWidth}`}>{translate("Total")}</th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {items.map((item, index) => (
-                    <tr key={`${item.name}-${index}`} className="border-b border-dotted border-slate-300">
-                      <td className="py-1 pr-1 text-left align-top break-words">
-                        <span className="font-medium break-words">{item.name || "-"}</span>
-                        {(settings.thermalShowItemDescription || showAll) && item.description && (
-                          <div className="text-[7px] text-slate-500 break-words">
-                            {item.description}
-                          </div>
-                        )}
-                        <RestaurantLineNotes item={item} currency={currency} />
-                      </td>
-                      {showQty && (
-                        <td className="py-1 px-1 text-right align-top whitespace-nowrap">
-                          {item.qty ?? 0}
-                        </td>
-                      )}
-                      {showRate && (
-                        <td className="py-1 px-1 text-right align-top whitespace-nowrap">
-                          {formatAmount(item.price, currency)}
-                        </td>
-                      )}
-                      <td className="py-1 pl-1 text-right align-top whitespace-nowrap font-medium">
-                        {formatAmount(item.total, currency)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-
-        <div data-thermal-part="totals" className="border-t-2 border-slate-700 pt-3">
-          {showSingleTotal ? (
-            <div data-thermal-part="grand-total" className="flex justify-between items-baseline gap-2">
-              <span className="font-bold break-words">
-                {translate(totalLabelText || "TOTAL")}:
-              </span>
-              <span className="shrink-0 text-right font-bold whitespace-nowrap">
-                {formatMoney(printData?.total, currency)}
-              </span>
-            </div>
-          ) : (
-          <div className="space-y-2">
-            <div className="flex justify-between items-baseline gap-2">
-              <span className="font-semibold break-words">{translate("GROSS TOTAL")}:</span>
-              <span className="shrink-0 text-right font-bold whitespace-nowrap">
-                {printData ? formatMoney(printData.subtotal, currency) : "DETAILS.GROSSAMOUNT"}
-              </span>
-            </div>
-
-            {(settings.thermalShowTax || showAll) &&
-              // Was hardcoding "(15%)" in the label regardless of the actual
-              // applied rate — wrong for anything but a flat single-rate 15%
-              // sale (UAE VAT is 5%, plus zero-rated/mixed-rate lines are
-              // routine). Also was showing "AED 0.00" on every receipt when
-              // the setting was on, even for a genuinely zero-tax sale — now
-              // only renders for a real, non-preview print with actual tax.
-              (isPreview || Number(printData?.taxAmount) > 0) && (
-                <div className="flex justify-between items-baseline gap-2">
-                  <span className="break-words">{translate(taxProfile.taxLabel)}:</span>
-                  <span className="shrink-0 text-right whitespace-nowrap">
-                    {printData ? formatMoney(printData.taxAmount, currency) : "DETAILS.TAXAMOUNT"}
-                  </span>
-                </div>
-              )}
-
-            {(settings.thermalShowTax || showAll) && taxBreakdown.map((row) => (
-              <div key={row.label} className="flex justify-between items-baseline gap-2 pl-2 text-[7.5px] text-slate-600">
-                <span className="break-words">{row.label}:</span>
-                <span className="shrink-0 text-right whitespace-nowrap">{formatMoney(row.amount, currency)}</span>
-              </div>
-            ))}
-
-            {(settings.thermalShowDiscount || showAll) &&
-              (isPreview || Number(printData?.discount) > 0) && (
-                <div className="flex justify-between items-baseline gap-2">
-                  <span className="break-words">{translate("DISCOUNT")}:</span>
-                  <span className="shrink-0 text-right whitespace-nowrap">
-                    {printData ? formatMoney(printData.discount, currency) : "DETAILS.DISCOUNT"}
-                  </span>
-                </div>
-              )}
-
-            {Number(printData?.adjustment) !== 0 && printData?.adjustment !== undefined && (
-              <div className="flex justify-between items-baseline gap-2">
-                <span className="break-words">{translate("ADJUSTMENT")}:</span>
-                <span className="shrink-0 text-right whitespace-nowrap">
-                  {formatMoney(printData.adjustment, currency)}
-                </span>
-              </div>
+              ))
             )}
-
-            <div data-thermal-part="grand-total" className="flex justify-between items-baseline gap-2 border-t border-dotted border-slate-400 pt-2">
-              <span className="font-bold break-words">{translate(totalLabelText || (printData?.grandTotalLabel ? "GRAND TOTAL" : "NET AMOUNT"))}:</span>
-              <span className="shrink-0 text-right font-bold whitespace-nowrap">
-                {printData ? formatMoney(printData.total, currency) : "DETAILS.NETAMOUNT"}
-              </span>
-            </div>
           </div>
-          )}
-        </div>
+        )}
 
         {settings.thermalShowQrCode && (
           <div className="mt-8 flex justify-center">
@@ -544,39 +550,15 @@ export default function ThermalReceiptPreview({
         )}
 
         {!settings.hideThermalFooter && footerText && (
-          <div data-thermal-part="footer" className="mt-8 text-center text-[6px] font-semibold text-slate-500">
-            {footerText.toUpperCase()}
-          </div>
+          <>
+            <div className={dashed} />
+            <div data-thermal-part="footer" className="text-center break-words">
+              {footerText.toUpperCase()}
+            </div>
+          </>
         )}
       </div>
     </div>
-  );
-}
-
-/** Combo membership + persisted line discount under an item name. Renders
- *  nothing for ordinary (retail) lines, so existing receipts are unchanged. */
-function RestaurantLineNotes({
-  item,
-  currency,
-}: {
-  item: InvoiceTemplateProps["items"][number];
-  currency?: string;
-}) {
-  const discount = Number(item.discountAmount ?? 0);
-  if (!item.comboName && !(discount > 0)) return null;
-  return (
-    <>
-      {item.comboName && (
-        <div className="text-[7px] text-slate-500 break-words">
-          {translate("Combo")}: {item.comboName}
-        </div>
-      )}
-      {discount > 0 && (
-        <div className="text-[7px] text-slate-500">
-          {translate("Disc")}: -{formatAmount(discount, currency)}
-        </div>
-      )}
-    </>
   );
 }
 

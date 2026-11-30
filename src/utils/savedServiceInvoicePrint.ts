@@ -3,8 +3,7 @@ import { createBasePrintSnapshot } from "./printCompanyProfile";
 import { printBranchOf } from "./printBranch";
 import { withPartyIdentity } from "./printPartyIdentity";
 import { getPrintablePaymentMode, resolvePrintBankDetails } from "./printBankDetails";
-import { printableDate } from "./savedInvoicePrint";
-import { getEmployees } from "../services/creations/employeeService";
+import { printableDate, savedEmployeeName } from "./savedInvoicePrint";
 import { printTaxNumberLabel } from "./taxLabels";
 
 type PrintableBanks = Parameters<typeof resolvePrintBankDetails>[0];
@@ -40,21 +39,6 @@ export function serviceTaxBreakdown(full: ServiceInvoiceOut): Array<{ label: str
   const rows = [...totals].map(([label, amount]) => ({ label, amount: Math.round(amount * 100) / 100 }));
   const sum = rows.reduce((acc, row) => acc + row.amount, 0);
   return rows.length && Math.abs(sum - Number(full.tax_amount || 0)) <= 0.01 ? rows : [];
-}
-
-/** Name of the employee saved on the invoice (More Info > Employee), looked up
- *  from the tenant-scoped employee list. "" when none/unknown -- never guessed. */
-async function savedEmployeeName(employeeId: unknown): Promise<string> {
-  const id = Number(employeeId);
-  if (!(id > 0)) return "";
-  try {
-    const response = await getEmployees();
-    const rows = response?.data?.data ?? response?.data ?? [];
-    const match = (Array.isArray(rows) ? rows : []).find((e: { id?: number }) => Number(e.id) === id);
-    return String(match?.name ?? match?.employee_name ?? "");
-  } catch {
-    return "";
-  }
 }
 
 export async function buildSavedServiceInvoicePrintSnapshotWithoutParty(
