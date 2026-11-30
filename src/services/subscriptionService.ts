@@ -45,8 +45,9 @@ export type PlanOfferInput = {
   discount_type: OfferDiscountType;
   discount_value: number;
   eligibility: OfferEligibility;
-  starts_at: string;
-  ends_at: string;
+  duration_days?: number | null;
+  starts_at?: string | null;
+  ends_at?: string | null;
   is_active: boolean;
 };
 
@@ -74,6 +75,7 @@ export type Plan = {
   is_sellable: boolean;
   sort_order: number;
   prices: PlanPrice[];
+  plan_offers?: PlanOffer[];
 };
 
 export type SubscriptionState = {
@@ -391,6 +393,9 @@ export const createPlanOffer = async (input: PlanOfferInput): Promise<PlanOffer>
 
 export const updatePlanOffer = async (offerId: number, input: Partial<PlanOfferInput>): Promise<PlanOffer> =>
   (await api.put(`/administrator/plan-offers/${offerId}`, input)).data.data;
+
+export const removePlanOffer = async (offerId: number): Promise<{ id: number; removed: boolean; archived: boolean }> =>
+  (await api.delete(`/administrator/plan-offers/${offerId}`)).data.data;
 
 export type SubscriptionPaymentReportRow = SubscriptionPayment & {
   admin_id: number;

@@ -23,7 +23,7 @@ import { useUnits } from "../common/useUnits";
 import type { PurchaseOrderItemCreate } from "../../services/inventory/purchaseOrderService";
 import { getAllTaxes } from "../../services/creations/taxService";
 import { getPurchaseProductUnits } from "../../services/inventory/purchaseService";
-import { getSalesStockAvailability } from "../../services/inventory/StockService";
+import { getSalesStockAvailability, getStockReport } from "../../services/inventory/StockService";
 // @ts-expect-error Existing UOM service is JavaScript; response is narrowed below.
 import { getProductUnits } from "../../services/creations/productUomService";
 import { getAllTaxComponents } from "../../services/creations/taxComponentService";
@@ -523,6 +523,7 @@ export interface InitialItem {
 interface Props {
   onStockError?: (message: string | null) => void;
   salesStockLocationId?: number | null;
+  salesStockLocationName?: string;
   /** Read-only financial snapshots for an existing posted/paid invoice. */
   historicalInvoice?: InvoiceOut | null;
   type?: PageType;
@@ -815,6 +816,7 @@ const STICKY_ITEM_CELL_FIRST =
 export default function ProductTable({
   onStockError,
   salesStockLocationId,
+  salesStockLocationName,
   historicalInvoice,
   type = "billing",
   onGetItems,
@@ -891,7 +893,43 @@ export default function ProductTable({
   const [salesUnits, setSalesUnits] = useState<Record<number, any[]>>({});
   const [salesBaseIds, setSalesBaseIds] = useState<Record<number, number>>({});
   const [locationStock, setLocationStock] = useState<Record<number, number>>({});
+  const [locationStockCatalog, setLocationStockCatalog] = useState<Record<number, { qty: number; unit?: string }>>({});
   const [stockLoadFailed, setStockLoadFailed] = useState(false);
+  const [locationStockUnavailable, setLocationStockUnavailable] = useState(false);
+  useEffect(() => {
+    setLocationStockUnavailable(false);
+    const hasSelectedLocation = Boolean(
+      (type === "billing" || type === "purchase" || type === "purchase_order" || type === "purchase_return") &&
+      salesStockLocationId,
+    );
+    if (!hasSelectedLocation || !salesStockLocationId) {
+      setLocationStockCatalog({});
+      return;
+    }
+    let live = true;
+    getStockReport(salesStockLocationId)
+      .then((res) => {
+        if (!live) return;
+        const rowsList: any[] = res?.data?.data ?? [];
+        const next: Record<number, { qty: number; unit?: string }> = {};
+        for (const item of rowsList) {
+          const pid = Number(item.product_id);
+          if (pid) {
+            next[pid] = {
+              qty: Number(item.sellable_stock ?? item.stock ?? 0),
+              unit: item.unit || undefined,
+            };
+          }
+        }
+        setLocationStockCatalog(next);
+      })
+      .catch(() => {
+        if (!live) return;
+        setLocationStockCatalog({});
+        setLocationStockUnavailable(true);
+      });
+    return () => { live = false; };
+  }, [type, salesStockLocationId]);
   const stockProductIds = useMemo(() => [...new Set(rows.filter((row) =>
     Number(row.product_id) > 0 && row.is_inventory_tracked !== false).map((row) => Number(row.product_id)))].sort(), [rows]);
   const stockProductKey = stockProductIds.join(",");
@@ -1417,7 +1455,10 @@ export default function ProductTable({
       const offerRate = normalRate * (1 - offerPercent / 100);
       if (!preview?.applies || eligibleQty <= 0 || qty <= 0 || normalRate <= 0) return row;
       const discountAmount = (normalRate - offerRate) * eligibleQty;
-      const effectivePercent = (discountAmount / (normalRate * qty)) * 100;
+      const effectivePercent =
+        eligibleQty === qty
+          ? round4(offerPercent)
+          : round4((discountAmount / (normalRate * qty)) * 100);
       return calcRowWithComponents({
         ...row,
         rate: normalRate,
@@ -2280,6 +2321,9 @@ export default function ProductTable({
                             <ProductSearchInput
                               value={String(val)}
                               forPurchase={forPurchase}
+                              locationStock={(type === "billing" || type === "purchase" || type === "purchase_order" || type === "purchase_return") && salesStockLocationId ? locationStockCatalog : undefined}
+                              stockLocationName={salesStockLocationName}
+                              stockUnavailable={locationStockUnavailable}
                               onBarcode={type === "billing" && !isPresetMode ? handleBarcodeScanned : undefined}
                               serviceOnly={type === "service_invoice"}
                               onSelect={(product) =>

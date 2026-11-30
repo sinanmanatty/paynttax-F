@@ -8,13 +8,18 @@ import {
   type ThermalTemplate,
 } from "../../../context/PrintSettingsContext";
 import {
-  getPrintSettings,
   getPrintTemplates,
   savePrintSettings,
   setDefaultPrintTemplate,
   type PrintTemplateRecord,
 } from "../../../services/printSettingsService";
 import { resolveModeTemplate } from "../../../utils/printTemplateResolution";
+import ThermalReceiptPreview from "../../../components/print/templates/thermal/ThermalReceiptPreview";
+import type { InvoiceTemplateProps } from "../../../components/print/templates/invoice/invoiceTemplateTypes";
+import {
+  THERMAL_VARIANTS,
+  thermalVariant,
+} from "../../../components/print/templates/thermal/thermalVariants";
 
 type ThermalElement = {
   id: string;
@@ -36,18 +41,7 @@ type ThermalTemplateState = {
   elements: ThermalElement[];
 };
 
-const thermalTemplates: {
-  id: ThermalTemplate;
-  name: string;
-  variant: "center" | "arabic" | "rpt" | "boxed" | "logo" | "instore";
-}[] = [
-  { id: "thermal_template_1", name: "Template 1", variant: "center" },
-  { id: "thermal_template_2", name: "Template 2", variant: "arabic" },
-  { id: "thermal_template_3", name: "Template 3", variant: "rpt" },
-  { id: "thermal_template_4", name: "Template 4", variant: "boxed" },
-  { id: "thermal_template_5", name: "Template 5", variant: "logo" },
-  { id: "thermal_template_6", name: "Template 6", variant: "instore" },
-];
+const thermalTemplates = Object.values(THERMAL_VARIANTS);
 
 export default function ThermalTemplatesPage() {
   const navigate = useNavigate();
@@ -57,9 +51,15 @@ export default function ThermalTemplatesPage() {
   const [customTemplates, setCustomTemplates] = useState<PrintTemplateRecord[]>(
     [],
   );
-  const [selectedCustomTemplateId, setSelectedCustomTemplateId] = useState<
-    number | null
-  >(null);
+  const [defaultCustomId, setDefaultCustomId] = useState<number | null>(null);
+  // Mirrors what a print uses (PrintRenderer): an explicit pick wins; the
+  // default custom template applies only when nothing is picked.
+  const picked = resolveModeTemplate(settings, "thermal");
+  const selectedCustomTemplateId =
+    picked.kind === "custom" ? picked.id : picked.kind === "none" ? defaultCustomId : null;
+  const selectedPresetId = thermalVariant(
+    picked.kind === "builtin" ? picked.key : settings.thermalTemplate,
+  ).id;
 
   useEffect(() => {
     getPrintTemplates({
@@ -74,33 +74,11 @@ export default function ThermalTemplatesPage() {
         );
 
         if (defaultTemplate) {
-          setSelectedCustomTemplateId(defaultTemplate.id);
+          setDefaultCustomId(defaultTemplate.id);
         }
       })
       .catch(() => {
         setCustomTemplates([]);
-      });
-
-    getPrintSettings()
-      .then((response) => {
-        const record = response.data.data;
-        const saved = record?.regular_settings?.global_settings as
-          | { modeTemplates?: unknown }
-          | undefined;
-        const picked = resolveModeTemplate(
-          {
-            modeTemplates: saved?.modeTemplates,
-            selectedTemplate: record?.selected_template,
-          },
-          "thermal",
-        );
-
-        if (picked.kind === "custom") {
-          setSelectedCustomTemplateId(picked.id);
-        }
-      })
-      .catch(() => {
-        // Template selection remains usable with local settings.
       });
   }, []);
 
@@ -125,7 +103,6 @@ export default function ThermalTemplatesPage() {
   };
 
   const handleBuiltInTemplateSelect = (templateId: ThermalTemplate) => {
-    setSelectedCustomTemplateId(null);
     updateSetting("thermalTemplate", templateId);
     // Own thermal slot: the shared selectedTemplate (regular Invoice pick)
     // and the dot-matrix pick stay untouched.
@@ -142,7 +119,6 @@ export default function ThermalTemplatesPage() {
   };
 
   const handleCustomTemplateSelect = (template: PrintTemplateRecord) => {
-    setSelectedCustomTemplateId(template.id);
     const selectedTemplate = `custom:thermal:${template.id}` as const;
     updateSetting("modeTemplates", {
       ...settings.modeTemplates,
@@ -268,7 +244,7 @@ export default function ThermalTemplatesPage() {
             {thermalTemplates.map((template) => {
               const selected =
                 selectedCustomTemplateId === null &&
-                settings.thermalTemplate === template.id;
+                selectedPresetId === template.id;
 
               return (
                 <button
@@ -281,13 +257,13 @@ export default function ThermalTemplatesPage() {
                       : "border-gray-300"
                   }`}
                 >
-                  <div className="flex h-[330px] items-start justify-center overflow-hidden bg-white px-4 pt-4">
-                    <ThermalTemplatePreview variant={template.variant} />
+                  <div className="flex h-[470px] items-start justify-center overflow-hidden bg-white px-2 pt-2">
+                    <BuiltInThermalPreview id={template.id} />
                   </div>
 
                   <div className="bg-white px-4 py-5 text-center">
                     <h3 className="text-[18px] font-bold text-slate-600">
-                      {template.name}
+                      {template.label}
                     </h3>
 
                     {selected && (
@@ -316,115 +292,53 @@ export default function ThermalTemplatesPage() {
   );
 }
 
-function ThermalTemplatePreview({
-  variant,
-}: {
-  variant: "center" | "arabic" | "rpt" | "boxed" | "logo" | "instore";
-}) {
-  const isBoxed = variant === "boxed";
-  const isInstore = variant === "instore";
+const SAMPLE_PRINT_DATA: Partial<InvoiceTemplateProps> = {
+  companyName: "MySale App",
+  companyAddress: "Zeest, Gajala Trading, Dubai, UAE",
+  companyPhone: "+971 4 000 0000",
+  trn: "100000000000003",
+  currencySymbol: "AED",
+  country: "UAE",
+  customerName: "Walk-in Customer",
+  customerPhone: "",
+  invoiceNo: "INV-000812",
+  invoiceDate: "29-06-2026",
+  paymentMode: "CASH",
+  salesman: "Admin",
+  items: [
+    {
+      name: "Laptop Stand", description: "", qty: 1, price: 52, tax: 5, total: 54.6,
+      taxableAmount: 52, taxAmount: 2.6,
+      components: [{ component_name: "VAT", component_rate: 5, component_amount: 2.6 }],
+    },
+    {
+      name: "Wireless Mouse", description: "", qty: 2, price: 12, tax: 5, total: 25.2,
+      taxableAmount: 24, taxAmount: 1.2,
+      components: [{ component_name: "VAT", component_rate: 5, component_amount: 1.2 }],
+    },
+    {
+      name: "Keyboard", description: "", qty: 1, price: 24, tax: 5, total: 25.2,
+      taxableAmount: 24, taxAmount: 1.2,
+      components: [{ component_name: "VAT", component_rate: 5, component_amount: 1.2 }],
+    },
+  ],
+  subtotal: 100,
+  taxAmount: 5,
+  discount: 0,
+  total: 105,
+};
 
+/** Live preview: the same component and layout the printer uses. */
+function BuiltInThermalPreview({ id }: { id: ThermalTemplate }) {
   return (
     <div
-      className={`h-[330px] w-[210px] bg-white p-3 text-[7px] text-black ${
-        isBoxed || isInstore ? "border border-gray-600" : ""
-      }`}
+      className="pointer-events-none origin-top"
+      style={{ width: 320, transform: "scale(0.6)" }}
     >
-      <div className={variant === "arabic" ? "text-right" : "text-center"}>
-        {variant === "rpt" || variant === "boxed" ? (
-          <h1 className="text-[14px] font-black italic">RPT</h1>
-        ) : (
-          <div className="mx-auto mb-1 flex h-8 w-8 items-center justify-center text-[16px] font-bold text-teal-600">
-            M
-          </div>
-        )}
-
-        <h2 className="text-[8px] font-bold">
-          {isInstore ? "INSTORE" : "MySale App"}
-        </h2>
-
-        <p>Zeest, Gajala Trading</p>
-        <p>Dubai, UAE</p>
-        <p>TRN: 100000000000003</p>
-      </div>
-
-      <div className="mt-4 space-y-1">
-        <div className="flex justify-between">
-          <span>Invoice No:</span>
-          <span>812</span>
-        </div>
-
-        <div className="flex justify-between">
-          <span>Date:</span>
-          <span>29-06-2026</span>
-        </div>
-
-        <div className="flex justify-between">
-          <span>Cashier:</span>
-          <span>Admin</span>
-        </div>
-      </div>
-
-      <div className="my-3 border-t border-dashed border-black" />
-
-      <table className="w-full">
-        <thead>
-          <tr className={isInstore ? "border-y border-black" : ""}>
-            <th className="py-1 text-left">Item</th>
-            <th className="py-1 text-right">Qty</th>
-            <th className="py-1 text-right">Amount</th>
-          </tr>
-        </thead>
-
-        <tbody>
-          <tr>
-            <td className="py-1">Laptop</td>
-            <td className="py-1 text-right">1</td>
-            <td className="py-1 text-right">52.50</td>
-          </tr>
-
-          <tr>
-            <td className="py-1">Mouse</td>
-            <td className="py-1 text-right">2</td>
-            <td className="py-1 text-right">1.57</td>
-          </tr>
-
-          <tr>
-            <td className="py-1">Keyboard</td>
-            <td className="py-1 text-right">1</td>
-            <td className="py-1 text-right">2.31</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div className="my-3 border-t border-dashed border-black" />
-
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <span>Subtotal</span>
-          <span>53.70</span>
-        </div>
-
-        <div className="flex justify-between">
-          <span>Tax</span>
-          <span>2.68</span>
-        </div>
-
-        <div className="flex justify-between font-bold">
-          <span>Net Amount</span>
-          <span>55.88</span>
-        </div>
-      </div>
-
-      <p className="mt-4 text-center font-semibold">
-        For {variant === "arabic" ? "Customer Copy" : "Zeest General Trading"}
-      </p>
-
-      {variant === "logo" && (
-        <div className="mt-4 text-center">
-          <p>Thank you, visit again</p>
-        </div>
-      )}
+      <ThermalReceiptPreview
+        printData={SAMPLE_PRINT_DATA as InvoiceTemplateProps}
+        builtInTemplate={id}
+      />
     </div>
   );
 }

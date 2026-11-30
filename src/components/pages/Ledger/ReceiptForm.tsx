@@ -130,8 +130,11 @@ export default function LedgerForm({
   // FETCH INVOICES/BILLS
   // ════════════════════════════════════════════════════════════════════════════
 
+  const fetchSeqRef = useRef(0);
+
   const fetchDocuments = async () => {
     if (!data?.id) return;
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     setError(null);
 
@@ -142,6 +145,7 @@ export default function LedgerForm({
           )
         : await getSupplierBills(data.id);
 
+      if (seq !== fetchSeqRef.current) return;
       if (response.data.success) {
         setDocuments(response.data.data);
       } else {
@@ -150,19 +154,25 @@ export default function LedgerForm({
         );
       }
     } catch (err: any) {
+      if (seq !== fetchSeqRef.current) return;
       const errorMsg =
         err.response?.data?.detail ||
         err.message ||
         "Error loading documents";
       setError(errorMsg);
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     if (!data?.id) return;
     fetchDocuments();
+    return () => {
+      fetchSeqRef.current += 1;
+    };
   }, [data?.id, isCustomer]);
 
   // Clear success message after 2 seconds
@@ -773,21 +783,32 @@ export default function LedgerForm({
       )}
 
       {/* SUBMIT */}
-      <div className="flex justify-center">
-        <button
-          onClick={handleSubmit}
-          disabled={submitting || loading}
-          className={`px-6 py-2 rounded text-sm font-semibold transition-all ${
-            submitting || loading
-              ? "bg-gray-400 text-gray-600 cursor-not-allowed"
-              : "bg-[#0146AD] text-white hover:bg-[#0133a0]"
-          }`}
-        >
-          {submitting
-            ? "SUBMITTING..."
-            : "SUBMIT"}
-        </button>
-      </div>
+      {(() => {
+        const parsedAmount = parseFloat(formData.amount);
+        const submitDisabled =
+          submitting ||
+          loading ||
+          !data?.id ||
+          !(parsedAmount > 0) ||
+          parsedAmount > remainingBalance;
+        return (
+          <div className="flex justify-center">
+            <button
+              onClick={handleSubmit}
+              disabled={submitDisabled}
+              className={`px-6 py-2 rounded text-sm font-semibold transition-all ${
+                submitDisabled
+                  ? "bg-gray-400 text-gray-600 cursor-not-allowed"
+                  : "bg-[#0146AD] text-white hover:bg-[#0133a0]"
+              }`}
+            >
+              {submitting
+                ? "SUBMITTING..."
+                : "SUBMIT"}
+            </button>
+          </div>
+        );
+      })()}
     </div>
   );
 }

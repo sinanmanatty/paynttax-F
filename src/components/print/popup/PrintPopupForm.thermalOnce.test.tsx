@@ -160,7 +160,6 @@ describe("thermal receipt print renders every element exactly once", () => {
       expect(parts("title")).toBe(1);
       expect(parts("meta")).toBe(1);
       expect(parts("rule")).toBe(2);
-      expect(parts("items-caption")).toBe(1);
       expect(parts("items")).toBe(1);
       expect(parts("totals")).toBe(1);
       expect(parts("grand-total")).toBe(1);

@@ -77,7 +77,7 @@ const sampleCart = [
 ];
 
 describe("POSPaymentPage Save & Print", () => {
-  it("saves invoice and prompts PrinterTypeDialog when askPrinterType is true", async () => {
+  it("saves and prints thermal without the chooser, even when askPrinterType is true", async () => {
     printSettings = { printMode: "thermal", askPrinterType: true };
     createInvoice.mockResolvedValueOnce({
       data: {
@@ -126,17 +126,11 @@ describe("POSPaymentPage Save & Print", () => {
       expect(createInvoice).toHaveBeenCalledTimes(1);
     });
 
-    // Dialog appears
-    await screen.findByText("Select Printer Type");
-    expect(onSaved).not.toHaveBeenCalled();
-
-    // Cashier selects Thermal Print
-    fireEvent.click(screen.getByText("Thermal Print"));
-
     await waitFor(() => {
       expect(openPrintForm).toHaveBeenCalledTimes(1);
       expect(onSaved).toHaveBeenCalledTimes(1);
     });
+    expect(screen.queryByText("Select Printer Type")).toBeNull();
 
     const [type, data] = openPrintForm.mock.calls[0];
     expect(type).toBe("invoice");
@@ -150,7 +144,7 @@ describe("POSPaymentPage Save & Print", () => {
     });
   });
 
-  it("saves invoice and auto-prints using saved printMode without dialog when askPrinterType is false", async () => {
+  it("prints thermal even when the saved default printMode is regular", async () => {
     printSettings = { printMode: "regular", askPrinterType: false };
     createInvoice.mockResolvedValueOnce({
       data: {
@@ -206,10 +200,37 @@ describe("POSPaymentPage Save & Print", () => {
     expect(data).toMatchObject({
       invoiceNo: "POS-0056",
       total: 31.5,
-      _printMode: "regular",
+      _printMode: "thermal",
     });
     // Dialog should never have been shown
     expect(screen.queryByText("Select Printer Type")).toBeNull();
+  });
+
+  it("first print carries the saved line discount and tax components", async () => {
+    const components = [
+      { component_name: "CGST", component_rate: 2.5, component_amount: 0.675 },
+      { component_name: "SGST", component_rate: 2.5, component_amount: 0.675 },
+    ];
+    createInvoice.mockResolvedValueOnce({
+      data: {
+        data: {
+          id: 58, invoice_no: "POS-0058", invoice_date: "2026-10-26", currency: "AED", payment_method: "CASH",
+          sub_total: 27, tax_amount: 1.35, discount_amount: 0, grand_total: 28.35, status: "posted",
+          items: [{ product_name: "Apple Juice", qty: 2, rate: 15, tax_pct: 5, discount_pct: 10, discount_amt: 3,
+            total: 28.35, tax_amt: 1.35, taxable_base: 27, components }],
+        },
+      },
+    });
+
+    render(
+      <POSPaymentPage total={28.35} cart={sampleCart} customerName="Cash Sale" onBack={() => {}} onSaved={() => {}} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Save & Print/i }));
+
+    await waitFor(() => expect(openPrintForm).toHaveBeenCalledTimes(1));
+    expect(openPrintForm.mock.calls[0][1].items[0]).toMatchObject({
+      price: 15, discountAmount: 3, discountPercent: 10, components,
+    });
   });
 
   it("normal Save button saves without triggering print", async () => {

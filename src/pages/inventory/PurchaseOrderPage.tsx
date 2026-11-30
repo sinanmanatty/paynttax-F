@@ -253,6 +253,8 @@ export default function PurchaseOrderPage() {
   const [successOpen, setSuccessOpen] = useState(false);
   const [savedOrderNo, setSavedOrderNo] = useState("");
   const [prefillItems, setPrefillItems] = useState<any[] | null>(null);
+  const [productTableResetKey, setProductTableResetKey] = useState(0);
+  const [paymentLoadKey, setPaymentLoadKey] = useState(0);
 
   const getItemsRef = useRef<(() => PurchaseOrderItemCreate[]) | null>(null);
   // `saving` state is async: a fast double click could enter the save twice before it renders.
@@ -463,6 +465,9 @@ export default function PurchaseOrderPage() {
       setGrandTotal(0);
       setDiscountAmount(0);
       setAdjustmentAmount(0);
+      setPrefillItems(null);
+      setProductTableResetKey((k) => k + 1);
+      setPaymentLoadKey((k) => k + 1);
       if (!state?.purchaseOrderId && !state?.orderId) loadNextOrderNo();
 
       return savedOrderNo;
@@ -483,6 +488,10 @@ export default function PurchaseOrderPage() {
     setGrandTotal(0);
     setDiscountAmount(0);
     setAdjustmentAmount(0);
+    setPrefillItems(null);
+    setProductTableResetKey((k) => k + 1);
+    setPaymentLoadKey((k) => k + 1);
+    if (!state?.purchaseOrderId && !state?.orderId) loadNextOrderNo();
   };
 
   return (
@@ -491,18 +500,21 @@ export default function PurchaseOrderPage() {
         <Breadcrumb type="purchase_order" />
         <ModuleTabs type="inventory" />
 
-        <div className="rounded-xl bg-white shadow">
+        <div className="min-w-0 rounded-xl bg-white shadow">
           <PurchaseOrderForm
             formState={formState}
             onFormChange={handleFormChange}
             onMoreInfo={() => setMoreInfoOpen(true)}
-            onPrint={() => navigate("/settings/print")}
+            onPrint={async () => openPrintForm("purchase_order", await buildPrintSnapshot())}
           />
 
-          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-20">
+          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-24">
             <ProductTable
+              key={productTableResetKey}
               type="purchase_order"
               initialItems={prefillItems ?? undefined}
+              salesStockLocationId={Number(formState.stock_location_id) || undefined}
+              salesStockLocationName={formState.stock_location_name || undefined}
               taxMode={formState.tax_mode || "exclusive"}
               headerDiscount={discountAmount}
               headerDiscountBeforeTax={!legacyTaxPolicy}
@@ -524,6 +536,7 @@ export default function PurchaseOrderPage() {
               <div className="col-span-7">
                 <PaymentSection
                   type={type}
+                  loadKey={paymentLoadKey}
                   saleTotal={grandTotal}
                   paymentMethod={formState.payment_method || "CREDIT"}
                   onPaymentMethodChange={(method) => handleFormChange("payment_method", method)}

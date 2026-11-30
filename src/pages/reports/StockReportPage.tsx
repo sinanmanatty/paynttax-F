@@ -49,9 +49,8 @@ type StockReportRow = {
   batches: StockBatchRow[];
 };
 
-type FilterBy = "all" | "itemName" | "itemCode" | "category" | "stock";
+type StockStatusFilter = "all" | "available" | "zero" | "negative";
 type SortBy =
-  | "all"
   | "itemName"
   | "itemCode"
   | "category"
@@ -62,24 +61,14 @@ type SortBy =
 type SortOrder = "asc" | "desc";
 type DetailTab = "info" | "batches" | "specifications" | "image";
 
-const filterOptions: { value: FilterBy; label: string }[] = [
+const stockStatusOptions: { value: StockStatusFilter; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "itemName", label: "Item Name" },
-  { value: "itemCode", label: "Item Code" },
-  { value: "category", label: "Category" },
-  { value: "stock", label: "Stock" },
+  { value: "available", label: "Available" },
+  { value: "zero", label: "Zero Stock" },
+  { value: "negative", label: "Negative Stock" },
 ];
 
-const sortOptions: { value: SortBy; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "itemName", label: "Item Name" },
-  { value: "itemCode", label: "Item Code" },
-  { value: "category", label: "Category" },
-  { value: "sellingPrice", label: "Selling Price" },
-  { value: "cost", label: "Cost" },
-  { value: "stock", label: "Stock" },
-  { value: "stockValue", label: "Stock Value" },
-];
+const textCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 const itemTypeLabels: Record<string, string> = {
   product: "Product",
@@ -117,11 +106,11 @@ const resolveImageUrl = (url?: string) => {
 };
 
 export const stockColumns: Column<StockReportRow>[] = [
-  { key: "itemName", label: "ITEM NAME" },
-  { key: "itemCode", label: "ITEM CODE" },
+  { key: "itemName", label: "ITEM NAME", sortable: true },
+  { key: "itemCode", label: "ITEM CODE", sortable: true },
   { key: "barCode", label: "BAR CODE" },
   { key: "barcodeSource", label: "SOURCE" },
-  { key: "category", label: "CATEGORY" },
+  { key: "category", label: "CATEGORY", sortable: true },
   {
     key: "itemType",
     label: "ITEM TYPE",
@@ -135,17 +124,20 @@ export const stockColumns: Column<StockReportRow>[] = [
   {
     key: "sellingPrice",
     label: "SELLING PRICE",
+    sortable: true,
     render: (row) => formatAmount(row.sellingPrice),
   },
   { key: "vat", get label() { return getTenantTaxProfile().taxRateLabel.toUpperCase(); } },
   {
     key: "cost",
     label: "COST",
+    sortable: true,
     render: (row) => formatAmount(row.cost),
   },
   {
     key: "stock",
     label: "STOCK",
+    sortable: true,
     render: (row) => (
       <span className={row.stock < 0 ? "font-medium text-red-600" : "font-medium text-green-600"}>
         {row.stock} {row.unit}
@@ -155,6 +147,7 @@ export const stockColumns: Column<StockReportRow>[] = [
   {
     key: "stockValue",
     label: "STOCK VALUE",
+    sortable: true,
     render: (row) => `${formatAmount(row.stockValue)} INR`,
   },
 ];
@@ -359,11 +352,13 @@ export function StockExpandedDetails({ row }: { row: StockReportRow }) {
 }
 
 function SmallSelect<T extends string>({
+  id,
   label,
   value,
   options,
   onChange,
 }: {
+  id: string;
   label: string;
   value: T;
   options: { value: T; label: string }[];
@@ -371,12 +366,13 @@ function SmallSelect<T extends string>({
 }) {
   const { t } = useLanguage();
   return (
-    <div className="flex flex-col gap-1">
-      <p className="text-[10px] text-gray-500">{t(label)}</p>
+    <div className="flex min-w-[140px] flex-1 flex-col gap-1 sm:max-w-[180px]">
+      <label htmlFor={id} className="text-xs font-medium text-slate-600">{t(label)}</label>
       <Select
+        id={id}
         value={value}
         onChange={(event) => onChange(event.target.value as T)}
-        className="h-7 min-w-[140px] rounded-md border border-slate-300 bg-gray-50 px-2 text-xs outline-none"
+        className="h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs outline-none focus:border-[#0146AD]"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -388,29 +384,6 @@ function SmallSelect<T extends string>({
   );
 }
 
-function StockFlag({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  const { t } = useLanguage();
-  return (
-    <label className="flex h-7 items-center gap-2 text-xs text-gray-700">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-        className="h-4 w-4 rounded border-slate-300 text-[#0146AD] focus:ring-[#0146AD]"
-      />
-      {t(label)}
-    </label>
-  );
-}
-
 export default function StockReportPage() {
   const { openPrintForm } = usePrintModal();
   const { t } = useLanguage();
@@ -418,14 +391,11 @@ export default function StockReportPage() {
   const [loading, setLoading] = useState(true);
   const [stockLocation, setStockLocation] = useState("all");
   const [itemTypeFilter, setItemTypeFilter] = useState("all");
-  const [filterBy, setFilterBy] = useState<FilterBy>("all");
-  const [sortBy, setSortBy] = useState<SortBy>("all");
+  const [stockStatus, setStockStatus] = useState<StockStatusFilter>("all");
+  const [sortBy, setSortBy] = useState<SortBy | null>(null);
   const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
-  const [showNegative, setShowNegative] = useState(false);
-  const [showZero, setShowZero] = useState(false);
-  const [showAvailable, setShowAvailable] = useState(false);
+  const [sortAnnouncement, setSortAnnouncement] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
-  const [appliedSearch, setAppliedSearch] = useState("");
 
   useEffect(() => {
     getStockReport()
@@ -456,61 +426,52 @@ export default function StockReportPage() {
     ];
   }, [rows]);
 
+  const handleSort = (key: string, label: string) => {
+    const sortKey = key as SortBy;
+    const nextOrder: SortOrder = sortBy === sortKey && sortOrder === "asc" ? "desc" : "asc";
+    setSortBy(sortKey);
+    setSortOrder(nextOrder);
+    setSortAnnouncement(
+      `Sorted by ${t(label)}, ${nextOrder === "asc" ? "ascending" : "descending"}`,
+    );
+  };
+
   const filteredRows = useMemo(() => {
-    const loweredSearch = appliedSearch.trim().toLowerCase();
-    const selectedStockFilters = [
-      showNegative ? "negative" : "",
-      showZero ? "zero" : "",
-      showAvailable ? "available" : "",
-    ].filter(Boolean);
+    const loweredSearch = searchTerm.trim().toLowerCase();
 
     const visibleRows = rows.filter((row) => {
       if (stockLocation !== "all" && row.stockLocation !== stockLocation) return false;
       if (itemTypeFilter !== "all" && row.itemType !== itemTypeFilter) return false;
 
-      if (selectedStockFilters.length > 0) {
-        const matchesStockFilter = selectedStockFilters.some((filter) => {
-          if (filter === "negative") return row.stock < 0;
-          if (filter === "zero") return row.stock === 0;
-          return row.stock > 0;
-        });
-        if (!matchesStockFilter) return false;
-      }
+      if (stockStatus === "available" && !(row.stock > 0)) return false;
+      if (stockStatus === "zero" && row.stock !== 0) return false;
+      if (stockStatus === "negative" && !(row.stock < 0)) return false;
 
       if (!loweredSearch) return true;
 
-      const searchableValues =
-        filterBy === "all"
-          ? [row.itemName, row.itemCode, row.barCode, row.category, String(row.stock)]
-          : [String(row[filterBy])];
-
-      return searchableValues.some((value) => value.toLowerCase().includes(loweredSearch));
+      return [row.itemName, row.itemCode, row.barCode, row.category, row.stockLocation, String(row.stock)]
+        .some((value) => value.toLowerCase().includes(loweredSearch));
     });
 
-    if (sortBy === "all") return visibleRows;
+    if (!sortBy) return visibleRows;
 
+    const direction = sortOrder === "asc" ? 1 : -1;
     return [...visibleRows].sort((a, b) => {
       const left = a[sortBy];
       const right = b[sortBy];
-      const direction = sortOrder === "asc" ? 1 : -1;
-
       if (typeof left === "number" && typeof right === "number") {
         return (left - right) * direction;
       }
-
-      return String(left).localeCompare(String(right)) * direction;
+      return textCollator.compare(String(left), String(right)) * direction;
     });
   }, [
-    appliedSearch,
-    filterBy,
     itemTypeFilter,
     rows,
-    showAvailable,
-    showNegative,
-    showZero,
+    searchTerm,
     sortBy,
     sortOrder,
     stockLocation,
+    stockStatus,
   ]);
 
   const totals = useMemo(
@@ -565,14 +526,11 @@ export default function StockReportPage() {
   const handleClear = () => {
     setStockLocation("all");
     setItemTypeFilter("all");
-    setFilterBy("all");
-    setSortBy("all");
+    setStockStatus("all");
+    setSortBy(null);
     setSortOrder("asc");
-    setShowNegative(false);
-    setShowZero(false);
-    setShowAvailable(false);
+    setSortAnnouncement("");
     setSearchTerm("");
-    setAppliedSearch("");
   };
 
   return (
@@ -592,90 +550,53 @@ export default function StockReportPage() {
           />
 
           <div className="border-b border-gray-200 px-4 py-3">
-            <p className="mb-3 text-xs text-gray-500">{t("Keep track of the Item Stock.")}</p>
+            <p className="mb-2.5 text-xs text-gray-500">{t("Keep track of the Item Stock.")}</p>
 
-            <div className="flex flex-wrap items-end gap-2">
+            <div className="flex flex-wrap items-end gap-3">
               <SmallSelect
+                id="stock-location-filter"
                 label="Stock Location"
                 value={stockLocation}
                 options={stockLocations}
                 onChange={setStockLocation}
               />
               <SmallSelect
+                id="stock-item-type-filter"
                 label="Item Type"
                 value={itemTypeFilter}
                 options={itemTypes}
                 onChange={setItemTypeFilter}
               />
-              <SmallSelect<FilterBy>
-                label="Filter By"
-                value={filterBy}
-                options={filterOptions}
-                onChange={setFilterBy}
-              />
-              <SmallSelect<SortBy>
-                label="Sort By"
-                value={sortBy}
-                options={sortOptions}
-                onChange={setSortBy}
-              />
-              <SmallSelect<SortOrder>
-                label="Sort Order"
-                value={sortOrder}
-                options={[
-                  { value: "asc", label: "Ascending" },
-                  { value: "desc", label: "Descending" },
-                ]}
-                onChange={setSortOrder}
+              <SmallSelect<StockStatusFilter>
+                id="stock-status-filter"
+                label="Stock Status"
+                value={stockStatus}
+                options={stockStatusOptions}
+                onChange={setStockStatus}
               />
 
-              <div className="flex flex-col gap-1">
-                <p className="text-[10px] text-gray-500">{t("Search")}</p>
+              <div className="flex min-w-[200px] flex-[1.5_1_220px] flex-col gap-1">
+                <label htmlFor="stock-search-input" className="text-xs font-medium text-slate-600">{t("Search")}</label>
                 <input
+                  id="stock-search-input"
+                  type="search"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   value={searchTerm}
                   onChange={(event) => setSearchTerm(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") setAppliedSearch(searchTerm);
-                  }}
-                  placeholder={t("Search...")}
-                  className="h-7 min-w-[190px] rounded-md border border-slate-300 bg-gray-50 px-2 text-xs outline-none"
+                  placeholder={t("Item, code, barcode, location...")}
+                  className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-xs outline-none focus:border-[#0146AD]"
                 />
               </div>
 
-              <div className="flex flex-wrap items-end gap-3 px-2">
-                <StockFlag
-                  label="Display Negative Stock Items"
-                  checked={showNegative}
-                  onChange={setShowNegative}
-                />
-                <StockFlag
-                  label="Display Zero Stock Items"
-                  checked={showZero}
-                  onChange={setShowZero}
-                />
-                <StockFlag
-                  label="Display Available Items"
-                  checked={showAvailable}
-                  onChange={setShowAvailable}
-                />
-              </div>
-
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setAppliedSearch(searchTerm)}
-                  className="h-7 rounded bg-[#0146AD] px-4 text-xs text-white"
-                >
-                  {t("Show")}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleClear}
-                  className="h-7 rounded border border-gray-300 px-4 text-xs text-gray-600"
-                >
-                  {t("Clear")}
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={handleClear}
+                className="ml-auto h-9 shrink-0 rounded-md border border-gray-300 px-4 text-xs font-semibold text-gray-600 hover:bg-gray-50"
+              >
+                {t("Clear")}
+              </button>
             </div>
           </div>
 
@@ -693,6 +614,10 @@ export default function StockReportPage() {
                 pagination
                 showActions
                 actions={{ print: true }}
+                sortKey={sortBy}
+                sortOrder={sortOrder}
+                onSort={(key, label) => handleSort(String(key), label)}
+                sortAnnouncement={sortAnnouncement}
                 onActionClick={(type, row) => {
                   if (type === "print") {
                     openPrintForm("report", {

@@ -146,3 +146,28 @@ describe("isolation and persistence", () => {
     expect(await requestPersistentStorage({ persisted: async () => { throw new Error("x"); }, persist: async () => true })).toBe(false);
   });
 });
+
+describe("terminal number blocks are never re-imported from the server", () => {
+  it("gives a second device (or wiped storage) on the same terminal id different numbers", async () => {
+    const issued: ServerLease[] = [];
+    const shared = fetchers({
+      leaseBlock: async (t: string, size: number) => {
+        issued.push(block(issued.length + 1, size, FUTURE, t));
+        return issued[issued.length - 1];
+      },
+      // A server listing of open blocks still starts at the first number, used or not.
+      activeLeases: async () => issued,
+    } as never);
+    const second = new OfflinePosDb(`test-second-${n}`);
+    try {
+      await ensureLease(db, "POS1", shared);
+      const first = [await takeNextNumber(db, "POS1"), await takeNextNumber(db, "POS1")];
+      await ensureLease(second, "POS1", shared);
+      const other = [await takeNextNumber(second, "POS1"), await takeNextNumber(second, "POS1")];
+      expect(other.filter((number) => first.includes(number))).toEqual([]);
+      expect(issued).toHaveLength(2);
+    } finally {
+      await second.delete();
+    }
+  });
+});

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Download, Filter, Printer } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, Filter, Printer } from "lucide-react";
 import toast from "react-hot-toast";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -36,14 +36,19 @@ const money = (value: unknown) => Number(value || 0).toFixed(2);
 
 const PAGE_SIZE = 10;
 
+type SortKey = "date" | "voucher_no" | "debit" | "credit";
+const voucherCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
 const actionClass =
   "flex h-9 items-center gap-1 rounded-md bg-[#0146AD] px-3 text-sm font-bold text-white transition-colors hover:bg-[#003f98]";
 const labelClass = "mb-1 block text-xs font-medium text-slate-600";
 const inputClass =
-  "h-10 w-full rounded-md border border-[#B8C7DD] bg-white px-3 text-sm text-[#0d254b] outline-none focus:border-[#0146AD] focus:ring-1 focus:ring-[#0146AD]";
-const checkboxClass = "h-5 w-5 accent-[#0146AD]";
+  "h-9 w-full rounded-md border border-[#B8C7DD] bg-white px-3 text-sm text-[#0d254b] outline-none focus:border-[#0146AD] focus:ring-1 focus:ring-[#0146AD]";
+const checkboxClass = "h-4 w-4 accent-[#0146AD]";
 const thClass =
   "border-r border-[#2f66bd] px-3 py-2 text-left text-xs font-medium uppercase text-white last:border-r-0";
+const sortableThClass =
+  "border-r border-[#2f66bd] p-0 text-left text-xs font-medium uppercase text-white last:border-r-0";
 const tdClass = "border-r border-gray-300 px-3 py-2 text-[#0d254b] last:border-r-0";
 
 export default function BankReconciliationPage() {
@@ -53,10 +58,10 @@ export default function BankReconciliationPage() {
   const [ledgerId, setLedgerId] = useState<number | undefined>(undefined);
   const [fromDate, setFromDate] = useState(firstDayOfMonth());
   const [toDate, setToDate] = useState(today());
-  const [searchType, setSearchType] = useState("");
   const [searchText, setSearchText] = useState("");
-  const [sortBy, setSortBy] = useState("all");
+  const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
+  const [sortAnnouncement, setSortAnnouncement] = useState("");
   const [displayNarration, setDisplayNarration] = useState(false);
   const [includeReconciled, setIncludeReconciled] = useState(false);
   const [data, setData] = useState<BankReconciliationData | null>(null);
@@ -104,14 +109,25 @@ export default function BankReconciliationPage() {
     setLedgerId(undefined);
     setFromDate(firstDayOfMonth());
     setToDate(today());
-    setSearchType("");
     setSearchText("");
-    setSortBy("all");
+    setSortKey(null);
     setSortOrder("asc");
+    setSortAnnouncement("");
     setDisplayNarration(false);
     setIncludeReconciled(false);
     setData(null);
     setPage(1);
+  };
+
+  const handleSort = (key: SortKey, label: string) => {
+    const nextOrder: "asc" | "desc" =
+      sortKey === key && sortOrder === "asc" ? "desc" : "asc";
+    setSortKey(key);
+    setSortOrder(nextOrder);
+    setPage(1);
+    setSortAnnouncement(
+      `Sorted by ${label}, ${nextOrder === "asc" ? "ascending" : "descending"}`,
+    );
   };
 
   const allRows = data?.rows ?? [];
@@ -123,25 +139,28 @@ export default function BankReconciliationPage() {
 
     const search = searchText.trim().toLowerCase();
     if (search) {
-      rows = rows.filter((row) => {
-        if (searchType === "voucher_no") return row.voucher_no.toLowerCase().includes(search);
-        if (searchType === "voucher_type") return row.voucher_type.toLowerCase().includes(search);
-        if (searchType === "ledger_name") return row.ledger_name.toLowerCase().includes(search);
-        return [row.voucher_no, row.voucher_type, row.ledger_name, row.narration]
-          .some((value) => String(value || "").toLowerCase().includes(search));
-      });
+      rows = rows.filter((row) =>
+        [row.voucher_no, row.voucher_type, row.ledger_name, row.narration, row.cheque_number]
+          .some((value) => String(value || "").toLowerCase().includes(search)),
+      );
     }
 
-    const sorted = [...rows];
-    if (sortBy === "voucher") {
-      sorted.sort((a, b) => a.voucher_no.localeCompare(b.voucher_no));
-    } else if (sortBy === "amount") {
-      sorted.sort((a, b) => (a.debit + a.credit) - (b.debit + b.credit));
-    } else if (sortBy !== "all") {
-      sorted.sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
-    }
-    return sortOrder === "desc" ? sorted.reverse() : sorted;
-  }, [allRows, includeReconciled, searchText, searchType, sortBy, sortOrder]);
+    if (!sortKey) return rows;
+    const factor = sortOrder === "asc" ? 1 : -1;
+    const sorted = [...rows].sort((a, b) => {
+      if (sortKey === "voucher_no") {
+        return factor * voucherCollator.compare(a.voucher_no || "", b.voucher_no || "");
+      }
+      if (sortKey === "debit") {
+        return factor * (Number(a.debit || 0) - Number(b.debit || 0));
+      }
+      if (sortKey === "credit") {
+        return factor * (Number(a.credit || 0) - Number(b.credit || 0));
+      }
+      return factor * String(a.date || "").localeCompare(String(b.date || ""));
+    });
+    return sorted;
+  }, [allRows, includeReconciled, searchText, sortKey, sortOrder]);
 
   const notReflected = useMemo(() => {
     const unreconciled = allRows.filter((row) => !row.is_reconciled && !row.is_cancelled_pair);
@@ -305,126 +324,99 @@ export default function BankReconciliationPage() {
               </div>
             </div>
 
-            <div className="flex flex-col gap-4 border-b border-slate-200 px-4 py-4 sm:px-5 sm:py-5 xl:grid xl:grid-cols-[minmax(0,1fr)_auto] xl:gap-6">
-              <div className="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-12">
-                <div className="sm:col-span-2">
-                  <label className={labelClass}>From</label>
-                  <input
-                    type="date"
-                    className={inputClass}
-                    value={fromDate}
-                    onChange={(event) => setFromDate(event.target.value)}
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className={labelClass}>To</label>
-                  <input
-                    type="date"
-                    className={inputClass}
-                    value={toDate}
-                    onChange={(event) => setToDate(event.target.value)}
-                  />
-                </div>
-                <div className="sm:col-span-4">
-                  <label className={labelClass}>Ledger <span className="text-red-500">*</span></label>
-                  <Select
-                    className={inputClass}
-                    value={ledgerId ?? ""}
-                    onChange={(event) => setLedgerId(event.target.value ? Number(event.target.value) : undefined)}
-                  >
-                    <option value="">Choose</option>
-                    {ledgers.map((ledger) => (
-                      <option key={ledger.id} value={ledger.id}>
-                        {ledger.ledger_name}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className={labelClass}>Search Type</label>
-                  <Select
-                    className={inputClass}
-                    value={searchType}
-                    onChange={(event) => setSearchType(event.target.value)}
-                  >
-                    <option value="">Choose</option>
-                    <option value="voucher_no">Voucher No</option>
-                    <option value="voucher_type">Voucher Type</option>
-                    <option value="ledger_name">Ledger Name</option>
-                  </Select>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className={labelClass}>Search</label>
-                  <input
-                    className={inputClass}
-                    placeholder="Search..."
-                    value={searchText}
-                    onChange={(event) => setSearchText(event.target.value)}
-                  />
-                </div>
-                <div className="sm:col-span-2 sm:col-start-1">
-                  <label className={labelClass}>Sort By</label>
-                  <Select
-                    className={inputClass}
-                    value={sortBy}
-                    onChange={(event) => setSortBy(event.target.value)}
-                  >
-                    <option value="all">All</option>
-                    <option value="voucher">Voucher No</option>
-                    <option value="amount">Amount</option>
-                  </Select>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className={labelClass}>Sort Order</label>
-                  <Select
-                    className={inputClass}
-                    value={sortOrder}
-                    onChange={(event) => setSortOrder(event.target.value as "asc" | "desc")}
-                  >
-                    <option value="asc">Ascending</option>
-                    <option value="desc">Descending</option>
-                  </Select>
-                </div>
+            <div className="flex flex-wrap items-end gap-3 border-b border-slate-200 px-4 py-3">
+              <div className="min-w-[190px] flex-[2_1_210px]">
+                <label htmlFor="recon-ledger" className={labelClass}>Ledger <span className="text-red-500">*</span></label>
+                <Select
+                  id="recon-ledger"
+                  className={inputClass}
+                  value={ledgerId ?? ""}
+                  onChange={(event) => setLedgerId(event.target.value ? Number(event.target.value) : undefined)}
+                >
+                  <option value="">Choose</option>
+                  {ledgers.map((ledger) => (
+                    <option key={ledger.id} value={ledger.id}>
+                      {ledger.ledger_name}
+                    </option>
+                  ))}
+                </Select>
               </div>
-
-              <div className="flex flex-col gap-4 sm:min-w-[300px] sm:flex-row sm:items-start sm:gap-7">
-                <div className="space-y-4 text-sm text-[#0d254b]">
-                  <label className="flex items-center gap-3 font-medium">
-                    <input
-                      type="checkbox"
-                      className={checkboxClass}
-                      checked={displayNarration}
-                      onChange={(event) => setDisplayNarration(event.target.checked)}
-                    />
-                    Display Narration
-                  </label>
-                  <label className="flex items-center gap-3 font-medium">
-                    <input
-                      type="checkbox"
-                      className={checkboxClass}
-                      checked={includeReconciled}
-                      onChange={(event) => setIncludeReconciled(event.target.checked)}
-                    />
-                    Include Reconciled Vouchers
-                  </label>
-                </div>
-                <div className="flex gap-3 pt-1">
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => void loadReport()}
-                    className="inline-flex h-10 w-28 items-center justify-center gap-2 rounded-md bg-[#0146AD] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#003f98] disabled:cursor-wait disabled:opacity-90"
-                  >
-                    <Filter size={16} /> {loading ? "Loading" : "Show"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleClear}
-                    className="h-10 rounded-md border border-[#0146AD] px-5 text-sm font-semibold text-[#0146AD] transition-colors hover:bg-[#eef5ff]"
-                  >
-                    Clear
-                  </button>
-                </div>
+              <div className="w-[140px] shrink-0">
+                <label htmlFor="recon-from" className={labelClass}>From</label>
+                <input
+                  id="recon-from"
+                  type="date"
+                  className={inputClass}
+                  value={fromDate}
+                  onChange={(event) => setFromDate(event.target.value)}
+                />
+              </div>
+              <div className="w-[140px] shrink-0">
+                <label htmlFor="recon-to" className={labelClass}>To</label>
+                <input
+                  id="recon-to"
+                  type="date"
+                  className={inputClass}
+                  value={toDate}
+                  onChange={(event) => setToDate(event.target.value)}
+                />
+              </div>
+              <div className="min-w-[180px] flex-[1.5_1_180px]">
+                <label htmlFor="recon-search" className={labelClass}>Search</label>
+                <input
+                  id="recon-search"
+                  type="search"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  className={inputClass}
+                  placeholder="Voucher, ledger, cheque..."
+                  value={searchText}
+                  onChange={(event) => {
+                    setSearchText(event.target.value);
+                    setPage(1);
+                  }}
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-4 pb-2 text-xs font-medium text-[#0d254b] sm:text-sm">
+                <label className="flex cursor-pointer items-center gap-2 whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    className={checkboxClass}
+                    checked={displayNarration}
+                    onChange={(event) => setDisplayNarration(event.target.checked)}
+                  />
+                  Display Narration
+                </label>
+                <label className="flex cursor-pointer items-center gap-2 whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    className={checkboxClass}
+                    checked={includeReconciled}
+                    onChange={(event) => {
+                      setIncludeReconciled(event.target.checked);
+                      setPage(1);
+                    }}
+                  />
+                  Include Reconciled
+                </label>
+              </div>
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void loadReport()}
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-[#0146AD] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#003f98] disabled:cursor-wait disabled:opacity-90"
+                >
+                  <Filter size={15} /> {loading ? "Loading" : "Show"}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="h-9 rounded-md border border-[#0146AD] px-4 text-sm font-semibold text-[#0146AD] transition-colors hover:bg-[#eef5ff]"
+                >
+                  Clear
+                </button>
               </div>
             </div>
 
@@ -440,20 +432,95 @@ export default function BankReconciliationPage() {
             )}
 
             <div className="m-4 min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-300 bg-white">
+              <div role="status" aria-live="polite" className="sr-only">
+                {sortAnnouncement}
+              </div>
               <div className="h-full overflow-auto">
                 <table className="rt-cards w-full min-w-[760px] border-collapse text-xs">
                   <thead className="sticky top-0 z-10 bg-[#0146AD]">
                     <tr>
-                      <th className={thClass}>Date</th>
-                      <th className={thClass}>Voucher No</th>
-                      <th className={thClass}>Voucher Type</th>
-                      <th className={thClass}>Cheque No</th>
-                      <th className={thClass}>Cheque Date</th>
-                      <th className={thClass}>Ledger Name</th>
-                      <th className={`${thClass} text-right`}>Debit</th>
-                      <th className={`${thClass} text-right`}>Credit</th>
-                      <th className={thClass}>Cleared On</th>
-                      <th className={thClass}>Reconciled</th>
+                      <th
+                        scope="col"
+                        aria-sort={sortKey === "date" ? (sortOrder === "asc" ? "ascending" : "descending") : undefined}
+                        className={sortableThClass}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSort("date", "Date")}
+                          className="flex min-h-9 w-full items-center gap-1 whitespace-nowrap px-3 py-2 text-left font-medium uppercase hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
+                        >
+                          Date
+                          {sortKey === "date" &&
+                            (sortOrder === "asc" ? (
+                              <ArrowUp size={12} className="shrink-0" aria-hidden="true" />
+                            ) : (
+                              <ArrowDown size={12} className="shrink-0" aria-hidden="true" />
+                            ))}
+                        </button>
+                      </th>
+                      <th
+                        scope="col"
+                        aria-sort={sortKey === "voucher_no" ? (sortOrder === "asc" ? "ascending" : "descending") : undefined}
+                        className={sortableThClass}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSort("voucher_no", "Voucher No")}
+                          className="flex min-h-9 w-full items-center gap-1 whitespace-nowrap px-3 py-2 text-left font-medium uppercase hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
+                        >
+                          Voucher No
+                          {sortKey === "voucher_no" &&
+                            (sortOrder === "asc" ? (
+                              <ArrowUp size={12} className="shrink-0" aria-hidden="true" />
+                            ) : (
+                              <ArrowDown size={12} className="shrink-0" aria-hidden="true" />
+                            ))}
+                        </button>
+                      </th>
+                      <th scope="col" className={thClass}>Voucher Type</th>
+                      <th scope="col" className={thClass}>Cheque No</th>
+                      <th scope="col" className={thClass}>Cheque Date</th>
+                      <th scope="col" className={thClass}>Ledger Name</th>
+                      <th
+                        scope="col"
+                        aria-sort={sortKey === "debit" ? (sortOrder === "asc" ? "ascending" : "descending") : undefined}
+                        className={sortableThClass}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSort("debit", "Debit")}
+                          className="flex min-h-9 w-full items-center justify-end gap-1 whitespace-nowrap px-3 py-2 text-right font-medium uppercase hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
+                        >
+                          Debit
+                          {sortKey === "debit" &&
+                            (sortOrder === "asc" ? (
+                              <ArrowUp size={12} className="shrink-0" aria-hidden="true" />
+                            ) : (
+                              <ArrowDown size={12} className="shrink-0" aria-hidden="true" />
+                            ))}
+                        </button>
+                      </th>
+                      <th
+                        scope="col"
+                        aria-sort={sortKey === "credit" ? (sortOrder === "asc" ? "ascending" : "descending") : undefined}
+                        className={sortableThClass}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSort("credit", "Credit")}
+                          className="flex min-h-9 w-full items-center justify-end gap-1 whitespace-nowrap px-3 py-2 text-right font-medium uppercase hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
+                        >
+                          Credit
+                          {sortKey === "credit" &&
+                            (sortOrder === "asc" ? (
+                              <ArrowUp size={12} className="shrink-0" aria-hidden="true" />
+                            ) : (
+                              <ArrowDown size={12} className="shrink-0" aria-hidden="true" />
+                            ))}
+                        </button>
+                      </th>
+                      <th scope="col" className={thClass}>Cleared On</th>
+                      <th scope="col" className={thClass}>Reconciled</th>
                     </tr>
                   </thead>
                   <tbody>

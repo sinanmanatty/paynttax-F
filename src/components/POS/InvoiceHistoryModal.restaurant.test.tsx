@@ -77,10 +77,8 @@ describe("Restaurant POS saved-bill reprint", () => {
     );
     await screen.findByText("INV-0007");
     fireEvent.click(screen.getAllByRole("button", { name: /Print/i })[0]);
-    await screen.findByText("Select Printer Type");
-    fireEvent.click(screen.getByText("Thermal Print"));
-
     await waitFor(() => expect(openPrintForm).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText("Select Printer Type")).toBeNull();   // POS always prints thermal
     const [type, data] = openPrintForm.mock.calls[0];
     expect(type).toBe("invoice");
     expect(data).toMatchObject({

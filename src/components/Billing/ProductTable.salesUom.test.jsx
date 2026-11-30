@@ -17,6 +17,7 @@ vi.mock("../../services/creations/taxComponentService", () => ({ getAllTaxCompon
 vi.mock("../../services/inventory/batchService", () => ({ getBatchByBarcode: () => Promise.resolve(null) }));
 vi.mock("../../services/inventory/StockService", () => ({
   getSalesStockAvailability: () => Promise.resolve({ data: { data: { available_base_qty: "25" } } }),
+  getStockReport: () => Promise.resolve({ data: { data: [] } }),
 }));
 vi.mock("../../services/creations/productUomService", () => ({
   getProductUnits: () => Promise.resolve({ data: { base_unit_id: 12, data: [

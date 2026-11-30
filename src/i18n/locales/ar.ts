@@ -886,6 +886,15 @@ const ar = {
     "DETAILS.TAXAMOUNT": "مبلغ الضريبة",
     "DETAILS.DISCOUNT": "الخصم",
     "DETAILS.NETAMOUNT": "صافي المبلغ",
+    "SUB TOTAL": "المجموع الفرعي",
+    "TAXABLE VALUE": "القيمة الخاضعة للضريبة",
+    "ROUND OFF": "التقريب",
+    "GRAND TOTAL": "الإجمالي الكلي",
+    "SALESMAN": "البائع",
+    "TAX SUMMARY": "ملخص الضريبة",
+    "Taxable": "الخاضع للضريبة",
+    "Item / Qty × Rate": "الصنف / الكمية x السعر",
+    "Ph": "هاتف",
   },
 };
 

@@ -35,6 +35,12 @@ interface Props {
   /** Service Invoice: offer only service / non-inventory items -- the same
    *  rule the backend enforces (stockRepository.is_inventory_tracked). */
   serviceOnly?: boolean;
+  /** Selected location stock quantities so item search matches location stock checks. */
+  locationStock?: Record<number, { qty: number; unit?: string }>;
+  /** Optional selected location label shown beside per-location stock. */
+  stockLocationName?: string;
+  /** The selected location's stock could not be loaded: say so, never show the company figure. */
+  stockUnavailable?: boolean;
 }
 
 export const isServiceOrNonInventoryProduct = (p: Pick<Product, "item_type" | "is_non_inventory">) =>
@@ -112,6 +118,9 @@ export default function ProductSearchInput({
   forPurchase = false,
   onBarcode,
   serviceOnly = false,
+  locationStock,
+  stockLocationName,
+  stockUnavailable = false,
 }: Props) {
   const businessCategory = useAuthStore((state) => state.businessCategory);
   const canUseElectronics = businessCategory === "HYPERMARKET";
@@ -312,24 +321,46 @@ export default function ProductSearchInput({
                   </p>
                 )}
                 <div className="flex items-center gap-4 mt-1">
-                  {isProductInventoryTracked(p) ? (
-                    p.stock_qty !== undefined && p.stock_qty !== null ? (
-                      <span className={`text-xs font-medium ${getStockToneClass(p.stock_qty)}`}>
-                        Stock ({p.stock_unit || p.unit_name || "Nos"}) :{" "}
-                        <strong>
-                          {p.stock_qty} {p.stock_unit || p.unit_name || "Nos"}
-                        </strong>
-                      </span>
-                    ) : (
+                  {(() => {
+                    const hasLocStock = Boolean(
+                      locationStock && Object.prototype.hasOwnProperty.call(locationStock, p.id),
+                    );
+                    const stockQty = hasLocStock ? locationStock![p.id].qty : p.stock_qty;
+                    const stockUnit =
+                      (hasLocStock ? locationStock![p.id].unit : undefined) ||
+                      p.stock_unit ||
+                      p.unit_name ||
+                      "Nos";
+                    if (!isProductInventoryTracked(p)) {
+                      return (p.item_type || "product").toLowerCase() === "service" ? (
+                        <span className="text-xs font-medium text-gray-500">Service item</span>
+                      ) : (
+                        <span className="text-xs font-medium text-gray-500">Non-inventory item</span>
+                      );
+                    }
+                    if (stockUnavailable) {
+                      return (
+                        <span className="text-xs font-medium text-gray-500">
+                          Stock : <strong>Unavailable</strong>
+                        </span>
+                      );
+                    }
+                    if (stockQty !== undefined && stockQty !== null) {
+                      return (
+                        <span className={`text-xs font-medium ${getStockToneClass(stockQty)}`}>
+                          Stock ({stockUnit}{hasLocStock && stockLocationName ? ` · ${stockLocationName}` : ""}) :{" "}
+                          <strong>
+                            {stockQty} {stockUnit}
+                          </strong>
+                        </span>
+                      );
+                    }
+                    return (
                       <span className="text-xs font-medium text-gray-500">
                         Stock : <strong>No stock info</strong>
                       </span>
-                    )
-                  ) : (p.item_type || "product").toLowerCase() === "service" ? (
-                    <span className="text-xs font-medium text-gray-500">Service item</span>
-                  ) : (
-                    <span className="text-xs font-medium text-gray-500">Non-inventory item</span>
-                  )}
+                    );
+                  })()}
                   <span className="text-xs font-medium text-gray-600">
                     Rate :{" "}
                     <strong>

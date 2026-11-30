@@ -27,6 +27,18 @@ import { backdropDismiss } from "../../utils/backdropDismiss";
 import { activePaymentModes } from "../../services/billing/paymentModes";
 import { customerLedgerBalanceTone, formatCustomerLedgerBalance, type CustomerLedgerBalance } from "./useCustomers";
 
+const ATTACHMENT_HEADINGS: Partial<Record<PageType, string>> = {
+  quotation: "Attach File(s) to Quotation",
+  sales_order: "Attach File(s) to Sales Order",
+  delivery_note: "Attach File(s) to Delivery Note",
+  proforma_invoice: "Attach File(s) to Proforma Invoice",
+  sales_return: "Attach File(s) to Sales Return",
+  purchase: "Attach File(s) to Purchase",
+  purchase_order: "Attach File(s) to Purchase Order",
+  purchase_return: "Attach File(s) to Purchase Return",
+  stock_adjustment_create: "Attach File(s) to Stock Adjustment",
+};
+
 interface Props {
   type?: PageType;
   saleTotal: number;
@@ -409,7 +421,9 @@ export default function PaymentSection({
 
       {config.showAttachment && (
         <div className="space-y-2">
-          <h3 className="text-xs text-[#1f2d5a]">Attach File(s) to Invoice</h3>
+          <h3 className="text-xs text-[#1f2d5a]">
+            {ATTACHMENT_HEADINGS[type] ?? "Attach File(s) to Invoice"}
+          </h3>
 
           <div className="flex items-center gap-3">
             <input

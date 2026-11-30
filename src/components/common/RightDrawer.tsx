@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 type Props = {
@@ -41,7 +42,9 @@ export default function RightDrawer({
     return () => { document.body.style.overflow = ""; };
   }, [open]);
 
-  return (
+  if (!open) return null;
+
+  const content = (
     <>
       {/* OVERLAY */}
       {open && (
@@ -62,7 +65,14 @@ export default function RightDrawer({
           className={`flex shrink-0 justify-between items-center text-white px-4 py-3 ${headerClassName}`}
         >
           <h2 className="text-sm font-semibold">{title}</h2>
-          <X className="cursor-pointer" onClick={onClose} />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded p-1 hover:bg-white/10"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
 
         {/* BODY */}
@@ -94,4 +104,6 @@ export default function RightDrawer({
       </div>
     </>
   );
+
+  return typeof document !== "undefined" ? createPortal(content, document.body) : content;
 }

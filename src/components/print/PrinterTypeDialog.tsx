@@ -12,6 +12,8 @@ type Props = {
   open: boolean;
   onClose: () => void;
   onSelect: (type: PrinterType) => void;
+  /** Skip the chooser and print straight away in this mode (e.g. POS is always thermal). */
+  forceMode?: PrinterType;
 };
 
 const OPTIONS: Array<{ value: PrinterType; label: string }> = [
@@ -20,9 +22,9 @@ const OPTIONS: Array<{ value: PrinterType; label: string }> = [
   { value: "dot_matrix", label: "Dot Matrix Print" },
 ];
 
-export default function PrinterTypeDialog({ open, onClose, onSelect }: Props) {
+export default function PrinterTypeDialog({ open, onClose, onSelect, forceMode }: Props) {
   const { settings, saveStatus } = usePrintSettings();
-  const skipDialog = settings.askPrinterType === false;
+  const skipDialog = Boolean(forceMode) || settings.askPrinterType === false;
   const autoSelected = useRef(false);
 
   // "Ask printer type" is off in Print Settings: print straight away with
@@ -34,10 +36,10 @@ export default function PrinterTypeDialog({ open, onClose, onSelect }: Props) {
       autoSelected.current = false;
       return;
     }
-    if (!skipDialog || saveStatus === "loading" || autoSelected.current) return;
+    if (!skipDialog || (!forceMode && saveStatus === "loading") || autoSelected.current) return;
     autoSelected.current = true;
-    onSelect(settings.printMode);
-  }, [open, skipDialog, saveStatus, settings.printMode, onSelect]);
+    onSelect(forceMode ?? settings.printMode);
+  }, [open, skipDialog, forceMode, saveStatus, settings.printMode, onSelect]);
 
   if (!open || skipDialog) return null;
 

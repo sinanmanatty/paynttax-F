@@ -84,6 +84,7 @@ const columns: Column<StockAdjustmentListRow>[] = [
           {formatAmount(row.amount)} INR
         </span>
       ),
+    renderTotal: (total) => `${formatAmount(total)} INR`,
   },
   {
     key: "status",
@@ -219,7 +220,7 @@ export default function StockAdjustmentReportPage() {
 
   return (
     <Layout>
-      <div className="space-y-3">
+      <div className="min-w-0 space-y-3">
         <Breadcrumb type="stock_adjustment_report" />
 
         <MineWhiteBody>
@@ -329,7 +330,7 @@ export default function StockAdjustmentReportPage() {
             </div>
           </div>
 
-          <div className="p-4">
+          <div className="min-w-0 p-4">
             {loading ? (
               <div className="py-10 text-center text-sm text-gray-400">
                 {t("Loading stock adjustments...")}

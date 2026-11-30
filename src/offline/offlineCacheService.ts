@@ -56,18 +56,35 @@ export type LeaseOutcome =
   | { leased: true; remaining: number }
   | { leased: false; reason: "enough" | "offline" | "cap" | "error"; remaining: number };
 
+const inFlightLeaseByTerminal = new Map<string, Promise<LeaseOutcome>>();
+
 /** Lease a new block when no active block exists or fewer than LOW_WATERMARK numbers remain. */
 export async function ensureLease(db: OfflinePosDb, terminalId: string, f: Fetchers, now = Date.now()): Promise<LeaseOutcome> {
-  const remaining = await remainingNumbers(db, terminalId, now);
-  if (remaining >= LOW_WATERMARK) return { leased: false, reason: "enough", remaining };
-  if (!isOnline()) return { leased: false, reason: "offline", remaining };
+  const flightKey = `${db.name}:${terminalId}`;
+  const existingCall = inFlightLeaseByTerminal.get(flightKey);
+  if (existingCall) return existingCall;
+
+  const task = (async (): Promise<LeaseOutcome> => {
+    const remaining = await remainingNumbers(db, terminalId, now);
+    if (remaining >= LOW_WATERMARK) return { leased: false, reason: "enough", remaining };
+    if (!isOnline()) return { leased: false, reason: "offline", remaining };
+    // Never re-import blocks the server lists as open: it cannot know which numbers were
+    // already printed offline, so another till (or wiped storage) would reuse them.
+    try {
+      await saveLease(db, await f.leaseBlock(terminalId, LEASE_SIZE));
+    } catch (err) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      return { leased: false, reason: status === 409 ? "cap" : "error", remaining };
+    }
+    return { leased: true, remaining: await remainingNumbers(db, terminalId, now) };
+  })();
+
+  inFlightLeaseByTerminal.set(flightKey, task);
   try {
-    await saveLease(db, await f.leaseBlock(terminalId, LEASE_SIZE));
-  } catch (err) {
-    const status = (err as { response?: { status?: number } })?.response?.status;
-    return { leased: false, reason: status === 409 ? "cap" : "error", remaining };
+    return await task;
+  } finally {
+    inFlightLeaseByTerminal.delete(flightKey);
   }
-  return { leased: true, remaining: await remainingNumbers(db, terminalId, now) };
 }
 
 export async function pendingBillCount(db: OfflinePosDb): Promise<number> {

@@ -23,18 +23,18 @@ export function findUnmappedTaxLines<T extends TaxMappableLine>(lines: readonly 
   return lines.filter(isUnmappedTaxLine);
 }
 
-/** Save-time message for a PO conversion that still has VAT lines without a Tax; null when all are classified. */
-export function unmappedTaxSaveMessage(lines: readonly TaxMappableLine[]): string | null {
+/** Save-time message for a PO conversion that still has taxed lines without a Tax; null when all are classified. */
+export function unmappedTaxSaveMessage(lines: readonly TaxMappableLine[], taxLabel = "VAT"): string | null {
   const unmapped = findUnmappedTaxLines(lines);
   if (unmapped.length === 0) return null;
   const first = unmapped[0];
   const name = first.product_name || "A line";
   const more = unmapped.length > 1 ? ` (and ${unmapped.length - 1} more)` : "";
-  return `${name}${more}: ${Number(first.tax_pct)}% VAT is not mapped to a Tax Master entry. Select the Tax on the line before saving.`;
+  return `${name}${more}: ${Number(first.tax_pct)}% ${taxLabel} is not mapped to a Tax Master entry. Select the Tax on the line before saving.`;
 }
 
 /** Load-time notice for the lines the server could not classify; null when nothing needs the user's attention. */
-export function unmappedTaxLoadMessage(prefillItems: readonly TaxMappableLine[]): string | null {
+export function unmappedTaxLoadMessage(prefillItems: readonly TaxMappableLine[], taxLabel = "VAT"): string | null {
   const unmapped = findUnmappedTaxLines(prefillItems);
   if (unmapped.length === 0) return null;
   const ambiguous = unmapped.filter((line) => line.tax_resolution === "ambiguous").length;
@@ -45,5 +45,5 @@ export function unmappedTaxLoadMessage(prefillItems: readonly TaxMappableLine[])
       : ambiguous === unmapped.length
         ? "more than one Tax Master entry fits that rate"
         : "the Tax Master entry is ambiguous, missing or its jurisdiction is undetermined";
-  return `${unmapped.length} line(s) carry VAT without a Tax: ${reason}. Select the Tax on each line before saving.`;
+  return `${unmapped.length} line(s) carry ${taxLabel} without a Tax: ${reason}. Select the Tax on each line before saving.`;
 }

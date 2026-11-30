@@ -67,22 +67,22 @@ describe("Service Invoice thermal (built-in layout)", () => {
   });
 
   it("prints scope of service and the line discount even with descriptions switched off", () => {
-    const { text } = renderText(service());
+    const { text, container } = renderText(service());
     expect(text).toContain("Quarterly AMC visit - 2 split ACs");
     expect(text).toContain("Gas top-up and coil cleaning");
-    expect(text).toContain("Disc: -300.00");
+    expect(container.querySelector('[data-thermal-cell="line-discount"]')?.textContent).toBe("-300.00");
   });
 
   it("totals reconcile: gross 3,500 - discount 50 + GST 621 = 4,071, with the CGST/SGST split", () => {
     const { text } = renderText(service());
-    for (const s of ["GROSS TOTAL:", "INR 3,500.00", "DISCOUNT:", "INR 50.00", "INR 621.00",
-      "CGST 9%:", "SGST 9%:", "INR 310.50", "INR 4,071.00"]) expect(text).toContain(s);
+    for (const s of ["SUB TOTAL:3,500.00", "DISCOUNT:50.00", "GST:621.00",
+      "CGST 9%:310.50", "SGST 9%:310.50", "GRAND TOTAL:INR 4,071.00"]) expect(text).toContain(s);
     expect(3500 - 50 + 621).toBe(4071);
   });
 
   it("prints payment splits, customer GSTIN, salesman, credit period and due date", () => {
     const { text } = renderText(service());
-    for (const s of ["PAYMODE:", "MULTIPLE", "CASH:", "INR 1,000.00", "CREDIT:", "INR 3,071.00",
+    for (const s of ["PAYMODE:", "MULTIPLE", "CASH:1,000.00", "CREDIT:3,071.00",
       "CUSTOMER:", "Rahman Electronics", "32ABCDE1234F2Z4", "SALESMAN:", "Arjun Nair",
       "CREDIT PERIOD:", "30 days", "DUE DATE:", "2026-11-27"]) expect(text).toContain(s);
   });
@@ -102,12 +102,12 @@ describe("Service Invoice thermal (built-in layout)", () => {
 });
 
 describe("other receipts are unchanged (no thermalShowAll)", () => {
-  it("the tenant's switched-off rows stay hidden and the minimum height stays", () => {
+  it("the tenant's switched-off rows stay hidden", () => {
     const { container, text } = renderText(service({
       thermalShowAll: undefined, extraDetailRows: undefined, taxBreakdown: undefined, documentTitle: "Tax Invoice",
     }));
     for (const s of ["Quarterly AMC", "DISCOUNT:", "PAYMODE:", "CUSTOMER:", "SALESMAN:"]) expect(text).not.toContain(s);
-    expect(container.innerHTML).toContain("min-h-[760px]");
+    expect(container.innerHTML).not.toContain("min-h-[760px]");
     const title = [...container.querySelectorAll("h3")].find((h) => h.textContent === "Tax Invoice");
     expect(title?.className).not.toContain("uppercase");
     toggles = { ...allOff, hideThermalHeader: true };

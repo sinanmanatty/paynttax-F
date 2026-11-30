@@ -208,7 +208,7 @@ export default function StockTableLayout({
   };
 
   return (
-    <div>
+    <div className="min-w-0">
       <div className="mb-2">
         <Breadcrumb type={breadcrumbType} />
       </div>
@@ -235,7 +235,7 @@ export default function StockTableLayout({
 
         <SearchAndNavigateRow columns={filterColumns} onFilter={applyFilter} />
 
-        <div className="p-4">
+        <div className="min-w-0 p-4">
           {loading ? (
             <div className="py-10 text-center text-sm text-gray-400">
               Loading stock data...

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasPayableItems, posLineTaxId } from "./posCheckoutGuards";
+import { hasPayableItems, isKnownOutOfStock, posLineTaxId, posStockFor } from "./posCheckoutGuards";
 
 describe("hasPayableItems", () => {
   it("is false for an empty or missing cart", () => {
@@ -31,5 +31,23 @@ describe("posLineTaxId", () => {
   });
   it("never re-rates KOT-sourced bills", () => {
     expect(posLineTaxId(line, true)).toBeUndefined();
+  });
+});
+
+describe("POS stock lookup", () => {
+  it("is unknown, never 0, when the stock report could not be loaded", () => {
+    expect(posStockFor(null, 5)).toBeNull();
+    expect(isKnownOutOfStock(posStockFor(null, 5))).toBe(false);
+  });
+  it("reads the loaded figure and treats a product missing from the report as 0", () => {
+    const map = new Map([[5, 3]]);
+    expect(posStockFor(map, 5)).toBe(3);
+    expect(posStockFor(map, 6)).toBe(0);
+  });
+  it("is out of stock only for a known figure of 0 or less", () => {
+    expect(isKnownOutOfStock(0)).toBe(true);
+    expect(isKnownOutOfStock(-2)).toBe(true);
+    expect(isKnownOutOfStock(1)).toBe(false);
+    expect(isKnownOutOfStock(undefined)).toBe(true);
   });
 });

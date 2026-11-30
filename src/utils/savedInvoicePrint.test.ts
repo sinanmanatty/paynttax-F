@@ -9,6 +9,11 @@ vi.mock("../services/creations/customerService", () => ({
   getCustomerById: vi.fn(async () => ({ data: {} })),
 }));
 
+const { getEmployees } = vi.hoisted(() => ({
+  getEmployees: vi.fn(async () => ({ data: { data: [{ id: 6, name: "Anu" }] } })),
+}));
+vi.mock("../services/creations/employeeService", () => ({ getEmployees }));
+
 vi.mock("./printCompanyProfile", () => ({
   createBasePrintSnapshot: async (b: Record<string, unknown>) => ({
     ...b,
@@ -124,5 +129,31 @@ describe("buildSavedInvoicePrintSnapshot", () => {
     // historical rows without an adjustment keep printing exactly as before
     const legacy: any = await buildSavedInvoicePrintSnapshot({ ...full, adjustment_amount: undefined }, [] as any);
     expect(Number(legacy.adjustment ?? 0)).toBe(0);
+  });
+
+  it("forwards the saved tax components so a reprint keeps the CGST/SGST split", async () => {
+    const components = [
+      { component_name: "CGST", component_rate: 9, component_amount: 27 },
+      { component_name: "SGST", component_rate: 9, component_amount: 27 },
+    ];
+    const snap = await buildSavedInvoicePrintSnapshot(
+      { ...full, items: [{ ...full.items[0], components }] }, []);
+    expect(snap.items[0].components).toEqual(components);
+    const legacy = await buildSavedInvoicePrintSnapshot(full, []);
+    expect(legacy.items[0].components).toEqual([]);
+  });
+
+  it("prints the saved employee as salesman", async () => {
+    const snap = await buildSavedInvoicePrintSnapshot({ ...full, employee_id: 6 }, []);
+    expect(snap.salesman).toBe("Anu");
+  });
+
+  it("leaves salesman blank for no, unknown or unreadable employee", async () => {
+    getEmployees.mockClear();
+    expect((await buildSavedInvoicePrintSnapshot(full, [])).salesman).toBe("");
+    expect(getEmployees).not.toHaveBeenCalled();
+    expect((await buildSavedInvoicePrintSnapshot({ ...full, employee_id: 99 }, [])).salesman).toBe("");
+    getEmployees.mockRejectedValueOnce(new Error("offline"));
+    expect((await buildSavedInvoicePrintSnapshot({ ...full, employee_id: 6 }, [])).salesman).toBe("");
   });
 });

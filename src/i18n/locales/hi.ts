@@ -886,6 +886,15 @@ const hi = {
     "DETAILS.TAXAMOUNT": "विवरण.TAXAMOUNT",
     "DETAILS.DISCOUNT": "विवरण.छूट",
     "DETAILS.NETAMOUNT": "विवरण.NETAMOUNT",
+    "SUB TOTAL": "उप योग",
+    "TAXABLE VALUE": "कर योग्य मूल्य",
+    "ROUND OFF": "राउंड ऑफ",
+    "GRAND TOTAL": "कुल योग",
+    "SALESMAN": "विक्रेता",
+    "TAX SUMMARY": "कर सारांश",
+    "Taxable": "कर योग्य",
+    "Item / Qty × Rate": "वस्तु / मात्रा x दर",
+    "Ph": "फ़ोन",
   },
 };
 

@@ -20,3 +20,14 @@ export function posLineTaxId(
 export function hasPayableItems(cart: Array<{ qty?: unknown }> | null | undefined): boolean {
   return (cart ?? []).some((item) => Number(item?.qty ?? 0) > 0);
 }
+
+// Stock figure for a POS item. null means the stock report could not be loaded (not yet, 403,
+// offline): unknown, which must never be shown or enforced as 0.
+export function posStockFor(stockByProductId: Map<number, number> | null, productId: unknown): number | null {
+  return stockByProductId === null ? null : stockByProductId.get(Number(productId)) ?? 0;
+}
+
+// Only a known figure blocks a sale here; with unknown stock the server's posting check decides.
+export function isKnownOutOfStock(stock: unknown): boolean {
+  return stock !== null && !(Number(stock) > 0);
+}

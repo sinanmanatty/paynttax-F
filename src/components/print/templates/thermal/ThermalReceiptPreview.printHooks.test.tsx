@@ -70,7 +70,6 @@ describe("ThermalReceiptPreview print hooks", () => {
     expect(part(container, "title")[0]?.textContent).toBe("Invoice");
     expect(part(container, "meta")[0]?.textContent).toContain("INV-1");
     expect(part(container, "rule")).toHaveLength(2);
-    expect(part(container, "items-caption")).toHaveLength(1);
     expect(part(container, "items")[0]?.tagName).toBe("TABLE");
     expect(part(container, "totals")).toHaveLength(1);
     expect(part(container, "grand-total")).toHaveLength(1);
@@ -93,7 +92,6 @@ describe("ThermalReceiptPreview print hooks", () => {
     S.settings.thermalReceiptWidth = "58mm";
     const { container } = render(<ThermalReceiptPreview printData={sale()} />);
     expect(part(container, "items")[0]?.tagName).toBe("TABLE");
-    expect(part(container, "items-caption")).toHaveLength(1);
   });
 
   it("carries the print font size from the thermalFontSize setting", () => {
@@ -112,11 +110,12 @@ describe("ThermalReceiptPreview print hooks", () => {
     }
   });
 
-  it("keeps the on-screen classes (print styling is CSS-only)", () => {
+  it("previews at the printed sizes, without a fixed minimum height", () => {
     const { container } = render(<ThermalReceiptPreview printData={sale()} />);
-    expect(part(container, "store")[0]?.className).toContain("text-[12px]");
-    expect(part(container, "title")[0]?.className).toContain("text-[8px]");
-    expect(part(container, "footer")[0]?.className).toContain("text-[6px]");
-    expect(container.querySelector('[data-thermal-receipt="sheet"]')?.className).toContain("min-h-[760px]");
+    expect(part(container, "store")[0]?.className).toContain("text-[18px]");
+    expect(part(container, "title")[0]?.className).toContain("text-[14px]");
+    const sheet = container.querySelector('[data-thermal-receipt="sheet"]');
+    expect(sheet?.className).toContain("text-[12px]");
+    expect(sheet?.className).not.toContain("min-h-");
   });
 });

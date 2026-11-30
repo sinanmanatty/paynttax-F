@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import Layout from "../../components/layout/Layout";
@@ -41,12 +41,30 @@ type TransactionFieldBag = TransactionOut & {
   number?: string;
 };
 
-function fmtDate(iso?: string): string {
-  if (!iso) return "—";
+function fmtDate(iso?: string, createdAt?: string): string {
+  // A midnight value is a date-only document date: its day is authoritative (a backdated
+  // invoice must not show its entry day), and it is not shifted by the browser time zone.
+  const dateOnly = iso?.match(/^(\d{4})-(\d{2})-(\d{2})T00:00:00(?:\.0+)?(?:Z|\+00:00)?$/);
+  let source = iso || createdAt;
+  if (dateOnly) {
+    const [, year, month, day] = dateOnly.map(Number);
+    const documentDay = new Date(year, month - 1, day);
+    const entered = createdAt ? new Date(createdAt) : null;
+    // Borrow the entry time only when the document was entered on its own date.
+    if (!entered || entered.toDateString() !== documentDay.toDateString()) {
+      return documentDay.toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+    }
+    source = createdAt;
+  }
+  if (!source) return "—";
 
-  const date = new Date(iso);
+  const date = new Date(source);
 
-  if (Number.isNaN(date.getTime())) return iso;
+  if (Number.isNaN(date.getTime())) return source;
 
   return date.toLocaleString("en-GB", {
     day: "2-digit",
@@ -106,7 +124,7 @@ function mapTransaction(transaction: TransactionOut) {
     invoice: invoiceNo,
     customer: transaction.customer_name || "—",
     initials: getInitials(transaction.customer_name),
-    date: fmtDate(transaction.date),
+    date: fmtDate(transaction.date, transaction.created_at),
     rawDate: transaction.date || "",
     method: getPaymentMethod(transaction.payment_method),
     total: fmtMoney(transaction.sub_total, currency),
@@ -118,7 +136,7 @@ function mapTransaction(transaction: TransactionOut) {
     info: [
       { label: "Document Type", value: "Invoice" },
       { label: "Invoice No", value: invoiceNo },
-      { label: "Date", value: fmtDate(transaction.date) },
+      { label: "Date", value: fmtDate(transaction.date, transaction.created_at) },
       { label: "Customer", value: transaction.customer_name || "—" },
       { label: "Phone", value: transaction.phone || "—" },
       { label: "TRN No", value: transaction.trn_no || "—" },
@@ -150,7 +168,7 @@ function mapTransaction(transaction: TransactionOut) {
     ],
 
     details: transaction.items.map((item) => ({
-      date: fmtDate(transaction.date),
+      date: fmtDate(transaction.date, transaction.created_at),
       product: item.product_name,
       code: item.product_code || "—",
       qty: String(item.qty),
@@ -180,11 +198,19 @@ export default function TransactionHistoryPage() {
   const statusParam = (searchParams.get("status") || "").trim().toLowerCase();
   const dateMode = searchParams.get("date");
 
+  const defaultFrom = dateMode === "all" ? "" : today;
+  const defaultTo = dateMode === "all" ? "" : today;
+  const loadedRangeRef = useRef({ fromDate: defaultFrom, toDate: defaultTo });
+
   const loadTransactions = (params?: {
     from_date?: string;
     to_date?: string;
   }) => {
     setLoading(true);
+    loadedRangeRef.current = {
+      fromDate: params?.from_date || "",
+      toDate: params?.to_date || "",
+    };
 
     getTransactionHistory({
       ...params,
@@ -192,7 +218,14 @@ export default function TransactionHistoryPage() {
     })
       .then((res) => {
         const raw: TransactionOut[] = res?.data?.data ?? [];
-        setTransactions(raw.filter(isInvoiceTransaction).map(mapTransaction));
+        const mapped = raw
+          .filter(isInvoiceTransaction)
+          .sort((a, b) => {
+            const cmp = String(b.date || "").localeCompare(String(a.date || ""));
+            return cmp !== 0 ? cmp : b.id - a.id;
+          })
+          .map(mapTransaction);
+        setTransactions(mapped);
       })
       .catch(() => {
         setTransactions([]);
@@ -299,7 +332,7 @@ export default function TransactionHistoryPage() {
         <Breadcrumb type="transaction_report" />
         <ModuleTabs type="billing" />
 
-        <div className="rounded-xl bg-white shadow">
+        <div className="min-w-0 rounded-xl bg-white shadow">
           <BillingHeaderCard
             type="transaction_report"
             title="Transaction Report"
@@ -315,15 +348,31 @@ export default function TransactionHistoryPage() {
             initialFromDate={dateMode === "all" ? undefined : today}
             initialToDate={dateMode === "all" ? undefined : today}
             onFilter={(filters) => {
-              if (filters?.fromDate || filters?.toDate) {
+              if (!filters) {
+                applyFilter(null);
+                if (
+                  loadedRangeRef.current.fromDate !== defaultFrom ||
+                  loadedRangeRef.current.toDate !== defaultTo
+                ) {
+                  loadTransactions(
+                    dateMode === "all"
+                      ? undefined
+                      : { from_date: today, to_date: today },
+                  );
+                }
+                return;
+              }
+              const nextFrom = filters.fromDate || "";
+              const nextTo = filters.toDate || "";
+              applyFilter({ type: filters.type, value: filters.value });
+              if (
+                nextFrom !== loadedRangeRef.current.fromDate ||
+                nextTo !== loadedRangeRef.current.toDate
+              ) {
                 loadTransactions({
-                  from_date: filters.fromDate,
-                  to_date: filters.toDate,
+                  from_date: nextFrom || undefined,
+                  to_date: nextTo || undefined,
                 });
-              } else if (!filters) {
-                loadTransactions({ from_date: today, to_date: today });
-              } else {
-                applyFilter({ ...filters, dateKey: "rawDate" });
               }
             }}
           />

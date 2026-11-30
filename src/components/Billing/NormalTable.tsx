@@ -1,9 +1,11 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Pencil,
   Trash2,
   ChevronDown,
   ChevronUp,
+  ArrowUp,
+  ArrowDown,
   Printer,
   FileText,
   Clock,
@@ -36,6 +38,8 @@ export type Column<T> = {
   renderTotal?: (total: number, rows?: T[]) => React.ReactNode;
   /** Text alignment for both the header cell and body cells (default: left). */
   align?: "left" | "center" | "right";
+  /** Allow sorting on this column when NormalTable is wired with `onSort`. */
+  sortable?: boolean;
   /** Progressive disclosure: omit this column entirely from the mobile card
    * view below md: (desktop table is unaffected). For low-priority columns
    * (e.g. Country) that clutter a stacked card but are fine in a wide table. */
@@ -100,6 +104,10 @@ type Props<T> = {
   cardsBelowDesktop?: boolean;
   /** While true and there are no rows yet, show "Loading…" instead of the empty-state illustration. */
   loading?: boolean;
+  sortKey?: keyof T | string | null;
+  sortOrder?: "asc" | "desc";
+  onSort?: (key: keyof T | string, label: string) => void;
+  sortAnnouncement?: string;
 };
 
 export default function NormalTable<T extends object>({
@@ -121,6 +129,10 @@ export default function NormalTable<T extends object>({
   actionsWidth,
   cardsBelowDesktop = false,
   loading = false,
+  sortKey = null,
+  sortOrder = "asc",
+  onSort,
+  sortAnnouncement = "",
 }: Props<T>) {
   const { t } = useLanguage();
   const [page, setPage] = useState(1);
@@ -149,6 +161,10 @@ export default function NormalTable<T extends object>({
     : safeData;
 
   const totalPages = Math.max(1, Math.ceil(safeData.length / limit));
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
 
   const totals: Record<string, number | string> =
     customTotals
@@ -486,12 +502,17 @@ export default function NormalTable<T extends object>({
 
   return (
     <div
-      className={`w-full overflow-hidden rounded-lg border border-gray-300 bg-white print:overflow-visible print:rounded-none print:border-0 ${
+      className={`min-w-0 w-full overflow-hidden rounded-lg border border-gray-300 bg-white print:overflow-visible print:rounded-none print:border-0 ${
         shouldFillHeight
           ? "flex min-h-0 flex-1 flex-col md:min-h-[calc(100dvh-335px)]"
           : ""
       }`}
     >
+      {onSort && (
+        <div role="status" aria-live="polite" className="sr-only">
+          {sortAnnouncement}
+        </div>
+      )}
       <div
         className={`${shouldFillHeight ? "min-h-0 w-full min-w-0 flex-1 overflow-y-auto overflow-x-hidden" : "w-full min-w-0 overflow-x-hidden"} md:overflow-x-auto xl:overflow-auto print:overflow-visible`}
       >
@@ -502,17 +523,56 @@ export default function NormalTable<T extends object>({
             <tr>
               {showExpandColumn && <th className="th w-10 print:hidden" />}
 
-              {columns.map((col) => (
-                <th
-                  key={String(col.key)}
-                  className={`th md:text-sm xl:text-xs print:border print:border-black ${alignClass(col.align)}`}
-                  style={
-                    fixedLayout && col.width ? { width: col.width } : undefined
-                  }
-                >
-                  {t(col.label)}
-                </th>
-              ))}
+              {columns.map((col) => {
+                const isSortable = Boolean(col.sortable && onSort);
+                const isSorted = isSortable && sortKey === col.key;
+                const justifyClass =
+                  col.align === "right"
+                    ? "justify-end text-right"
+                    : col.align === "center"
+                      ? "justify-center text-center"
+                      : "text-left";
+                return (
+                  <th
+                    key={String(col.key)}
+                    scope="col"
+                    aria-sort={
+                      isSorted
+                        ? sortOrder === "asc"
+                          ? "ascending"
+                          : "descending"
+                        : undefined
+                    }
+                    className={`th md:text-sm xl:text-xs print:border print:border-black ${
+                      isSortable ? "p-0" : alignClass(col.align)
+                    }`}
+                    style={
+                      fixedLayout && col.width ? { width: col.width } : undefined
+                    }
+                  >
+                    {isSortable ? (
+                      <button
+                        type="button"
+                        onClick={() => onSort!(col.key, col.label)}
+                        className={`flex min-h-9 w-full items-center gap-1 whitespace-nowrap px-3 py-2 font-medium uppercase hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white ${justifyClass}`}
+                      >
+                        <span>{t(col.label)}</span>
+                        {isSorted && (
+                          <span className="shrink-0 print:hidden" aria-hidden="true">
+                            {sortOrder === "asc" ? (
+                              <ArrowUp size={12} />
+                            ) : (
+                              <ArrowDown size={12} />
+                            )}
+                          </span>
+                        )}
+                      </button>
+                    ) : (
+                      t(col.label)
+                    )}
+                  </th>
+                );
+              })}
 
               {showActions && (
                 <th
@@ -549,7 +609,7 @@ export default function NormalTable<T extends object>({
               </tr>
             )}
 
-            {showTotal && totalKeys && (
+            {showTotal && totalKeys && !(loading && safeData.length === 0) && (
               <tr className="border-b border-gray-300 bg-gray-300 font-semibold">
                 {showExpandColumn && <td className="td" />}
 
@@ -917,7 +977,7 @@ export default function NormalTable<T extends object>({
       </div>
 
       {pagination && (
-        <div className="flex flex-wrap items-center justify-end gap-1 border-t border-gray-300 bg-white px-2 py-2 text-xs text-gray-600 sm:gap-2 sm:px-3 print:hidden">
+        <div className="flex flex-wrap items-center justify-end gap-1 border-t border-gray-300 bg-white px-2 py-2 pr-20 text-xs text-gray-600 sm:gap-2 sm:px-3 sm:pr-20 print:hidden">
           <span>{t("Items")}</span>
 
           <select

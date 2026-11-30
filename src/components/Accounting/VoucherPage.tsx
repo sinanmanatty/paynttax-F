@@ -998,7 +998,6 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
       // disappearing in the same tick it was assigned.
       if (voucherNoBeforeReset) {
         setSavedVoucherNo(voucherNoBeforeReset);
-        setSuccessOpen(true);
       }
       resetForm();
       config.onSaved?.();
@@ -1086,7 +1085,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
 
         {effectiveModuleTabs && <ModuleTabs type={effectiveModuleTabs} />}
 
-        <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm">
           {/* HEADER */}
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 px-4 py-4">
             <div className="flex items-start gap-3">
@@ -1157,7 +1156,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
           </div>
 
           {/* BODY */}
-          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-20">
+          <div className="min-w-0 space-y-4 p-3 pb-40 sm:p-4 sm:pb-24">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
@@ -1184,11 +1183,11 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
 
             {/* TABLE */}
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[600px] md:min-w-275 border-collapse border border-slate-200 text-xs">
+              <table className="w-full min-w-[600px] lg:min-w-[820px] border-collapse border border-slate-200 text-xs">
                 <thead>
                   <tr className="bg-slate-100 text-left text-xs font-semibold text-gray-500">
                     <th className="w-24 border border-slate-200 px-2 py-2 sm:w-42.5 sm:px-3">Debit/Credit</th>
-                    <th className="border border-slate-200 px-3 py-2">Ledger Name</th>
+                    <th className="min-w-[240px] border border-slate-200 px-3 py-2">Ledger Name</th>
                     <th className="w-28 border border-slate-200 px-2 py-2 sm:w-45 sm:px-3">Debit Amount</th>
                     <th className="w-28 border border-slate-200 px-2 py-2 sm:w-45 sm:px-3">Credit Amount</th>
                     <th className="w-20 border border-slate-200 px-2 py-2 sm:w-37.5 sm:px-3"></th>
@@ -1353,7 +1352,9 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                     : "grid-cols-1 max-w-[380px]"
                 }`}
               >
-                <VoucherSectionField label="Payment Mode">
+                <VoucherSectionField
+                label={config.voucherType === "receipt" ? "Receipt Mode" : "Payment Mode"}
+              >
                   <PaymentModeSelect
                     value={paymentMode}
                     onChange={setPaymentMode}
@@ -1463,7 +1464,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
 
               <div>
                 <p className="mb-2 text-sm font-semibold text-[#102c57]">
-                  Attach File (s) to Invoice
+                  Attach File(s) to {config.title}
                 </p>
                 <div className="flex items-center gap-3">
                   <input
@@ -1523,10 +1524,10 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
             grandTotal={grandTotal}
             currency={tenantCurrency}
             currencyPosition="after"
-            tertiaryLabel="Back"
+            tertiaryLabel="Reset"
             tertiaryVariant="outline"
             primaryLoading={saving}
-            onTertiary={() => navigate(-1)}
+            onTertiary={resetForm}
             onSecondary={handleSaveAndPrint}
             onPrimary={handleSave}
           />
@@ -1561,7 +1562,12 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
 
         {bankChooserOpen && (
           <div {...backdropDismiss(() => setBankChooserOpen(false))} className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 px-4">
-            <div className="w-full max-w-md rounded-xl bg-white shadow-2xl">
+            <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Choose Bank"
+            className="w-full max-w-md rounded-xl bg-white shadow-2xl"
+          >
               <div className="flex items-center justify-between border-b px-4 py-3">
                 <div>
                   <h3 className="text-sm font-semibold text-[#102c57]">

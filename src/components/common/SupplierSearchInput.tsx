@@ -122,7 +122,7 @@ export default function SupplierSearchInput({
 
   // ── Sync label ────────────────────────────────────────────────────────────
   useEffect(() => {
-    if (label) setSearch(label);
+    if (label !== undefined) setSearch(label);
   }, [label]);
 
   // ── Filter on search ──────────────────────────────────────────────────────

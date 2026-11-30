@@ -61,7 +61,7 @@ export const serverError = (error, fallback) => {
  * onPreview(snapshot | null), applyDefault (pre-select the default unit for the side once), disabled.
  */
 export default function UnitQuantityPicker({
-  productId, unitId, qty, content, side = "stock", onChange, onPreview, applyDefault = false, disabled = false,
+  productId, unitId, qty, content, side = "stock", unitLabel = "", onChange, onPreview, applyDefault = false, disabled = false,
 }) {
   const [config, setConfig] = useState(null);
   const [loadError, setLoadError] = useState("");
@@ -171,7 +171,7 @@ export default function UnitQuantityPicker({
   if (loadError) return <span role="alert" className="text-[10px] text-red-600">{loadError}</span>;
   if (!config) return <span className="text-[10px] text-slate-400">Loading units…</span>;
   if (config.legacy) {
-    return <span className="text-[10px] text-slate-500" title="No verified base unit: base unit only">Base unit</span>;
+    return <span className="text-[10px] text-slate-500" title="No verified base unit: base unit only">{unitLabel || "Base unit"}</span>;
   }
 
   return (

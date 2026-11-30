@@ -122,7 +122,7 @@ export default function LedgerFundPage() {
 
         <ModuleTabs type="billing" />
 
-        <div className="bg-white pb-4 rounded-xl shadow">
+        <div className="min-w-0 bg-white pb-4 rounded-xl shadow">
           {/* CUSTOMER */}
           <div>
             <div className="flex items-center justify-between px-4 pt-2">
@@ -159,7 +159,7 @@ export default function LedgerFundPage() {
                   showActions
                   pagination={true}
                   fixedLayout
-                  actionsWidth="14%"
+                  actionsWidth="168px"
                   actions={{
                     receipt: true,
                     transaction: true,
@@ -252,7 +252,7 @@ export default function LedgerFundPage() {
                   showActions
                   pagination={true}
                   fixedLayout
-                  actionsWidth="14%"
+                  actionsWidth="168px"
                   actions={{
                     payment: true,
                     transaction: true,

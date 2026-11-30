@@ -16,12 +16,13 @@ const priceOf = (p: any): number =>
 // in this codebase yet. Per-row check (2026-09-08 fix) -- previously every
 // size was fully clickable here regardless of stock, even after the parent
 // tile correctly dimmed a fully-out group.
-const isVariantOutOfStock = (p: any): boolean => {
-  const tracked =
-    p.is_inventory_tracked ??
-    (!p.is_non_inventory && String(p.item_type || "product").toLowerCase() !== "service");
-  return tracked && (Number(p.stock) || 0) <= 0;
-};
+const isVariantTracked = (p: any): boolean =>
+  p.is_inventory_tracked ??
+  (!p.is_non_inventory && String(p.item_type || "product").toLowerCase() !== "service");
+
+// stock === null means the figure could not be loaded: unknown, not out of stock.
+const isVariantOutOfStock = (p: any): boolean =>
+  isVariantTracked(p) && p.stock !== null && (Number(p.stock) || 0) <= 0;
 
 // Size picker for the Distinct-SKU portion model (Quarter/Half/Full,
 // 2026-09-03) -- shown when a collapsed POS/KOT tile (grouped by
@@ -51,7 +52,12 @@ export default function VariantPickerModal({ open, displayName, variants, onSele
                   : "border-slate-300 text-[#081b3f] hover:border-[#0146AD] hover:bg-[#eaf1fc]"
               }`}
             >
-              <span>{v.variant_label || v.name || v.product_name || "Item"}</span>
+              <span>
+                {v.variant_label || v.name || v.product_name || "Item"}
+                {isVariantTracked(v) && v.stock === null && (
+                  <span className="ml-2 text-xs font-normal text-slate-500">Stock unavailable</span>
+                )}
+              </span>
               {outOfStock ? (
                 <span className="text-xs font-semibold text-red-500">Out of stock</span>
               ) : (

@@ -22,7 +22,10 @@ vi.mock("../../services/creations/productUomService", () => ({
       variable_package_size: true, sales_price: null },
   ] } }),
 }));
-vi.mock("../../services/inventory/StockService", () => ({ getSalesStockAvailability: availability }));
+vi.mock("../../services/inventory/StockService", () => ({
+  getSalesStockAvailability: availability,
+  getStockReport: () => Promise.resolve({ data: { data: [] } }),
+}));
 
 import ProductTable from "./ProductTable";
 import ActionFooter from "./ActionFooter";

@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 
 import Layout from "../layout/Layout";
 import Breadcrumb from "../common/Breadcrumb";
@@ -17,7 +17,7 @@ import PrinterTypeDialog from "../print/PrinterTypeDialog";
 import { returnReprintFields } from "../../utils/returnReprint";
 import type { PrintMode } from "../../context/PrintSettingsContext";
 import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
-import { computeColumnTotals } from "../../utils/tableTotals";
+import { computeColumnTotals, parseTableAmount } from "../../utils/tableTotals";
 
 export type ReportPageConfig = {
   /** Used for Breadcrumb and BillingHeaderCard type */
@@ -236,6 +236,9 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
     typeof config.data === "function" ? config.data() : config.data;
 
   const { filteredData, applyFilter } = useTableFilter(resolvedData);
+  const [sortKey, setSortKey] = useState<string | null>(null);
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
+  const [sortAnnouncement, setSortAnnouncement] = useState("");
 
   const filterColumns = resolvedColumns
     .filter((col) => col.key && col.label)
@@ -245,6 +248,37 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
   const amountKeys = config.amountKeys ?? [];
   const numberKeys = config.numberKeys ?? [];
   const totalKeys = config.totalKeys ?? [];
+
+  const handleSort = (key: keyof any | string, label: string) => {
+    const colKey = String(key);
+    const nextOrder = sortKey === colKey && sortOrder === "asc" ? "desc" : "asc";
+    setSortKey(colKey);
+    setSortOrder(nextOrder);
+    setSortAnnouncement(`Sorted by ${t(label)} ${nextOrder === "asc" ? "ascending" : "descending"}`);
+  };
+
+  const sortedData = useMemo(() => {
+    if (!sortKey) return filteredData;
+    const isNumeric = amountKeys.includes(sortKey) || numberKeys.includes(sortKey);
+    const isDate = sortKey === dateColKey || sortKey === config.dateKey;
+    const dir = sortOrder === "asc" ? 1 : -1;
+    return [...filteredData].sort((a, b) => {
+      const av = a?.[sortKey];
+      const bv = b?.[sortKey];
+      if (isNumeric) {
+        return (parseTableAmount(av) - parseTableAmount(bv)) * dir;
+      }
+      if (isDate) {
+        const at = Date.parse(String(av ?? "")) || 0;
+        const bt = Date.parse(String(bv ?? "")) || 0;
+        if (at !== bt) return (at - bt) * dir;
+      }
+      return String(av ?? "").localeCompare(String(bv ?? ""), undefined, {
+        numeric: true,
+        sensitivity: "base",
+      }) * dir;
+    });
+  }, [filteredData, sortKey, sortOrder, amountKeys, numberKeys, dateColKey, config.dateKey]);
 
   const printColumns = resolvedColumns
     .filter((col) => col.key && col.label)
@@ -268,9 +302,9 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
     });
 
   const totals = config.computeCustomTotals
-    ? config.computeCustomTotals(filteredData)
+    ? config.computeCustomTotals(sortedData)
     : totalKeys.length > 0
-      ? computeColumnTotals(filteredData, totalKeys, config.excludeFromTotals)
+      ? computeColumnTotals(sortedData, totalKeys, config.excludeFromTotals)
       : undefined;
 
   const handlePrintReport = () => {
@@ -278,7 +312,7 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
       title: t(config.title),
       subtitle: t(config.subtitle),
       columns: printColumns,
-      rows: filteredData,
+      rows: sortedData,
       ...(totals ? { totals } : {}),
     });
   };
@@ -290,7 +324,7 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
 
   const handleExportCsv = () => {
     const header = printColumns.map((c) => csvCell(t(c.label))).join(",");
-    const lines = filteredData.map((row) =>
+    const lines = sortedData.map((row) =>
       printColumns.map((c) => csvCell(row[c.key])).join(","),
     );
     const csv = [header, ...lines].join("\n");
@@ -345,11 +379,11 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
 
   return (
     <Shell>
-      <div className={embedded ? "flex flex-col" : "flex min-h-[calc(100vh-96px)] flex-col space-y-3"}>
+      <div className={embedded ? "flex min-w-0 flex-col" : "flex min-h-[calc(100vh-96px)] min-w-0 flex-col space-y-3"}>
         {!embedded && <Breadcrumb type={config.breadcrumbType as any} />}
 
         <MineWhiteBody>
-          <div className={embedded ? "flex flex-col" : "flex min-h-[calc(100vh-112px)] flex-col"}>
+          <div className={embedded ? "flex min-w-0 flex-col" : "flex min-h-[calc(100vh-112px)] min-w-0 flex-col"}>
             <BillingHeaderCard
               type={config.breadcrumbType as any}
               title={t(config.title)}
@@ -380,24 +414,29 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
             {config.filtersSlot ? (
               <div className="px-4 pt-3">
                 {typeof config.filtersSlot === "function"
-                  ? config.filtersSlot(filteredData)
+                  ? config.filtersSlot(sortedData)
                   : config.filtersSlot}
               </div>
             ) : null}
 
-            <div className="flex min-h-0 w-full flex-1 p-4">
-              <div className="relative min-h-[260px] w-full">
+            <div className="flex min-h-0 min-w-0 w-full flex-1 p-4">
+              <div className="relative min-h-[260px] min-w-0 w-full">
                 {config.errorMessage && (
                   <div className="mb-3 rounded-md border border-red-100 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
                     {t(config.errorMessage)}
                   </div>
                 )}
                 {config.renderBody ? (
-                  config.renderBody(filteredData)
+                  config.renderBody(sortedData)
                 ) : (
                   <NormalTable
                     columns={resolvedColumns}
-                    data={filteredData}
+                    data={sortedData}
+                    loading={config.loading}
+                    sortKey={sortKey}
+                    sortOrder={sortOrder}
+                    onSort={handleSort}
+                    sortAnnouncement={sortAnnouncement}
                     expandable={config.expandable}
                     renderExpanded={config.renderExpanded}
                     showActions={showActions}
@@ -419,7 +458,7 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
                 {config.footer && (
                   <div className="mt-3">
                     {typeof config.footer === "function"
-                      ? config.footer(filteredData)
+                      ? config.footer(sortedData)
                       : config.footer}
                   </div>
                 )}

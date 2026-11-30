@@ -534,6 +534,8 @@ export default function POSPaymentPage({
           price: Number(item.price ?? item.rate ?? 0),
           tax: Number(item.tax_pct || 0),
           total: Number(item.total ?? Number(item.qty || 0) * Number(item.price ?? item.rate ?? 0)),
+          discountAmount: Number(item.discount_amt ?? preview?.discount_amt ?? 0),
+          discountPercent: Number(item.discount_pct ?? 0),
           components: item.components || [],
           taxableAmount,
           taxAmount,
@@ -1100,6 +1102,7 @@ export default function POSPaymentPage({
           onSaved?.();
         }}
         onSelect={handlePrintSelected}
+        forceMode="thermal"
       />
     </div>
   );

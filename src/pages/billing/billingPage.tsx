@@ -1156,6 +1156,7 @@ export default function BillingPage() {
       setAdjustmentAmount(0);
       setEditingInvoiceId(null);
       setLoadedInvoice(null);
+      setInvoiceNo("");
       loadNextNo();
     } catch (err: any) {
       printAfterSaveRef.current = false;

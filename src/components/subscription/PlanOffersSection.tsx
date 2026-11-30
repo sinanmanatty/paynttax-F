@@ -89,7 +89,7 @@ function toForm(offer: PlanOffer): FormState {
 }
 
 /** Administrator: scheduled promotional offers for sellable subscription plans. */
-export default function PlanOffersSection({ plans }: { plans: Plan[] }) {
+export default function PlanOffersSection({ plans, onChanged }: { plans: Plan[]; onChanged?: () => void }) {
   const [offers, setOffers] = useState<PlanOffer[]>([]);
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
@@ -108,9 +108,10 @@ export default function PlanOffersSection({ plans }: { plans: Plan[] }) {
       })
       .catch((err) => setError(apiErrorMessage(err, "Could not load plan offers.")));
 
+  // Reload with the page's plans: offers can also be changed from a plan card.
   useEffect(() => {
     load();
-  }, []);
+  }, [plans]);
 
   const openCreate = () => {
     setEditing(null);
@@ -132,6 +133,7 @@ export default function PlanOffersSection({ plans }: { plans: Plan[] }) {
     try {
       await updatePlanOffer(offer.id, { is_active: !offer.is_active });
       await load();
+      onChanged?.();
     } catch (err) {
       setError(apiErrorMessage(err, "Could not update the offer."));
     } finally {
@@ -192,6 +194,7 @@ export default function PlanOffersSection({ plans }: { plans: Plan[] }) {
       else await createPlanOffer(payload);
       setOpen(false);
       await load();
+      onChanged?.();
     } catch (err) {
       setFormError(apiErrorMessage(err, "Could not save the offer."));
     } finally {

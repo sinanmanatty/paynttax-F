@@ -120,7 +120,7 @@ describe("InvoiceHistoryModal", () => {
     expect(screen.getByText("POS-00102")).toBeTruthy();
   });
 
-  it("triggers reprint through PrinterTypeDialog when askPrinterType is true", async () => {
+  it("reprints thermal straight away, without the chooser, even when askPrinterType is true", async () => {
     printSettings = { printMode: "thermal", askPrinterType: true };
     getAllInvoices.mockResolvedValueOnce({ data: { data: sampleInvoices } });
     getInvoiceById.mockResolvedValueOnce({
@@ -153,13 +153,9 @@ describe("InvoiceHistoryModal", () => {
     const printButtons = screen.getAllByRole("button", { name: /Print/i });
     fireEvent.click(printButtons[0]);
 
-    await screen.findByText("Select Printer Type");
-    expect(getInvoiceById).toHaveBeenCalledWith(101);
-
-    // Cashier chooses Thermal Print
-    fireEvent.click(screen.getByText("Thermal Print"));
-
     await waitFor(() => expect(openPrintForm).toHaveBeenCalledTimes(1));
+    expect(getInvoiceById).toHaveBeenCalledWith(101);
+    expect(screen.queryByText("Select Printer Type")).toBeNull();
     const [type, data] = openPrintForm.mock.calls[0];
     expect(type).toBe("invoice");
     expect(data).toMatchObject({
@@ -170,7 +166,7 @@ describe("InvoiceHistoryModal", () => {
     });
   });
 
-  it("automatically reprints with saved default printMode when askPrinterType is false", async () => {
+  it("reprints thermal even when the saved default printMode is regular", async () => {
     printSettings = { printMode: "regular", askPrinterType: false };
     getAllInvoices.mockResolvedValueOnce({ data: { data: sampleInvoices } });
     getInvoiceById.mockResolvedValueOnce({
@@ -210,7 +206,7 @@ describe("InvoiceHistoryModal", () => {
     expect(data).toMatchObject({
       invoiceNo: "POS-00102",
       total: 420.5,
-      _printMode: "regular",
+      _printMode: "thermal",
     });
   });
 });

@@ -96,15 +96,17 @@ describe("ThermalReceiptPreview layout overflow fixes", () => {
       expect(table?.className).toContain("w-full");
     });
 
-    it("ensures Item, Qty, Rate, and Total headers and cells are present and aligned", () => {
+    it("ensures Item, Qty, Rate, and Amount headers and values are present and aligned", () => {
       mockWidth = "80mm";
-      const { container } = render(<ThermalReceiptPreview printData={sampleInvoice} />);
+      const { container } = render(
+        <ThermalReceiptPreview printData={sampleInvoice} builtInTemplate="thermal_template_2" />,
+      );
       const ths = container.querySelectorAll("th");
       expect(ths.length).toBe(4);
       expect(ths[0]?.textContent).toBe("Item");
       expect(ths[1]?.textContent).toBe("Qty");
       expect(ths[2]?.textContent).toBe("Rate");
-      expect(ths[3]?.textContent).toBe("Total");
+      expect(ths[3]?.textContent).toBe("Amount");
 
       // Right-aligned monetary and numeric headers
       expect(ths[1]?.className).toContain("text-right");
@@ -112,42 +114,38 @@ describe("ThermalReceiptPreview layout overflow fixes", () => {
       expect(ths[3]?.className).toContain("text-right");
 
       // Generous column widths on 80mm so large numbers fit
-      expect(ths[2]?.className).toContain("w-[26%]");
-      expect(ths[3]?.className).toContain("w-[29%]");
+      expect(ths[2]?.className).toContain("w-[30%]");
+      expect(ths[3]?.className).toContain("w-[32%]");
 
       // Long item description has break-words
-      const itemNameCell = container.querySelector("td.break-words");
-      expect(itemNameCell).toBeTruthy();
+      expect(container.querySelector("td.break-words")).toBeTruthy();
 
-      // Monetary cells do not have repeated currency prefixes in narrow cells
-      const cells = container.querySelectorAll("tbody tr td");
-      expect(cells[1]?.className).toContain("text-right");
-      expect(cells[2]?.className).toContain("text-right");
-      expect(cells[2]?.className).toContain("whitespace-nowrap");
-      expect(cells[2]?.textContent).toBe("125.50");
-      expect(cells[3]?.className).toContain("text-right");
-      expect(cells[3]?.className).toContain("whitespace-nowrap");
-      expect(cells[3]?.textContent).toBe("627.50");
+      // Figures use the header widths, never wrap and carry no currency prefix
+      const row = container.querySelector("tbody tr") as HTMLElement;
+      const cell = (name: string) => row.querySelector(`[data-thermal-cell="${name}"]`) as HTMLElement;
+      for (const [name, width, value] of [
+        ["qty", "w-[14%]", "5"],
+        ["rate", "w-[30%]", "125.50"],
+        ["amount", "w-[32%]", "627.50"],
+      ]) {
+        expect(cell(name).className).toContain(width);
+        expect(cell(name).className).toContain("text-right");
+        expect(cell(name).className).toContain("whitespace-nowrap");
+        expect(cell(name).textContent).toBe(value);
+      }
     });
 
-    it("clearly identifies the document currency in header metadata and totals", () => {
+    it("identifies the document currency once, on the grand total", () => {
       mockWidth = "80mm";
       const { container } = render(<ThermalReceiptPreview printData={sampleInvoice} />);
       const text = container.textContent || "";
-      // Currency identified in metadata / table header note
-      expect(text).toContain("CURRENCY:");
-      expect(text).toContain("AED");
-      expect(text).toContain("Amounts in AED");
-
-      // Totals clearly identify currency
-      expect(text).toContain("GROSS TOTAL:");
-      expect(text).toContain("AED 717.50");
-      expect(text).toContain("VAT:");
-      expect(text).toContain("AED 35.88");
-      expect(text).toContain("DISCOUNT:");
-      expect(text).toContain("AED 17.50");
-      expect(text).toContain("NET AMOUNT:");
-      expect(text).toContain("AED 735.88");
+      expect(text).not.toContain("CURRENCY:");
+      expect(text).not.toContain("Amounts in");
+      expect(text).toContain("SUB TOTAL:717.50");
+      expect(text).toContain("DISCOUNT:17.50");
+      expect(text).toContain("VAT:35.88");
+      expect(text).toContain("GRAND TOTAL:AED 735.88");
+      expect(text.split("AED").length - 1).toBe(1);
     });
   });
 
@@ -169,9 +167,9 @@ describe("ThermalReceiptPreview layout overflow fixes", () => {
       const { container } = render(<ThermalReceiptPreview printData={sampleInvoice} />);
       const text = container.textContent || "";
 
-      // Header uses Item / Details and Total
-      expect(text).toContain("Item / Details");
-      expect(text).toContain("Total");
+      // Header names the two-line row and the amount
+      expect(text).toContain("Item / Qty × Rate");
+      expect(text).toContain("Amount");
 
       // Line 2 shows Qty x Rate
       expect(text).toContain("5 × 125.50");
@@ -247,18 +245,16 @@ describe("ThermalReceiptPreview layout overflow fixes", () => {
       expect(text).toContain("1,25,000.00");
       expect(text).toContain("12,50,000.00");
 
-      // Verify Rate and Total cells are separate and right-aligned
-      const rows = container.querySelectorAll("tbody tr");
-      const pinvRow = rows[1]; // Commercial Equipment A
-      const cells = pinvRow.querySelectorAll("td");
-      expect(cells[1].textContent).toBe("2"); // Qty
-      expect(cells[2].textContent).toBe("24,000.00"); // Rate
-      expect(cells[2].className).toContain("text-right");
-      expect(cells[3].textContent).toBe("48,000.00"); // Total
-      expect(cells[3].className).toContain("text-right");
+      // Quantity x rate and amount are separate, the amount right-aligned
+      const row = container.querySelectorAll("tbody tr")[1] as HTMLElement; // Commercial Equipment A
+      const detail = row.querySelector('[data-thermal-cell="detail"]') as HTMLElement;
+      const amount = row.querySelector('[data-thermal-cell="amount"]') as HTMLElement;
+      expect(detail.textContent).toContain("2 × 24,000.00");
+      expect(amount.textContent).toBe("48,000.00");
+      expect(amount.className).toContain("text-right");
 
       // Totals section has the full currency
-      expect(text).toContain("INR 1,679,258.00");
+      expect(text).toContain("INR 16,79,258.00");
     });
 
     it("renders PINV-0011 in 58mm compact layout without clipping 12,50,000.00", () => {
