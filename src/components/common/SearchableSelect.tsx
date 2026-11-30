@@ -9,6 +9,7 @@ interface Option {
 }
 
 interface Props {
+  id?: string;
   options: Option[];
   placeholder?: string;
   value?: number | string | null;
@@ -18,9 +19,11 @@ interface Props {
   triggerClassName?: string;
   menuClassName?: string;
   showScrollbar?: boolean;
+  ariaLabel?: string;
 }
 
 export default function SearchableSelect({
+  id,
   options,
   placeholder = "Select...",
   value,
@@ -30,6 +33,7 @@ export default function SearchableSelect({
   triggerClassName = "",
   menuClassName = "",
   showScrollbar = false,
+  ariaLabel,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -57,12 +61,15 @@ export default function SearchableSelect({
     <div ref={ref} className={`relative w-full min-w-0 ${className}`}>
       {/* TRIGGER */}
       <button
+        id={id}
         type="button"
+        aria-label={ariaLabel}
+        aria-expanded={open}
         onClick={() => setOpen(!open)}
         className={`flex h-9 w-full min-w-0 items-center justify-between rounded-lg border border-gray-300 bg-white px-3 text-sm focus:border-blue-500 focus:outline-none ${triggerClassName}`}
       >
         <span
-          className={`min-w-0 truncate ${selected ? "text-gray-800" : "text-gray-400"}`}
+          className={`min-w-0 truncate ${selected && selected.value !== "" ? "text-gray-800" : "text-gray-400"}`}
         >
           {selected ? selected.label : placeholder}
         </span>
@@ -81,7 +88,10 @@ export default function SearchableSelect({
                 <Search size={13} className="text-gray-400" />
                 <input
                   autoFocus
-                  type="text"
+                  type="search"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search..."
@@ -92,7 +102,7 @@ export default function SearchableSelect({
           )}
 
           {/* OPTIONS */}
-          <ul className={`max-h-72 overflow-y-auto py-2 ${
+          <ul className={`max-h-80 overflow-y-auto py-2 ${
             showScrollbar ? "" : "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           }`}>
             {filtered.length === 0 ? (

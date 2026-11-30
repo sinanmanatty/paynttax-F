@@ -577,7 +577,7 @@ export default function StockAdjustmentPage() {
         <Breadcrumb type="stock_adjustment_create" />
         <ModuleTabs type="inventory" />
 
-        <div className="bg-white rounded-xl shadow">
+        <div className="min-w-0 bg-white rounded-xl shadow">
           <BillingHeaderCard
             type="stock_adjustment_create"
             title="Stock Adjustment"
@@ -621,7 +621,7 @@ export default function StockAdjustmentPage() {
             </BillingField>
           </div>
 
-          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-20">
+          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-24">
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-2">
                 {canCreateItem && (
@@ -724,6 +724,7 @@ export default function StockAdjustmentPage() {
                               qty={row.qty}
                               content={row.package_content_qty}
                               side="stock"
+                              unitLabel={row.unit}
                               onChange={({ unit_id, package_content_qty }: { unit_id: number; package_content_qty: string }) =>
                                 updateRow(row.key, { entered_unit_id: unit_id, package_content_qty, rate_follows_unit: true })}
                               onPreview={(snap: { base_qty?: string; conversion_factor?: string } | null) =>

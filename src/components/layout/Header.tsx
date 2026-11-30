@@ -32,17 +32,25 @@ type PageSearchItem = {
   group: string;
 };
 
-const canUseItem = (item: SidebarItem, permissions: string[]) => {
+const canUseItem = (
+  item: SidebarItem,
+  permissions: string[],
+  businessCategory: string | null | undefined,
+) => {
+  if (item.requiresCategory?.length && !item.requiresCategory.includes(businessCategory ?? "")) {
+    return false;
+  }
   return hasPermission(permissions, item.permission);
 };
 
 const flattenPages = (
   items: SidebarItem[],
   permissions: string[],
+  businessCategory: string | null | undefined,
   parents: string[] = [],
 ): PageSearchItem[] => {
   return items.flatMap((item) => {
-    if (!canUseItem(item, permissions)) return [];
+    if (!canUseItem(item, permissions, businessCategory)) return [];
 
     const trail = [...parents, item.name];
     const current =
@@ -52,7 +60,7 @@ const flattenPages = (
 
     return [
       ...current,
-      ...flattenPages(item.children ?? [], permissions, trail),
+      ...flattenPages(item.children ?? [], permissions, businessCategory, trail),
     ];
   });
 };
@@ -66,13 +74,13 @@ export const Header: React.FC = () => {
   const [profile, setProfile] = useState<any>(cachedProfile);
   const navigate = useNavigate();
 
-  const { role, permissions } = useAuthStore();
+  const { role, permissions, businessCategory } = useAuthStore();
   const { toggleMobileDrawer } = useUIStore();
 
   const pages = useMemo(() => {
     const rawMenu = sidebarConfig[role ?? "user"] ?? [];
-    return flattenPages(rawMenu, permissions ?? []);
-  }, [permissions, role]);
+    return flattenPages(rawMenu, permissions ?? [], businessCategory);
+  }, [permissions, role, businessCategory]);
 
   const matches = useMemo(() => {
     const value = query.trim().toLowerCase();

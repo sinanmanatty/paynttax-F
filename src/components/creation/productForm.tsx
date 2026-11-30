@@ -23,6 +23,7 @@ import { useAuthStore } from "../../store/authStore";
 import { canWrite } from "../../utils/permissionAliases";
 import { apiErrorMessage } from "../../utils/apiError";
 import InfoTooltip from "../common/InfoTooltip";
+import SearchableSelect from "../common/SearchableSelect";
 import Select from "../common/Select";
 // @ts-expect-error UOM v3 unit picker is authored in JavaScript; its props are typed at each call site.
 import UnitQuantityPicker from "../inventory/UnitQuantityPicker";
@@ -571,7 +572,6 @@ export default function ProductForm({
   // ── Dropdown data ───────────────────────────────────────────────────────────
   const [categories, setCategories] = useState<any[]>([]);
   const [units, setUnits] = useState<any[]>([]);
-  const [baseUnitSearch, setBaseUnitSearch] = useState("");
   const [kitchens, setKitchens] = useState<any[]>([]);
   // staff_role==null (pre-existing accounts / non-User-tier logins) counts
   // as admin, matching backend roleGuard._staff_role() default.
@@ -1682,34 +1682,37 @@ export default function ProductForm({
             UI dropped here on request; Base Unit now takes the full row
             instead of sharing it with Barcode. */}
         <div className="flex gap-4">
-          <div className="w-1/2 flex gap-2">
-            <div className="flex-1">
-              <label className="label">Base Unit</label>
-              <input className="input mb-1" aria-label="Search base units"
-                placeholder="Search units" value={baseUnitSearch}
-                onChange={(event) => setBaseUnitSearch(event.target.value)} />
-              <Select
-                name="unit_id"
-                className="input"
+          <div className="w-1/2 flex items-end gap-2">
+            <div className="flex-1 min-w-0">
+              <label htmlFor="service-base-unit" className="label">Base Unit</label>
+              <SearchableSelect
+                id="service-base-unit"
+                placeholder="Number"
                 value={form.unit_id}
-                onChange={handleChange}
-              >
-                <option value="">Number</option>
-                {units.filter((unit) => String(unit.id) === form.unit_id ||
-                  `${unit.name} ${unit.short_name || ""}`.toLowerCase().includes(baseUnitSearch.toLowerCase())).map((unit) => (
-                  <option key={unit.id} value={unit.id}>
-                    {unit.name}
-                  </option>
-                ))}
-              </Select>
+                triggerClassName="rounded-md border-slate-300 focus:border-[#0146AD]"
+                options={[
+                  { value: "", label: "Number" },
+                  ...units.map((unit) => ({
+                    value: String(unit.id),
+                    label:
+                      unit.short_name && unit.short_name !== unit.name
+                        ? `${unit.name} (${unit.short_name})`
+                        : unit.name,
+                  })),
+                ]}
+                onChange={(val) =>
+                  setForm((prev) => ({ ...prev, unit_id: String(val ?? "") }))
+                }
+              />
             </div>
             <button
               type="button"
+              aria-label="New base unit"
               onClick={() => {
                 setUnitFormKey((key) => key + 1);
                 setOpenUnit(true);
               }}
-              className="bg-[#0146AD] text-white px-3 rounded mt-4"
+              className="h-9 bg-[#0146AD] text-white px-3 rounded"
             >
               +
             </button>
@@ -2053,34 +2056,37 @@ export default function ProductForm({
             />
           </div>
 
-          <div className="w-1/2 flex gap-2">
-            <div className="flex-1">
-              <label className="label">Base Unit</label>
-              <input className="input mb-1" aria-label="Search base units"
-                placeholder="Search units" value={baseUnitSearch}
-                onChange={(event) => setBaseUnitSearch(event.target.value)} />
-              <Select
-                name="unit_id"
-                className="input"
+          <div className="w-1/2 flex items-end gap-2">
+            <div className="flex-1 min-w-0">
+              <label htmlFor="product-base-unit" className="label">Base Unit</label>
+              <SearchableSelect
+                id="product-base-unit"
+                placeholder="Select"
                 value={form.unit_id}
-                onChange={handleChange}
-              >
-                <option value="">Select</option>
-                {units.filter((unit) => String(unit.id) === form.unit_id ||
-                  `${unit.name} ${unit.short_name || ""}`.toLowerCase().includes(baseUnitSearch.toLowerCase())).map((unit) => (
-                  <option key={unit.id} value={unit.id}>
-                    {unit.name}
-                  </option>
-                ))}
-              </Select>
+                triggerClassName="rounded-md border-slate-300 focus:border-[#0146AD]"
+                options={[
+                  { value: "", label: "Select" },
+                  ...units.map((unit) => ({
+                    value: String(unit.id),
+                    label:
+                      unit.short_name && unit.short_name !== unit.name
+                        ? `${unit.name} (${unit.short_name})`
+                        : unit.name,
+                  })),
+                ]}
+                onChange={(val) =>
+                  setForm((prev) => ({ ...prev, unit_id: String(val ?? "") }))
+                }
+              />
             </div>
             <button
               type="button"
+              aria-label="New base unit"
               onClick={() => {
                 setUnitFormKey((key) => key + 1);
                 setOpenUnit(true);
               }}
-              className="bg-[#0146AD] text-white px-3 rounded mt-4"
+              className="h-9 bg-[#0146AD] text-white px-3 rounded"
             >
               +
             </button>
@@ -2235,18 +2241,22 @@ export default function ProductForm({
                 (handleChange keeps it in sale_tax_percent / purchase_tax_percent, so calculations
                 and payloads are unchanged). No master means no tax for a new item; a historical
                 manual rate on an existing product is preserved and only displayed. */}
-            <div>
-              <label className="block mb-1 text-gray-600">{form.item_type === "service" ? "SAC Code" : "HSN Code"}</label>
-              <input
-                className="input"
-                name="hsn_sac_code"
-                value={form.hsn_sac_code ?? ""}
-                onChange={handleChange}
-                placeholder="4-10 digits (optional)"
-                maxLength={14}
-                inputMode="numeric"
-              />
-              <p className="mt-1 text-xs text-slate-500">Optional product classification code. Saved on each invoice line for tax records.</p>
+            <div className="sm:col-span-2 grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-end">
+              <div>
+                <label htmlFor="hsn-sac-code" className="block mb-1 text-gray-600">{form.item_type === "service" ? "SAC Code" : "HSN Code"}</label>
+                <input
+                  id="hsn-sac-code"
+                  className="input"
+                  name="hsn_sac_code"
+                  value={form.hsn_sac_code ?? ""}
+                  onChange={handleChange}
+                  placeholder="4-10 digits (optional)"
+                  maxLength={14}
+                  inputMode="numeric"
+                  aria-describedby="hsn-sac-help"
+                />
+              </div>
+              <p id="hsn-sac-help" className="text-xs text-slate-500 sm:pb-1">Optional product classification code. Saved on each invoice line for tax records.</p>
             </div>
 
             <div>
@@ -2264,13 +2274,13 @@ export default function ProductForm({
                   </option>
                 ))}
               </Select>
-              <p className="mt-1 text-xs text-slate-500">
-                {form.default_sales_tax_id
-                  ? `Rate: ${form.sale_tax_percent}% (from Tax Master)`
-                  : toNumber(form.sale_tax_percent) > 0
-                    ? `Existing saved rate: ${form.sale_tax_percent}% (no Tax Master selected)`
-                    : "No tax"}
-              </p>
+              {(form.default_sales_tax_id || toNumber(form.sale_tax_percent) > 0) && (
+                <p className="mt-1 text-xs text-slate-500">
+                  {form.default_sales_tax_id
+                    ? `Rate: ${form.sale_tax_percent}% (from Tax Master)`
+                    : `Existing saved rate: ${form.sale_tax_percent}% (no Tax Master selected)`}
+                </p>
+              )}
             </div>
 
             <div>
@@ -2288,13 +2298,13 @@ export default function ProductForm({
                   </option>
                 ))}
               </Select>
-              <p className="mt-1 text-xs text-slate-500">
-                {form.default_purchase_tax_id
-                  ? `Rate: ${form.purchase_tax_percent}% (from Tax Master)`
-                  : toNumber(form.purchase_tax_percent) > 0
-                    ? `Existing saved rate: ${form.purchase_tax_percent}% (no Tax Master selected)`
-                    : "No tax"}
-              </p>
+              {(form.default_purchase_tax_id || toNumber(form.purchase_tax_percent) > 0) && (
+                <p className="mt-1 text-xs text-slate-500">
+                  {form.default_purchase_tax_id
+                    ? `Rate: ${form.purchase_tax_percent}% (from Tax Master)`
+                    : `Existing saved rate: ${form.purchase_tax_percent}% (no Tax Master selected)`}
+                </p>
+              )}
             </div>
 
             {portionEnabled ? (

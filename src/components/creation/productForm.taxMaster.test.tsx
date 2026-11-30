@@ -5,7 +5,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 
 vi.mock("../../services/creations/categoryService", () => ({ getParentCategories: vi.fn().mockResolvedValue({ data: [] }) }));
 vi.mock("../../services/creations/unitService", () => ({
-  createUnit: vi.fn(), getParentUnits: vi.fn().mockResolvedValue({ data: [] }),
+  createUnit: vi.fn(),
+  getParentUnits: vi.fn().mockResolvedValue({
+    data: [
+      { id: 10, name: "Piece", short_name: "pcs" },
+      { id: 11, name: "Kilogram", short_name: "kg" },
+    ],
+  }),
 }));
 vi.mock("../../services/creations/stockLocationService", () => ({ getStockLocations: vi.fn().mockResolvedValue({ data: [] }) }));
 vi.mock("../../services/creations/kotMasterService", () => ({ getKitchens: vi.fn().mockResolvedValue({ data: [] }) }));
@@ -47,12 +53,26 @@ describe("Create Item tax fields", () => {
     expect(manualInput("sale_tax_percent")).toBeNull();
     expect(manualInput("purchase_tax_percent")).toBeNull();
     expect(screen.queryByText(/None \(manual rate\)/)).toBeNull();
-    expect(screen.getAllByText("No tax").length).toBeGreaterThan(0);
+    // Only the two Select triggers display "No tax"; redundant helper text underneath is omitted.
+    expect(screen.getAllByText("No tax")).toHaveLength(2);
+    expect(screen.getByText(/Optional product classification code/)).toBeTruthy();
     await waitFor(() => expect(last()).toBeTruthy());
     expect(last().sale_tax_percent).toBe(0);
     expect(last().purchase_tax_percent).toBe(0);
     expect(last().default_sales_tax_id).toBeNull();
     expect(last().default_purchase_tax_id).toBeNull();
+  });
+
+  it("base unit combines search and select into one searchable dropdown and updates unit_id", async () => {
+    const { last } = mountForm();
+    const baseUnitBtn = await screen.findByLabelText("Base Unit");
+    expect(screen.queryByPlaceholderText("Search units")).toBeNull();
+    fireEvent.click(baseUnitBtn);
+    const searchInput = screen.getByPlaceholderText("Search...");
+    fireEvent.change(searchInput, { target: { value: "kg" } });
+    expect(screen.queryByText("Piece (pcs)")).toBeNull();
+    fireEvent.click(screen.getByText("Kilogram (kg)"));
+    await waitFor(() => expect(last()?.unit_id).toBe(11));
   });
 
   it("existing product with a historical manual rate keeps it, shows it read-only, and survives unrelated edits", async () => {

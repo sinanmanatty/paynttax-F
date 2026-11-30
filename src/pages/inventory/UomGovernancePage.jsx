@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Layout from "../../components/layout/Layout";
+import Breadcrumb from "../../components/common/Breadcrumb";
+import ModuleTabs from "../../components/common/ModuleTabs";
 import { useAuthStore } from "../../store/authStore";
 import {
   createPriceList, createReturnReceipt, decidePriceApproval, getInventoryFeatures, getPriceApprovals,
@@ -444,8 +446,10 @@ export function ReturnReceipts({ initialReturnId = "" }) {
 }
 
 export default function UomGovernancePage() {
-  return <Layout><div className="space-y-4 p-4">
-    <h1 className="text-lg font-semibold text-[#0d254b]">Units, pricing and returns</h1>
+  return <Layout><div className="min-w-0 space-y-2 p-2 sm:p-4">
+    <Breadcrumb type="purchase" label="Units, Pricing & Returns" />
+    <ModuleTabs type="inventory" />
+    <h1 className="pt-1 text-lg font-semibold text-[#0d254b]">Units, pricing and returns</h1>
     <Features />
     <Approvals />
     <PriceLists />
