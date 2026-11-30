@@ -17,10 +17,12 @@ function isStockTracked(product: any): boolean {
   );
 }
 
-type StockStatus = "out" | "low" | null;
+type StockStatus = "out" | "low" | "unknown" | null;
 
 function getStockStatus(product: any): StockStatus {
   if (!isStockTracked(product)) return null;
+  // null = the stock figure could not be loaded. Never present that as 0.
+  if (product.stock === null) return "unknown";
   const stock = Number(product.stock) || 0;
   if (stock <= 0) return "out";
   if (stock < 5) return "low";
@@ -291,6 +293,11 @@ function ProductCard({
         <span className="pointer-events-none absolute inset-0 z-[5] bg-slate-500/25" />
       )}
 
+      {stockStatus === "unknown" && (
+        <span className="absolute left-1.5 top-1.5 z-10 rounded-full bg-slate-400 px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none text-white shadow">
+          Stock Unavailable
+        </span>
+      )}
       {stockStatus === "low" && (
         <span className="absolute left-1.5 top-1.5 z-10 rounded-full bg-amber-500 px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none text-white shadow">
           Low Stock

@@ -121,7 +121,10 @@ export interface ItemExpiryRow {
   stockValue: number;
 }
 
-export const getStockReport = () => api.get("/stock/report");
+export const getStockReport = (locationId?: number | null) =>
+  api.get("/stock/report", {
+    params: locationId ? { location_id: locationId } : undefined,
+  });
 
 export const getStockSummary = () => api.get("/stock/summary");
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
@@ -77,7 +77,7 @@ import {
 } from "../../services/billing/invoiceService";
 import { todayLocalDate } from "../../utils/localDate";
 import { findProductByBarcode } from "../../utils/barcodeMatch";
-import { hasPayableItems } from "./posCheckoutGuards";
+import { hasPayableItems, isKnownOutOfStock, posStockFor } from "./posCheckoutGuards";
 import { useOfflineSync } from "../../offline/useOfflineSync";
 import OfflineConflictsModal from "../../components/offline/OfflineConflictsModal";
 import TerminalSetupModal from "../../components/offline/TerminalSetupModal";
@@ -210,8 +210,9 @@ export default function POS() {
   }, []);
 
   const [products, setProducts] = useState<any[]>([]);
-  const [stockByProductId, setStockByProductId] = useState<Map<number, number>>(
-    new Map(),
+  // null = stock unknown (still loading, or the report failed), see posStockFor.
+  const [stockByProductId, setStockByProductId] = useState<Map<number, number> | null>(
+    null,
   );
   const [masterCategories, setMasterCategories] = useState<any[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
@@ -639,8 +640,8 @@ export default function POS() {
     }
   };
 
-  useEffect(() => {
-    getStockReport()
+  const loadStockByLocation = useCallback((locationId?: number | null) => {
+    getStockReport(locationId ? Number(locationId) : undefined)
       .then((res) => {
         const raw = extractRows(res);
         const map = new Map<number, number>();
@@ -651,8 +652,12 @@ export default function POS() {
         });
         setStockByProductId(map);
       })
-      .catch(() => setStockByProductId(new Map()));
+      .catch(() => setStockByProductId(null));
   }, []);
+
+  useEffect(() => {
+    loadStockByLocation(salesInfo.stockLocationId);
+  }, [loadStockByLocation, salesInfo.stockLocationId]);
 
   useEffect(() => {
     getCategories()
@@ -694,7 +699,7 @@ export default function POS() {
   // Live "next invoice no" for the sidebar header when not browsing a
   // saved invoice — same read-only endpoint POSPaymentPage itself calls
   // when the payment drawer opens.
-  useEffect(() => {
+  const refreshNextInvoiceNo = useCallback(() => {
     getNextInvoiceNo()
       .then((res) => {
         // Backend shape is {success, data: {invoice_no}} (see
@@ -710,6 +715,10 @@ export default function POS() {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    refreshNextInvoiceNo();
+  }, [refreshNextInvoiceNo]);
 
   // Only the employees this account may bill as (the server refuses any other),
   // so staff never see colleagues they are not assigned to.
@@ -862,7 +871,7 @@ export default function POS() {
         return {
           ...normalizedProduct,
           category: categoryFromId || normalizedProduct.category || "General",
-          stock: stockByProductId.get(Number(normalizedProduct.id)) ?? 0,
+          stock: posStockFor(stockByProductId, normalizedProduct.id),
         };
       });
   }, [products, categoryNameById, stockByProductId, canUseSerializedInventory]);
@@ -900,7 +909,7 @@ export default function POS() {
     if (!(Number(product.price) > 0)) {
       return `${product.name || "Item"} has no selling price set`;
     }
-    if (isStockTracked(product) && !(Number(product.stock) > 0)) {
+    if (isStockTracked(product) && isKnownOutOfStock(product.stock)) {
       return `${product.name || "Item"} is out of stock`;
     }
     return null;
@@ -2379,6 +2388,7 @@ export default function POS() {
           open={Boolean(reprintTarget)}
           onClose={() => setReprintTarget(null)}
           onSelect={handleExecuteReprint}
+          forceMode="thermal"
         />
 
         <CartItemEditModal
@@ -2409,6 +2419,8 @@ export default function POS() {
             setCartUndoStack([]);
             setCartRedoStack([]);
             setShowPaymentPage(false);
+            refreshNextInvoiceNo();
+            loadStockByLocation(salesInfo.stockLocationId);
           }}
         />
       )}
