@@ -104,12 +104,32 @@ const logBillingTiming = (
       ? Math.round(completedAt - resource.responseEnd) : "unavailable",
   }));
 };
+let redirectingOn401 = false;
+
 api.interceptors.response.use((response) => {
   logBillingTiming(response.config, response.headers, response.status);
   return response;
 }, (error) => {
   if (axios.isAxiosError(error) && error.config) {
     logBillingTiming(error.config, error.response?.headers, error.response?.status);
+  }
+  if (axios.isAxiosError(error) && error.response?.status === 401) {
+    const reqUrl = String(error.config?.url || "");
+    const isAuthRequest = /\/auth\//.test(reqUrl);
+    if (!isAuthRequest && !redirectingOn401 && typeof window !== "undefined") {
+      const prevRole = useAuthStore.getState().role;
+      localStorage.removeItem("token");
+      useAuthStore.getState().logout();
+      const path = window.location.pathname;
+      if (path !== "/" && path !== "/login" && path !== "/platform/login") {
+        redirectingOn401 = true;
+        const target =
+          prevRole === "administrator" || prevRole === "superAdmin" || path.startsWith("/platform")
+            ? "/platform/login"
+            : "/login";
+        window.location.replace(target);
+      }
+    }
   }
   // 402 = the tenant's trial or paid period has ended and the account is
   // read-only. The page still shows the server's message; the event lets the
