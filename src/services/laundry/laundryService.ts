@@ -77,8 +77,8 @@ export const laundryApi = {
   handover: (id: number, body: LaundryAny) => api.post(`/laundry/orders/${id}/handover`, body).then(unwrap),
   payment: (id: number, body: LaundryAny) => api.post(`/laundry/orders/${id}/payments`, body).then(unwrap),
 
-  dashboard: (branchId?: number | null) =>
-    api.get("/laundry/dashboard", { params: { branch_id: branchId || undefined } }).then(unwrap),
+  dashboard: (branchId?: number | null, days: 7 | 30 = 7) =>
+    api.get("/laundry/dashboard", { params: { branch_id: branchId || undefined, days } }).then(unwrap),
   report: (name: string, params: Record<string, unknown>) => api.get(`/laundry/reports/${name}`, { params }).then(unwrap),
 };
 

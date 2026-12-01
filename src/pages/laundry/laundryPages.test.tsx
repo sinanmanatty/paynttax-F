@@ -15,7 +15,7 @@ vi.mock("../../utils/laundryPrint", async (importOriginal) => ({
 }));
 vi.mock("recharts", () => {
   const Pass = ({ children }: { children?: unknown }) => <div>{children as never}</div>;
-  return { ResponsiveContainer: Pass, LineChart: Pass, Line: () => null, XAxis: () => null, YAxis: () => null, CartesianGrid: () => null, Tooltip: () => null };
+  return { ResponsiveContainer: Pass, AreaChart: Pass, Area: () => null, BarChart: Pass, Bar: () => null, XAxis: () => null, YAxis: () => null, CartesianGrid: () => null, Tooltip: () => null };
 });
 
 const api = vi.hoisted(() => ({
@@ -73,6 +73,18 @@ const order = {
   lines: [{ id: 1, description: "Shirt · Wash & Iron", qty: 1, amount: 40 }], addons: [], events: [],
 };
 
+const board = {
+  date: "2026-11-27", now_local: "2026-11-27T15:00", days: 7,
+  orders_today: 3, pieces_in: 12, ready_for_pickup: 1, due_today: 2, late: 1, collections_today: 500,
+  yesterday: { orders: 1, pieces: 12, collections: 750 },
+  payment_split: { CASH: 300, UPI: 200, CARD: 0, BANK: 0, OTHER: 0 },
+  outstanding: 40, outstanding_orders: 1, outstanding_delivered: 1,
+  stages: { processing: 4, ready: 1, partially_delivered: 0, handed_over_today: 2, late: 1 },
+  aging: { "0-7": 1 }, aging_amounts: { "0-7": 40 }, trend: [], top_services: [],
+  overdue_list: [{ ...order, id: 8, order_no: "LO-00008", token_display: "008", status: "RECEIVED", overdue: true, promised_at_local: "2026-11-25T11:00", balance: 90 }],
+  due_today_list: [], ready_list: [], recent: [{ ...order, balance: 40 }], tags_not_printed: 1,
+};
+
 beforeEach(() => {
   sessionStorage.clear();
   api.bootstrap.mockResolvedValue(boot);
@@ -81,8 +93,7 @@ beforeEach(() => {
   api.lookup.mockResolvedValue({ kind: "mobile", orders: [], customers: [] });
   api.orders.mockResolvedValue({ total: 1, items: [order] });
   api.order.mockResolvedValue(order);
-  api.dashboard.mockResolvedValue({ orders_today: 3, pieces_in: 12, ready_for_pickup: 1, due_today: 2, late: 0, collections_today: 500,
-    outstanding: 40, aging: { "0-7": 1 }, trend: [], top_services: [], recent: [order], due_list: [], tags_not_printed: 1 });
+  api.dashboard.mockResolvedValue(board);
   api.report.mockResolvedValue({ rows: [{ date: "2026-11-27", orders: 3, collections: 500 }] });
   api.getSettings.mockResolvedValue({ seeded: true, tag_print_mode: "receipt_printer", tag_barcode: true, terms_text: "Neutral terms" });
   api.garments.mockResolvedValue(boot.garments);
@@ -148,6 +159,57 @@ describe("Laundry pages", () => {
     view.unmount();
     at("/laundry/reports", <LaundryReportsPage />);
     expect((await screen.findAllByText("Daily Orders & Collections")).length).toBeGreaterThan(0);
+  });
+});
+
+describe("Laundry dashboard", () => {
+  it("opens on the overdue queue, switches tabs and opens the trend for 30 days", async () => {
+    at("/dashboard", <LaundryDashboard />);
+    expect((await screen.findAllByText("Token 008")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("2 days late").length).toBeGreaterThan(0);
+    expect(screen.getByRole("tab", { name: /Overdue/ }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("tab", { name: /Recent/ }));
+    expect(screen.getAllByText("Token 005").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Token 008")).toBeNull();
+    expect(api.dashboard).toHaveBeenLastCalledWith(null, 7);
+    await act(async () => { fireEvent.click(screen.getByText("30 days")); });
+    expect(api.dashboard).toHaveBeenLastCalledWith(null, 30);
+  });
+
+  it("compares with yesterday and keeps the last figures when a refresh fails", async () => {
+    at("/dashboard", <LaundryDashboard />);
+    expect(await screen.findByText("vs 1 yesterday")).toBeTruthy();
+    expect(screen.getByText("vs 750.00 yesterday")).toBeTruthy();
+    expect(screen.getByText("Pending payments")).toBeTruthy();
+    expect(screen.getByText("1 order with a balance · 1 handed over")).toBeTruthy();
+    api.dashboard.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => { fireEvent.click(screen.getByLabelText("Refresh")); });
+    expect(screen.getByRole("alert").textContent).toContain("Showing the last loaded figures.");
+    expect(screen.getByText("Orders today")).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByLabelText("Refresh")); });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("explains an older backend instead of crashing", async () => {
+    api.dashboard.mockResolvedValue({ orders_today: 0 });
+    at("/dashboard", <LaundryDashboard />);
+    expect((await screen.findByRole("alert")).textContent).toContain("older version");
+  });
+
+  it("refreshes every minute and stops after leaving the page", async () => {
+    vi.useFakeTimers();
+    try {
+      const view = at("/dashboard", <LaundryDashboard />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      const first = api.dashboard.mock.calls.length;
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(api.dashboard.mock.calls.length).toBe(first + 1);
+      view.unmount();
+      await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+      expect(api.dashboard.mock.calls.length).toBe(first + 1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
