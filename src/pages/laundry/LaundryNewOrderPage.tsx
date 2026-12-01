@@ -11,7 +11,7 @@ import { apiErrorMessage } from "../../utils/apiError";
 import { type LaundryOrderType, type LaundryTrip, laundryApi, newRequestKey, type LaundryAny, type LaundryLineDraft, type LaundryOrderBody } from "../../services/laundry/laundryService";
 import { LAUNDRY_COUNTRY_OPTIONS, isoForCountry, normalizeMobile } from "../../utils/laundryPhone";
 import {
-  isPrintablePayment, printLaundryReceipt, printLaundryTags, printPaymentReceipt, printTokenSlip, type PrintChannel,
+  isPrintablePayment, printLaundryReceipt, printLaundryTags, printOrderReceipt, printTokenSlip, type PrintChannel,
 } from "../../utils/laundryPrint";
 import { LaundryShell, btnPrimary, btnSecondary, cardCls } from "./LaundryCommon";
 import { money, narrow, slipWord, tokenSuffix } from "./laundryFormat";
@@ -282,7 +282,7 @@ export default function LaundryNewOrderPage() {
     if (!ok) toast.error("Printing failed. Use Browser print, or reprint later from the order.");
   };
 
-  // Customer token / order slip: printed for every new order, also when nothing is paid yet.
+  // Bag copy: the short money-free token slip that goes with the garments.
   const printSlip = async (channel: PrintChannel) => {
     if (!saved) return;
     const ok = await printTokenSlip(saved.print, channel);
@@ -291,13 +291,14 @@ export default function LaundryNewOrderPage() {
     if (!ok) toast.error("Printing failed. Use Browser print, or reprint later from the order.");
   };
 
-  // Receipt of the advance taken at intake; there is none for Pay Later.
   const intakePayment = (saved?.order?.payments || []).find((p: LaundryAny) => p.kind === "advance" && isPrintablePayment(p));
-  const printIntakeReceipt = async (channel: PrintChannel) => {
-    if (!saved || !intakePayment) return;
-    const ok = await printPaymentReceipt(saved.print, intakePayment, channel);
+
+  // Customer order receipt: printed for every new order (paid, advance or Pay Later). Shows total, advance, balance.
+  const printOrderCopy = async (channel: PrintChannel) => {
+    if (!saved) return;
+    const ok = await printOrderReceipt(saved.print, channel);
     await laundryApi.printEvent(saved.order.id, { kind: "slip", result: ok ? (channel === "qz" ? "printed" : "browser") : "failed" });
-    if (!ok) toast.error("Printing failed. Reprint it from the order's Payments list.");
+    if (!ok) toast.error("Printing failed. Use Browser print, or reprint later from the order.");
   };
 
   if (bootError) {
@@ -337,17 +338,17 @@ export default function LaundryNewOrderPage() {
           <span className="font-semibold text-green-800">Saved: {saved.order.order_no}{tokenSuffix(saved.order)}</span>
           <span className="text-green-800">Balance {money(saved.order.invoice?.balance)}</span>
           <span className="text-green-800">{intakePayment ? `Paid ${money(intakePayment.amount)}` : "Pay later"}</span>
-          <button type="button" className={btnPrimary} onClick={() => void printSlip("browser")}>
-            <Printer size={14} /> {saved.order.token_display ? "Print token" : "Print order slip"}
+          <button type="button" className={btnPrimary} onClick={() => void printOrderCopy("browser")}>
+            <Printer size={14} /> Print receipt
           </button>
-          {intakePayment ? (
-            <button type="button" className={btnSecondary} onClick={() => void printIntakeReceipt("browser")}><Printer size={14} /> Payment receipt</button>
-          ) : null}
+          <button type="button" className={btnSecondary} onClick={() => void printSlip("browser")}>
+            <Printer size={14} /> Bag copy
+          </button>
           {saved.order.token_mode === "category" || saved.order.token_mode === "piece" ? (
             <button type="button" className={btnSecondary} onClick={() => doPrint("tags", "browser")}><Printer size={14} /> {slipWord(saved.order)}</button>
           ) : null}
-          <button type="button" className={btnSecondary}
-            onClick={async () => { await printSlip("qz"); if (intakePayment) await printIntakeReceipt("qz"); }}>Print with QZ Tray</button>
+          <button type="button" className={btnSecondary} onClick={() => void printOrderCopy("qz")}>Print receipt (QZ Tray)</button>
+          <button type="button" className={btnSecondary} onClick={() => void printSlip("qz")}>Bag copy (QZ Tray)</button>
           <button type="button" className={btnSecondary} onClick={() => navigate(`/laundry/orders/${saved.order.id}`)}>Open order</button>
           <button type="button" className="ml-auto text-green-800" aria-label="Close" onClick={() => setSaved(null)}><X size={16} /></button>
         </div>

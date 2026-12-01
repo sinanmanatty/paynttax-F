@@ -194,6 +194,8 @@ import ChooseTemplatePage from "../pages/settings/print/chooseTemplatePage";
 import TemplateDesignerPage from "../pages/settings/print/TemplateDesignerPage";
 import ThermalTemplatesPage from "../pages/settings/print/ThermalTemplatesPage";
 import ThermalDesignerPage from "../pages/settings/print/ThermalDesignerPage";
+import LaundryTemplatesPage from "../pages/settings/print/LaundryTemplatesPage";
+import LaundryDesignerPage from "../pages/settings/print/LaundryDesignerPage";
 import DotMatrixDesignerPage from "../pages/settings/print/DotMatrixDesignerPage";
 import ChooseDotMatrixTemplatePage from "../pages/settings/print/ChooseDotMatrixTemplatePage";
 import BarcodeDesignerPage from "../pages/settings/barcode/BarcodeDesignerPage";
@@ -1507,6 +1509,30 @@ export default function AppRoutes() {
             permission="SETTINGS"
           >
             <ThermalDesignerPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings/print/laundry-templates"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="SETTINGS"
+          >
+            <LaundryTemplatesPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings/print/laundry-designer"
+        element={
+          <ProtectedRoute
+            allowedRoles={["admin", "user"]}
+            permission="SETTINGS"
+          >
+            <LaundryDesignerPage />
           </ProtectedRoute>
         }
       />

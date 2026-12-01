@@ -1,18 +1,21 @@
-// Print Settings > Thermal Print > Token Print: the laundry customer token / payment-slip printer.
-// Saved through PrintSettingsContext (global_settings, per tenant) like every thermal field.
-// Only model / paper combinations from tokenPrintProfiles are offered; the backend applies the
-// same normalisation before it sends the settings with a print payload.
+// Print Settings > Laundry Receipt and Bag Copy: the laundry printer for the customer order receipt, the store /
+// bag copy and the payment receipt. Saved through PrintSettingsContext (global_settings, per tenant) like every
+// thermal field. Only model / paper combinations from tokenPrintProfiles are offered; the backend applies the
+// same normalisation before it sends the settings with a print payload. Layouts are picked in Select Laundry
+// Template (/settings/print/laundry-templates) and built in the Laundry Print Studio (/settings/print/laundry-designer).
 import { useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 
 import { usePrintSettings } from "../../../../context/PrintSettingsContext";
 import {
+  buildOrderReceiptHtml,
   buildPaymentReceiptHtml,
   buildTokenSlipHtml,
   printHtmlDocument,
   slipCss,
 } from "../../../../utils/laundryPrint";
+import { PRESETS, SAMPLE_PAYMENT, samplePayload, type SlipKind } from "../../../../utils/laundryPrintSample";
 import {
-  DEFAULT_TOKEN_FOOTER,
   MIN_PRINTABLE_MM,
   TOKEN_PRINTER_MODELS,
   papersFor,
@@ -29,55 +32,22 @@ const selectClass =
 const inputClass =
   "h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-[#061b44] focus:border-[#0073c8] focus:outline-none focus:ring-1 focus:ring-[#0073c8]";
 
-const SAMPLE_RECEIPT = {
-  token: "007",
-  token_date: "2026-11-30",
-  tokens: [],
-  order_no: "LO-0042",
-  invoice_no: "INV-0042",
-  customer_name: "Sample Customer",
-  customer_mobile: "+91 98XXXXX210",
-  received_at: "2026-11-30T10:15",
-  promised_at: "2026-12-02T18:00",
-  pieces_total: 5,
-  is_express: false,
-  grand_total: 450,
-  lines: [
-    { description: "Shirt - Wash & Iron", pricing_basis: "per_unit", qty: 3, piece_count: 3 },
-    { description: "Saree - Dry Clean", pricing_basis: "per_unit", qty: 1, piece_count: 1 },
-    { description: "Blanket - Wash", pricing_basis: "per_unit", qty: 1, piece_count: 1 },
-  ],
-};
-
-const SAMPLE_PAYMENT = {
-  kind: "receipt",
-  receipt_no: "RCP-0101",
-  ref_id: 101,
-  method: "CASH",
-  amount: 200,
-  at_local: "2026-11-30T10:16",
-  previously_paid: 100,
-  balance_after: 150,
-  cancelled: false,
-};
+type PreviewKind = "receipt" | "bag" | "payment";
 
 export default function TokenPrintSettings({ search = "" }: { search?: string }) {
+  const navigate = useNavigate();
   const { settings, updateSetting, settingsReady } = usePrintSettings();
   const query = search.trim().toLowerCase();
   const visible =
     !query ||
-    ["token print", "token printer", "token paper", "printable width", "token copies", "laundry"].some((label) =>
-      label.includes(query),
+    ["token print", "token printer", "token paper", "printable width", "laundry", "receipt", "bag copy", "template", "designer", "compact"].some(
+      (label) => label.includes(query),
     );
 
   const cfg = useMemo(() => resolveTokenPrint(settings), [settings]);
   const papers = papersFor(cfg.model);
   const maxMm = papers[cfg.paper]?.printableMm ?? cfg.printable_mm;
   const companyName = settings.thermalHeaderText || "Your Laundry";
-  const samplePayload = useMemo(
-    () => ({ receipt: SAMPLE_RECEIPT, print: { token: cfg, company: { name: companyName, phone: "0484 2345678" } } }),
-    [cfg, companyName],
-  );
 
   if (!visible) return null;
 
@@ -88,28 +58,64 @@ export default function TokenPrintSettings({ search = "" }: { search?: string })
     updateSetting("tokenPrintableWidthMm", null);
   };
 
-  const testPrint = (kind: "token" | "payment") => {
-    const html = kind === "token" ? buildTokenSlipHtml(samplePayload) : buildPaymentReceiptHtml(samplePayload, SAMPLE_PAYMENT);
-    void printHtmlDocument(html, cfg.printable_mm, slipCss(cfg));
+  const htmlFor = (kind: PreviewKind) => {
+    const payload = samplePayload(cfg, companyName);
+    if (kind === "receipt") return buildOrderReceiptHtml(payload);
+    if (kind === "bag") return buildTokenSlipHtml(payload);
+    return buildPaymentReceiptHtml(payload, SAMPLE_PAYMENT);
   };
 
-  // Screen preview at true paper scale (96 CSS px per inch).
-  const previewWidthPx = Math.round((cfg.printable_mm / 25.4) * 96);
+  const testPrint = (kind: PreviewKind) => {
+    void printHtmlDocument(htmlFor(kind), cfg.printable_mm, slipCss(cfg));
+  };
+
+  // Name of the layout in use for a slip: a preset, or the shop's own template.
+  const layoutName = (slip: SlipKind) => {
+    const layout = slip === "receipt" ? cfg.receipt_layout : cfg.token_layout;
+    if (layout === "custom") return slip === "receipt" ? cfg.receipt_template_name : cfg.token_template_name;
+    return PRESETS[slip].find((p) => p.value === layout)?.label ?? "Standard";
+  };
+  const openDesigner = (slip: SlipKind) => {
+    const layout = slip === "receipt" ? cfg.receipt_layout : cfg.token_layout;
+    const templateId = slip === "receipt" ? settings.receiptTemplateId : settings.tokenTemplateId;
+    navigate(layout === "custom" && templateId
+      ? `/settings/print/laundry-designer?id=${encodeURIComponent(templateId)}`
+      : `/settings/print/laundry-designer?slip=${slip}&from=${layout}`);
+  };
+
+  const templateRow = (slip: SlipKind, label: string) => (
+    <SettingsField label={label}>
+      <div className="flex items-center gap-3">
+        <span className="max-w-[180px] truncate text-[13px] font-semibold text-slate-700" title={layoutName(slip)}>{layoutName(slip)}</span>
+        <button type="button" onClick={() => navigate(`/settings/print/laundry-templates?slip=${slip}`)}
+          className="text-[13px] font-semibold text-[#0073c8] hover:underline">
+          Select
+        </button>
+        <button type="button" onClick={() => openDesigner(slip)}
+          className="h-9 rounded-lg border border-[#0073c8] bg-white px-3 text-[13px] font-semibold text-[#0073c8] hover:bg-blue-50">
+          Open Designer
+        </button>
+      </div>
+    </SettingsField>
+  );
 
   return (
-    <section className="mt-8 rounded-xl border-2 border-[#0073c8]/30 bg-blue-50/30 p-4" aria-label="Token Print settings">
+    <section className="mt-2 rounded-xl border-2 border-[#0073c8]/30 bg-blue-50/30 p-4" aria-label="Laundry receipt and bag copy settings">
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h2 className="text-[15px] font-bold text-slate-800">Token Print (Laundry)</h2>
+          <h2 className="text-[15px] font-bold text-slate-800">Laundry Receipt and Bag Copy</h2>
           <p className="mt-0.5 text-[12px] text-slate-500">
-            Printer for the customer token and the payment receipt. Separate from the Thermal Print settings above,
-            which stay as they are.
+            Printer and layouts for the customer order receipt, the store / bag copy and the payment receipt.
           </p>
         </div>
-        <div className="flex shrink-0 gap-2">
-          <button type="button" onClick={() => testPrint("token")}
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <button type="button" onClick={() => testPrint("receipt")}
             className="h-9 rounded-lg bg-[#0073c8] px-3 text-[13px] font-semibold text-white hover:bg-[#005fa6]">
-            Test print token
+            Test print receipt
+          </button>
+          <button type="button" onClick={() => testPrint("bag")}
+            className="h-9 rounded-lg border border-[#0073c8] bg-white px-3 text-[13px] font-semibold text-[#0073c8] hover:bg-blue-50">
+            Test print bag copy
           </button>
           <button type="button" onClick={() => testPrint("payment")}
             className="h-9 rounded-lg border border-[#0073c8] bg-white px-3 text-[13px] font-semibold text-[#0073c8] hover:bg-blue-50">
@@ -118,6 +124,59 @@ export default function TokenPrintSettings({ search = "" }: { search?: string })
         </div>
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <PrintSettingsCard title="Templates">
+          {templateRow("receipt", "Customer receipt")}
+          {templateRow("bag", "Bag copy")}
+          <SettingsField label="Bag copies">
+            <select
+              aria-label="Bag copies"
+              value={settings.tokenCopies}
+              disabled={!settingsReady}
+              onChange={(event) => updateSetting("tokenCopies", event.target.value as "1" | "2")}
+              className={selectClass}
+            >
+              <option value="1">1 bag copy</option>
+              <option value="2">2 bag copies</option>
+            </select>
+          </SettingsField>
+          <SettingsField label="Time format">
+            <select
+              aria-label="Time format"
+              value={settings.timeFormat === "24h" ? "24h" : "12h"}
+              disabled={!settingsReady}
+              onChange={(event) => updateSetting("timeFormat", event.target.value as "12h" | "24h")}
+              className={selectClass}
+            >
+              <option value="12h">12-hour (1:24 PM)</option>
+              <option value="24h">24-hour (13:24)</option>
+            </select>
+          </SettingsField>
+          <SettingsField
+            label="Barcode on receipts (scan at pickup)"
+            checked={cfg.show_barcode}
+            onToggle={() => updateSetting("receiptShowBarcode", !cfg.show_barcode)}
+          />
+          <SettingsField
+            label="Terms and conditions on the standard receipt"
+            checked={cfg.show_terms}
+            onToggle={() => updateSetting("receiptShowTerms", !cfg.show_terms)}
+          />
+          <SettingsField
+            label="Clothes list on the bag copy"
+            checked={settings.tokenShowItems !== false}
+            onToggle={() => updateSetting("tokenShowItems", settings.tokenShowItems === false)}
+          />
+          <SettingsField
+            label="Customer mobile number"
+            checked={settings.tokenShowMobile !== false}
+            onToggle={() => updateSetting("tokenShowMobile", settings.tokenShowMobile === false)}
+          />
+          <div className="py-1 text-[12px] text-slate-500">
+            The terms text, mobile masking and shop details come from Laundry Settings and the company profile.
+            {cfg.receipt_layout === "custom" ? " With your own receipt layout, the barcode and terms are shown or hidden in the designer." : ""}
+          </div>
+        </PrintSettingsCard>
+
         <PrintSettingsCard title="Printer and paper">
           <SettingsField label="Printer model">
             <select
@@ -174,19 +233,7 @@ export default function TokenPrintSettings({ search = "" }: { search?: string })
               ? ` Entered width is outside this paper's range; ${cfg.printable_mm} mm is used.`
               : ""}
           </div>
-          <SettingsField label="Copies">
-            <select
-              aria-label="Token copies"
-              value={settings.tokenCopies}
-              disabled={!settingsReady}
-              onChange={(event) => updateSetting("tokenCopies", event.target.value as "1" | "2")}
-              className={selectClass}
-            >
-              <option value="1">Customer copy only</option>
-              <option value="2">Customer + shop copy</option>
-            </select>
-          </SettingsField>
-          <SettingsField label="Font size">
+          <SettingsField label="Font size (browser print)">
             <select
               aria-label="Token font size"
               value={cfg.font_size}
@@ -200,50 +247,8 @@ export default function TokenPrintSettings({ search = "" }: { search?: string })
             </select>
           </SettingsField>
         </PrintSettingsCard>
-
-        <PrintSettingsCard title="What the token shows">
-          <SettingsField
-            label="Clothes list (names only, no prices)"
-            checked={settings.tokenShowItems !== false}
-            onToggle={() => updateSetting("tokenShowItems", settings.tokenShowItems === false)}
-          />
-          <SettingsField
-            label="Customer mobile number"
-            checked={settings.tokenShowMobile !== false}
-            onToggle={() => updateSetting("tokenShowMobile", settings.tokenShowMobile === false)}
-          />
-          <SettingsField label="Message at the bottom">
-            <input
-              aria-label="Token footer note"
-              type="text"
-              maxLength={160}
-              value={settings.tokenFooterText ?? DEFAULT_TOKEN_FOOTER}
-              disabled={!settingsReady}
-              onChange={(event) => updateSetting("tokenFooterText", event.target.value)}
-              className={`${inputClass} w-[260px]`}
-            />
-          </SettingsField>
-        </PrintSettingsCard>
       </div>
 
-      <h3 className="mb-1 mt-4 text-[13px] font-semibold text-slate-700">Preview (actual paper width)</h3>
-      <div className="flex flex-wrap items-start gap-6" data-testid="token-print-preview">
-        {[
-          ["Customer token", buildTokenSlipHtml(samplePayload)],
-          ["Payment receipt", buildPaymentReceiptHtml(samplePayload, SAMPLE_PAYMENT)],
-        ].map(([label, html]) => (
-          <div key={label}>
-            <div className="mb-1 text-[12px] font-semibold text-slate-500">{label}</div>
-            <div
-              className="token-preview border border-dashed border-slate-300 bg-white px-[1.5mm] font-bold text-black"
-              style={{ width: previewWidthPx, fontFamily: "Arial, Helvetica, sans-serif", boxSizing: "border-box" }}
-            >
-              <style>{slipCss(cfg).replace(/\.slip/g, ".token-preview .slip")}</style>
-              <div dangerouslySetInnerHTML={{ __html: html }} />
-            </div>
-          </div>
-        ))}
-      </div>
     </section>
   );
 }

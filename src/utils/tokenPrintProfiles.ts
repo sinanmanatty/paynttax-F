@@ -11,6 +11,128 @@
 export type TokenPrinterModel = "same" | "xp76c" | "rpt260iv" | "generic80" | "generic58";
 export type TokenPaperWidth = "58mm" | "76mm" | "80mm";
 export type TokenFontSize = "small" | "normal" | "large";
+export type ReceiptLayout = "standard" | "compact" | "custom";
+export type TokenLayout = "standard" | "mini" | "custom";
+export type BlockSize = "normal" | "tall" | "double";
+export type BlockAlign = "left" | "center" | "right";
+
+/**
+ * One block of a custom laundry slip layout (saved in global_settings as receiptBlocks / tokenBlocks).
+ * Blocks print in list order; each keeps the tested ESC/POS code of its part, so the 48 / 32 column
+ * alignment cannot break. `label` is reserved for a later label-rename option.
+ */
+export type LayoutBlock = {
+  id: string;
+  type: string;
+  visible: boolean;
+  bold?: boolean;
+  align?: BlockAlign;
+  size?: BlockSize;
+  dividerTop?: boolean;
+  dividerBottom?: boolean;
+  text?: string;
+  label?: string;
+};
+
+export type BlockKind = { type: string; label: string; styled?: boolean; repeatable?: boolean };
+
+export const RECEIPT_BLOCK_KINDS: BlockKind[] = [
+  { type: "shop", label: "Shop name, address, phone, GSTIN" },
+  { type: "shop_short", label: "Shop name and phone (short)" },
+  { type: "title", label: "Title line", styled: true },
+  { type: "token", label: "Token number (big) and date" },
+  { type: "token_line", label: "Token, order no. and due date (compact)" },
+  { type: "details", label: "Order, name, mobile, received, delivery" },
+  { type: "customer_line", label: "Customer name and mobile (one line)" },
+  { type: "items", label: "Item table (ITEM | QTY | RATE | AMT)" },
+  { type: "pieces", label: "Total pieces" },
+  { type: "totals", label: "Totals with GST split" },
+  { type: "totals_short", label: "Totals, short (one tax line)" },
+  { type: "payment", label: "Paid, balance due, payment status" },
+  { type: "barcode", label: "Barcode (scan at pickup)" },
+  { type: "terms", label: "Terms and conditions" },
+  { type: "text", label: "Your own text", styled: true, repeatable: true },
+];
+
+export const BAG_BLOCK_KINDS: BlockKind[] = [
+  { type: "shop_short", label: "Shop name and phone" },
+  { type: "title", label: "Title line", styled: true },
+  { type: "token", label: "Token number (big) and date" },
+  { type: "due", label: "Due date (big)" },
+  { type: "details", label: "Order, name, mobile, received, delivery" },
+  { type: "customer_line", label: "Customer name and mobile (one line)" },
+  { type: "items", label: "Clothes list (no prices)" },
+  { type: "pieces", label: "Total pieces" },
+  { type: "text", label: "Your own text", styled: true, repeatable: true },
+];
+
+const block = (type: string, extra: Partial<LayoutBlock> = {}): LayoutBlock => ({ id: type, type, visible: true, ...extra });
+const title = (text: string) => block("title", { text, bold: true, align: "center" });
+const thanks = () => block("text", { id: "text-thanks", text: "Thank you, visit again", bold: true, align: "center" });
+
+/** Block lists that print the same as the built-in presets: the starting point of a custom layout. */
+export const RECEIPT_PRESET_BLOCKS: Record<"standard" | "compact", LayoutBlock[]> = {
+  standard: [
+    block("shop"), title("ORDER RECEIPT"), block("token", { dividerTop: true }), block("details", { dividerTop: true }),
+    block("items"), block("pieces", { dividerTop: true }), block("totals"), block("payment"), block("barcode"),
+    block("terms", { dividerTop: true }), thanks(),
+  ],
+  compact: [
+    block("shop_short"), block("token_line", { dividerTop: true }), block("customer_line"), block("items"),
+    block("totals_short", { dividerTop: true }), block("payment"), block("barcode"), thanks(),
+  ],
+};
+
+export const BAG_PRESET_BLOCKS: Record<"standard" | "mini", LayoutBlock[]> = {
+  standard: [
+    block("shop_short"), title("** STORE / BAG COPY **"), block("token", { dividerTop: true }), block("details", { dividerTop: true }),
+    block("items"), block("pieces", { dividerTop: true }),
+  ],
+  mini: [
+    title("** STORE / BAG COPY **"), block("token"), block("due"), block("customer_line"), block("items"),
+    block("pieces", { dividerTop: true }),
+  ],
+};
+
+/** A shop's own named layout, made in the Laundry Print Studio (saved in global_settings.laundryTemplates). */
+export type LaundryTemplate = { id: string; name: string; slip: "receipt" | "bag"; blocks: LayoutBlock[] };
+
+export const MAX_LAUNDRY_TEMPLATES = 20;
+
+/** Saved templates, cleaned the same way as the backend (laundryMasterService._clean_templates). */
+export function cleanTemplates(value: unknown): LaundryTemplate[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, MAX_LAUNDRY_TEMPLATES).flatMap((raw): LaundryTemplate[] => {
+    const t = (raw || {}) as Record<string, unknown>;
+    if (!t.id || (t.slip !== "receipt" && t.slip !== "bag")) return [];
+    const blocks = cleanBlocks(t.blocks);
+    if (!blocks.length) return [];
+    return [{ id: String(t.id).slice(0, 40), name: String(t.name || "Custom layout").slice(0, 60), slip: t.slip, blocks }];
+  });
+}
+
+const BLOCK_TYPES = new Set([...RECEIPT_BLOCK_KINDS, ...BAG_BLOCK_KINDS].map((k) => k.type));
+
+/** Saved blocks, cleaned the same way as the backend (laundryMasterService._clean_blocks). */
+export function cleanBlocks(value: unknown): LayoutBlock[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 40).flatMap((raw): LayoutBlock[] => {
+    const b = (raw || {}) as Record<string, unknown>;
+    if (typeof b.type !== "string" || !BLOCK_TYPES.has(b.type)) return [];
+    return [{
+      id: String(b.id || b.type).slice(0, 40),
+      type: b.type,
+      visible: b.visible !== false,
+      bold: !!b.bold,
+      align: (["left", "center", "right"].includes(String(b.align)) ? b.align : "left") as BlockAlign,
+      size: (["normal", "tall", "double"].includes(String(b.size)) ? b.size : "normal") as BlockSize,
+      dividerTop: !!b.dividerTop,
+      dividerBottom: !!b.dividerBottom,
+      text: String(b.text ?? "").slice(0, 120),
+      label: String(b.label ?? "").slice(0, 40),
+    }];
+  });
+}
 
 type PaperSpec = { printableMm: number; columns: number };
 
@@ -46,6 +168,19 @@ export type TokenPrintConfig = {
   show_items: boolean;
   show_mobile: boolean;
   footer: string;
+  /** Customer order receipt: full bill ("standard") or the paper-saving "compact" one. */
+  receipt_layout: ReceiptLayout;
+  /** Store / bag copy: "standard" or "mini" (token, due date, clothes; a tag for the bag). */
+  token_layout: TokenLayout;
+  show_barcode: boolean;
+  show_terms: boolean;
+  /** Blocks of the custom template in use (when the layout is "custom"), and its name. */
+  receipt_blocks: LayoutBlock[];
+  token_blocks: LayoutBlock[];
+  receipt_template_name: string;
+  token_template_name: string;
+  /** Times as 13:24 instead of 1:24 PM. */
+  time_24h: boolean;
 };
 
 export const DEFAULT_TOKEN_FOOTER = "Please present this token when collecting your clothes.";
@@ -65,6 +200,14 @@ type SavedTokenSettings = {
   tokenShowItems?: boolean;
   tokenShowMobile?: boolean;
   tokenFooterText?: string;
+  receiptLayout?: string;
+  tokenLayout?: string;
+  receiptShowBarcode?: boolean;
+  receiptShowTerms?: boolean;
+  laundryTemplates?: unknown;
+  receiptTemplateId?: string | null;
+  tokenTemplateId?: string | null;
+  timeFormat?: string;
 };
 
 /** Normalised token print config: an unsupported model / paper / width falls back to the
@@ -78,6 +221,11 @@ export function resolveTokenPrint(saved: SavedTokenSettings | null | undefined):
   if (!papers[paper]) paper = Object.keys(papers)[0] as TokenPaperWidth;
   const spec = papers[paper]!;
   const raw = Number(s.tokenPrintableWidthMm);
+  const templates = cleanTemplates(s.laundryTemplates);
+  const receiptTemplate = templates.find((t) => t.slip === "receipt" && t.id === s.receiptTemplateId);
+  const tokenTemplate = templates.find((t) => t.slip === "bag" && t.id === s.tokenTemplateId);
+  const receiptBlocks = receiptTemplate?.blocks ?? [];
+  const tokenBlocks = tokenTemplate?.blocks ?? [];
   const printable = Math.round(Math.min(Math.max(Number.isFinite(raw) && raw > 0 ? raw : spec.printableMm, MIN_PRINTABLE_MM), spec.printableMm) * 10) / 10;
   return {
     model,
@@ -89,5 +237,14 @@ export function resolveTokenPrint(saved: SavedTokenSettings | null | undefined):
     show_items: s.tokenShowItems !== false,
     show_mobile: s.tokenShowMobile !== false,
     footer: String(s.tokenFooterText || DEFAULT_TOKEN_FOOTER).slice(0, 160),
+    receipt_layout: s.receiptLayout === "compact" || (s.receiptLayout === "custom" && receiptBlocks.length) ? s.receiptLayout as ReceiptLayout : "standard",
+    token_layout: s.tokenLayout === "mini" || (s.tokenLayout === "custom" && tokenBlocks.length) ? s.tokenLayout as TokenLayout : "standard",
+    show_barcode: s.receiptShowBarcode !== false,
+    show_terms: s.receiptShowTerms !== false,
+    receipt_blocks: receiptBlocks,
+    token_blocks: tokenBlocks,
+    receipt_template_name: receiptTemplate?.name ?? "",
+    token_template_name: tokenTemplate?.name ?? "",
+    time_24h: s.timeFormat === "24h",
   };
 }

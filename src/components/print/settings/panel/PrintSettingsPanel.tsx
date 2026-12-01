@@ -13,6 +13,7 @@ import RegularPrintSettings from "../regular/RegularPrintSettings";
 import ThermalPrintSettings from "../thermal/ThermalPrintSettings";
 import TokenPrintSettings from "../thermal/TokenPrintSettings";
 import DotMatrixPrintSettings from "../dotMatrix/DotMatrixPrintSettings";
+import { useAuthStore } from "../../../../store/authStore";
 
 const MODES = [
   {
@@ -28,8 +29,8 @@ const MODES = [
     icon: Receipt,
     title: "Thermal Print",
     description: "Receipt printers",
-    sectionLabel: "THERMAL PRINT",
-    sectionDescription: "Sales receipt printer (POS / invoices). Laundry token printing has its own section below.",
+    sectionLabel: "THERMAL PRINT (SALES / POS BILLS)",
+    sectionDescription: "Sales bill printer (POS / invoices). The laundry receipt and bag copy have their own section below.",
   },
   {
     value: "dot_matrix" as const,
@@ -44,6 +45,9 @@ const MODES = [
 export default function PrintSettingsPanel() {
   const { settings, updateSetting } = usePrintSettings();
   const [search, setSearch] = useState("");
+  // Laundry shops print the laundry receipt and bag copy, not the sales / POS thermal bill: their thermal
+  // section shows only the laundry printer and templates. Other businesses do not see the laundry section.
+  const isLaundry = useAuthStore((state) => state.businessCategory) === "LAUNDRY";
 
   // Which mode's settings are being VIEWED — local, transient UI state.
   // Deliberately decoupled from settings.printMode (the persisted
@@ -64,7 +68,10 @@ export default function PrintSettingsPanel() {
     }
   }, [settings.printMode]);
 
-  const activeMode = MODES.find((mode) => mode.value === activeTab) ?? MODES[1];
+  const foundMode = MODES.find((mode) => mode.value === activeTab) ?? MODES[1];
+  const activeMode = isLaundry && foundMode.value === "thermal"
+    ? { ...foundMode, sectionLabel: "LAUNDRY RECEIPT AND BAG COPY", sectionDescription: "Customer receipt, bag copy and payment receipt for laundry orders" }
+    : foundMode;
 
   const handleSelectTab = (mode: PrintMode) => {
     userPickedTab.current = true;
@@ -158,8 +165,8 @@ export default function PrintSettingsPanel() {
         </p>
 
         {activeTab === "regular" && <RegularPrintSettings search={search} />}
-        {activeTab === "thermal" && <ThermalPrintSettings search={search} />}
-        {activeTab === "thermal" && <TokenPrintSettings search={search} />}
+        {activeTab === "thermal" && !isLaundry && <ThermalPrintSettings search={search} />}
+        {activeTab === "thermal" && isLaundry && <TokenPrintSettings search={search} />}
         {activeTab === "dot_matrix" && (
           <DotMatrixPrintSettings search={search} />
         )}
