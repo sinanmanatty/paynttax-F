@@ -8,7 +8,7 @@ import { inputCls, selectCls } from "../../components/Billing/billingStyles";
 import { apiErrorMessage } from "../../utils/apiError";
 import { laundryApi, newRequestKey, type LaundryAny } from "../../services/laundry/laundryService";
 import { Empty, LaundryShell, PaymentBadge, btnPrimary, btnSecondary, cardCls, tdCls, thCls } from "./LaundryCommon";
-import { money } from "./laundryFormat";
+import { money, narrow } from "./laundryFormat";
 
 const KINDS: [string, string][] = [
   ["consumable", "Laundry Consumable"], ["packaging", "Laundry Packaging"], ["accessory", "Laundry Accessory"], ["other", "Other Laundry Supply"],
@@ -162,10 +162,10 @@ export default function LaundryPurchasePage() {
                     const pid = Number(e.target.value);
                     setLines(lines.map((x, j) => (j === i ? { ...x, product_id: pid, rate: byProduct[pid]?.purchase_rate ?? x.rate } : x)));
                   }}><option value="">Choose item</option>{items.filter((it) => it.is_active).map((it) => <option key={it.product_id} value={it.product_id}>{it.name}</option>)}</select></td>
-                  <td className={tdCls}><input className={`${inputCls} w-20`} inputMode="decimal" value={l.qty} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} /></td>
+                  <td className={tdCls}><input className={`${narrow(inputCls)} w-20`} inputMode="decimal" value={l.qty} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} /></td>
                   <td className={tdCls}>{byProduct[l.product_id]?.unit || "-"}</td>
-                  <td className={tdCls}><input className={`${inputCls} w-24`} inputMode="decimal" value={l.rate} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, rate: e.target.value } : x)))} /></td>
-                  <td className={tdCls}><input className={`${inputCls} w-16`} inputMode="decimal" value={l.discount_pct} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, discount_pct: e.target.value } : x)))} /></td>
+                  <td className={tdCls}><input className={`${narrow(inputCls)} w-24`} inputMode="decimal" value={l.rate} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, rate: e.target.value } : x)))} /></td>
+                  <td className={tdCls}><input className={`${narrow(inputCls)} w-16`} inputMode="decimal" value={l.discount_pct} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, discount_pct: e.target.value } : x)))} /></td>
                   <td className={`${tdCls} text-right`}>{money(lineTotal(l))}</td>
                   <td className={tdCls}>{lines.length > 1 ? <button type="button" className="text-xs text-red-600" onClick={() => setLines(lines.filter((_, j) => j !== i))}>Remove</button> : null}</td>
                 </tr>))}</tbody>
@@ -196,14 +196,14 @@ export default function LaundryPurchasePage() {
       {active === "history" ? (
         <>
           <div className="mb-2 flex flex-wrap gap-2">
-            <select className={`${selectCls} w-48`} aria-label="Supplier" value={filters.supplier_id} onChange={(e) => setFilters({ ...filters, supplier_id: e.target.value })}>
+            <select className={`${narrow(selectCls)} w-48`} aria-label="Supplier" value={filters.supplier_id} onChange={(e) => setFilters({ ...filters, supplier_id: e.target.value })}>
               <option value="">All suppliers</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
-            <select className={`${selectCls} w-40`} aria-label="Payment" value={filters.payment_status} onChange={(e) => setFilters({ ...filters, payment_status: e.target.value })}>
+            <select className={`${narrow(selectCls)} w-40`} aria-label="Payment" value={filters.payment_status} onChange={(e) => setFilters({ ...filters, payment_status: e.target.value })}>
               <option value="">All payments</option><option value="UNPAID">Unpaid</option><option value="PARTIAL">Partially paid</option><option value="PAID">Paid</option>
             </select>
-            <input type="date" className={`${inputCls} w-40`} aria-label="From" value={filters.from_date} onChange={(e) => setFilters({ ...filters, from_date: e.target.value })} />
-            <input type="date" className={`${inputCls} w-40`} aria-label="To" value={filters.to_date} onChange={(e) => setFilters({ ...filters, to_date: e.target.value })} />
+            <input type="date" className={`${narrow(inputCls)} w-40`} aria-label="From" value={filters.from_date} onChange={(e) => setFilters({ ...filters, from_date: e.target.value })} />
+            <input type="date" className={`${narrow(inputCls)} w-40`} aria-label="To" value={filters.to_date} onChange={(e) => setFilters({ ...filters, to_date: e.target.value })} />
           </div>
           {history.length ? (
             <div className="overflow-x-auto rounded-lg border border-slate-200"><table className="w-full min-w-[760px]">

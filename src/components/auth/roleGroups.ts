@@ -1048,7 +1048,6 @@ export const CATEGORY_PERMISSIONS: Record<
       ],
     },
     { label: "Laundry Masters", permissions: [PERMISSIONS.LAUNDRY_MASTERS] },
-    { label: "Laundry Purchase", permissions: [PERMISSIONS.LAUNDRY_PURCHASE] },
     // SERVICE_INVOICE only because the Service Invoices list API needs it; manual
     // creation stays blocked for LAUNDRY by the backend route gate (spec F18).
     { label: "Billing", permissions: [PERMISSIONS.SERVICE_REPORT, PERMISSIONS.SERVICE_INVOICE, PERMISSIONS.RECEIPT] },

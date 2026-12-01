@@ -12,7 +12,7 @@ import { hasPermission } from "../../utils/permissionAliases";
 import { laundryApi, newRequestKey, type LaundryAny } from "../../services/laundry/laundryService";
 import { longDate, printLaundryInvoice, type PrintChannel } from "../../utils/laundryPrint";
 import { Empty, LaundryShell, PaymentBadge, btnPrimary, btnSecondary, cardCls, tdCls, thCls } from "./LaundryCommon";
-import { money } from "./laundryFormat";
+import { money, narrow } from "./laundryFormat";
 
 export async function printOrderInvoice(orderId: number, channel: PrintChannel, reprint: boolean): Promise<boolean> {
   try {
@@ -124,17 +124,17 @@ export default function LaundryBillingPage() {
           <input className={`${inputCls} pl-7`} placeholder="Token, order no, name or mobile" value={filters.q}
             onChange={(e) => setFilters({ ...filters, q: e.target.value })} />
         </div>
-        <select className={`${selectCls} w-40`} aria-label="Payment" value={filters.payment_status}
+        <select className={`${narrow(selectCls)} w-40`} aria-label="Payment" value={filters.payment_status}
           onChange={(e) => setFilters({ ...filters, payment_status: e.target.value })}>
           <option value="">All payments</option><option value="UNPAID">Not paid</option>
           <option value="PARTIAL">Part paid</option><option value="PAID">Paid</option>
         </select>
-        <select className={`${selectCls} w-44`} aria-label="Order type" value={filters.order_type}
+        <select className={`${narrow(selectCls)} w-44`} aria-label="Order type" value={filters.order_type}
           onChange={(e) => setFilters({ ...filters, order_type: e.target.value })}>
           <option value="">Counter & delivery</option><option value="counter">Customer collects</option>
           <option value="delivery">Home delivery</option>
         </select>
-        <input type="date" className={`${inputCls} w-40`} aria-label="Token date" value={filters.token_date}
+        <input type="date" className={`${narrow(inputCls)} w-40`} aria-label="Token date" value={filters.token_date}
           onChange={(e) => setFilters({ ...filters, token_date: e.target.value })} />
       </div>
 

@@ -97,6 +97,11 @@ describe("Invoice print", () => {
     for (const text of ["Clean Fold", "SRV-0457", "LO-00011", "007", "Sajjad", "Discount (Onam)", "Tax 18% (incl)", "948.00", "Advance paid",
       "Paid now (UPI)", "448.00", "BALANCE", "PAID", "Paid by CASH, UPI"]) expect(html).toContain(text);
     expect(buildInvoiceHtml(payload, { reprint: true })).toContain("REPRINT");
+    // UAT 2026-12-01: values sit in wrapping label/value rows (no nowrap table cell that pushes them off
+    // the paper), and quantity, rate and amount stay apart.
+    expect(html).toContain('<div class="iv"><span>Customer</span><span>Sajjad</span></div>');
+    expect(html).toContain("<span>5 x 40.00</span><span>200.00</span>");
+    expect(html).not.toContain('class="n"');
     const raw = buildInvoiceEscPos(payload);
     expect(raw).toContain("INVOICE");
     expect(raw).toContain("SRV-0457");

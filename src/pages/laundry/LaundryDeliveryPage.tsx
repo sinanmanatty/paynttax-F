@@ -8,7 +8,7 @@ import { inputCls, selectCls } from "../../components/Billing/billingStyles";
 import { apiErrorMessage } from "../../utils/apiError";
 import { laundryApi, newRequestKey, type LaundryAny } from "../../services/laundry/laundryService";
 import { Empty, LaundryShell, PaymentBadge, btnPrimary, btnSecondary, tdCls, thCls } from "./LaundryCommon";
-import { money } from "./laundryFormat";
+import { money, narrow } from "./laundryFormat";
 
 export const STAGE_LABEL: Record<string, string> = {
   PICKUP_PENDING: "Pickup pending", PICKED_UP: "Picked up", AT_STORE: "At store", PROCESSING: "Processing",
@@ -96,7 +96,7 @@ export default function LaundryDeliveryPage() {
                         {isDelivery(o) && o.status === "READY" && o.logistics_status !== "OUT_FOR_DELIVERY" ? (
                           o.billed ? (
                             <>
-                              <select className={`${selectCls} h-9 w-32`} aria-label="Delivery staff" value={driver[o.id] ?? t.delivery_staff_id ?? ""}
+                              <select className={`${narrow(selectCls)} h-9 w-32`} aria-label="Delivery staff" value={driver[o.id] ?? t.delivery_staff_id ?? ""}
                                 onChange={(e) => setDriver({ ...driver, [o.id]: e.target.value ? Number(e.target.value) : "" })}>
                                 <option value="">Staff</option>
                                 {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -110,14 +110,14 @@ export default function LaundryDeliveryPage() {
                           <>
                             {Number(o.balance) > 0 ? (
                               <>
-                                <input className={`${inputCls} h-9 w-24`} aria-label="Collect" inputMode="decimal" value={pay.amount}
+                                <input className={`${narrow(inputCls)} h-9 w-24`} aria-label="Collect" inputMode="decimal" value={pay.amount}
                                   onChange={(e) => setCollect({ ...collect, [o.id]: { ...pay, amount: Number(e.target.value) || 0 } })} />
-                                <select className={`${selectCls} h-9 w-24`} aria-label="Method" value={pay.method}
+                                <select className={`${narrow(selectCls)} h-9 w-24`} aria-label="Method" value={pay.method}
                                   onChange={(e) => setCollect({ ...collect, [o.id]: { ...pay, method: e.target.value, bankId: null } })}>
                                   {modes.map((m: LaundryAny) => <option key={m.code} value={m.code}>{m.label}</option>)}
                                 </select>
                                 {needsBank ? (
-                                  <select className={`${selectCls} h-9 w-28`} aria-label="Bank" value={pay.bankId ?? ""}
+                                  <select className={`${narrow(selectCls)} h-9 w-28`} aria-label="Bank" value={pay.bankId ?? ""}
                                     onChange={(e) => setCollect({ ...collect, [o.id]: { ...pay, bankId: e.target.value ? Number(e.target.value) : null } })}>
                                     <option value="">Bank</option>
                                     {(boot?.payment?.banks || []).map((b: LaundryAny) => <option key={b.id} value={b.id}>{b.name}</option>)}

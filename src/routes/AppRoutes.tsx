@@ -242,9 +242,9 @@ export default function AppRoutes() {
       <Route path="/laundry/billing" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_DELIVERY" requiresCategory={["LAUNDRY"]}><LaundryBillingPage /></ProtectedRoute>} />
       <Route path="/laundry/delivery" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_DELIVERY" requiresCategory={["LAUNDRY"]}><LaundryDeliveryPage /></ProtectedRoute>} />
       <Route path="/laundry/offers" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_MASTERS" requiresCategory={["LAUNDRY"]}><LaundryOffersPage /></ProtectedRoute>} />
-      <Route path="/laundry/purchase" element={<ProtectedRoute allowedRoles={["admin"]} permission="LAUNDRY_PURCHASE" requiresCategory={["LAUNDRY"]}><LaundryPurchasePage /></ProtectedRoute>} />
-      <Route path="/laundry/purchase/:tab" element={<ProtectedRoute allowedRoles={["admin"]} permission="LAUNDRY_PURCHASE" requiresCategory={["LAUNDRY"]}><LaundryPurchasePage /></ProtectedRoute>} />
-      <Route path="/laundry/purchase/view/:id" element={<ProtectedRoute allowedRoles={["admin"]} permission="LAUNDRY_PURCHASE" requiresCategory={["LAUNDRY"]}><LaundryPurchasePage /></ProtectedRoute>} />
+      <Route path="/laundry/purchase" element={<ProtectedRoute allowedRoles={["admin"]} requiresCategory={["LAUNDRY"]}><LaundryPurchasePage /></ProtectedRoute>} />
+      <Route path="/laundry/purchase/:tab" element={<ProtectedRoute allowedRoles={["admin"]} requiresCategory={["LAUNDRY"]}><LaundryPurchasePage /></ProtectedRoute>} />
+      <Route path="/laundry/purchase/view/:id" element={<ProtectedRoute allowedRoles={["admin"]} requiresCategory={["LAUNDRY"]}><LaundryPurchasePage /></ProtectedRoute>} />
       <Route path="/laundry/masters/:tab" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_MASTERS" requiresCategory={["LAUNDRY"]}><LaundryMastersPage /></ProtectedRoute>} />
       <Route path="/laundry/settings" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_SETTINGS" requiresCategory={["LAUNDRY"]}><LaundrySettingsPage /></ProtectedRoute>} />
       <Route path="/laundry/reports" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_REPORT" requiresCategory={["LAUNDRY"]}><LaundryReportsPage /></ProtectedRoute>} />
