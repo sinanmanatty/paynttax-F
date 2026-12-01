@@ -34,7 +34,10 @@ import {
 } from "../utils/printSettingsCache";
 import {
   DEFAULT_TOKEN_FOOTER,
+  type LaundryTemplate,
+  type ReceiptLayout,
   type TokenFontSize,
+  type TokenLayout,
   type TokenPaperWidth,
   type TokenPrinterModel,
 } from "../utils/tokenPrintProfiles";
@@ -156,6 +159,17 @@ type PrintSettings = {
   tokenShowItems: boolean;
   tokenShowMobile: boolean;
   tokenFooterText: string;
+  // Layout presets: customer order receipt (standard / compact), store-bag copy (standard / mini).
+  receiptLayout: ReceiptLayout;
+  tokenLayout: TokenLayout;
+  receiptShowBarcode: boolean;
+  receiptShowTerms: boolean;
+  // Laundry Print Studio: the shop's named layouts, the one used for each slip (layout "custom"),
+  // and the time format of the laundry slips.
+  laundryTemplates: LaundryTemplate[];
+  receiptTemplateId: string | null;
+  tokenTemplateId: string | null;
+  timeFormat: "12h" | "24h";
 };
 
 type PrintSettingsContextType = {
@@ -235,6 +249,14 @@ const defaultSettings: PrintSettings = {
   tokenShowItems: true,
   tokenShowMobile: true,
   tokenFooterText: DEFAULT_TOKEN_FOOTER,
+  receiptLayout: "standard",
+  tokenLayout: "standard",
+  receiptShowBarcode: true,
+  receiptShowTerms: true,
+  laundryTemplates: [],
+  receiptTemplateId: null,
+  tokenTemplateId: null,
+  timeFormat: "12h",
 };
 
 // Edits made before the tenant's settings have been loaded from the

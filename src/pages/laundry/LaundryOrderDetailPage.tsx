@@ -11,7 +11,7 @@ import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
 import { laundryApi, newRequestKey, type LaundryAny } from "../../services/laundry/laundryService";
 import {
-  isPrintablePayment, longDate, printLaundryReceipt, printLaundryTags, printPaymentReceipt, printTokenSlip, type PrintChannel,
+  isPrintablePayment, longDate, printLaundryReceipt, printLaundryTags, printOrderReceipt, printPaymentReceipt, printTokenSlip, type PrintChannel,
 } from "../../utils/laundryPrint";
 import { LaundryShell, StatusBadge, btnDanger, btnPrimary, btnSecondary, cardCls, tdCls, thCls } from "./LaundryCommon";
 import { money, shortDateTime, narrow, paymentLabel, printsTokens, slipWord } from "./laundryFormat";
@@ -105,6 +105,18 @@ export default function LaundryOrderDetailPage() {
     }
   };
 
+  // Customer order receipt reprint: bill, advance and balance as of now.
+  const reprintOrderReceipt = async (channel: PrintChannel) => {
+    try {
+      const payload = await laundryApi.printPayload(orderId, "receipt");
+      const ok = await printOrderReceipt(payload, channel, true);
+      await laundryApi.printEvent(orderId, { kind: "slip", result: ok ? (channel === "qz" ? "printed" : "browser") : "failed", reprint: true });
+      if (!ok) toast.error("Printing failed. Try Browser print.");
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "Could not load the print data."));
+    }
+  };
+
   // Receipt of one recorded payment (read only: printing never records a payment).
   const printPayment = async (payment: LaundryAny, channel: PrintChannel, reprint: boolean) => {
     if (!isPrintablePayment(payment)) return;
@@ -161,12 +173,14 @@ export default function LaundryOrderDetailPage() {
         <>
           <button type="button" className={btnSecondary} onClick={() => navigate("/laundry/orders")}>Back</button>
           <button type="button" className={btnSecondary} onClick={() => void reprintSlip("browser")}>
-            <Printer size={14} /> {order.token_display ? "Print token" : "Print order slip"}
+            <Printer size={14} /> Bag copy
           </button>
+          <button type="button" className={btnSecondary} onClick={() => void reprintOrderReceipt("browser")}><Printer size={14} /> Receipt</button>
+          <button type="button" className={btnSecondary} onClick={() => void reprintOrderReceipt("qz")}>Receipt (QZ Tray)</button>
           {order.token_mode === "category" || order.token_mode === "piece" ? (
             <button type="button" className={btnSecondary} onClick={() => void reprint("tags", "browser")}><Printer size={14} /> {slipWord(order)}</button>
           ) : null}
-          <button type="button" className={btnSecondary} onClick={() => void reprintSlip("qz")}>{order.token_display ? "Token" : "Order slip"} (QZ Tray)</button>
+          <button type="button" className={btnSecondary} onClick={() => void reprintSlip("qz")}>Bag copy (QZ Tray)</button>
           {order.token_mode === "category" || order.token_mode === "piece" ? (
             <button type="button" className={btnSecondary} onClick={() => void reprint("tags", "qz")}>QZ {slipWord(order).toLowerCase()}</button>
           ) : null}
