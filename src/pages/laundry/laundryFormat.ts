@@ -21,3 +21,23 @@ export const slipWord = (order: any): string => (order?.token_mode === "piece" ?
 const PAYMENT_LABELS: Record<string, string> = { PAID: "Paid", PARTIAL: "Part paid", UNPAID: "Not paid", CANCELLED: "Cancelled" };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const paymentLabel = (order: any): string => PAYMENT_LABELS[order?.payment_status] ?? "-";
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// "2026-12-01..." -> "1 Dec". Reads the text as written, so the browser time zone cannot shift it.
+export const dayLabel = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ""}`;
+
+export const dayTime = (iso: string | null | undefined) => (iso ? `${dayLabel(iso)}, ${iso.slice(11, 16)}` : "-");
+
+export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+// Both values are company-local times from the server.
+export const lateBy = (due: string | null | undefined, now: string | null | undefined) => {
+  if (!due || !now) return "";
+  const minutes = Math.floor((Date.parse(now) - Date.parse(due)) / 60000);
+  if (!(minutes > 0)) return "";
+  if (minutes < 60) return `${minutes} min late`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)} h late`;
+  const days = Math.floor(minutes / 1440);
+  return `${days} day${days > 1 ? "s" : ""} late`;
+};

@@ -125,8 +125,8 @@ export const laundryApi = {
   savePurchase: (body: LaundryAny) => api.post("/laundry/purchases", body).then(unwrap),
   payPurchase: (id: number, body: LaundryAny) => api.post(`/laundry/purchases/${id}/payments`, body).then(unwrap),
 
-  dashboard: (branchId?: number | null) =>
-    api.get("/laundry/dashboard", { params: { branch_id: branchId || undefined } }).then(unwrap),
+  dashboard: (branchId?: number | null, days: 7 | 30 = 7) =>
+    api.get("/laundry/dashboard", { params: { branch_id: branchId || undefined, days } }).then(unwrap),
   report: (name: string, params: Record<string, unknown>) => api.get(`/laundry/reports/${name}`, { params }).then(unwrap),
 };
 
