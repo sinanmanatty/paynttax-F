@@ -8,7 +8,7 @@ import toast from "react-hot-toast";
 import { Minus, Plus, Printer, Search, Trash2, X } from "lucide-react";
 import { inputCls, selectCls } from "../../components/Billing/billingStyles";
 import { apiErrorMessage } from "../../utils/apiError";
-import { laundryApi, newRequestKey, type LaundryAny, type LaundryLineDraft, type LaundryOrderBody } from "../../services/laundry/laundryService";
+import { type LaundryOrderType, type LaundryTrip, laundryApi, newRequestKey, type LaundryAny, type LaundryLineDraft, type LaundryOrderBody } from "../../services/laundry/laundryService";
 import { LAUNDRY_COUNTRY_OPTIONS, isoForCountry, normalizeMobile } from "../../utils/laundryPhone";
 import {
   isPrintablePayment, printLaundryReceipt, printLaundryTags, printPaymentReceipt, printTokenSlip, type PrintChannel,
@@ -38,7 +38,18 @@ type Draft = {
   bankId: number | null;
   notes: string;
   addons?: { addon_id: number; line_ref?: string }[];
+  orderType?: LaundryOrderType;
+  pickup?: LaundryTrip;
+  delivery?: LaundryTrip;
+  offerId?: number | null;
+  couponCode?: string;
 };
+
+const ORDER_TYPES: [LaundryOrderType, string][] = [
+  ["walk_in", "Walk-in"], ["pickup", "Customer pickup"], ["delivery", "Home delivery"], ["pickup_delivery", "Pickup & delivery"],
+];
+const hasPickup = (t?: string) => t === "pickup" || t === "pickup_delivery";
+const hasDelivery = (t?: string) => t === "delivery" || t === "pickup_delivery";
 
 const CONDITION_TYPES = ["stain", "tear", "hole", "missing button", "colour fade", "burn", "shrink", "other"];
 const CONDITION_PLACES = ["", "collar", "cuff", "front", "back", "sleeve", "pocket", "hem"];
@@ -129,8 +140,32 @@ export default function LaundryNewOrderPage() {
       discount_amount: Number(draft.discount || 0),
       payment: { method: draft.payMethod, amount: Number(draft.payAmount || 0), bank_id: draft.bankId },
       notes: draft.notes || undefined,
+      order_type: draft.orderType ?? "walk_in",
+      pickup: hasPickup(draft.orderType) ? draft.pickup ?? {} : null,
+      delivery: hasDelivery(draft.orderType) ? draft.delivery ?? {} : null,
+      offer_id: draft.offerId ?? null,
+      coupon_code: draft.couponCode?.trim() || null,
     };
   }, [draft]);
+
+  // Offers that fit this draft (server decides eligibility and the discount).
+  const [offers, setOffers] = useState<LaundryAny[]>([]);
+  const [staff, setStaff] = useState<LaundryAny[]>([]);
+  useEffect(() => {
+    laundryApi.staff().then((d: LaundryAny) => setStaff(d || [])).catch(() => setStaff([]));
+  }, []);
+  useEffect(() => {
+    if (!body || !body.lines.length) {
+      setOffers([]);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      laundryApi.eligibleOffers({ ...body, offer_id: null, payment: { method: "CASH", amount: 0 } })
+        .then((data: LaundryAny) => setOffers(data || []))
+        .catch(() => setOffers([]));
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [JSON.stringify(body?.lines), JSON.stringify(body?.addons), body?.is_express, body?.customer?.customer_id, body?.coupon_code]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Server preview is the price authority (debounced).
   useEffect(() => {
@@ -151,13 +186,15 @@ export default function LaundryNewOrderPage() {
         });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [JSON.stringify(body?.lines), JSON.stringify(body?.addons), body?.is_express, body?.discount_amount, body?.customer?.customer_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(body?.lines), JSON.stringify(body?.addons), body?.is_express, body?.discount_amount, body?.customer?.customer_id, body?.offer_id, body?.coupon_code]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const phone = draft && !draft.customerId ? normalizeMobile(draft.mobile, draft.country) : null;
   const total = Number(preview?.grand_total || 0);
   const canConfirm = !!draft && !!preview && !saving && draft.lines.length > 0 &&
     (draft.customerId !== null || (draft.name.trim().length >= 2 && !!phone?.ok)) &&
-    Number(draft.payAmount) >= 0 && Number(draft.payAmount) <= total + 0.0001;
+    Number(draft.payAmount) >= 0 && Number(draft.payAmount) <= total + 0.0001 &&
+    (!hasPickup(draft.orderType) || (!!draft.pickup?.address?.trim() && !!draft.pickup?.date)) &&
+    (draft.orderType !== "delivery" || !!draft.delivery?.address?.trim());
 
   const addGarment = (garment: LaundryAny) => {
     if (!draft) return;
@@ -478,15 +515,89 @@ export default function LaundryNewOrderPage() {
               })}
             </div>
           ) : null}
+          <div className="border-t border-slate-200 pt-2">
+            <div className="mb-1 text-xs font-medium text-slate-600">Order type</div>
+            <div className="grid grid-cols-2 gap-1 sm:grid-cols-4" role="radiogroup" aria-label="Order type">
+              {ORDER_TYPES.map(([key, label]) => {
+                const active = (draft.orderType ?? "walk_in") === key;
+                return (
+                  <button key={key} type="button" role="radio" aria-checked={active}
+                    className={`h-9 rounded-md border text-xs font-semibold ${active ? "border-[#0146AD] bg-[#0146AD] text-white" : "border-slate-300 bg-white text-[#102c57]"}`}
+                    onClick={() => update({ orderType: key })}>{label}</button>
+                );
+              })}
+            </div>
+            {hasPickup(draft.orderType) ? (
+              <div className="mt-2 grid grid-cols-2 gap-2 rounded-md bg-slate-50 p-2">
+                <div className="col-span-2 text-xs font-semibold text-[#102c57]">Pickup</div>
+                <input className={`${inputCls} col-span-2`} placeholder="Pickup address *" value={draft.pickup?.address ?? ""}
+                  onChange={(e) => update({ pickup: { ...draft.pickup, address: e.target.value } })} />
+                <input type="date" className={inputCls} aria-label="Pickup date" value={draft.pickup?.date ?? ""}
+                  onChange={(e) => update({ pickup: { ...draft.pickup, date: e.target.value } })} />
+                <input className={inputCls} placeholder="Time slot (e.g. 10-12)" value={draft.pickup?.slot ?? ""}
+                  onChange={(e) => update({ pickup: { ...draft.pickup, slot: e.target.value } })} />
+                <input className={inputCls} placeholder="Contact number" value={draft.pickup?.contact ?? ""}
+                  onChange={(e) => update({ pickup: { ...draft.pickup, contact: e.target.value } })} />
+                <select className={selectCls} aria-label="Pickup staff" value={draft.pickup?.staff_id ?? ""}
+                  onChange={(e) => update({ pickup: { ...draft.pickup, staff_id: e.target.value ? Number(e.target.value) : null } })}>
+                  <option value="">Staff (optional)</option>{staff.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                </select>
+                <input className={`${inputCls} col-span-2`} placeholder="Pickup notes" value={draft.pickup?.notes ?? ""}
+                  onChange={(e) => update({ pickup: { ...draft.pickup, notes: e.target.value } })} />
+              </div>
+            ) : null}
+            {hasDelivery(draft.orderType) ? (
+              <div className="mt-2 grid grid-cols-2 gap-2 rounded-md bg-slate-50 p-2">
+                <div className="col-span-2 text-xs font-semibold text-[#102c57]">Delivery</div>
+                <input className={`${inputCls} col-span-2`} placeholder={hasPickup(draft.orderType) ? "Delivery address (blank = pickup address)" : "Delivery address *"}
+                  value={draft.delivery?.address ?? ""} onChange={(e) => update({ delivery: { ...draft.delivery, address: e.target.value } })} />
+                <input type="date" className={inputCls} aria-label="Delivery date" value={draft.delivery?.date ?? ""}
+                  onChange={(e) => update({ delivery: { ...draft.delivery, date: e.target.value } })} />
+                <input className={inputCls} placeholder="Time slot" value={draft.delivery?.slot ?? ""}
+                  onChange={(e) => update({ delivery: { ...draft.delivery, slot: e.target.value } })} />
+                <select className={selectCls} aria-label="Delivery staff" value={draft.delivery?.staff_id ?? ""}
+                  onChange={(e) => update({ delivery: { ...draft.delivery, staff_id: e.target.value ? Number(e.target.value) : null } })}>
+                  <option value="">Staff (optional)</option>{staff.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                </select>
+                <input className={inputCls} placeholder="Delivery notes" value={draft.delivery?.notes ?? ""}
+                  onChange={(e) => update({ delivery: { ...draft.delivery, notes: e.target.value } })} />
+              </div>
+            ) : null}
+          </div>
           {previewError ? <p className="text-xs text-red-600">{previewError}</p> : null}
           <div className="mt-1 space-y-1 border-t border-slate-200 pt-2 text-sm">
             <label className="flex items-center gap-2 font-medium text-[#102c57]">
               <input type="checkbox" checked={draft.isExpress} disabled={!boot.settings?.express_enabled}
                 onChange={(e) => update({ isExpress: e.target.checked })} /> Express service (faster, extra charge)
             </label>
+            <div className="flex justify-between text-xs text-slate-600">
+              <span>{preview?.is_express ? "Express" : "Normal"} · ready by {draft.promisedAt
+                ? draft.promisedAt.replace("T", " ")
+                : preview ? new Date(Date.now() + Number(preview.max_tat_hours || 0) * 3600000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "-"}</span>
+              {Number(preview?.express_extra) ? <span>Express charge {money(preview.express_extra)}</span> : null}
+            </div>
             <div className="flex justify-between"><span>Total pieces</span><span className="font-semibold">{preview?.pieces_total ?? 0}</span></div>
             <div className="flex justify-between"><span>Sub-total</span><span>{money(preview?.sub_total)}</span></div>
-            {canDiscount ? (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2"><span>Offer</span>
+                <select className={`${narrow(selectCls)} h-8 w-48`} aria-label="Offer" value={draft.offerId ?? ""}
+                  onChange={(e) => update({ offerId: e.target.value ? Number(e.target.value) : null, discount: 0 })}>
+                  <option value="">No offer</option>
+                  {offers.map((o) => (
+                    <option key={o.id} value={o.id} disabled={!o.eligible}>
+                      {o.name}{o.eligible ? ` (-${money(o.discount)})` : ` - ${o.reason}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center justify-between gap-2"><span className="text-xs text-slate-500">Coupon code</span>
+                <input className={`${narrow(inputCls)} h-8 w-48 uppercase`} value={draft.couponCode ?? ""} placeholder="Type code"
+                  onChange={(e) => update({ couponCode: e.target.value.toUpperCase(), offerId: null })} /></div>
+              {preview?.offer ? (
+                <div className="flex justify-between text-green-700"><span>{preview.offer.name}</span><span>-{money(preview.offer.discount)}</span></div>
+              ) : null}
+            </div>
+            {canDiscount && !draft.offerId && !draft.couponCode ? (
               <div className="flex items-center justify-between gap-2"><span>Discount</span>
                 <input className={`${narrow(inputCls)} h-8 w-28 text-right`} value={draft.discount} inputMode="decimal"
                   onChange={(e) => update({ discount: Number(e.target.value) || 0 })} /></div>

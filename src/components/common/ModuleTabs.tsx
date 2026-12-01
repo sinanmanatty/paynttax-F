@@ -68,6 +68,8 @@ const laundryTabs: ModuleTab[] = [
   { name: "Orders", path: "/laundry/orders", permission: "LAUNDRY_ORDER", requiresCategory: ["LAUNDRY"] },
   { name: "Processing", path: "/laundry/processing", permission: "LAUNDRY_PROCESS", requiresCategory: ["LAUNDRY"] },
   { name: "Ready & Handover", path: "/laundry/handover", permission: "LAUNDRY_DELIVERY", requiresCategory: ["LAUNDRY"] },
+  { name: "Billing", path: "/laundry/billing", permission: "LAUNDRY_DELIVERY", requiresCategory: ["LAUNDRY"] },
+  { name: "Pickup & Delivery", path: "/laundry/delivery", permission: "LAUNDRY_DELIVERY", requiresCategory: ["LAUNDRY"] },
 ];
 
 const laundryMastersTabs: ModuleTab[] = [
@@ -75,6 +77,7 @@ const laundryMastersTabs: ModuleTab[] = [
   { name: "Services", path: "/laundry/masters/services", permission: "LAUNDRY_MASTERS", requiresCategory: ["LAUNDRY"] },
   { name: "Price List", path: "/laundry/masters/price-list", permission: "LAUNDRY_MASTERS", requiresCategory: ["LAUNDRY"] },
   { name: "Add-ons", path: "/laundry/masters/addons", permission: "LAUNDRY_MASTERS", requiresCategory: ["LAUNDRY"] },
+  { name: "Offers", path: "/laundry/offers", permission: "LAUNDRY_MASTERS", requiresCategory: ["LAUNDRY"] },
 ];
 
 const accountingTabs: ModuleTab[] = [

@@ -19,6 +19,8 @@ const REPORTS: Record<string, string> = {
   "garment-volume": "Pieces by garment",
   cancelled: "Cancelled orders",
   staff: "Orders by staff",
+  delivery: "Pickup & delivery orders",
+  offers: "Offer usage",
 };
 
 // Plain column names for the report tables.
@@ -30,17 +32,24 @@ const COLUMN_LABELS: Record<string, string> = {
   pieces_delivered: "Delivered", grand_total: "Total", balance: "Balance", payment_status: "Payment",
   overdue: "Late", days_since_received: "Days since received", name: "Name", amount: "Amount", user: "Staff",
   handovers: "Handovers", cancel_reason: "Reason", cancelled_at: "Cancelled on",
+  billed: "Billed", order_type: "Type", stage_label: "Pickup / delivery step", pickup_date: "Pickup date",
+  pickup_slot: "Pickup slot", delivery_date: "Delivery date", delivery_slot: "Delivery slot", staff: "Staff",
+  address: "Address", offer: "Offer", times_used: "Times used", total_discount: "Discount given",
+  sales: "Sales through offer", start_date: "Starts", end_date: "Expires",
 };
 const columnLabel = (key: string) => COLUMN_LABELS[key] ?? key.replace(/_/g, " ");
 const cellText = (key: string, value: unknown) => {
   if (typeof value === "boolean") return value ? "Yes" : "";
   if (key === "status" && typeof value === "string") return STATUS_LABEL[value] ?? value;
   if (key === "payment_status" && typeof value === "string") return paymentLabel({ payment_status: value });
+  if (key === "order_type" && typeof value === "string") return ({ walk_in: "Walk-in", pickup: "Pickup", delivery: "Delivery", pickup_delivery: "Pickup & delivery" } as Record<string, string>)[value] ?? value;
+  if (value !== null && typeof value === "object") return "";
   if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value)) return value.replace("T", " ").slice(0, 16);
   if (typeof value === "number") return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
   return String(value ?? "");
 };
-const HIDDEN = new Set(["id", "customer_id", "branch_id", "invoice_id", "version", "token_no", "is_cancelled", "token_mode"]);
+const HIDDEN = new Set(["id", "customer_id", "branch_id", "invoice_id", "version", "token_no", "is_cancelled", "token_mode",
+  "trip", "billable", "billed_at", "logistics_status", "delivery_stage", "offer_name", "offer_discount"]);
 const today = () => new Date().toLocaleDateString("en-CA");
 
 export default function LaundryReportsPage() {

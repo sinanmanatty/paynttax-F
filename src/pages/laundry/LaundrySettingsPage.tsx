@@ -78,6 +78,7 @@ export default function LaundrySettingsPage() {
           {num("token_digits", "Token digits on print")}
           {num("min_order_amount", "Minimum order amount (0 = off)")}
           {check("handover_requires_full_payment", "Full payment required at handover")}
+          {check("billing_before_handover", "Bill on the Billing page before handover or delivery")}
         </div>
         <div className={`${cardCls} space-y-2`}>
           {check("mask_mobile_on_receipt", "Mask mobile on receipt")}

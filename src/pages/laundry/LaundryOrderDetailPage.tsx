@@ -15,6 +15,12 @@ import {
 } from "../../utils/laundryPrint";
 import { LaundryShell, StatusBadge, btnDanger, btnPrimary, btnSecondary, cardCls, tdCls, thCls } from "./LaundryCommon";
 import { money, shortDateTime, narrow, paymentLabel, printsTokens, slipWord } from "./laundryFormat";
+import { printOrderInvoice } from "./LaundryBillingPage";
+import { STAGE_LABEL } from "./LaundryDeliveryPage";
+
+const ORDER_TYPE_LABEL: Record<string, string> = {
+  walk_in: "Walk-in", pickup: "Customer pickup", delivery: "Home delivery", pickup_delivery: "Pickup & delivery",
+};
 
 export default function LaundryOrderDetailPage() {
   const { id } = useParams();
@@ -165,6 +171,12 @@ export default function LaundryOrderDetailPage() {
             <button type="button" className={btnSecondary} onClick={() => void reprint("tags", "qz")}>QZ {slipWord(order).toLowerCase()}</button>
           ) : null}
           <button type="button" className={btnSecondary} onClick={() => void copyReadyMessage()}><Copy size={14} /> Ready message</button>
+          {order.billed ? (
+            <>
+              <button type="button" className={btnSecondary} onClick={() => void printOrderInvoice(orderId, "browser", true)}><Printer size={14} /> Invoice</button>
+              <button type="button" className={btnSecondary} onClick={() => void printOrderInvoice(orderId, "qz", true)}>Invoice (QZ Tray)</button>
+            </>
+          ) : null}
         </>
       }
     >
@@ -178,6 +190,35 @@ export default function LaundryOrderDetailPage() {
           <div className="text-xs text-slate-500">Invoice {order.invoice?.invoice_no ?? "-"}</div></div>
         <div className={cardCls}><div className="text-xs text-slate-500">Balance to pay · {paymentLabel(order)}</div><div className="text-lg font-bold text-[#102c57]">{money(order.invoice?.balance)}</div></div>
       </div>
+
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+        <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${order.billed ? "border-green-200 bg-green-50 text-green-700" : "border-slate-200 bg-slate-50 text-slate-600"}`}>
+          {order.billed ? `Billed ${shortDateTime(order.billed_at)}` : "Not billed"}
+        </span>
+        {order.billable && can("LAUNDRY_DELIVERY") ? (
+          <button type="button" className={btnPrimary} onClick={() => navigate(`/laundry/billing?order=${order.id}`)}>Go to Billing</button>
+        ) : null}
+        <span className="text-slate-600">{ORDER_TYPE_LABEL[order.order_type] || "Walk-in"}</span>
+        {order.delivery_stage ? (
+          <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-[#102c57]">{STAGE_LABEL[order.delivery_stage] || order.delivery_stage}</span>
+        ) : null}
+        {order.offer_name ? <span className="text-green-700">Offer: {order.offer_name} (-{money(order.offer_discount)})</span> : null}
+      </div>
+      {order.order_type && order.order_type !== "walk_in" ? (
+        <div className={`${cardCls} mb-3 grid gap-2 text-sm md:grid-cols-2`}>
+          {order.pickup?.address ? (
+            <div><div className="text-xs font-semibold text-[#102c57]">Pickup</div>
+              <div>{order.pickup.address}</div>
+              <div className="text-xs text-slate-500">{[order.pickup.date, order.pickup.slot, order.pickup.contact, order.pickup.staff_name, order.pickup.notes].filter(Boolean).join(" · ")}</div></div>
+          ) : null}
+          {order.delivery?.address ? (
+            <div><div className="text-xs font-semibold text-[#102c57]">Delivery</div>
+              <div>{order.delivery.address}</div>
+              <div className="text-xs text-slate-500">{[order.delivery.date, order.delivery.slot, order.delivery.staff_name, order.delivery.notes].filter(Boolean).join(" · ")}</div></div>
+          ) : null}
+          <div className="md:col-span-2"><button type="button" className="text-xs font-semibold text-[#0146AD]" onClick={() => navigate("/laundry/delivery")}>Open Pickup & Delivery</button></div>
+        </div>
+      ) : null}
 
       <div className="mb-3 overflow-x-auto rounded-lg border border-slate-200">
         <table className="w-full min-w-[720px]">
@@ -271,6 +312,11 @@ export default function LaundryOrderDetailPage() {
       {open && can("LAUNDRY_DELIVERY") ? (
         <div className={`${cardCls} mb-3 ${handoverFocus ? "ring-2 ring-[#0146AD]/30" : ""}`}>
           <h2 className="mb-2 text-sm font-semibold text-[#102c57]">Hand over ({chosen.length} of {order.pieces_total - order.pieces_delivered} remaining, {readyIds.length} ready)</h2>
+          {!order.billed && boot?.settings?.billing_before_handover !== false ? (
+            <p className="mb-2 rounded-md bg-amber-50 p-2 text-xs font-semibold text-amber-800">
+              Bill this order first{order.billable ? " on the Billing page" : " (when every piece is ready)"}. Handing over without billing needs an override reason.
+            </p>
+          ) : null}
           <div className="grid gap-2 md:grid-cols-4">
             <div>
               <label className="mb-1 block text-xs text-slate-600">Collect now</label>

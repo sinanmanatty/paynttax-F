@@ -30,6 +30,22 @@ export type LaundryOrderBody = {
   payment: { method: string; amount: number; bank_id?: number | null };
   client_total?: number;
   notes?: string;
+  order_type?: LaundryOrderType;
+  pickup?: LaundryTrip | null;
+  delivery?: LaundryTrip | null;
+  offer_id?: number | null;
+  coupon_code?: string | null;
+};
+
+export type LaundryOrderType = "walk_in" | "pickup" | "delivery" | "pickup_delivery";
+
+export type LaundryTrip = {
+  address?: string;
+  date?: string;
+  slot?: string;
+  contact?: string;
+  staff_id?: number | null;
+  notes?: string;
 };
 
 export const laundryApi = {
@@ -71,11 +87,43 @@ export const laundryApi = {
     api.get(`/laundry/orders/${id}/print`, {
       params: { kind, garment_ids: garmentIds?.length ? garmentIds.join(",") : undefined },
     }).then(unwrap),
-  printEvent: (id: number, body: { kind: "receipt" | "tags" | "slip"; result: "printed" | "failed" | "browser"; garment_ids?: number[]; reprint?: boolean }) =>
+  printEvent: (id: number, body: { kind: "receipt" | "tags" | "slip" | "invoice"; result: "printed" | "failed" | "browser"; garment_ids?: number[]; reprint?: boolean }) =>
     api.post(`/laundry/orders/${id}/print-events`, body).then(unwrap).catch(() => null),
   readyMessage: (id: number) => api.get(`/laundry/orders/${id}/ready-message`).then(unwrap),
   handover: (id: number, body: LaundryAny) => api.post(`/laundry/orders/${id}/handover`, body).then(unwrap),
   payment: (id: number, body: LaundryAny) => api.post(`/laundry/orders/${id}/payments`, body).then(unwrap),
+
+  // Billing page (fully ready orders only) and the customer invoice (read only).
+  billingList: (params: Record<string, unknown>) => api.get("/laundry/billing", { params }).then(unwrap),
+  billingView: (id: number) => api.get(`/laundry/billing/${id}`).then(unwrap),
+  bill: (id: number, body: LaundryAny) => api.post(`/laundry/billing/${id}`, body).then(unwrap),
+  invoice: (id: number) => api.get(`/laundry/orders/${id}/invoice`).then(unwrap),
+
+  // Pickup & delivery
+  logistics: (id: number, body: LaundryAny) => api.post(`/laundry/orders/${id}/logistics`, body).then(unwrap),
+  staff: () => api.get("/laundry/staff").then(unwrap),
+  branches: () => api.get("/laundry/branches").then(unwrap),
+
+  // Offers
+  offers: (includeArchived = false) => api.get("/laundry/offers", { params: { include_archived: includeArchived } }).then(unwrap),
+  saveOffer: (body: LaundryAny, id?: number) =>
+    (id ? api.put(`/laundry/offers/${id}`, body) : api.post("/laundry/offers", body)).then(unwrap),
+  offerStatus: (id: number, isActive: boolean) => api.post(`/laundry/offers/${id}/status`, { is_active: isActive }).then(unwrap),
+  removeOffer: (id: number) => api.delete(`/laundry/offers/${id}`).then((r) => r.data),
+  eligibleOffers: (body: LaundryOrderBody) => api.post("/laundry/offers/eligible", body).then(unwrap),
+
+  // Purchases & consumables (existing Purchase / Supplier modules underneath)
+  suppliers: () => api.get("/laundry/purchase/suppliers").then(unwrap),
+  purchaseTaxes: () => api.get("/laundry/purchase/taxes").then(unwrap),
+  saveSupplier: (body: LaundryAny) => api.post("/laundry/purchase/suppliers", body).then(unwrap),
+  consumables: (activeOnly = false) => api.get("/laundry/purchase/items", { params: { active_only: activeOnly } }).then(unwrap),
+  saveConsumable: (body: LaundryAny, id?: number) =>
+    (id ? api.put(`/laundry/purchase/items/${id}`, body) : api.post("/laundry/purchase/items", body)).then(unwrap),
+  purchases: (params: Record<string, unknown>) => api.get("/laundry/purchases", { params }).then(unwrap),
+  purchaseReport: (params: Record<string, unknown>) => api.get("/laundry/purchases/report", { params }).then(unwrap),
+  purchase: (id: number) => api.get(`/laundry/purchases/${id}`).then(unwrap),
+  savePurchase: (body: LaundryAny) => api.post("/laundry/purchases", body).then(unwrap),
+  payPurchase: (id: number, body: LaundryAny) => api.post(`/laundry/purchases/${id}/payments`, body).then(unwrap),
 
   dashboard: (branchId?: number | null) =>
     api.get("/laundry/dashboard", { params: { branch_id: branchId || undefined } }).then(unwrap),

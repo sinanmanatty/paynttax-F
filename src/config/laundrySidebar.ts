@@ -9,6 +9,7 @@ import {
   Package,
   Settings,
   Shirt,
+  ShoppingCart,
   Tags,
 } from "lucide-react";
 
@@ -26,6 +27,23 @@ const laundryWork: SidebarItem = {
     { name: "Orders & Lookup", path: "/laundry/orders", permission: "LAUNDRY_ORDER", requiresCategory: LAUNDRY },
     { name: "Processing", path: "/laundry/processing", permission: "LAUNDRY_PROCESS", requiresCategory: LAUNDRY },
     { name: "Ready & Handover", path: "/laundry/handover", permission: "LAUNDRY_DELIVERY", requiresCategory: LAUNDRY },
+    { name: "Billing", path: "/laundry/billing", permission: "LAUNDRY_DELIVERY", requiresCategory: LAUNDRY },
+    { name: "Pickup & Delivery", path: "/laundry/delivery", permission: "LAUNDRY_DELIVERY", requiresCategory: LAUNDRY },
+  ],
+};
+
+// Supplies bought for the shop (detergent, hangers, covers ...): never customer-sale items.
+const laundryPurchase: SidebarItem = {
+  name: "Laundry Purchase",
+  icon: ShoppingCart,
+  path: "#",
+  requiresCategory: LAUNDRY,
+  children: [
+    { name: "Purchase Dashboard", path: "/laundry/purchase", permission: "LAUNDRY_PURCHASE", requiresCategory: LAUNDRY },
+    { name: "New Purchase", path: "/laundry/purchase/new", permission: "LAUNDRY_PURCHASE", requiresCategory: LAUNDRY },
+    { name: "Purchase History", path: "/laundry/purchase/history", permission: "LAUNDRY_PURCHASE", requiresCategory: LAUNDRY },
+    { name: "Suppliers", path: "/laundry/purchase/suppliers", permission: "LAUNDRY_PURCHASE", requiresCategory: LAUNDRY },
+    { name: "Consumable Items", path: "/laundry/purchase/items", permission: "LAUNDRY_PURCHASE", requiresCategory: LAUNDRY },
   ],
 };
 
@@ -39,6 +57,7 @@ const laundryMasters: SidebarItem = {
     { name: "Services", path: "/laundry/masters/services", permission: "LAUNDRY_MASTERS", requiresCategory: LAUNDRY },
     { name: "Price List", path: "/laundry/masters/price-list", permission: "LAUNDRY_MASTERS", requiresCategory: LAUNDRY },
     { name: "Add-ons", path: "/laundry/masters/addons", permission: "LAUNDRY_MASTERS", requiresCategory: LAUNDRY },
+    { name: "Offers", path: "/laundry/offers", permission: "LAUNDRY_MASTERS", requiresCategory: LAUNDRY },
   ],
 };
 
@@ -54,6 +73,7 @@ export const laundrySidebarConfig: Record<string, SidebarItem[]> = {
     { name: "Dashboard", icon: LayoutDashboard, path: "/dashboard", permission: "DASHBOARD" },
     laundryWork,
     laundryMasters,
+    laundryPurchase,
     {
       name: "Billing",
       icon: FileText,

@@ -598,3 +598,94 @@ export async function printLaundryTags(payload: Any, channel: PrintChannel, repr
   const label = payload.settings?.tag_print_mode === "label_printer" ? Number(payload.print?.barcode?.labelWidth || 0) : 0;
   return printHtmlDocument(tokens ? buildTokensHtml(payload, reprint) : buildTagsHtml(payload, reprint), label || pageWidthMm(payload));
 }
+
+// ── Customer invoice (Billing page) ─────────────────────────────────────────
+// A separate document from the token: the token never shows amounts, the invoice does.
+// Built from GET /laundry/orders/:id/invoice (read only), so a reprint never records a payment.
+
+const PAY_STATUS: Record<string, string> = { PAID: "PAID", PARTIAL: "PARTIALLY PAID", UNPAID: "NOT PAID" };
+const qtyLabel = (value: unknown, unit?: string) => {
+  const n = Number(value || 0);
+  const text = Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/0+$/, "").replace(/\.$/, "");
+  return unit && unit !== "Nos" ? `${text} ${unit}` : text;
+};
+
+function invoiceTotals(v: Any): [string, string, boolean][] {
+  const rows: [string, string, boolean][] = [["Sub-total", money(v.sub_total), false]];
+  if (Number(v.discount)) rows.push([v.offer_name ? `Discount (${v.offer_name})` : "Discount", `-${money(v.discount)}`, false]);
+  for (const t of v.taxes || []) rows.push([`Tax ${Number(t.rate)}%${v.tax_mode === "inclusive" ? " (incl)" : ""}`, money(t.amount), false]);
+  rows.push(["TOTAL", money(v.order_total), true]);
+  if (Number(v.advance_paid)) rows.push(["Advance paid", money(v.advance_paid), false]);
+  if (Number(v.previously_paid)) rows.push(["Paid earlier", money(v.previously_paid), false]);
+  rows.push([`Paid now${v.collected_now_method ? ` (${v.collected_now_method})` : ""}`, money(v.collected_at_billing), false]);
+  rows.push(["BALANCE", money(v.amount_due), true]);
+  return rows;
+}
+
+export function buildInvoiceHtml(payload: Any, opts: { reprint?: boolean } = {}): string {
+  const v = payload.invoice || {};
+  const company = payload.print?.company || {};
+  const lines = (v.lines || []).map((l: Any) =>
+    `<tr><td>${esc(l.description)}</td><td class="n">${esc(qtyLabel(l.qty, l.unit))}</td><td class="n">${money(l.rate)}</td><td class="n">${money(l.amount)}</td></tr>`).join("");
+  const totals = invoiceTotals(v).map(([label, value, bold]) =>
+    `<tr${bold ? ' class="b big"' : ""}><td>${esc(label)}</td><td class="n">${esc(value)}</td></tr>`).join("");
+  return `<div class="sheet" data-laundry-print="invoice">
+    <div class="c b big">${esc(company.name || shopName(payload))}</div>
+    ${company.address ? `<div class="c">${esc(company.address)}</div>` : ""}
+    ${company.phone ? `<div class="c">Ph ${esc(company.phone)}</div>` : ""}
+    ${company.tax_number ? `<div class="c">${esc(company.tax_number)}</div>` : ""}
+    <hr/><div class="c b">INVOICE${opts.reprint ? " - REPRINT" : ""}</div>
+    <table><tbody>
+      <tr><td>Invoice</td><td class="n b">${esc(v.invoice_no || "-")}</td></tr>
+      <tr><td>Date</td><td class="n">${esc(shortDate(v.invoice_date))}</td></tr>
+      <tr><td>Order</td><td class="n">${esc(v.order_no)}</td></tr>
+      ${v.token ? `<tr><td>Token</td><td class="n b">${esc(v.token)} &middot; ${esc(longDate(v.token_date))}</td></tr>` : ""}
+      <tr><td>Customer</td><td class="n">${esc(v.customer_name)}</td></tr>
+      ${v.customer_mobile ? `<tr><td>Mobile</td><td class="n">${esc(v.customer_mobile)}</td></tr>` : ""}
+    </tbody></table><hr/>
+    <table><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Amt</th></tr></thead><tbody>${lines}</tbody></table>
+    <div>Pieces: ${esc(v.pieces_total)}</div><hr/>
+    <table><tbody>${totals}</tbody></table><hr/>
+    <div class="c b">${esc(PAY_STATUS[v.payment_status] || v.payment_status || "")}</div>
+    ${(v.payment_methods || []).length ? `<div class="c">Paid by ${esc((v.payment_methods || []).join(", "))}</div>` : ""}
+    <div class="c">Thank you</div>
+  </div>`;
+}
+
+export function buildInvoiceEscPos(payload: Any, opts: { reprint?: boolean } = {}): string {
+  const v = payload.invoice || {};
+  const company = payload.print?.company || {};
+  const cols = columnsFor(payload.print?.thermal?.thermalReceiptWidth);
+  const out: string[] = [CMD.init, CMD.codePage, CMD.center, CMD.boldOn];
+  for (const line of wrap(company.name || shopName(payload), cols)) if (line) out.push(`${line}\n`);
+  out.push(CMD.boldOff);
+  for (const extra of [company.address, company.phone ? `Ph ${company.phone}` : "", company.tax_number]) {
+    for (const line of wrap(extra || "", cols)) if (line) out.push(`${line}\n`);
+  }
+  out.push(`${rule(cols)}\n`, CMD.boldOn, `INVOICE${opts.reprint ? " - REPRINT" : ""}\n`, CMD.boldOff, CMD.left);
+  const head: [string, unknown][] = [
+    ["Invoice", v.invoice_no || "-"], ["Date", shortDate(v.invoice_date)], ["Order", v.order_no],
+    ["Token", v.token ? `${v.token} - ${longDate(v.token_date)}` : ""], ["Customer", v.customer_name], ["Mobile", v.customer_mobile],
+  ];
+  for (const [label, value] of head) if (value) out.push(`${twoCol(label, ascii(value), cols)}\n`);
+  out.push(`${rule(cols)}\n`);
+  for (const l of v.lines || []) {
+    for (const line of wrap(l.description, cols)) out.push(`${line}\n`);
+    out.push(`${twoCol(`  ${qtyLabel(l.qty, l.unit)} x ${money(l.rate)}`, money(l.amount), cols)}\n`);
+  }
+  out.push(`Pieces: ${v.pieces_total}\n`, `${rule(cols)}\n`);
+  for (const [label, value, bold] of invoiceTotals(v)) {
+    if (bold) out.push(CMD.boldOn);
+    out.push(`${twoCol(label, value, cols)}\n`);
+    if (bold) out.push(CMD.boldOff);
+  }
+  out.push(`${rule(cols)}\n`, CMD.center, `${PAY_STATUS[v.payment_status] || v.payment_status || ""}\n`);
+  if ((v.payment_methods || []).length) out.push(`Paid by ${(v.payment_methods || []).join(", ")}\n`);
+  out.push("Thank you\n", CMD.left, CMD.feed(3), CMD.cut);
+  return out.join("");
+}
+
+export async function printLaundryInvoice(payload: Any, channel: PrintChannel, reprint = false): Promise<boolean> {
+  if (channel === "qz") return printRawEscPos(buildInvoiceEscPos(payload, { reprint }));
+  return printHtmlDocument(buildInvoiceHtml(payload, { reprint }), pageWidthMm(payload));
+}

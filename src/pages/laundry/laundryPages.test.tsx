@@ -42,6 +42,8 @@ const api = vi.hoisted(() => ({
   saveAddon: vi.fn(),
   saveSettings: vi.fn(),
   printPayload: vi.fn(),
+  staff: vi.fn(async () => []),
+  eligibleOffers: vi.fn(async () => []),
 }));
 vi.mock("../../services/laundry/laundryService", () => ({ laundryApi: api, newRequestKey: (p = "lo") => `${p}-key-1` }));
 vi.mock("../../api/api", () => ({ default: { get: vi.fn(async (url: string) => ({ data: { data: url === "/branch" ? [{ id: 1, name: "MG Road" }, { id: 2, name: "Edappally" }] : [] } })) } }));
