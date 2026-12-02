@@ -9,7 +9,6 @@ import {
   Package,
   Settings,
   Shirt,
-  ShoppingCart,
   Tags,
 } from "lucide-react";
 
@@ -29,22 +28,6 @@ const laundryWork: SidebarItem = {
     { name: "Ready & Handover", path: "/laundry/handover", permission: "LAUNDRY_DELIVERY", requiresCategory: LAUNDRY },
     { name: "Billing", path: "/laundry/billing", permission: "LAUNDRY_DELIVERY", requiresCategory: LAUNDRY },
     { name: "Pickup & Delivery", path: "/laundry/delivery", permission: "LAUNDRY_DELIVERY", requiresCategory: LAUNDRY },
-  ],
-};
-
-// Supplies bought for the shop (detergent, hangers, covers ...): never customer-sale items. Company
-// admin only (admin sidebar); no permission tick needed, so companies created earlier see it too.
-const laundryPurchase: SidebarItem = {
-  name: "Laundry Purchase",
-  icon: ShoppingCart,
-  path: "#",
-  requiresCategory: LAUNDRY,
-  children: [
-    { name: "Purchase Dashboard", path: "/laundry/purchase", requiresCategory: LAUNDRY },
-    { name: "New Purchase", path: "/laundry/purchase/new", requiresCategory: LAUNDRY },
-    { name: "Purchase History", path: "/laundry/purchase/history", requiresCategory: LAUNDRY },
-    { name: "Suppliers", path: "/laundry/purchase/suppliers", requiresCategory: LAUNDRY },
-    { name: "Consumable Items", path: "/laundry/purchase/items", requiresCategory: LAUNDRY },
   ],
 };
 
@@ -74,7 +57,6 @@ export const laundrySidebarConfig: Record<string, SidebarItem[]> = {
     { name: "Dashboard", icon: LayoutDashboard, path: "/dashboard", permission: "DASHBOARD" },
     laundryWork,
     laundryMasters,
-    laundryPurchase,
     {
       name: "Billing",
       icon: FileText,

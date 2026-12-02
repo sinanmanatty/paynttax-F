@@ -106,3 +106,13 @@ describe("Laundry sidebar: Customer under Creation", () => {
     expect(creation.children?.[0]).toMatchObject({ name: "Customer", path: "/creation/customer", permission: "CUSTOMER" });
   });
 });
+
+describe("Laundry Purchase removed (2026-12-01)", () => {
+  it("no Laundry sidebar entry points at /laundry/purchase", () => {
+    for (const items of Object.values(laundrySidebarConfig)) {
+      const flat = flatten(items as Item[]);
+      expect(flat.some((i) => i.path.startsWith("/laundry/purchase"))).toBe(false);
+      expect(flat.map((i) => i.name)).not.toContain("Laundry Purchase");
+    }
+  });
+});

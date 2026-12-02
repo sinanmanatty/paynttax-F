@@ -1,5 +1,5 @@
 // Laundry 2026-12-01: Billing page (fully ready orders, collect once, invoice), Pickup & Delivery
-// actions, Offers master, Purchase screens and the customer invoice print builder.
+// actions, Offers master and the customer invoice print builder.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type { ReactElement } from "react";
@@ -15,16 +15,12 @@ const api = vi.hoisted(() => ({
   bootstrap: vi.fn(), billingList: vi.fn(), billingView: vi.fn(), bill: vi.fn(), invoice: vi.fn(), printEvent: vi.fn(async () => null),
   orders: vi.fn(), staff: vi.fn(async () => [{ id: 7, name: "Rafeeq" }]), logistics: vi.fn(), offers: vi.fn(), services: vi.fn(),
   branches: vi.fn(async () => [{ id: 1, name: "MG Road" }]), saveOffer: vi.fn(), offerStatus: vi.fn(), removeOffer: vi.fn(),
-  consumables: vi.fn(async () => []), suppliers: vi.fn(async () => []), purchaseTaxes: vi.fn(async () => []),
-  purchaseReport: vi.fn(), purchases: vi.fn(), purchase: vi.fn(), savePurchase: vi.fn(), saveSupplier: vi.fn(),
-  saveConsumable: vi.fn(), payPurchase: vi.fn(),
 }));
 vi.mock("../../services/laundry/laundryService", () => ({ laundryApi: api, newRequestKey: (p = "lo") => `${p}-key-1` }));
 
 import LaundryBillingPage from "./LaundryBillingPage";
 import LaundryDeliveryPage from "./LaundryDeliveryPage";
 import LaundryOffersPage from "./LaundryOffersPage";
-import LaundryPurchasePage from "./LaundryPurchasePage";
 import { buildInvoiceEscPos, buildInvoiceHtml } from "../../utils/laundryPrint";
 import { useAuthStore } from "../../store/authStore";
 
@@ -41,7 +37,7 @@ const renderAt = (path: string, element: ReactElement, route = path) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useAuthStore.setState({ permissions: ["LAUNDRY_DELIVERY", "RECEIPT", "LAUNDRY_MASTERS", "LAUNDRY_PURCHASE"] } as never);
+  useAuthStore.setState({ permissions: ["LAUNDRY_DELIVERY", "RECEIPT", "LAUNDRY_MASTERS"] } as never);
   api.bootstrap.mockResolvedValue(boot);
   api.billingList.mockResolvedValue({ total: 1, items: [row] });
   api.billingView.mockResolvedValue(view);
@@ -124,7 +120,7 @@ describe("Pickup & Delivery page", () => {
   });
 });
 
-describe("Offers and purchases", () => {
+describe("Offers", () => {
   it("creates an offer", async () => {
     api.offers.mockResolvedValue([]);
     api.services.mockResolvedValue([{ id: 2, name: "Wash & Iron", is_active: true }]);
@@ -139,11 +135,4 @@ describe("Offers and purchases", () => {
     expect(api.saveOffer.mock.calls[0][0]).toMatchObject({ name: "Onam 10%", offer_type: "percentage", discount_kind: "percent", discount_value: 10 });
   });
 
-  it("shows the purchase dashboard totals", async () => {
-    api.purchaseReport.mockResolvedValue({ totals: { purchases: 2, amount: 2900, paid: 400, outstanding: 2500 },
-      suppliers: [{ supplier: "Clean Chem", purchases: 2, amount: 2900 }], items: [], outstanding: [], stock: [] });
-    renderAt("/laundry/purchase", <LaundryPurchasePage />);
-    expect(await screen.findByText("2,500.00")).toBeTruthy();
-    expect(screen.getByText(/Clean Chem/)).toBeTruthy();
-  });
 });
