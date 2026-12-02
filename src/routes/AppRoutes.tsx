@@ -25,14 +25,10 @@ import Signup from "../pages/Signup";
 // ======================================================
 
 import Dashboard from "../pages/dashboards/Dashboard";
-import LaundryNewOrderPage from "../pages/laundry/LaundryNewOrderPage";
-import LaundryOrdersPage from "../pages/laundry/LaundryOrdersPage";
-import LaundryOrderDetailPage from "../pages/laundry/LaundryOrderDetailPage";
+import LaundryPosPage from "../pages/laundry/LaundryPosPage";
 import LaundryMastersPage from "../pages/laundry/LaundryMastersPage";
 import LaundrySettingsPage from "../pages/laundry/LaundrySettingsPage";
 import LaundryReportsPage from "../pages/laundry/LaundryReportsPage";
-import LaundryBillingPage from "../pages/laundry/LaundryBillingPage";
-import LaundryDeliveryPage from "../pages/laundry/LaundryDeliveryPage";
 import LaundryOffersPage from "../pages/laundry/LaundryOffersPage";
 import LaundryPurchasePage from "../pages/laundry/LaundryPurchasePage";
 import KDSPage from "../pages/kds/KDSPage";
@@ -202,6 +198,12 @@ import BarcodeDesignerPage from "../pages/settings/barcode/BarcodeDesignerPage";
 
 
 
+// Old order links (/laundry/orders/:id) open that order in the POS Orders view.
+function LaundryOrderRedirect() {
+  const { id } = useParams();
+  return <Navigate to={`/laundry/new?view=orders&tab=all&order=${id ?? ""}`} replace />;
+}
+
 export default function AppRoutes() {
   return (
     <Routes>
@@ -236,13 +238,14 @@ export default function AppRoutes() {
       {/* ====================================================== */}
       {/* LAUNDRY (Laundry & Dry Cleaning, Phase 1): LAUNDRY companies only */}
       {/* ====================================================== */}
-      <Route path="/laundry/new" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_ORDER" requiresCategory={["LAUNDRY"]}><LaundryNewOrderPage /></ProtectedRoute>} />
-      <Route path="/laundry/orders" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_ORDER" requiresCategory={["LAUNDRY"]}><LaundryOrdersPage mode="orders" /></ProtectedRoute>} />
-      <Route path="/laundry/orders/:id" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_ORDER" requiresCategory={["LAUNDRY"]}><LaundryOrderDetailPage /></ProtectedRoute>} />
-      <Route path="/laundry/processing" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_PROCESS" requiresCategory={["LAUNDRY"]}><LaundryOrdersPage mode="processing" /></ProtectedRoute>} />
-      <Route path="/laundry/handover" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_DELIVERY" requiresCategory={["LAUNDRY"]}><LaundryOrdersPage mode="handover" /></ProtectedRoute>} />
-      <Route path="/laundry/billing" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_DELIVERY" requiresCategory={["LAUNDRY"]}><LaundryBillingPage /></ProtectedRoute>} />
-      <Route path="/laundry/delivery" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_DELIVERY" requiresCategory={["LAUNDRY"]}><LaundryDeliveryPage /></ProtectedRoute>} />
+      <Route path="/laundry/new" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_ORDER" requiresCategory={["LAUNDRY"]}><LaundryPosPage /></ProtectedRoute>} />
+      {/* The old Orders, Processing, Handover, Billing and Pickup & Delivery pages are now the POS Orders view. */}
+      <Route path="/laundry/orders" element={<Navigate to="/laundry/new?view=orders&tab=all" replace />} />
+      <Route path="/laundry/orders/:id" element={<LaundryOrderRedirect />} />
+      <Route path="/laundry/processing" element={<Navigate to="/laundry/new?view=orders&tab=process" replace />} />
+      <Route path="/laundry/handover" element={<Navigate to="/laundry/new?view=orders&tab=ready" replace />} />
+      <Route path="/laundry/billing" element={<Navigate to="/laundry/new?view=orders&tab=ready" replace />} />
+      <Route path="/laundry/delivery" element={<Navigate to="/laundry/new?view=orders&tab=out" replace />} />
       <Route path="/laundry/offers" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_MASTERS" requiresCategory={["LAUNDRY"]}><LaundryOffersPage /></ProtectedRoute>} />
       <Route path="/laundry/purchase" element={<ProtectedRoute allowedRoles={["admin"]} permission="LAUNDRY_PURCHASE" requiresCategory={["LAUNDRY"]}><LaundryPurchasePage /></ProtectedRoute>} />
       <Route path="/laundry/purchase/:tab" element={<ProtectedRoute allowedRoles={["admin"]} permission="LAUNDRY_PURCHASE" requiresCategory={["LAUNDRY"]}><LaundryPurchasePage /></ProtectedRoute>} />

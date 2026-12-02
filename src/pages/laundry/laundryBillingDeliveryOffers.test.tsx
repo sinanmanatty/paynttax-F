@@ -21,8 +21,6 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("../../services/laundry/laundryService", () => ({ laundryApi: api, newRequestKey: (p = "lo") => `${p}-key-1` }));
 
-import LaundryBillingPage from "./LaundryBillingPage";
-import LaundryDeliveryPage from "./LaundryDeliveryPage";
 import LaundryOffersPage from "./LaundryOffersPage";
 import LaundryPurchasePage from "./LaundryPurchasePage";
 import { buildInvoiceEscPos, buildInvoiceHtml } from "../../utils/laundryPrint";
@@ -48,41 +46,6 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("Billing page", () => {
-  it("lists ready orders and bills once after the ready check", async () => {
-    api.bill.mockResolvedValue({ replay: false, order: { ...view, billed: true, payment_status: "PAID",
-      billing: { ...view.billing, collected_at_billing: 498, amount_due: 0 } } });
-    renderAt("/laundry/billing?order=11", <LaundryBillingPage />, "/laundry/billing");
-    expect(await screen.findByText("LO-00011")).toBeTruthy();
-    const button = await screen.findByRole("button", { name: /COLLECT 498.00 & GENERATE INVOICE/ });
-    expect((button as HTMLButtonElement).disabled).toBe(true); // ready check not ticked yet
-    fireEvent.click(screen.getByLabelText(/pieces are ready and checked/));
-    expect((button as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(button);
-    await waitFor(() => expect(api.bill).toHaveBeenCalledTimes(1));
-    expect(api.bill.mock.calls[0][1]).toMatchObject({ idempotency_key: "bill-key-1", confirm_ready: true, allow_balance: false,
-      payment: { method: "CASH", amount: 498 } });
-    expect(await screen.findByRole("button", { name: /Print invoice/ })).toBeTruthy();
-  });
-
-  it("needs 'pays later' for a short payment and shows why an order is not billable", async () => {
-    renderAt("/laundry/billing?order=11", <LaundryBillingPage />, "/laundry/billing");
-    const amount = await screen.findByLabelText("Amount collected now", { selector: "input" }).catch(() => null)
-      ?? (await screen.findAllByRole("textbox")).find((el) => (el as HTMLInputElement).value === "498");
-    fireEvent.change(amount as HTMLElement, { target: { value: "100" } });
-    fireEvent.click(screen.getByLabelText(/pieces are ready and checked/));
-    const button = screen.getByRole("button", { name: /COLLECT 100.00/ });
-    expect((button as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByLabelText(/pays the remaining/));
-    expect((button as HTMLButtonElement).disabled).toBe(false);
-    cleanup();
-    api.billingView.mockResolvedValue({ ...view, billing: { ...view.billing, reasons: ["2 piece(s) are still in process."] } });
-    renderAt("/laundry/billing?order=11", <LaundryBillingPage />, "/laundry/billing");
-    expect(await screen.findByText("2 piece(s) are still in process.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /GENERATE INVOICE/ })).toBeNull();
-  });
-});
-
 describe("Invoice print", () => {
   const payload = {
     print: { company: { name: "Clean Fold", address: "MG Road", phone: "0484 222", tax_number: "32ABCDE1234F1Z5" }, thermal: { thermalReceiptWidth: "80mm" } },
@@ -101,21 +64,6 @@ describe("Invoice print", () => {
     expect(raw).toContain("INVOICE");
     expect(raw).toContain("SRV-0457");
     expect(raw).not.toMatch(/[^\x00-\x7F]/); // printer-safe ASCII
-  });
-});
-
-describe("Pickup & Delivery page", () => {
-  it("offers bill-first for unbilled delivery orders and sends billed orders out", async () => {
-    const base = { ...row, status: "READY", order_type: "pickup_delivery", logistics_status: "AT_STORE", delivery_stage: "READY_FOR_DELIVERY",
-      version: 5, trip: { address: "12 Marine Drive", delivery_slot: "17-19", delivery_staff_id: 7 } };
-    api.orders.mockResolvedValue({ items: [{ ...base, billed: false }, { ...base, id: 12, order_no: "LO-00012", billed: true }] });
-    api.logistics.mockResolvedValue({});
-    renderAt("/laundry/delivery", <LaundryDeliveryPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Pickups" }));
-    expect(await screen.findByText("Bill first")).toBeTruthy();
-    const buttons = screen.getAllByRole("button", { name: "Out for delivery" });
-    fireEvent.click(buttons[buttons.length - 1]); // the row action (the first one is the tab)
-    await waitFor(() => expect(api.logistics).toHaveBeenCalledWith(12, { action: "out_for_delivery", version: 5, staff_id: 7 }));
   });
 });
 

@@ -8,6 +8,7 @@ import { laundryApi, type LaundryAny } from "../../services/laundry/laundryServi
 import { Empty, LaundryShell, btnDanger, btnPrimary, btnSecondary, cardCls, tdCls, thCls } from "./LaundryCommon";
 import { money } from "./laundryFormat";
 
+import Select from "../../components/common/Select";
 const TYPES: [string, string][] = [
   ["percentage", "Percentage discount"], ["fixed", "Fixed amount discount"], ["service", "Service discount"],
   ["first_order", "First order discount"], ["coupon", "Coupon code"], ["min_order", "Minimum order discount"],
@@ -95,14 +96,14 @@ export default function LaundryOffersPage() {
             <div className="md:col-span-2"><label className="mb-1 block text-xs text-slate-600">Offer name *</label>
               <input className={inputCls} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></div>
             <div><label className="mb-1 block text-xs text-slate-600">Offer type</label>
-              <select className={selectCls} value={draft.offer_type} onChange={(e) => setDraft({ ...draft, offer_type: e.target.value })}>
+              <Select className={selectCls} value={draft.offer_type} onChange={(e) => setDraft({ ...draft, offer_type: e.target.value })}>
                 {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select></div>
+              </Select></div>
             {!fixedKind ? (
               <div><label className="mb-1 block text-xs text-slate-600">Discount as</label>
-                <select className={selectCls} value={draft.discount_kind} onChange={(e) => setDraft({ ...draft, discount_kind: e.target.value })}>
+                <Select className={selectCls} value={draft.discount_kind} onChange={(e) => setDraft({ ...draft, discount_kind: e.target.value })}>
                   <option value="percent">Percentage (%)</option><option value="fixed">Fixed amount</option>
-                </select></div>
+                </Select></div>
             ) : null}
             <div><label className="mb-1 block text-xs text-slate-600">Discount value *</label>
               <input className={inputCls} inputMode="decimal" value={draft.discount_value} onChange={(e) => setDraft({ ...draft, discount_value: e.target.value })} /></div>
@@ -117,10 +118,10 @@ export default function LaundryOffersPage() {
             <div><label className="mb-1 block text-xs text-slate-600">Expiry date</label>
               <input type="date" className={inputCls} value={draft.end_date} onChange={(e) => setDraft({ ...draft, end_date: e.target.value })} /></div>
             <div><label className="mb-1 block text-xs text-slate-600">Customers</label>
-              <select className={selectCls} value={draft.offer_type === "first_order" ? "new" : draft.customer_scope} disabled={draft.offer_type === "first_order"}
+              <Select className={selectCls} value={draft.offer_type === "first_order" ? "new" : draft.customer_scope} disabled={draft.offer_type === "first_order"}
                 onChange={(e) => setDraft({ ...draft, customer_scope: e.target.value })}>
                 <option value="all">All customers</option><option value="new">New customers (first order)</option><option value="existing">Returning customers</option>
-              </select></div>
+              </Select></div>
             <div className="flex items-end"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.is_active} onChange={(e) => setDraft({ ...draft, is_active: e.target.checked })} /> Active</label></div>
             <div className="md:col-span-4"><label className="mb-1 block text-xs text-slate-600">Description</label>
               <input className={inputCls} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></div>

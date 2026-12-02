@@ -180,6 +180,15 @@ function buildEscPosLines(kot: KotPrintData): string {
 }
 
 // ─── QZ Tray connection (singleton, reused across print calls) ────────────
+/** True when QZ Tray is already connected (no connection attempt). */
+export function qzConnected(): boolean {
+  try {
+    return qz.websocket.isActive();
+  } catch {
+    return false;
+  }
+}
+
 let connectPromise: Promise<void> | null = null;
 
 async function ensureConnected(): Promise<void> {

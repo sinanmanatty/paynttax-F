@@ -2,21 +2,26 @@
 // garment tiles, services, per-kg lines, express, pay now, confirm & print.
 // Prices and totals come from the server (preview); the draft survives a
 // refresh (sessionStorage) and its request key makes a retry safe.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import { Minus, Plus, Printer, Search, Trash2, X } from "lucide-react";
+import { Baby, Footprints, Gem, House, LayoutGrid, Minus, Package, Pencil, Plus, Shirt, User, UserRound, Search, Trash2, X } from "lucide-react";
 import { inputCls, selectCls } from "../../components/Billing/billingStyles";
 import { apiErrorMessage } from "../../utils/apiError";
 import { type LaundryOrderType, type LaundryTrip, laundryApi, newRequestKey, type LaundryAny, type LaundryLineDraft, type LaundryOrderBody } from "../../services/laundry/laundryService";
-import { LAUNDRY_COUNTRY_OPTIONS, isoForCountry, normalizeMobile } from "../../utils/laundryPhone";
-import {
-  isPrintablePayment, printLaundryReceipt, printLaundryTags, printOrderReceipt, printTokenSlip, type PrintChannel,
-} from "../../utils/laundryPrint";
+import { dialCodeFor, isoForCountry, normalizeMobile } from "../../utils/laundryPhone";
 import { LaundryShell, btnPrimary, btnSecondary, cardCls } from "./LaundryCommon";
-import { money, narrow, slipWord, tokenSuffix } from "./laundryFormat";
+import LaundryPaymentBox from "./LaundryPaymentBox";
+import { RefundCreditDialog } from "./LaundryRefundDialogs";
+import { money, narrow, tokenSuffix } from "./laundryFormat";
+import { printOrderReceipt, printTokenSlip, type PrintChannel } from "../../utils/laundryPrint";
+import { qzConnected } from "../../utils/PrintService";
 
+import Select from "../../components/common/Select";
 const DRAFT_KEY = "laundry-new-order-draft";
+const GROUP_ICONS: Record<string, typeof Shirt> = {
+  all: LayoutGrid, men: User, women: UserRound, kids: Baby, household: House, footwear: Footprints, accessories: Gem, other: Package,
+};
 const GROUP_LABELS: Record<string, string> = {
   men: "Men", women: "Women", kids: "Kids", household: "Household", footwear: "Footwear",
   accessories: "Accessories", other: "Other",
@@ -29,6 +34,10 @@ type Draft = {
   name: string;
   customerId: number | null;
   customerLabel: string;
+  newCustomer?: boolean;
+  customerDue?: number;    // whole customer account (ERP ledger) when picked
+  customerCredit?: number;
+  useCredit?: boolean;
   lines: LaundryLineDraft[];
   isExpress: boolean;
   promisedAt: string;
@@ -62,28 +71,44 @@ const emptyDraft = (country: string): Draft => ({
 function loadDraft(): Draft | null {
   try {
     const raw = sessionStorage.getItem(DRAFT_KEY);
-    return raw ? (JSON.parse(raw) as Draft) : null;
+    const saved = raw ? (JSON.parse(raw) as Draft) : null;
+    // A half-filled "new customer" from an older draft goes back to walk-in.
+    if (saved?.newCustomer && !(saved.name?.trim().length >= 2 && saved.mobile?.trim())) return { ...saved, newCustomer: false, orderType: "walk_in" };
+    return saved;
   } catch {
     return null;
   }
 }
 
-export default function LaundryNewOrderPage() {
+export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode } = {}) {
   const navigate = useNavigate();
   // Advance chosen: show the amount field even before an amount is typed.
-  const [advanceMode, setAdvanceMode] = useState(false);
   const [boot, setBoot] = useState<LaundryAny>(null);
   const [bootError, setBootError] = useState("");
   const [draft, setDraft] = useState<Draft | null>(loadDraft());
-  const [group, setGroup] = useState("men");
+  const [group, setGroup] = useState("all");
+  const [itemQuery, setItemQuery] = useState("");
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState<LaundryAny[]>([]);
   const [nextService, setNextService] = useState<number | "default">("default");
-  const [lookup, setLookup] = useState<LaundryAny>(null);
+  const [payOpen, setPayOpen] = useState(false);
+  const [refundOpen, setRefundOpen] = useState(false);
+  const [pm, setPm] = useState<{ amount: number; method: string; bankId: number | null }>({ amount: 0, method: "CASH", bankId: null });
+  const [custModal, setCustModal] = useState(false);
+  const [optsOpen, setOptsOpen] = useState(false);
+  // Pickup / delivery details are filled in a popup, not inside the cart.
+  const [tripFor, setTripFor] = useState<LaundryOrderType | null>(null);
+  const [tripEdit, setTripEdit] = useState<{ pickup: LaundryTrip; delivery: LaundryTrip }>({ pickup: {}, delivery: {} });
+  const [tripTried, setTripTried] = useState(false);
+  const [pendingTrip, setPendingTrip] = useState<LaundryOrderType | null>(null);
+  const [mName, setMName] = useState("");
+  const [mMobile, setMMobile] = useState("");
+  const [mMatches, setMMatches] = useState<LaundryAny[]>([]);
   const [preview, setPreview] = useState<LaundryAny>(null);
   const [previewError, setPreviewError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState<LaundryAny>(null);
   const [detailsFor, setDetailsFor] = useState<string | null>(null);
-  const mobileRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   // Synchronous guard: a double click / Enter+F9 within one render sends exactly one request.
   const inFlight = useRef(false);
 
@@ -92,8 +117,6 @@ export default function LaundryNewOrderPage() {
       .then((data: LaundryAny) => {
         setBoot(data);
         setDraft((current) => current ?? emptyDraft(isoForCountry(data.company_country)));
-        const groups = Array.from(new Set((data.garments || []).map((g: LaundryAny) => g.group_code)));
-        if (groups.length) setGroup(String(groups[0]));
       })
       .catch((error) => setBootError(apiErrorMessage(error, "Could not load Laundry settings.")));
   }, []);
@@ -112,33 +135,21 @@ export default function LaundryNewOrderPage() {
     return row ? Number(row.rate) : null;
   }, [boot]);
 
-  // Customer lookup by mobile (after 4 digits, debounced).
-  useEffect(() => {
-    if (!draft || draft.customerId) return;
-    const digits = draft.mobile.replace(/\D/g, "");
-    if (digits.length < 4) {
-      setLookup(null);
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      laundryApi.lookup(draft.mobile, draft.country).then(setLookup).catch(() => setLookup(null));
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [draft?.mobile, draft?.country, draft?.customerId]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const body = useMemo((): LaundryOrderBody | null => {
     if (!draft) return null;
     return {
       idempotency_key: draft.key,
       customer: draft.customerId
         ? { customer_id: draft.customerId, country_code: draft.country, mobile: draft.mobile || undefined }
-        : { customer_id: null, country_code: draft.country, mobile: draft.mobile, name: draft.name },
-      is_express: draft.isExpress,
-      promised_at: draft.promisedAt || null,
+        : !draft.newCustomer
+          ? { customer_id: null, walk_in: true, country_code: draft.country }
+          : { customer_id: null, country_code: draft.country, mobile: draft.mobile, name: draft.name },
+      is_express: false,
+      promised_at: null,
       lines: draft.lines,
       addons: draft.addons ?? [],
       discount_amount: Number(draft.discount || 0),
-      payment: { method: draft.payMethod, amount: Number(draft.payAmount || 0), bank_id: draft.bankId },
+      payment: { method: draft.payMethod, amount: Number(draft.payAmount || 0), bank_id: draft.bankId, use_credit: 0 },
       notes: draft.notes || undefined,
       order_type: draft.orderType ?? "walk_in",
       pickup: hasPickup(draft.orderType) ? draft.pickup ?? {} : null,
@@ -190,11 +201,112 @@ export default function LaundryNewOrderPage() {
 
   const phone = draft && !draft.customerId ? normalizeMobile(draft.mobile, draft.country) : null;
   const total = Number(preview?.grand_total || 0);
+  // Customer credit applied to this order (whole account credit, at most the order total).
+  const creditUsed = draft?.customerId && draft.useCredit
+    ? Math.round(Math.min(Number(draft.customerCredit || 0), total) * 100) / 100 : 0;
+  const isWalkIn = !!draft && !draft.customerId && !draft.newCustomer;
   const canConfirm = !!draft && !!preview && !saving && draft.lines.length > 0 &&
-    (draft.customerId !== null || (draft.name.trim().length >= 2 && !!phone?.ok)) &&
+    (draft.customerId !== null || (isWalkIn
+      ? (draft.orderType ?? "walk_in") === "walk_in"
+      : draft.name.trim().length >= 2 && !!phone?.ok)) &&
     Number(draft.payAmount) >= 0 && Number(draft.payAmount) <= total + 0.0001 &&
     (!hasPickup(draft.orderType) || (!!draft.pickup?.address?.trim() && !!draft.pickup?.date)) &&
     (draft.orderType !== "delivery" || !!draft.delivery?.address?.trim());
+
+  // Intake only gives a token. Payment is taken later from Orders (Bill), so nothing is paid here.
+  useEffect(() => {
+    if (draft && Number(draft.payAmount || 0) !== 0) update({ payAmount: 0 });
+  }, [draft?.payAmount]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Customer search box (mobile digits or name), debounced.
+  useEffect(() => {
+    const text = q.trim();
+    const numeric = /^[\d+\s-]+$/.test(text);
+    if (numeric ? text.replace(/\D/g, "").length < 4 : text.length < 3) {
+      setFound([]);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      laundryApi.lookup(text, draft?.country || "IN").then((data: LaundryAny) => setFound(data?.customers || [])).catch(() => setFound([]));
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [q, draft?.country]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Simple "new customer" form: mobile + name. The customer is created with the order at checkout.
+  const mPhone = normalizeMobile(mMobile, draft?.country);
+  useEffect(() => {
+    if (!custModal || !mPhone.ok) {
+      setMMatches([]);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      laundryApi.lookup(mMobile, draft?.country || "IN").then((data: LaundryAny) => {
+        const national = mPhone.ok ? mPhone.national : "";
+        setMMatches((data?.customers || []).filter((c: LaundryAny) => String(c.mobile || "").replace(/\D/g, "").endsWith(national)));
+      }).catch(() => setMMatches([]));
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [custModal, mMobile, draft?.country]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const openCustModal = () => {
+    const text = q.trim();
+    const numeric = /^[\d+\s-]+$/.test(text);
+    setMMobile(numeric ? text : "");
+    setMName(numeric ? "" : text);
+    setQ("");
+    setFound([]);
+    setCustModal(true);
+  };
+  const closeCustModal = () => {
+    setCustModal(false);
+    // Pickup/delivery needs a customer: without one, go back to walk-in.
+    setDraft((d) => (d && !d.customerId && !(d.newCustomer && d.name.trim().length >= 2) ? { ...d, newCustomer: false, orderType: "walk_in" } : d));
+  };
+  const saveNewCustomer = () => {
+    if (!mPhone.ok || mName.trim().length < 2) return;
+    update({ newCustomer: true, mobile: mMobile.trim(), name: mName.trim(), customerId: null, customerLabel: "" });
+    setCustModal(false);
+  };
+
+  const openTrip = (type: LaundryOrderType) => {
+    if (!draft) return;
+    setTripEdit({ pickup: { contact: draft.mobile || "", ...(draft.pickup ?? {}) }, delivery: { ...(draft.delivery ?? {}) } });
+    setTripTried(false);
+    setTripFor(type);
+  };
+  const chooseOrderType = (type: LaundryOrderType) => {
+    if (!draft) return;
+    if (type === "walk_in") {
+      update({ orderType: "walk_in" });
+      return;
+    }
+    if (!draft.customerId && !draft.newCustomer) {
+      // A customer comes first; the pickup / delivery popup opens right after.
+      setPendingTrip(type);
+      setCustModal(true);
+      return;
+    }
+    openTrip(type);
+  };
+  useEffect(() => {
+    if (!pendingTrip || custModal) return;
+    if (draft?.customerId || draft?.newCustomer) openTrip(pendingTrip);
+    setPendingTrip(null);
+  }, [pendingTrip, custModal, draft?.customerId, draft?.newCustomer]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Home-country numbers are shown without the country code (+91 is added automatically).
+  const localMobile = (m: string | null | undefined) => {
+    const text = String(m || "");
+    const dial = dialCodeFor(draft?.country);
+    return dial && text.startsWith(`+${dial}`) ? text.slice(dial.length + 1) : text;
+  };
+
+  const pickCustomer = (c: LaundryAny) => {
+    update({ customerId: c.id, customerLabel: `${c.name} · ${localMobile(c.mobile)}`, mobile: c.mobile || "", newCustomer: false,
+      customerDue: Number(c.account_due || 0), customerCredit: Number(c.account_credit || 0), useCredit: false });
+    setQ("");
+    setFound([]);
+  };
 
   const addGarment = (garment: LaundryAny) => {
     if (!draft) return;
@@ -218,6 +330,27 @@ export default function LaundryNewOrderPage() {
   const setLine = (ref: string, patch: Partial<LaundryLineDraft>) =>
     draft && update({ lines: draft.lines.map((l) => (l.client_ref === ref ? { ...l, ...patch } : l)) });
 
+  // Every saved order prints straight away, like other POS orders: the customer receipt, then the bag copy
+  // that goes with the garments. QZ Tray when it is connected, else the browser print dialog.
+  // Reprints are in the Orders view.
+  const printAfterSave = async (result: LaundryAny) => {
+    const order = result?.order;
+    const payload = result?.print;
+    if (!order || !payload) return;
+    const channel: PrintChannel = qzConnected() ? "qz" : "browser";
+    const log = (kind: "tags" | "slip", ok: boolean) =>
+      laundryApi.printEvent(order.id, { kind, result: ok ? (channel === "qz" ? "printed" : "browser") : "failed" }).catch(() => null);
+    try {
+      const receiptOk = await printOrderReceipt(payload, channel);
+      await log("slip", receiptOk);
+      const bagOk = await printTokenSlip(payload, channel);
+      await log(order.token_mode === "single" ? "tags" : "slip", bagOk);
+      if (!receiptOk || !bagOk) toast.error("Printing failed. Reprint from Orders.");
+    } catch {
+      toast.error("Printing failed. Reprint from Orders.");
+    }
+  };
+
   const recover = async (): Promise<LaundryAny> => {
     try {
       return await laundryApi.orderByKey(draft!.key);
@@ -226,28 +359,34 @@ export default function LaundryNewOrderPage() {
     }
   };
 
-  const confirm = async () => {
+  const confirm = async (payNow?: { amount: number; method: string; bankId: number | null }) => {
     if (!draft || !body || !canConfirm || inFlight.current) return;
     inFlight.current = true;
     setSaving(true);
     try {
-      const result = await laundryApi.confirm({ ...body, client_total: total });
-      setSaved(result);
+      const result = await laundryApi.confirm({
+        ...body, client_total: total,
+        payment: {
+          method: payNow?.method ?? "CASH", amount: payNow?.amount ?? 0, bank_id: payNow?.bankId ?? null,
+          use_credit: creditUsed,
+        },
+      });
+      // Keep "Token today" in step with the order just saved (bootstrap only counted tokens at page load).
+      setBoot((current: LaundryAny) => current ? { ...current, tokens_today: Math.max(Number(current.tokens_today || 0), Number(result?.order?.token_no || 0)) } : current);
       sessionStorage.removeItem(DRAFT_KEY);
       setDraft(emptyDraft(draft.country));
-      setAdvanceMode(false);
-      setLookup(null);
       setPreview(null);
       toast.success(`Saved ${result.order.order_no}${tokenSuffix(result.order)}`);
+      void printAfterSave(result);
     } catch (error: LaundryAny) {
       const status = error?.response?.status;
       if (!status) {
         const recovered = await recover();
         if (recovered) {
-          setSaved(recovered);
           sessionStorage.removeItem(DRAFT_KEY);
           setDraft(emptyDraft(draft.country));
           toast.success(`Saved ${recovered.order.order_no}`);
+          void printAfterSave(recovered);
           return;
         }
       }
@@ -266,40 +405,12 @@ export default function LaundryNewOrderPage() {
       }
       if (event.key === "F2") {
         event.preventDefault();
-        mobileRef.current?.focus();
+        searchRef.current?.focus();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-
-  const doPrint = async (kind: "receipt" | "tags", channel: PrintChannel) => {
-    if (!saved) return;
-    const order = saved.order;
-    const payload = saved.print;
-    const ok = kind === "receipt" ? await printLaundryReceipt(payload, channel) : await printLaundryTags(payload, channel);
-    await laundryApi.printEvent(order.id, { kind, result: ok ? (channel === "qz" ? "printed" : "browser") : "failed" });
-    if (!ok) toast.error("Printing failed. Use Browser print, or reprint later from the order.");
-  };
-
-  // Bag copy: the short money-free token slip that goes with the garments.
-  const printSlip = async (channel: PrintChannel) => {
-    if (!saved) return;
-    const ok = await printTokenSlip(saved.print, channel);
-    const kind = saved.order.token_mode === "single" ? "tags" : "slip";
-    await laundryApi.printEvent(saved.order.id, { kind, result: ok ? (channel === "qz" ? "printed" : "browser") : "failed" });
-    if (!ok) toast.error("Printing failed. Use Browser print, or reprint later from the order.");
-  };
-
-  const intakePayment = (saved?.order?.payments || []).find((p: LaundryAny) => p.kind === "advance" && isPrintablePayment(p));
-
-  // Customer order receipt: printed for every new order (paid, advance or Pay Later). Shows total, advance, balance.
-  const printOrderCopy = async (channel: PrintChannel) => {
-    if (!saved) return;
-    const ok = await printOrderReceipt(saved.print, channel);
-    await laundryApi.printEvent(saved.order.id, { kind: "slip", result: ok ? (channel === "qz" ? "printed" : "browser") : "failed" });
-    if (!ok) toast.error("Printing failed. Use Browser print, or reprint later from the order.");
-  };
 
   if (bootError) {
     return <LaundryShell title="New Order"><div className="text-sm text-red-600">{bootError}</div></LaundryShell>;
@@ -319,129 +430,337 @@ export default function LaundryNewOrderPage() {
   }
 
   const groups = Array.from(new Set((boot.garments || []).map((g: LaundryAny) => g.group_code))) as string[];
+  const needle = itemQuery.trim().toLowerCase();
+  const visibleGarments = (boot.garments || []).filter((g: LaundryAny) =>
+    (group === "all" || g.group_code === group) && (!needle || String(g.name || "").toLowerCase().includes(needle)));
   const perKgServices = (boot.services || []).filter((s: LaundryAny) => s.pricing_basis === "per_kg");
   const unitServices = (boot.services || []).filter((s: LaundryAny) => s.pricing_basis === "per_unit");
   const previewLine = (ref: string) => (preview?.lines || []).find((l: LaundryAny) => l.client_ref === ref);
-  const modes = boot.payment?.modes || [];
-  const needsBank = modes.find((m: LaundryAny) => m.code === draft.payMethod)?.needs_bank;
   const canDiscount = (boot.permissions || []).includes("LAUNDRY_DISCOUNT");
+  const canEditPrices = (boot.permissions || []).includes("LAUNDRY_MASTERS");
   const canOverride = (boot.permissions || []).includes("LAUNDRY_PRICE_OVERRIDE");
 
-  return (
-    <LaundryShell
-      title="New Order"
-      subtitle={`${boot.settings?.token_mode === "none" ? "" : `Token today: ${String(boot.tokens_today ?? 0).padStart(boot.settings?.token_digits || 3, "0")} · `}F2 lookup · F9 confirm`}
-      actions={<button type="button" className={btnSecondary} onClick={() => { setDraft(emptyDraft(draft.country)); setSaved(null); setLookup(null); }}>Clear</button>}
-    >
-      {saved ? (
-        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-green-200 bg-green-50 p-3 text-sm">
-          <span className="font-semibold text-green-800">Saved: {saved.order.order_no}{tokenSuffix(saved.order)}</span>
-          <span className="text-green-800">Balance {money(saved.order.invoice?.balance)}</span>
-          <span className="text-green-800">{intakePayment ? `Paid ${money(intakePayment.amount)}` : "Pay later"}</span>
-          <button type="button" className={btnPrimary} onClick={() => void printOrderCopy("browser")}>
-            <Printer size={14} /> Print receipt
-          </button>
-          <button type="button" className={btnSecondary} onClick={() => void printSlip("browser")}>
-            <Printer size={14} /> Bag copy
-          </button>
-          {saved.order.token_mode === "category" || saved.order.token_mode === "piece" ? (
-            <button type="button" className={btnSecondary} onClick={() => doPrint("tags", "browser")}><Printer size={14} /> {slipWord(saved.order)}</button>
-          ) : null}
-          <button type="button" className={btnSecondary} onClick={() => void printOrderCopy("qz")}>Print receipt (QZ Tray)</button>
-          <button type="button" className={btnSecondary} onClick={() => void printSlip("qz")}>Bag copy (QZ Tray)</button>
-          <button type="button" className={btnSecondary} onClick={() => navigate(`/laundry/orders/${saved.order.id}`)}>Open order</button>
-          <button type="button" className="ml-auto text-green-800" aria-label="Close" onClick={() => setSaved(null)}><X size={16} /></button>
+  const customerPanel = draft.customerId || draft.newCustomer ? (
+    <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+      <span className="min-w-0 flex-1 truncate font-semibold text-[#102c57]">
+        {draft.customerId ? draft.customerLabel : `${draft.name} · ${draft.mobile}`}
+        {draft.newCustomer ? <span className="ml-2 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">New</span> : null}
+      </span>
+      <button type="button" className="text-xs font-semibold text-[#0146AD]"
+        onClick={() => update({ customerId: null, customerLabel: "", mobile: "", name: "", newCustomer: false, orderType: "walk_in",
+          customerDue: 0, customerCredit: 0, useCredit: false })}>Change</button>
+    </div>
+  ) : (
+    <div className="relative">
+      <Search size={14} className="absolute left-2.5 top-3 text-slate-400" />
+      <input ref={searchRef} autoFocus className={`${inputCls} pl-8`} value={q} placeholder="Walk-in customer (tap to search)"
+        aria-label="Customer search" onChange={(e) => setQ(e.target.value)} />
+      {q.trim() ? (
+        <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+          {found.map((c: LaundryAny) => (
+            <button key={c.id} type="button" className="block w-full px-3 py-2 text-left text-xs hover:bg-slate-50" onMouseDown={() => pickCustomer(c)}>
+              <div className="font-semibold text-[#102c57]">{c.name}</div>
+              <div className="text-slate-500">{localMobile(c.mobile)} · {c.pending_orders} open order(s){Number(c.balance) > 0 ? ` · due ${money(c.balance)}` : ""}</div>
+            </button>
+          ))}
+          {!found.length ? <div className="px-3 py-2 text-xs text-slate-500">No customer found. Use + New customer.</div> : null}
         </div>
       ) : null}
+    </div>
+  );
 
-      <div className={`${cardCls} mb-3`}>
-        <StepTitle n={1} title="Customer" hint="Type the mobile number. A saved customer appears below; tap to choose." />
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="w-44">
-            <label className="mb-1 block text-xs font-medium text-slate-600">Country code</label>
-            <select className={selectCls} value={draft.country} onChange={(e) => update({ country: e.target.value })} disabled={!!draft.customerId}>
-              {LAUNDRY_COUNTRY_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-          </div>
-          <div className="min-w-[220px] flex-1">
-            <label className="mb-1 block text-xs font-medium text-slate-600">Mobile number <span className="text-red-500">*</span></label>
-            <div className="relative">
-              <Search size={14} className="absolute left-2 top-2.5 text-slate-400" />
-              <input ref={mobileRef} autoFocus className={`${inputCls} pl-7`} value={draft.mobile} placeholder="Mobile number (F2)"
-                disabled={!!draft.customerId} onChange={(e) => update({ mobile: e.target.value })} />
-            </div>
-          </div>
-          {draft.customerId ? (
-            <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
-              <span className="font-semibold text-[#102c57]">{draft.customerLabel}</span>
-              <button type="button" className={btnSecondary} onClick={() => update({ customerId: null, customerLabel: "", mobile: "", name: "" })}>Change</button>
-            </div>
-          ) : (
-            <div className="min-w-[220px] flex-1">
-              <label className="mb-1 block text-xs font-medium text-slate-600">Name (new customer) <span className="text-red-500">*</span></label>
-              <input className={inputCls} value={draft.name} placeholder="Customer name" onChange={(e) => update({ name: e.target.value })} />
-            </div>
-          )}
+  const account = draft.customerId && (Number(draft.customerDue) > 0.009 || Number(draft.customerCredit) > 0.009) ? (
+    <div className={`mt-1 flex items-center justify-between rounded border px-3 py-1.5 text-xs ${Number(draft.customerCredit) > 0.009 ? "border-green-300 bg-green-50 text-green-800" : "border-amber-300 bg-amber-50 text-amber-800"}`}>
+      {Number(draft.customerCredit) > 0.009 ? (
+        <>
+          <span className="flex items-center gap-2 font-semibold">Credit {money(draft.customerCredit)}
+            {boot?.can_refund ? (
+              <button type="button" className="rounded border border-green-400 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-green-800 hover:bg-green-100"
+                onClick={() => setRefundOpen(true)}>Refund</button>
+            ) : null}
+          </span>
+          <label className="flex items-center gap-1.5 font-semibold">
+            <input type="checkbox" checked={!!draft.useCredit} disabled={!total} onChange={(e) => update({ useCredit: e.target.checked })} />
+            Use on this order
+          </label>
+        </>
+      ) : <span className="font-semibold">Owes {money(draft.customerDue)} from earlier</span>}
+    </div>
+  ) : null;
+
+  const modes: LaundryAny[] = boot?.payment?.modes || [];
+  const noToken = boot?.settings?.token_mode === "none";
+  const payNeedsBank = modes.find((m: LaundryAny) => m.code === pm.method)?.needs_bank;
+  const toPay = Math.max(total - creditUsed, 0);
+  const payAmountNow = isWalkIn ? total : Math.min(Math.max(Number(pm.amount) || 0, 0), toPay);
+  const payForm = payOpen ? (
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-3" role="dialog" aria-label="Take payment">
+      <div className="w-full max-w-xl rounded-lg bg-white p-6 shadow-xl">
+        <div className="mb-4 text-xl font-bold text-[#102c57]">Take payment</div>
+        <div className="mb-3">
+          <LaundryPaymentBox total={total} paid={creditUsed} paidLabel="Customer credit" due={toPay}
+            value={{ ...pm, amount: isWalkIn ? total : pm.amount }} onChange={setPm}
+            modes={modes} banks={boot.payment?.banks || []} amountLocked={isWalkIn} dueLabel={creditUsed ? "To pay" : "Order total"} />
         </div>
-        {!draft.customerId && draft.mobile && phone && !phone.ok ? <p className="mt-1 text-xs text-red-600">{phone.error}</p> : null}
-        {!draft.customerId && draft.mobile && phone?.ok && draft.name.trim().length < 2 ? (
-          <p className="mt-1 text-xs text-red-600">Customer name is required for a new customer.</p>
-        ) : null}
-        {!draft.customerId && (lookup?.customers || []).length ? (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {lookup.customers.map((c: LaundryAny) => (
-              <button key={c.id} type="button" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-xs hover:border-[#0146AD]"
-                onClick={() => update({ customerId: c.id, customerLabel: `${c.name} · ${c.mobile || ""}`, mobile: c.mobile || draft.mobile })}>
-                <div className="font-semibold text-[#102c57]">{c.name}</div>
-                <div className="text-slate-500">{c.mobile} · {c.pending_orders} open order(s){Number(c.balance) > 0 ? ` · due ${money(c.balance)}` : ""}</div>
-              </button>
-            ))}
-          </div>
-        ) : null}
+        <div className="flex gap-2">
+          <button type="button" className={`${btnSecondary} h-12 flex-1 text-base`} onClick={() => setPayOpen(false)}>Cancel</button>
+          <button type="button" className={`${btnPrimary} h-12 flex-1 text-base`} disabled={saving || payAmountNow <= 0 || (payNeedsBank && !pm.bankId)}
+            onClick={() => { setPayOpen(false); void confirm({ amount: payAmountNow, method: pm.method, bankId: pm.bankId }); }}>
+            {noToken ? "Pay & Save" : "Pay & Give Token"}
+          </button>
+        </div>
       </div>
+    </div>
+  ) : null;
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_400px]">
-        <div className={cardCls}>
-          <StepTitle n={2} title="Clothes" hint="Choose a group, then tap each garment. Tap again to add one more." />
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            {groups.map((g) => (
-              <button key={g} type="button" onClick={() => setGroup(g)}
-                className={`rounded-full border px-3 py-1 text-xs font-semibold ${group === g ? "border-[#0146AD] bg-[#0146AD] text-white" : "border-slate-300 bg-white text-[#102c57]"}`}>
-                {GROUP_LABELS[g] ?? g}
-              </button>
-            ))}
-            <div className="ml-auto w-56">
-              <label className="mb-0.5 block text-[11px] text-slate-500">Service for the next garment</label>
-              <select className={selectCls} aria-label="Service for the next garment" value={String(nextService)} onChange={(e) => setNextService(e.target.value === "default" ? "default" : Number(e.target.value))}>
-                <option value="default">Usual service of the garment</option>
-                {unitServices.map((s: LaundryAny) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-            </div>
+  const tp = tripEdit.pickup;
+  const td = tripEdit.delivery;
+  const setTp = (patch: Partial<LaundryTrip>) => setTripEdit((t) => ({ ...t, pickup: { ...t.pickup, ...patch } }));
+  const setTd = (patch: Partial<LaundryTrip>) => setTripEdit((t) => ({ ...t, delivery: { ...t.delivery, ...patch } }));
+  const tripPickupOk = !tripFor || !hasPickup(tripFor) || (!!tp.address?.trim() && !!tp.date);
+  const tripDeliveryOk = !tripFor || tripFor !== "delivery" || !!td.address?.trim();
+  const saveTrip = () => {
+    setTripTried(true);
+    if (!tripFor || !tripPickupOk || !tripDeliveryOk) return;
+    update({
+      orderType: tripFor,
+      pickup: hasPickup(tripFor) ? tp : draft.pickup,
+      delivery: hasDelivery(tripFor) ? td : draft.delivery,
+    });
+    setTripFor(null);
+  };
+  const fieldErr = (bad: boolean) => (tripTried && bad ? "border-red-400" : "");
+  const label = (text: string) => <label className="mb-1 block text-xs font-medium text-slate-600">{text}</label>;
+  const tripForm = tripFor ? (
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-3" role="dialog" aria-label="Pickup and delivery details">
+      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-4 shadow-xl">
+        <div className="mb-1 flex items-start justify-between">
+          <div>
+            <div className="text-base font-bold text-[#102c57]">{ORDER_TYPES.find(([k]) => k === tripFor)?.[1]}</div>
+            <div className="text-xs text-slate-500">{draft.customerLabel || draft.name}{draft.mobile && !draft.customerLabel ? ` · ${draft.mobile}` : ""}</div>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
-            {(boot.garments || []).filter((g: LaundryAny) => g.group_code === group).map((g: LaundryAny) => {
-              const serviceId = nextService === "default" ? g.default_service_id : nextService;
-              const price = serviceId ? priceFor(serviceId, g.id) : null;
+          <button type="button" aria-label="Close" className="rounded p-1 text-slate-500 hover:bg-slate-100" onClick={() => setTripFor(null)}><X size={16} /></button>
+        </div>
+        {hasPickup(tripFor) ? (
+          <section className="mt-3">
+            <div className="mb-2 border-b border-slate-200 pb-1 text-sm font-semibold text-[#102c57]">Pickup from customer</div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="col-span-2">{label("Pickup address *")}
+                <textarea rows={2} className={`${inputCls} h-auto py-2 ${fieldErr(!tp.address?.trim())}`} aria-label="Pickup address" value={tp.address ?? ""} onChange={(e) => setTp({ address: e.target.value })} /></div>
+              <div>{label("Pickup date *")}
+                <input type="date" className={`${inputCls} ${fieldErr(!tp.date)}`} aria-label="Pickup date" value={tp.date ?? ""} onChange={(e) => setTp({ date: e.target.value })} /></div>
+              <div>{label("Time slot")}
+                <input className={inputCls} placeholder="e.g. 10-12" value={tp.slot ?? ""} onChange={(e) => setTp({ slot: e.target.value })} /></div>
+              <div>{label("Contact number")}
+                <input className={inputCls} inputMode="tel" value={tp.contact ?? ""} onChange={(e) => setTp({ contact: e.target.value })} /></div>
+              <div>{label("Pickup staff")}
+                <Select className={selectCls} aria-label="Pickup staff" value={tp.staff_id ?? ""} onChange={(e) => setTp({ staff_id: e.target.value ? Number(e.target.value) : null })}>
+                  <option value="">Assign later</option>{staff.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                </Select></div>
+              <div className="col-span-2">{label("Notes")}
+                <input className={inputCls} placeholder="Landmark, gate code…" value={tp.notes ?? ""} onChange={(e) => setTp({ notes: e.target.value })} /></div>
+            </div>
+          </section>
+        ) : null}
+        {hasDelivery(tripFor) ? (
+          <section className="mt-4">
+            <div className="mb-2 flex items-center justify-between border-b border-slate-200 pb-1">
+              <span className="text-sm font-semibold text-[#102c57]">Deliver to customer</span>
+              {hasPickup(tripFor) ? (
+                <button type="button" className="text-xs font-semibold text-[#0146AD] hover:underline" onClick={() => setTd({ address: tp.address ?? "" })}>Same as pickup</button>
+              ) : null}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="col-span-2">{label(hasPickup(tripFor) ? "Delivery address (blank = pickup address)" : "Delivery address *")}
+                <textarea rows={2} className={`${inputCls} h-auto py-2 ${fieldErr(tripFor === "delivery" && !td.address?.trim())}`} aria-label="Delivery address" value={td.address ?? ""} onChange={(e) => setTd({ address: e.target.value })} /></div>
+              <div>{label("Delivery date")}
+                <input type="date" className={inputCls} aria-label="Delivery date" value={td.date ?? ""} onChange={(e) => setTd({ date: e.target.value })} /></div>
+              <div>{label("Time slot")}
+                <input className={inputCls} placeholder="e.g. 4-6" value={td.slot ?? ""} onChange={(e) => setTd({ slot: e.target.value })} /></div>
+              <div>{label("Delivery staff")}
+                <Select className={selectCls} aria-label="Delivery staff" value={td.staff_id ?? ""} onChange={(e) => setTd({ staff_id: e.target.value ? Number(e.target.value) : null })}>
+                  <option value="">Assign later</option>{staff.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                </Select></div>
+              <div>{label("Notes")}
+                <input className={inputCls} value={td.notes ?? ""} onChange={(e) => setTd({ notes: e.target.value })} /></div>
+            </div>
+          </section>
+        ) : null}
+        {tripTried && (!tripPickupOk || !tripDeliveryOk) ? <p className="mt-3 text-xs text-red-600">Fill the fields marked *.</p> : null}
+        <div className="mt-4 flex gap-2">
+          <button type="button" className={`${btnSecondary} flex-1`} onClick={() => setTripFor(null)}>Cancel</button>
+          <button type="button" className={`${btnPrimary} flex-1`} onClick={saveTrip}>Save</button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  const optsForm = optsOpen ? (
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-3" role="dialog" aria-label="More options">
+      <div className="w-full max-w-md rounded-lg bg-white p-4 shadow-xl">
+        <div className="mb-3 flex items-center justify-between">
+          <div className="text-base font-bold text-[#102c57]">More options</div>
+          <button type="button" aria-label="Close" className="rounded p-1 text-slate-500 hover:bg-slate-100" onClick={() => setOptsOpen(false)}><X size={16} /></button>
+        </div>
+        <div className="space-y-3 text-sm">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-600">Offer</label>
+            <Select className={selectCls} aria-label="Offer" value={draft.offerId ?? ""}
+              onChange={(e) => update({ offerId: e.target.value ? Number(e.target.value) : null, discount: 0, couponCode: "" })}>
+              <option value="">No offer</option>
+              {offers.map((o) => (
+                <option key={o.id} value={o.id} disabled={!o.eligible}>{o.name}{o.eligible ? ` (-${money(o.discount)})` : ` - ${o.reason}`}</option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-600">Coupon code</label>
+            <input className={`${inputCls} uppercase`} value={draft.couponCode ?? ""} placeholder="Type code"
+              onChange={(e) => update({ couponCode: e.target.value.toUpperCase(), offerId: null, discount: 0 })} />
+          </div>
+          {canDiscount ? (
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">Discount amount</label>
+              <input className={inputCls} value={draft.discount || ""} inputMode="decimal" placeholder="0.00" disabled={!!draft.offerId || !!draft.couponCode}
+                onChange={(e) => update({ discount: Number(e.target.value) || 0 })} />
+              {draft.offerId || draft.couponCode ? <p className="mt-1 text-xs text-slate-500">Remove the offer or coupon to give a manual discount.</p> : null}
+            </div>
+          ) : null}
+          {previewError ? <p className="text-xs text-red-600">{previewError}</p> : null}
+        </div>
+        <button type="button" className={`${btnPrimary} mt-4 h-10 w-full`} onClick={() => setOptsOpen(false)}>Done</button>
+      </div>
+    </div>
+  ) : null;
+
+  const custForm = custModal ? (
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/40 p-4" role="dialog" aria-label="New customer">
+      <div className="w-full max-w-md rounded-lg bg-white p-4 shadow-xl">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="text-base font-bold text-[#102c57]">New customer</h3>
+          <button type="button" aria-label="Close" className="text-slate-400 hover:text-slate-700" onClick={closeCustModal}><X size={16} /></button>
+        </div>
+        <div className="space-y-3">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-600">Mobile number <span className="text-red-500">*</span></label>
+            <input autoFocus className={inputCls} value={mMobile} inputMode="tel" aria-label="New customer mobile" placeholder={dialCodeFor(draft.country) === "91" ? "e.g. 9847012345 (no +91 needed)" : "Mobile number"}
+              onChange={(e) => setMMobile(e.target.value)} />
+            {mMobile && !mPhone.ok ? <p className="mt-1 text-xs text-red-600">{mPhone.error}</p> : null}
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-600">Name <span className="text-red-500">*</span></label>
+            <input className={inputCls} value={mName} aria-label="New customer name" placeholder="Customer name"
+              onChange={(e) => setMName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") saveNewCustomer(); }} />
+          </div>
+          {mMatches.length ? (
+            <div className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs">
+              <div className="mb-1 font-semibold text-amber-800">This number is already saved:</div>
+              {mMatches.map((c: LaundryAny) => (
+                <button key={c.id} type="button" className="block w-full rounded px-2 py-1 text-left hover:bg-amber-100"
+                  onClick={() => { pickCustomer(c); setCustModal(false); }}>
+                  <span className="font-semibold text-[#102c57]">{c.name}</span> · {localMobile(c.mobile)} <span className="font-semibold text-[#0146AD]">Use this customer</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        <div className="mt-4 flex justify-end gap-2">
+          <button type="button" className={btnSecondary} onClick={closeCustModal}>Cancel</button>
+          <button type="button" className={btnPrimary} disabled={!mPhone.ok || mName.trim().length < 2} onClick={saveNewCustomer}>Add customer</button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  const content = (
+    <div className="flex h-full min-h-0 flex-col">
+
+      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[minmax(0,1fr)]">
+        <div className={`${cardCls} flex min-h-0 gap-3 overflow-hidden`}>
+          <nav className="flex w-[88px] shrink-0 flex-col gap-1 overflow-y-auto" aria-label="Categories">
+            {["all", ...groups].map((g) => {
+              const Icon = GROUP_ICONS[g] ?? Package;
+              const active = group === g;
               return (
-                <button key={g.id} type="button" onClick={() => addGarment(g)}
-                  className="flex min-h-[72px] flex-col items-center justify-center rounded-xl border border-slate-200 bg-white p-2 text-center shadow-sm hover:border-[#0146AD] active:scale-[0.98]">
-                  <span className="text-sm font-semibold text-[#102c57]">{g.name}</span>
-                  <span className={`text-xs ${price === null ? "text-red-500" : "text-slate-500"}`}>{price === null ? "no price" : money(price)}</span>
+                <button key={g} type="button" aria-pressed={active} onClick={() => setGroup(g)}
+                  className={`flex flex-col items-center gap-1 rounded-xl border px-1 py-2 text-[11px] font-semibold ${active ? "border-[#0146AD] bg-[#0146AD] text-white" : "border-slate-200 bg-white text-[#102c57] hover:border-[#0146AD]"}`}>
+                  <Icon size={20} />
+                  <span className="max-w-full truncate">{g === "all" ? "All" : GROUP_LABELS[g] ?? g}</span>
                 </button>
               );
             })}
+          </nav>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="mb-2 flex shrink-0 flex-wrap items-center gap-2">
+            <div className="relative min-w-[200px] flex-1">
+              <Search size={14} className="absolute left-2.5 top-3 text-slate-400" />
+              <input className={`${inputCls} pl-8`} value={itemQuery} placeholder="Search items…" aria-label="Search items"
+                onChange={(e) => setItemQuery(e.target.value)} />
+            </div>
+            <div className="w-56">
+              <Select className={selectCls} aria-label="Service for the next garment" value={String(nextService)} onChange={(e) => setNextService(e.target.value === "default" ? "default" : Number(e.target.value))}>
+                <option value="default">Usual service of the garment</option>
+                {unitServices.map((s: LaundryAny) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </Select>
+            </div>
+            {toolbar}
+          </div>
+          <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-2 content-start gap-2 overflow-y-auto pr-1 sm:grid-cols-3 xl:grid-cols-4">
+            {visibleGarments.map((g: LaundryAny) => {
+              const serviceId = nextService === "default" ? g.default_service_id : nextService;
+              const price = serviceId ? priceFor(serviceId, g.id) : null;
+              return (
+                <div key={g.id} className="group relative">
+                  <button type="button" onClick={() => addGarment(g)}
+                    className="flex min-h-[72px] w-full flex-col items-center justify-center rounded-xl border border-slate-200 bg-white p-2 text-center shadow-sm hover:border-[#0146AD] active:scale-[0.98]">
+                    <span className="text-sm font-semibold text-[#102c57]">{g.name}</span>
+                    <span className={`text-xs ${price === null ? "text-red-500" : "text-slate-500"}`}>{price === null ? "no price" : money(price)}</span>
+                  </button>
+                  {canEditPrices ? (
+                    <button type="button" aria-label={`Edit prices for ${g.name}`} title="Edit prices (Price List)"
+                      className="absolute right-1.5 top-1.5 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-[#0146AD]"
+                      onClick={() => navigate("/laundry/masters/price-list")}><Pencil size={13} /></button>
+                  ) : null}
+                </div>
+              );
+            })}
+            {visibleGarments.length === 0 ? <p className="col-span-full py-6 text-center text-sm text-slate-500">No items found. Try another search or category.</p> : null}
           </div>
           {perKgServices.length ? (
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-2 flex shrink-0 flex-wrap gap-2">
               {perKgServices.map((s: LaundryAny) => (
                 <button key={s.id} type="button" className={btnSecondary} onClick={() => addPerKg(s)}><Plus size={14} /> {s.name}</button>
               ))}
             </div>
           ) : null}
+          </div>
         </div>
 
-        <div className={`${cardCls} flex flex-col gap-2`}>
-          <StepTitle n={3} title="Order and payment" />
+        <div className={`${cardCls} flex min-h-0 flex-col gap-2`}>
+          <div className="flex shrink-0 items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-bold text-[#102c57]">
+                Current Order
+                {noToken ? null : (
+                  <span className="rounded bg-[#102c57] px-2 py-0.5 text-sm font-bold text-white" title="Token number this order will get">
+                    Token {String(Number(boot.tokens_today ?? 0) + 1).padStart(boot.settings?.token_digits || 3, "0")}
+                  </span>
+                )}
+              </h2>
+            </div>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
+          <div>
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-600">Customer</span>
+              {!draft.customerId && !draft.newCustomer ? (
+                <button type="button" className="rounded border border-[#0146AD] px-2 py-0.5 text-xs font-semibold text-[#0146AD] hover:bg-blue-50"
+                  onClick={() => openCustModal()}>+ New customer</button>
+              ) : null}
+            </div>
+            {customerPanel}
+            {account}
+          </div>
           {draft.lines.length === 0 ? <p className="rounded-md bg-slate-50 p-3 text-center text-sm text-slate-500">No clothes added yet. Tap garments on the left.</p> : null}
           {draft.lines.map((line) => {
             const service = services.get(line.service_id);
@@ -459,10 +778,10 @@ export default function LaundryNewOrderPage() {
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   {!perKg ? (
                     <>
-                      <select className={`${narrow(selectCls)} h-8 w-40`} value={line.service_id}
+                      <Select className={`${narrow(selectCls)} h-8 w-40`} value={line.service_id}
                         onChange={(e) => setLine(line.client_ref, { service_id: Number(e.target.value) })}>
                         {unitServices.map((s: LaundryAny) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                      </select>
+                      </Select>
                       <button type="button" className={btnSecondary} aria-label="Less" onClick={() => line.qty > 1 && setLine(line.client_ref, { qty: Number(line.qty) - 1 })}><Minus size={12} /></button>
                       <input className={`${narrow(inputCls)} h-8 w-14 text-center`} value={line.qty} inputMode="numeric"
                         onChange={(e) => setLine(line.client_ref, { qty: Math.max(1, Math.min(200, Number(e.target.value.replace(/\D/g, "")) || 1)) })} />
@@ -517,148 +836,90 @@ export default function LaundryNewOrderPage() {
             </div>
           ) : null}
           <div className="border-t border-slate-200 pt-2">
-            <div className="mb-1 text-xs font-medium text-slate-600">Order type</div>
             <div className="grid grid-cols-2 gap-1 sm:grid-cols-4" role="radiogroup" aria-label="Order type">
               {ORDER_TYPES.map(([key, label]) => {
                 const active = (draft.orderType ?? "walk_in") === key;
                 return (
                   <button key={key} type="button" role="radio" aria-checked={active}
                     className={`h-9 rounded-md border text-xs font-semibold ${active ? "border-[#0146AD] bg-[#0146AD] text-white" : "border-slate-300 bg-white text-[#102c57]"}`}
-                    onClick={() => update({ orderType: key })}>{label}</button>
+                    onClick={() => chooseOrderType(key)}>{label}</button>
                 );
               })}
             </div>
-            {hasPickup(draft.orderType) ? (
-              <div className="mt-2 grid grid-cols-2 gap-2 rounded-md bg-slate-50 p-2">
-                <div className="col-span-2 text-xs font-semibold text-[#102c57]">Pickup</div>
-                <input className={`${inputCls} col-span-2`} placeholder="Pickup address *" value={draft.pickup?.address ?? ""}
-                  onChange={(e) => update({ pickup: { ...draft.pickup, address: e.target.value } })} />
-                <input type="date" className={inputCls} aria-label="Pickup date" value={draft.pickup?.date ?? ""}
-                  onChange={(e) => update({ pickup: { ...draft.pickup, date: e.target.value } })} />
-                <input className={inputCls} placeholder="Time slot (e.g. 10-12)" value={draft.pickup?.slot ?? ""}
-                  onChange={(e) => update({ pickup: { ...draft.pickup, slot: e.target.value } })} />
-                <input className={inputCls} placeholder="Contact number" value={draft.pickup?.contact ?? ""}
-                  onChange={(e) => update({ pickup: { ...draft.pickup, contact: e.target.value } })} />
-                <select className={selectCls} aria-label="Pickup staff" value={draft.pickup?.staff_id ?? ""}
-                  onChange={(e) => update({ pickup: { ...draft.pickup, staff_id: e.target.value ? Number(e.target.value) : null } })}>
-                  <option value="">Staff (optional)</option>{staff.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                </select>
-                <input className={`${inputCls} col-span-2`} placeholder="Pickup notes" value={draft.pickup?.notes ?? ""}
-                  onChange={(e) => update({ pickup: { ...draft.pickup, notes: e.target.value } })} />
-              </div>
-            ) : null}
-            {hasDelivery(draft.orderType) ? (
-              <div className="mt-2 grid grid-cols-2 gap-2 rounded-md bg-slate-50 p-2">
-                <div className="col-span-2 text-xs font-semibold text-[#102c57]">Delivery</div>
-                <input className={`${inputCls} col-span-2`} placeholder={hasPickup(draft.orderType) ? "Delivery address (blank = pickup address)" : "Delivery address *"}
-                  value={draft.delivery?.address ?? ""} onChange={(e) => update({ delivery: { ...draft.delivery, address: e.target.value } })} />
-                <input type="date" className={inputCls} aria-label="Delivery date" value={draft.delivery?.date ?? ""}
-                  onChange={(e) => update({ delivery: { ...draft.delivery, date: e.target.value } })} />
-                <input className={inputCls} placeholder="Time slot" value={draft.delivery?.slot ?? ""}
-                  onChange={(e) => update({ delivery: { ...draft.delivery, slot: e.target.value } })} />
-                <select className={selectCls} aria-label="Delivery staff" value={draft.delivery?.staff_id ?? ""}
-                  onChange={(e) => update({ delivery: { ...draft.delivery, staff_id: e.target.value ? Number(e.target.value) : null } })}>
-                  <option value="">Staff (optional)</option>{staff.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                </select>
-                <input className={inputCls} placeholder="Delivery notes" value={draft.delivery?.notes ?? ""}
-                  onChange={(e) => update({ delivery: { ...draft.delivery, notes: e.target.value } })} />
+            {(draft.orderType ?? "walk_in") !== "walk_in" ? (
+              <div className="mt-2 flex items-start justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs text-slate-700">
+                <div className="min-w-0 space-y-0.5">
+                  {hasPickup(draft.orderType) ? (
+                    <div className="truncate"><span className="font-semibold text-[#102c57]">Pickup:</span> {draft.pickup?.address || <span className="text-red-600">address needed</span>}{draft.pickup?.date ? ` · ${draft.pickup.date}` : ""}{draft.pickup?.slot ? ` ${draft.pickup.slot}` : ""}</div>
+                  ) : null}
+                  {hasDelivery(draft.orderType) ? (
+                    <div className="truncate"><span className="font-semibold text-[#102c57]">Delivery:</span> {draft.delivery?.address || (hasPickup(draft.orderType) ? "same as pickup" : <span className="text-red-600">address needed</span>)}{draft.delivery?.date ? ` · ${draft.delivery.date}` : ""}{draft.delivery?.slot ? ` ${draft.delivery.slot}` : ""}</div>
+                  ) : null}
+                </div>
+                <button type="button" className="shrink-0 font-semibold text-[#0146AD] hover:underline" onClick={() => openTrip(draft.orderType as LaundryOrderType)}>Edit</button>
               </div>
             ) : null}
           </div>
           {previewError ? <p className="text-xs text-red-600">{previewError}</p> : null}
-          <div className="mt-1 space-y-1 border-t border-slate-200 pt-2 text-sm">
-            <label className="flex items-center gap-2 font-medium text-[#102c57]">
-              <input type="checkbox" checked={draft.isExpress} disabled={!boot.settings?.express_enabled}
-                onChange={(e) => update({ isExpress: e.target.checked })} /> Express service (faster, extra charge)
-            </label>
-            <div className="flex justify-between text-xs text-slate-600">
-              <span>{preview?.is_express ? "Express" : "Normal"} · ready by {draft.promisedAt
-                ? draft.promisedAt.replace("T", " ")
-                : preview ? new Date(Date.now() + Number(preview.max_tat_hours || 0) * 3600000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "-"}</span>
-              {Number(preview?.express_extra) ? <span>Express charge {money(preview.express_extra)}</span> : null}
-            </div>
+          </div>
+          <button type="button" onClick={() => setOptsOpen(true)}
+            className="flex shrink-0 items-center justify-between gap-2 rounded border border-slate-200 bg-white px-2.5 py-2 text-left text-sm hover:border-[#0146AD]">
+            <span className="font-semibold text-[#0146AD]">More options</span>
+            <span className="min-w-0 truncate text-xs text-slate-500">
+              {[draft.offerId ? offers.find((o) => o.id === draft.offerId)?.name ?? "Offer" : "",
+                draft.couponCode ? `Coupon ${draft.couponCode}` : "", Number(draft.discount) ? `Discount ${money(draft.discount)}` : ""].filter(Boolean).join(" · ") || "Offer, coupon, discount"}
+            </span>
+          </button>
+          <div className="shrink-0 space-y-1 border-t border-slate-200 pt-2 text-sm">
             <div className="flex justify-between"><span>Total pieces</span><span className="font-semibold">{preview?.pieces_total ?? 0}</span></div>
             <div className="flex justify-between"><span>Sub-total</span><span>{money(preview?.sub_total)}</span></div>
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2"><span>Offer</span>
-                <select className={`${narrow(selectCls)} h-8 w-48`} aria-label="Offer" value={draft.offerId ?? ""}
-                  onChange={(e) => update({ offerId: e.target.value ? Number(e.target.value) : null, discount: 0 })}>
-                  <option value="">No offer</option>
-                  {offers.map((o) => (
-                    <option key={o.id} value={o.id} disabled={!o.eligible}>
-                      {o.name}{o.eligible ? ` (-${money(o.discount)})` : ` - ${o.reason}`}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex items-center justify-between gap-2"><span className="text-xs text-slate-500">Coupon code</span>
-                <input className={`${narrow(inputCls)} h-8 w-48 uppercase`} value={draft.couponCode ?? ""} placeholder="Type code"
-                  onChange={(e) => update({ couponCode: e.target.value.toUpperCase(), offerId: null })} /></div>
-              {preview?.offer ? (
-                <div className="flex justify-between text-green-700"><span>{preview.offer.name}</span><span>-{money(preview.offer.discount)}</span></div>
-              ) : null}
-            </div>
-            {canDiscount && !draft.offerId && !draft.couponCode ? (
-              <div className="flex items-center justify-between gap-2"><span>Discount</span>
-                <input className={`${narrow(inputCls)} h-8 w-28 text-right`} value={draft.discount} inputMode="decimal"
-                  onChange={(e) => update({ discount: Number(e.target.value) || 0 })} /></div>
+            {Number(preview?.express_extra) ? <div className="flex justify-between"><span>Express charge</span><span>{money(preview.express_extra)}</span></div> : null}
+            {preview?.offer ? (
+              <div className="flex justify-between text-green-700"><span>{preview.offer.name}</span><span>-{money(preview.offer.discount)}</span></div>
             ) : null}
             <div className="flex justify-between"><span>Tax ({preview?.tax_mode === "exclusive" ? "excl" : "incl"})</span><span>{money(preview?.tax_amount)}</span></div>
-            <div className="flex justify-between text-base font-bold text-[#102c57]"><span>Total</span><span>{money(total)}</span></div>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">Delivery date (optional, else the usual time)</label>
-            <input type="datetime-local" className={inputCls} value={draft.promisedAt} onChange={(e) => update({ promisedAt: e.target.value })} />
-          </div>
-          <div>
-            <div className="mb-1 text-xs font-medium text-slate-600">Payment</div>
-            <div className="grid grid-cols-3 gap-1" role="radiogroup" aria-label="Payment">
-              {([["later", "Pay later"], ["full", "Pay full"], ["part", "Advance"]] as const).map(([key, label]) => {
-                const choice = Number(draft.payAmount || 0) <= 0 ? "later" : Number(draft.payAmount) >= total && total > 0 ? "full" : "part";
-                const active = choice === key || (key === "part" && advanceMode && choice !== "full" && choice !== "later");
-                return (
-                  <button key={key} type="button" role="radio" aria-checked={active}
-                    className={`h-9 rounded-md border text-sm font-semibold ${active ? "border-[#0146AD] bg-[#0146AD] text-white" : "border-slate-300 bg-white text-[#102c57]"}`}
-                    onClick={() => {
-                      setAdvanceMode(key === "part");
-                      update({ payAmount: key === "later" ? 0 : key === "full" ? total : Math.min(Number(draft.payAmount || 0), total) });
-                    }}>
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          {Number(draft.payAmount || 0) > 0 || advanceMode ? (
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">Amount received now</label>
-              <input className={inputCls} value={draft.payAmount} inputMode="decimal" aria-label="Amount paid now"
-                onChange={(e) => update({ payAmount: Number(e.target.value) || 0 })} />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">Paid by</label>
-              <select className={selectCls} value={draft.payMethod} onChange={(e) => update({ payMethod: e.target.value, bankId: null })}>
-                {modes.map((m: LaundryAny) => <option key={m.code} value={m.code}>{m.label}</option>)}
-              </select>
-            </div>
-            {needsBank ? (
-              <select className={`${selectCls} col-span-2`} value={draft.bankId ?? ""} onChange={(e) => update({ bankId: e.target.value ? Number(e.target.value) : null })}>
-                <option value="">Choose bank account</option>
-                {(boot.payment?.banks || []).map((b: LaundryAny) => <option key={b.id} value={b.id}>{b.name}</option>)}
-              </select>
+            <div className="flex justify-between text-lg font-bold text-[#102c57]"><span>Total</span><span>{money(total)}</span></div>
+            {creditUsed ? (
+              <div className="flex justify-between text-sm font-semibold text-green-700"><span>Customer credit used</span><span>-{money(creditUsed)}</span></div>
+            ) : null}
+            {draft.lines.length && preview ? (
+              <div className="text-xs text-slate-500">
+                {preview.is_express ? <span className="font-semibold text-amber-700">Express · </span> : null}Ready by {new Date(Date.now() + Number(preview.max_tat_hours || 0) * 3600000)
+                  .toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+              </div>
             ) : null}
           </div>
-          ) : null}
-          <div className="flex justify-between text-sm font-semibold"><span>Balance to collect later</span><span>{money(Math.max(total - Number(draft.payAmount || 0), 0))}</span></div>
-          <button type="button" className={`${btnPrimary} h-11 text-base`} disabled={!canConfirm || (needsBank && Number(draft.payAmount || 0) > 0 && !draft.bankId)} onClick={() => void confirm()}>
-            {saving ? "Saving…" : "Save order (F9)"}
-          </button>
-          <p className="text-center text-[11px] text-slate-500">After saving, print the customer token.</p>
+          <div className="grid shrink-0 grid-cols-[auto_1fr_1fr] gap-2">
+            <button type="button" className={`${btnSecondary} h-12 px-3 text-sm text-red-600 hover:border-red-400`} title="Clear this order"
+              onClick={() => { setDraft(emptyDraft(draft.country)); setQ(""); }}>Clear</button>
+            <button type="button" className={`${btnPrimary} h-12 text-base`} disabled={!canConfirm} onClick={() => void confirm()}>
+              {saving ? "Saving…" : noToken ? "Save Order (F9)" : "Give Token (F9)"}
+            </button>
+            <button type="button" className={`${btnSecondary} h-12 text-base font-semibold`}
+              disabled={!canConfirm || toPay <= 0.009}
+              onClick={() => { setPm({ amount: toPay, method: modes[0]?.code || "CASH", bankId: null }); setPayOpen(true); }}>
+              {noToken ? "Pay & Save" : "Pay & Token"}
+            </button>
+          </div>
         </div>
       </div>
-    </LaundryShell>
+      {custForm}
+      {tripForm}
+      {optsForm}
+      {payForm}
+      {refundOpen && draft.customerId ? (
+        <RefundCreditDialog customerId={draft.customerId} name={draft.customerLabel} credit={Number(draft.customerCredit || 0)}
+          payment={boot?.payment} onClose={() => setRefundOpen(false)}
+          onDone={(c: LaundryAny) => {
+            setRefundOpen(false);
+            const credit = Number(c?.account_credit || 0);
+            update({ customerCredit: credit, customerDue: Number(c?.account_due || 0), useCredit: credit > 0.009 ? draft.useCredit : false });
+          }} />
+      ) : null}
+    </div>
   );
+
+  return <LaundryShell title="New Order" hideHeader hideNav>{content}</LaundryShell>;
 }
 
 type PieceNote = NonNullable<LaundryLineDraft["pieces"]>[number];
@@ -683,32 +944,20 @@ function PieceNotes({ line, pieceCount, onChange }: { line: LaundryLineDraft; pi
             <span className="w-8 font-semibold text-[#102c57]">#{String(seq).padStart(2, "0")}</span>
             <input className={`${narrow(inputCls)} h-7 w-20`} placeholder="Colour" value={piece?.colour ?? ""}
               onChange={(e) => setPiece(seq, { colour: e.target.value })} />
-            <select className={`${narrow(selectCls)} h-7 w-32`} value={condition?.type ?? ""} aria-label={`Condition piece ${seq}`}
+            <Select className={`${narrow(selectCls)} h-7 w-32`} value={condition?.type ?? ""} aria-label={`Condition piece ${seq}`}
               onChange={(e) => setPiece(seq, { conditions: e.target.value ? [{ type: e.target.value, location: condition?.location || undefined }] : [] })}>
               <option value="">No issue</option>
               {CONDITION_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
+            </Select>
             {condition ? (
-              <select className={`${narrow(selectCls)} h-7 w-24`} value={condition.location ?? ""} aria-label={`Location piece ${seq}`}
+              <Select className={`${narrow(selectCls)} h-7 w-24`} value={condition.location ?? ""} aria-label={`Location piece ${seq}`}
                 onChange={(e) => setPiece(seq, { conditions: [{ type: condition.type, location: e.target.value || undefined }] })}>
                 {CONDITION_PLACES.map((l) => <option key={l} value={l}>{l || "where?"}</option>)}
-              </select>
+              </Select>
             ) : null}
           </div>
         );
       })}
-    </div>
-  );
-}
-
-function StepTitle({ n, title, hint }: { n: number; title: string; hint?: string }) {
-  return (
-    <div className="mb-2">
-      <div className="flex items-center gap-2 text-sm font-semibold text-[#102c57]">
-        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#0146AD] text-[11px] text-white">{n}</span>
-        {title}
-      </div>
-      {hint ? <p className="ml-7 text-[11px] text-slate-500">{hint}</p> : null}
     </div>
   );
 }

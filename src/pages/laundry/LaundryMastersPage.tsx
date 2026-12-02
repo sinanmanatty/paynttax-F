@@ -11,6 +11,7 @@ import { laundryApi, type LaundryAny } from "../../services/laundry/laundryServi
 import { LaundryAddonsTab, LaundryServicesTab } from "./LaundryMasterForms";
 import { Empty, LaundryShell, btnPrimary, btnSecondary, tdCls, thCls } from "./LaundryCommon";
 
+import Select from "../../components/common/Select";
 const GROUPS = ["men", "women", "kids", "household", "footwear", "accessories", "other"];
 type Tab = "garments" | "services" | "price-list" | "addons";
 
@@ -34,17 +35,17 @@ function GarmentsTab({ services }: { services: LaundryAny[] }) {
       <div className="mb-3 grid gap-2 md:grid-cols-7">
         <input className={inputCls} placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         <input className={inputCls} placeholder="Tag code (e.g. SHT)" value={form.short_code} maxLength={8} onChange={(e) => setForm({ ...form, short_code: e.target.value })} />
-        <select className={selectCls} value={form.group_code} onChange={(e) => setForm({ ...form, group_code: e.target.value })}>
+        <Select className={selectCls} value={form.group_code} onChange={(e) => setForm({ ...form, group_code: e.target.value })}>
           {GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}
-        </select>
-        <select className={selectCls} value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })}>
+        </Select>
+        <Select className={selectCls} value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })}>
           <option value="piece">piece</option><option value="pair">pair</option><option value="set">set</option>
-        </select>
+        </Select>
         <input className={inputCls} type="number" min={1} max={10} value={form.tags_per_unit} onChange={(e) => setForm({ ...form, tags_per_unit: Number(e.target.value) || 1 })} />
-        <select className={selectCls} value={form.default_service_id} onChange={(e) => setForm({ ...form, default_service_id: e.target.value })}>
+        <Select className={selectCls} value={form.default_service_id} onChange={(e) => setForm({ ...form, default_service_id: e.target.value })}>
           <option value="">Default service</option>
           {services.filter((s) => s.pricing_basis === "per_unit").map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
+        </Select>
         <button type="button" className={btnPrimary} onClick={() => void save({ ...form, default_service_id: form.default_service_id ? Number(form.default_service_id) : null })}>Add garment</button>
       </div>
       {rows.length ? (
@@ -131,10 +132,10 @@ function PriceListTab({ services }: { services: LaundryAny[] }) {
     <>
       <div className="mb-2 flex flex-wrap items-center gap-2">
         {branches.length > 1 ? (
-          <select className={`${narrow(selectCls)} w-56`} aria-label="Price list branch" value={branchId ?? ""} onChange={(e) => chooseBranch(e.target.value)}>
+          <Select className={`${narrow(selectCls)} w-56`} aria-label="Price list branch" value={branchId ?? ""} onChange={(e) => chooseBranch(e.target.value)}>
             <option value="">All branches</option>
             {branches.map((b) => <option key={b.id} value={b.id}>{b.name} (own rates)</option>)}
-          </select>
+          </Select>
         ) : null}
         <p className="text-xs text-slate-500">
           {branchId

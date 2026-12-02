@@ -10,6 +10,7 @@ import { apiErrorMessage } from "../../utils/apiError";
 import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
 import { Empty, btnPrimary, btnSecondary, tdCls, thCls } from "./LaundryCommon";
 
+import Select from "../../components/common/Select";
 function useTaxes() {
   const [taxes, setTaxes] = useState<LaundryAny[]>([]);
   useEffect(() => {
@@ -22,12 +23,12 @@ function TaxSelect({ value, onChange, taxes }: { value: string; onChange: (v: st
   return (
     <label className="text-xs text-slate-600">
       Tax
-      <select className={selectCls} aria-label="Tax" value={value} onChange={(e) => onChange(e.target.value)}>
+      <Select className={selectCls} aria-label="Tax" value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">Same tax as existing services</option>
         {taxes.map((t: LaundryAny) => (
           <option key={t.id} value={t.id}>{t.tax_name ?? t.name} ({t.sales_rate ?? t.rate}%)</option>
         ))}
-      </select>
+      </Select>
     </label>
   );
 }
@@ -113,11 +114,11 @@ export function LaundryServicesTab({ services, reload }: { services: LaundryAny[
               <input className={inputCls} aria-label="Service name" maxLength={70} value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
             <label className="text-xs text-slate-600">Pricing
-              <select className={selectCls} aria-label="Pricing" value={form.pricing_basis}
+              <Select className={selectCls} aria-label="Pricing" value={form.pricing_basis}
                 onChange={(e) => setForm({ ...form, pricing_basis: e.target.value })}>
                 <option value="per_unit">Per piece</option>
                 <option value="per_kg">Per kg</option>
-              </select></label>
+              </Select></label>
             <label className="text-xs text-slate-600">Turnaround (hours) *
               <input className={inputCls} aria-label="Turnaround hours" inputMode="numeric" value={form.tat_hours}
                 onChange={(e) => setForm({ ...form, tat_hours: e.target.value })} /></label>
@@ -238,12 +239,12 @@ export function LaundryAddonsTab() {
               <input className={inputCls} aria-label="Add-on name" maxLength={80} value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
             <label className="text-xs text-slate-600">Charge
-              <select className={selectCls} aria-label="Charge" value={form.charge_basis}
+              <Select className={selectCls} aria-label="Charge" value={form.charge_basis}
                 onChange={(e) => setForm({ ...form, charge_basis: e.target.value })}>
                 <option value="per_piece">Per piece</option>
                 <option value="per_order">Per order</option>
                 {form.charge_basis === "per_line" ? <option value="per_line">Per line</option> : null}
-              </select></label>
+              </Select></label>
             <label className="text-xs text-slate-600">Rate *
               <input className={inputCls} aria-label="Add-on rate" inputMode="decimal" value={form.rate}
                 onChange={(e) => setForm({ ...form, rate: e.target.value })} /></label>

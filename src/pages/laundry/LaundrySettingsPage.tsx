@@ -8,6 +8,7 @@ import { apiErrorMessage } from "../../utils/apiError";
 import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
 import { LaundryShell, btnPrimary, cardCls } from "./LaundryCommon";
 
+import Select from "../../components/common/Select";
 export default function LaundrySettingsPage() {
   const [settings, setSettings] = useState<LaundryAny>(null);
   const [taxes, setTaxes] = useState<LaundryAny[]>([]);
@@ -61,10 +62,10 @@ export default function LaundrySettingsPage() {
         <h2 className="mb-2 text-sm font-semibold text-[#102c57]">Set up defaults {settings.seeded ? "(done)" : ""}</h2>
         <p className="mb-2 text-xs text-slate-500">Creates the Laundry services, garments, add-ons and order numbering. Uses the tax you choose; no tax is created and no price is invented. Safe to run again.</p>
         <div className="flex flex-wrap gap-2">
-          <select className={`${selectCls} max-w-xs`} value={taxId} onChange={(e) => setTaxId(e.target.value)}>
+          <Select className={`${selectCls} max-w-xs`} value={taxId} onChange={(e) => setTaxId(e.target.value)}>
             <option value="">No tax on services</option>
             {taxes.map((t: LaundryAny) => <option key={t.id} value={t.id}>{t.tax_name ?? t.name} ({t.sales_rate ?? t.rate}%)</option>)}
-          </select>
+          </Select>
           <button type="button" className={btnPrimary} disabled={busy} onClick={() => void seed()}>Set up defaults</button>
         </div>
       </div>
@@ -72,7 +73,7 @@ export default function LaundrySettingsPage() {
         <div className={`${cardCls} space-y-2`}>
           {num("default_tat_hours", "Default turnaround (hours)")}
           {check("express_enabled", "Express service")}
-          {num("express_uplift_pct", "Express uplift % (when no express rate)")}
+          {num("express_uplift_pct", "Express extra charge (%)")}
           {num("express_tat_hours", "Express turnaround (hours)")}
           {check("prices_include_tax", "Prices include tax")}
           {num("token_digits", "Token digits on print")}
@@ -84,20 +85,20 @@ export default function LaundrySettingsPage() {
           {check("mask_mobile_on_receipt", "Mask mobile on receipt")}
           {check("hide_phone_on_tags", "No phone number on tags")}
           <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">Token printing mode</span>
-            <select className={selectCls} aria-label="Token printing mode" value={settings.token_mode ?? "single"}
+            <Select className={selectCls} aria-label="Token printing mode" value={settings.token_mode ?? "single"}
               onChange={(e) => set({ token_mode: e.target.value })}>
               <option value="single">Single order token (one token for the whole order)</option>
               <option value="category">Category-wise tokens (one token per garment category)</option>
               <option value="none">No token printing (order number and receipt only)</option>
-            </select>
+            </Select>
             <span className="mt-1 block text-[11px] text-slate-500">Applies to new orders. Existing orders keep their tokens.</span></label>
           <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">Tokens and tags print on (pending hardware check, Q1)</span>
-            <select className={selectCls} value={settings.tag_print_mode} onChange={(e) => set({ tag_print_mode: e.target.value })}>
+            <Select className={selectCls} value={settings.tag_print_mode} onChange={(e) => set({ tag_print_mode: e.target.value })}>
               <option value="receipt_printer">Receipt printer (tag strip)</option>
               <option value="label_printer">Label printer (browser, label size from Print settings)</option>
               <option value="browser">Browser print</option>
               <option value="none">Do not print tags</option>
-            </select></label>
+            </Select></label>
           {check("tag_barcode", "Print barcode on tags (turn off if your printer cannot print a scannable barcode)")}
           <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">Receipt terms</span>
             <textarea className={`${inputCls} h-40 py-2`} value={settings.terms_text ?? ""} onChange={(e) => set({ terms_text: e.target.value })} /></label>

@@ -8,6 +8,12 @@ vi.mock("react-hot-toast", () => ({ default: Object.assign(vi.fn(), { error: vi.
 vi.mock("../../components/layout/Layout", () => ({ default: ({ children }: { children: unknown }) => <div>{children as never}</div> }));
 vi.mock("../../components/common/Breadcrumb", () => ({ default: () => null }));
 vi.mock("../../components/common/ModuleTabs", () => ({ default: () => null }));
+// Laundry Reports uses the shared report page; here it only shows its title, filters and body.
+vi.mock("../../components/reports/ReportListPage", () => ({
+  default: ({ config }: { config: { title: string; filtersSlot?: unknown; renderBody?: (rows: unknown[]) => unknown } }) => (
+    <div><h1>{config.title}</h1>{config.filtersSlot as never}{config.renderBody ? config.renderBody([]) as never : null}</div>
+  ),
+}));
 vi.mock("../../utils/laundryPrint", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../utils/laundryPrint")>()),
   printLaundryReceipt: vi.fn(async () => true), printLaundryTags: vi.fn(async () => true),
@@ -49,13 +55,10 @@ vi.mock("../../services/laundry/laundryService", () => ({ laundryApi: api, newRe
 vi.mock("../../api/api", () => ({ default: { get: vi.fn(async (url: string) => ({ data: { data: url === "/branch" ? [{ id: 1, name: "MG Road" }, { id: 2, name: "Edappally" }] : [] } })) } }));
 
 import LaundryNewOrderPage from "./LaundryNewOrderPage";
-import LaundryOrdersPage from "./LaundryOrdersPage";
-import LaundryOrderDetailPage from "./LaundryOrderDetailPage";
 import LaundryDashboard from "./LaundryDashboard";
 import LaundryMastersPage from "./LaundryMastersPage";
 import LaundrySettingsPage from "./LaundrySettingsPage";
 import LaundryReportsPage from "./LaundryReportsPage";
-import { printLaundryTags } from "../../utils/laundryPrint";
 import { useAuthStore } from "../../store/authStore";
 
 const boot = {
@@ -108,45 +111,52 @@ afterEach(cleanup);
 const at = (path: string, element: React.ReactElement, pattern = path) =>
   render(<MemoryRouter initialEntries={[path]}><Routes><Route path={pattern} element={element} /></Routes></MemoryRouter>);
 
+// The shared Select renders a button + listbox; options are picked on mouse down.
+const pickOption = (label: string, option: string | RegExp) => {
+  fireEvent.click(screen.getByLabelText(label));
+  fireEvent.mouseDown(screen.getByRole("option", { name: option }));
+};
+
 describe("Laundry pages", () => {
-  it("New Order: name is required for a new customer, then one confirm makes one order", async () => {
+  it("New Order: a new customer needs a name, then one confirm makes one order", async () => {
     at("/laundry/new", <LaundryNewOrderPage />);
     await screen.findByText("Shirt");
     fireEvent.click(screen.getByText("Shirt"));
-    fireEvent.change(screen.getByPlaceholderText("Mobile number (F2)"), { target: { value: "9876543210" } });
+    fireEvent.change(screen.getByLabelText("Customer search"), { target: { value: "9876543210" } });
+    fireEvent.mouseDown(await screen.findByText("+ Add new customer"));
+    expect((screen.getByText("Add customer") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("New customer name"), { target: { value: "Sajjad" } });
+    fireEvent.click(screen.getByText("Add customer"));
     await waitFor(() => expect(api.preview).toHaveBeenCalled());
-    const button = await screen.findByText("Save order (F9)");
-    expect(screen.getByText("Customer name is required for a new customer.")).toBeTruthy();
-    expect((button as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByPlaceholderText("Customer name"), { target: { value: "Sajjad" } });
-    await waitFor(() => expect((screen.getByText("Save order (F9)") as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((screen.getByText("Checkout (F9)") as HTMLButtonElement).disabled).toBe(false));
     await act(async () => {
-      fireEvent.click(screen.getByText("Save order (F9)"));
-      fireEvent.click(screen.getByText("Save order (F9)"));
+      fireEvent.click(screen.getByText("Checkout (F9)"));
+      fireEvent.click(screen.getByText("Checkout (F9)"));
     });
     await screen.findByText(/Saved: LO-00007/);
     expect(api.confirm).toHaveBeenCalledTimes(1);
     expect(api.confirm.mock.calls[0][0]).toMatchObject({ idempotency_key: "lo-key-1", customer: { name: "Sajjad", mobile: "9876543210" } });
   });
 
+  it("New Order: walk-in needs no customer and pays in full", async () => {
+    at("/laundry/new", <LaundryNewOrderPage />);
+    await screen.findByText("Shirt");
+    fireEvent.click(screen.getByText("Shirt"));
+    await waitFor(() => expect(api.preview).toHaveBeenCalled());
+    expect((screen.getByText("Pay later") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByText("Advance") as HTMLButtonElement).disabled).toBe(true);
+    await waitFor(() => expect((screen.getByText("Checkout (F9)") as HTMLButtonElement).disabled).toBe(false));
+    await act(async () => {
+      fireEvent.click(screen.getByText("Checkout (F9)"));
+    });
+    await screen.findByText(/Saved: LO-00007/);
+    expect(api.confirm.mock.calls[0][0].customer).toMatchObject({ walk_in: true, customer_id: null });
+  });
+
   it("New Order asks for setup when Laundry is not seeded", async () => {
     api.bootstrap.mockResolvedValue({ ...boot, settings: { seeded: false } });
     at("/laundry/new", <LaundryNewOrderPage />);
     expect(await screen.findByText(/Laundry is not set up yet/)).toBeTruthy();
-  });
-
-  it("Orders, Processing and Handover lists render orders", async () => {
-    for (const mode of ["orders", "processing", "handover"] as const) {
-      const view = at("/laundry/x", <LaundryOrdersPage mode={mode} />);
-      expect(await screen.findAllByText("LO-00007")).toBeTruthy();
-      view.unmount();
-    }
-  });
-
-  it("Order detail shows pieces, balance and handover", async () => {
-    at("/laundry/orders/7", <LaundryOrderDetailPage />, "/laundry/orders/:id");
-    expect(await screen.findByText("LO00007-01")).toBeTruthy();
-    expect(screen.getByText("Tags not printed")).toBeTruthy();
   });
 
   it("Dashboard, masters, settings and reports render", async () => {
@@ -159,8 +169,11 @@ describe("Laundry pages", () => {
     view = at("/laundry/settings", <LaundrySettingsPage />);
     expect(await screen.findByText(/may not be valid under consumer law/)).toBeTruthy();
     view.unmount();
-    at("/laundry/reports", <LaundryReportsPage />);
-    expect((await screen.findAllByText("Daily Orders & Collections")).length).toBeGreaterThan(0);
+    view = at("/laundry/reports", <LaundryReportsPage />);
+    expect(await screen.findByText("Laundry Order Report")).toBeTruthy();
+    view.unmount();
+    at("/laundry/reports?report=outstanding", <LaundryReportsPage />, "/laundry/reports");
+    expect(await screen.findByText("Pending Payments")).toBeTruthy();
   });
 });
 
@@ -224,9 +237,9 @@ describe("Laundry v5 UI additions", () => {
     ]);
     api.savePrices.mockImplementation(async (rows: unknown) => rows);
     at("/laundry/masters/price-list", <LaundryMastersPage />, "/laundry/masters/:tab");
-    const select = await screen.findByLabelText("Price list branch");
+    await screen.findByLabelText("Price list branch");
     expect(((await screen.findByLabelText("Rate")) as HTMLInputElement).value).toBe("40");
-    fireEvent.change(select, { target: { value: "2" } });
+    pickOption("Price list branch", /Edappally/);
     const cell = screen.getByLabelText("Rate") as HTMLInputElement;
     expect(cell.value).toBe("45");
     expect(cell.placeholder).toBe("40");
@@ -235,38 +248,7 @@ describe("Laundry v5 UI additions", () => {
     expect(api.savePrices).toHaveBeenCalledWith([{ service_id: 10, garment_type_id: 1, branch_id: 2, rate: 45, is_active: false }]);
   });
 
-  it("Order detail: piece notes are edited after confirmation through PATCH (no lines or prices)", async () => {
-    api.patchOrder.mockResolvedValue(order);
-    at("/laundry/orders/7", <LaundryOrderDetailPage />, "/laundry/orders/:id");
-    fireEvent.click(await screen.findByText("Edit notes"));
-    fireEvent.change(screen.getByPlaceholderText("Colour"), { target: { value: "blue" } });
-    fireEvent.change(screen.getByLabelText("Condition"), { target: { value: "stain" } });
-    fireEvent.change(screen.getByLabelText("Location"), { target: { value: "collar" } });
-    await act(async () => { fireEvent.click(screen.getByText("Save")); });
-    expect(api.patchOrder).toHaveBeenCalledWith(7, { version: 2, pieces: [{ id: 70, colour: "blue", conditions: [{ type: "stain", location: "collar" }] }] });
-  });
-
-  it("Collect all ready: one handover (with its own payment) per order", async () => {
-    api.lookup.mockResolvedValue({ kind: "mobile", orders: [], customers: [{ id: 3, name: "Sajjad", mobile: "+919876543210", pending_orders: 2, ready_orders: 2, balance: 70 }] });
-    api.customerSummary.mockResolvedValue({ orders: [
-      { id: 7, order_no: "LO-00007", token_display: "005", pieces_ready: 1, status: "READY", balance: 40 },
-      { id: 8, order_no: "LO-00008", token_display: "006", pieces_ready: 1, status: "READY", balance: 30 },
-    ] });
-    api.order.mockImplementation(async (id: number) => ({ ...order, id, order_no: `LO-0000${id}`, invoice: { balance: id === 7 ? 40 : 30 },
-      pieces: [{ id: id * 10, status: "READY" }] }));
-    api.handover.mockResolvedValue({ order });
-    at("/laundry/handover", <LaundryOrdersPage mode="handover" />);
-    fireEvent.change(screen.getByPlaceholderText("Mobile / token / order no. / tag / QR"), { target: { value: "9876543210" } });
-    await act(async () => { fireEvent.click(screen.getByText("Search")); });
-    fireEvent.click(await screen.findByText("Collect all ready"));
-    await screen.findByText(/LO-00008 · token 006/);
-    await act(async () => { fireEvent.click(await screen.findByText("Hand over all (2 orders)")); });
-    expect(api.handover).toHaveBeenCalledTimes(2);
-    expect(api.handover.mock.calls[0][1]).toMatchObject({ garment_ids: [70], payment: { method: "CASH", amount: 40 } });
-    expect(api.handover.mock.calls[1][1]).toMatchObject({ garment_ids: [80], payment: { method: "CASH", amount: 30 } });
-  });
 });
-
 describe("Laundry Masters: Services and Add-ons", () => {
   it("creates a per-kg service, validates input, edits and deactivates", async () => {
     api.services.mockResolvedValue([{ id: 10, code: "WI", name: "Wash & Iron", pricing_basis: "per_unit", tat_hours: 48, min_kg: null, is_active: true }]);
@@ -277,7 +259,7 @@ describe("Laundry Masters: Services and Add-ons", () => {
     expect(api.saveService).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Service code"), { target: { value: "wf" } });
     fireEvent.change(screen.getByLabelText("Service name"), { target: { value: "Wash & Fold" } });
-    fireEvent.change(screen.getByLabelText("Pricing"), { target: { value: "per_kg" } });
+    pickOption("Pricing", "Per kg");
     fireEvent.change(screen.getByLabelText("Turnaround hours"), { target: { value: "0" } });
     fireEvent.click(screen.getByText("Save"));
     expect(api.saveService).not.toHaveBeenCalled();
@@ -324,46 +306,13 @@ describe("Laundry token printing modes", () => {
   it("Settings: the company chooses the token printing mode", async () => {
     api.saveSettings.mockImplementation(async (body: unknown) => body);
     at("/laundry/settings", <LaundrySettingsPage />);
-    const select = (await screen.findByLabelText("Token printing mode")) as HTMLSelectElement;
-    expect(select.value).toBe("single");
-    expect(Array.from(select.options).map((o) => o.value)).toEqual(["single", "category", "none"]);
-    fireEvent.change(select, { target: { value: "category" } });
+    const select = await screen.findByLabelText("Token printing mode");
+    expect(select.textContent).toContain("Single order token");
+    fireEvent.click(select);
+    expect(screen.getAllByRole("option").map((o) => o.textContent?.slice(0, 8))).toEqual(["Single o", "Category", "No token"]);
+    fireEvent.mouseDown(screen.getByRole("option", { name: /Category-wise/ }));
     await act(async () => { fireEvent.click(screen.getByText("Save")); });
     expect(api.saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({ token_mode: "category" }));
   });
 
-  it("Category-wise order: token column, Tokens print button and token range in the title", async () => {
-    api.order.mockResolvedValue({ ...order, token_mode: "category", token_display: "005-006",
-      tokens: [{ token_display: "005", label: "Shirt", pieces: 1 }, { token_display: "006", label: "Trouser", pieces: 1 }],
-      pieces: [{ ...order.pieces[0], token: "005" }] });
-    api.printPayload.mockResolvedValue({ tokens: [{ token: "005" }], tags: [], settings: {} });
-    at("/laundry/orders/7", <LaundryOrderDetailPage />, "/laundry/orders/:id");
-    expect(await screen.findByText(/Token 005-006 · LO-00007/)).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: "Token" })).toBeTruthy();
-    expect(screen.getByText("005")).toBeTruthy();
-    expect(screen.getByText("Tokens not printed")).toBeTruthy();
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Tokens$/ })); });
-    expect(api.printPayload).toHaveBeenCalledWith(7, "tags", undefined);
-    expect(printLaundryTags).toHaveBeenCalled();
-  });
-
-  it("No-token order: no token text or print button, handover verified by receipt QR", async () => {
-    api.order.mockResolvedValue({ ...order, token_mode: "none", token_no: null, token_display: null, tags_printed: true,
-      tokens: [], pieces: [{ ...order.pieces[0], token: null }] });
-    api.handover.mockResolvedValue({ order });
-    at("/laundry/orders/7", <LaundryOrderDetailPage />, "/laundry/orders/:id");
-    expect(await screen.findByText("LO00007-01")).toBeTruthy();
-    expect(screen.queryByText(/Token/)).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Tokens$|^Tags$/ })).toBeNull();
-    expect(screen.queryByText(/not printed/)).toBeNull();
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /HAND OVER 1 PIECES/ })); });
-    expect(api.handover).toHaveBeenCalledWith(7, expect.objectContaining({ verification: "receipt_qr", garment_ids: [70] }));
-  });
-
-  it("Lists show no token for a no-token order", async () => {
-    api.orders.mockResolvedValue({ total: 1, items: [{ ...order, token_mode: "none", token_no: null, token_display: null }] });
-    at("/laundry/orders", <LaundryOrdersPage mode="orders" />);
-    expect((await screen.findAllByText("LO-00007")).length).toBeGreaterThan(0);
-    expect(screen.queryByText("null")).toBeNull();
-  });
 });

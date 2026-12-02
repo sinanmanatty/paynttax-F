@@ -83,10 +83,10 @@ export function StageStrip({ stages, onOpen, onLate }: {
 }) {
   const late = Number(stages.late || 0);
   const items = [
-    { label: "In processing", value: stages.processing, icon: Shirt, tone: "text-blue-700 bg-blue-50", go: () => onOpen("/laundry/processing") },
-    { label: "Fully ready", value: stages.ready, icon: PackageCheck, tone: "text-green-700 bg-green-50", go: () => onOpen("/laundry/handover") },
-    { label: "Part delivered", value: stages.partially_delivered, icon: Truck, tone: "text-amber-700 bg-amber-50", go: () => onOpen("/laundry/handover") },
-    { label: "Handed over today", value: stages.handed_over_today, icon: CheckCheck, tone: "text-slate-600 bg-slate-100", go: () => onOpen("/laundry/orders") },
+    { label: "In processing", value: stages.processing, icon: Shirt, tone: "text-blue-700 bg-blue-50", go: () => onOpen("/laundry/new?view=orders&tab=process") },
+    { label: "Fully ready", value: stages.ready, icon: PackageCheck, tone: "text-green-700 bg-green-50", go: () => onOpen("/laundry/new?view=orders&tab=ready") },
+    { label: "Part delivered", value: stages.partially_delivered, icon: Truck, tone: "text-amber-700 bg-amber-50", go: () => onOpen("/laundry/new?view=orders&tab=all") },
+    { label: "Handed over today", value: stages.handed_over_today, icon: CheckCheck, tone: "text-slate-600 bg-slate-100", go: () => onOpen("/laundry/new?view=orders&tab=done") },
     { label: "Late", value: late, icon: late ? AlertCircle : Clock, tone: late ? "text-red-700 bg-red-50" : "text-slate-600 bg-slate-100", go: onLate },
   ];
   return (
@@ -108,10 +108,10 @@ export function StageStrip({ stages, onOpen, onLate }: {
 }
 
 const QUEUE: { key: QueueTab; label: string; list: string; count?: string; empty: string; all: string }[] = [
-  { key: "overdue", label: "Overdue", list: "overdue_list", count: "late", empty: "No overdue orders.", all: "/laundry/processing" },
-  { key: "due", label: "Due today", list: "due_today_list", count: "due_today", empty: "Nothing else is waiting to be ready today.", all: "/laundry/processing" },
-  { key: "ready", label: "Ready for pickup", list: "ready_list", count: "ready_for_pickup", empty: "No orders are waiting for pickup.", all: "/laundry/handover" },
-  { key: "recent", label: "Recent", list: "recent", empty: "No orders yet. Use New Order to take the first one.", all: "/laundry/orders" },
+  { key: "overdue", label: "Overdue", list: "overdue_list", count: "late", empty: "No overdue orders.", all: "/laundry/new?view=orders&tab=process" },
+  { key: "due", label: "Due today", list: "due_today_list", count: "due_today", empty: "Nothing else is waiting to be ready today.", all: "/laundry/new?view=orders&tab=process" },
+  { key: "ready", label: "Ready for pickup", list: "ready_list", count: "ready_for_pickup", empty: "No orders are waiting for pickup.", all: "/laundry/new?view=orders&tab=ready" },
+  { key: "recent", label: "Recent", list: "recent", empty: "No orders yet. Use New Order to take the first one.", all: "/laundry/new?view=orders&tab=all" },
 ];
 
 const dueText = (order: LaundryAny, now: string) => {
@@ -168,11 +168,15 @@ export function WorkQueue({ data, tab, onTab, onOpen, onViewAll }: {
                     </td>
                     <td className={tdCls}>{o.customer_name}<div className="text-[11px] text-slate-400">{o.customer_mobile}</div></td>
                     <td className={tdCls}>
-                      <div className="text-xs">{o.pieces_ready} of {o.pieces_total - o.pieces_delivered}</div>
-                      <div className="mt-1 h-1.5 w-20 rounded-full bg-slate-100">
-                        <div className="h-full rounded-full bg-green-600"
-                          style={{ width: `${(o.pieces_ready / Math.max(1, o.pieces_total - o.pieces_delivered)) * 100}%` }} />
-                      </div>
+                      {o.pieces_total - o.pieces_delivered > 0 ? (
+                        <>
+                          <div className="text-xs">{o.pieces_ready} of {o.pieces_total - o.pieces_delivered}</div>
+                          <div className="mt-1 h-1.5 w-20 rounded-full bg-slate-100">
+                            <div className="h-full rounded-full bg-green-600"
+                              style={{ width: `${(o.pieces_ready / Math.max(1, o.pieces_total - o.pieces_delivered)) * 100}%` }} />
+                          </div>
+                        </>
+                      ) : <div className="text-xs text-slate-500">{o.pieces_total} delivered</div>}
                     </td>
                     <td className={tdCls}>{dueText(o, data.now_local)}</td>
                     <td className={tdCls}><StatusBadge status={o.status} /></td>

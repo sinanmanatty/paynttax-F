@@ -10,6 +10,7 @@ import { laundryApi, newRequestKey, type LaundryAny } from "../../services/laund
 import { Empty, LaundryShell, PaymentBadge, btnPrimary, btnSecondary, cardCls, tdCls, thCls } from "./LaundryCommon";
 import { money } from "./laundryFormat";
 
+import Select from "../../components/common/Select";
 const KINDS: [string, string][] = [
   ["consumable", "Laundry Consumable"], ["packaging", "Laundry Packaging"], ["accessory", "Laundry Accessory"], ["other", "Other Laundry Supply"],
 ];
@@ -27,14 +28,14 @@ function PayFields({ value, onChange, banks }: { value: LaundryAny; onChange: (v
   return (
     <>
       <div><label className="mb-1 block text-xs text-slate-600">Payment method</label>
-        <select className={selectCls} value={value.method} onChange={(e) => onChange({ ...value, method: e.target.value, bankId: null })}>
+        <Select className={selectCls} value={value.method} onChange={(e) => onChange({ ...value, method: e.target.value, bankId: null })}>
           {PAY_MODES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select></div>
+        </Select></div>
       {value.method !== "CASH" ? (
         <div><label className="mb-1 block text-xs text-slate-600">Bank account</label>
-          <select className={selectCls} value={value.bankId ?? ""} onChange={(e) => onChange({ ...value, bankId: e.target.value ? Number(e.target.value) : null })}>
+          <Select className={selectCls} value={value.bankId ?? ""} onChange={(e) => onChange({ ...value, bankId: e.target.value ? Number(e.target.value) : null })}>
             <option value="">Choose bank</option>{banks.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-          </select></div>
+          </Select></div>
       ) : null}
     </>
   );
@@ -145,9 +146,9 @@ export default function LaundryPurchasePage() {
           {!items.length ? <p className="mb-2 text-sm text-amber-700">Add your supplies first under <Link className="underline" to="/laundry/purchase/items">Consumable Items</Link>.</p> : null}
           <div className="grid gap-2 md:grid-cols-4">
             <div><label className="mb-1 block text-xs text-slate-600">Supplier</label>
-              <select className={selectCls} value={form.supplier_id} onChange={(e) => setForm({ ...form, supplier_id: e.target.value })}>
+              <Select className={selectCls} value={form.supplier_id} onChange={(e) => setForm({ ...form, supplier_id: e.target.value })}>
                 <option value="">Cash purchase (no supplier)</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select></div>
+              </Select></div>
             <div><label className="mb-1 block text-xs text-slate-600">Purchase date</label>
               <input type="date" className={inputCls} value={form.purchase_date} onChange={(e) => setForm({ ...form, purchase_date: e.target.value })} /></div>
             <div><label className="mb-1 block text-xs text-slate-600">Supplier invoice no.</label>
@@ -158,10 +159,10 @@ export default function LaundryPurchasePage() {
               <thead><tr>{["Item", "Qty", "Unit", "Rate", "Disc %", "Amount", ""].map((h) => <th key={h} className={thCls}>{h}</th>)}</tr></thead>
               <tbody>{lines.map((l, i) => (
                 <tr key={i}>
-                  <td className={tdCls}><select className={selectCls} value={l.product_id || ""} onChange={(e) => {
+                  <td className={tdCls}><Select className={selectCls} value={l.product_id || ""} onChange={(e) => {
                     const pid = Number(e.target.value);
                     setLines(lines.map((x, j) => (j === i ? { ...x, product_id: pid, rate: byProduct[pid]?.purchase_rate ?? x.rate } : x)));
-                  }}><option value="">Choose item</option>{items.filter((it) => it.is_active).map((it) => <option key={it.product_id} value={it.product_id}>{it.name}</option>)}</select></td>
+                  }}><option value="">Choose item</option>{items.filter((it) => it.is_active).map((it) => <option key={it.product_id} value={it.product_id}>{it.name}</option>)}</Select></td>
                   <td className={tdCls}><input className={`${inputCls} w-20`} inputMode="decimal" value={l.qty} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} /></td>
                   <td className={tdCls}>{byProduct[l.product_id]?.unit || "-"}</td>
                   <td className={tdCls}><input className={`${inputCls} w-24`} inputMode="decimal" value={l.rate} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, rate: e.target.value } : x)))} /></td>
@@ -176,9 +177,9 @@ export default function LaundryPurchasePage() {
             <div><label className="mb-1 block text-xs text-slate-600">Bill discount</label>
               <input className={inputCls} inputMode="decimal" value={form.discount_amount} onChange={(e) => setForm({ ...form, discount_amount: Number(e.target.value) || 0 })} /></div>
             <div><label className="mb-1 block text-xs text-slate-600">Payment status</label>
-              <select className={selectCls} value={form.payment_status} onChange={(e) => setForm({ ...form, payment_status: e.target.value })}>
+              <Select className={selectCls} value={form.payment_status} onChange={(e) => setForm({ ...form, payment_status: e.target.value })}>
                 <option value="UNPAID">Unpaid</option><option value="PARTIAL">Partially paid</option><option value="PAID">Paid</option>
-              </select></div>
+              </Select></div>
             {form.payment_status !== "UNPAID" ? <PayFields value={pay} onChange={setPay} banks={banks} /> : null}
             {form.payment_status === "PARTIAL" ? (
               <div><label className="mb-1 block text-xs text-slate-600">Amount paid now</label>
@@ -196,12 +197,12 @@ export default function LaundryPurchasePage() {
       {active === "history" ? (
         <>
           <div className="mb-2 flex flex-wrap gap-2">
-            <select className={`${selectCls} w-48`} aria-label="Supplier" value={filters.supplier_id} onChange={(e) => setFilters({ ...filters, supplier_id: e.target.value })}>
+            <Select className={`${selectCls} w-48`} aria-label="Supplier" value={filters.supplier_id} onChange={(e) => setFilters({ ...filters, supplier_id: e.target.value })}>
               <option value="">All suppliers</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-            <select className={`${selectCls} w-40`} aria-label="Payment" value={filters.payment_status} onChange={(e) => setFilters({ ...filters, payment_status: e.target.value })}>
+            </Select>
+            <Select className={`${selectCls} w-40`} aria-label="Payment" value={filters.payment_status} onChange={(e) => setFilters({ ...filters, payment_status: e.target.value })}>
               <option value="">All payments</option><option value="UNPAID">Unpaid</option><option value="PARTIAL">Partially paid</option><option value="PAID">Paid</option>
-            </select>
+            </Select>
             <input type="date" className={`${inputCls} w-40`} aria-label="From" value={filters.from_date} onChange={(e) => setFilters({ ...filters, from_date: e.target.value })} />
             <input type="date" className={`${inputCls} w-40`} aria-label="To" value={filters.to_date} onChange={(e) => setFilters({ ...filters, to_date: e.target.value })} />
           </div>
@@ -279,17 +280,17 @@ export default function LaundryPurchasePage() {
               <div className="md:col-span-2"><label className="mb-1 block text-xs text-slate-600">Item name *</label>
                 <input className={inputCls} value={itemForm.name} onChange={(e) => setItemForm({ ...itemForm, name: e.target.value })} /></div>
               <div><label className="mb-1 block text-xs text-slate-600">Category</label>
-                <select className={selectCls} value={itemForm.kind} onChange={(e) => setItemForm({ ...itemForm, kind: e.target.value })}>{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
+                <Select className={selectCls} value={itemForm.kind} onChange={(e) => setItemForm({ ...itemForm, kind: e.target.value })}>{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></div>
               <div><label className="mb-1 block text-xs text-slate-600">Unit</label>
-                <select className={selectCls} value={itemForm.unit} onChange={(e) => setItemForm({ ...itemForm, unit: e.target.value })}>{UNITS.map((u) => <option key={u} value={u}>{u}</option>)}</select></div>
+                <Select className={selectCls} value={itemForm.unit} onChange={(e) => setItemForm({ ...itemForm, unit: e.target.value })}>{UNITS.map((u) => <option key={u} value={u}>{u}</option>)}</Select></div>
               <div><label className="mb-1 block text-xs text-slate-600">Purchase rate</label>
                 <input className={inputCls} inputMode="decimal" value={itemForm.purchase_rate} onChange={(e) => setItemForm({ ...itemForm, purchase_rate: e.target.value })} /></div>
               <div><label className="mb-1 block text-xs text-slate-600">Usual supplier</label>
-                <select className={selectCls} value={itemForm.supplier_id ?? ""} onChange={(e) => setItemForm({ ...itemForm, supplier_id: e.target.value ? Number(e.target.value) : null })}>
-                  <option value="">-</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
+                <Select className={selectCls} value={itemForm.supplier_id ?? ""} onChange={(e) => setItemForm({ ...itemForm, supplier_id: e.target.value ? Number(e.target.value) : null })}>
+                  <option value="">-</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></div>
               <div><label className="mb-1 block text-xs text-slate-600">Purchase tax</label>
-                <select className={selectCls} value={itemForm.tax_id ?? ""} onChange={(e) => setItemForm({ ...itemForm, tax_id: e.target.value ? Number(e.target.value) : null })}>
-                  <option value="">No tax</option>{taxes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
+                <Select className={selectCls} value={itemForm.tax_id ?? ""} onChange={(e) => setItemForm({ ...itemForm, tax_id: e.target.value ? Number(e.target.value) : null })}>
+                  <option value="">No tax</option>{taxes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></div>
               <div className="flex items-end gap-3 text-sm">
                 <label className="flex items-center gap-1"><input type="checkbox" checked={!!itemForm.track_stock} onChange={(e) => setItemForm({ ...itemForm, track_stock: e.target.checked })} /> Track stock</label>
                 <label className="flex items-center gap-1"><input type="checkbox" checked={itemForm.is_active !== false} onChange={(e) => setItemForm({ ...itemForm, is_active: e.target.checked })} /> Active</label>

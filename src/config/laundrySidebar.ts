@@ -4,7 +4,6 @@
 import {
   BarChart3,
   Calculator,
-  FileText,
   LayoutDashboard,
   Package,
   Settings,
@@ -24,11 +23,7 @@ const laundryWork: SidebarItem = {
   requiresCategory: LAUNDRY,
   children: [
     { name: "New Order", path: "/laundry/new", permission: "LAUNDRY_ORDER", requiresCategory: LAUNDRY },
-    { name: "Orders & Lookup", path: "/laundry/orders", permission: "LAUNDRY_ORDER", requiresCategory: LAUNDRY },
-    { name: "Processing", path: "/laundry/processing", permission: "LAUNDRY_PROCESS", requiresCategory: LAUNDRY },
-    { name: "Ready & Handover", path: "/laundry/handover", permission: "LAUNDRY_DELIVERY", requiresCategory: LAUNDRY },
-    { name: "Billing", path: "/laundry/billing", permission: "LAUNDRY_DELIVERY", requiresCategory: LAUNDRY },
-    { name: "Pickup & Delivery", path: "/laundry/delivery", permission: "LAUNDRY_DELIVERY", requiresCategory: LAUNDRY },
+    { name: "Orders", path: "/laundry/new?view=orders", permission: "LAUNDRY_ORDER", requiresCategory: LAUNDRY },
   ],
 };
 
@@ -61,11 +56,21 @@ const laundryMasters: SidebarItem = {
   ],
 };
 
+// Report > Laundry Reports: a few report pages, each laid out like the Sales Report.
+const laundryReport = (name: string, report: string): SidebarItem =>
+  ({ name, path: `/laundry/reports?report=${report}`, permission: "LAUNDRY_REPORT", requiresCategory: LAUNDRY });
+
 const laundryReports: SidebarItem = {
   name: "Laundry Reports",
-  path: "/laundry/reports",
+  path: "#",
   permission: "LAUNDRY_REPORT",
   requiresCategory: LAUNDRY,
+  children: [
+    laundryReport("Laundry Order Report", "orders"),
+    laundryReport("Pending Orders", "pending"),
+    laundryReport("Pending Payments", "outstanding"),
+    laundryReport("Service Sales Report", "service-revenue"),
+  ],
 };
 
 export const laundrySidebarConfig: Record<string, SidebarItem[]> = {
@@ -75,22 +80,12 @@ export const laundrySidebarConfig: Record<string, SidebarItem[]> = {
     laundryMasters,
     laundryPurchase,
     {
-      name: "Billing",
-      icon: FileText,
-      path: "#",
-      children: [
-        { name: "Service Invoices", path: "/report/service-report", permission: "SERVICE_REPORT" },
-        { name: "Payment Collection", path: "/accounting/receipt", permission: "RECEIPT" },
-        { name: "Pending Payments", path: "/laundry/reports?report=outstanding", permission: "LAUNDRY_REPORT",
-          requiresCategory: LAUNDRY },
-      ],
-    },
-    {
       name: "Accounting",
       icon: Calculator,
       path: "#",
       children: [
         { name: "Payment", path: "/accounting/payment", permission: "PAYMENT" },
+        { name: "Receipt", path: "/accounting/receipt", permission: "RECEIPT" },
         { name: "Journal", path: "/accounting/journal", permission: "JOURNAL" },
         { name: "Contra", path: "/accounting/contra", permission: "JOURNAL" },
         { name: "Petty Cash", path: "/accounting/petty-cash", permission: "PETTY_CASH" },

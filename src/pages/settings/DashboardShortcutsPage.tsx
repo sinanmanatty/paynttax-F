@@ -56,6 +56,7 @@ import {
   LayoutGrid,
   Printer,
   Scan,
+  Shirt,
 } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
@@ -65,6 +66,7 @@ import { hasPermission } from "../../utils/permissionAliases";
 import { getTenantId } from "../../utils/tenant";
 import {
   ALL_AVAILABLE_PAGES,
+  isShortcutForCategory,
   loadUserShortcuts,
   saveUserShortcuts,
   resetUserShortcuts,
@@ -117,6 +119,7 @@ const ICON_MAP: Record<string, React.ElementType> = {
   LayoutGrid,
   Printer,
   Scan,
+  Shirt,
 };
 
 export default function DashboardShortcutsPage() {
@@ -128,7 +131,7 @@ export default function DashboardShortcutsPage() {
   const tenantId = getTenantId();
 
   const [selectedShortcuts, setSelectedShortcuts] = useState<DashboardShortcutItem[]>(
-    () => loadUserShortcuts(role, userId, tenantId),
+    () => loadUserShortcuts(role, userId, tenantId, businessCategory),
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedGroup, setSelectedGroup] = useState<string>("All");
@@ -138,13 +141,11 @@ export default function DashboardShortcutsPage() {
   // Filter available pages by user permissions
   const authorizedAvailablePages = useMemo(() => {
     return ALL_AVAILABLE_PAGES.filter((page) => {
-      if (page.requiresCategory && !(businessCategory && page.requiresCategory.includes(businessCategory))) {
-        return false;
-      }
+      if (!isShortcutForCategory(page, businessCategory, role)) return false;
       if (!page.permission) return true;
       return permissions.includes("ALL") || hasPermission(permissions, page.permission);
     });
-  }, [permissions, businessCategory]);
+  }, [permissions, businessCategory, role]);
 
   // Filter available pages by search and group
   const filteredPages = useMemo(() => {
@@ -222,16 +223,16 @@ export default function DashboardShortcutsPage() {
   };
 
   const handleResetDefaults = () => {
-    const defaults = resetUserShortcuts(role, userId, tenantId);
+    const defaults = resetUserShortcuts(role, userId, tenantId, businessCategory);
     setSelectedShortcuts(defaults);
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 3000);
   };
 
-  const allGroups = ["All", "Purchase", "Sales", "Inventory", "Accounting", "Reports", "KOT", "Settings"];
-  // KOT chip only when a KOT page is available for this business category/user.
+  const allGroups = ["All", "Laundry", "Purchase", "Sales", "Inventory", "Accounting", "Reports", "KOT", "Settings"];
+  // Only chips that have pages for this business category/user (KOT, Laundry ...).
   const groups = allGroups.filter(
-    (g) => g !== "KOT" || authorizedAvailablePages.some((page) => page.group === "KOT"),
+    (g) => g === "All" || authorizedAvailablePages.some((page) => page.group === g),
   );
 
   return (

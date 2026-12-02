@@ -1150,7 +1150,7 @@ export function escToHtml(raw: string, cfg: TokenPrintConfig): string {
 
 /** True for a payment that may be printed as a receipt: recorded, above zero, not cancelled. */
 export function isPrintablePayment(payment: Any): boolean {
-  return !!payment && Number(payment.amount) > 0 && !payment.cancelled;
+  return !!payment && Number(payment.amount) > 0 && !payment.cancelled && payment.kind !== "credit";
 }
 
 /** Print the customer order receipt (works for every order, also with nothing paid yet). */

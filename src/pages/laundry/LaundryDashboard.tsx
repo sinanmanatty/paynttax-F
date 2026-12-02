@@ -2,18 +2,20 @@
 // LAUNDRY companies only. Staff see their own branch (backend scope).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Printer, RefreshCw, Search, Shirt, ShoppingBag, Wallet, ReceiptText } from "lucide-react";
+import { RefreshCw, Shirt, ShoppingBag, Wallet, ReceiptText } from "lucide-react";
 import Layout from "../../components/layout/Layout";
+import DashboardShortcutsRow from "../../components/Dashboard/DashboardShortcutsRow";
 import api from "../../api/api";
 import { selectCls } from "../../components/Billing/billingStyles";
 import { useAuthStore } from "../../store/authStore";
 import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
-import { btnPrimary, btnSecondary } from "./LaundryCommon";
+import { btnSecondary } from "./LaundryCommon";
 import {
   KpiCard, Panel, PaymentSplit, StageStrip, TopServices, TrendCharts, UncollectedAging, WorkQueue, type QueueTab,
 } from "./LaundryDashboardWidgets";
 import { dayLabel, money, narrow, plural } from "./laundryFormat";
 
+import Select from "../../components/common/Select";
 const REFRESH_MS = 60_000;
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -95,23 +97,19 @@ export default function LaundryDashboard() {
             </p>
           </div>
           {isAdmin && branches.length > 1 ? (
-            <select className={`${narrow(selectCls)} w-48`} aria-label="Branch" value={branchId ?? ""}
+            <Select className={`${narrow(selectCls)} w-48`} aria-label="Branch" value={branchId ?? ""}
               onChange={(e) => setBranchId(e.target.value ? Number(e.target.value) : null)}>
               <option value="">All branches</option>
               {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
+            </Select>
           ) : null}
           <button type="button" className={btnSecondary} aria-label="Refresh" title="Refreshes every minute" disabled={refreshing}
             onClick={() => { setRefreshing(true); void fetchData(); }}>
             <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} aria-hidden="true" />
           </button>
-          <button type="button" className={btnSecondary} onClick={() => navigate("/laundry/orders")}>
-            <Search className="h-4 w-4" aria-hidden="true" />Orders & Lookup
-          </button>
-          <button type="button" className={btnPrimary} onClick={() => navigate("/laundry/new")}>
-            <Plus className="h-4 w-4" aria-hidden="true" />New Order
-          </button>
         </header>
+
+        <DashboardShortcutsRow />
 
         {error ? (
           <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -121,13 +119,6 @@ export default function LaundryDashboard() {
 
         {data ? (
           <div className={`space-y-3 transition-opacity ${outdated ? "opacity-50" : ""}`} aria-busy={outdated}>
-            {data.tags_not_printed ? (
-              <button type="button" onClick={() => navigate("/laundry/orders")}
-                className="flex w-full items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-left text-sm font-semibold text-amber-800">
-                <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />{plural(data.tags_not_printed, "order")}: tags not printed
-              </button>
-            ) : null}
-
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <KpiCard label="Orders today" icon={ShoppingBag} value={data.orders_today}
                 current={data.orders_today} previous={data.yesterday.orders} spark={lastWeek("orders")} />
@@ -146,7 +137,7 @@ export default function LaundryDashboard() {
               <div className="min-w-0 space-y-3 lg:col-span-2">
                 <div ref={queueRef}>
                   <WorkQueue data={data} tab={tab ?? urgentTab(data)} onTab={setTab}
-                    onOpen={(id) => navigate(`/laundry/orders/${id}`)} onViewAll={(path) => navigate(path)} />
+                    onOpen={(id) => navigate(`/laundry/new?view=orders&tab=all&order=${id}`)} onViewAll={(path) => navigate(path)} />
                 </div>
                 <Panel title={`Last ${data.days} days`} aside={
                   <div className="inline-flex overflow-hidden rounded-md border border-slate-300" role="group" aria-label="Trend period">

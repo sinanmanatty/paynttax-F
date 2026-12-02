@@ -150,6 +150,7 @@ purchase: [
   tax_summary_report: CRUD_ACTIONS_2,
   tax_report:   CRUD_ACTIONS_2,
   ledger_report: CRUD_ACTIONS_2,
+  laundry_reports: CRUD_ACTIONS_2,
   user:         SIMPLE_CREATE,
 
   // ── Master Data with Import/Export (see components/importExport/ImportWizard.tsx

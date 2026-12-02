@@ -5,6 +5,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
 import { inventorySubmenuItems, purchaseSubmenuItems } from "../../config/sidebar";
+import { laundrySidebarConfig } from "../../config/laundrySidebar";
 
 type ModuleTab = {
   name: string;
@@ -65,11 +66,7 @@ const creationTabs: ModuleTab[] = inventorySubmenuItems.map((item) => ({
 // Accounting module header tabs per AG-UX-02 preferred order
 const laundryTabs: ModuleTab[] = [
   { name: "New Order", path: "/laundry/new", permission: "LAUNDRY_ORDER", requiresCategory: ["LAUNDRY"] },
-  { name: "Orders", path: "/laundry/orders", permission: "LAUNDRY_ORDER", requiresCategory: ["LAUNDRY"] },
-  { name: "Processing", path: "/laundry/processing", permission: "LAUNDRY_PROCESS", requiresCategory: ["LAUNDRY"] },
-  { name: "Ready & Handover", path: "/laundry/handover", permission: "LAUNDRY_DELIVERY", requiresCategory: ["LAUNDRY"] },
-  { name: "Billing", path: "/laundry/billing", permission: "LAUNDRY_DELIVERY", requiresCategory: ["LAUNDRY"] },
-  { name: "Pickup & Delivery", path: "/laundry/delivery", permission: "LAUNDRY_DELIVERY", requiresCategory: ["LAUNDRY"] },
+  { name: "Orders", path: "/laundry/new?view=orders", permission: "LAUNDRY_ORDER", requiresCategory: ["LAUNDRY"] },
 ];
 
 const laundryMastersTabs: ModuleTab[] = [
@@ -165,12 +162,17 @@ export default function ModuleTabs({
                 ? laundryMastersTabs
                 : billingTabs;
 
-  // LAUNDRY companies reach Creation and Accounting pages from their own sidebar group, so the
-  // module-wide quick-switch row there only repeats the sidebar (and lists modules Laundry does not
-  // have). Page-specific tab sets (Laundry, Laundry Masters) stay. Other categories are unchanged.
-  const hiddenForCategory = businessCategory === "LAUNDRY" && (type === "creation" || type === "accounting");
+  // LAUNDRY companies: the Creation / Accounting tab row lists only the pages of the laundry sidebar's
+  // own Creation / Accounting group (not the modules Laundry does not have). Other categories unchanged.
+  const laundryGroup = businessCategory === "LAUNDRY" && (type === "creation" || type === "accounting")
+    ? (laundrySidebarConfig[role || "admin"] ?? laundrySidebarConfig.admin)
+      .find((item) => item.name === (type === "creation" ? "Creation" : "Accounting"))
+    : undefined;
+  const sourceTabs: ModuleTab[] = businessCategory === "LAUNDRY" && (type === "creation" || type === "accounting")
+    ? (laundryGroup?.children ?? []).map((child) => ({ name: child.name, path: child.path, permission: child.permission ?? "" }))
+    : tabs;
 
-  const filteredTabs = hiddenForCategory ? [] : tabs.filter((tab) => {
+  const filteredTabs = sourceTabs.filter((tab) => {
     if (
       tab.requiresCategory &&
       !tab.requiresCategory.includes(businessCategory || "")
@@ -235,7 +237,7 @@ export default function ModuleTabs({
     return () => window.removeEventListener("resize", updateOverflow);
   }, [updateOverflow, filteredTabs.length]);
 
-  if (hiddenForCategory) return null;
+  if (!filteredTabs.length) return null;
 
   const arrowClass =
     "flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-gray-300 bg-white text-[#0146AD] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40";

@@ -1,44 +1,78 @@
-// Laundry Reports (spec v5 section 8.4). Rows come from the branch-scoped backend reports.
-import { useEffect, useState } from "react";
+// Laundry Reports (Report > Laundry Reports in the laundry sidebar), each one a page like the Sales Report:
+// the shared ReportListPage (breadcrumb, header card with Print / Export, date filter row, sortable table
+// with totals and pagination). Which report is shown comes from ?report= (the sidebar links); rows come
+// from the branch-scoped backend reports.
+//   orders          Laundry Order Report   every order received in the chosen dates
+//   pending         Pending Orders         orders still being worked on (filter by received date)
+//   outstanding     Pending Payments       orders with money still to collect (filter by received date)
+//   service-revenue Service Sales Report   sales and pieces by service in the chosen dates
+// Older report names (daily, cancelled ...) still open with plain columns, for saved links.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import toast from "react-hot-toast";
-import { inputCls, selectCls } from "../../components/Billing/billingStyles";
-import { apiErrorMessage } from "../../utils/apiError";
-import { exportTableToExcel } from "../../utils/exportToExcel";
-import { money, narrow, paymentLabel } from "./laundryFormat";
-import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
-import { Empty, LaundryShell, STATUS_LABEL, btnSecondary, tdCls, thCls } from "./LaundryCommon";
 
-const REPORTS: Record<string, string> = {
-  summary: "Summary: orders and payments",
-  daily: "Daily Orders & Collections",
-  pending: "Orders in process / late",
-  uncollected: "Ready, not yet collected",
-  outstanding: "Money still to collect",
-  "service-revenue": "Sales by service",
-  "garment-volume": "Pieces by garment",
-  cancelled: "Cancelled orders",
-  staff: "Orders by staff",
-  delivery: "Pickup & delivery orders",
-  offers: "Offer usage",
+import type { Column } from "../../components/Billing/NormalTable";
+import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
+import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
+import { apiErrorMessage } from "../../utils/apiError";
+import { STATUS_LABEL } from "./LaundryCommon";
+import { money, paymentLabel } from "./laundryFormat";
+
+type ReportDef = {
+  title: string;
+  subtitle: string;
+  /** Dates are sent to the server (orders received / sold in the period). Otherwise the list is as of now and the
+   *  dates filter it by received date on the page (blank dates = all). */
+  serverDates: boolean;
+  columns?: string[];
 };
 
-// Plain column names for the report tables.
+const LAUNDRY_REPORTS: Record<string, ReportDef> = {
+  orders: {
+    title: "Laundry Order Report", subtitle: "Orders received in the selected dates", serverDates: true,
+    columns: ["received_at", "order_no", "token_display", "customer_name", "customer_mobile", "pieces_total",
+      "grand_total", "paid", "balance", "payment_status", "status"],
+  },
+  pending: {
+    title: "Pending Orders", subtitle: "Orders still being worked on", serverDates: false,
+    columns: ["received_at", "promised_at", "order_no", "token_display", "customer_name", "customer_mobile",
+      "pieces_total", "pieces_ready", "status", "overdue"],
+  },
+  outstanding: {
+    title: "Pending Payments", subtitle: "Orders with money still to collect", serverDates: false,
+    columns: ["received_at", "promised_at", "order_no", "token_display", "customer_name", "customer_mobile",
+      "grand_total", "paid", "balance", "status"],
+  },
+  "service-revenue": { title: "Service Sales Report", subtitle: "Sales by service in the selected dates", serverDates: true },
+  daily: { title: "Daily Orders & Collections", subtitle: "Orders and money received per day", serverDates: true },
+  uncollected: { title: "Ready, not yet collected", subtitle: "Ready pieces waiting for the customer", serverDates: false },
+  "garment-volume": { title: "Pieces by garment", subtitle: "Pieces by garment in the selected dates", serverDates: true },
+  cancelled: { title: "Cancelled orders", subtitle: "Orders cancelled in the selected dates", serverDates: true },
+  staff: { title: "Orders by staff", subtitle: "Orders taken by each staff member", serverDates: true },
+  delivery: { title: "Pickup & delivery orders", subtitle: "Pickup and delivery orders", serverDates: true },
+  offers: { title: "Offer usage", subtitle: "Offers used in the selected dates", serverDates: true },
+};
+
 const COLUMN_LABELS: Record<string, string> = {
+  received_at: "Date", promised_at: "Delivery", order_no: "Order no", token_display: "Token", customer_name: "Customer",
+  customer_mobile: "Mobile", pieces_total: "Pieces", pieces_ready: "Ready", grand_total: "Total", paid: "Paid",
+  balance: "Balance", payment_status: "Payment", status: "Status", overdue: "Late",
   date: "Date", orders: "Orders", pieces: "Pieces", order_value: "Order value", collections: "Money received",
-  order_no: "Order no.", token_display: "Token", token_date: "Token date",
-  branch_name: "Branch", customer_name: "Customer", customer_mobile: "Mobile", received_at: "Received",
-  promised_at: "Delivery", is_express: "Express", status: "Status", pieces_total: "Pieces", pieces_ready: "Ready",
-  pieces_delivered: "Delivered", grand_total: "Total", balance: "Balance", payment_status: "Payment",
-  overdue: "Late", days_since_received: "Days since received", name: "Name", amount: "Amount", user: "Staff",
+  token_date: "Token date", branch_name: "Branch", is_express: "Express", pieces_delivered: "Delivered",
+  days_since_received: "Days since received", name: "Name", amount: "Amount", user: "Staff",
   handovers: "Handovers", cancel_reason: "Reason", cancelled_at: "Cancelled on",
   billed: "Billed", order_type: "Type", stage_label: "Pickup / delivery step", pickup_date: "Pickup date",
   pickup_slot: "Pickup slot", delivery_date: "Delivery date", delivery_slot: "Delivery slot", staff: "Staff",
   address: "Address", offer: "Offer", times_used: "Times used", total_discount: "Discount given",
   sales: "Sales through offer", start_date: "Starts", end_date: "Expires",
 };
-const columnLabel = (key: string) => COLUMN_LABELS[key] ?? key.replace(/_/g, " ");
+const columnLabel = (key: string) => (COLUMN_LABELS[key] ?? key.replace(/_/g, " ")).toUpperCase();
+
+// Money columns: right aligned, two decimals, totalled. Count columns: right aligned, totalled.
+const MONEY_KEYS = new Set(["grand_total", "paid", "balance", "order_value", "collections", "amount", "total_discount", "sales"]);
+const COUNT_KEYS = new Set(["pieces_total", "pieces_ready", "orders", "pieces", "pieces_delivered", "handovers", "times_used"]);
+
 const cellText = (key: string, value: unknown) => {
+  if (MONEY_KEYS.has(key)) return value === null || value === undefined || value === "" ? "" : money(value);
   if (typeof value === "boolean") return value ? "Yes" : "";
   if (key === "status" && typeof value === "string") return STATUS_LABEL[value] ?? value;
   if (key === "payment_status" && typeof value === "string") return paymentLabel({ payment_status: value });
@@ -50,88 +84,91 @@ const cellText = (key: string, value: unknown) => {
 };
 const HIDDEN = new Set(["id", "customer_id", "branch_id", "invoice_id", "version", "token_no", "is_cancelled", "token_mode",
   "trip", "billable", "billed_at", "logistics_status", "delivery_stage", "offer_name", "offer_discount"]);
-const today = () => new Date().toLocaleDateString("en-CA");
+
+const localDate = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+type Filters = { fromDate?: string; toDate?: string } | null | undefined;
 
 export default function LaundryReportsPage() {
-  const [params, setParams] = useSearchParams();
-  const name = params.get("report") && REPORTS[params.get("report")!] ? params.get("report")! : "summary";
-  const [from, setFrom] = useState(today());
-  const [to, setTo] = useState(today());
+  const [params] = useSearchParams();
+  const asked = params.get("report") || "";
+  const name = LAUNDRY_REPORTS[asked] && asked !== "summary" ? asked : "orders";
+  const def = LAUNDRY_REPORTS[name];
+  const today = localDate(new Date());
+  // Server-dated reports open on the last 7 days; as-of-now lists open on everything (blank dates).
+  const weekAgo = (() => { const d = new Date(); d.setDate(d.getDate() - 6); return localDate(d); })();
+  const initialFilters = useMemo(() => (def.serverDates ? { fromDate: weekAgo, toDate: today } : { fromDate: "", toDate: "" }),
+    [def.serverDates, today, weekAgo]);
   const [rows, setRows] = useState<LaundryAny[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  // Only the latest request may write the rows (a slow older one must not overwrite a newer report).
+  const requestId = useRef(0);
+
+  const load = useCallback((report: string, filters: Filters) => {
+    const id = ++requestId.current;
+    setLoading(true);
+    setError(null);
+    laundryApi.report(report, { from_date: filters?.fromDate || undefined, to_date: filters?.toDate || undefined })
+      .then((data: LaundryAny) => {
+        if (id !== requestId.current) return;
+        const list: LaundryAny[] = Array.isArray(data?.rows) ? data.rows : [];
+        // Paid = order total minus what is still owed.
+        setRows(list.map((r) => ("grand_total" in r && "balance" in r
+          ? { ...r, paid: Math.round((Number(r.grand_total || 0) - Number(r.balance || 0)) * 100) / 100 }
+          : r)));
+      })
+      .catch((err) => {
+        if (id !== requestId.current) return;
+        setRows([]);
+        setError(apiErrorMessage(err, "Could not load the report."));
+      })
+      .finally(() => { if (id === requestId.current) setLoading(false); });
+  }, []);
 
   useEffect(() => {
-    laundryApi.report(name, { from_date: from, to_date: to })
-      .then((data: LaundryAny) => setRows(data.rows || []))
-      .catch((error) => toast.error(apiErrorMessage(error, "Could not load the report.")));
-  }, [name, from, to]);
+    const timer = window.setTimeout(() => load(name, initialFilters), 0);
+    return () => window.clearTimeout(timer);
+  }, [name, initialFilters, load]);
 
-  const columns = rows.length ? Object.keys(rows[0]).filter((k) => !HIDDEN.has(k)) : [];
-  const exportRows = () =>
-    exportTableToExcel(columns.map((c) => ({ key: c, label: columnLabel(c) })), rows, `laundry-${name}-${from}-${to}`);
+  const columns = useMemo<Column<LaundryAny>[]>(() => {
+    const keys = def.columns ?? (rows.length ? Object.keys(rows[0]).filter((key) => !HIDDEN.has(key)) : []);
+    return keys.map((key) => ({
+      key,
+      label: columnLabel(key),
+      sortable: true,
+      align: MONEY_KEYS.has(key) || COUNT_KEYS.has(key) ? "right" as const : "left" as const,
+      render: (row: LaundryAny) => cellText(key, row[key]),
+      ...(MONEY_KEYS.has(key) ? { renderTotal: (total: number) => money(total) } : {}),
+    }));
+  }, [def.columns, rows]);
+  const keys = columns.map((c) => String(c.key));
+  const moneyKeys = keys.filter((k) => MONEY_KEYS.has(k));
+  const countKeys = keys.filter((k) => COUNT_KEYS.has(k));
 
-  return (
-    <LaundryShell page="laundry_reports" tabs={null} title={REPORTS[name]}
-      actions={<button type="button" className={btnSecondary} disabled={!rows.length} onClick={exportRows}>Export</button>}>
-      <div className="mb-3 flex flex-wrap gap-2">
-        <select className={`${narrow(selectCls)} w-64`} value={name} onChange={(e) => setParams({ report: e.target.value })}>
-          {Object.entries(REPORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-        <input type="date" className={`${narrow(inputCls)} w-40`} value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From date" />
-        <input type="date" className={`${narrow(inputCls)} w-40`} value={to} onChange={(e) => setTo(e.target.value)} aria-label="To date" />
-      </div>
-      {name === "summary" && rows.length ? <SummaryTiles data={rows[0]} /> : null}
-      {name !== "summary" && rows.length ? (
-        <div className="overflow-x-auto rounded-lg border border-slate-200">
-          <table id="laundry-report-table" className="w-full min-w-[720px]">
-            <thead><tr>{columns.map((c) => <th key={c} className={thCls}>{columnLabel(c)}</th>)}</tr></thead>
-            <tbody>{rows.map((r, i) => (
-              <tr key={i}>{columns.map((c) => <td key={c} className={tdCls}>{cellText(c, r[c])}</td>)}</tr>
-            ))}</tbody>
-          </table>
-        </div>
-      ) : name !== "summary" || !rows.length ? <Empty>No rows for this period.</Empty> : null}
-    </LaundryShell>
-  );
-}
+  const config: ReportPageConfig = {
+    breadcrumbType: "laundry_reports",
+    title: def.title,
+    subtitle: def.subtitle,
+    columns,
+    data: rows,
+    loading,
+    loadingMessage: "Loading the report...",
+    errorMessage: error,
+    emptyMessage: "No orders for the selected dates.",
+    dateKey: def.serverDates ? undefined : "received_at",
+    dateColumnKey: "received_at",
+    amountKeys: moneyKeys,
+    numberKeys: countKeys,
+    totalKeys: [...countKeys, ...moneyKeys],
+    initialFilters,
+    serverDateFilter: def.serverDates,
+    onFilterChange: def.serverDates ? (filters: Filters) => load(name, filters) : undefined,
+    // Report rows are figures, not documents: no per-row print.
+    actions: {},
+  };
 
-// Summary report: orders received in the chosen business dates; status and balance are as of now.
-type Tile = [key: string, label: string, isMoney: boolean, hint?: string];
-const SUMMARY_GROUPS: { title: string; tiles: Tile[] }[] = [
-  { title: "Orders", tiles: [
-    ["total_orders", "Orders in this period", false], ["received_today", "Received today", false],
-    ["cancelled_orders", "Cancelled", false]] },
-  { title: "Work status (now)", tiles: [
-    ["pending", "Not started", false], ["processing", "Being processed", false, "some pieces ready"],
-    ["ready", "Ready for pickup", false], ["partially_delivered", "Partly delivered", false],
-    ["delivered", "Delivered", false]] },
-  { title: "Money", tiles: [
-    ["order_value", "Order value", true], ["amount_collected", "Money received", true],
-    ["advance_collected", "Advance at order", true], ["later_payments", "Paid later", true],
-    ["outstanding", "Still to collect", true]] },
-  { title: "Payment status", tiles: [
-    ["paid_orders", "Paid", false], ["partial_orders", "Part paid", false], ["unpaid_orders", "Not paid", false]] },
-];
-
-function SummaryTiles({ data }: { data: LaundryAny }) {
-  return (
-    <div className="space-y-4" data-testid="laundry-summary">
-      {SUMMARY_GROUPS.map((group) => (
-        <div key={group.title}>
-          <h2 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">{group.title}</h2>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-            {group.tiles.map(([key, label, isMoney, hint]) => (
-              <div key={key} className="rounded-lg border border-slate-200 bg-white p-3">
-                <div className="text-xs text-slate-500">{label}</div>
-                <div className="text-xl font-bold text-[#102c57]">{isMoney ? money(data[key]) : Number(data[key] ?? 0)}</div>
-                {hint ? <div className="text-[11px] text-slate-400">{hint}</div> : null}
-              </div>
-            ))}
-          </div>
-        </div>
-      ))}
-      <p className="text-[11px] text-slate-500">
-        Counts and money are for orders received between the chosen dates. Work status and money still to collect are as of now.
-      </p>
-    </div>
-  );
+  // key: a new report starts with its own filters and sort.
+  return <ReportListPage key={name} config={config} />;
 }

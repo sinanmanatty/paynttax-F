@@ -21,13 +21,13 @@ export type LaundryLineDraft = {
 export type LaundryOrderBody = {
   idempotency_key: string;
   branch_id?: number | null;
-  customer: { customer_id?: number | null; country_code?: string | null; mobile?: string; name?: string };
+  customer: { customer_id?: number | null; walk_in?: boolean; country_code?: string | null; mobile?: string; name?: string };
   is_express: boolean;
   promised_at?: string | null;
   lines: LaundryLineDraft[];
   addons: { addon_id: number; line_ref?: string; qty?: number }[];
   discount_amount: number;
-  payment: { method: string; amount: number; bank_id?: number | null };
+  payment: { method: string; amount: number; bank_id?: number | null; use_credit?: number };
   client_total?: number;
   notes?: string;
   order_type?: LaundryOrderType;
@@ -81,8 +81,14 @@ export const laundryApi = {
   unready: (id: number, garmentIds: number[], reason: string, version?: number) =>
     api.post(`/laundry/orders/${id}/unready`, { garment_ids: garmentIds, reason, version }).then(unwrap),
   scan: (tagCode: string) => api.post("/laundry/garments/scan", { tag_code: tagCode, action: "ready" }).then(unwrap),
-  cancel: (id: number, reason: string, key: string) =>
-    api.post(`/laundry/orders/${id}/cancel`, { reason, idempotency_key: key }).then(unwrap),
+  // money: what happens to money already paid -- "payment" (paid back through a Payment voucher in `refund`'s
+  // method) or "credit" (kept on the customer's account). "refund" is the legacy reversal.
+  cancel: (id: number, reason: string, key: string, money: "payment" | "credit" | "refund" = "refund",
+    refund?: { method: string; bank_id: number | null }) =>
+    api.post(`/laundry/orders/${id}/cancel`, { reason, idempotency_key: key, money, refund }).then(unwrap),
+  // Pay customer account credit back through a Payment voucher.
+  refundCredit: (customerId: number, body: { idempotency_key: string; amount: number; method: string; bank_id: number | null }) =>
+    api.post(`/laundry/customers/${customerId}/refund-credit`, body).then(unwrap),
   printPayload: (id: number, kind: "all" | "receipt" | "tags", garmentIds?: number[]) =>
     api.get(`/laundry/orders/${id}/print`, {
       params: { kind, garment_ids: garmentIds?.length ? garmentIds.join(",") : undefined },

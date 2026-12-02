@@ -172,3 +172,65 @@ describe("Dashboard Shortcuts Configuration (Settings → Dashboard Shortcuts)",
     expect(screen.queryByText("Customer Master")).toBeNull();
   });
 });
+
+describe("Dashboard Shortcuts for laundry shops", () => {
+  beforeEach(() => {
+    localStorage.setItem("user", JSON.stringify({ id: 1, admin_id: 42, username: "owner" }));
+    useAuthStore.setState({
+      role: "admin",
+      userId: 1,
+      permissions: ["ALL"],
+      businessCategory: "LAUNDRY",
+    } as Partial<ReturnType<typeof useAuthStore.getState>>);
+  });
+
+  const renderPage = () =>
+    render(
+      <MemoryRouter initialEntries={["/settings/dashboard-shortcuts"]}>
+        <DashboardShortcutsPage />
+      </MemoryRouter>,
+    );
+
+  it("starts with laundry shortcuts instead of POS / Purchase / Sales", () => {
+    renderPage();
+    expect(screen.getByText("Active Dashboard Shortcuts (6)")).toBeDefined();
+    expect(screen.getAllByText("Ready & Handover").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Laundry Billing").length).toBeGreaterThan(0);
+    expect(screen.queryByText("POS")).toBeNull();
+    expect(screen.queryByText("Purchase Return")).toBeNull();
+    expect(screen.queryByText("Sales Return")).toBeNull();
+  });
+
+  it("offers only laundry-sidebar pages in the catalog", () => {
+    renderPage();
+    const search = screen.getByPlaceholderText(/Search pages by name, module, or description/i);
+    fireEvent.change(search, { target: { value: "New Order" } });
+    expect(screen.getAllByText("New Order").length).toBeGreaterThan(0);
+    fireEvent.change(search, { target: { value: "Barcode" } });
+    expect(screen.queryByText("Barcode Series")).toBeNull();
+    fireEvent.change(search, { target: { value: "Stock" } });
+    expect(screen.queryByText("Stock Management")).toBeNull();
+    expect(screen.getByRole("button", { name: "Laundry" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Purchase" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "KOT" })).toBeNull();
+  });
+
+  it("drops saved non-laundry shortcuts and falls back to laundry defaults", () => {
+    localStorage.setItem(
+      "paynttax_dashboard_shortcuts_42_admin_1",
+      JSON.stringify([{ id: "pos" }, { id: "purchase" }]),
+    );
+    renderPage();
+    expect(screen.getByText("Active Dashboard Shortcuts (6)")).toBeDefined();
+    expect(screen.queryByText("POS")).toBeNull();
+  });
+
+  it("keeps a list the laundry shop saved itself", () => {
+    localStorage.setItem(
+      "paynttax_dashboard_shortcuts_42_admin_1",
+      JSON.stringify([{ id: "receipt" }, { id: "laundry-billing" }]),
+    );
+    renderPage();
+    expect(screen.getByText("Active Dashboard Shortcuts (2)")).toBeDefined();
+  });
+});

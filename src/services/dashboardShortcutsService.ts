@@ -2,6 +2,8 @@ import { useState, useEffect } from "react";
 import { useAuthStore } from "../store/authStore";
 import { hasPermission } from "../utils/permissionAliases";
 import { getTenantId } from "../utils/tenant";
+import { laundrySidebarConfig } from "../config/laundrySidebar";
+import type { SidebarItem } from "../types/sidebar";
 
 export interface DashboardShortcutItem {
   id: string;
@@ -10,7 +12,7 @@ export interface DashboardShortcutItem {
   iconName: string;
   permission?: string;
   color?: "emerald" | "blue";
-  group: "Purchase" | "Sales" | "Inventory" | "Accounting" | "Reports" | "KOT" | "Settings";
+  group: "Laundry" | "Purchase" | "Sales" | "Inventory" | "Accounting" | "Reports" | "KOT" | "Settings";
   description?: string;
   /** Same business-category gate the sidebar uses (config/sidebar.ts). */
   requiresCategory?: string[];
@@ -77,6 +79,33 @@ export const DEFAULT_DASHBOARD_SHORTCUTS: DashboardShortcutItem[] = [
     group: "Inventory",
     description: "Manage system operators and staff",
   },
+];
+
+// Laundry & Dry Cleaning shops: their own pages (paths match config/laundrySidebar.ts).
+const LAUNDRY = ["LAUNDRY"];
+const laundryPage = (
+  id: string,
+  title: string,
+  path: string,
+  iconName: string,
+  permission: string,
+  description: string,
+  group: DashboardShortcutItem["group"] = "Laundry",
+): DashboardShortcutItem => ({
+  id, title, path, iconName, permission, description, group, color: "blue", requiresCategory: LAUNDRY,
+});
+
+const LAUNDRY_PAGES: DashboardShortcutItem[] = [
+  { ...laundryPage("laundry-new-order", "New Order", "/laundry/new", "PlusCircle", "LAUNDRY_ORDER", "Take in garments and print the receipt"), color: "emerald" },
+  laundryPage("laundry-orders", "Laundry Orders", "/laundry/new?view=orders", "ClipboardList", "LAUNDRY_ORDER", "Find, ready, bill and hand over orders"),
+  laundryPage("laundry-purchase", "Laundry Purchase", "/laundry/purchase", "ShoppingCart", "LAUNDRY_PURCHASE", "Buy shop supplies (detergent, hangers, covers)"),
+  laundryPage("laundry-price-list", "Price List", "/laundry/masters/price-list", "Tag", "LAUNDRY_MASTERS", "Garment and service rates"),
+  laundryPage("laundry-offers", "Laundry Offers", "/laundry/offers", "Percent", "LAUNDRY_MASTERS", "Discounts and offers on orders"),
+  laundryPage("laundry-report-orders", "Laundry Order Report", "/laundry/reports?report=orders", "BarChart2", "LAUNDRY_REPORT", "Orders received in a period", "Reports"),
+  laundryPage("laundry-report-pending", "Pending Orders", "/laundry/reports?report=pending", "Clock", "LAUNDRY_REPORT", "Orders not yet handed over", "Reports"),
+  laundryPage("laundry-report-outstanding", "Pending Payments", "/laundry/reports?report=outstanding", "WalletCards", "LAUNDRY_REPORT", "Orders with a balance to collect", "Reports"),
+  laundryPage("laundry-report-service-revenue", "Service Sales Report", "/laundry/reports?report=service-revenue", "TrendingUp", "LAUNDRY_REPORT", "Sales by service", "Reports"),
+  laundryPage("laundry-settings", "Laundry Settings", "/laundry/settings", "Wrench", "LAUNDRY_SETTINGS", "Workflow, tokens and order rules", "Settings"),
 ];
 
 export const ALL_AVAILABLE_PAGES: DashboardShortcutItem[] = [
@@ -862,7 +891,55 @@ export const ALL_AVAILABLE_PAGES: DashboardShortcutItem[] = [
     group: "Settings",
     description: "Label print layouts and barcode styles",
   },
+
+  // Laundry
+  ...LAUNDRY_PAGES,
 ];
+
+const byIds = (ids: string[]): DashboardShortcutItem[] =>
+  ids.map((id) => ALL_AVAILABLE_PAGES.find((page) => page.id === id)).filter((page): page is DashboardShortcutItem => !!page);
+
+const LAUNDRY_DEFAULT_IDS = [
+  "laundry-new-order",
+  "laundry-orders",
+  "laundry-processing",
+  "laundry-handover",
+  "laundry-billing",
+  "laundry-delivery",
+  "receipt",
+  "laundry-report-orders",
+];
+
+/** Default shortcuts for the shop type: laundry shops get laundry pages, everyone else the standard set. */
+export function getDefaultShortcuts(businessCategory?: string | null): DashboardShortcutItem[] {
+  return businessCategory === "LAUNDRY" ? byIds(LAUNDRY_DEFAULT_IDS) : DEFAULT_DASHBOARD_SHORTCUTS;
+}
+
+const collectPaths = (items: SidebarItem[], into: Set<string>): Set<string> => {
+  for (const item of items) {
+    if (item.path && item.path !== "#") into.add(item.path);
+    if (item.children) collectPaths(item.children, into);
+  }
+  return into;
+};
+
+/**
+ * Whether a page belongs on this shop type's shortcut list. Laundry shops only
+ * get pages that are in their own sidebar (config/laundrySidebar.ts), so POS,
+ * Sales Invoice, Purchase and the like never show up; other shop types never
+ * see laundry pages.
+ */
+export function isShortcutForCategory(
+  page: DashboardShortcutItem,
+  businessCategory?: string | null,
+  role?: string | null,
+): boolean {
+  if (businessCategory === "LAUNDRY") {
+    const nav = laundrySidebarConfig[role || "admin"] ?? laundrySidebarConfig.admin;
+    return collectPaths(nav, new Set()).has(page.path);
+  }
+  return !page.requiresCategory || (!!businessCategory && page.requiresCategory.includes(businessCategory));
+}
 
 export function getShortcutsStorageKey(
   role?: string | null,
@@ -881,23 +958,35 @@ export function getShortcutsStorageKey(
 // Saved entries are full copies of page objects, so they can go stale.
 // Re-resolve each by id against the current master list (drops removed pages,
 // refreshes title/path/permission/group/category) while keeping saved order.
-function syncSavedShortcuts(saved: any[]): DashboardShortcutItem[] {
+function syncSavedShortcuts(
+  saved: unknown[],
+  businessCategory?: string | null,
+  role?: string | null,
+): DashboardShortcutItem[] {
   const byId = new Map(ALL_AVAILABLE_PAGES.map((p) => [p.id, p]));
   const seen = new Set<string>();
   const synced: DashboardShortcutItem[] = [];
   for (const entry of saved) {
-    const current = entry && typeof entry.id === "string" ? byId.get(entry.id) : undefined;
+    const id = entry && typeof (entry as { id?: unknown }).id === "string" ? (entry as { id: string }).id : "";
+    const current = byId.get(id);
     if (!current || seen.has(current.id)) continue;
+    if (!isShortcutForCategory(current, businessCategory, role)) {
+      // A laundry shop holding POS / Purchase / Sales entries has a list saved
+      // before laundry shortcuts existed: start it on the laundry defaults.
+      if (businessCategory === "LAUNDRY") return getDefaultShortcuts(businessCategory);
+      continue;
+    }
     seen.add(current.id);
     synced.push(current);
   }
-  return synced.length > 0 ? synced : DEFAULT_DASHBOARD_SHORTCUTS;
+  return synced.length > 0 ? synced : getDefaultShortcuts(businessCategory);
 }
 
 export function loadUserShortcuts(
   role?: string | null,
   userId?: number | string | null,
   tenantId?: number | string | null,
+  businessCategory?: string | null,
 ): DashboardShortcutItem[] {
   try {
     const key = getShortcutsStorageKey(role, userId, tenantId);
@@ -905,13 +994,13 @@ export function loadUserShortcuts(
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return syncSavedShortcuts(parsed);
+        return syncSavedShortcuts(parsed, businessCategory, role);
       }
     }
   } catch (err) {
     console.error("Failed to load dashboard shortcuts preferences:", err);
   }
-  return DEFAULT_DASHBOARD_SHORTCUTS;
+  return getDefaultShortcuts(businessCategory);
 }
 
 export function saveUserShortcuts(
@@ -933,6 +1022,7 @@ export function resetUserShortcuts(
   role?: string | null,
   userId?: number | string | null,
   tenantId?: number | string | null,
+  businessCategory?: string | null,
 ): DashboardShortcutItem[] {
   try {
     const key = getShortcutsStorageKey(role, userId, tenantId);
@@ -941,7 +1031,7 @@ export function resetUserShortcuts(
   } catch (err) {
     console.error("Failed to reset dashboard shortcuts preferences:", err);
   }
-  return DEFAULT_DASHBOARD_SHORTCUTS;
+  return getDefaultShortcuts(businessCategory);
 }
 
 export function useDashboardShortcuts() {
@@ -952,23 +1042,21 @@ export function useDashboardShortcuts() {
   const tenantId = getTenantId();
 
   const [shortcuts, setShortcuts] = useState<DashboardShortcutItem[]>(() =>
-    loadUserShortcuts(role, userId, tenantId),
+    loadUserShortcuts(role, userId, tenantId, businessCategory),
   );
 
   useEffect(() => {
-    const refresh = () => setShortcuts(loadUserShortcuts(role, userId, tenantId));
+    const refresh = () => setShortcuts(loadUserShortcuts(role, userId, tenantId, businessCategory));
     refresh();
     window.addEventListener("paynttax-dashboard-shortcuts-updated", refresh);
     return () => {
       window.removeEventListener("paynttax-dashboard-shortcuts-updated", refresh);
     };
-  }, [role, userId, tenantId]);
+  }, [role, userId, tenantId, businessCategory]);
 
   // Filter to only shortcuts the user is currently authorized to view
   return shortcuts.filter((item) => {
-    if (item.requiresCategory && !(businessCategory && item.requiresCategory.includes(businessCategory))) {
-      return false;
-    }
+    if (!isShortcutForCategory(item, businessCategory, role)) return false;
     if (!item.permission) return true;
     return permissions.includes("ALL") || hasPermission(permissions, item.permission);
   });
