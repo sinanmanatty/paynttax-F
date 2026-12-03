@@ -45,6 +45,7 @@ import { createAccountingVoucher, getNextAccountingVoucherNo } from "../../servi
 import type { Ledger } from "../../types/creationTable";
 import { getResponseList, getResponseObject } from "../../utils/apiResponse";
 import { useAuthStore } from "../../store/authStore";
+import { isPathAllowedForCategory } from "../../config/laundryNavigation";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { NOTE_PRINT_TYPE } from "../../utils/noteReprint";
 import { createBasePrintSnapshot, getTenantCurrency } from "../../utils/printCompanyProfile";
@@ -203,6 +204,12 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const currentUser = useAuthStore((s) => s.user);
   const currentUserId = useAuthStore((s) => s.userId);
+  const businessCategory = useAuthStore((s) => s.businessCategory);
+  const userRole = useAuthStore((s) => s.role);
+  // A category can hide a report page (Laundry has no Payment Report): the Day Book lists every voucher.
+  const reportTarget = config.reportRoute
+    ? isPathAllowedForCategory(businessCategory, userRole, config.reportRoute) ? config.reportRoute : "/report/day-book"
+    : undefined;
   // Contra shares this Journal layout but is restricted to Cash/Bank ledgers and
   // keeps the Journal fields. Payment Mode / attachments are UI-only for Contra
   // (not stored by the Contra API); cheque detail fields are not shown.
@@ -1134,10 +1141,10 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                 >
                   More Voucher Info
                 </button>
-                {config.reportRoute ? (
+                {reportTarget ? (
                   <button
                     type="button"
-                    onClick={() => navigate(config.reportRoute!)}
+                    onClick={() => navigate(reportTarget)}
                     className="rounded-md bg-[#0146AD] px-4 py-2 text-sm font-semibold text-white hover:bg-[#003f98]"
                   >
                     Report

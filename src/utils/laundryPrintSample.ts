@@ -14,7 +14,6 @@ export const SAMPLE_RECEIPT = {
   received_at: "2026-11-30T10:15",
   promised_at: "2026-12-02T18:00",
   pieces_total: 5,
-  is_express: false,
   sub_total: 450,
   discount_amount: 0,
   tax_amount: 22.5,

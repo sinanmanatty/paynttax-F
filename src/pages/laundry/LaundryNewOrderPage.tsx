@@ -1,5 +1,5 @@
 // Laundry > New Order (spec v5 section 9): mobile lookup, quick customer,
-// garment tiles, services, per-kg lines, express, pay now, confirm & print.
+// garment tiles, services, per-kg lines, pay now, confirm & print.
 // Prices and totals come from the server (preview); the draft survives a
 // refresh (sessionStorage) and its request key makes a retry safe.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -39,7 +39,6 @@ type Draft = {
   customerCredit?: number;
   useCredit?: boolean;
   lines: LaundryLineDraft[];
-  isExpress: boolean;
   promisedAt: string;
   discount: number;
   payMethod: string;
@@ -47,6 +46,7 @@ type Draft = {
   bankId: number | null;
   notes: string;
   addons?: { addon_id: number; line_ref?: string }[];
+  extraCharges?: { name: string; amount: string }[];
   orderType?: LaundryOrderType;
   pickup?: LaundryTrip;
   delivery?: LaundryTrip;
@@ -59,13 +59,24 @@ const ORDER_TYPES: [LaundryOrderType, string][] = [
 ];
 const hasPickup = (t?: string) => t === "pickup" || t === "pickup_delivery";
 const hasDelivery = (t?: string) => t === "delivery" || t === "pickup_delivery";
+const FEE_PICKUP = "Pickup fee";
+const FEE_DELIVERY = "Delivery fee";
+// Keeps the default trip fees in step with the order type. A fee line the cashier already changed keeps its amount.
+const withTripFees = (charges: { name: string; amount: string }[], type: string | undefined, pickupFee: number, deliveryFee: number) => {
+  const old = (name: string) => charges.find((c) => c.name === name);
+  const rest = charges.filter((c) => c.name !== FEE_PICKUP && c.name !== FEE_DELIVERY);
+  const fees: { name: string; amount: string }[] = [];
+  if (hasPickup(type) && (old(FEE_PICKUP) || pickupFee > 0)) fees.push(old(FEE_PICKUP) ?? { name: FEE_PICKUP, amount: String(pickupFee) });
+  if (hasDelivery(type) && (old(FEE_DELIVERY) || deliveryFee > 0)) fees.push(old(FEE_DELIVERY) ?? { name: FEE_DELIVERY, amount: String(deliveryFee) });
+  return [...fees, ...rest].slice(0, 5);
+};
 
 const CONDITION_TYPES = ["stain", "tear", "hole", "missing button", "colour fade", "burn", "shrink", "other"];
 const CONDITION_PLACES = ["", "collar", "cuff", "front", "back", "sleeve", "pocket", "hem"];
 
 const emptyDraft = (country: string): Draft => ({
   key: newRequestKey(), country, mobile: "", name: "", customerId: null, customerLabel: "", lines: [],
-  isExpress: false, promisedAt: "", discount: 0, payMethod: "CASH", payAmount: 0, bankId: null, notes: "",
+  promisedAt: "", discount: 0, payMethod: "CASH", payAmount: 0, bankId: null, notes: "",
 });
 
 function loadDraft(): Draft | null {
@@ -144,10 +155,12 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
         : !draft.newCustomer
           ? { customer_id: null, walk_in: true, country_code: draft.country }
           : { customer_id: null, country_code: draft.country, mobile: draft.mobile, name: draft.name },
-      is_express: false,
       promised_at: null,
       lines: draft.lines,
       addons: draft.addons ?? [],
+      // Rows left completely empty are skipped; a half-filled row goes to the server, which says what is missing.
+      extra_charges: (draft.extraCharges ?? []).filter((c) => c.name.trim() || c.amount.trim())
+        .map((c) => ({ name: c.name.trim(), amount: Number(c.amount) || 0 })),
       discount_amount: Number(draft.discount || 0),
       payment: { method: draft.payMethod, amount: Number(draft.payAmount || 0), bank_id: draft.bankId, use_credit: 0 },
       notes: draft.notes || undefined,
@@ -176,7 +189,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
         .catch(() => setOffers([]));
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [JSON.stringify(body?.lines), JSON.stringify(body?.addons), body?.is_express, body?.customer?.customer_id, body?.coupon_code]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(body?.lines), JSON.stringify(body?.addons), JSON.stringify(body?.extra_charges), body?.customer?.customer_id, body?.coupon_code]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Server preview is the price authority (debounced).
   useEffect(() => {
@@ -197,7 +210,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
         });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [JSON.stringify(body?.lines), JSON.stringify(body?.addons), body?.is_express, body?.discount_amount, body?.customer?.customer_id, body?.offer_id, body?.coupon_code]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(body?.lines), JSON.stringify(body?.addons), JSON.stringify(body?.extra_charges), body?.discount_amount, body?.customer?.customer_id, body?.offer_id, body?.coupon_code]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const phone = draft && !draft.customerId ? normalizeMobile(draft.mobile, draft.country) : null;
   const total = Number(preview?.grand_total || 0);
@@ -230,7 +243,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
       laundryApi.lookup(text, draft?.country || "IN").then((data: LaundryAny) => setFound(data?.customers || [])).catch(() => setFound([]));
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [q, draft?.country]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q, draft?.country]);
 
   // Simple "new customer" form: mobile + name. The customer is created with the order at checkout.
   const mPhone = normalizeMobile(mMobile, draft?.country);
@@ -260,7 +273,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
   const closeCustModal = () => {
     setCustModal(false);
     // Pickup/delivery needs a customer: without one, go back to walk-in.
-    setDraft((d) => (d && !d.customerId && !(d.newCustomer && d.name.trim().length >= 2) ? { ...d, newCustomer: false, orderType: "walk_in" } : d));
+    setDraft((d) => (d && !d.customerId && !(d.newCustomer && d.name.trim().length >= 2) ? { ...d, newCustomer: false, orderType: "walk_in", extraCharges: withTripFees(d.extraCharges ?? [], "walk_in", 0, 0) } : d));
   };
   const saveNewCustomer = () => {
     if (!mPhone.ok || mName.trim().length < 2) return;
@@ -277,7 +290,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
   const chooseOrderType = (type: LaundryOrderType) => {
     if (!draft) return;
     if (type === "walk_in") {
-      update({ orderType: "walk_in" });
+      update({ orderType: "walk_in", extraCharges: withTripFees(draft.extraCharges ?? [], "walk_in", 0, 0) });
       return;
     }
     if (!draft.customerId && !draft.newCustomer) {
@@ -448,7 +461,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
       </span>
       <button type="button" className="text-xs font-semibold text-[#0146AD]"
         onClick={() => update({ customerId: null, customerLabel: "", mobile: "", name: "", newCustomer: false, orderType: "walk_in",
-          customerDue: 0, customerCredit: 0, useCredit: false })}>Change</button>
+          extraCharges: withTripFees(draft.extraCharges ?? [], "walk_in", 0, 0), customerDue: 0, customerCredit: 0, useCredit: false })}>Change</button>
     </div>
   ) : (
     <div className="relative">
@@ -526,6 +539,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
       orderType: tripFor,
       pickup: hasPickup(tripFor) ? tp : draft.pickup,
       delivery: hasDelivery(tripFor) ? td : draft.delivery,
+      extraCharges: withTripFees(draft.extraCharges ?? [], tripFor, Number(boot?.settings?.pickup_fee ?? 0), Number(boot?.settings?.delivery_fee ?? 0)),
     });
     setTripFor(null);
   };
@@ -595,6 +609,11 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
     </div>
   ) : null;
 
+  const extraCharges = draft.extraCharges ?? [];
+  const setCharge = (index: number, patch: Partial<{ name: string; amount: string }>) =>
+    update({ extraCharges: extraCharges.map((c, k) => (k === index ? { ...c, ...patch } : c)) });
+  const extraTotal = (preview?.addons ?? []).filter((a: LaundryAny) => a.is_extra).reduce((sum: number, a: LaundryAny) => sum + Number(a.amount || 0), 0);
+
   const optsForm = optsOpen ? (
     <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-3" role="dialog" aria-label="More options">
       <div className="w-full max-w-md rounded-lg bg-white p-4 shadow-xl">
@@ -626,6 +645,30 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
               {draft.offerId || draft.couponCode ? <p className="mt-1 text-xs text-slate-500">Remove the offer or coupon to give a manual discount.</p> : null}
             </div>
           ) : null}
+          <div>
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-600">Extra charges</span>
+              {extraCharges.length < 5 ? (
+                <button type="button" className="text-xs font-semibold text-[#0146AD] hover:underline"
+                  onClick={() => update({ extraCharges: [...extraCharges, { name: "", amount: "" }] })}>+ Add charge</button>
+              ) : null}
+            </div>
+            {extraCharges.length ? extraCharges.map((c, i) => (
+              <div key={i} className="mb-1.5 flex items-center gap-2">
+                <input className={inputCls} aria-label={`Extra charge ${i + 1} name`} placeholder="e.g. Urgent, special handling" maxLength={60}
+                  value={c.name} onChange={(e) => setCharge(i, { name: e.target.value })} />
+                <input className={`${inputCls} !w-28 shrink-0 text-right`} aria-label={`Extra charge ${i + 1} amount`} inputMode="decimal" placeholder="0.00"
+                  value={c.amount} onChange={(e) => setCharge(i, { amount: e.target.value.replace(/[^0-9.]/g, "") })} />
+                <button type="button" aria-label={`Remove extra charge ${i + 1}`} className="shrink-0 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-red-600"
+                  onClick={() => update({ extraCharges: extraCharges.filter((_, k) => k !== i) })}><X size={15} /></button>
+              </div>
+            )) : <p className="text-xs text-slate-500">A one-off charge on this order, billed with the services.</p>}
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="laundry-narration">Narration</label>
+            <textarea id="laundry-narration" className={`${inputCls} !h-16 resize-none py-2`} maxLength={500} placeholder="Note for staff. Not printed for the customer."
+              value={draft.notes ?? ""} onChange={(e) => update({ notes: e.target.value })} />
+          </div>
           {previewError ? <p className="text-xs text-red-600">{previewError}</p> : null}
         </div>
         <button type="button" className={`${btnPrimary} mt-4 h-10 w-full`} onClick={() => setOptsOpen(false)}>Done</button>
@@ -717,9 +760,9 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
                     <span className={`text-xs ${price === null ? "text-red-500" : "text-slate-500"}`}>{price === null ? "no price" : money(price)}</span>
                   </button>
                   {canEditPrices ? (
-                    <button type="button" aria-label={`Edit prices for ${g.name}`} title="Edit prices (Price List)"
+                    <button type="button" aria-label={`Edit prices for ${g.name}`} title="Edit prices"
                       className="absolute right-1.5 top-1.5 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-[#0146AD]"
-                      onClick={() => navigate("/laundry/masters/price-list")}><Pencil size={13} /></button>
+                      onClick={() => navigate(`/laundry/masters/price-list?garment=${g.id}`)}><Pencil size={13} /></button>
                   ) : null}
                 </div>
               );
@@ -867,24 +910,25 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
             <span className="font-semibold text-[#0146AD]">More options</span>
             <span className="min-w-0 truncate text-xs text-slate-500">
               {[draft.offerId ? offers.find((o) => o.id === draft.offerId)?.name ?? "Offer" : "",
-                draft.couponCode ? `Coupon ${draft.couponCode}` : "", Number(draft.discount) ? `Discount ${money(draft.discount)}` : ""].filter(Boolean).join(" · ") || "Offer, coupon, discount"}
+                draft.couponCode ? `Coupon ${draft.couponCode}` : "", Number(draft.discount) ? `Discount ${money(draft.discount)}` : "",
+                extraTotal ? `Extra ${money(extraTotal)}` : "", (draft.notes ?? "").trim() ? "Note" : ""].filter(Boolean).join(" · ") || "Offer, discount, extra charge, note"}
             </span>
           </button>
           <div className="shrink-0 space-y-1 border-t border-slate-200 pt-2 text-sm">
             <div className="flex justify-between"><span>Total pieces</span><span className="font-semibold">{preview?.pieces_total ?? 0}</span></div>
+            {extraTotal ? <div className="flex justify-between text-slate-600"><span>Extra charges</span><span>{money(extraTotal)}</span></div> : null}
             <div className="flex justify-between"><span>Sub-total</span><span>{money(preview?.sub_total)}</span></div>
-            {Number(preview?.express_extra) ? <div className="flex justify-between"><span>Express charge</span><span>{money(preview.express_extra)}</span></div> : null}
             {preview?.offer ? (
               <div className="flex justify-between text-green-700"><span>{preview.offer.name}</span><span>-{money(preview.offer.discount)}</span></div>
             ) : null}
-            <div className="flex justify-between"><span>Tax ({preview?.tax_mode === "exclusive" ? "excl" : "incl"})</span><span>{money(preview?.tax_amount)}</span></div>
+            {Number(preview?.tax_amount) > 0 ? <div className="flex justify-between"><span>Tax ({preview?.tax_mode === "exclusive" ? "excl" : "incl"})</span><span>{money(preview?.tax_amount)}</span></div> : null}
             <div className="flex justify-between text-lg font-bold text-[#102c57]"><span>Total</span><span>{money(total)}</span></div>
             {creditUsed ? (
               <div className="flex justify-between text-sm font-semibold text-green-700"><span>Customer credit used</span><span>-{money(creditUsed)}</span></div>
             ) : null}
             {draft.lines.length && preview ? (
               <div className="text-xs text-slate-500">
-                {preview.is_express ? <span className="font-semibold text-amber-700">Express · </span> : null}Ready by {new Date(Date.now() + Number(preview.max_tat_hours || 0) * 3600000)
+                Ready by {new Date(Date.now() + Number(preview.max_tat_hours || 0) * 3600000)
                   .toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
               </div>
             ) : null}

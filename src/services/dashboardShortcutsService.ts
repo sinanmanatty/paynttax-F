@@ -935,7 +935,10 @@ export function isShortcutForCategory(
 ): boolean {
   if (businessCategory === "LAUNDRY") {
     const nav = laundrySidebarConfig[role || "admin"] ?? laundrySidebarConfig.admin;
-    return collectPaths(nav, new Set()).has(page.path);
+    const paths = collectPaths(nav, new Set());
+    // Orders is a view of the New Order page, so it has no sidebar entry of its own.
+    if (paths.has("/laundry/new")) paths.add("/laundry/new?view=orders");
+    return paths.has(page.path);
   }
   return !page.requiresCategory || (!!businessCategory && page.requiresCategory.includes(businessCategory));
 }

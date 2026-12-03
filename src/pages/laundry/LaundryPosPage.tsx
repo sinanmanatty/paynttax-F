@@ -1,11 +1,16 @@
 // Laundry POS workspace: New Order and Orders (list + detail panel) on one full-screen page.
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Maximize2, Minimize2 } from "lucide-react";
+import { ClipboardList, Maximize2, Minimize2, Plus } from "lucide-react";
 import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
 import LaundryNewOrderPage from "./LaundryNewOrderPage";
 import LaundryPosOrders from "./LaundryPosOrders";
 import { LaundryEmbedContext, LaundryShell, btnSecondary } from "./LaundryCommon";
+
+// Switches between New Order and Orders: navy so it stands out next to the white toolbar controls
+// without competing with the blue Give Token button.
+const switchBtn =
+  "inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-[#102c57] px-3.5 text-sm font-semibold text-white shadow-sm hover:bg-[#0b2142] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#102c57]";
 
 type View = "new" | "orders";
 
@@ -56,8 +61,9 @@ export default function LaundryPosPage() {
   const toolbar = (
     <>
       {other ? (
-        <button type="button" className={`${btnSecondary} h-9 font-semibold`}
+        <button type="button" className={switchBtn}
           onClick={() => setParams(other.key === "new" ? {} : { view: other.key }, { replace: true })}>
+          {other.key === "new" ? <Plus size={15} aria-hidden="true" /> : <ClipboardList size={15} aria-hidden="true" />}
           {other.label}
         </button>
       ) : null}

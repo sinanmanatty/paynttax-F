@@ -15,7 +15,7 @@ import { printOrderInvoice } from "./laundryOrderActions";
 import { PaymentBadge, StatusBadge, btnPrimary, btnSecondary } from "./LaundryCommon";
 import { OrderTripDetails, OrderTypeBadge } from "./LaundryOrderTrip";
 import LaundryPaymentBox from "./LaundryPaymentBox";
-import { CancelOrderDialog } from "./LaundryRefundDialogs";
+import { CancelOrderDialog, RefundVoucherPanel, ReturnDamageDialog } from "./LaundryRefundDialogs";
 import { money, shortDateTime } from "./laundryFormat";
 
 export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { orderId: number; onChanged?: () => void; onClose?: () => void }) {
@@ -28,6 +28,8 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
   const [bill, setBill] = useState<LaundryAny>(null); // billing view; set while the bill cart is open
   const [boot, setBoot] = useState<LaundryAny>(null);
   const [cancelReason, setCancelReason] = useState<string | null>(null); // null = cancel popup closed
+  const [returnOpen, setReturnOpen] = useState(false); // delivered items returned or damaged
+  const [refundOpen, setRefundOpen] = useState(false); // prefilled Payment voucher for a cancelled order's refund
   const [busy, setBusy] = useState(false);
   const [payLater, setPayLater] = useState(false);
   const [pay, setPay] = useState({ method: "CASH", amount: 0, bankId: null as number | null });
@@ -48,7 +50,7 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
   }, [orderId]);
 
   useEffect(() => {
-    setOrder(null); setBill(null); setCancelReason(null); setPayLater(false);
+    setOrder(null); setBill(null); setCancelReason(null); setRefundOpen(false); setReturnOpen(false); setPayLater(false);
     void load();
     laundryApi.bootstrap().then(setBoot).catch(() => setBoot(null));
     laundryApi.staff().then((d: LaundryAny) => setStaff(d || [])).catch(() => setStaff([]));
@@ -193,6 +195,17 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
     }
   };
 
+  const refundPanel = refundOpen && order?.is_cancelled && order.refunded && !order.refunded.voucher_no ? (
+    <RefundVoucherPanel order={order} payment={boot?.payment}
+      onClose={() => setRefundOpen(false)} onDone={() => { setRefundOpen(false); void load(); changedRef.current?.(); }} />
+  ) : null;
+
+  const returnForm = returnOpen && !order?.is_cancelled ? (
+    <ReturnDamageDialog order={order} payment={boot?.payment} canRefund={!!boot?.can_refund}
+      onClose={() => setReturnOpen(false)}
+      onDone={() => { setReturnOpen(false); void load(); changedRef.current?.(); }} />
+  ) : null;
+
   const cancelForm = cancelReason !== null ? (
     <CancelOrderDialog order={order} payment={boot?.payment} canRefund={!!boot?.can_refund}
       onClose={() => setCancelReason(null)}
@@ -245,14 +258,30 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
           {order.billed ? <button type="button" className={btnSecondary} onClick={() => void printOrderInvoice(orderId, "browser", true)}><Printer size={14} /> Invoice</button> : null}
         </div>
       </div>
-      {!order.is_cancelled && order.pieces_delivered === 0 && canCancel ? (
+      {!order.is_cancelled && order.pieces_delivered === 0 && !Number(order.compensated || 0) && canCancel ? (
         <button type="button" className="text-sm font-medium text-red-600 hover:underline"
           onClick={() => setCancelReason("")}>Cancel this order</button>
+      ) : null}
+      {!order.is_cancelled && order.pieces_delivered > 0 && canCancel ? (
+        <button type="button" className="text-sm font-medium text-red-600 hover:underline"
+          onClick={() => setReturnOpen(true)}>Return / damage</button>
+      ) : null}
+      {!order.is_cancelled && Number(order.returned_pieces || 0) > 0 ? (
+        <p className="text-sm text-slate-600">
+          Returned: <span className="font-semibold">{order.returned_pieces} piece(s)</span> · {money(order.returned_amount)} credited.{" "}
+          Net after returns: <span className="font-semibold">{money(Math.max(Number(order.grand_total || 0) - Number(order.returned_amount || 0), 0))}</span>
+        </p>
+      ) : null}
+      {Number(order.compensated || 0) - Number(order.returned_amount || 0) > 0.009 ? (
+        <p className="text-sm text-slate-600">Compensation given: <span className="font-semibold">{money(Number(order.compensated || 0) - Number(order.returned_amount || 0))}</span></p>
       ) : null}
       {order.is_cancelled ? (
         <p className="text-sm text-slate-600">
           Cancelled{order.cancel_reason ? `: ${order.cancel_reason}` : ""}.{" "}
-          {order.refunded ? <span className="font-semibold text-green-700">{money(order.refunded.amount)} refunded by {order.refunded.method}{order.refunded.voucher_no ? ` (${order.refunded.voucher_no})` : " (not paid yet: cancel again to finish)"}. </span> : null}
+          {order.refunded ? (order.refunded.voucher_no ? <span className="font-semibold text-green-700">{money(order.refunded.amount)} refunded by {order.refunded.method} ({order.refunded.voucher_no}). </span> : <span className="font-semibold text-amber-700">{money(order.refunded.amount)} to refund by {order.refunded.method}. </span>) : null}
+          {order.refunded && !order.refunded.voucher_no && boot?.can_refund ? (
+            <button type="button" className={btnPrimary} onClick={() => setRefundOpen(true)}>Refund now</button>
+          ) : null}
           {Number(order.credit_kept) > 0.009 ? <span className="font-semibold text-green-700">{money(order.credit_kept)} kept as customer credit.</span> : null}
         </p>
       ) : null}
@@ -382,6 +411,8 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
       {action}
       {info}
       {cancelForm}
+      {returnForm}
+      {refundPanel}
     </div>
   );
 }

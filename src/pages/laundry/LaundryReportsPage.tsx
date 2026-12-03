@@ -57,7 +57,7 @@ const COLUMN_LABELS: Record<string, string> = {
   customer_mobile: "Mobile", pieces_total: "Pieces", pieces_ready: "Ready", grand_total: "Total", paid: "Paid",
   balance: "Balance", payment_status: "Payment", status: "Status", overdue: "Late",
   date: "Date", orders: "Orders", pieces: "Pieces", order_value: "Order value", collections: "Money received",
-  token_date: "Token date", branch_name: "Branch", is_express: "Express", pieces_delivered: "Delivered",
+  token_date: "Token date", branch_name: "Branch", pieces_delivered: "Delivered",
   days_since_received: "Days since received", name: "Name", amount: "Amount", user: "Staff",
   handovers: "Handovers", cancel_reason: "Reason", cancelled_at: "Cancelled on",
   billed: "Billed", order_type: "Type", stage_label: "Pickup / delivery step", pickup_date: "Pickup date",

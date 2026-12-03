@@ -384,7 +384,7 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
     category: "general",
     group: "Laundry",
     label: "Laundry Settings",
-    description: "Turnaround, express, tokens, receipt terms and garment-tag output for Laundry orders.",
+    description: "Turnaround, tokens, receipt terms and garment-tag output for Laundry orders.",
     scope: "tenant",
     keywords: ["laundry", "dry cleaning", "token", "tags", "terms"],
     permission: "LAUNDRY_SETTINGS",

@@ -41,3 +41,22 @@ export const lateBy = (due: string | null | undefined, now: string | null | unde
   const days = Math.floor(minutes / 1440);
   return `${days} day${days > 1 ? "s" : ""} late`;
 };
+
+// Laundry Masters list helpers.
+export const groupLabel = (code: string | null | undefined) => {
+  const value = String(code || "other");
+  return value.charAt(0).toUpperCase() + value.slice(1);
+};
+
+// "48" -> "48 h (2 days)".
+export const hoursLabel = (hours: unknown) => {
+  const h = Number(hours);
+  if (!h) return "-";
+  return h % 24 === 0 ? `${h} h (${h / 24} day${h === 24 ? "" : "s"})` : `${h} h`;
+};
+
+// Case-insensitive search over a few text fields.
+export const matches = (query: string, ...values: unknown[]) => {
+  const q = query.trim().toLowerCase();
+  return !q || values.some((v) => String(v ?? "").toLowerCase().includes(q));
+};

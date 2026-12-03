@@ -12,10 +12,10 @@ vi.mock("./PrintService", () => ({ printRawEscPos: vi.fn(async () => true) }));
 const payload = (thermal: Record<string, unknown> = {}, settings: Record<string, unknown> = {}) => ({
   receipt: {
     token: "042", order_no: "LO-00123", invoice_no: "SRV-0457", received_at: "2026-11-27T11:02", promised_at: "2026-11-30T18:00",
-    customer_name: "Sajjad", customer_mobile: "+91 98xxxxx210", is_express: false,
+    customer_name: "Sajjad", customer_mobile: "+91 98xxxxx210",
     lines: [
       { description: "Shirt · Wash & Iron", qty: 5, rate: 40, amount: 200 },
-      { description: "A very long garment description · Dry Clean · EXPRESS", qty: 2, rate: 299, amount: 598 },
+      { description: "A very long garment description · Dry Clean · Starch", qty: 2, rate: 299, amount: 598 },
     ],
     addons: [], pieces_total: 7, sub_total: 798, discount_amount: 0, tax_amount: 121.73, grand_total: 798, paid: 500, balance: 298,
     tax_mode: "inclusive", conditions: [{ piece_seq: 3, garment_label: "Shirt", conditions: [{ type: "stain", location: "collar" }] }],
@@ -23,7 +23,7 @@ const payload = (thermal: Record<string, unknown> = {}, settings: Record<string,
   },
   tags: [1, 2, 3].map((n) => ({
     garment_id: n, tag_code: `LO00123-0${n}`, piece_seq: n, pieces_total: 3, garment_label: "Shirt", service: "Shirt · Wash & Iron",
-    token: "042", order_no: "LO-00123", due: "2026-11-30T18:00", branch_name: "MG Road", is_express: n === 2, conditions: [],
+    token: "042", order_no: "LO-00123", due: "2026-11-30T18:00", branch_name: "MG Road", conditions: [],
     customer_mobile: null,
   })),
   settings: { tag_print_mode: "receipt_printer", tag_barcode: true, ...settings },
@@ -91,7 +91,7 @@ describe("laundry tags", () => {
 const tokenSlip = (n: number, count: number, label: string) => ({
   token: String(41 + n).padStart(3, "0"), label, pieces: 2, seq: n, count, order_no: "LO-00123",
   items: [{ label: `${label} · Wash & Iron`, qty: 2, pieces: 2 }], due: "2026-11-30T18:00", branch_name: "MG Road",
-  is_express: false, customer_mobile: null,
+  customer_mobile: null,
 });
 
 describe("laundry token modes", () => {
