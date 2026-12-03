@@ -114,8 +114,6 @@ export default function LaundrySettingsPage() {
         {num("default_tat_hours", "Default turnaround", "hours", "Sets the due date of a new order.")}
         {toggle("handover_requires_full_payment", "Full payment required at handover")}
         {toggle("billing_before_handover", "Bill before handover or delivery", "The order is billed on the Billing page first.")}
-        {num("pickup_fee", "Pickup fee", "per order", "Added on New Order when the order has a pickup. Staff can change or remove it there. 0 adds nothing.")}
-        {num("delivery_fee", "Delivery fee", "per order", "Added on New Order when the order has a delivery. Staff can change or remove it there. 0 adds nothing.")}
         {num("damage_cap_multiple", "Maximum damage compensation", "× order total", "1 = up to the order total. Higher lets a damaged garment be paid at its value. A manager can go above it with a reason.")}
       </>
     ),

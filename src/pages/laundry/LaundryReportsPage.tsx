@@ -6,6 +6,7 @@
 //   pending         Pending Orders         orders still being worked on (filter by received date)
 //   outstanding     Pending Payments       orders with money still to collect (filter by received date)
 //   service-revenue Service Sales Report   sales and pieces by service in the chosen dates
+//   cancelled       Cancelled Orders       orders cancelled in the chosen dates, with the reason
 // Older report names (daily, cancelled ...) still open with plain columns, for saved links.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -46,7 +47,11 @@ const LAUNDRY_REPORTS: Record<string, ReportDef> = {
   daily: { title: "Daily Orders & Collections", subtitle: "Orders and money received per day", serverDates: true },
   uncollected: { title: "Ready, not yet collected", subtitle: "Ready pieces waiting for the customer", serverDates: false },
   "garment-volume": { title: "Pieces by garment", subtitle: "Pieces by garment in the selected dates", serverDates: true },
-  cancelled: { title: "Cancelled orders", subtitle: "Orders cancelled in the selected dates", serverDates: true },
+  cancelled: {
+    title: "Cancelled Orders", subtitle: "Orders cancelled in the selected dates", serverDates: true,
+    columns: ["cancelled_at", "received_at", "order_no", "token_display", "customer_name", "customer_mobile",
+      "pieces_total", "grand_total", "cancel_reason"],
+  },
   staff: { title: "Orders by staff", subtitle: "Orders taken by each staff member", serverDates: true },
   delivery: { title: "Pickup & delivery orders", subtitle: "Pickup and delivery orders", serverDates: true },
   offers: { title: "Offer usage", subtitle: "Offers used in the selected dates", serverDates: true },
@@ -65,7 +70,7 @@ const COLUMN_LABELS: Record<string, string> = {
   address: "Address", offer: "Offer", times_used: "Times used", total_discount: "Discount given",
   sales: "Sales through offer", start_date: "Starts", end_date: "Expires",
 };
-const columnLabel = (key: string) => (COLUMN_LABELS[key] ?? key.replace(/_/g, " ")).toUpperCase();
+const columnLabel = (key: string) => (COLUMN_LABELS[key] ?? key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
 
 // Money columns: right aligned, two decimals, totalled. Count columns: right aligned, totalled.
 const MONEY_KEYS = new Set(["grand_total", "paid", "balance", "order_value", "collections", "amount", "total_discount", "sales"]);
@@ -137,7 +142,7 @@ export default function LaundryReportsPage() {
     return keys.map((key) => ({
       key,
       label: columnLabel(key),
-      sortable: true,
+      sortable: false,
       align: MONEY_KEYS.has(key) || COUNT_KEYS.has(key) ? "right" as const : "left" as const,
       render: (row: LaundryAny) => cellText(key, row[key]),
       ...(MONEY_KEYS.has(key) ? { renderTotal: (total: number) => money(total) } : {}),

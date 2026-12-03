@@ -52,6 +52,7 @@ const laundryReports: SidebarItem = {
     laundryReport("Pending Orders", "pending"),
     laundryReport("Pending Payments", "outstanding"),
     laundryReport("Service Sales Report", "service-revenue"),
+    laundryReport("Cancelled Orders", "cancelled"),
   ],
 };
 

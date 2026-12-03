@@ -143,7 +143,7 @@ export default function LaundryPriceList({ services }: { services: LaundryAny[] 
 
       {garments.length && pieceServices.length ? (
         <div className="overflow-x-auto rounded-lg border border-slate-200">
-          <table className="w-full min-w-[640px]">
+          <table className="w-full min-w-[640px] [&_th:last-child]:sticky [&_th:last-child]:right-0 [&_th:last-child]:bg-slate-50 [&_td:last-child]:sticky [&_td:last-child]:right-0 [&_td:last-child]:bg-white [&_td:last-child]:shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]">
             <thead>
               <tr>
                 <th className={thCls}>Garment</th>
@@ -170,7 +170,7 @@ export default function LaundryPriceList({ services }: { services: LaundryAny[] 
 
       {kgServices.length ? (
         <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200">
-          <table className="w-full min-w-[420px]">
+          <table className="w-full min-w-[420px] [&_th:last-child]:sticky [&_th:last-child]:right-0 [&_th:last-child]:bg-slate-50 [&_td:last-child]:sticky [&_td:last-child]:right-0 [&_td:last-child]:bg-white [&_td:last-child]:shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]">
             <thead>
               <tr>
                 <th className={thCls}>Per kg service</th>

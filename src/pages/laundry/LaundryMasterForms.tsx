@@ -117,7 +117,7 @@ export function LaundryGarmentsTab({ services }: { services: LaundryAny[] }) {
         )} />
       {rows.length ? (
         <div className="overflow-x-auto rounded-lg border border-slate-200">
-          <table className="w-full min-w-[760px]">
+          <table className="w-full min-w-[760px] [&_th:last-child]:sticky [&_th:last-child]:right-0 [&_th:last-child]:bg-slate-50 [&_td:last-child]:sticky [&_td:last-child]:right-0 [&_td:last-child]:bg-white [&_td:last-child]:shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]">
             <thead><tr>{["Garment", "Tag code", "Group", "Unit", "Usual service", "Status", ""].map((h, i) => <th key={i} className={thCls}>{h}</th>)}</tr></thead>
             <tbody>
               {shown.map((g) => (
@@ -264,7 +264,7 @@ export function LaundryServicesTab({ services, reload }: { services: LaundryAny[
         noun="services" createLabel="Create Service" onCreate={() => setForm({ ...NEW_SERVICE })} />
       {services.length ? (
         <div className="overflow-x-auto rounded-lg border border-slate-200">
-          <table className="w-full min-w-[680px]">
+          <table className="w-full min-w-[680px] [&_th:last-child]:sticky [&_th:last-child]:right-0 [&_th:last-child]:bg-slate-50 [&_td:last-child]:sticky [&_td:last-child]:right-0 [&_td:last-child]:bg-white [&_td:last-child]:shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]">
             <thead><tr>{["Service", "Code", "Pricing", "Turnaround", "Status", ""].map((h, i) => <th key={i} className={thCls}>{h}</th>)}</tr></thead>
             <tbody>
               {shown.map((s) => (
@@ -377,7 +377,7 @@ export function LaundryAddonsTab() {
         onCreate={() => setForm({ name: "", charge_basis: "per_piece", rate: "", is_active: true })} />
       {rows.length ? (
         <div className="overflow-x-auto rounded-lg border border-slate-200">
-          <table className="w-full min-w-[560px]">
+          <table className="w-full min-w-[560px] [&_th:last-child]:sticky [&_th:last-child]:right-0 [&_th:last-child]:bg-slate-50 [&_td:last-child]:sticky [&_td:last-child]:right-0 [&_td:last-child]:bg-white [&_td:last-child]:shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]">
             <thead><tr>{["Add-on", "Charged", "Rate", "Status", ""].map((h, i) => <th key={i} className={`${thCls} ${h === "Rate" ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
             <tbody>
               {shown.map((a) => (
