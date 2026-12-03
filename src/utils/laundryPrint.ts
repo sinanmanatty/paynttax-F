@@ -1268,27 +1268,30 @@ function invoiceTotals(v: Any): [string, string, boolean][] {
 export function buildInvoiceHtml(payload: Any, opts: { reprint?: boolean } = {}): string {
   const v = payload.invoice || {};
   const company = payload.print?.company || {};
+  // One line per item: the description wraps on its own line, qty x rate and amount below it, so long
+  // names and the numbers never run into each other or past the paper edge.
   const lines = (v.lines || []).map((l: Any) =>
-    `<tr><td>${esc(l.description)}</td><td class="n">${esc(qtyLabel(l.qty, l.unit))}</td><td class="n">${money(l.rate)}</td><td class="n">${money(l.amount)}</td></tr>`).join("");
+    `<div class="il"><div>${esc(l.description)}</div><div class="iv"><span>${esc(qtyLabel(l.qty, l.unit))} x ${money(l.rate)}</span><span>${money(l.amount)}</span></div></div>`).join("");
   const totals = invoiceTotals(v).map(([label, value, bold]) =>
-    `<tr${bold ? ' class="b big"' : ""}><td>${esc(label)}</td><td class="n">${esc(value)}</td></tr>`).join("");
+    `<div class="iv${bold ? " b big" : ""}"><span>${esc(label)}</span><span>${esc(value)}</span></div>`).join("");
+  const head = (label: string, value: unknown, bold = false) =>
+    value === null || value === undefined || value === "" ? ""
+      : `<div class="iv"><span>${esc(label)}</span><span${bold ? ' class="b"' : ""}>${esc(value)}</span></div>`;
   return `<div class="sheet" data-laundry-print="invoice">
     <div class="c b big">${esc(company.name || shopName(payload))}</div>
     ${company.address ? `<div class="c">${esc(company.address)}</div>` : ""}
     ${company.phone ? `<div class="c">Ph ${esc(company.phone)}</div>` : ""}
     ${company.tax_number ? `<div class="c">${esc(company.tax_number)}</div>` : ""}
     <hr/><div class="c b">INVOICE${opts.reprint ? " - REPRINT" : ""}</div>
-    <table><tbody>
-      <tr><td>Invoice</td><td class="n b">${esc(v.invoice_no || "-")}</td></tr>
-      <tr><td>Date</td><td class="n">${esc(shortDate(v.invoice_date))}</td></tr>
-      <tr><td>Order</td><td class="n">${esc(v.order_no)}</td></tr>
-      ${v.token ? `<tr><td>Token</td><td class="n b">${esc(v.token)} &middot; ${esc(longDate(v.token_date))}</td></tr>` : ""}
-      <tr><td>Customer</td><td class="n">${esc(v.customer_name)}</td></tr>
-      ${v.customer_mobile ? `<tr><td>Mobile</td><td class="n">${esc(v.customer_mobile)}</td></tr>` : ""}
-    </tbody></table><hr/>
-    <table><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Amt</th></tr></thead><tbody>${lines}</tbody></table>
+    ${head("Invoice", v.invoice_no || "-", true)}
+    ${head("Date", shortDate(v.invoice_date))}
+    ${head("Order", v.order_no)}
+    ${v.token ? head("Token", `${v.token} \u00b7 ${longDate(v.token_date)}`, true) : ""}
+    ${head("Customer", v.customer_name)}
+    ${head("Mobile", v.customer_mobile)}
+    <hr/><div class="iv b"><span>Item</span><span>Amount</span></div>${lines}
     <div>Pieces: ${esc(v.pieces_total)}</div><hr/>
-    <table><tbody>${totals}</tbody></table><hr/>
+    ${totals}<hr/>
     <div class="c b">${esc(PAY_STATUS[v.payment_status] || v.payment_status || "")}</div>
     ${(v.payment_methods || []).length ? `<div class="c">Paid by ${esc((v.payment_methods || []).join(", "))}</div>` : ""}
     <div class="c">Thank you</div>
@@ -1330,5 +1333,13 @@ export function buildInvoiceEscPos(payload: Any, opts: { reprint?: boolean } = {
 
 export async function printLaundryInvoice(payload: Any, channel: PrintChannel, reprint = false): Promise<boolean> {
   if (channel === "qz") return printRawEscPos(buildInvoiceEscPos(payload, { reprint }));
-  return printHtmlDocument(buildInvoiceHtml(payload, { reprint }), pageWidthMm(payload));
+  return printHtmlDocument(buildInvoiceHtml(payload, { reprint }), pageWidthMm(payload), INVOICE_CSS);
 }
+
+// Label left, value right; a long value wraps inside the paper width instead of being cut off.
+export const INVOICE_CSS = `
+  .iv { display: flex; justify-content: space-between; align-items: flex-start; gap: 2mm; }
+  .iv > span:first-child { flex: 0 0 auto; }
+  .iv > span:last-child { text-align: right; min-width: 0; overflow-wrap: anywhere; }
+  .il { padding: 0.5mm 0; overflow-wrap: anywhere; }
+`;

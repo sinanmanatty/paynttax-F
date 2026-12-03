@@ -118,19 +118,6 @@ export const laundryApi = {
   removeOffer: (id: number) => api.delete(`/laundry/offers/${id}`).then((r) => r.data),
   eligibleOffers: (body: LaundryOrderBody) => api.post("/laundry/offers/eligible", body).then(unwrap),
 
-  // Purchases & consumables (existing Purchase / Supplier modules underneath)
-  suppliers: () => api.get("/laundry/purchase/suppliers").then(unwrap),
-  purchaseTaxes: () => api.get("/laundry/purchase/taxes").then(unwrap),
-  saveSupplier: (body: LaundryAny) => api.post("/laundry/purchase/suppliers", body).then(unwrap),
-  consumables: (activeOnly = false) => api.get("/laundry/purchase/items", { params: { active_only: activeOnly } }).then(unwrap),
-  saveConsumable: (body: LaundryAny, id?: number) =>
-    (id ? api.put(`/laundry/purchase/items/${id}`, body) : api.post("/laundry/purchase/items", body)).then(unwrap),
-  purchases: (params: Record<string, unknown>) => api.get("/laundry/purchases", { params }).then(unwrap),
-  purchaseReport: (params: Record<string, unknown>) => api.get("/laundry/purchases/report", { params }).then(unwrap),
-  purchase: (id: number) => api.get(`/laundry/purchases/${id}`).then(unwrap),
-  savePurchase: (body: LaundryAny) => api.post("/laundry/purchases", body).then(unwrap),
-  payPurchase: (id: number, body: LaundryAny) => api.post(`/laundry/purchases/${id}/payments`, body).then(unwrap),
-
   dashboard: (branchId?: number | null, days: 7 | 30 = 7) =>
     api.get("/laundry/dashboard", { params: { branch_id: branchId || undefined, days } }).then(unwrap),
   report: (name: string, params: Record<string, unknown>) => api.get(`/laundry/reports/${name}`, { params }).then(unwrap),

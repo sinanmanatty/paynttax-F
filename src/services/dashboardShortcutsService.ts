@@ -98,7 +98,6 @@ const laundryPage = (
 const LAUNDRY_PAGES: DashboardShortcutItem[] = [
   { ...laundryPage("laundry-new-order", "New Order", "/laundry/new", "PlusCircle", "LAUNDRY_ORDER", "Take in garments and print the receipt"), color: "emerald" },
   laundryPage("laundry-orders", "Laundry Orders", "/laundry/new?view=orders", "ClipboardList", "LAUNDRY_ORDER", "Find, ready, bill and hand over orders"),
-  laundryPage("laundry-purchase", "Laundry Purchase", "/laundry/purchase", "ShoppingCart", "LAUNDRY_PURCHASE", "Buy shop supplies (detergent, hangers, covers)"),
   laundryPage("laundry-price-list", "Price List", "/laundry/masters/price-list", "Tag", "LAUNDRY_MASTERS", "Garment and service rates"),
   laundryPage("laundry-offers", "Laundry Offers", "/laundry/offers", "Percent", "LAUNDRY_MASTERS", "Discounts and offers on orders"),
   laundryPage("laundry-report-orders", "Laundry Order Report", "/laundry/reports?report=orders", "BarChart2", "LAUNDRY_REPORT", "Orders received in a period", "Reports"),

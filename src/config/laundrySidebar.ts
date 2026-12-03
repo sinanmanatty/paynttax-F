@@ -8,7 +8,6 @@ import {
   Package,
   Settings,
   Shirt,
-  ShoppingCart,
   Tags,
 } from "lucide-react";
 
@@ -24,21 +23,6 @@ const laundryWork: SidebarItem = {
   children: [
     { name: "New Order", path: "/laundry/new", permission: "LAUNDRY_ORDER", requiresCategory: LAUNDRY },
     { name: "Orders", path: "/laundry/new?view=orders", permission: "LAUNDRY_ORDER", requiresCategory: LAUNDRY },
-  ],
-};
-
-// Supplies bought for the shop (detergent, hangers, covers ...): never customer-sale items.
-const laundryPurchase: SidebarItem = {
-  name: "Laundry Purchase",
-  icon: ShoppingCart,
-  path: "#",
-  requiresCategory: LAUNDRY,
-  children: [
-    { name: "Purchase Dashboard", path: "/laundry/purchase", permission: "LAUNDRY_PURCHASE", requiresCategory: LAUNDRY },
-    { name: "New Purchase", path: "/laundry/purchase/new", permission: "LAUNDRY_PURCHASE", requiresCategory: LAUNDRY },
-    { name: "Purchase History", path: "/laundry/purchase/history", permission: "LAUNDRY_PURCHASE", requiresCategory: LAUNDRY },
-    { name: "Suppliers", path: "/laundry/purchase/suppliers", permission: "LAUNDRY_PURCHASE", requiresCategory: LAUNDRY },
-    { name: "Consumable Items", path: "/laundry/purchase/items", permission: "LAUNDRY_PURCHASE", requiresCategory: LAUNDRY },
   ],
 };
 
@@ -78,7 +62,6 @@ export const laundrySidebarConfig: Record<string, SidebarItem[]> = {
     { name: "Dashboard", icon: LayoutDashboard, path: "/dashboard", permission: "DASHBOARD" },
     laundryWork,
     laundryMasters,
-    laundryPurchase,
     {
       name: "Accounting",
       icon: Calculator,
