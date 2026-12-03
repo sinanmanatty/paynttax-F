@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
@@ -13,6 +14,8 @@ import { exportTableToExcel } from "../../utils/exportToExcel";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { PlatformAuditPanel } from "./PlatformAuditPage";
 import SubscriptionReportsPanel from "../../components/subscription/SubscriptionReportsPanel";
+import LoadErrorNotice from "../../components/common/LoadErrorNotice";
+import { apiErrorMessage } from "../../utils/apiError";
 
 type SuperAdminRecord = {
   id: number;
@@ -61,7 +64,15 @@ export default function A_reportPage() {
   const [reportRows, setReportRows] = useState<AdministratorReportRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<"sellers" | "payments" | "renewals" | "audit">("sellers");
+  // Bumped by Retry to load the report again.
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  // A link may open a tab directly, e.g. Settings -> Platform audit ({ state: { tab: "audit" } }).
+  const requestedTab = (useLocation().state as { tab?: string } | null)?.tab;
+  const [tab, setTab] = useState<"sellers" | "payments" | "renewals" | "audit">(
+    requestedTab === "payments" || requestedTab === "renewals" || requestedTab === "audit"
+      ? requestedTab
+      : "sellers",
+  );
 
   const { filteredData, applyFilter } = useTableFilter(reportRows);
   const { openPrintForm } = usePrintModal();
@@ -145,11 +156,7 @@ export default function A_reportPage() {
       } catch (err: any) {
         if (mounted) {
           setReportRows([]);
-          setError(
-            err?.response?.data?.detail ||
-              err?.message ||
-              "Failed to load report data",
-          );
+          setError(apiErrorMessage(err, "Failed to load report data"));
         }
       } finally {
         if (mounted) {
@@ -163,7 +170,7 @@ export default function A_reportPage() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [loadAttempt]);
 
   const filterColumns = useMemo(
     () =>
@@ -236,14 +243,23 @@ export default function A_reportPage() {
                     Loading report data...
                   </div>
                 ) : error ? (
-                  <div className="rounded-lg border border-red-200 bg-red-50 p-8 text-center text-sm text-red-600">
-                    {error}
+                  // min-h-80: keeps the table's place, so the search row does not stretch.
+                  <div className="min-h-80">
+                    <LoadErrorNotice
+                      message={error}
+                      onRetry={() => setLoadAttempt((attempt) => attempt + 1)}
+                    />
                   </div>
                 ) : (
                   <NormalTable
                     cardsBelowDesktop
                     columns={superAdminReportColumns}
                     data={filteredData}
+                    emptyMessage={
+                      reportRows.length === 0
+                        ? "No sellers yet."
+                        : "No sellers match the search."
+                    }
                     pagination={true}
                     fillHeight
                     actions={{

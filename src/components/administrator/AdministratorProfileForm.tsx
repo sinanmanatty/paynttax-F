@@ -1,14 +1,24 @@
 import { useEffect, useState } from "react";
 import PasswordChangeSection from "../common/PasswordChangeSection";
+import type { ProfileField } from "../../utils/profileErrors";
+import { PLATFORM_MIN_PASSWORD_LENGTH } from "../../utils/passwordPolicy";
 
 type Props = {
   initialData?: any;
-  onSubmit?: (data: any) => void;
+  // Called with the whole form on every change; ProfileDrawer reads it on save.
+  onChange?: (data: any) => void;
+  // Set by ProfileDrawer after a failed save: message per field.
+  fieldErrors?: Partial<Record<ProfileField, string>>;
 };
+
+function FieldError({ message }: { message?: string }) {
+  return message ? <p className="mt-1 text-xs text-red-500">{message}</p> : null;
+}
 
 export default function AdministratorProfileForm({
   initialData,
-  onSubmit,
+  onChange,
+  fieldErrors = {},
 }: Props) {
   const [form, setForm] = useState({
     fullName: "",
@@ -19,13 +29,6 @@ export default function AdministratorProfileForm({
 
     currentPassword: "",
     password: "",
-    confirmPassword: "",
-  });
-
-  // INPUT ERRORS
-  const [errors, setErrors] = useState({
-    currentPassword: "",
-
     confirmPassword: "",
   });
 
@@ -61,31 +64,10 @@ export default function AdministratorProfileForm({
     });
   };
 
-  // SUBMIT DATA
+  // SEND DATA TO PARENT
   useEffect(() => {
-    (window as any).administratorProfileSubmit = () => {
-      return form;
-    };
-
-    return () => {
-      delete (window as any).administratorProfileSubmit;
-    };
-  }, [form, onSubmit]);
-
-  // INPUT ERROR HANDLER
-  useEffect(() => {
-    (window as any).setAdministratorErrors = (newErrors: any) => {
-      setErrors({
-        currentPassword: newErrors.currentPassword || "",
-
-        confirmPassword: newErrors.confirmPassword || "",
-      });
-    };
-
-    return () => {
-      delete (window as any).setAdministratorErrors;
-    };
-  }, []);
+    onChange?.(form);
+  }, [form, onChange]);
 
   return (
     <div className="flex flex-col h-full bg-white">
@@ -101,9 +83,11 @@ export default function AdministratorProfileForm({
             name="fullName"
             value={form.fullName}
             placeholder="Full Name"
-            className="input"
+            className={`input ${fieldErrors.fullName ? "border-red-500" : ""}`}
             onChange={handleChange}
           />
+
+          <FieldError message={fieldErrors.fullName} />
         </div>
 
         {/* USERNAME */}
@@ -115,9 +99,11 @@ export default function AdministratorProfileForm({
             name="username"
             value={form.username}
             placeholder="Username"
-            className="input"
+            className={`input ${fieldErrors.username ? "border-red-500" : ""}`}
             onChange={handleChange}
           />
+
+          <FieldError message={fieldErrors.username} />
         </div>
 
         {/* EMAIL */}
@@ -129,9 +115,11 @@ export default function AdministratorProfileForm({
             name="email"
             value={form.email}
             placeholder="Email Address"
-            className="input"
+            className={`input ${fieldErrors.email ? "border-red-500" : ""}`}
             onChange={handleChange}
           />
+
+          <FieldError message={fieldErrors.email} />
         </div>
 
         {/* PHONE */}
@@ -143,9 +131,11 @@ export default function AdministratorProfileForm({
             name="phone"
             value={form.phone}
             placeholder="Phone Number"
-            className="input"
+            className={`input ${fieldErrors.phone ? "border-red-500" : ""}`}
             onChange={handleChange}
           />
+
+          <FieldError message={fieldErrors.phone} />
         </div>
 
         {/* COMPANY ADDRESS */}
@@ -164,6 +154,8 @@ export default function AdministratorProfileForm({
             "
             onChange={handleChange}
           />
+
+          <FieldError message={fieldErrors.companyAddress} />
         </div>
 
         <PasswordChangeSection
@@ -171,9 +163,11 @@ export default function AdministratorProfileForm({
 
           setForm={setForm}
 
-          errors={errors}
+          errors={fieldErrors}
 
           showCurrentPassword={true}
+
+          minLength={PLATFORM_MIN_PASSWORD_LENGTH}
         />
       </div>
     </div>

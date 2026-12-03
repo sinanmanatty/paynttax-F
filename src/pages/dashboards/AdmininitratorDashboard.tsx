@@ -20,6 +20,11 @@ import {
   getSuperAdminReport,
 } from "../../services/superAdminService";
 import { useLanguage } from "../../i18n";
+import {
+  formatCurrencyTotals,
+  mergeCurrencyTotals,
+  type CurrencyTotals,
+} from "../../utils/currencyTotals";
 
 type AdminRecord = {
   id: number;
@@ -46,7 +51,11 @@ type CountryReportRow = {
   companies: number;
   admins: number;
   users: number;
-  revenue: number;
+  // Posted and paid invoices only, per currency. `revenue` is null when the
+  // country bills in more than one currency.
+  revenue: number | null;
+  currency?: string | null;
+  revenue_by_currency?: CurrencyTotals;
   status: string;
 };
 
@@ -155,10 +164,18 @@ export function AdministratorDashboard() {
   const issueCompanies = admins.filter(
     (row) => row.status === "Suspended" || row.status === "Rejected",
   ).length;
-  const totalRevenue = countryReport.reduce(
-    (sum, row) => sum + toNumber(row.revenue),
-    0,
+  // Per currency: amounts in different currencies are never added together.
+  const totalRevenue = mergeCurrencyTotals(
+    countryReport.map((row) => row.revenue_by_currency),
   );
+  // Bars compare countries only when everything is in one currency.
+  const singleCurrency = Object.keys(totalRevenue).length <= 1;
+  const countryAmount = (row: CountryReportRow) =>
+    Object.values(row.revenue_by_currency ?? {}).reduce(
+      (sum, amount) => sum + toNumber(amount),
+      0,
+    );
+  const maxRevenue = Math.max(...countryReport.map(countryAmount), 1);
 
   // ADMIN ACCOUNTS EXPIRING WITHIN 30 DAYS — SOONEST FIRST
   const expiringSoon = admins
@@ -198,8 +215,8 @@ export function AdministratorDashboard() {
     },
     {
       label: "Total Revenue",
-      value: totalRevenue.toLocaleString(),
-      helper: "all-time, across countries",
+      value: formatCurrencyTotals(totalRevenue),
+      helper: "posted and paid invoices, all-time",
       icon: CircleDollarSign,
       tone: "bg-amber-50 text-amber-700 ring-amber-100",
     },
@@ -245,7 +262,7 @@ export function AdministratorDashboard() {
                         <p className="text-xs font-semibold uppercase text-slate-400">
                           {t(card.label)}
                         </p>
-                        <p className="mt-2 text-2xl font-bold text-slate-950">
+                        <p className="mt-2 break-words text-2xl font-bold text-slate-950">
                           {card.value}
                         </p>
                         <p className="mt-1 text-xs text-slate-500">
@@ -280,12 +297,8 @@ export function AdministratorDashboard() {
                     <p className="text-xs text-slate-400">{t("No data yet")}</p>
                   ) : (
                     countryReport.map((item) => {
-                      const maxRevenue = Math.max(
-                        ...countryReport.map((row) => toNumber(row.revenue)),
-                        1,
-                      );
                       const width = Math.round(
-                        (toNumber(item.revenue) / maxRevenue) * 100,
+                        (countryAmount(item) / maxRevenue) * 100,
                       );
 
                       return (
@@ -299,16 +312,18 @@ export function AdministratorDashboard() {
                                 {item.companies} {t("companies")}
                               </span>
                             </div>
-                            <span className="font-semibold text-slate-700">
-                              {toNumber(item.revenue).toLocaleString()}
+                            <span className="text-right font-semibold text-slate-700">
+                              {formatCurrencyTotals(item.revenue_by_currency)}
                             </span>
                           </div>
-                          <div className="h-2 rounded-full bg-slate-100">
-                            <div
-                              className="h-2 rounded-full bg-[#0146AD]"
-                              style={{ width: `${width}%` }}
-                            />
-                          </div>
+                          {singleCurrency && (
+                            <div className="h-2 rounded-full bg-slate-100">
+                              <div
+                                className="h-2 rounded-full bg-[#0146AD]"
+                                style={{ width: `${width}%` }}
+                              />
+                            </div>
+                          )}
                         </div>
                       );
                     })

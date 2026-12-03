@@ -7,6 +7,7 @@ import { formatDateTimeInTenantTz } from "../../utils/timezoneFormat";
 
 const ACTIONS = [
   "login",
+  "profile_update",
   "company_create",
   "company_update",
   "company_approve",

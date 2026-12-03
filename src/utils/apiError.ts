@@ -1,30 +1,79 @@
 type ValidationDetail = { msg?: unknown; loc?: unknown[] };
 
-export function apiErrorMessage(error: unknown, fallback: string): string {
-  const responseData = (error as { response?: { data?: { detail?: unknown; message?: unknown } } })
-    ?.response?.data;
-  const detail = responseData?.detail ?? responseData?.message;
+const text = (value: unknown): string =>
+  typeof value === "string" ? value.trim() : "";
 
-  if (typeof detail === "string" && detail.trim()) return detail;
+// One FastAPI 422 item: { loc: ["body", "email"], msg: "Value error, ..." }.
+function validationItemMessage(item: ValidationDetail | unknown): string {
+  if (typeof item === "string") return item.trim();
+  if (!item || typeof item !== "object") return "";
+  const validation = item as ValidationDetail & { message?: unknown };
+  const message = (text(validation.msg) || text(validation.message)).replace(/^Value error, /, "");
+  const field = Array.isArray(validation.loc)
+    ? validation.loc.filter((part) => part !== "body").join(".")
+    : "";
+  return field && message ? `${field}: ${message}` : message;
+}
+
+// An object `detail`: { message } / { msg } / { detail } / { error }, or a
+// field map such as { email: "Already used", phone: ["Too long"] }.
+function objectDetailMessage(detail: object): string {
+  const record = detail as Record<string, unknown>;
+  for (const key of ["message", "msg", "detail", "error"]) {
+    const value = record[key];
+    if (text(value)) return text(value);
+    if (Array.isArray(value)) {
+      const joined = value.map(validationItemMessage).filter(Boolean).join("; ");
+      if (joined) return joined;
+    }
+  }
+  return Object.entries(record)
+    .map(([field, value]) => {
+      const message = Array.isArray(value)
+        ? value.map(validationItemMessage).filter(Boolean).join(", ")
+        : text(value);
+      return message ? `${field}: ${message}` : "";
+    })
+    .filter(Boolean)
+    .join("; ");
+}
+
+/**
+ * A readable, always-string message for an API error, safe to render in React.
+ * Handles a FastAPI `detail` that is a string, a 422 validation list or an
+ * object, a plain-text body, and a request that never reached the server.
+ * Shows `fallback` rather than axios's own "Request failed with status code N".
+ */
+export function apiErrorMessage(error: unknown, fallback: string): string {
+  const response = (error as { response?: { data?: unknown } })?.response;
+  const responseData = response?.data;
+  const body =
+    responseData && typeof responseData === "object"
+      ? (responseData as { detail?: unknown; message?: unknown })
+      : undefined;
+  const detail = body?.detail ?? body?.message;
+
+  if (text(detail)) return text(detail);
   if (Array.isArray(detail)) {
-    const messages = detail.map((item: ValidationDetail | unknown) => {
-      if (typeof item === "string") return item;
-      if (!item || typeof item !== "object") return "";
-      const validation = item as ValidationDetail;
-      const message = typeof validation.msg === "string"
-        ? validation.msg.replace(/^Value error, /, "")
-        : "";
-      const field = Array.isArray(validation.loc)
-        ? validation.loc.filter((part) => part !== "body").join(".")
-        : "";
-      return field && message ? `${field}: ${message}` : message;
-    }).filter(Boolean);
+    const messages = detail.map(validationItemMessage).filter(Boolean);
     if (messages.length) return messages.join("; ");
   }
   if (detail && typeof detail === "object") {
-    const message = (detail as { message?: unknown }).message;
-    if (typeof message === "string" && message.trim()) return message;
+    const message = objectDetailMessage(detail);
+    if (message) return message;
+  }
+  // A plain-text error body (not an HTML error page).
+  if (text(responseData) && !text(responseData).startsWith("<") && text(responseData).length <= 300) {
+    return text(responseData);
+  }
+  if (response) return fallback;
+
+  const code = (error as { code?: unknown })?.code;
+  if ((error as { isAxiosError?: boolean })?.isAxiosError && (code === "ERR_NETWORK" || code === "ECONNABORTED")) {
+    return code === "ECONNABORTED"
+      ? "The server took too long to answer. Please try again."
+      : "Cannot reach the server. Check your connection and try again.";
   }
   const localMessage = (error as { message?: unknown })?.message;
-  return typeof localMessage === "string" && localMessage.trim() ? localMessage : fallback;
+  return text(localMessage) || fallback;
 }

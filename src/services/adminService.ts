@@ -8,10 +8,25 @@ export const createAdmin = async (data: any) => {
 };
 
 // GET ALL
-export const getAllAdmins = async () => {
-  const response = await api.get("/admin");
+// Every page wraps itself in <Layout>, so a page change mounts the sidebar
+// (its Requests badge reads this list) and the page together, and React
+// StrictMode runs each mount twice in development: up to four identical
+// GET /admin at once. Calls made in the same task share one request. The
+// share ends with that task, so a call made later -- e.g. a reload after
+// accepting a company -- always gets fresh data.
+const fetchAllAdmins = () => api.get("/admin").then((response) => response.data);
+let sharedAdminsRequest: ReturnType<typeof fetchAllAdmins> | null = null;
 
-  return response.data;
+export const getAllAdmins = async () => {
+  if (!sharedAdminsRequest) {
+    const request = fetchAllAdmins();
+    sharedAdminsRequest = request;
+    setTimeout(() => {
+      if (sharedAdminsRequest === request) sharedAdminsRequest = null;
+    }, 0);
+  }
+
+  return sharedAdminsRequest;
 };
 
 // REPORT (company, admin, users, branches, revenue, expiry, status)

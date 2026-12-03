@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
 import PasswordChangeSection from "../common/PasswordChangeSection";
+import {
+  PLATFORM_MIN_PASSWORD_LENGTH,
+  TENANT_MIN_PASSWORD_LENGTH,
+  passwordPolicyError,
+} from "../../utils/passwordPolicy";
 import RightDrawer from "../common/RightDrawer";
 import {
   BUSINESS_CATEGORIES,
@@ -182,6 +187,11 @@ export default function AdminForm({
       return updated;
     });
   }, [mode, initialData, inheritedCountry]);
+
+  // Create mode: the platform sets this company password (AdminCreate rule).
+  const createPasswordError = form.password
+    ? passwordPolicyError(form.password, PLATFORM_MIN_PASSWORD_LENGTH)
+    : null;
 
   // HANDLE CHANGE
   const handleChange = (
@@ -459,10 +469,13 @@ export default function AdminForm({
                   name="password"
                   value={form.password}
                   placeholder="Password"
-                  className="input"
+                  className={`input ${createPasswordError ? "border-red-500" : ""}`}
                   autoComplete="new-password"
                   onChange={handleChange}
                 />
+                <p className={`text-xs mt-1 ${createPasswordError ? "text-red-500" : "text-gray-500"}`}>
+                  {createPasswordError || `At least ${PLATFORM_MIN_PASSWORD_LENGTH} characters.`}
+                </p>
               </div>
               <div>
                 <label>
@@ -502,6 +515,7 @@ export default function AdminForm({
             }}
             showCurrentPassword={isSelfProfile}
             mode={mode}
+            minLength={isSelfProfile ? TENANT_MIN_PASSWORD_LENGTH : PLATFORM_MIN_PASSWORD_LENGTH}
           />
         )}
 
