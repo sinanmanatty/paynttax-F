@@ -16,10 +16,6 @@ export default defineConfig({
       interval: 300,
     },
 
-    hmr: {
-      clientPort: 5173,
-    },
-
     proxy: {
       "/api": {
         target: process.env.VITE_PROXY_TARGET ?? "http://backend:8000",
