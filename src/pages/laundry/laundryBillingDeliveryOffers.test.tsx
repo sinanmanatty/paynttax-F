@@ -63,7 +63,7 @@ describe("Invoice print", () => {
     const raw = buildInvoiceEscPos(payload);
     expect(raw).toContain("INVOICE");
     expect(raw).toContain("SRV-0457");
-    expect(raw).not.toMatch(/[^\x00-\x7F]/); // printer-safe ASCII
+    expect([...raw].every((ch) => ch.charCodeAt(0) <= 0x7f)).toBe(true); // printer-safe ASCII
   });
 });
 
@@ -73,11 +73,10 @@ describe("Offers", () => {
     api.services.mockResolvedValue([{ id: 2, name: "Wash & Iron", is_active: true }]);
     api.saveOffer.mockResolvedValue({});
     renderAt("/laundry/offers", <LaundryOffersPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Create offer" }));
-    const inputs = screen.getAllByRole("textbox");
-    fireEvent.change(inputs[0], { target: { value: "Onam 10%" } });
-    fireEvent.change(inputs[1], { target: { value: "10" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save offer" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Create Offer" }));
+    fireEvent.change(screen.getByLabelText(/^Offer name/), { target: { value: "Onam 10%" } });
+    fireEvent.change(screen.getByLabelText(/^Discount \(%\)/), { target: { value: "10" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(api.saveOffer).toHaveBeenCalledTimes(1));
     expect(api.saveOffer.mock.calls[0][0]).toMatchObject({ name: "Onam 10%", offer_type: "percentage", discount_kind: "percent", discount_value: 10 });
   });

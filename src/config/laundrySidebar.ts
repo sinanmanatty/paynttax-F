@@ -15,15 +15,13 @@ import type { SidebarItem } from "../types/sidebar";
 
 const LAUNDRY = ["LAUNDRY"];
 
+// Opens New Order directly. Orders is reached from the New Order toolbar and the dashboard shortcut.
 const laundryWork: SidebarItem = {
   name: "Laundry",
   icon: Shirt,
-  path: "#",
+  path: "/laundry/new",
+  permission: "LAUNDRY_ORDER",
   requiresCategory: LAUNDRY,
-  children: [
-    { name: "New Order", path: "/laundry/new", permission: "LAUNDRY_ORDER", requiresCategory: LAUNDRY },
-    { name: "Orders", path: "/laundry/new?view=orders", permission: "LAUNDRY_ORDER", requiresCategory: LAUNDRY },
-  ],
 };
 
 const laundryMasters: SidebarItem = {
@@ -54,6 +52,32 @@ const laundryReports: SidebarItem = {
     laundryReport("Pending Orders", "pending"),
     laundryReport("Pending Payments", "outstanding"),
     laundryReport("Service Sales Report", "service-revenue"),
+    laundryReport("Cancelled Orders", "cancelled"),
+  ],
+};
+
+// Report > Accounting Reports: the voucher registers (receipt, payment, journal, contra).
+const accountingReports: SidebarItem = {
+  name: "Accounting Reports",
+  path: "#",
+  permission: "VOUCHER_REGISTER",
+  children: [
+    { name: "Receipt Report", path: "/report/receipt-report", permission: "RECEIPT" },
+    { name: "Payment Report", path: "/report/payment-report", permission: "PAYMENT" },
+    { name: "Journal Report", path: "/report/journal-report", permission: "JOURNAL" },
+    { name: "Contra Report", path: "/report/contra-report", permission: "JOURNAL" },
+  ],
+};
+
+// Report > Books: day book, cash book and bank book, in a category of their own.
+const bookReports: SidebarItem = {
+  name: "Books",
+  path: "#",
+  permission: "REPORT",
+  children: [
+    { name: "Day Book", path: "/report/day-book", permission: "DAY_BOOK_REPORT" },
+    { name: "Cash Book", path: "/report/cash-book", permission: "CASH_BOOK_REPORT" },
+    { name: "Bank Book", path: "/report/bank-book", permission: "BANK_BOOK_REPORT" },
   ],
 };
 
@@ -97,6 +121,8 @@ export const laundrySidebarConfig: Record<string, SidebarItem[]> = {
       permission: "REPORT",
       children: [
         laundryReports,
+        accountingReports,
+        bookReports,
         {
           name: "Tax Report",
           path: "#",
@@ -126,9 +152,6 @@ export const laundrySidebarConfig: Record<string, SidebarItem[]> = {
           ],
         },
         { name: "Ledger Report", path: "/report/ledger-report", permission: "LEDGER_REPORT" },
-        { name: "Day Book Report", path: "/report/day-book", permission: "DAY_BOOK_REPORT" },
-        { name: "Cash Book Report", path: "/report/cash-book", permission: "CASH_BOOK_REPORT" },
-        { name: "Bank Book Report", path: "/report/bank-book", permission: "BANK_BOOK_REPORT" },
         { name: "User Activity Report", path: "/report/user-activity", permission: "USER_ACTIVITY_REPORT" },
         { name: "Audit Report", path: "/report/audit-report", permission: "AUDIT_REPORT" },
         { name: "Branch Report", path: "/report/branch-report", permission: "BRANCH_REPORT" },

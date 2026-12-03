@@ -14,7 +14,6 @@ export type LaundryLineDraft = {
   piece_count?: number;
   rate?: number | null;
   override_reason?: string;
-  is_express?: boolean;
   pieces?: { seq: number; colour?: string; brand?: string; conditions?: { type: string; location?: string }[] }[];
 };
 
@@ -22,10 +21,10 @@ export type LaundryOrderBody = {
   idempotency_key: string;
   branch_id?: number | null;
   customer: { customer_id?: number | null; walk_in?: boolean; country_code?: string | null; mobile?: string; name?: string };
-  is_express: boolean;
   promised_at?: string | null;
   lines: LaundryLineDraft[];
   addons: { addon_id: number; line_ref?: string; qty?: number }[];
+  extra_charges?: { name: string; amount: number }[];
   discount_amount: number;
   payment: { method: string; amount: number; bank_id?: number | null; use_credit?: number };
   client_total?: number;
@@ -50,9 +49,12 @@ export type LaundryTrip = {
 
 export const laundryApi = {
   bootstrap: () => api.get("/laundry/bootstrap").then(unwrap),
+  setupStatus: () => api.get("/laundry/setup/status").then(unwrap),
   getSettings: () => api.get("/laundry/settings").then(unwrap),
   saveSettings: (body: LaundryAny) => api.put("/laundry/settings", body).then(unwrap),
   seed: (serviceTaxId: number | null) => api.post("/laundry/setup/seed", { service_tax_id: serviceTaxId }).then(unwrap),
+  serviceTax: () => api.get("/laundry/service-tax").then(unwrap),
+  applyServiceTax: (taxId: number | null) => api.put("/laundry/service-tax", { tax_id: taxId }).then(unwrap),
 
   garments: () => api.get("/laundry/garment-types").then(unwrap),
   saveGarment: (body: LaundryAny, id?: number) =>
@@ -84,8 +86,16 @@ export const laundryApi = {
   // money: what happens to money already paid -- "payment" (paid back through a Payment voucher in `refund`'s
   // method) or "credit" (kept on the customer's account). "refund" is the legacy reversal.
   cancel: (id: number, reason: string, key: string, money: "payment" | "credit" | "refund" = "refund",
-    refund?: { method: string; bank_id: number | null }) =>
-    api.post(`/laundry/orders/${id}/cancel`, { reason, idempotency_key: key, money, refund }).then(unwrap),
+    refund?: { method: string; bank_id: number | null }, payLater = false) =>
+    api.post(`/laundry/orders/${id}/cancel`, { reason, idempotency_key: key, money, refund, pay_later: payLater }).then(unwrap),
+  // Pay the refund of a cancelled order (a Payment voucher). The amount is fixed by the cancellation.
+  refundOrder: (id: number, body: { method: string; bank_id: number | null; voucher_date: string; narration: string }) =>
+    api.post(`/laundry/orders/${id}/refund`, body).then(unwrap),
+  // Delivered items brought back or damaged: re-wash, or compensation kept as credit / paid back.
+  returnItems: (id: number, body: {
+    idempotency_key: string; mode: "rewash" | "credit" | "refund" | "return"; how?: "refund" | "credit"; reason: string; garment_ids: number[];
+    amount?: number; method?: string; bank_id?: number | null; voucher_date?: string; version?: number;
+  }) => api.post(`/laundry/orders/${id}/return`, body).then(unwrap),
   // Pay customer account credit back through a Payment voucher.
   refundCredit: (customerId: number, body: { idempotency_key: string; amount: number; method: string; bank_id: number | null }) =>
     api.post(`/laundry/customers/${customerId}/refund-credit`, body).then(unwrap),

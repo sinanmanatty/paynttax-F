@@ -110,7 +110,6 @@ export function buildReceiptEscPos(payload: Any): string {
   } else {
     out.push("ORDER\n", CMD.double, `${ascii(r.order_no)}\n`, CMD.normal);
   }
-  if (r.is_express) out.push(CMD.boldOn, "*** EXPRESS ***\n", CMD.boldOff);
   out.push(`${rule(cols)}\n`, CMD.left);
   out.push(`${twoCol(`Order: ${r.order_no}`, r.invoice_no ? `Inv: ${r.invoice_no}` : "", cols)}\n`);
   out.push(`In : ${ascii(String(r.received_at || "").replace("T", " "))}\n`);
@@ -161,7 +160,7 @@ export function buildTagsEscPos(payload: Any, reprint = false): string {
   for (const tag of payload.tags || []) {
     const seq = `${String(tag.piece_seq).padStart(2, "0")}/${tag.pieces_total}${reprint ? " R" : ""}`;
     out.push(CMD.left, CMD.double, `${ascii(tag.token)} `, CMD.normal, `${twoCol(ascii(tag.order_no), seq, cols - 8)}\n`);
-    out.push(CMD.boldOn, `${ascii(tag.garment_label).toUpperCase()}${tag.is_express ? "  EXP" : ""}\n`, CMD.boldOff);
+    out.push(CMD.boldOn, `${ascii(tag.garment_label).toUpperCase()}\n`, CMD.boldOff);
     out.push(`${ascii(tag.service).slice(0, cols)}\n`);
     out.push(`${twoCol(`Due ${ascii(String(tag.due || "").replace("T", " ").slice(5, 16))}`, ascii(tag.branch_name || ""), cols)}\n`);
     if (barcode) out.push(CMD.center, code128(tag.tag_code), "\n", ascii(tag.tag_code), "\n", CMD.left);
@@ -179,7 +178,7 @@ export function buildTokensEscPos(payload: Any, reprint = false): string {
   for (const t of payload.tokens || []) {
     out.push(CMD.center, "TOKEN", t.count > 1 ? ` ${t.seq}/${t.count}` : "", reprint ? " R" : "", "\n");
     out.push(CMD.big, `${ascii(t.token)}\n`, CMD.normal, CMD.boldOn, `${ascii(t.label).toUpperCase()} - ${t.pieces} pcs\n`, CMD.boldOff);
-    out.push(CMD.left, `${twoCol(ascii(t.order_no), t.is_express ? "EXPRESS" : "", cols)}\n`);
+    out.push(CMD.left, `${ascii(t.order_no)}\n`);
     for (const item of t.items || []) out.push(`${twoCol(ascii(item.label), `x${Number(item.qty)}`, cols)}\n`);
     out.push(`${twoCol(`Due ${ascii(String(t.due || "").replace("T", " ").slice(5, 16))}`, ascii(t.branch_name || ""), cols)}\n`);
     if (t.customer_mobile) out.push(`${ascii(t.customer_mobile)}\n`);
@@ -215,7 +214,7 @@ export function buildReceiptHtml(payload: Any): string {
     ${company.address ? `<div class="c">${esc(company.address)}</div>` : ""}
     ${company.tax_number ? `<div class="c">${esc(taxNumberText(payload))}</div>` : ""}
     <hr/>${tokenBlockHtml(r)}
-    ${r.is_express ? '<div class="c b">*** EXPRESS ***</div>' : ""}<hr/>
+    <hr/>
     <div>Order: <b>${esc(r.order_no)}</b>${r.invoice_no ? ` &nbsp; Inv: ${esc(r.invoice_no)}` : ""}</div>
     <div>In: ${esc(String(r.received_at || "").replace("T", " "))}</div>
     <div class="b">Due: ${esc(String(r.promised_at || "").replace("T", " "))}</div>
@@ -248,7 +247,7 @@ export function buildTokensHtml(payload: Any, reprint = false): string {
       <div class="c">TOKEN${t.count > 1 ? ` ${esc(t.seq)}/${esc(t.count)}` : ""}${reprint ? " R" : ""}</div>
       <div class="token c">${esc(t.token)}</div>
       <div class="c b">${esc(String(t.label).toUpperCase())} &middot; ${esc(t.pieces)} pcs</div>
-      <div class="row"><span>${esc(t.order_no)}</span><span class="b">${t.is_express ? "EXPRESS" : ""}</span></div>
+      <div>${esc(t.order_no)}</div>
       ${(t.items || []).map((i: Any) => `<div class="row"><span>${esc(i.label)}</span><span>x${esc(Number(i.qty))}</span></div>`).join("")}
       <div>Due ${esc(String(t.due || "").replace("T", " ").slice(5, 16))} &nbsp; ${esc(t.branch_name || "")}</div>
       ${t.customer_mobile ? `<div>${esc(t.customer_mobile)}</div>` : ""}
@@ -280,7 +279,7 @@ export function buildTagsHtml(payload: Any, reprint = false): string {
     label?.labelWidth ? ` style="width:${Number(label.labelWidth)}mm;min-height:${Number(label.labelHeight || 25)}mm"` : ""}>
       <div class="row"><span class="token">${esc(tag.token)}</span><span>${esc(tag.order_no)}</span>
       <span class="b">${String(tag.piece_seq).padStart(2, "0")}/${esc(tag.pieces_total)}${reprint ? " R" : ""}</span></div>
-      <div class="b">${esc(String(tag.garment_label).toUpperCase())}${tag.is_express ? " &middot; EXP" : ""}</div>
+      <div class="b">${esc(String(tag.garment_label).toUpperCase())}</div>
       <div>${esc(tag.service)}</div>
       <div>Due ${esc(String(tag.due || "").replace("T", " ").slice(5, 16))} &nbsp; ${esc(tag.branch_name || "")}</div>
       ${barcode ? `<div class="c">${tagBarcodeSvg(tag.tag_code)}</div><div class="c code">${esc(tag.tag_code)}</div>`
@@ -632,7 +631,6 @@ export function buildTokenSlipHtml(payload: Any, opts: { reprint?: boolean } = {
       <div class="kind">${title}</div>
       <div class="kind">${head.title}</div>
       <div class="tok${head.title === "ORDER SLIP" ? " order" : ""}">${esc(head.big)}</div>
-      ${r.is_express ? '<div class="kind">*** EXPRESS ***</div>' : ""}
       <div class="note">Due: ${esc(dueShort(r.promised_at))}</div>
       <div class="row2"><span>${esc(r.customer_name || "")}</span><span>${head.title === "ORDER SLIP" ? "" : esc(r.order_no || "")}</span></div>
       ${itemsHtml}
@@ -646,7 +644,6 @@ export function buildTokenSlipHtml(payload: Any, opts: { reprint?: boolean } = {
       <div class="kind">${head.title}</div>
       <div class="tok${head.title === "ORDER SLIP" ? " order" : ""}">${esc(head.big)}</div>
       <div class="tdate" data-slip-part="token-date">${esc(slipDate(r))}</div>
-      ${r.is_express ? '<div class="kind">*** EXPRESS ***</div>' : ""}
       ${head.extra.map((t) => `<div class="it"><span>${esc(t.token)} ${esc(t.label)}</span><span>${esc(t.pieces)} pcs</span></div>`).join("")}
       <hr class="heavy"/>
       ${head.title === "ORDER SLIP" ? "" : kv("Order", r.order_no)}
@@ -705,7 +702,6 @@ export function buildOrderReceiptHtml(payload: Any, opts: { reprint?: boolean } 
       ${head.title === "ORDER SLIP" ? "" : `<div class="kind">${head.title}</div>`}
       <div class="tok${head.title === "ORDER SLIP" ? " order" : ""}">${esc(head.big)}</div>
       <div class="tdate">${esc(slipDate(r))}</div>
-      ${r.is_express ? '<div class="kind">*** EXPRESS ***</div>' : ""}
       ${head.extra.map((t) => `<div class="it"><span>${esc(t.token)} ${esc(t.label)}</span><span>${esc(t.pieces)} pcs</span></div>`).join("")}
       <hr class="heavy"/>
       ${head.title === "ORDER SLIP" ? "" : kv("Order", r.order_no)}
@@ -832,7 +828,6 @@ export function buildTokenSlipEscPos(payload: Any, opts: { reprint?: boolean } =
   const mini = () => {
     const out: string[] = [CMD.center, title, `${head.title}\n`];
     out.push(CMD.boldOn, CMD.big, `${ascii(head.big)}\n`, CMD.normal);
-    if (r.is_express) out.push("*** EXPRESS ***\n");
     out.push(CMD.tall, `Due: ${dueShort(r.promised_at)}\n`, CMD.normal, CMD.boldOff, CMD.left);
     out.push(`${twoCol(ascii(r.customer_name || "").slice(0, cols - 12), head.title === "ORDER SLIP" ? "" : ascii(r.order_no || ""), cols)}\n`);
     out.push(...itemRows());
@@ -843,7 +838,6 @@ export function buildTokenSlipEscPos(payload: Any, opts: { reprint?: boolean } =
     const out: string[] = [...shopHeaderEsc(payload, cols, false), CMD.boldOn, title, CMD.boldOff, `${heavy}\n`];
     out.push(`${head.title}\n`);
     out.push(CMD.boldOn, CMD.big, `${ascii(head.big)}\n`, CMD.normal, `${slipDate(r)}\n`, CMD.boldOff);
-    if (r.is_express) out.push(CMD.boldOn, "*** EXPRESS ***\n", CMD.boldOff);
     out.push(CMD.left);
     for (const t of head.extra) out.push(`${twoCol(`${t.token} ${t.label}`, `${t.pieces} pcs`, cols)}\n`);
     out.push(`${heavy}\n`);
@@ -933,7 +927,6 @@ export function buildOrderReceiptEscPos(payload: Any, opts: { reprint?: boolean 
   out.push(CMD.boldOn, `ORDER RECEIPT${reprint}\n`, CMD.boldOff);
   if (head.title !== "ORDER SLIP") out.push(`${head.title}\n`);
   out.push(CMD.boldOn, CMD.big, `${ascii(head.big)}\n`, CMD.normal, `${slipDate(r)}\n`, CMD.boldOff);
-  if (r.is_express) out.push(CMD.boldOn, "*** EXPRESS ***\n", CMD.boldOff);
   out.push(CMD.left);
   for (const t of head.extra) out.push(`${twoCol(`${t.token} ${t.label}`, `${t.pieces} pcs`, cols)}\n`);
   out.push(`${heavy}\n`);
@@ -1020,7 +1013,6 @@ function detailsEsc(r: Any, cfg: TokenPrintConfig, cols: number): string[] {
 function tokenBlockEsc(r: Any, cols: number): string[] {
   const head = slipHeadline(r);
   const out: string[] = [CMD.center, `${head.title}\n`, CMD.boldOn, CMD.big, `${ascii(head.big)}\n`, CMD.normal, `${slipDate(r)}\n`, CMD.boldOff];
-  if (r.is_express) out.push(CMD.boldOn, "*** EXPRESS ***\n", CMD.boldOff);
   out.push(CMD.left);
   for (const t of head.extra) out.push(`${twoCol(`${t.token} ${t.label}`, `${t.pieces} pcs`, cols)}\n`);
   return out;

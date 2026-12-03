@@ -2,17 +2,28 @@
 // An order keeps the offer and discount it was billed with; editing an offer never changes history.
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
+import { Plus } from "lucide-react";
 import { inputCls, selectCls } from "../../components/Billing/billingStyles";
 import { apiErrorMessage } from "../../utils/apiError";
 import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
-import { Empty, LaundryShell, btnDanger, btnPrimary, btnSecondary, cardCls, tdCls, thCls } from "./LaundryCommon";
+import { Empty, LaundryShell, btnDanger, btnPrimary, btnSecondary, tdCls, thCls } from "./LaundryCommon";
+import { ActiveField, Choice, EditButton, Field, FormSection, MasterDrawer } from "./LaundryMasterUi";
 import { money } from "./laundryFormat";
 
 import Select from "../../components/common/Select";
+function Chip({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
+  return (
+    <button type="button" aria-pressed={on} onClick={onClick}
+      className={`rounded-full border px-3 py-1 text-xs font-medium ${on ? "border-[#0146AD] bg-[#0146AD] text-white" : "border-slate-300 bg-white text-slate-700 hover:border-[#0146AD]"}`}>
+      {label}
+    </button>
+  );
+}
+
 const TYPES: [string, string][] = [
   ["percentage", "Percentage discount"], ["fixed", "Fixed amount discount"], ["service", "Service discount"],
   ["first_order", "First order discount"], ["coupon", "Coupon code"], ["min_order", "Minimum order discount"],
-  ["express", "Express promotion"], ["festival", "Festival / date offer"],
+  ["festival", "Festival / date offer"],
 ];
 const STATUS_TONE: Record<string, string> = {
   ACTIVE: "bg-green-50 text-green-700 border-green-200", UPCOMING: "bg-blue-50 text-blue-700 border-blue-200",
@@ -25,7 +36,11 @@ type Draft = {
   max_discount: string; min_order_amount: string; service_ids: number[]; branch_ids: number[]; customer_scope: string;
   coupon_code: string; start_date: string; end_date: string; is_active: boolean;
 };
-const today = () => new Date().toISOString().slice(0, 10);
+// Local calendar date. toISOString() is UTC, which in India is still yesterday until 05:30.
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 const blank = (): Draft => ({
   name: "", description: "", offer_type: "percentage", discount_kind: "percent", discount_value: "", max_discount: "",
   min_order_amount: "", service_ids: [], branch_ids: [], customer_scope: "all", coupon_code: "", start_date: today(),
@@ -87,63 +102,93 @@ export default function LaundryOffersPage() {
     <LaundryShell tabs="laundryMasters" title="Offers" subtitle="Discounts staff can apply on new orders. Orders keep the discount they were given."
       actions={<>
         <label className="flex items-center gap-1 text-xs text-slate-600"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived</label>
-        <button type="button" className={btnPrimary} onClick={() => setDraft(blank())}>Create offer</button>
+        <button type="button" className={btnPrimary} onClick={() => setDraft(blank())}><Plus size={15} aria-hidden="true" />Create Offer</button>
       </>}>
-      {draft ? (
-        <div className={`${cardCls} mb-3`}>
-          <h2 className="mb-2 text-sm font-semibold text-[#102c57]">{draft.id ? "Edit offer" : "New offer"}</h2>
-          <div className="grid gap-2 md:grid-cols-4">
-            <div className="md:col-span-2"><label className="mb-1 block text-xs text-slate-600">Offer name *</label>
-              <input className={inputCls} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></div>
-            <div><label className="mb-1 block text-xs text-slate-600">Offer type</label>
-              <Select className={selectCls} value={draft.offer_type} onChange={(e) => setDraft({ ...draft, offer_type: e.target.value })}>
-                {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </Select></div>
-            {!fixedKind ? (
-              <div><label className="mb-1 block text-xs text-slate-600">Discount as</label>
-                <Select className={selectCls} value={draft.discount_kind} onChange={(e) => setDraft({ ...draft, discount_kind: e.target.value })}>
-                  <option value="percent">Percentage (%)</option><option value="fixed">Fixed amount</option>
-                </Select></div>
-            ) : null}
-            <div><label className="mb-1 block text-xs text-slate-600">Discount value *</label>
-              <input className={inputCls} inputMode="decimal" value={draft.discount_value} onChange={(e) => setDraft({ ...draft, discount_value: e.target.value })} /></div>
-            <div><label className="mb-1 block text-xs text-slate-600">Maximum discount</label>
-              <input className={inputCls} inputMode="decimal" placeholder="No limit" value={draft.max_discount} onChange={(e) => setDraft({ ...draft, max_discount: e.target.value })} /></div>
-            <div><label className="mb-1 block text-xs text-slate-600">Minimum order amount</label>
-              <input className={inputCls} inputMode="decimal" value={draft.min_order_amount} onChange={(e) => setDraft({ ...draft, min_order_amount: e.target.value })} /></div>
-            <div><label className="mb-1 block text-xs text-slate-600">Coupon code{draft.offer_type === "coupon" ? " *" : ""}</label>
-              <input className={inputCls} value={draft.coupon_code} onChange={(e) => setDraft({ ...draft, coupon_code: e.target.value.toUpperCase() })} /></div>
-            <div><label className="mb-1 block text-xs text-slate-600">Start date</label>
-              <input type="date" className={inputCls} value={draft.start_date} onChange={(e) => setDraft({ ...draft, start_date: e.target.value })} /></div>
-            <div><label className="mb-1 block text-xs text-slate-600">Expiry date</label>
-              <input type="date" className={inputCls} value={draft.end_date} onChange={(e) => setDraft({ ...draft, end_date: e.target.value })} /></div>
-            <div><label className="mb-1 block text-xs text-slate-600">Customers</label>
-              <Select className={selectCls} value={draft.offer_type === "first_order" ? "new" : draft.customer_scope} disabled={draft.offer_type === "first_order"}
-                onChange={(e) => setDraft({ ...draft, customer_scope: e.target.value })}>
-                <option value="all">All customers</option><option value="new">New customers (first order)</option><option value="existing">Returning customers</option>
-              </Select></div>
-            <div className="flex items-end"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.is_active} onChange={(e) => setDraft({ ...draft, is_active: e.target.checked })} /> Active</label></div>
-            <div className="md:col-span-4"><label className="mb-1 block text-xs text-slate-600">Description</label>
-              <input className={inputCls} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></div>
-            <div className="md:col-span-2">
-              <div className="mb-1 text-xs text-slate-600">Applies to services {draft.offer_type === "service" ? "*" : "(none ticked = all services)"}</div>
-              <div className="flex flex-wrap gap-2">{services.map((s) => (
-                <label key={s.id} className="flex items-center gap-1 text-xs"><input type="checkbox" checked={draft.service_ids.includes(s.id)}
-                  onChange={() => setDraft({ ...draft, service_ids: toggle(draft.service_ids, s.id) })} /> {s.name}</label>))}</div>
-            </div>
-            <div className="md:col-span-2">
-              <div className="mb-1 text-xs text-slate-600">Branches (none ticked = all branches)</div>
-              <div className="flex flex-wrap gap-2">{branches.map((b) => (
-                <label key={b.id} className="flex items-center gap-1 text-xs"><input type="checkbox" checked={draft.branch_ids.includes(b.id)}
-                  onChange={() => setDraft({ ...draft, branch_ids: toggle(draft.branch_ids, b.id) })} /> {b.name}</label>))}</div>
-            </div>
-          </div>
-          <div className="mt-3 flex gap-2">
-            <button type="button" className={btnPrimary} disabled={busy || draft.name.trim().length < 2 || !(Number(draft.discount_value) > 0)} onClick={() => void save()}>Save offer</button>
-            <button type="button" className={btnSecondary} onClick={() => setDraft(null)}>Cancel</button>
-          </div>
-        </div>
-      ) : null}
+      <MasterDrawer wide open={!!draft} title={draft?.id ? "Edit Offer" : "Create Offer"} onClose={() => setDraft(null)}
+        onSubmit={() => void save()} saving={busy} submitLabel={draft?.id ? "Save" : "Create"}
+        disabled={!draft || draft.name.trim().length < 2 || !(Number(draft.discount_value) > 0)}>
+        {draft ? (
+          <>
+            <FormSection title="Offer">
+              <Field label="Offer name" required htmlFor="offer-name">
+                <input id="offer-name" className={inputCls} maxLength={80} value={draft.name} placeholder="e.g. Diwali 10% off"
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+              </Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Offer type">
+                  <Select className={selectCls} aria-label="Offer type" value={draft.offer_type} onChange={(e) => setDraft({ ...draft, offer_type: e.target.value })}>
+                    {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    {/* Express was removed: an old express offer still shows its saved type. */}
+                    {draft.offer_type === "express" ? <option value="express">Express promotion (no longer used)</option> : null}
+                  </Select>
+                </Field>
+                <Field label="Customers">
+                  <Select className={selectCls} aria-label="Customers" value={draft.offer_type === "first_order" ? "new" : draft.customer_scope}
+                    disabled={draft.offer_type === "first_order"} onChange={(e) => setDraft({ ...draft, customer_scope: e.target.value })}>
+                    <option value="all">All customers</option><option value="new">New customers (first order)</option><option value="existing">Returning customers</option>
+                  </Select>
+                </Field>
+              </div>
+              <Field label="Description" htmlFor="offer-description" help="For staff; not printed.">
+                <input id="offer-description" className={inputCls} maxLength={300} value={draft.description}
+                  onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
+              </Field>
+            </FormSection>
+            <FormSection title="Discount">
+              {!fixedKind ? (
+                <Choice label="Discount as" value={draft.discount_kind} onChange={(v) => setDraft({ ...draft, discount_kind: v })} options={[
+                  { value: "percent", label: "Percentage (%)", help: "Share of the order" },
+                  { value: "fixed", label: "Fixed amount", help: "Same amount off" },
+                ]} />
+              ) : null}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={`Discount ${(fixedKind ? draft.offer_type === "percentage" : draft.discount_kind === "percent") ? "(%)" : "amount"}`} required htmlFor="offer-value">
+                  <input id="offer-value" className={`${inputCls} text-right`} inputMode="decimal" value={draft.discount_value}
+                    onChange={(e) => setDraft({ ...draft, discount_value: e.target.value.replace(/[^0-9.]/g, "") })} />
+                </Field>
+                <Field label="Maximum discount" htmlFor="offer-max" help="Empty = no limit.">
+                  <input id="offer-max" className={`${inputCls} text-right`} inputMode="decimal" placeholder="No limit" value={draft.max_discount}
+                    onChange={(e) => setDraft({ ...draft, max_discount: e.target.value.replace(/[^0-9.]/g, "") })} />
+                </Field>
+                <Field label="Minimum order amount" htmlFor="offer-min" help="Empty = any order.">
+                  <input id="offer-min" className={`${inputCls} text-right`} inputMode="decimal" value={draft.min_order_amount}
+                    onChange={(e) => setDraft({ ...draft, min_order_amount: e.target.value.replace(/[^0-9.]/g, "") })} />
+                </Field>
+                <Field label="Coupon code" required={draft.offer_type === "coupon"} htmlFor="offer-code" help="Staff type it on New Order.">
+                  <input id="offer-code" className={`${inputCls} font-mono uppercase`} maxLength={30} value={draft.coupon_code}
+                    onChange={(e) => setDraft({ ...draft, coupon_code: e.target.value.toUpperCase().replace(/\s/g, "") })} />
+                </Field>
+              </div>
+            </FormSection>
+            <FormSection title="Valid">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Start date" htmlFor="offer-start">
+                  <input id="offer-start" type="date" className={inputCls} value={draft.start_date} onChange={(e) => setDraft({ ...draft, start_date: e.target.value })} />
+                </Field>
+                <Field label="Expiry date" htmlFor="offer-end" help="Empty = no end.">
+                  <input id="offer-end" type="date" className={inputCls} value={draft.end_date} onChange={(e) => setDraft({ ...draft, end_date: e.target.value })} />
+                </Field>
+              </div>
+              <ActiveField checked={draft.is_active} onChange={(on) => setDraft({ ...draft, is_active: on })}
+                help="Inactive offers are not offered on New Order." />
+            </FormSection>
+            <FormSection title="Applies to">
+              <Field label={`Services${draft.offer_type === "service" ? " (choose at least one)" : ""}`} help="None chosen = all services.">
+                <div className="flex flex-wrap gap-1.5">{services.map((s) => (
+                  <Chip key={s.id} on={draft.service_ids.includes(s.id)} label={s.name}
+                    onClick={() => setDraft({ ...draft, service_ids: toggle(draft.service_ids, s.id) })} />))}</div>
+              </Field>
+              {branches.length > 1 ? (
+                <Field label="Branches" help="None chosen = all branches.">
+                  <div className="flex flex-wrap gap-1.5">{branches.map((b) => (
+                    <Chip key={b.id} on={draft.branch_ids.includes(b.id)} label={b.name}
+                      onClick={() => setDraft({ ...draft, branch_ids: toggle(draft.branch_ids, b.id) })} />))}</div>
+                </Field>
+              ) : null}
+            </FormSection>
+          </>
+        ) : null}
+      </MasterDrawer>
 
       {rows.length ? (
         <div className="overflow-x-auto rounded-lg border border-slate-200">
@@ -163,8 +208,8 @@ export default function LaundryOffersPage() {
                   <td className={`${tdCls} text-right`}>{money(o.sales)}</td>
                   <td className={tdCls}>
                     {o.is_archived ? null : (
-                      <div className="flex gap-1">
-                        <button type="button" className={btnSecondary} onClick={() => edit(o)}>Edit</button>
+                      <div className="flex items-center justify-end gap-1">
+                        <EditButton label={`Edit ${o.name}`} onClick={() => edit(o)} />
                         <button type="button" className={btnSecondary} onClick={() => laundryApi.offerStatus(o.id, !o.is_active).then(load)
                           .catch((error) => toast.error(apiErrorMessage(error, "Failed.")))}>{o.is_active ? "Deactivate" : "Activate"}</button>
                         <button type="button" className={btnDanger} onClick={() => window.confirm(o.times_used ? `Archive ${o.name}? It stays in the history of its orders.` : `Delete ${o.name}?`)

@@ -22,6 +22,18 @@ const SUGGESTIONS = [
   "How do I make a sales return?",
 ];
 
+// Laundry shops ask about orders, tokens and dues, not sales lines or stock.
+const LAUNDRY_SUGGESTIONS = [
+  "Today's orders and money",
+  "Orders ready for pickup",
+  "Late orders",
+  "Who still owes money?",
+  "Revenue by service this month",
+  "Orders per day this week as a chart",
+  "How do I add a garment?",
+  "How do I change the tax?",
+];
+
 const REPLY_LANGUAGES = [
   { code: "auto", label: "Auto" },
   { code: "en", label: "English" },
@@ -35,6 +47,8 @@ const clamp = (val: number, min: number, max: number) => Math.min(Math.max(min, 
 /** Floating read-only ERP assistant for company admins and staff. Draggable across the ERP and can be disabled in Settings. */
 export default function AssistantWidget() {
   const role = useAuthStore((s) => s.role);
+  const laundry = useAuthStore((s) => s.businessCategory) === "LAUNDRY";
+  const suggestions = laundry ? LAUNDRY_SUGGESTIONS : SUGGESTIONS;
   const navigate = useNavigate();
   const { language: uiLanguage } = useLanguage();
   const [replyLanguage, setReplyLanguage] = useState(() => localStorage.getItem("assistant-language") || "auto");
@@ -378,10 +392,12 @@ export default function AssistantWidget() {
             {messages.length === 0 && (
               <div className="space-y-2">
                 <div className="text-slate-500">
-                  Ask about sales, purchases, customers, suppliers, stock, accounts, reports, or how to use the ERP.
+                  {laundry
+                    ? "Ask about orders, tokens, payments, money due, reports, or how to use the app."
+                    : "Ask about sales, purchases, customers, suppliers, stock, accounts, reports, or how to use the ERP."}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {SUGGESTIONS.map((s) => (
+                  {suggestions.map((s) => (
                     <button
                       key={s}
                       type="button"

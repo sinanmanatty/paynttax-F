@@ -1,5 +1,5 @@
 // Laundry > New Order (spec v5 section 9): mobile lookup, quick customer,
-// garment tiles, services, per-kg lines, express, pay now, confirm & print.
+// garment tiles, services, per-kg lines, pay now, confirm & print.
 // Prices and totals come from the server (preview); the draft survives a
 // refresh (sessionStorage) and its request key makes a retry safe.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -39,7 +39,6 @@ type Draft = {
   customerCredit?: number;
   useCredit?: boolean;
   lines: LaundryLineDraft[];
-  isExpress: boolean;
   promisedAt: string;
   discount: number;
   payMethod: string;
@@ -47,6 +46,7 @@ type Draft = {
   bankId: number | null;
   notes: string;
   addons?: { addon_id: number; line_ref?: string }[];
+  extraCharges?: { name: string; amount: string }[];
   orderType?: LaundryOrderType;
   pickup?: LaundryTrip;
   delivery?: LaundryTrip;
@@ -59,13 +59,23 @@ const ORDER_TYPES: [LaundryOrderType, string][] = [
 ];
 const hasPickup = (t?: string) => t === "pickup" || t === "pickup_delivery";
 const hasDelivery = (t?: string) => t === "delivery" || t === "pickup_delivery";
+const FEE_PICKUP = "Pickup fee";
+const FEE_DELIVERY = "Delivery fee";
+// Pickup / delivery fees are typed in the trip popup and billed as extra-charge lines. Empty or 0 adds nothing.
+const withTripFees = (charges: { name: string; amount: string }[], type: string | undefined, pickupFee: string, deliveryFee: string) => {
+  const rest = charges.filter((c) => c.name !== FEE_PICKUP && c.name !== FEE_DELIVERY);
+  const fees: { name: string; amount: string }[] = [];
+  if (hasPickup(type) && Number(pickupFee) > 0) fees.push({ name: FEE_PICKUP, amount: String(Number(pickupFee)) });
+  if (hasDelivery(type) && Number(deliveryFee) > 0) fees.push({ name: FEE_DELIVERY, amount: String(Number(deliveryFee)) });
+  return [...fees, ...rest].slice(0, 5);
+};
 
 const CONDITION_TYPES = ["stain", "tear", "hole", "missing button", "colour fade", "burn", "shrink", "other"];
 const CONDITION_PLACES = ["", "collar", "cuff", "front", "back", "sleeve", "pocket", "hem"];
 
 const emptyDraft = (country: string): Draft => ({
   key: newRequestKey(), country, mobile: "", name: "", customerId: null, customerLabel: "", lines: [],
-  isExpress: false, promisedAt: "", discount: 0, payMethod: "CASH", payAmount: 0, bankId: null, notes: "",
+  promisedAt: "", discount: 0, payMethod: "CASH", payAmount: 0, bankId: null, notes: "",
 });
 
 function loadDraft(): Draft | null {
@@ -96,9 +106,11 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
   const [pm, setPm] = useState<{ amount: number; method: string; bankId: number | null }>({ amount: 0, method: "CASH", bankId: null });
   const [custModal, setCustModal] = useState(false);
   const [optsOpen, setOptsOpen] = useState(false);
+  const [viewAll, setViewAll] = useState(false);
   // Pickup / delivery details are filled in a popup, not inside the cart.
   const [tripFor, setTripFor] = useState<LaundryOrderType | null>(null);
   const [tripEdit, setTripEdit] = useState<{ pickup: LaundryTrip; delivery: LaundryTrip }>({ pickup: {}, delivery: {} });
+  const [tripFee, setTripFee] = useState({ pickup: "", delivery: "" });
   const [tripTried, setTripTried] = useState(false);
   const [pendingTrip, setPendingTrip] = useState<LaundryOrderType | null>(null);
   const [mName, setMName] = useState("");
@@ -144,10 +156,12 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
         : !draft.newCustomer
           ? { customer_id: null, walk_in: true, country_code: draft.country }
           : { customer_id: null, country_code: draft.country, mobile: draft.mobile, name: draft.name },
-      is_express: false,
       promised_at: null,
       lines: draft.lines,
       addons: draft.addons ?? [],
+      // Rows left completely empty are skipped; a half-filled row goes to the server, which says what is missing.
+      extra_charges: (draft.extraCharges ?? []).filter((c) => c.name.trim() || c.amount.trim())
+        .map((c) => ({ name: c.name.trim(), amount: Number(c.amount) || 0 })),
       discount_amount: Number(draft.discount || 0),
       payment: { method: draft.payMethod, amount: Number(draft.payAmount || 0), bank_id: draft.bankId, use_credit: 0 },
       notes: draft.notes || undefined,
@@ -176,7 +190,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
         .catch(() => setOffers([]));
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [JSON.stringify(body?.lines), JSON.stringify(body?.addons), body?.is_express, body?.customer?.customer_id, body?.coupon_code]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(body?.lines), JSON.stringify(body?.addons), JSON.stringify(body?.extra_charges), body?.customer?.customer_id, body?.coupon_code]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Server preview is the price authority (debounced).
   useEffect(() => {
@@ -197,7 +211,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
         });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [JSON.stringify(body?.lines), JSON.stringify(body?.addons), body?.is_express, body?.discount_amount, body?.customer?.customer_id, body?.offer_id, body?.coupon_code]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(body?.lines), JSON.stringify(body?.addons), JSON.stringify(body?.extra_charges), body?.discount_amount, body?.customer?.customer_id, body?.offer_id, body?.coupon_code]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const phone = draft && !draft.customerId ? normalizeMobile(draft.mobile, draft.country) : null;
   const total = Number(preview?.grand_total || 0);
@@ -230,7 +244,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
       laundryApi.lookup(text, draft?.country || "IN").then((data: LaundryAny) => setFound(data?.customers || [])).catch(() => setFound([]));
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [q, draft?.country]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q, draft?.country]);
 
   // Simple "new customer" form: mobile + name. The customer is created with the order at checkout.
   const mPhone = normalizeMobile(mMobile, draft?.country);
@@ -260,7 +274,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
   const closeCustModal = () => {
     setCustModal(false);
     // Pickup/delivery needs a customer: without one, go back to walk-in.
-    setDraft((d) => (d && !d.customerId && !(d.newCustomer && d.name.trim().length >= 2) ? { ...d, newCustomer: false, orderType: "walk_in" } : d));
+    setDraft((d) => (d && !d.customerId && !(d.newCustomer && d.name.trim().length >= 2) ? { ...d, newCustomer: false, orderType: "walk_in", extraCharges: withTripFees(d.extraCharges ?? [], "walk_in", "", "") } : d));
   };
   const saveNewCustomer = () => {
     if (!mPhone.ok || mName.trim().length < 2) return;
@@ -271,13 +285,15 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
   const openTrip = (type: LaundryOrderType) => {
     if (!draft) return;
     setTripEdit({ pickup: { contact: draft.mobile || "", ...(draft.pickup ?? {}) }, delivery: { ...(draft.delivery ?? {}) } });
+    const feeOf = (name: string) => (draft.extraCharges ?? []).find((c) => c.name === name)?.amount ?? "";
+    setTripFee({ pickup: feeOf(FEE_PICKUP), delivery: feeOf(FEE_DELIVERY) });
     setTripTried(false);
     setTripFor(type);
   };
   const chooseOrderType = (type: LaundryOrderType) => {
     if (!draft) return;
     if (type === "walk_in") {
-      update({ orderType: "walk_in" });
+      update({ orderType: "walk_in", extraCharges: withTripFees(draft.extraCharges ?? [], "walk_in", "", "") });
       return;
     }
     if (!draft.customerId && !draft.newCustomer) {
@@ -448,7 +464,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
       </span>
       <button type="button" className="text-xs font-semibold text-[#0146AD]"
         onClick={() => update({ customerId: null, customerLabel: "", mobile: "", name: "", newCustomer: false, orderType: "walk_in",
-          customerDue: 0, customerCredit: 0, useCredit: false })}>Change</button>
+          extraCharges: withTripFees(draft.extraCharges ?? [], "walk_in", "", ""), customerDue: 0, customerCredit: 0, useCredit: false })}>Change</button>
     </div>
   ) : (
     <div className="relative">
@@ -526,11 +542,73 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
       orderType: tripFor,
       pickup: hasPickup(tripFor) ? tp : draft.pickup,
       delivery: hasDelivery(tripFor) ? td : draft.delivery,
+      extraCharges: withTripFees(draft.extraCharges ?? [], tripFor, tripFee.pickup, tripFee.delivery),
     });
     setTripFor(null);
   };
   const fieldErr = (bad: boolean) => (tripTried && bad ? "border-red-400" : "");
   const label = (text: string) => <label className="mb-1 block text-xs font-medium text-slate-600">{text}</label>;
+  const itemsForm = viewAll ? (
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-3" role="dialog" aria-label="All order items">
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-lg bg-white p-4 shadow-xl">
+        <div className="mb-2 flex items-start justify-between">
+          <div>
+            <div className="text-base font-bold text-[#102c57]">Order items ({draft?.lines.length ?? 0})</div>
+            <div className="text-xs text-slate-500">{draft?.customerLabel || draft?.name || "Walk-in"}</div>
+          </div>
+          <button type="button" aria-label="Close" className="rounded p-1 text-slate-500 hover:bg-slate-100" onClick={() => setViewAll(false)}><X size={16} /></button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-600">
+              <tr><th className="hidden px-2 py-1 sm:table-cell">#</th><th className="px-2 py-1">Item</th><th className="hidden px-2 py-1 sm:table-cell">Service</th><th className="px-2 py-1 text-center">Qty</th><th className="hidden px-2 py-1 text-right sm:table-cell">Rate</th><th className="px-2 py-1 text-right">Amount</th><th className="w-8" /></tr>
+            </thead>
+            <tbody>
+              {(draft?.lines ?? []).map((line, i) => {
+                const service = services.get(line.service_id);
+                const garment = line.garment_type_id ? garments.get(line.garment_type_id) : null;
+                const priced = previewLine(line.client_ref);
+                const perKg = service?.pricing_basis === "per_kg";
+                return (
+                  <tr key={line.client_ref} className="border-t border-slate-100">
+                    <td className="hidden px-2 py-1.5 text-slate-500 sm:table-cell">{i + 1}</td>
+                    <td className="px-2 py-1.5 font-semibold text-[#102c57]">{garment ? garment.name : service?.name}{garment ? <div className="text-xs font-normal text-slate-500 sm:hidden">{service?.name}</div> : null}</td>
+                    <td className="hidden px-2 py-1.5 text-slate-600 sm:table-cell">{garment ? service?.name : perKg ? "per kg" : ""}</td>
+                    <td className="px-2 py-1.5">
+                      {perKg ? <span className="block text-center">{Number(line.qty)} kg</span> : (
+                        <div className="flex items-center justify-center gap-1">
+                          <button type="button" className={`${btnSecondary} h-7 w-7 px-0 text-[#102c57]`} aria-label="Less" onClick={() => line.qty > 1 && setLine(line.client_ref, { qty: Number(line.qty) - 1 })}><Minus size={14} strokeWidth={3} /></button>
+                          <span className="w-8 text-center">{Number(line.qty)}</span>
+                          <button type="button" className={`${btnSecondary} h-7 w-7 px-0 text-[#102c57]`} aria-label="More" onClick={() => setLine(line.client_ref, { qty: Math.min(200, Number(line.qty) + 1) })}><Plus size={14} strokeWidth={3} /></button>
+                        </div>
+                      )}
+                    </td>
+                    <td className="hidden px-2 py-1.5 text-right text-slate-600 sm:table-cell">{priced ? money(priced.rate) : "-"}</td>
+                    <td className="px-2 py-1.5 text-right font-semibold">{priced ? money(priced.amount) : "-"}</td>
+                    <td className="px-1 py-1.5">
+                      <button type="button" aria-label="Remove line" className="text-slate-400 hover:text-red-600"
+                        onClick={() => draft && update({ lines: draft.lines.filter((l) => l.client_ref !== line.client_ref) })}><Trash2 size={14} /></button>
+                    </td>
+                  </tr>
+                );
+              })}
+              {(preview?.addons ?? []).map((a: LaundryAny, i: number) => (
+                <tr key={`ad${i}`} className="border-t border-slate-100 text-slate-600">
+                  <td className="hidden px-2 py-1.5 sm:table-cell" /><td className="px-2 py-1.5" colSpan={2}>+ {a.name}{Number(a.qty) > 1 ? ` x${Number(a.qty)}` : ""}</td><td className="hidden sm:table-cell" colSpan={2} />
+                  <td className="px-2 py-1.5 text-right">{money(a.amount)}</td><td />
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="mt-2 flex items-center justify-between border-t border-slate-200 pt-2 text-sm">
+          <span className="text-slate-600">{preview?.pieces_total ?? 0} pieces</span>
+          <span className="text-lg font-bold text-[#102c57]">Total {money(total)}</span>
+        </div>
+        <button type="button" className={`${btnPrimary} mt-2 h-10 w-full`} onClick={() => setViewAll(false)}>Done</button>
+      </div>
+    </div>
+  ) : null;
   const tripForm = tripFor ? (
     <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-3" role="dialog" aria-label="Pickup and delivery details">
       <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-4 shadow-xl">
@@ -557,7 +635,9 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
                 <Select className={selectCls} aria-label="Pickup staff" value={tp.staff_id ?? ""} onChange={(e) => setTp({ staff_id: e.target.value ? Number(e.target.value) : null })}>
                   <option value="">Assign later</option>{staff.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                 </Select></div>
-              <div className="col-span-2">{label("Notes")}
+              <div>{label("Pickup fee")}
+                <input className={inputCls} inputMode="decimal" aria-label="Pickup fee" placeholder="0" value={tripFee.pickup} onChange={(e) => setTripFee((f) => ({ ...f, pickup: e.target.value.replace(/[^0-9.]/g, "") }))} /></div>
+              <div>{label("Notes")}
                 <input className={inputCls} placeholder="Landmark, gate code…" value={tp.notes ?? ""} onChange={(e) => setTp({ notes: e.target.value })} /></div>
             </div>
           </section>
@@ -581,7 +661,9 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
                 <Select className={selectCls} aria-label="Delivery staff" value={td.staff_id ?? ""} onChange={(e) => setTd({ staff_id: e.target.value ? Number(e.target.value) : null })}>
                   <option value="">Assign later</option>{staff.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                 </Select></div>
-              <div>{label("Notes")}
+              <div>{label("Delivery fee")}
+                <input className={inputCls} inputMode="decimal" aria-label="Delivery fee" placeholder="0" value={tripFee.delivery} onChange={(e) => setTripFee((f) => ({ ...f, delivery: e.target.value.replace(/[^0-9.]/g, "") }))} /></div>
+              <div className="col-span-2">{label("Notes")}
                 <input className={inputCls} value={td.notes ?? ""} onChange={(e) => setTd({ notes: e.target.value })} /></div>
             </div>
           </section>
@@ -594,6 +676,11 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
       </div>
     </div>
   ) : null;
+
+  const extraCharges = draft.extraCharges ?? [];
+  const setCharge = (index: number, patch: Partial<{ name: string; amount: string }>) =>
+    update({ extraCharges: extraCharges.map((c, k) => (k === index ? { ...c, ...patch } : c)) });
+  const extraTotal = (preview?.addons ?? []).filter((a: LaundryAny) => a.is_extra).reduce((sum: number, a: LaundryAny) => sum + Number(a.amount || 0), 0);
 
   const optsForm = optsOpen ? (
     <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-3" role="dialog" aria-label="More options">
@@ -626,6 +713,30 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
               {draft.offerId || draft.couponCode ? <p className="mt-1 text-xs text-slate-500">Remove the offer or coupon to give a manual discount.</p> : null}
             </div>
           ) : null}
+          <div>
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-600">Extra charges</span>
+              {extraCharges.length < 5 ? (
+                <button type="button" className="text-xs font-semibold text-[#0146AD] hover:underline"
+                  onClick={() => update({ extraCharges: [...extraCharges, { name: "", amount: "" }] })}>+ Add charge</button>
+              ) : null}
+            </div>
+            {extraCharges.length ? extraCharges.map((c, i) => (
+              <div key={i} className="mb-1.5 flex items-center gap-2">
+                <input className={inputCls} aria-label={`Extra charge ${i + 1} name`} placeholder="e.g. Urgent, special handling" maxLength={60}
+                  value={c.name} onChange={(e) => setCharge(i, { name: e.target.value })} />
+                <input className={`${inputCls} !w-28 shrink-0 text-right`} aria-label={`Extra charge ${i + 1} amount`} inputMode="decimal" placeholder="0.00"
+                  value={c.amount} onChange={(e) => setCharge(i, { amount: e.target.value.replace(/[^0-9.]/g, "") })} />
+                <button type="button" aria-label={`Remove extra charge ${i + 1}`} className="shrink-0 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-red-600"
+                  onClick={() => update({ extraCharges: extraCharges.filter((_, k) => k !== i) })}><X size={15} /></button>
+              </div>
+            )) : <p className="text-xs text-slate-500">A one-off charge on this order, billed with the services.</p>}
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="laundry-narration">Narration</label>
+            <textarea id="laundry-narration" className={`${inputCls} !h-16 resize-none py-2`} maxLength={500} placeholder="Note for staff. Not printed for the customer."
+              value={draft.notes ?? ""} onChange={(e) => update({ notes: e.target.value })} />
+          </div>
           {previewError ? <p className="text-xs text-red-600">{previewError}</p> : null}
         </div>
         <button type="button" className={`${btnPrimary} mt-4 h-10 w-full`} onClick={() => setOptsOpen(false)}>Done</button>
@@ -717,9 +828,9 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
                     <span className={`text-xs ${price === null ? "text-red-500" : "text-slate-500"}`}>{price === null ? "no price" : money(price)}</span>
                   </button>
                   {canEditPrices ? (
-                    <button type="button" aria-label={`Edit prices for ${g.name}`} title="Edit prices (Price List)"
+                    <button type="button" aria-label={`Edit prices for ${g.name}`} title="Edit prices"
                       className="absolute right-1.5 top-1.5 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-[#0146AD]"
-                      onClick={() => navigate("/laundry/masters/price-list")}><Pencil size={13} /></button>
+                      onClick={() => navigate(`/laundry/masters/price-list?garment=${g.id}`)}><Pencil size={13} /></button>
                   ) : null}
                 </div>
               );
@@ -736,7 +847,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
           </div>
         </div>
 
-        <div className={`${cardCls} flex min-h-0 flex-col gap-2`}>
+        <div id="current-order" className={`${cardCls} flex min-h-0 flex-col gap-2`}>
           <div className="flex shrink-0 items-center justify-between gap-2">
             <div>
               <h2 className="flex items-center gap-2 text-base font-bold text-[#102c57]">
@@ -748,6 +859,10 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
                 )}
               </h2>
             </div>
+            {draft.lines.length > 1 ? (
+              <button type="button" className="rounded border border-[#0146AD] px-2 py-0.5 text-xs font-semibold text-[#0146AD] hover:bg-blue-50"
+                onClick={() => setViewAll(true)}>View all ({draft.lines.length})</button>
+            ) : null}
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
           <div>
@@ -867,24 +982,25 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
             <span className="font-semibold text-[#0146AD]">More options</span>
             <span className="min-w-0 truncate text-xs text-slate-500">
               {[draft.offerId ? offers.find((o) => o.id === draft.offerId)?.name ?? "Offer" : "",
-                draft.couponCode ? `Coupon ${draft.couponCode}` : "", Number(draft.discount) ? `Discount ${money(draft.discount)}` : ""].filter(Boolean).join(" · ") || "Offer, coupon, discount"}
+                draft.couponCode ? `Coupon ${draft.couponCode}` : "", Number(draft.discount) ? `Discount ${money(draft.discount)}` : "",
+                extraTotal ? `Extra ${money(extraTotal)}` : "", (draft.notes ?? "").trim() ? "Note" : ""].filter(Boolean).join(" · ") || "Offer, discount, extra charge, note"}
             </span>
           </button>
           <div className="shrink-0 space-y-1 border-t border-slate-200 pt-2 text-sm">
             <div className="flex justify-between"><span>Total pieces</span><span className="font-semibold">{preview?.pieces_total ?? 0}</span></div>
+            {extraTotal ? <div className="flex justify-between text-slate-600"><span>Extra charges</span><span>{money(extraTotal)}</span></div> : null}
             <div className="flex justify-between"><span>Sub-total</span><span>{money(preview?.sub_total)}</span></div>
-            {Number(preview?.express_extra) ? <div className="flex justify-between"><span>Express charge</span><span>{money(preview.express_extra)}</span></div> : null}
             {preview?.offer ? (
               <div className="flex justify-between text-green-700"><span>{preview.offer.name}</span><span>-{money(preview.offer.discount)}</span></div>
             ) : null}
-            <div className="flex justify-between"><span>Tax ({preview?.tax_mode === "exclusive" ? "excl" : "incl"})</span><span>{money(preview?.tax_amount)}</span></div>
+            {Number(preview?.tax_amount) > 0 ? <div className="flex justify-between"><span>Tax ({preview?.tax_mode === "exclusive" ? "excl" : "incl"})</span><span>{money(preview?.tax_amount)}</span></div> : null}
             <div className="flex justify-between text-lg font-bold text-[#102c57]"><span>Total</span><span>{money(total)}</span></div>
             {creditUsed ? (
               <div className="flex justify-between text-sm font-semibold text-green-700"><span>Customer credit used</span><span>-{money(creditUsed)}</span></div>
             ) : null}
             {draft.lines.length && preview ? (
               <div className="text-xs text-slate-500">
-                {preview.is_express ? <span className="font-semibold text-amber-700">Express · </span> : null}Ready by {new Date(Date.now() + Number(preview.max_tat_hours || 0) * 3600000)
+                Ready by {new Date(Date.now() + Number(preview.max_tat_hours || 0) * 3600000)
                   .toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
               </div>
             ) : null}
@@ -904,7 +1020,19 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
         </div>
       </div>
       {custForm}
+      {draft.lines.length > 0 ? <div aria-hidden="true" className="h-16 shrink-0 lg:hidden" /> : null}
+      {draft.lines.length > 0 ? (
+        <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 border-t border-slate-200 bg-white px-3 py-2 shadow-[0_-2px_8px_rgba(0,0,0,0.08)] lg:hidden">
+          <div className="text-sm leading-tight">
+            <div className="font-semibold text-[#102c57]">{preview?.pieces_total ?? draft.lines.length} pieces</div>
+            <div className="text-base font-bold text-[#102c57]">{money(total)}</div>
+          </div>
+          <button type="button" className={`${btnPrimary} h-10 px-4 text-sm`}
+            onClick={() => document.getElementById("current-order")?.scrollIntoView({ behavior: "smooth", block: "start" })}>View order</button>
+        </div>
+      ) : null}
       {tripForm}
+      {itemsForm}
       {optsForm}
       {payForm}
       {refundOpen && draft.customerId ? (

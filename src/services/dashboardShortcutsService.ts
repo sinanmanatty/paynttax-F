@@ -104,6 +104,7 @@ const LAUNDRY_PAGES: DashboardShortcutItem[] = [
   laundryPage("laundry-report-pending", "Pending Orders", "/laundry/reports?report=pending", "Clock", "LAUNDRY_REPORT", "Orders not yet handed over", "Reports"),
   laundryPage("laundry-report-outstanding", "Pending Payments", "/laundry/reports?report=outstanding", "WalletCards", "LAUNDRY_REPORT", "Orders with a balance to collect", "Reports"),
   laundryPage("laundry-report-service-revenue", "Service Sales Report", "/laundry/reports?report=service-revenue", "TrendingUp", "LAUNDRY_REPORT", "Sales by service", "Reports"),
+  laundryPage("laundry-report-cancelled", "Cancelled Orders", "/laundry/reports?report=cancelled", "Undo2", "LAUNDRY_REPORT", "Orders cancelled in a period", "Reports"),
   laundryPage("laundry-settings", "Laundry Settings", "/laundry/settings", "Wrench", "LAUNDRY_SETTINGS", "Workflow, tokens and order rules", "Settings"),
 ];
 
@@ -935,7 +936,10 @@ export function isShortcutForCategory(
 ): boolean {
   if (businessCategory === "LAUNDRY") {
     const nav = laundrySidebarConfig[role || "admin"] ?? laundrySidebarConfig.admin;
-    return collectPaths(nav, new Set()).has(page.path);
+    const paths = collectPaths(nav, new Set());
+    // Orders is a view of the New Order page, so it has no sidebar entry of its own.
+    if (paths.has("/laundry/new")) paths.add("/laundry/new?view=orders");
+    return paths.has(page.path);
   }
   return !page.requiresCategory || (!!businessCategory && page.requiresCategory.includes(businessCategory));
 }

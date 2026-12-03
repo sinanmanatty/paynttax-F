@@ -17,7 +17,7 @@ const payload = (token: Record<string, unknown> = {}, receipt: Record<string, un
   receipt: {
     token: "007", tokens: [], order_no: "LO-00042", invoice_no: "SRV-0042", customer_name: "Sajjad",
     customer_mobile: "+91 98xxxxx210", received_at: "2026-11-30T10:15", promised_at: "2026-12-02T18:00",
-    pieces_total: 5, is_express: false, grand_total: 998,
+    pieces_total: 5, grand_total: 998,
     lines: [
       { description: "Shirt - Wash & Iron", pricing_basis: "per_unit", qty: 3, piece_count: 3 },
       { description: "Wash & Fold", pricing_basis: "per_kg", qty: 3.5, piece_count: 2 },

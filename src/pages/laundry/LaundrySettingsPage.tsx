@@ -1,30 +1,73 @@
-// Laundry Settings and one-time setup (spec v5 sections 7.3, 8.6, 11.10).
+// Laundry Settings (spec v5 sections 7.3, 8.6, 11.10), one section at a time.
 // Printer, paper width, QR and label size stay in the existing Print settings.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import api from "../../api/api";
+import { Clock, MessageSquare, Receipt, Tag, Wallet, Wrench } from "lucide-react";
 import { inputCls, selectCls } from "../../components/Billing/billingStyles";
 import { apiErrorMessage } from "../../utils/apiError";
 import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
-import { LaundryShell, btnPrimary, cardCls } from "./LaundryCommon";
+import { LaundryShell, btnPrimary, btnSecondary, cardCls } from "./LaundryCommon";
+import LaundryServiceTax from "./LaundryServiceTax";
 
 import Select from "../../components/common/Select";
+
+const SECTIONS = [
+  { key: "orders", label: "Orders", icon: Clock, title: "Orders and delivery time", help: "Due dates and handover rules." },
+  { key: "pricing", label: "Pricing", icon: Wallet, title: "Pricing", help: "How tax and small orders are charged." },
+  { key: "tags", label: "Tokens & Tags", icon: Tag, title: "Tokens and tags", help: "What gets printed for the customer and the clothes." },
+  { key: "receipt", label: "Receipt", icon: Receipt, title: "Receipt", help: "Privacy and terms on the order receipt." },
+  { key: "message", label: "Ready Message", icon: MessageSquare, title: "Ready message", help: "Text sent to the customer when an order is ready." },
+  { key: "setup", label: "Defaults", icon: Wrench, title: "Default services and garments", help: "Add back any standard item that is missing." },
+] as const;
+
+type SectionKey = (typeof SECTIONS)[number]["key"];
+
+const PLACEHOLDERS: Record<string, string> = {
+  "{name}": "Anil", "{token}": "007", "{order_no}": "LO-00007", "{pieces}": "5", "{balance}": "120.00", "{shop}": "your shop",
+};
+
+function Row({ label, help, children }: { label: string; help?: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-slate-800">{label}</p>
+        {help ? <p className="text-xs text-slate-500">{help}</p> : null}
+      </div>
+      <div className="shrink-0">{children}</div>
+    </div>
+  );
+}
+
+function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
+      className={`relative h-6 w-11 rounded-full transition-colors ${checked ? "bg-[#0146AD]" : "bg-slate-300"}`}>
+      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${checked ? "left-[22px]" : "left-0.5"}`} />
+    </button>
+  );
+}
+
 export default function LaundrySettingsPage() {
+  const [params, setParams] = useSearchParams();
   const [settings, setSettings] = useState<LaundryAny>(null);
-  const [taxes, setTaxes] = useState<LaundryAny[]>([]);
-  const [taxId, setTaxId] = useState("");
+  const [saved, setSaved] = useState("");
+  const [serviceTax, setServiceTax] = useState("");
   const [busy, setBusy] = useState(false);
+  const section = SECTIONS.find((s) => s.key === params.get("section")) ?? SECTIONS[0];
+
+  const loaded = (value: LaundryAny) => { setSettings(value); setSaved(JSON.stringify(value)); };
 
   useEffect(() => {
-    laundryApi.getSettings().then(setSettings).catch((e) => toast.error(apiErrorMessage(e, "Could not load settings.")));
-    api.get("/tax").then((r) => setTaxes(r.data?.data || r.data || [])).catch(() => setTaxes([]));
+    laundryApi.getSettings().then(loaded).catch((e) => toast.error(apiErrorMessage(e, "Could not load settings.")));
+    laundryApi.serviceTax().then((t: LaundryAny) => setServiceTax(t.label)).catch(() => setServiceTax(""));
   }, []);
 
   const set = (patch: LaundryAny) => setSettings((s: LaundryAny) => ({ ...s, ...patch }));
   const save = async () => {
     setBusy(true);
     try {
-      setSettings(await laundryApi.saveSettings(settings));
+      loaded(await laundryApi.saveSettings(settings));
       toast.success("Laundry settings saved");
     } catch (error) {
       toast.error(apiErrorMessage(error, "Could not save."));
@@ -35,9 +78,11 @@ export default function LaundrySettingsPage() {
   const seed = async () => {
     setBusy(true);
     try {
-      const result = await laundryApi.seed(taxId ? Number(taxId) : null);
-      setSettings(result.settings);
-      toast.success("Defaults ready. Now enter prices in Laundry Masters → Price List.");
+      // After setup the server ignores this and uses the services' current tax.
+      const result = await laundryApi.seed(null);
+      // Only the setup fields change on the server; keep edits not yet saved in other sections.
+      set({ seeded: result.settings.seeded, seeded_at: result.settings.seeded_at, min_charge_product_id: result.settings.min_charge_product_id });
+      toast.success("Missing defaults added. Check prices in Laundry Masters → Price List.");
     } catch (error) {
       toast.error(apiErrorMessage(error, "Setup failed."));
     } finally {
@@ -46,66 +91,132 @@ export default function LaundrySettingsPage() {
   };
 
   if (!settings) return <LaundryShell page="laundry_settings" tabs={null} title="Laundry Settings"><p className="text-sm text-slate-500">Loading…</p></LaundryShell>;
-  const check = (field: string, label: string) => (
-    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!settings[field]} onChange={(e) => set({ [field]: e.target.checked })} /> {label}</label>
-  );
-  const num = (field: string, label: string) => (
-    <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">{label}</span>
-      <input className={inputCls} inputMode="decimal" value={settings[field] ?? ""} onChange={(e) => set({ [field]: e.target.value === "" ? null : Number(e.target.value) })} /></label>
-  );
+  const dirty = JSON.stringify(settings) !== saved;
 
-  return (
-    <LaundryShell page="laundry_settings" tabs={null} title="Laundry Settings"
-      subtitle="Printer, paper width (58/80 mm), QR code and label size are set in Settings → Print."
-      actions={<button type="button" className={btnPrimary} disabled={busy} onClick={() => void save()}>Save</button>}>
-      <div className={`${cardCls} mb-3`}>
-        <h2 className="mb-2 text-sm font-semibold text-[#102c57]">Set up defaults {settings.seeded ? "(done)" : ""}</h2>
-        <p className="mb-2 text-xs text-slate-500">Creates the Laundry services, garments, add-ons and order numbering. Uses the tax you choose; no tax is created and no price is invented. Safe to run again.</p>
-        <div className="flex flex-wrap gap-2">
-          <Select className={`${selectCls} max-w-xs`} value={taxId} onChange={(e) => setTaxId(e.target.value)}>
-            <option value="">No tax on services</option>
-            {taxes.map((t: LaundryAny) => <option key={t.id} value={t.id}>{t.tax_name ?? t.name} ({t.sales_rate ?? t.rate}%)</option>)}
-          </Select>
-          <button type="button" className={btnPrimary} disabled={busy} onClick={() => void seed()}>Set up defaults</button>
-        </div>
-      </div>
-      <div className="grid gap-3 md:grid-cols-2">
-        <div className={`${cardCls} space-y-2`}>
-          {num("default_tat_hours", "Default turnaround (hours)")}
-          {check("express_enabled", "Express service")}
-          {num("express_uplift_pct", "Express extra charge (%)")}
-          {num("express_tat_hours", "Express turnaround (hours)")}
-          {check("prices_include_tax", "Prices include tax")}
-          {num("token_digits", "Token digits on print")}
-          {num("min_order_amount", "Minimum order amount (0 = off)")}
-          {check("handover_requires_full_payment", "Full payment required at handover")}
-          {check("billing_before_handover", "Bill on the Billing page before handover or delivery")}
-        </div>
-        <div className={`${cardCls} space-y-2`}>
-          {check("mask_mobile_on_receipt", "Mask mobile on receipt")}
-          {check("hide_phone_on_tags", "No phone number on tags")}
-          <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">Token printing mode</span>
+  const toggle = (field: string, label: string, help?: string) => (
+    <Row label={label} help={help}><Toggle label={label} checked={!!settings[field]} onChange={(on) => set({ [field]: on })} /></Row>
+  );
+  const num = (field: string, label: string, unit: string, help?: string) => (
+    <Row label={label} help={help}>
+      <span className="flex items-center gap-2">
+        <input className={`${inputCls} !w-28 text-right`} inputMode="decimal" aria-label={label} value={settings[field] ?? ""}
+          onChange={(e) => set({ [field]: e.target.value === "" ? null : Number(e.target.value) })} />
+        <span className="w-10 text-xs text-slate-500">{unit}</span>
+      </span>
+    </Row>
+  );
+  const message = String(settings.ready_message_template ?? "");
+  const messagePreview = Object.entries(PLACEHOLDERS).reduce((text, [key, value]) => text.split(key).join(value), message);
+
+  const bodies: Record<SectionKey, ReactNode> = {
+    orders: (
+      <>
+        {num("default_tat_hours", "Default turnaround", "hours", "Sets the due date of a new order.")}
+        {toggle("handover_requires_full_payment", "Full payment required at handover")}
+        {toggle("billing_before_handover", "Bill before handover or delivery", "The order is billed on the Billing page first.")}
+        {num("damage_cap_multiple", "Maximum damage compensation", "× order total", "1 = up to the order total. Higher lets a damaged garment be paid at its value. A manager can go above it with a reason.")}
+      </>
+    ),
+    pricing: (
+      <>
+        <LaundryServiceTax />
+        {toggle("prices_include_tax", "Prices include tax", "Turn off to add tax on top of the price list.")}
+        {num("min_order_amount", "Minimum order amount", "", "0 = no minimum.")}
+      </>
+    ),
+    tags: (
+      <>
+        <Row label="Token printing mode" help="Applies to new orders. Existing orders keep their tokens.">
+          <div className="w-full sm:w-80">
             <Select className={selectCls} aria-label="Token printing mode" value={settings.token_mode ?? "single"}
               onChange={(e) => set({ token_mode: e.target.value })}>
               <option value="single">Single order token (one token for the whole order)</option>
               <option value="category">Category-wise tokens (one token per garment category)</option>
               <option value="none">No token printing (order number and receipt only)</option>
             </Select>
-            <span className="mt-1 block text-[11px] text-slate-500">Applies to new orders. Existing orders keep their tokens.</span></label>
-          <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">Tokens and tags print on (pending hardware check, Q1)</span>
-            <Select className={selectCls} value={settings.tag_print_mode} onChange={(e) => set({ tag_print_mode: e.target.value })}>
+          </div>
+        </Row>
+        {num("token_digits", "Token digits on print", "digits", "3 prints token 7 as 007.")}
+        <Row label="Tokens and tags print on">
+          <div className="w-full sm:w-80">
+            <Select className={selectCls} aria-label="Tokens and tags print on" value={settings.tag_print_mode} onChange={(e) => set({ tag_print_mode: e.target.value })}>
               <option value="receipt_printer">Receipt printer (tag strip)</option>
               <option value="label_printer">Label printer (browser, label size from Print settings)</option>
               <option value="browser">Browser print</option>
               <option value="none">Do not print tags</option>
-            </Select></label>
-          {check("tag_barcode", "Print barcode on tags (turn off if your printer cannot print a scannable barcode)")}
-          <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">Receipt terms</span>
-            <textarea className={`${inputCls} h-40 py-2`} value={settings.terms_text ?? ""} onChange={(e) => set({ terms_text: e.target.value })} /></label>
-          <p className="text-[11px] text-slate-500">Terms that try to exclude liability for negligence may not be valid under consumer law.</p>
-          <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">Ready message ({"{name} {token} {order_no} {pieces} {balance} {shop}"})</span>
-            <textarea className={`${inputCls} h-20 py-2`} value={settings.ready_message_template ?? ""} onChange={(e) => set({ ready_message_template: e.target.value })} /></label>
+            </Select>
+          </div>
+        </Row>
+        {toggle("tag_barcode", "Barcode on tags", "Turn off if your printer cannot print a scannable barcode.")}
+        {toggle("hide_phone_on_tags", "No phone number on tags")}
+      </>
+    ),
+    receipt: (
+      <>
+        {toggle("mask_mobile_on_receipt", "Mask mobile on receipt")}
+        <div className="space-y-1 py-3">
+          <label className="block text-sm font-medium text-slate-800" htmlFor="laundry-terms">Receipt terms</label>
+          <textarea id="laundry-terms" className={`${inputCls} !h-56 py-2`} value={settings.terms_text ?? ""} onChange={(e) => set({ terms_text: e.target.value })} />
+          <p className="text-xs text-slate-500">Terms that try to exclude liability for negligence may not be valid under consumer law.</p>
         </div>
+        <Row label="Printer, paper width and layout" help="These are shared print settings.">
+          <Link className={btnSecondary} to="/settings/print">Open Print settings</Link>
+        </Row>
+      </>
+    ),
+    message: (
+      <div className="space-y-3 py-3">
+        <textarea className={`${inputCls} !h-28 py-2`} aria-label="Ready message" value={message} onChange={(e) => set({ ready_message_template: e.target.value })} />
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-slate-500">Add:</span>
+          {Object.keys(PLACEHOLDERS).map((key) => (
+            <button key={key} type="button" className="rounded-full border border-slate-300 px-2.5 py-1 text-xs text-[#102c57] hover:bg-blue-50"
+              onClick={() => set({ ready_message_template: `${message}${message && !message.endsWith(" ") ? " " : ""}${key}` })}>{key}</button>
+          ))}
+        </div>
+        <div>
+          <p className="mb-1 text-xs font-semibold text-slate-600">Preview with sample details</p>
+          <p className="max-w-md whitespace-pre-wrap rounded-2xl rounded-bl-sm bg-emerald-50 p-3 text-sm text-slate-800">{messagePreview || "No message."}</p>
+        </div>
+      </div>
+    ),
+    setup: (
+      <div className="space-y-3 py-3">
+        <p className="text-sm text-slate-600">Adds only the standard services, garments and add-ons that are missing. Existing items, their prices and their tax are not changed.</p>
+        <p className="text-sm text-slate-600">
+          Added items use your current tax{serviceTax ? <>: <span className="font-semibold">{serviceTax}</span></> : null}.{" "}
+          <button type="button" className="font-semibold text-[#0146AD] hover:underline" onClick={() => setParams({ section: "pricing" }, { replace: true })}>Change it in Pricing</button>
+        </p>
+        <div>
+          <button type="button" className={btnSecondary} disabled={busy} onClick={() => void seed()}>Add missing defaults</button>
+        </div>
+      </div>
+    ),
+  };
+
+  return (
+    <LaundryShell page="laundry_settings" tabs={null} title="Laundry Settings">
+      <div className="grid items-start gap-4 md:grid-cols-[210px_minmax(0,1fr)]">
+        <nav aria-label="Settings sections" className="flex gap-1 overflow-x-auto md:flex-col">
+          {SECTIONS.map((s) => (
+            <button key={s.key} type="button" aria-current={s.key === section.key ? "page" : undefined}
+              onClick={() => setParams({ section: s.key }, { replace: true })}
+              className={`flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${s.key === section.key ? "bg-[#0146AD] text-white" : "text-[#102c57] hover:bg-slate-100"}`}>
+              <s.icon size={17} aria-hidden="true" />{s.label}
+            </button>
+          ))}
+        </nav>
+        <section className={`${cardCls} max-w-3xl !p-0`}>
+          <header className="border-b border-slate-100 px-5 py-4">
+            <h2 className="text-base font-semibold text-[#102c57]">{section.title}</h2>
+            <p className="text-xs text-slate-500">{section.help}</p>
+          </header>
+          <div className="divide-y divide-slate-100 px-5 py-1">{bodies[section.key]}</div>
+          <footer className="flex items-center justify-end gap-3 border-t border-slate-100 bg-slate-50 px-5 py-3">
+            <span className="text-xs text-amber-700" role="status">{dirty ? "Unsaved changes" : ""}</span>
+            <button type="button" className={btnPrimary} disabled={busy || !dirty} onClick={() => void save()}>Save</button>
+          </footer>
+        </section>
       </div>
     </LaundryShell>
   );

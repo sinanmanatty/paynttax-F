@@ -1,6 +1,7 @@
 import { useState } from "react";
 import VoucherPage, { type VoucherPageConfig } from "../../components/Accounting/VoucherPage";
 import BillWiseSettlementDrawer from "../../components/Accounting/BillWiseSettlementDrawer";
+import { useAuthStore } from "../../store/authStore";
 
 const baseConfig: VoucherPageConfig = {
   voucherType: "payment",
@@ -16,13 +17,16 @@ const baseConfig: VoucherPageConfig = {
 
 export default function PaymentPage() {
   const [settleOpen, setSettleOpen] = useState(false);
+  // Laundry shops have no purchases or suppliers (the supplier list is refused for them), so there
+  // is no supplier bill to settle. Other categories are unchanged.
+  const noSupplierBills = useAuthStore((s) => s.businessCategory) === "LAUNDRY";
 
   return (
     <>
       <VoucherPage
         config={{
           ...baseConfig,
-          headerAction: (
+          headerAction: noSupplierBills ? undefined : (
             <button
               type="button"
               onClick={() => setSettleOpen(true)}
@@ -34,7 +38,7 @@ export default function PaymentPage() {
         }}
       />
       <BillWiseSettlementDrawer
-        open={settleOpen}
+        open={settleOpen && !noSupplierBills}
         mode="supplier"
         onClose={() => setSettleOpen(false)}
       />

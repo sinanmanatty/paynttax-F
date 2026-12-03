@@ -73,7 +73,7 @@ export default function LaundryPosOrders({ initialOrderId, initialTab, toolbar }
 
   return (
     <div className="grid h-full min-h-0 gap-3 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
-      <div className="flex min-h-0 flex-col gap-2">
+      <div className={`flex min-h-0 flex-col gap-2 ${selected ? "max-lg:hidden" : ""}`}>
         {toolbar ? <div className="flex items-center gap-1">{toolbar}</div> : null}
         <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); void runSearch(); }}>
           <input className={`${inputCls} flex-1`} aria-label="Search orders" placeholder="Token, order no., name, mobile or scan tag"
@@ -126,7 +126,7 @@ export default function LaundryPosOrders({ initialOrderId, initialTab, toolbar }
           ))}
         </div>
       </div>
-      <div className="min-w-0 rounded-lg border border-slate-200 bg-white p-3 lg:overflow-y-auto">
+      <div className={`min-w-0 rounded-lg border border-slate-200 bg-white p-3 lg:overflow-y-auto ${selected ? "" : "max-lg:hidden"}`}>
         {selected ? (
           <LaundryPosOrderPanel key={selected} orderId={selected} onChanged={load} onClose={() => setSelected(null)} />
         ) : (

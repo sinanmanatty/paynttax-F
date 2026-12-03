@@ -303,7 +303,7 @@ export default function DashboardShortcutsPage() {
             <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-blue-100 bg-blue-50/70 p-3 text-xs text-blue-900">
               <Info size={16} className="mt-0.5 shrink-0 text-[#0146AD]" />
               <div>
-                <span className="font-semibold">Local Profile Storage:</span> Preferences are scoped to your user account and saved securely in your browser. Changes update your dashboard immediately without requiring database schema changes.
+                Saved on this browser only. On another computer, set your shortcuts again.
               </div>
             </div>
           </div>

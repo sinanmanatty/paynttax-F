@@ -35,7 +35,7 @@ describe("LAUNDRY category", () => {
 
   it("Laundry admin sidebar has the Laundry tree, cheque reports and no Supermarket menus", () => {
     const names = flatten(laundrySidebarConfig.admin as Item[]).map((i) => i.name);
-    for (const expected of ["New Order", "Orders & Lookup", "Processing", "Ready & Handover", "Price List", "Cheque Register", "PDC Report", "Laundry Settings"]) {
+    for (const expected of ["Laundry", "Price List", "Cheque Register", "PDC Report", "Laundry Settings"]) {
       expect(names).toContain(expected);
     }
     for (const blocked of ["POS", "Sales", "Quotation", "Purchase", "Inventory", "KOT", "Credit Note", "Supplier", "Barcode Designer", "Offers & Combos"]) {

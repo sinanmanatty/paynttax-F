@@ -52,7 +52,6 @@ export default function DayBookReportPage() {
     initialFilters,
     serverDateFilter: true,
     onFilterChange: loadDayBook,
-    pagination: false,
     loading,
     loadingMessage: "Loading day book...",
     errorMessage,
