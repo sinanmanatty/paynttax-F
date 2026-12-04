@@ -27,6 +27,7 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
   const canCollect = hasPermission(permissions, "RECEIPT");
   const canCancel = hasPermission(permissions, "LAUNDRY_CANCEL");
   const canProcess = hasPermission(permissions, "LAUNDRY_PROCESS");
+  const canDeliver = hasPermission(permissions, "LAUNDRY_DELIVERY");
   const canEdit = hasPermission(permissions, "LAUNDRY_ORDER");
   const [editOpen, setEditOpen] = useState(false);
   const [itemsOpen, setItemsOpen] = useState(false);
@@ -304,8 +305,8 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
       </div>
       {waitingRefunds.map((w) => (
         <div key={w.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-amber-200 bg-amber-50 p-2 text-sm text-amber-800">
-          <span><span className="font-semibold">{money(w.amount)}</span> {w.kind === "return" ? "return" : "compensation"} refund not paid yet.{boot?.can_refund ? "" : " Paying it needs the Payment permission."}</span>
-          {boot?.can_refund ? <button type="button" className={btnPrimary} onClick={() => setWaitingId(w.id)}>Pay refund</button> : null}
+          <span><span className="font-semibold">{money(w.amount)}</span> {w.kind === "return" ? "return" : "compensation"} refund not paid yet.{boot?.can_refund && canEdit ? "" : " Paying it needs the Order and Payment permissions."}</span>
+          {boot?.can_refund && canEdit ? <button type="button" className={btnPrimary} onClick={() => setWaitingId(w.id)}>Pay refund</button> : null}
         </div>
       ))}
       {!order.is_cancelled && order.status !== "DELIVERED" && canEdit ? (
@@ -322,7 +323,7 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
         <button type="button" className="text-sm font-medium text-red-600 hover:underline"
           onClick={() => setCancelReason("")}>Cancel this order</button>
       ) : null}
-      {!order.is_cancelled && order.pieces_delivered > 0 && canCancel ? (
+      {!order.is_cancelled && order.pieces_delivered > 0 && canCancel && canEdit ? (
         <button type="button" className="text-sm font-medium text-red-600 hover:underline"
           onClick={() => setReturnOpen(true)}>Return / damage</button>
       ) : null}
@@ -433,6 +434,9 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
     </>
   );
 
+  const needs = (permission: string) => (
+    <p className="rounded border border-slate-200 bg-slate-50 p-2 text-sm text-slate-600">The next step needs the Laundry {permission} permission.</p>
+  );
   let action: React.ReactNode;
   if (stage === "cancelled") {
     action = <p className="text-sm font-semibold text-red-600">This order is cancelled.</p>;
@@ -451,19 +455,23 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
         ) : null}
       </div>
     );
+  } else if (stage !== "ready" && !canDeliver) {
+    action = needs("Delivery");
   } else if (stage === "pickup") {
     action = <button type="button" className={big} disabled={busy} onClick={() => void act("picked_up", {}, "Picked up")}>Mark picked up from customer</button>;
   } else if (stage === "atstore") {
     action = <button type="button" className={big} disabled={busy} onClick={() => void act("at_store", {}, "Received at store")}>Received at store</button>;
   } else if (stage === "ready") {
     // Some pieces can leave early once the order is billed, or any time when billing before handover is off.
-    const early = !delivery && readyIds.length > 0 && (order.billed || !billFirst);
+    const early = canDeliver && !delivery && readyIds.length > 0 && (order.billed || !billFirst);
     action = (
       <div className="space-y-3">
-        <button type="button" className={big} disabled={busy}
-          onClick={() => void run(() => laundryApi.ready(orderId, "all", order.version), "All pieces ready")}>
-          Mark all ready ({waiting} {waiting === 1 ? "piece" : "pieces"})
-        </button>
+        {canProcess ? (
+          <button type="button" className={big} disabled={busy}
+            onClick={() => void run(() => laundryApi.ready(orderId, "all", order.version), "All pieces ready")}>
+            Mark all ready ({waiting} {waiting === 1 ? "piece" : "pieces"})
+          </button>
+        ) : needs("Process")}
         {early ? <div className="space-y-2 border-t border-slate-200 pt-3">{handoverBox}</div> : null}
       </div>
     );

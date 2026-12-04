@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useAuthStore } from "../store/authStore";
 import { hasPermission } from "../utils/permissionAliases";
 import { getTenantId } from "../utils/tenant";
-import { laundrySidebarConfig } from "../config/laundrySidebar";
+import { LAUNDRY_ORDER_VIEW, laundrySidebarConfig } from "../config/laundrySidebar";
 import type { SidebarItem } from "../types/sidebar";
 
 export interface DashboardShortcutItem {
@@ -11,6 +11,7 @@ export interface DashboardShortcutItem {
   path: string;
   iconName: string;
   permission?: string;
+  anyPermission?: string[];
   color?: "emerald" | "blue";
   group: "Laundry" | "Purchase" | "Sales" | "Inventory" | "Accounting" | "Reports" | "KOT" | "Settings";
   description?: string;
@@ -97,7 +98,7 @@ const laundryPage = (
 
 const LAUNDRY_PAGES: DashboardShortcutItem[] = [
   { ...laundryPage("laundry-new-order", "New Order", "/laundry/new", "PlusCircle", "LAUNDRY_ORDER", "Take in garments and print the receipt"), color: "emerald" },
-  laundryPage("laundry-orders", "Laundry Orders", "/laundry/new?view=orders", "ClipboardList", "LAUNDRY_ORDER", "Find, ready, bill and hand over orders"),
+  { ...laundryPage("laundry-orders", "Laundry Orders", "/laundry/new?view=orders", "ClipboardList", "LAUNDRY_ORDER", "Find, ready, bill and hand over orders"), anyPermission: LAUNDRY_ORDER_VIEW },
   laundryPage("laundry-price-list", "Price List", "/laundry/masters/price-list", "Tag", "LAUNDRY_MASTERS", "Garment and service rates"),
   laundryPage("laundry-offers", "Laundry Offers", "/laundry/offers", "Percent", "LAUNDRY_MASTERS", "Discounts and offers on orders"),
   laundryPage("laundry-report-orders", "Laundry Order Report", "/laundry/reports?report=orders", "BarChart2", "LAUNDRY_REPORT", "Orders received in a period", "Reports"),
@@ -1061,6 +1062,7 @@ export function useDashboardShortcuts() {
   return shortcuts.filter((item) => {
     if (!isShortcutForCategory(item, businessCategory, role)) return false;
     if (!item.permission) return true;
-    return permissions.includes("ALL") || hasPermission(permissions, item.permission);
+    return permissions.includes("ALL") || hasPermission(permissions, item.permission) ||
+      !!item.anyPermission?.some((p) => hasPermission(permissions, p));
   });
 }

@@ -48,6 +48,20 @@ const LAUNDRY_ALLOWED: Record<string, string[]> = {
   user: ["/dashboard", "/laundry", "/profile"],
 };
 
+// Staff open Laundry pages only (backend: _LAUNDRY_USER_RULES), so apart from the
+// LAUNDRY_ codes only these change anything for them: dashboard figures, taking
+// money and paying it back.
+const LAUNDRY_STAFF_EXTRA = ["DASHBOARD", "RECEIPT", "PAYMENT"];
+
+/** The permissions worth offering to a staff user. Other categories: the same list. */
+export function staffUsablePermissions(
+  businessCategory: string | null | undefined,
+  permissions: string[],
+): string[] {
+  if (businessCategory !== "LAUNDRY") return permissions;
+  return permissions.filter((p) => p.startsWith("LAUNDRY_") || LAUNDRY_STAFF_EXTRA.includes(p));
+}
+
 export function isPathAllowedForCategory(
   businessCategory: string | null | undefined,
   role: string | null | undefined,

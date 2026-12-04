@@ -121,6 +121,8 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
   const [previewError, setPreviewError] = useState("");
   const [saving, setSaving] = useState(false);
   const permissions = useAuthStore((s) => s.permissions);
+  // Price pencil on each garment. The price list lets staff change their own branch's rates only.
+  const canEditPrices = hasPermission(permissions, "LAUNDRY_MASTERS");
   const [detailsFor, setDetailsFor] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   // Synchronous guard: a double click / Enter+F9 within one render sends exactly one request.
@@ -289,7 +291,12 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
     if (!draft) return;
     setTripEdit({ pickup: { contact: draft.mobile || "", ...(draft.pickup ?? {}) }, delivery: { ...(draft.delivery ?? {}) } });
     const feeOf = (name: string) => (draft.extraCharges ?? []).find((c) => c.name === name)?.amount ?? "";
-    setTripFee({ pickup: feeOf(FEE_PICKUP), delivery: feeOf(FEE_DELIVERY) });
+    // A trip being added starts with this branch's default fee; one already on the order keeps what was typed.
+    const usual = (value: unknown) => (Number(value) > 0 ? String(Number(value)) : "");
+    setTripFee({
+      pickup: hasPickup(draft.orderType) ? feeOf(FEE_PICKUP) : usual(boot?.settings?.pickup_fee),
+      delivery: hasDelivery(draft.orderType) ? feeOf(FEE_DELIVERY) : usual(boot?.settings?.delivery_fee),
+    });
     setTripTried(false);
     setTripFor(type);
   };
@@ -456,7 +463,6 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
   const unitServices = (boot.services || []).filter((s: LaundryAny) => s.pricing_basis === "per_unit");
   const previewLine = (ref: string) => (preview?.lines || []).find((l: LaundryAny) => l.client_ref === ref);
   const canDiscount = (boot.permissions || []).includes("LAUNDRY_DISCOUNT");
-  const canEditPrices = (boot.permissions || []).includes("LAUNDRY_MASTERS");
   const canOverride = (boot.permissions || []).includes("LAUNDRY_PRICE_OVERRIDE");
 
   const customerPanel = draft.customerId || draft.newCustomer ? (

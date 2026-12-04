@@ -239,14 +239,14 @@ export function PaymentSplit({ split, total }: { split: Record<string, number>; 
 
 const AGE_TONE: Record<string, string> = { "0-7": "bg-[#0146AD]", "8-15": "bg-amber-500", "16-30": "bg-amber-600", "30+": "bg-red-600" };
 
-export function UncollectedAging({ aging, amounts }: { aging: Record<string, number>; amounts: Record<string, number> }) {
+export function UncollectedAging({ aging, amounts }: { aging: Record<string, number>; amounts?: Record<string, number> }) {
   const total = Object.values(aging).reduce((sum, n) => sum + Number(n), 0);
   return (
     <Panel title="Ready, not collected" aside={<span className="text-xs text-slate-500">{plural(total, "order")}</span>}>
       {total ? (
         <div className="space-y-3">
           {Object.keys(AGE_TONE).map((key) => (
-            <BarRow key={key} label={`${key} days · ${plural(aging[key] || 0, "order")}`} value={`${money(amounts?.[key])} due`}
+            <BarRow key={key} label={`${key} days · ${plural(aging[key] || 0, "order")}`} value={amounts ? `${money(amounts[key])} due` : ""}
               share={(aging[key] || 0) / total} tone={AGE_TONE[key]} />
           ))}
         </div>
@@ -271,7 +271,7 @@ export function TopServices({ rows }: { rows: { service: string; pieces: number 
 const axis = { tick: { fontSize: 11, fill: "#64748b" }, tickLine: false, axisLine: false } as const;
 
 // Two charts with one axis each: money and order counts never share a scale.
-export function TrendCharts({ trend }: { trend: LaundryAny[] }) {
+export function TrendCharts({ trend, showMoney = true }: { trend: LaundryAny[]; showMoney?: boolean }) {
   const sum = (key: string) => trend.reduce((total, day) => total + Number(day[key] || 0), 0);
   const collections = sum("collections");
   const count = sum("orders");
@@ -289,8 +289,8 @@ export function TrendCharts({ trend }: { trend: LaundryAny[] }) {
     </div>
   );
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      {chart("Collections", money(collections), collections !== 0, (
+    <div className={`grid gap-4 ${showMoney ? "md:grid-cols-2" : ""}`}>
+      {showMoney && chart("Collections", money(collections), collections !== 0, (
         <AreaChart data={trend} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
           <CartesianGrid vertical={false} stroke="#e2e8f0" />
           <XAxis dataKey="date" tickFormatter={dayLabel} minTickGap={16} {...axis} />

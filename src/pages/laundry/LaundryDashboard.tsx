@@ -33,6 +33,7 @@ export default function LaundryDashboard() {
   const [days, setDays] = useState<7 | 30>(7);
   const [result, setResult] = useState<{ key: string; data: LaundryAny; at: Date } | null>(null);
   const [error, setError] = useState("");
+  const [noAccess, setNoAccess] = useState(false); // this login holds no dashboard or order permission
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<QueueTab | null>(null);
   const latest = useRef(0);
@@ -57,8 +58,10 @@ export default function LaundryDashboard() {
         setResult({ key: `${branchId ?? "all"}-${days}`, data, at: new Date() });
         setError("");
       })
-      .catch(() => {
-        if (request === latest.current) setError("Laundry dashboard could not be loaded.");
+      .catch((failure) => {
+        if (request !== latest.current) return;
+        if ((failure as { response?: { status?: number } })?.response?.status === 403) setNoAccess(true);
+        else setError("Laundry dashboard could not be loaded.");
       })
       .finally(() => {
         if (request === latest.current) setRefreshing(false);
@@ -79,6 +82,8 @@ export default function LaundryDashboard() {
 
   const data = result?.data;
   const outdated = !!result && result.key !== key;
+  const showMoney = data?.show_money !== false; // shop totals need the Dashboard permission
+  const showOrders = data?.show_orders !== false; // order rows need a permission that opens orders
   const trend: LaundryAny[] = data?.trend || [];
   const lastWeek = (field: string) => trend.slice(-7).map((d) => Number(d[field] || 0));
   const showLate = () => {
@@ -117,29 +122,33 @@ export default function LaundryDashboard() {
           </p>
         ) : null}
 
-        {data ? (
+        {noAccess ? (
+          <p className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm text-slate-600">Open your pages from the menu on the left.</p>
+        ) : data ? (
           <div className={`space-y-3 transition-opacity ${outdated ? "opacity-50" : ""}`} aria-busy={outdated}>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${showMoney ? "xl:grid-cols-4" : ""}`}>
               <KpiCard label="Orders today" icon={ShoppingBag} value={data.orders_today}
                 current={data.orders_today} previous={data.yesterday.orders} spark={lastWeek("orders")} />
               <KpiCard label="Pieces in" icon={Shirt} value={data.pieces_in}
                 current={data.pieces_in} previous={data.yesterday.pieces} spark={lastWeek("pieces")} />
+              {showMoney ? <>
               <KpiCard label="Collections today" icon={Wallet} value={money(data.collections_today)} format={money}
                 hint={Number(data.refunds_today || 0) > 0.009 ? `Refunded today ${money(data.refunds_today)}` : undefined}
                 current={data.collections_today} previous={data.yesterday.collections} spark={lastWeek("collections")} />
               <KpiCard label="Pending payments" icon={ReceiptText} value={money(data.outstanding)}
                 hint={`${plural(data.outstanding_orders, "order")} with a balance · ${data.outstanding_delivered ?? 0} handed over`} />
+              </> : null}
             </div>
 
-            <StageStrip stages={data.stages} onOpen={(path) => navigate(path)} onLate={showLate} />
+            <StageStrip stages={data.stages} onOpen={(path) => { if (showOrders) navigate(path); }} onLate={showLate} />
 
             {/* Two independent columns, so a short list never leaves a gap under it. */}
             <div className="grid items-start gap-3 lg:grid-cols-3">
               <div className="min-w-0 space-y-3 lg:col-span-2">
-                <div ref={queueRef}>
+                {showOrders ? <div ref={queueRef}>
                   <WorkQueue data={data} tab={tab ?? urgentTab(data)} onTab={setTab}
                     onOpen={(id) => navigate(`/laundry/new?view=orders&tab=all&order=${id}`)} onViewAll={(path) => navigate(path)} />
-                </div>
+                </div> : null}
                 <Panel title={`Last ${data.days} days`} aside={
                   <div className="inline-flex overflow-hidden rounded-md border border-slate-300" role="group" aria-label="Trend period">
                     {([7, 30] as const).map((n) => (
@@ -150,12 +159,12 @@ export default function LaundryDashboard() {
                     ))}
                   </div>
                 }>
-                  <TrendCharts trend={trend} />
+                  <TrendCharts trend={trend} showMoney={showMoney} />
                 </Panel>
               </div>
               <div className="grid min-w-0 items-start gap-3 md:grid-cols-2 lg:grid-cols-1">
-                <PaymentSplit split={data.payment_split} total={data.collections_today} />
-                <UncollectedAging aging={data.aging} amounts={data.aging_amounts} />
+                {showMoney ? <PaymentSplit split={data.payment_split} total={data.collections_today} /> : null}
+                <UncollectedAging aging={data.aging} amounts={showMoney ? data.aging_amounts : undefined} />
                 <TopServices rows={data.top_services || []} />
               </div>
             </div>

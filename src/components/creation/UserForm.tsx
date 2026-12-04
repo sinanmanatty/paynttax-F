@@ -1,6 +1,6 @@
 // components/creation/UserForm.tsx
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getAllBranches } from "../../services/creations/branchService";
 import { getKitchens } from "../../services/creations/kotMasterService";
 import { getAllowedRoles, resetUserPassword } from "../../services/creations/userService";
@@ -17,6 +17,7 @@ import {
   type UserRolePreset,
 } from "../auth/userRoleGroups";
 import { useAuthStore } from "../../store/authStore";
+import { staffUsablePermissions } from "../../config/laundryNavigation";
 import Select from "../common/Select";
 import { HIDDEN_PERMISSIONS, buildDrawerGroups, permissionLabel } from "../auth/permissionCatalog";
 
@@ -46,12 +47,13 @@ function setsEqual(a: string[], b: string[]): boolean {
 function detectPreset(
   selected: string[],
   liveAdminPermissions: string[],
+  presets: FixedUserRolePreset[],
 ): UserRolePreset {
   if (setsEqual(selected, liveAdminPermissions)) {
     return "FULL_ACCESS";
   }
 
-  for (const preset of FIXED_USER_ROLE_PRESET_ORDER) {
+  for (const preset of presets) {
     const candidate = FIXED_USER_ROLE_PRESETS[preset].filter((perm) =>
       liveAdminPermissions.includes(perm),
     );
@@ -63,12 +65,6 @@ function detectPreset(
 
   return "CUSTOM";
 }
-
-const PRESET_TABS: UserRolePreset[] = [
-  "FULL_ACCESS",
-  ...FIXED_USER_ROLE_PRESET_ORDER,
-  "CUSTOM",
-];
 
 /** Edit mode: the old password is never shown, the admin sets a new one here. */
 function StaffPasswordReset({ userId }: { userId: number }) {
@@ -196,6 +192,10 @@ export default function UserForm({
   // Pharmacy/etc tenant.
   const businessCategory = useAuthStore((state) => state.businessCategory);
   const isKotTenant = businessCategory === "RESTAURANT" || businessCategory === "CAFE";
+  // The fixed job presets are retail ones; none of them describes laundry staff.
+  const isLaundryTenant = businessCategory === "LAUNDRY";
+  const fixedPresets = isLaundryTenant ? [] : FIXED_USER_ROLE_PRESET_ORDER;
+  const presetTabs: UserRolePreset[] = ["FULL_ACCESS", ...fixedPresets, "CUSTOM"];
 
   // ── ROLE DRAWER (separate nested form, same pattern as AdminForm) ──
   const [roleDrawerOpen, setRoleDrawerOpen] = useState(false);
@@ -210,10 +210,13 @@ export default function UserForm({
   // seed effect below, and drawer-open) don't have to wait on a second
   // render for state to catch up. Returns null when the fetch fails, which
   // must never be read as "the Admin has no permissions". ──
-  const fetchLiveAdminPermissions = async (): Promise<string[] | null> => {
+  const fetchLiveAdminPermissions = useCallback(async (): Promise<string[] | null> => {
     try {
       const res = await getAllowedRoles();
-      const live = normalizePermissions(res.data?.user?.permissions || []);
+      const live = staffUsablePermissions(
+        businessCategory,
+        normalizePermissions(res.data?.user?.permissions || []),
+      );
       setLiveAdminPermissions(live);
       setPermissionsError("");
       return live;
@@ -222,7 +225,7 @@ export default function UserForm({
       setPermissionsError("Unable to load role permissions. Refresh and try again.");
       return null;
     }
-  };
+  }, [businessCategory]);
 
   // ── Seed the form for the record being opened. Fetches live Admin
   // permissions FIRST, then derives selectedPermissions from the
@@ -256,8 +259,11 @@ export default function UserForm({
           employee_ids: initialData.employee_ids || [],
         });
 
-        const stored = normalizePermissions(
-          initialData.roles || initialData.permissions || [],
+        // Saved codes that do nothing for this staff login are dropped, not
+        // reported as "no longer available"; the next save removes them.
+        const stored = staffUsablePermissions(
+          businessCategory,
+          normalizePermissions(initialData.roles || initialData.permissions || []),
         );
 
         // Without the live list, keep the saved roles exactly as they are.
@@ -287,7 +293,7 @@ export default function UserForm({
     return () => {
       cancelled = true;
     };
-  }, [mode, initialData]);
+  }, [mode, initialData, businessCategory, fetchLiveAdminPermissions]);
 
   useEffect(() => {
     const selectedNames = form.employee_ids.map((id) => employees.find((employee) => employee.id === id)?.name);
@@ -430,7 +436,7 @@ export default function UserForm({
     const seeded = selectedPermissions.filter((p) => live.includes(p));
 
     setTempSelectedPermissions(seeded);
-    setTempActivePreset(detectPreset(seeded, live));
+    setTempActivePreset(detectPreset(seeded, live, fixedPresets));
     setRoleDrawerOpen(true);
   };
 
@@ -470,7 +476,7 @@ export default function UserForm({
         ? prev.filter((p) => p !== permission)
         : [...prev, permission];
 
-      setTempActivePreset(detectPreset(next, liveAdminPermissions));
+      setTempActivePreset(detectPreset(next, liveAdminPermissions, fixedPresets));
       return next;
     });
   };
@@ -483,7 +489,7 @@ export default function UserForm({
         ? prev.filter((p) => !groupPermissions.includes(p))
         : Array.from(new Set([...prev, ...groupPermissions]));
 
-      setTempActivePreset(detectPreset(next, liveAdminPermissions));
+      setTempActivePreset(detectPreset(next, liveAdminPermissions, fixedPresets));
       return next;
     });
   };
@@ -501,7 +507,7 @@ export default function UserForm({
     const next = allSelected ? [] : [...liveAdminPermissions];
 
     setTempSelectedPermissions(next);
-    setTempActivePreset(detectPreset(next, liveAdminPermissions));
+    setTempActivePreset(detectPreset(next, liveAdminPermissions, fixedPresets));
   };
 
   // ── SAVE ROLES: commit staged picks back into selectedPermissions.
@@ -517,7 +523,7 @@ export default function UserForm({
 
   const activePresetLabel =
     USER_ROLE_PRESET_LABELS[
-      detectPreset(selectedPermissions, liveAdminPermissions)
+      detectPreset(selectedPermissions, liveAdminPermissions, fixedPresets)
     ];
 
   return (
@@ -789,7 +795,7 @@ export default function UserForm({
         <div className="pb-5 space-y-3 text-sm">
           {/* PRESET TABS */}
           <div className="flex flex-wrap gap-2 mb-2">
-            {PRESET_TABS.map((preset) => (
+            {presetTabs.map((preset) => (
               <button
                 key={preset}
                 type="button"
@@ -804,6 +810,15 @@ export default function UserForm({
               </button>
             ))}
           </div>
+
+          {isLaundryTenant && (
+            <p className="text-xs text-gray-500">
+              Staff use the Laundry pages only. Accounting, other reports and
+              company settings need the company admin login. Laundry Masters and
+              Laundry Settings let staff change prices, offers and counter options
+              of their own branch only.
+            </p>
+          )}
 
           <div className="flex items-center justify-between mb-2">
             <span className="font-semibold text-base">

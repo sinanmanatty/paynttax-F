@@ -50,7 +50,8 @@ export type LaundryTrip = {
 export const laundryApi = {
   bootstrap: () => api.get("/laundry/bootstrap").then(unwrap),
   setupStatus: () => api.get("/laundry/setup/status").then(unwrap),
-  getSettings: () => api.get("/laundry/settings").then(unwrap),
+  getSettings: (branchId?: number | null) =>
+    api.get("/laundry/settings", { params: branchId ? { branch_id: branchId } : {} }).then(unwrap),
   saveSettings: (body: LaundryAny) => api.put("/laundry/settings", body).then(unwrap),
   seed: (serviceTaxId: number | null) => api.post("/laundry/setup/seed", { service_tax_id: serviceTaxId }).then(unwrap),
   serviceTax: () => api.get("/laundry/service-tax").then(unwrap),

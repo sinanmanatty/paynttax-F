@@ -9,6 +9,7 @@ import { laundryApi, type LaundryAny } from "../../services/laundry/laundryServi
 import { Empty, LaundryShell, btnDanger, btnPrimary, btnSecondary, tdCls, thCls } from "./LaundryCommon";
 import { ActiveField, Choice, EditButton, Field, FormSection, MasterDrawer } from "./LaundryMasterUi";
 import { money } from "./laundryFormat";
+import { useCanEditMasters } from "./useCanEditMasters";
 
 import Select from "../../components/common/Select";
 function Chip({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
@@ -54,6 +55,11 @@ export default function LaundryOffersPage() {
   const [showArchived, setShowArchived] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
+  const isAdmin = useCanEditMasters();
+  // Staff make and change offers of their own branch only.
+  const ownBranch = isAdmin ? null : branches.find((b) => b.own) ?? null;
+  const canCreate = isAdmin || ownBranch !== null;
+  const branchNames = (ids: number[]) => (ids.length ? ids.map((id) => branches.find((b) => b.id === id)?.name ?? "Branch").join(", ") : "All branches");
 
   const load = useCallback(() => {
     laundryApi.offers(showArchived).then((d: LaundryAny) => setRows(d || []))
@@ -99,10 +105,10 @@ export default function LaundryOffersPage() {
   const fixedKind = draft?.offer_type === "percentage" || draft?.offer_type === "fixed";
 
   return (
-    <LaundryShell tabs="laundryMasters" title="Offers" subtitle="Discounts staff can apply on new orders. Orders keep the discount they were given."
+    <LaundryShell tabs="laundryMasters" title="Offers" subtitle={`Discounts staff can apply on new orders. Orders keep the discount they were given.${ownBranch ? ` You can make and change offers for ${ownBranch.name} only.` : ""}`}
       actions={<>
         <label className="flex items-center gap-1 text-xs text-slate-600"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived</label>
-        <button type="button" className={btnPrimary} onClick={() => setDraft(blank())}><Plus size={15} aria-hidden="true" />Create Offer</button>
+        {canCreate ? <button type="button" className={btnPrimary} onClick={() => setDraft({ ...blank(), branch_ids: ownBranch ? [ownBranch.id] : [] })}><Plus size={15} aria-hidden="true" />Create Offer</button> : null}
       </>}>
       <MasterDrawer wide open={!!draft} title={draft?.id ? "Edit Offer" : "Create Offer"} onClose={() => setDraft(null)}
         onSubmit={() => void save()} saving={busy} submitLabel={draft?.id ? "Save" : "Create"}
@@ -178,7 +184,9 @@ export default function LaundryOffersPage() {
                   <Chip key={s.id} on={draft.service_ids.includes(s.id)} label={s.name}
                     onClick={() => setDraft({ ...draft, service_ids: toggle(draft.service_ids, s.id) })} />))}</div>
               </Field>
-              {branches.length > 1 ? (
+              {ownBranch ? (
+                <Field label="Branches"><p className="text-sm text-slate-700">{ownBranch.name} only (your branch).</p></Field>
+              ) : branches.length > 1 ? (
                 <Field label="Branches" help="None chosen = all branches.">
                   <div className="flex flex-wrap gap-1.5">{branches.map((b) => (
                     <Chip key={b.id} on={draft.branch_ids.includes(b.id)} label={b.name}
@@ -197,7 +205,7 @@ export default function LaundryOffersPage() {
             <tbody>
               {rows.map((o) => (
                 <tr key={o.id}>
-                  <td className={tdCls}><div className="font-semibold">{o.name}</div>{o.coupon_code ? <div className="font-mono text-[11px]">{o.coupon_code}</div> : null}</td>
+                  <td className={tdCls}><div className="font-semibold">{o.name}</div>{o.coupon_code ? <div className="font-mono text-[11px]">{o.coupon_code}</div> : null}{branches.length > 1 ? <div className="text-[11px] text-slate-500">{branchNames(o.branch_ids || [])}</div> : null}</td>
                   <td className={tdCls}>{o.type_label}</td>
                   <td className={tdCls}>{o.discount_kind === "percent" ? `${o.discount_value}%` : money(o.discount_value)}{o.max_discount ? <div className="text-[11px] text-slate-500">max {money(o.max_discount)}</div> : null}</td>
                   <td className={tdCls}>{o.min_order_amount ? money(o.min_order_amount) : "-"}</td>
@@ -207,9 +215,9 @@ export default function LaundryOffersPage() {
                   <td className={`${tdCls} text-right`}>{money(o.total_discount)}</td>
                   <td className={`${tdCls} text-right`}>{money(o.sales)}</td>
                   <td className={tdCls}>
-                    {o.is_archived ? null : (
+                    {o.is_archived || !(isAdmin || o.editable) ? null : (
                       <div className="flex items-center justify-end gap-1">
-                        <EditButton label={`Edit ${o.name}`} onClick={() => edit(o)} />
+                        <EditButton label={`Edit ${o.name}`} onClick={() => edit(o)} allowed />
                         <button type="button" className={btnSecondary} onClick={() => laundryApi.offerStatus(o.id, !o.is_active).then(load)
                           .catch((error) => toast.error(apiErrorMessage(error, "Failed.")))}>{o.is_active ? "Deactivate" : "Activate"}</button>
                         <button type="button" className={btnDanger} onClick={() => window.confirm(o.times_used ? `Archive ${o.name}? It stays in the history of its orders.` : `Delete ${o.name}?`)

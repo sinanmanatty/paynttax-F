@@ -13,6 +13,7 @@ import { apiErrorMessage } from "../../utils/apiError";
 import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
 import { Empty, tdCls, thCls } from "./LaundryCommon";
 import { EditButton, Field, FormSection, MasterDrawer, MasterToolbar, TaxNote } from "./LaundryMasterUi";
+import { useCanEditMasters } from "./useCanEditMasters";
 import { groupLabel, matches, money } from "./laundryFormat";
 
 type Editing = { garment: LaundryAny | null; values: Record<number, string> };
@@ -21,21 +22,27 @@ export default function LaundryPriceList({ services }: { services: LaundryAny[] 
   const [params, setParams] = useSearchParams();
   const [garments, setGarments] = useState<LaundryAny[]>([]);
   const [prices, setPrices] = useState<LaundryAny[]>([]);
-  const [branches, setBranches] = useState<{ id: number; name: string }[]>([]);
+  const [branches, setBranches] = useState<{ id: number; name: string; own?: boolean }[]>([]);
   const [branchId, setBranchId] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Editing | null>(null);
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const isAdmin = useCanEditMasters();
+  // Staff change the rates of their own branch only; the all-branch rates are the admin's.
+  const ownBranch = isAdmin ? null : branches.find((b) => b.own)?.id ?? null;
+  const canEdit = isAdmin || (ownBranch !== null && branchId === ownBranch);
 
   useEffect(() => {
-    Promise.all([laundryApi.garments(), laundryApi.prices()]).then(([g, p]) => {
+    Promise.all([laundryApi.garments(), laundryApi.prices(), laundryApi.branches().catch(() => [])]).then(([g, p, b]) => {
       setGarments((g || []).filter((x: LaundryAny) => x.is_active));
       setPrices(p || []);
+      setBranches(b || []);
+      const own = isAdmin ? null : (b || []).find((x: LaundryAny) => x.own)?.id ?? null;
+      if (own !== null) setBranchId(own);
     }).catch((error) => toast.error(apiErrorMessage(error, "Could not load the price list.")))
       .finally(() => setLoaded(true));
-    laundryApi.branches().then((d: LaundryAny) => setBranches(d || [])).catch(() => setBranches([]));
-  }, []);
+  }, [isAdmin]);
 
   const pieceServices = useMemo(() => services.filter((s) => s.pricing_basis === "per_unit" && s.is_active), [services]);
   const kgServices = useMemo(() => services.filter((s) => s.pricing_basis === "per_kg" && s.is_active), [services]);
@@ -62,7 +69,7 @@ export default function LaundryPriceList({ services }: { services: LaundryAny[] 
   useEffect(() => {
     if (!asked || !loaded) return;
     const garment = garments.find((g) => g.id === asked);
-    if (garment) openEditor(garment);
+    if (garment && canEdit) openEditor(garment);
     setParams({}, { replace: true });
   }, [asked, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -115,24 +122,29 @@ export default function LaundryPriceList({ services }: { services: LaundryAny[] 
     return <span className="text-slate-300" title="Not offered">—</span>;
   };
 
+  const offered = isAdmin ? branches : branches.filter((b) => b.own);
+  const ownRateBranches = branches.filter((b) => prices.some((p) => p.is_active && p.branch_id === b.id));
+  const showBranchChoice = branches.length > 1 || ownBranch !== null || ownRateBranches.length > 0;
+
   const editingList = editing ? (editing.garment ? pieceServices : kgServices) : [];
 
   return (
     <>
       <MasterToolbar query={query} onQuery={setQuery} placeholder="Search garments" shown={shown.length} total={garments.length}
-        noun="garments" filters={branches.length > 1 ? (
+        noun="garments" filters={showBranchChoice ? (
           <div className="w-56">
             <Select className={selectCls} aria-label="Price list branch" value={branchId ?? ""}
               onChange={(e) => setBranchId(e.target.value ? Number(e.target.value) : null)}>
-              <option value="">All branches</option>
-              {branches.map((b) => <option key={b.id} value={b.id}>{b.name} (own rates)</option>)}
+              <option value="">{isAdmin ? "All branches" : "All branches (view only)"}</option>
+              {offered.map((b) => <option key={b.id} value={b.id}>{b.name} {isAdmin ? "(own rates)" : "(your branch)"}</option>)}
             </Select>
           </div>
         ) : null} />
       <p className="mb-2 text-xs text-slate-500">
         {branchId
           ? `${branchName}: own rates in black. Grey = the all-branch rate applies. — = not offered.`
-          : "Rates for all branches. — = not offered. Press Edit to change a garment's rates."}
+          : isAdmin ? `Rates for all branches. — = not offered. Press Edit to change a garment's rates.${ownRateBranches.length ? ` Own rates, which win over these: ${ownRateBranches.map((b) => b.name).join(", ")}.` : ""}`
+            : `Rates for all branches. — = not offered. Only the admin changes these.${ownBranch !== null ? " Choose your branch to set its own rates." : ""}`}
       </p>
       {missing.length ? (
         <p className="mb-2 flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
@@ -159,7 +171,7 @@ export default function LaundryPriceList({ services }: { services: LaundryAny[] 
                     <div className="text-xs text-slate-500">{groupLabel(g.group_code)}</div>
                   </td>
                   {pieceServices.map((s) => <td key={s.id} className={`${tdCls} text-right`}>{cell(s.id, g.id)}</td>)}
-                  <td className={`${tdCls} text-right`}><EditButton label={`Edit prices for ${g.name}`} onClick={() => openEditor(g)} /></td>
+                  <td className={`${tdCls} text-right`}><EditButton label={`Edit prices for ${g.name}`} onClick={() => openEditor(g)} allowed={canEdit} /></td>
                 </tr>
               ))}
               {shown.length === 0 ? <tr><td colSpan={pieceServices.length + 2} className={`${tdCls} py-6 text-center text-slate-500`}>No garment matches.</td></tr> : null}
@@ -176,7 +188,7 @@ export default function LaundryPriceList({ services }: { services: LaundryAny[] 
                 <th className={thCls}>Per kg service</th>
                 <th className={`${thCls} text-right`}>Rate per kg</th>
                 <th className={`${thCls} text-right`}>
-                  <EditButton label="Edit per kg rates" onClick={() => openEditor(null)} />
+                  <EditButton label="Edit per kg rates" onClick={() => openEditor(null)} allowed={canEdit} />
                 </th>
               </tr>
             </thead>

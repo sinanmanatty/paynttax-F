@@ -6,6 +6,7 @@ import { Pencil, Plus, Search } from "lucide-react";
 import RightDrawer from "../../components/common/RightDrawer";
 import Switch from "../../components/common/Switch";
 import { inputCls } from "../../components/Billing/billingStyles";
+import { useCanEditMasters } from "./useCanEditMasters";
 import { btnPrimary } from "./LaundryCommon";
 
 export function MasterToolbar({ query, onQuery, placeholder, filters, shown, total, noun, createLabel, onCreate }: {
@@ -19,6 +20,7 @@ export function MasterToolbar({ query, onQuery, placeholder, filters, shown, tot
   createLabel?: string;
   onCreate?: () => void;
 }) {
+  const canEdit = useCanEditMasters();
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2">
       <div className="relative w-full sm:w-72">
@@ -28,7 +30,7 @@ export function MasterToolbar({ query, onQuery, placeholder, filters, shown, tot
       </div>
       {filters}
       <span className="text-xs text-slate-500">{shown === total ? `${total} ${noun}` : `${shown} of ${total} ${noun}`}</span>
-      {onCreate ? (
+      {onCreate && canEdit ? (
         <button type="button" className={`${btnPrimary} sm:ml-auto`} onClick={onCreate}>
           <Plus size={15} aria-hidden="true" />{createLabel}
         </button>
@@ -46,7 +48,11 @@ export function StatusPill({ active }: { active: boolean }) {
   );
 }
 
-export function EditButton({ label, onClick }: { label: string; onClick: () => void }) {
+// `allowed` is for pages where staff may edit their own branch's rows; otherwise only the admin edits.
+export function EditButton({ label, onClick, allowed }: { label: string; onClick: () => void; allowed?: boolean }) {
+  const isAdmin = useCanEditMasters();
+  const canEdit = allowed ?? isAdmin;
+  if (!canEdit) return null;
   return (
     <button type="button" aria-label={label} onClick={onClick}
       className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-[#0146AD] hover:bg-blue-50">

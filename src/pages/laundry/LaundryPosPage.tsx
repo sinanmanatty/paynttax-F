@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ClipboardList, Maximize2, Minimize2, Plus } from "lucide-react";
 import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
+import { useAuthStore } from "../../store/authStore";
+import { LAUNDRY_ORDER_VIEW } from "../../config/laundrySidebar";
 import LaundryNewOrderPage from "./LaundryNewOrderPage";
 import LaundryPosOrders from "./LaundryPosOrders";
 import { LaundryShell, btnSecondary } from "./LaundryCommon";
@@ -15,23 +17,26 @@ const switchBtn =
 
 type View = "new" | "orders";
 
-const VIEWS: { key: View; label: string; permission: string }[] = [
-  { key: "new", label: "New Order", permission: "LAUNDRY_ORDER" },
-  { key: "orders", label: "Orders", permission: "LAUNDRY_ORDER" },
+const VIEWS: { key: View; label: string; permissions: string[] }[] = [
+  { key: "new", label: "New Order", permissions: ["LAUNDRY_ORDER"] },
+  { key: "orders", label: "Orders", permissions: LAUNDRY_ORDER_VIEW },
 ];
 
 export default function LaundryPosPage() {
   const [params, setParams] = useSearchParams();
   const [permissions, setPermissions] = useState<string[] | null>(null);
+  const signedIn = useAuthStore((s) => s.permissions);
   const [fullscreen, setFullscreen] = useState(false);
 
   useEffect(() => {
     laundryApi.bootstrap().then((data: LaundryAny) => setPermissions(data?.permissions || [])).catch(() => setPermissions(null));
   }, []);
 
-  const allowed = VIEWS.filter((v) => permissions === null || permissions.includes(v.permission));
+  // The signed-in permissions answer until the server's list arrives.
+  const mine: string[] = permissions ?? signedIn ?? [];
+  const allowed = VIEWS.filter((v) => !mine.length || mine.includes("ALL") || v.permissions.some((p) => mine.includes(p)));
   const requested = params.get("view") as View | null;
-  const view: View = allowed.some((v) => v.key === requested) ? (requested as View) : "new";
+  const view: View = allowed.some((v) => v.key === requested) ? (requested as View) : allowed[0]?.key ?? "new";
 
   const toggleFullscreen = () => {
     setFullscreen((on) => {

@@ -559,7 +559,8 @@ const Sidebar = () => {
         }
 
         const hasItemPermission =
-          item.alwaysVisible || permissions?.includes("ALL") || hasPermission(permissions, item.permission);
+          item.alwaysVisible || permissions?.includes("ALL") || hasPermission(permissions, item.permission) ||
+          !!item.anyPermission?.some((p: string) => hasPermission(permissions, p));
         const hasVisibleChildren = !!item.children?.length;
 
         return hasItemPermission || hasVisibleChildren;
