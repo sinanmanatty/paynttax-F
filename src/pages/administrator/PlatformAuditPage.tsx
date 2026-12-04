@@ -14,6 +14,8 @@ const ACTIONS = [
   "company_reject",
   "company_suspend",
   "company_activate",
+  // A Super Admin re-submitting a Rejected company for approval.
+  "company_rerequest",
   "company_password_change",
   "subscription_trial",
   "subscription_payment",
