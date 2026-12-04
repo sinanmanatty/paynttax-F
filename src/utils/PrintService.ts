@@ -191,6 +191,16 @@ export function qzConnected(): boolean {
 
 let connectPromise: Promise<void> | null = null;
 
+/** Connect ahead of the first print, silently: when QZ Tray is not running, printing stays in the browser. */
+export async function connectQzQuietly(): Promise<boolean> {
+  try {
+    await ensureConnected();
+    return qzConnected();
+  } catch {
+    return false;
+  }
+}
+
 async function ensureConnected(): Promise<void> {
   if (qz.websocket.isActive()) return;
   if (!connectPromise) {

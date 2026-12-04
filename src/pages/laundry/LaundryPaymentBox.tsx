@@ -7,6 +7,7 @@ import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
 import { inputCls, selectCls } from "../../components/Billing/billingStyles";
 import Select from "../../components/common/Select";
+import DecimalInput from "../../components/common/DecimalInput";
 import type { LaundryAny } from "../../services/laundry/laundryService";
 import { money } from "./laundryFormat";
 
@@ -94,15 +95,15 @@ export default function LaundryPaymentBox({ total, paid = 0, paidLabel = "Alread
             </span>
           ) : null}
         </div>
-        <input id="pay-amount" className={`${inputCls} h-11 text-lg font-semibold`} inputMode="decimal" aria-label="Amount received" disabled={amountLocked}
-          value={value.amount || ""} placeholder="0.00" onChange={(e) => set({ amount: Number(e.target.value) || 0 })} />
+        <DecimalInput id="pay-amount" className={`${inputCls} h-11 text-lg font-semibold`} aria-label="Amount received" disabled={amountLocked}
+          value={value.amount} blankZero placeholder="0.00" onValueChange={(next) => set({ amount: next ?? 0 })} />
         {Number(value.amount) > due + 0.009 ? <p className="mt-1 text-xs text-red-600">More than the amount due ({money(due)}).</p> : null}
       </div>
 
       {isCash && amount > 0 ? (
         <div className="grid grid-cols-2 gap-2">
           <div><label className="mb-1 block text-xs font-medium text-slate-600">Cash given</label>
-            <input className={inputCls} inputMode="decimal" aria-label="Cash given" value={given || ""} placeholder={String(amount)} onChange={(e) => setGiven(Number(e.target.value) || 0)} /></div>
+            <DecimalInput className={inputCls} aria-label="Cash given" value={given} blankZero placeholder={String(amount)} onValueChange={(next) => setGiven(next ?? 0)} /></div>
           <div><div className="mb-1 text-xs font-medium text-slate-600">Change to return</div>
             <div className="flex h-9 items-center rounded border border-slate-200 bg-slate-50 px-2 text-sm font-bold text-green-700">{money(change)}</div></div>
         </div>

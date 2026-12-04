@@ -125,6 +125,7 @@ export default function LaundryDashboard() {
               <KpiCard label="Pieces in" icon={Shirt} value={data.pieces_in}
                 current={data.pieces_in} previous={data.yesterday.pieces} spark={lastWeek("pieces")} />
               <KpiCard label="Collections today" icon={Wallet} value={money(data.collections_today)} format={money}
+                hint={Number(data.refunds_today || 0) > 0.009 ? `Refunded today ${money(data.refunds_today)}` : undefined}
                 current={data.collections_today} previous={data.yesterday.collections} spark={lastWeek("collections")} />
               <KpiCard label="Pending payments" icon={ReceiptText} value={money(data.outstanding)}
                 hint={`${plural(data.outstanding_orders, "order")} with a balance · ${data.outstanding_delivered ?? 0} handed over`} />

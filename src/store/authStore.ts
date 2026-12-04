@@ -87,6 +87,7 @@ export const useAuthStore = create<AuthState>()(
         localStorage.removeItem("token");
         localStorage.removeItem("user");
         sessionStorage.removeItem("supportReturn");
+        sessionStorage.removeItem("laundry-new-order-draft"); // an unsaved order holds this company's customer
         useBranchScopeStore.setState({ tenantId: null, scope: null });
         useBranchScopeStore.persist.clearStorage();
         set({

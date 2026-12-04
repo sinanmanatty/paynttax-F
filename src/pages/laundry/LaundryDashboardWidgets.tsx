@@ -69,8 +69,8 @@ export function KpiCard({ label, value, icon: Icon, previous, current, format = 
       </div>
       <div className="mt-1 min-h-4">
         {previous !== undefined && current !== undefined
-          ? <Change current={current} previous={previous} format={format} />
-          : <div className="text-xs text-slate-500">{hint}</div>}
+          ? <Change current={current} previous={previous} format={format} /> : null}
+        {hint || previous === undefined || current === undefined ? <div className="text-xs text-slate-500">{hint}</div> : null}
       </div>
     </div>
   );

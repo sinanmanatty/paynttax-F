@@ -15,8 +15,7 @@ import type { Column } from "../../components/Billing/NormalTable";
 import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
 import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
 import { apiErrorMessage } from "../../utils/apiError";
-import { STATUS_LABEL } from "./LaundryCommon";
-import { money, paymentLabel } from "./laundryFormat";
+import { STATUS_LABEL, money, paymentLabel } from "./laundryFormat";
 
 type ReportDef = {
   title: string;
@@ -31,7 +30,7 @@ const LAUNDRY_REPORTS: Record<string, ReportDef> = {
   orders: {
     title: "Laundry Order Report", subtitle: "Orders received in the selected dates", serverDates: true,
     columns: ["received_at", "order_no", "token_display", "customer_name", "customer_mobile", "pieces_total",
-      "grand_total", "paid", "balance", "payment_status", "status"],
+      "grand_total", "paid", "refunded", "returned", "balance", "payment_status", "status"],
   },
   pending: {
     title: "Pending Orders", subtitle: "Orders still being worked on", serverDates: false,
@@ -41,7 +40,7 @@ const LAUNDRY_REPORTS: Record<string, ReportDef> = {
   outstanding: {
     title: "Pending Payments", subtitle: "Orders with money still to collect", serverDates: false,
     columns: ["received_at", "promised_at", "order_no", "token_display", "customer_name", "customer_mobile",
-      "grand_total", "paid", "balance", "status"],
+      "grand_total", "paid", "refunded", "returned", "balance", "status"],
   },
   "service-revenue": { title: "Service Sales Report", subtitle: "Sales by service in the selected dates", serverDates: true },
   daily: { title: "Daily Orders & Collections", subtitle: "Orders and money received per day", serverDates: true },
@@ -65,7 +64,7 @@ const COLUMN_LABELS: Record<string, string> = {
   token_date: "Token date", branch_name: "Branch", pieces_delivered: "Delivered",
   days_since_received: "Days since received", name: "Name", amount: "Amount", user: "Staff",
   handovers: "Handovers", cancel_reason: "Reason", cancelled_at: "Cancelled on",
-  billed: "Billed", order_type: "Type", stage_label: "Pickup / delivery step", pickup_date: "Pickup date",
+  billed: "Billed", returned: "Returns / compensation", returned_value: "Returned", refunded: "Refunded", order_type: "Type", stage_label: "Pickup / delivery step", pickup_date: "Pickup date",
   pickup_slot: "Pickup slot", delivery_date: "Delivery date", delivery_slot: "Delivery slot", staff: "Staff",
   address: "Address", offer: "Offer", times_used: "Times used", total_discount: "Discount given",
   sales: "Sales through offer", start_date: "Starts", end_date: "Expires",
@@ -73,12 +72,14 @@ const COLUMN_LABELS: Record<string, string> = {
 const columnLabel = (key: string) => (COLUMN_LABELS[key] ?? key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
 
 // Money columns: right aligned, two decimals, totalled. Count columns: right aligned, totalled.
-const MONEY_KEYS = new Set(["grand_total", "paid", "balance", "order_value", "collections", "amount", "total_discount", "sales"]);
+const MONEY_KEYS = new Set(["grand_total", "paid", "balance", "order_value", "collections", "amount", "total_discount", "sales", "returned", "returned_value", "refunded", "billed"]);
+// "billed" is an amount in the sales reports and a yes / no on order rows.
+const isMoneyColumn = (key: string, rows: LaundryAny[]) => MONEY_KEYS.has(key) && typeof rows[0]?.[key] !== "boolean";
 const COUNT_KEYS = new Set(["pieces_total", "pieces_ready", "orders", "pieces", "pieces_delivered", "handovers", "times_used"]);
 
 const cellText = (key: string, value: unknown) => {
-  if (MONEY_KEYS.has(key)) return value === null || value === undefined || value === "" ? "" : money(value);
   if (typeof value === "boolean") return value ? "Yes" : "";
+  if (MONEY_KEYS.has(key)) return value === null || value === undefined || value === "" ? "" : money(value);
   if (key === "status" && typeof value === "string") return STATUS_LABEL[value] ?? value;
   if (key === "payment_status" && typeof value === "string") return paymentLabel({ payment_status: value });
   if (key === "order_type" && typeof value === "string") return ({ walk_in: "Walk-in", pickup: "Pickup", delivery: "Delivery", pickup_delivery: "Pickup & delivery" } as Record<string, string>)[value] ?? value;
@@ -119,8 +120,8 @@ export default function LaundryReportsPage() {
       .then((data: LaundryAny) => {
         if (id !== requestId.current) return;
         const list: LaundryAny[] = Array.isArray(data?.rows) ? data.rows : [];
-        // Paid = order total minus what is still owed.
-        setRows(list.map((r) => ("grand_total" in r && "balance" in r
+        // The server's "paid" is money actually received; only rows without it fall back to total minus balance.
+        setRows(list.map((r) => (!("paid" in r) && "grand_total" in r && "balance" in r
           ? { ...r, paid: Math.round((Number(r.grand_total || 0) - Number(r.balance || 0)) * 100) / 100 }
           : r)));
       })
@@ -139,17 +140,20 @@ export default function LaundryReportsPage() {
 
   const columns = useMemo<Column<LaundryAny>[]>(() => {
     const keys = def.columns ?? (rows.length ? Object.keys(rows[0]).filter((key) => !HIDDEN.has(key)) : []);
-    return keys.map((key) => ({
-      key,
-      label: columnLabel(key),
-      sortable: false,
-      align: MONEY_KEYS.has(key) || COUNT_KEYS.has(key) ? "right" as const : "left" as const,
-      render: (row: LaundryAny) => cellText(key, row[key]),
-      ...(MONEY_KEYS.has(key) ? { renderTotal: (total: number) => money(total) } : {}),
-    }));
+    return keys.map((key) => {
+      const isMoney = isMoneyColumn(key, rows);
+      return {
+        key,
+        label: columnLabel(key),
+        sortable: false,
+        align: isMoney || COUNT_KEYS.has(key) ? "right" as const : "left" as const,
+        render: (row: LaundryAny) => cellText(key, row[key]),
+        ...(isMoney ? { renderTotal: (total: number) => money(total) } : {}),
+      };
+    });
   }, [def.columns, rows]);
   const keys = columns.map((c) => String(c.key));
-  const moneyKeys = keys.filter((k) => MONEY_KEYS.has(k));
+  const moneyKeys = keys.filter((k) => isMoneyColumn(k, rows));
   const countKeys = keys.filter((k) => COUNT_KEYS.has(k));
 
   const config: ReportPageConfig = {

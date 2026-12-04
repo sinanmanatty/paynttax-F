@@ -5,7 +5,8 @@ import { ClipboardList, Maximize2, Minimize2, Plus } from "lucide-react";
 import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
 import LaundryNewOrderPage from "./LaundryNewOrderPage";
 import LaundryPosOrders from "./LaundryPosOrders";
-import { LaundryEmbedContext, LaundryShell, btnSecondary } from "./LaundryCommon";
+import { LaundryShell, btnSecondary } from "./LaundryCommon";
+import { LaundryEmbedContext } from "./laundryContext";
 
 // Switches between New Order and Orders: navy so it stands out next to the white toolbar controls
 // without competing with the blue Give Token button.

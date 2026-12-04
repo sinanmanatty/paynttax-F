@@ -10,15 +10,17 @@ import LaundryPosOrderPanel from "./LaundryPosOrderPanel";
 import { OrderTripDetails, OrderTypeBadge } from "./LaundryOrderTrip";
 import { Empty, PaymentBadge, StatusBadge } from "./LaundryCommon";
 import { longDate } from "../../utils/laundryPrint";
-import { money, shortDateTime } from "./laundryFormat";
+import { lineLabel, money, shortDateTime } from "./laundryFormat";
 
 const TABS: { key: string; label: string; params: Record<string, unknown> }[] = [
-  { key: "process", label: "In process", params: { status: "RECEIVED" } },
-  { key: "ready", label: "Ready", params: { status: "READY" } },
+  { key: "process", label: "In process", params: { queue: "process" } },
+  { key: "ready", label: "Ready", params: { queue: "ready" } },
   { key: "out", label: "Out for delivery", params: { trip: "out" } },
   { key: "done", label: "Delivered", params: { status: "DELIVERED" } },
   { key: "all", label: "All", params: { include_cancelled: false } },
 ];
+
+const PAGE = 200;
 
 export default function LaundryPosOrders({ initialOrderId, initialTab, toolbar }: { initialOrderId?: number; initialTab?: string; toolbar?: ReactNode }) {
   const [tab, setTab] = useState(TABS.some((t) => t.key === initialTab) ? (initialTab as string) : "process");
@@ -27,6 +29,8 @@ export default function LaundryPosOrders({ initialOrderId, initialTab, toolbar }
   const [rows, setRows] = useState<LaundryAny[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<number | null>(initialOrderId ?? null);
+  const [pages, setPages] = useState(1); // "Load more" pages shown; the server gives at most PAGE rows per call
+  const [total, setTotal] = useState(0);
   const seq = useRef(0);
   const [peek, setPeek] = useState<LaundryAny>(null);
   const openPeek = async (id: number) => {
@@ -39,13 +43,22 @@ export default function LaundryPosOrders({ initialOrderId, initialTab, toolbar }
 
   const load = useCallback(() => {
     const id = ++seq.current;
-    const params: Record<string, unknown> = { limit: 200, ...(TABS.find((t) => t.key === tab)?.params || {}) };
+    const params: Record<string, unknown> = { limit: PAGE, ...(TABS.find((t) => t.key === tab)?.params || {}) };
     if (applied) params.q = applied;
-    laundryApi.orders(params)
-      .then((data: LaundryAny) => { if (id === seq.current) setRows(data.items || []); })
+    (async () => {
+      const items: LaundryAny[] = [];
+      let found = 0;
+      for (let page = 0; page < pages; page += 1) {
+        const data: LaundryAny = await laundryApi.orders(page ? { ...params, offset: page * PAGE } : params);
+        items.push(...(data.items || []));
+        found = Number(data.total ?? items.length);
+        if (items.length >= found) break;
+      }
+      if (id === seq.current) { setRows(items); setTotal(found); }
+    })()
       .catch((error) => toast.error(apiErrorMessage(error, "Could not load orders.")))
       .finally(() => { if (id === seq.current) setLoading(false); });
-  }, [tab, applied]);
+  }, [tab, applied, pages]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -67,7 +80,7 @@ export default function LaundryPosOrders({ initialOrderId, initialTab, toolbar }
         return;
       }
     }
-    if (text !== applied) setLoading(true);
+    if (text !== applied) { setLoading(true); setPages(1); }
     setApplied(text);
   };
 
@@ -77,14 +90,14 @@ export default function LaundryPosOrders({ initialOrderId, initialTab, toolbar }
         {toolbar ? <div className="flex items-center gap-1">{toolbar}</div> : null}
         <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); void runSearch(); }}>
           <input className={`${inputCls} flex-1`} aria-label="Search orders" placeholder="Token, order no., name, mobile or scan tag"
-            value={q} onChange={(e) => { setQ(e.target.value); if (!e.target.value) setApplied(""); }} />
+            value={q} onChange={(e) => { setQ(e.target.value); if (!e.target.value) { setApplied(""); setPages(1); } }} />
           <button type="submit" aria-label="Search" className="rounded-lg border border-slate-300 bg-white px-3 text-[#102c57] hover:border-[#0146AD]"><Search size={15} /></button>
         </form>
         <div className="flex border-b border-slate-300" role="tablist" aria-label="Order status">
           {TABS.map((t) => (
             <button key={t.key} type="button" role="tab" aria-selected={tab === t.key}
               className={`-mb-px flex-1 border-b-2 px-2 py-2.5 text-sm font-semibold ${tab === t.key ? "border-[#0146AD] bg-blue-50 text-[#0146AD]" : "border-transparent text-slate-600 hover:bg-slate-50 hover:text-[#102c57]"}`}
-              onClick={() => { if (t.key !== tab) { setLoading(true); setTab(t.key); } }}>{t.label}</button>
+              onClick={() => { if (t.key !== tab) { setLoading(true); setPages(1); setTab(t.key); } }}>{t.label}</button>
           ))}
         </div>
         <div className="flex-1 space-y-1.5 overflow-y-auto pr-1 min-h-0">
@@ -113,7 +126,7 @@ export default function LaundryPosOrders({ initialOrderId, initialTab, toolbar }
                 <StatusBadge status={o.status} />
                 <PaymentBadge status={o.payment_status} />
                 <OrderTypeBadge order={o} />
-                <span className="text-xs text-slate-500">{o.pieces_ready}/{o.pieces_total} ready</span>
+                <span className="text-xs text-slate-500">{o.pieces_delivered ? `${o.pieces_delivered}/${o.pieces_total} delivered` : `${o.pieces_ready}/${o.pieces_total} ready`}</span>
               </div>
               {o.trip ? (
                 <div className="mt-1 flex items-center gap-1 truncate text-xs text-slate-600">
@@ -124,6 +137,10 @@ export default function LaundryPosOrders({ initialOrderId, initialTab, toolbar }
               {o.promised_at ? <div className="mt-1 text-[11px] text-slate-400">Due {shortDateTime(o.promised_at)}</div> : null}
             </div>
           ))}
+          {!loading && rows.length < total ? (
+            <button type="button" className="w-full rounded border border-slate-300 bg-white py-2 text-sm font-semibold text-[#102c57] hover:border-[#0146AD]"
+              onClick={() => setPages((n) => n + 1)}>Load more ({rows.length} of {total})</button>
+          ) : null}
         </div>
       </div>
       <div className={`min-w-0 rounded-lg border border-slate-200 bg-white p-3 lg:overflow-y-auto ${selected ? "" : "max-lg:hidden"}`}>
@@ -148,12 +165,12 @@ export default function LaundryPosOrders({ initialOrderId, initialTab, toolbar }
               <StatusBadge status={peek.status} />
               <PaymentBadge status={peek.payment_status} />
               <OrderTypeBadge order={peek} />
-              <span className="text-xs text-slate-500">{peek.pieces_ready}/{peek.pieces_total} ready</span>
+              <span className="text-xs text-slate-500">{peek.pieces_delivered ? `${peek.pieces_delivered}/${peek.pieces_total} delivered` : `${peek.pieces_ready}/${peek.pieces_total} ready`}</span>
             </div>
             <div className="mb-2"><OrderTripDetails order={peek} /></div>
             <div className="rounded border border-slate-200">
               {(peek.lines || []).map((l: LaundryAny) => (
-                <div key={l.id} className="flex justify-between border-b border-slate-100 px-2 py-1.5 text-sm"><span>{l.description} × {Number(l.qty)}</span><span>{money(l.amount)}</span></div>
+                <div key={l.id} className="flex justify-between border-b border-slate-100 px-2 py-1.5 text-sm"><span>{lineLabel(l)}</span><span>{money(l.amount)}</span></div>
               ))}
               {(peek.addons || []).map((a: LaundryAny) => (
                 <div key={a.id} className="flex justify-between border-b border-slate-100 px-2 py-1.5 text-sm"><span>+ {a.name} × {Number(a.qty)}</span><span>{money(a.amount)}</span></div>
@@ -161,7 +178,7 @@ export default function LaundryPosOrders({ initialOrderId, initialTab, toolbar }
               <div className="flex justify-between px-2 py-1.5 text-sm font-bold text-[#102c57]"><span>Total · {peek.pieces_total} pieces</span><span>{money(peek.grand_total)}</span></div>
             </div>
             <div className="mt-2 grid grid-cols-3 gap-2 text-center text-xs">
-              <div className="rounded border border-slate-200 p-1.5"><div className="text-slate-500">Paid</div><div className="font-semibold">{money(Number(peek.grand_total || 0) - Number(peek.balance || 0))}</div></div>
+              <div className="rounded border border-slate-200 p-1.5"><div className="text-slate-500">Paid</div><div className="font-semibold">{money(peek.invoice?.paid ?? Number(peek.grand_total || 0) - Number(peek.balance || 0))}</div></div>
               <div className="rounded border border-slate-200 p-1.5"><div className="text-slate-500">Balance</div><div className={`font-semibold ${Number(peek.balance) > 0.009 ? "text-red-600" : ""}`}>{money(peek.balance)}</div></div>
               <div className="rounded border border-slate-200 p-1.5"><div className="text-slate-500">Due</div><div className="font-semibold">{peek.promised_at ? shortDateTime(peek.promised_at) : "-"}</div></div>
             </div>

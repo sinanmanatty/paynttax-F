@@ -60,3 +60,20 @@ export const matches = (query: string, ...values: unknown[]) => {
   const q = query.trim().toLowerCase();
   return !q || values.some((v) => String(v ?? "").toLowerCase().includes(q));
 };
+
+// Words shop staff use for each order status.
+export const STATUS_LABEL: Record<string, string> = {
+  RECEIVED: "In process",
+  READY: "Ready for pickup",
+  PARTIALLY_DELIVERED: "Partly delivered",
+  DELIVERED: "Delivered",
+  CANCELLED: "Cancelled",
+};
+
+// Pre-existing condition notes on a piece, noted at intake or added later.
+export const CONDITION_TYPES = ["stain", "tear", "hole", "missing button", "colour fade", "burn", "shrink", "other"];
+export const CONDITION_PLACES = ["", "collar", "cuff", "front", "back", "sleeve", "pocket", "hem"];
+
+// A weighed line already names its weight ("Wash & Fold · 4.5 kg"), so the quantity is not repeated.
+export const lineLabel = (line: { description?: string; qty?: number | string }) =>
+  /· [\d.]+ kg$/.test(line.description || "") ? String(line.description) : `${line.description} × ${Number(line.qty)}`;

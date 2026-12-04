@@ -13,11 +13,14 @@ import { dialCodeFor, isoForCountry, normalizeMobile } from "../../utils/laundry
 import { LaundryShell, btnPrimary, btnSecondary, cardCls } from "./LaundryCommon";
 import LaundryPaymentBox from "./LaundryPaymentBox";
 import { RefundCreditDialog } from "./LaundryRefundDialogs";
-import { money, narrow, tokenSuffix } from "./laundryFormat";
+import { money, narrow, tokenSuffix, CONDITION_PLACES, CONDITION_TYPES } from "./laundryFormat";
 import { printOrderReceipt, printTokenSlip, type PrintChannel } from "../../utils/laundryPrint";
-import { qzConnected } from "../../utils/PrintService";
+import { connectQzQuietly, qzConnected } from "../../utils/PrintService";
+import { useAuthStore } from "../../store/authStore";
+import { hasPermission } from "../../utils/permissionAliases";
 
 import Select from "../../components/common/Select";
+import DecimalInput from "../../components/common/DecimalInput";
 const DRAFT_KEY = "laundry-new-order-draft";
 const GROUP_ICONS: Record<string, typeof Shirt> = {
   all: LayoutGrid, men: User, women: UserRound, kids: Baby, household: House, footwear: Footprints, accessories: Gem, other: Package,
@@ -70,8 +73,6 @@ const withTripFees = (charges: { name: string; amount: string }[], type: string 
   return [...fees, ...rest].slice(0, 5);
 };
 
-const CONDITION_TYPES = ["stain", "tear", "hole", "missing button", "colour fade", "burn", "shrink", "other"];
-const CONDITION_PLACES = ["", "collar", "cuff", "front", "back", "sleeve", "pocket", "hem"];
 
 const emptyDraft = (country: string): Draft => ({
   key: newRequestKey(), country, mobile: "", name: "", customerId: null, customerLabel: "", lines: [],
@@ -119,6 +120,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
   const [preview, setPreview] = useState<LaundryAny>(null);
   const [previewError, setPreviewError] = useState("");
   const [saving, setSaving] = useState(false);
+  const permissions = useAuthStore((s) => s.permissions);
   const [detailsFor, setDetailsFor] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   // Synchronous guard: a double click / Enter+F9 within one render sends exactly one request.
@@ -128,6 +130,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
     laundryApi.bootstrap()
       .then((data: LaundryAny) => {
         setBoot(data);
+        if (data?.settings?.tag_print_mode === "receipt_printer") void connectQzQuietly();
         setDraft((current) => current ?? emptyDraft(isoForCountry(data.company_country)));
       })
       .catch((error) => setBootError(apiErrorMessage(error, "Could not load Laundry settings.")));
@@ -505,6 +508,8 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
   ) : null;
 
   const modes: LaundryAny[] = boot?.payment?.modes || [];
+  // Taking money needs the Receipt permission, here as in Orders.
+  const canCollect = hasPermission(permissions, "RECEIPT");
   const noToken = boot?.settings?.token_mode === "none";
   const payNeedsBank = modes.find((m: LaundryAny) => m.code === pm.method)?.needs_bank;
   const toPay = Math.max(total - creditUsed, 0);
@@ -708,8 +713,8 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
           {canDiscount ? (
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600">Discount amount</label>
-              <input className={inputCls} value={draft.discount || ""} inputMode="decimal" placeholder="0.00" disabled={!!draft.offerId || !!draft.couponCode}
-                onChange={(e) => update({ discount: Number(e.target.value) || 0 })} />
+              <DecimalInput className={inputCls} aria-label="Discount amount" value={draft.discount} blankZero placeholder="0.00" disabled={!!draft.offerId || !!draft.couponCode}
+                onValueChange={(next) => update({ discount: next ?? 0 })} />
               {draft.offerId || draft.couponCode ? <p className="mt-1 text-xs text-slate-500">Remove the offer or coupon to give a manual discount.</p> : null}
             </div>
           ) : null}
@@ -904,8 +909,8 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
                     </>
                   ) : (
                     <>
-                      <input className={`${narrow(inputCls)} h-8 w-24`} value={line.qty} inputMode="decimal" aria-label="Weight in kg"
-                        onChange={(e) => setLine(line.client_ref, { qty: Number(e.target.value) || 0 })} /> <span className="text-xs">kg</span>
+                      <DecimalInput className={`${narrow(inputCls)} h-8 w-24`} value={Number(line.qty)} decimals={3} aria-label="Weight in kg"
+                        onValueChange={(next) => setLine(line.client_ref, { qty: next ?? 0 })} /> <span className="text-xs">kg</span>
                       <input className={`${narrow(inputCls)} h-8 w-16`} value={line.piece_count ?? 1} inputMode="numeric" aria-label="Bags"
                         onChange={(e) => setLine(line.client_ref, { piece_count: Math.max(1, Number(e.target.value) || 1) })} /> <span className="text-xs">bags</span>
                     </>
@@ -925,8 +930,8 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
                 {canOverride && detailsFor === line.client_ref ? (
                   <div className="mt-1 flex flex-wrap items-center gap-1 text-xs">
                     <span className="text-slate-500">Change rate:</span>
-                    <input className={`${narrow(inputCls)} h-7 w-24`} inputMode="decimal" aria-label="Changed rate" value={line.rate ?? ""}
-                      onChange={(e) => setLine(line.client_ref, { rate: e.target.value === "" ? null : Number(e.target.value) })} />
+                    <DecimalInput className={`${narrow(inputCls)} h-7 w-24`} aria-label="Changed rate" value={line.rate}
+                      onValueChange={(next) => setLine(line.client_ref, { rate: next })} />
                     <input className={`${narrow(inputCls)} h-7 min-w-[160px] flex-1`} placeholder="Reason (required)" value={line.override_reason ?? ""}
                       onChange={(e) => setLine(line.client_ref, { override_reason: e.target.value })} />
                   </div>
@@ -1005,17 +1010,19 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
               </div>
             ) : null}
           </div>
-          <div className="grid shrink-0 grid-cols-[auto_1fr_1fr] gap-2">
+          <div className={`grid shrink-0 gap-2 ${canCollect ? "grid-cols-[auto_1fr_1fr]" : "grid-cols-[auto_1fr]"}`}>
             <button type="button" className={`${btnSecondary} h-12 px-3 text-sm text-red-600 hover:border-red-400`} title="Clear this order"
               onClick={() => { setDraft(emptyDraft(draft.country)); setQ(""); }}>Clear</button>
             <button type="button" className={`${btnPrimary} h-12 text-base`} disabled={!canConfirm} onClick={() => void confirm()}>
               {saving ? "Saving…" : noToken ? "Save Order (F9)" : "Give Token (F9)"}
             </button>
-            <button type="button" className={`${btnSecondary} h-12 text-base font-semibold`}
-              disabled={!canConfirm || toPay <= 0.009}
-              onClick={() => { setPm({ amount: toPay, method: modes[0]?.code || "CASH", bankId: null }); setPayOpen(true); }}>
-              {noToken ? "Pay & Save" : "Pay & Token"}
-            </button>
+            {canCollect ? (
+              <button type="button" className={`${btnSecondary} h-12 text-base font-semibold`}
+                disabled={!canConfirm || toPay <= 0.009}
+                onClick={() => { setPm({ amount: toPay, method: modes[0]?.code || "CASH", bankId: null }); setPayOpen(true); }}>
+                {noToken ? "Pay & Save" : "Pay & Token"}
+              </button>
+            ) : null}
           </div>
         </div>
       </div>

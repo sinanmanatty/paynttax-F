@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { Clock, MessageSquare, Receipt, Tag, Wallet, Wrench } from "lucide-react";
 import { inputCls, selectCls } from "../../components/Billing/billingStyles";
+import DecimalInput from "../../components/common/DecimalInput";
 import { apiErrorMessage } from "../../utils/apiError";
 import { laundryApi, type LaundryAny } from "../../services/laundry/laundryService";
 import { LaundryShell, btnPrimary, btnSecondary, cardCls } from "./LaundryCommon";
@@ -99,8 +100,9 @@ export default function LaundrySettingsPage() {
   const num = (field: string, label: string, unit: string, help?: string) => (
     <Row label={label} help={help}>
       <span className="flex items-center gap-2">
-        <input className={`${inputCls} !w-28 text-right`} inputMode="decimal" aria-label={label} value={settings[field] ?? ""}
-          onChange={(e) => set({ [field]: e.target.value === "" ? null : Number(e.target.value) })} />
+        <DecimalInput className={`${inputCls} !w-28 text-right`} aria-label={label} decimals={3}
+          value={settings[field] == null || settings[field] === "" ? null : Number(settings[field])}
+          onValueChange={(next) => set({ [field]: next })} />
         <span className="w-10 text-xs text-slate-500">{unit}</span>
       </span>
     </Row>
