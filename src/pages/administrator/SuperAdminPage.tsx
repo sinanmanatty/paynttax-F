@@ -12,6 +12,7 @@ import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { superAdminColumns } from "../../components/administrator/superAdminColumns";
 import SuperAdminForm from "../../components/administrator/SuperAdminForm";
+import { superAdminContactErrors } from "../../utils/contactValidation";
 import CountryOwnerSection, {
   ownerDraftChanged,
   ownerDraftFrom,
@@ -26,7 +27,7 @@ import {
   changeSuperAdminPassword,
 } from "../../services/superAdminService";
 import { PLATFORM_MIN_PASSWORD_LENGTH, passwordPolicyError } from "../../utils/passwordPolicy";
-import { apiErrorMessage } from "../../utils/apiError";
+import { apiErrorMessage, apiFieldErrors } from "../../utils/apiError";
 import LoadErrorNotice from "../../components/common/LoadErrorNotice";
 
 export default function SuperAdminPage() {
@@ -49,6 +50,9 @@ export default function SuperAdminPage() {
   const [errorPopup, setErrorPopup] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [formKey, setFormKey] = useState(0);
+  // Field messages shown under the inputs (server 422/409, or the client check on submit).
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [showAllFieldErrors, setShowAllFieldErrors] = useState(false);
   // Billing & territory settings of the Super Admin being edited (saved by UPDATE).
   const [ownerOriginal, setOwnerOriginal] = useState<CountryOwnerDraft>(ownerDraftFrom(null));
   const [ownerDraft, setOwnerDraft] = useState<CountryOwnerDraft>(ownerDraftFrom(null));
@@ -90,6 +94,8 @@ export default function SuperAdminPage() {
     setSelectedSuperAdmin(null);
     setFormData(null);
     setFormKey((key) => key + 1);
+    setFieldErrors({});
+    setShowAllFieldErrors(false);
     setOpenDrawer(true);
   };
 
@@ -113,6 +119,8 @@ export default function SuperAdminPage() {
       setOwnerDraft(ownerDraftFrom(row));
       setFormData(null);
       setFormKey((key) => key + 1);
+      setFieldErrors({});
+      setShowAllFieldErrors(false);
       setOpenDrawer(true);
     }
 
@@ -128,6 +136,17 @@ export default function SuperAdminPage() {
 
   // SUBMIT
   const handleSubmit = async () => {
+    // Email and phone are checked before any request; messages show under the fields.
+    const contactErrors = superAdminContactErrors(
+      formData ?? {},
+      formMode === "edit" ? selectedSuperAdmin : null,
+    );
+    if (Object.keys(contactErrors).length) {
+      setFieldErrors(contactErrors);
+      setShowAllFieldErrors(true);
+      return;
+    }
+
     // Check the password before any request, so an edit is never half-saved.
     if (formData?.password) {
       const passwordError = passwordPolicyError(formData.password, PLATFORM_MIN_PASSWORD_LENGTH);
@@ -191,6 +210,14 @@ export default function SuperAdminPage() {
       setFormMode("create");
       setOpenDrawer(false);
     } catch (error) {
+      // Field-level errors (invalid or duplicate email/phone/username) show
+      // under their inputs; anything else goes to the error popup.
+      const fields = apiFieldErrors(error);
+      if (Object.keys(fields).length) {
+        setFieldErrors(fields);
+        setShowAllFieldErrors(true);
+        return;
+      }
       // Always a string: a 422 list or object detail rendered as-is would crash the popup.
       setErrorMessage(apiErrorMessage(error, "Something went wrong."));
 
@@ -323,6 +350,16 @@ export default function SuperAdminPage() {
           mode={formMode}
           initialData={selectedSuperAdmin}
           onSubmit={setFormData}
+          fieldErrors={fieldErrors}
+          showAllErrors={showAllFieldErrors}
+          onFieldChange={(field) =>
+            setFieldErrors((current) => {
+              if (!current[field]) return current;
+              const next = { ...current };
+              delete next[field];
+              return next;
+            })
+          }
           onStatusChange={(status) => {
             setPendingStatus(status);
             setOpenStatusPopup(true);

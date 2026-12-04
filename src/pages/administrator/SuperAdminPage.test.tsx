@@ -20,10 +20,11 @@ vi.mock("../../services/superAdminService", () => ({
 import hotToast from "react-hot-toast";
 import SuperAdminPage from "./SuperAdminPage";
 import { getPlatformOperators } from "../../services/adminService";
-import { getAllSuperAdmins, updateSuperAdmin } from "../../services/superAdminService";
+import { createSuperAdmin, getAllSuperAdmins, updateSuperAdmin } from "../../services/superAdminService";
 
 const getList = vi.mocked(getAllSuperAdmins);
 const update = vi.mocked(updateSuperAdmin);
+const create = vi.mocked(createSuperAdmin);
 const ROW = {
   id: 3, full_name: "Seller One", username: "seller", email: "seller@example.com",
   phone: "1", country: "India", state: "", district: "", status: "Active",
@@ -113,14 +114,101 @@ it("confirms activating a suspended Super Admin", async () => {
   expect(update).toHaveBeenCalledWith(3, { status: "Active" });
 });
 
-it("shows a 422 list from saving as text instead of crashing", async () => {
+it("shows a field-level 422 from saving under that field instead of crashing", async () => {
   getList.mockResolvedValue({ data: [ROW] } as never);
   update.mockRejectedValue(httpError(422, [{ loc: ["body", "email"], msg: "value is not a valid email address" }]));
   renderPage();
   fireEvent.click((await screen.findAllByLabelText("Edit"))[0]);
   fireEvent.click(await screen.findByRole("button", { name: "UPDATE" }));
 
-  expect(await screen.findByText("email: value is not a valid email address")).toBeTruthy();
+  expect(await screen.findByText("value is not a valid email address")).toBeTruthy();
+  expect(screen.getByPlaceholderText("Email").getAttribute("aria-invalid")).toBe("true");
+});
+
+it("shows a 422 without a field as text in the error popup", async () => {
+  getList.mockResolvedValue({ data: [ROW] } as never);
+  update.mockRejectedValue(httpError(422, [{ loc: ["query", "page"], msg: "Input should be a valid integer" }]));
+  renderPage();
+  fireEvent.click((await screen.findAllByLabelText("Edit"))[0]);
+  fireEvent.click(await screen.findByRole("button", { name: "UPDATE" }));
+
+  expect(await screen.findByText("query.page: Input should be a valid integer")).toBeTruthy();
+});
+
+const type = (placeholder: string, value: string) =>
+  fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value } });
+
+it("blocks an edit with a malformed email or phone and names the field", async () => {
+  getList.mockResolvedValue({ data: [ROW] } as never);
+  renderPage();
+  fireEvent.click((await screen.findAllByLabelText("Edit"))[0]);
+  await screen.findByRole("button", { name: "Suspend" });
+  type("Email", "not-an-email");
+  type("Phone", "abc-phone");
+  fireEvent.click(screen.getByRole("button", { name: "UPDATE" }));
+
+  expect(await screen.findByText("Enter a valid email address, e.g. name@company.com")).toBeTruthy();
+  expect(screen.getByText("Enter a valid phone number with country code, e.g. +91 98765 43210")).toBeTruthy();
+  expect(update).not.toHaveBeenCalled();
+
+  // Fixing the email clears its message; the phone message stays.
+  type("Email", "fixed@example.com");
+  expect(screen.queryByText("Enter a valid email address, e.g. name@company.com")).toBeNull();
+  expect(screen.getByText("Enter a valid phone number with country code, e.g. +91 98765 43210")).toBeTruthy();
+});
+
+it("blocks a blank email on edit", async () => {
+  getList.mockResolvedValue({ data: [ROW] } as never);
+  renderPage();
+  fireEvent.click((await screen.findAllByLabelText("Edit"))[0]);
+  await screen.findByRole("button", { name: "Suspend" });
+  type("Email", "   ");
+  fireEvent.click(screen.getByRole("button", { name: "UPDATE" }));
+
+  expect(await screen.findByText("Email is required")).toBeTruthy();
+  expect(update).not.toHaveBeenCalled();
+});
+
+it("still saves an existing account whose stored phone predates the phone rule", async () => {
+  // ROW.phone is "1": unchanged values are left to the server.
+  getList.mockResolvedValue({ data: [ROW] } as never);
+  update.mockResolvedValue({ data: {} } as never);
+  renderPage();
+  fireEvent.click((await screen.findAllByLabelText("Edit"))[0]);
+  await screen.findByRole("button", { name: "Suspend" });
+  type("Full Name", "Seller One Renamed");
+  fireEvent.click(screen.getByRole("button", { name: "UPDATE" }));
+
+  await waitFor(() => expect(update).toHaveBeenCalled());
+  expect(update.mock.calls[0][1]).toMatchObject({ full_name: "Seller One Renamed", phone: "1" });
+});
+
+it("shows a duplicate email from the server under the email field", async () => {
+  getList.mockResolvedValue({ data: [ROW] } as never);
+  update.mockRejectedValue(
+    httpError(409, [{ loc: ["body", "email"], msg: "This email is already used by another Super Admin.", type: "duplicate" }]),
+  );
+  renderPage();
+  fireEvent.click((await screen.findAllByLabelText("Edit"))[0]);
+  await screen.findByRole("button", { name: "Suspend" });
+  type("Email", "taken@example.com");
+  fireEvent.click(screen.getByRole("button", { name: "UPDATE" }));
+
+  expect(await screen.findByText("This email is already used by another Super Admin.")).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Error" })).toBeNull();
+});
+
+it("shows the client email message when leaving the field on create", async () => {
+  getList.mockResolvedValue({ data: [] } as never);
+  renderPage();
+  await screen.findAllByText("No Super Admins yet.");
+  fireEvent.click(screen.getByRole("button", { name: /Create/ }));
+  type("Email", "name@");
+  expect(screen.queryByText("Enter a valid email address, e.g. name@company.com")).toBeNull();
+  fireEvent.blur(screen.getByPlaceholderText("Email"));
+
+  expect(await screen.findByText("Enter a valid email address, e.g. name@company.com")).toBeTruthy();
+  expect(create).not.toHaveBeenCalled();
 });
 
 it("has no Timezone field, which Super Admins cannot store", async () => {

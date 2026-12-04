@@ -8,8 +8,8 @@ import SearchAndNavigateRow from "../../components/Billing/SearchAndNavigateRow"
 import NormalTable from "../../components/Billing/NormalTable";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
 import { superAdminReportColumns } from "../../components/administrator/reportColumns";
-import { getAllAdmins } from "../../services/adminService";
-import { getAllSuperAdmins } from "../../services/superAdminService";
+import { getSellerReport } from "../../services/superAdminService";
+import { formatCurrencyTotals, type CurrencyTotals } from "../../utils/currencyTotals";
 import { exportTableToExcel } from "../../utils/exportToExcel";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { PlatformAuditPanel } from "./PlatformAuditPage";
@@ -17,21 +17,17 @@ import SubscriptionReportsPanel from "../../components/subscription/Subscription
 import LoadErrorNotice from "../../components/common/LoadErrorNotice";
 import { apiErrorMessage } from "../../utils/apiError";
 
-type SuperAdminRecord = {
+// One row of GET /super_admin/seller-report (computed on the server).
+type SellerReportRecord = {
   id: number;
-  full_name?: string | null;
-  username?: string | null;
   country?: string | null;
+  superUser?: string | null;
+  username?: string | null;
+  companies?: number | null;
   admins?: number | null;
+  users?: number | null;
+  revenue_by_currency?: CurrencyTotals | null;
   status?: string | null;
-};
-
-type AdminRecord = {
-  id: number;
-  company_name?: string | null;
-  created_by_super_admin?: string | null;
-  allowed_users?: number | string | null;
-  tax_number?: string | null;
 };
 
 type AdministratorReportRow = {
@@ -42,7 +38,6 @@ type AdministratorReportRow = {
   admins: number;
   users: number;
   revenue: string;
-  vat: string;
   status: string;
 };
 
@@ -51,9 +46,6 @@ const unwrapList = <T,>(response: any): T[] => {
   if (Array.isArray(response?.data)) return response.data;
   return [];
 };
-
-const normalizeKey = (value?: string | null) =>
-  String(value || "").trim().toLowerCase();
 
 const toNumber = (value: number | string | null | undefined) => {
   const parsed = Number(value);
@@ -101,54 +93,21 @@ export default function A_reportPage() {
       setError("");
 
       try {
-        const [superAdminResponse, adminResponse] = await Promise.all([
-          getAllSuperAdmins(),
-          getAllAdmins(),
-        ]);
+        // Counts and revenue come from the server, which links companies by
+        // Admin.super_admin_id and keeps revenue per currency (posted and
+        // paid invoices only). Currencies are shown side by side, never added.
+        const sellers = unwrapList<SellerReportRecord>(await getSellerReport());
 
-        const superAdmins = unwrapList<SuperAdminRecord>(superAdminResponse);
-        const admins = unwrapList<AdminRecord>(adminResponse);
-        const adminsBySuperAdmin = admins.reduce<Record<string, AdminRecord[]>>(
-          (groups, admin) => {
-            const key = normalizeKey(admin.created_by_super_admin);
-
-            if (!key) return groups;
-
-            groups[key] = groups[key] || [];
-            groups[key].push(admin);
-
-            return groups;
-          },
-          {},
-        );
-
-        const rows = superAdmins.map((superAdmin) => {
-          const linkedAdmins =
-            adminsBySuperAdmin[normalizeKey(superAdmin.username)] || [];
-          const companies = new Set(
-            linkedAdmins
-              .map((admin) => admin.company_name?.trim())
-              .filter(Boolean),
-          );
-          const vatRegisteredCount = linkedAdmins.filter((admin) =>
-            admin.tax_number?.trim(),
-          ).length;
-
-          return {
-            id: superAdmin.id,
-            country: superAdmin.country || "-",
-            superUser: superAdmin.full_name || superAdmin.username || "-",
-            companies: companies.size || linkedAdmins.length,
-            admins: toNumber(superAdmin.admins) || linkedAdmins.length,
-            users: linkedAdmins.reduce(
-              (total, admin) => total + toNumber(admin.allowed_users),
-              0,
-            ),
-            revenue: "-",
-            vat: vatRegisteredCount ? `${vatRegisteredCount} registered` : "-",
-            status: superAdmin.status || "-",
-          };
-        });
+        const rows = sellers.map((seller) => ({
+          id: seller.id,
+          country: seller.country || "-",
+          superUser: seller.superUser || seller.username || "-",
+          companies: toNumber(seller.companies),
+          admins: toNumber(seller.admins),
+          users: toNumber(seller.users),
+          revenue: formatCurrencyTotals(seller.revenue_by_currency),
+          status: seller.status || "-",
+        }));
 
         if (mounted) {
           setReportRows(rows);

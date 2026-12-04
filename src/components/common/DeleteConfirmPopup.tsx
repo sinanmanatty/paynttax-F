@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { CheckCircle, X } from "lucide-react";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 
@@ -65,35 +66,42 @@ export default function DeleteConfirmPopup({
     return () => clearTimeout(timer);
   }, [successOpen, successDuration, onSuccessClose]);
 
+  // The confirm/error dialog is rendered into document.body, above the right
+  // drawer (RightDrawer: overlay z-40, panel z-50, also portalled to body).
+  // Rendered inline it sat inside the page's stacking context and, below
+  // ~1280px where the centred dialog overlaps the drawer, the drawer covered
+  // it, so "Yes" could not be clicked.
+  const confirmDialog = open ? (
+    <div {...backdropDismiss(onClose)} className="fixed inset-0 z-60 flex items-center justify-center bg-black/40 p-3 backdrop-blur-sm">
+      <div role="dialog" aria-modal="true" className="max-h-[calc(100dvh-1.5rem)] w-full max-w-[350px] space-y-4 overflow-y-auto rounded-xl bg-white p-5">
+        <h2 className="text-lg font-semibold">{title}</h2>
+
+        <p className="text-sm text-gray-500">{displayMessage}</p>
+
+        <div className="flex justify-end gap-3">
+          <button
+            onClick={onClose}
+            disabled={confirmLoading}
+            className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={onConfirm}
+            disabled={confirmLoading}
+            className="px-4 py-2 bg-red-500 text-white rounded-lg text-sm hover:bg-red-600 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {confirmLoading ? "Working…" : "Yes"}
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   return (
     <>
       {/* ── Confirm Dialog ──────────────────────────────────────────────────── */}
-      {open && (
-        <div {...backdropDismiss(onClose)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 backdrop-blur-sm">
-          <div role="dialog" aria-modal="true" className="max-h-[calc(100dvh-1.5rem)] w-full max-w-[350px] space-y-4 overflow-y-auto rounded-xl bg-white p-5">
-            <h2 className="text-lg font-semibold">{title}</h2>
-
-            <p className="text-sm text-gray-500">{displayMessage}</p>
-
-            <div className="flex justify-end gap-3">
-              <button
-                onClick={onClose}
-                disabled={confirmLoading}
-                className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={onConfirm}
-                disabled={confirmLoading}
-                className="px-4 py-2 bg-red-500 text-white rounded-lg text-sm hover:bg-red-600 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {confirmLoading ? "Working…" : "Yes"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {confirmDialog && (typeof document !== "undefined" ? createPortal(confirmDialog, document.body) : confirmDialog)}
 
       {/* ── Success Toast ────────────────────────────────────────────────────── */}
       {successOpen && (
