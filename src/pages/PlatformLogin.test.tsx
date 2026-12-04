@@ -62,3 +62,39 @@ it("shows no notice on a normal visit", () => {
   render(<PlatformLogin />);
   expect(screen.queryByRole("status")).toBeNull();
 });
+
+it("sends one sign-in request when the form is submitted twice in a row", async () => {
+  let finish: (value: unknown) => void = () => {};
+  platform.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }) as never);
+  render(<PlatformLogin />);
+  fireEvent.change(screen.getByPlaceholderText("Email"), { target: { value: "owner@example.test" } });
+  fireEvent.change(document.querySelector('input[type="password"]')!, { target: { value: "sample-password" } });
+  const form = document.querySelector("form")!;
+
+  // AUTH-04: a double Enter (two submits before React re-renders) sends one request.
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+  expect(platform).toHaveBeenCalledTimes(1);
+
+  const button = await screen.findByRole("button", { name: "Signing in..." });
+  expect((button as HTMLButtonElement).disabled).toBe(true);
+  expect(button.getAttribute("aria-busy")).toBe("true");
+  fireEvent.click(button);
+  expect(platform).toHaveBeenCalledTimes(1);
+
+  finish({ success: true, tier: "administrator", token: "test-token", account: { id: 7, full_name: "Administrator" } });
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/dashboard"));
+});
+
+it("can sign in again after a failed attempt", async () => {
+  platform.mockRejectedValueOnce({ response: { status: 401, data: { detail: "Invalid Email Or Password" } } });
+  submit();
+  await screen.findByText("Invalid credentials");
+  const button = screen.getByRole("button", { name: "Sign in" }) as HTMLButtonElement;
+  expect(button.disabled).toBe(false);
+
+  platform.mockResolvedValueOnce({ success: true, tier: "superAdmin", token: "sa-token", account: { id: 8, full_name: "Super Admin" } });
+  fireEvent.click(button);
+  await waitFor(() => expect(platform).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/dashboard"));
+});

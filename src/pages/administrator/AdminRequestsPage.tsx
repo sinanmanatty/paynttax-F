@@ -19,17 +19,54 @@ import CompanySubscriptionPanel from "../../components/subscription/CompanySubsc
 import LoadErrorNotice from "../../components/common/LoadErrorNotice";
 import { apiErrorMessage } from "../../utils/apiError";
 
+type StatusAction = "accept" | "reject" | "suspend" | "unsuspend";
+
+// Wording and target status of each confirmed status action.
+const STATUS_ACTIONS: Record<
+  StatusAction,
+  { status: string; title: string; question: (company: string) => string; success: string; failure: string }
+> = {
+  accept: {
+    status: "Active",
+    title: "Accept Admin",
+    question: (company) => `Accept ${company}? The company becomes Active and can sign in.`,
+    success: "Admin accepted",
+    failure: "Failed to accept admin",
+  },
+  reject: {
+    status: "Rejected",
+    title: "Reject Admin",
+    question: (company) => `Are you sure you want to reject the request from ${company}?`,
+    success: "Admin rejected",
+    failure: "Failed to reject admin",
+  },
+  suspend: {
+    status: "Suspended",
+    title: "Suspend Admin",
+    question: (company) => `Are you sure you want to suspend ${company}?`,
+    success: "Admin suspended",
+    failure: "Failed to suspend admin",
+  },
+  unsuspend: {
+    status: "Active",
+    title: "Unsuspend Admin",
+    question: (company) => `Reactivate ${company}? The company can sign in again.`,
+    success: "Admin reactivated",
+    failure: "Failed to reactivate admin",
+  },
+};
+
 export default function AdminRequestsPage() {
   const { openPrintForm } = usePrintModal();
   const [requests, setRequests] = useState<any[]>([]);
   // A failed load shows the error and Retry instead of an empty table.
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  // Generalized confirm popup — covers both Suspend and Reject (both are
-  // destructive/impactful; previously only Suspend had a confirmation
-  // dialog at all, Reject fired immediately with no confirmation).
+  // Generalized confirm popup — every status change (Accept, Reject, Suspend,
+  // Unsuspend) is confirmed first. Previously only Suspend and Reject were;
+  // Accept and Unsuspend changed the company's status on the first click.
   const [confirmAction, setConfirmAction] = useState<
-    { type: "suspend" | "reject"; row: any } | null
+    { type: StatusAction; row: any } | null
   >(null);
   // In-flight guards — previously every action (Accept/Reject/Suspend/
   // Unsuspend) had no loading/disabled state, so a double-click could fire
@@ -146,45 +183,11 @@ export default function AdminRequestsPage() {
   }, []);
 
   // ACTIONS
-  const handleAction = async (type: string, row: any) => {
-    // SUSPEND and REJECT open the confirm popup — no request in flight
-    // yet, so they don't need the pending guard below.
-    if (type === "suspend" || type === "reject") {
-      setConfirmAction({ type, row });
-      return;
-    }
-
-    if (actionPendingId !== null) return; // already mid-action, ignore double-click
-
-    const labels: Record<string, [string, string]> = {
-      accept: ["Admin accepted", "Failed to accept admin"],
-      unsuspend: ["Admin reactivated", "Failed to reactivate admin"],
-    };
-    const [successMessage, failureFallback] = labels[type] ?? ["Done", "Action failed"];
-
-    setActionPendingId(row.id);
-    try {
-      // ACCEPT
-      if (type === "accept") {
-        await updateAdmin(row.id, {
-          status: "Active",
-        });
-      }
-
-      // UNSUSPEND
-      if (type === "unsuspend") {
-        await updateAdmin(row.id, {
-          status: "Active",
-        });
-      }
-
-      hotToast.success(successMessage);
-      // RELOAD
-      await loadRequests();
-    } catch (error) {
-      hotToast.error(extractErrorMessage(error, failureFallback));
-    } finally {
-      setActionPendingId(null);
+  // Every status action opens the confirm popup; the request is sent only
+  // from its "Yes" (handleConfirmAction), which has its own in-flight guard.
+  const handleAction = (type: string, row: any) => {
+    if (type in STATUS_ACTIONS) {
+      setConfirmAction({ type: type as StatusAction, row });
     }
   };
 
@@ -207,24 +210,27 @@ export default function AdminRequestsPage() {
   };
 
   const handleConfirmAction = async () => {
-    if (!confirmAction) return;
+    if (!confirmAction || suspendConfirmLoading) return;
     const { type, row } = confirmAction;
-    const targetStatus = type === "suspend" ? "Suspended" : "Rejected";
-    const successMessage = type === "suspend" ? "Admin suspended" : "Admin rejected";
-    const failureFallback = type === "suspend" ? "Failed to suspend admin" : "Failed to reject admin";
+    const { status, success, failure } = STATUS_ACTIONS[type];
 
     setSuspendConfirmLoading(true);
+    setActionPendingId(row.id);
     try {
-      await updateAdmin(row.id, { status: targetStatus });
-      hotToast.success(successMessage);
+      await updateAdmin(row.id, { status });
+      hotToast.success(success);
       setConfirmAction(null);
       await loadRequests();
     } catch (error) {
-      hotToast.error(extractErrorMessage(error, failureFallback));
+      hotToast.error(extractErrorMessage(error, failure));
     } finally {
       setSuspendConfirmLoading(false);
+      setActionPendingId(null);
     }
   };
+
+  const confirmCopy = confirmAction ? STATUS_ACTIONS[confirmAction.type] : null;
+  const confirmCompany = confirmAction?.row?.company_name || "this company";
 
   const handleExport = () => {
     exportTableToExcel(filterColumns, filteredData, "Admin_Requests");
@@ -328,13 +334,9 @@ export default function AdminRequestsPage() {
 
       <DeleteConfirmPopup
         open={confirmAction !== null}
-        title={confirmAction?.type === "reject" ? "Reject Admin" : "Suspend Admin"}
-        message={
-          confirmAction?.type === "reject"
-            ? "Are you sure you want to reject this admin request?"
-            : "Are you sure you want to suspend this admin?"
-        }
-        onClose={() => setConfirmAction(null)}
+        title={confirmCopy?.title}
+        message={confirmCopy ? confirmCopy.question(confirmCompany) : ""}
+        onClose={() => !suspendConfirmLoading && setConfirmAction(null)}
         onConfirm={handleConfirmAction}
         confirmLoading={suspendConfirmLoading}
       />

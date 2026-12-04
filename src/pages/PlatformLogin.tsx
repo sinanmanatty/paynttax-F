@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import axios from "axios";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Mail, Lock, Eye, EyeOff } from "lucide-react";
@@ -20,12 +20,17 @@ const PlatformLogin = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  // Set synchronously, so a second Enter or click in the same moment (before
+  // React re-renders with loading=true) cannot send a second sign-in request.
+  const submitting = useRef(false);
 
   const handleLogin = async () => {
+    if (submitting.current) return;
     setError("");
     if (!email.trim()) return setError(t("Email required"));
     if (!password.trim()) return setError(t("Password required"));
 
+    submitting.current = true;
     try {
       setLoading(true);
       const data = await platformLogin(email, password);
@@ -52,6 +57,7 @@ const PlatformLogin = () => {
         setError(t("Login failed"));
       }
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
   };
@@ -121,7 +127,9 @@ const PlatformLogin = () => {
 
           <button
             type="submit"
-            className="min-h-11 w-full rounded-lg bg-slate-900 py-3 font-medium text-white transition hover:bg-slate-800"
+            disabled={loading}
+            aria-busy={loading || undefined}
+            className="min-h-11 w-full rounded-lg bg-slate-900 py-3 font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-70"
           >
             {loading ? t("Signing in...") : t("Sign in")}
           </button>
