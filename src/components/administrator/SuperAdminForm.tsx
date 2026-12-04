@@ -3,9 +3,8 @@ import { useEffect, useState } from "react";
 import CountrySelect from "../common/CountrySelect";
 import StateField from "../common/StateField";
 import { isStateValidForCountry } from "../../utils/countryStates";
-import TimezoneSelect from "../common/TimezoneSelect";
-import { defaultTimezoneForCountryLabel } from "../../utils/timezoneFromCountry";
 import PasswordChangeSection from "../common/PasswordChangeSection";
+import { PLATFORM_MIN_PASSWORD_LENGTH } from "../../utils/passwordPolicy";
 
 // 1. ADD prop
 type Props = {
@@ -34,8 +33,6 @@ export default function SuperAdminForm({
 
     country: "",
 
-    timezone: "",
-
     state: "",
 
     district: "",
@@ -62,8 +59,6 @@ export default function SuperAdminForm({
 
         country: initialData.country || "",
 
-        timezone: initialData.timezone || "",
-
         state: initialData.state || "",
 
         district: initialData.district || "",
@@ -88,8 +83,6 @@ export default function SuperAdminForm({
         email: "",
 
         country: "",
-
-        timezone: "",
 
         state: "",
 
@@ -120,13 +113,6 @@ export default function SuperAdminForm({
     });
   };
 
-  useEffect(() => {
-    (window as any).superAdminProfileSubmit = () => form;
-
-    return () => {
-      delete (window as any).superAdminProfileSubmit;
-    };
-  }, [form]);
 
   useEffect(() => {
     if (mode === "create" && form.confirmPassword) {
@@ -220,31 +206,10 @@ export default function SuperAdminForm({
             isDisabled={isSelfProfile}
             value={form.country}
             onChange={(label) => {
-              const autoTz = defaultTimezoneForCountryLabel(label);
               setForm({
                 ...form,
                 country: label,
                 state: isStateValidForCountry(label, form.state) ? form.state : "",
-                // Auto-fill only -- never stomp a value the admin already
-                // picked/edited.
-                timezone: autoTz && !form.timezone ? autoTz : form.timezone,
-              });
-            }}
-          />
-        </div>
-
-        {/* TIMEZONE */}
-        <div>
-          <label className="mb-1 block">Timezone</label>
-
-          <TimezoneSelect
-            placeholder="Search timezone..."
-            isDisabled={isSelfProfile}
-            value={form.timezone}
-            onChange={(tz) => {
-              setForm({
-                ...form,
-                timezone: tz,
               });
             }}
           />
@@ -285,6 +250,8 @@ export default function SuperAdminForm({
           showCurrentPassword={mode !== "create" && isSelfProfile}
 
           mode={mode}
+
+          minLength={PLATFORM_MIN_PASSWORD_LENGTH}
         />
 
         {/* STATUS BUTTON */}

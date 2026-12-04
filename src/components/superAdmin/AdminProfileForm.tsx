@@ -3,18 +3,16 @@ import AdminForm from "./AdminForm";
 
 type Props = {
   initialData?: any;
+  // Called with the form data on every change; ProfileDrawer reads it on save.
+  onChange?: (data: any) => void;
 };
 
-export default function AdminProfileForm({ initialData }: Props) {
+export default function AdminProfileForm({ initialData, onChange }: Props) {
   const [formData, setFormData] = useState<any>(null);
 
-  // Register submit function on window so ProfileDrawer can call it
   useEffect(() => {
-    (window as any).companyProfileSubmit = () => formData;
-    return () => {
-      delete (window as any).companyProfileSubmit;
-    };
-  }, [formData]);
+    onChange?.(formData);
+  }, [formData, onChange]);
 
   return (
     <AdminForm

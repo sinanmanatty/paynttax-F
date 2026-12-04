@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { passwordPolicyError } from "../../utils/passwordPolicy";
 
 type Props = {
   form: any;
@@ -10,6 +11,9 @@ type Props = {
   showCurrentPassword?: boolean;
 
   mode?: "create" | "edit";
+
+  // Minimum length the backend enforces for this account (utils/passwordPolicy.ts).
+  minLength?: number;
 };
 
 export default function PasswordChangeSection({
@@ -22,7 +26,13 @@ export default function PasswordChangeSection({
   showCurrentPassword = false,
 
   mode = "edit",
+
+  minLength,
 }: Props) {
+  // Shown once something is typed, so an untouched edit form stays quiet.
+  const policyError =
+    minLength && form.password ? passwordPolicyError(form.password, minLength) : null;
+
   // CREATE = OPEN
   // EDIT = CLOSED
   const [showSection, setShowSection] = useState(false);
@@ -94,6 +104,10 @@ export default function PasswordChangeSection({
                 autoComplete="off"
                 onChange={handleChange}
               />
+
+              {errors.currentPassword && (
+                <p className="text-red-500 text-xs mt-1">{errors.currentPassword}</p>
+              )}
             </div>
           )}
 
@@ -122,9 +136,11 @@ export default function PasswordChangeSection({
               className={`
                             input
                             ${
-                              mode === "create" &&
-                              form.confirmPassword &&
-                              form.password !== form.confirmPassword
+                              policyError ||
+                              errors.password ||
+                              (mode === "create" &&
+                                form.confirmPassword &&
+                                form.password !== form.confirmPassword)
                                 ? "border-red-500"
                                 : ""
                             }
@@ -132,6 +148,16 @@ export default function PasswordChangeSection({
               autoComplete="new-password"
               onChange={handleChange}
             />
+
+            {minLength && !errors.password && (
+              <p className={`text-xs mt-1 ${policyError ? "text-red-500" : "text-gray-500"}`}>
+                {policyError || `At least ${minLength} characters.`}
+              </p>
+            )}
+
+            {errors.password && (
+              <p className="text-red-500 text-xs mt-1">{errors.password}</p>
+            )}
           </div>
 
           {/* CONFIRM PASSWORD */}
@@ -158,9 +184,10 @@ export default function PasswordChangeSection({
               className={`
                     input
                     ${
-                      mode === "create" &&
-                      form.confirmPassword &&
-                      form.password !== form.confirmPassword
+                      errors.confirmPassword ||
+                      (mode === "create" &&
+                        form.confirmPassword &&
+                        form.password !== form.confirmPassword)
                         ? "border-red-500"
                         : ""
                     }
@@ -182,6 +209,10 @@ export default function PasswordChangeSection({
                   Passwords do not match
                 </p>
               )}
+
+            {mode !== "create" && errors.confirmPassword && (
+              <p className="text-red-500 text-xs mt-1">{errors.confirmPassword}</p>
+            )}
           </div>
         </div>
       )}

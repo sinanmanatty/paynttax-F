@@ -2,7 +2,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const navigate = vi.fn();
-vi.mock("react-router-dom", () => ({ useNavigate: () => navigate }));
+let locationState: unknown = null;
+vi.mock("react-router-dom", () => ({
+  useNavigate: () => navigate,
+  useLocation: () => ({ state: locationState }),
+}));
 vi.mock("../i18n", () => ({ useLanguage: () => ({ t: (text: string) => text }) }));
 vi.mock("../services/authService", () => ({ platformLogin: vi.fn() }));
 
@@ -20,6 +24,7 @@ const submit = () => {
 };
 
 beforeEach(() => {
+  locationState = null;
   localStorage.clear();
   useAuthStore.getState().logout();
   vi.clearAllMocks();
@@ -45,4 +50,15 @@ it("logs in the Super Admin tier", async () => {
   submit();
   await waitFor(() => expect(navigate).toHaveBeenCalledWith("/dashboard"));
   expect(useAuthStore.getState()).toMatchObject({ role: "superAdmin", userId: 8 });
+});
+
+it("shows the notice the app leaves when it signs the user out on purpose", () => {
+  locationState = { notice: "Password changed. Sign in with your new password." };
+  render(<PlatformLogin />);
+  expect(screen.getByRole("status").textContent).toBe("Password changed. Sign in with your new password.");
+});
+
+it("shows no notice on a normal visit", () => {
+  render(<PlatformLogin />);
+  expect(screen.queryByRole("status")).toBeNull();
 });

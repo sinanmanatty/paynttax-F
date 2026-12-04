@@ -104,6 +104,8 @@ type Props<T> = {
   cardsBelowDesktop?: boolean;
   /** While true and there are no rows yet, show "Loading…" instead of the empty-state illustration. */
   loading?: boolean;
+  /** Optional text under the empty-state illustration, e.g. "No Super Admins yet". */
+  emptyMessage?: string;
   sortKey?: keyof T | string | null;
   sortOrder?: "asc" | "desc";
   onSort?: (key: keyof T | string, label: string) => void;
@@ -129,6 +131,7 @@ export default function NormalTable<T extends object>({
   actionsWidth,
   cardsBelowDesktop = false,
   loading = false,
+  emptyMessage,
   sortKey = null,
   sortOrder = "asc",
   onSort,
@@ -603,7 +606,7 @@ export default function NormalTable<T extends object>({
                   {loading ? (
                     <div className="text-center text-sm text-slate-400">Loading…</div>
                   ) : (
-                    <TableEmptyIllustration />
+                    <TableEmptyIllustration message={emptyMessage} />
                   )}
                 </td>
               </tr>
@@ -773,7 +776,7 @@ export default function NormalTable<T extends object>({
                   {loading ? (
                     <div className="text-center text-sm text-slate-400">Loading…</div>
                   ) : (
-                    <TableEmptyIllustration />
+                    <TableEmptyIllustration message={emptyMessage} />
                   )}
                 </td>
               </tr>
@@ -1040,9 +1043,9 @@ export default function NormalTable<T extends object>({
   );
 }
 
-function TableEmptyIllustration() {
+function TableEmptyIllustration({ message }: { message?: string }) {
   return (
-    <div className="flex h-full min-h-80 items-center justify-center py-10">
+    <div className="flex h-full min-h-80 flex-col items-center justify-center gap-3 py-10">
       <div className="relative h-44 w-64">
         <div className="absolute left-10 top-6 h-32 w-40 rounded-[48%] bg-blue-100/80" />
         <div className="absolute left-24 top-5 h-28 w-20 rounded-r-xl bg-slate-200" />
@@ -1063,6 +1066,7 @@ function TableEmptyIllustration() {
         <div className="absolute left-48.5 top-34.75 h-5 w-14 rounded-full bg-orange-300/70" />
         <div className="absolute left-43.75 top-38.5 h-3.5 w-8 rounded-full bg-orange-300/70" />
       </div>
+      {message && <p className="text-center text-sm text-slate-500">{message}</p>}
     </div>
   );
 }

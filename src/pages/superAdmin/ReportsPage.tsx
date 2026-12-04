@@ -17,6 +17,7 @@ import { reportColumns } from "../../components/superAdmin/reportColumns";
 
 import { getAdminReport } from "../../services/adminService";
 import { usePrintModal } from "../../context/PrintModalContext";
+import { formatCurrencyTotals } from "../../utils/currencyTotals";
 import SubscriptionReportsPanel from "../../components/subscription/SubscriptionReportsPanel";
 
 export default function ReportsPage() {
@@ -73,7 +74,11 @@ export default function ReportsPage() {
         align: numericKeys.includes(String(column.key)) ? "right" : "left",
         format: numericKeys.includes(String(column.key)) ? "number" : "text",
       })),
-      rows,
+      // Same text as the table: per-currency revenue with its code.
+      rows: rows.map((row) => ({
+        ...row,
+        revenue: formatCurrencyTotals(row.revenue_by_currency),
+      })),
     });
   };
 

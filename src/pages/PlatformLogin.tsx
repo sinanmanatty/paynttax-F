@@ -1,6 +1,6 @@
 import { useState } from "react";
 import axios from "axios";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Mail, Lock, Eye, EyeOff } from "lucide-react";
 import { useAuthStore } from "../store/authStore";
 import { useLanguage } from "../i18n";
@@ -12,6 +12,8 @@ const PlatformLogin = () => {
   const { t } = useLanguage();
   const login = useAuthStore((state) => state.login);
   const navigate = useNavigate();
+  // Set when the app signs the user out on purpose (e.g. after a password change).
+  const notice = (useLocation().state as { notice?: string } | null)?.notice ?? "";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -64,6 +66,15 @@ const PlatformLogin = () => {
         <p className="text-xl font-black tracking-tight text-slate-900">PAYNTTAX</p>
         <h1 className="mt-3 text-xl font-bold text-slate-900">{t("Platform sign in")}</h1>
         <p className="mb-4 text-sm text-slate-500">{t("For PAYNTTAX platform administrators only.")}</p>
+
+        {notice && (
+          <p
+            role="status"
+            className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
+          >
+            {t(notice)}
+          </p>
+        )}
 
         <form
           className="space-y-4"

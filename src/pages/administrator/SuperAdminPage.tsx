@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import hotToast from "react-hot-toast";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
@@ -24,9 +25,17 @@ import {
   deleteSuperAdmin,
   changeSuperAdminPassword,
 } from "../../services/superAdminService";
+import { PLATFORM_MIN_PASSWORD_LENGTH, passwordPolicyError } from "../../utils/passwordPolicy";
+import { apiErrorMessage } from "../../utils/apiError";
+import LoadErrorNotice from "../../components/common/LoadErrorNotice";
 
 export default function SuperAdminPage() {
   const [superAdmins, setSuperAdmins] = useState<any[]>([]);
+  // List load state: a failed load shows the error and Retry instead of an
+  // empty table, so "no Super Admins" and "could not load" never look alike.
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [statusSaving, setStatusSaving] = useState(false);
   const [openDrawer, setOpenDrawer] = useState(false);
   const [formMode, setFormMode] = useState<"create" | "edit">("create");
   const [selectedSuperAdmin, setSelectedSuperAdmin] = useState<any>(null);
@@ -46,6 +55,8 @@ export default function SuperAdminPage() {
 
   // FETCH
   const fetchSuperAdmins = async () => {
+    setLoading(true);
+    setLoadError("");
     try {
       const response = await getAllSuperAdmins();
       // Last platform sign-in comes from the audit trail; a failure there must not hide the list.
@@ -56,7 +67,9 @@ export default function SuperAdminPage() {
         (response.data || []).map((row: any) => ({ ...row, last_login: lastLogin.get(row.id) ?? null })),
       );
     } catch (error) {
-      console.log(error);
+      setLoadError(apiErrorMessage(error, "Could not load Super Admins."));
+    } finally {
+      setLoading(false);
     }
   };
   useEffect(() => {
@@ -115,6 +128,16 @@ export default function SuperAdminPage() {
 
   // SUBMIT
   const handleSubmit = async () => {
+    // Check the password before any request, so an edit is never half-saved.
+    if (formData?.password) {
+      const passwordError = passwordPolicyError(formData.password, PLATFORM_MIN_PASSWORD_LENGTH);
+      if (passwordError || formData.password !== formData.confirmPassword) {
+        setErrorMessage(passwordError || "Passwords do not match.");
+        setErrorPopup(true);
+        return;
+      }
+    }
+
     try {
       // CREATE
       if (formMode === "create") {
@@ -167,14 +190,11 @@ export default function SuperAdminPage() {
       setFormData(null);
       setFormMode("create");
       setOpenDrawer(false);
-    } catch (error: any) {
-      const message = error?.response?.data?.detail || "Something went wrong.";
-
-      setErrorMessage(message);
+    } catch (error) {
+      // Always a string: a 422 list or object detail rendered as-is would crash the popup.
+      setErrorMessage(apiErrorMessage(error, "Something went wrong."));
 
       setErrorPopup(true);
-
-      console.log(error);
     }
   };
 
@@ -186,23 +206,33 @@ export default function SuperAdminPage() {
       fetchSuperAdmins();
 
       setOpenDeletePopup(false);
-    } catch (error: any) {
-      setDeleteMessage(
-        error?.response?.data?.detail || "Something went wrong.",
-      );
+    } catch (error) {
+      setDeleteMessage(apiErrorMessage(error, "Something went wrong."));
     }
   };
 
   const handleConfirmStatus = async () => {
+    if (statusSaving) return; // a second click while the first is running
+    const suspending = pendingStatus === "Suspended";
+    setStatusSaving(true);
     try {
       await updateSuperAdmin(selectedSuperAdmin.id, {
         status: pendingStatus,
       });
+      hotToast.success(suspending ? "Super Admin suspended" : "Super Admin activated");
       setOpenStatusPopup(false);
       setOpenDrawer(false);
       fetchSuperAdmins();
     } catch (error) {
-      console.log(error);
+      hotToast.error(
+        apiErrorMessage(
+          error,
+          suspending ? "Could not suspend the Super Admin." : "Could not activate the Super Admin.",
+        ),
+      );
+      setOpenStatusPopup(false);
+    } finally {
+      setStatusSaving(false);
     }
   };
 
@@ -212,7 +242,8 @@ export default function SuperAdminPage() {
     formData?.country?.trim() &&
     formData?.password?.trim() &&
     formData?.confirmPassword?.trim() &&
-    formData?.password === formData?.confirmPassword;
+    formData?.password === formData?.confirmPassword &&
+    !passwordPolicyError(formData?.password, PLATFORM_MIN_PASSWORD_LENGTH);
 
   return (
     <Layout>
@@ -234,11 +265,29 @@ export default function SuperAdminPage() {
 
           {/* TABLE */}
           <div className="flex min-h-0 flex-1 flex-col p-3 sm:p-4">
+            {loadError ? (
+              // min-h-80: keeps the table's place, so the search row does not stretch.
+              <div className="min-h-80">
+                <LoadErrorNotice
+                  message={loadError}
+                  onRetry={fetchSuperAdmins}
+                  retrying={loading}
+                />
+              </div>
+            ) : (
             <NormalTable
               cardsBelowDesktop
               columns={superAdminColumns}
 
               data={filteredData}
+
+              loading={loading}
+
+              emptyMessage={
+                superAdmins.length === 0
+                  ? "No Super Admins yet."
+                  : "No Super Admins match the search."
+              }
 
               pagination={true}
 
@@ -252,6 +301,7 @@ export default function SuperAdminPage() {
 
               onActionClick={handleActionClick}
             />
+            )}
           </div>
         </MineWhiteBody>
       </div>
@@ -310,6 +360,7 @@ export default function SuperAdminPage() {
         }
         onClose={() => setOpenStatusPopup(false)}
         onConfirm={handleConfirmStatus}
+        confirmLoading={statusSaving}
       />
 
       <DeleteConfirmPopup

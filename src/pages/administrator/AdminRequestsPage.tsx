@@ -16,10 +16,15 @@ import AdminExpandedDetails from "../../components/superAdmin/AdminExpandedDetai
 import { usePrintModal } from "../../context/PrintModalContext";
 import RightDrawer from "../../components/common/RightDrawer";
 import CompanySubscriptionPanel from "../../components/subscription/CompanySubscriptionPanel";
+import LoadErrorNotice from "../../components/common/LoadErrorNotice";
+import { apiErrorMessage } from "../../utils/apiError";
 
 export default function AdminRequestsPage() {
   const { openPrintForm } = usePrintModal();
   const [requests, setRequests] = useState<any[]>([]);
+  // A failed load shows the error and Retry instead of an empty table.
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   // Generalized confirm popup — covers both Suspend and Reject (both are
   // destructive/impactful; previously only Suspend had a confirmation
   // dialog at all, Reject fired immediately with no confirmation).
@@ -38,8 +43,9 @@ export default function AdminRequestsPage() {
   // Company whose subscription drawer is open (null = closed).
   const [subscriptionAdmin, setSubscriptionAdmin] = useState<any>(null);
 
-  const extractErrorMessage = (error: any, fallback: string): string =>
-    error?.response?.data?.detail || error?.message || fallback;
+  // Always a string, also for a 422 list or object detail.
+  const extractErrorMessage = (error: unknown, fallback: string): string =>
+    apiErrorMessage(error, fallback);
 
   // Route the row print through the shared pipeline (ReportPrintForm) instead
   // of a bare window.print() so Print Settings apply consistently.
@@ -60,6 +66,8 @@ export default function AdminRequestsPage() {
 
   // LOAD REQUESTS
   const loadRequests = async () => {
+    setLoading(true);
+    setLoadError("");
     try {
       // Admin rows only carry super_admin_id (FK) -- the old
       // admin.created_by_super_admin string link was dropped from the DB
@@ -127,7 +135,9 @@ export default function AdminRequestsPage() {
 
       setRequests(formattedData);
     } catch (error) {
-      hotToast.error(extractErrorMessage(error, "Failed to load admin requests"));
+      setLoadError(extractErrorMessage(error, "Failed to load admin requests"));
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -246,6 +256,12 @@ export default function AdminRequestsPage() {
 
           {/* TABLE */}
           <div className="flex min-h-0 flex-1 flex-col p-3 sm:p-4">
+            {loadError ? (
+              // min-h-80: keeps the table's place, so the search row does not stretch.
+              <div className="min-h-80">
+                <LoadErrorNotice message={loadError} onRetry={loadRequests} retrying={loading} />
+              </div>
+            ) : (
             <NormalTable
               cardsBelowDesktop
               columns={adminRequestColumns}
@@ -253,6 +269,12 @@ export default function AdminRequestsPage() {
                 ...row,
                 actionPending: row.id === actionPendingId,
               }))}
+              loading={loading}
+              emptyMessage={
+                requests.length === 0
+                  ? "No company requests yet."
+                  : "No requests match the search."
+              }
               pagination
               fillHeight
               expandable
@@ -281,6 +303,7 @@ export default function AdminRequestsPage() {
                 />
               )}
             />
+            )}
           </div>
         </MineWhiteBody>
       </div>

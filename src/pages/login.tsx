@@ -15,7 +15,10 @@ const Login = () => {
   const login = useAuthStore((state) => state.login);
   const navigate = useNavigate();
   // Set by the sign-up page: show a "created" notice and prefill the email.
-  const signupEmail = (useLocation().state as { signupEmail?: string } | null)?.signupEmail ?? "";
+  const locationState = useLocation().state as { signupEmail?: string; notice?: string } | null;
+  const signupEmail = locationState?.signupEmail ?? "";
+  // Set when the app signs the user out on purpose (e.g. after a password change).
+  const notice = locationState?.notice ?? "";
 
   // Two login modes (no visible tabs): "admin" is the default single
   // email + password form (server resolves the account tier); "user" is
@@ -236,6 +239,15 @@ const Login = () => {
                   className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
                 >
                   {t("Account created. Sign in to start your free trial.")}
+                </p>
+              )}
+
+              {notice && !signupEmail && (
+                <p
+                  role="status"
+                  className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
+                >
+                  {t(notice)}
                 </p>
               )}
 

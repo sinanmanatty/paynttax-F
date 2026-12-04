@@ -3,3 +3,6 @@ dist
 .git
 *.log
 file-structure.txt
+.env
+.env.*
+!.env.example

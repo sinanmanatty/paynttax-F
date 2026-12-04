@@ -21,6 +21,7 @@ import {
 } from "../../services/adminService";
 import { getMyProfile } from "../../services/profileService";
 import { companyApiError, validateCompanyForm } from "./companyFormValidation";
+import { PLATFORM_MIN_PASSWORD_LENGTH, passwordPolicyError } from "../../utils/passwordPolicy";
 
 export default function AdminPage() {
   const navigate = useNavigate();
@@ -235,6 +236,15 @@ export default function AdminPage() {
         // changeAdminPassword() never fired and the Admin's password
         // silently never changed even though the drawer reported success.
         if (formData.password) {
+          // Checked before updateAdmin so a refused password never half-saves the edit.
+          const passwordError = passwordPolicyError(formData.password, PLATFORM_MIN_PASSWORD_LENGTH);
+          if (passwordError) {
+            setErrorMessage(passwordError);
+
+            setOpenErrorPopup(true);
+
+            return;
+          }
           if (formData.password !== formData.confirmPassword) {
             setErrorMessage("New passwords do not match.");
 

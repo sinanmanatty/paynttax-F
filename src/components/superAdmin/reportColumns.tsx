@@ -1,3 +1,5 @@
+import { formatCurrencyTotals } from "../../utils/currencyTotals";
+
 export const reportColumns = [
   {
     key: "company",
@@ -32,11 +34,9 @@ export const reportColumns = [
     // server-side). Format to 2dp with thousands grouping instead of
     // rendering the raw float, and right-align like any other numeric
     // column so the values line up down the column.
-    render: (row: any) =>
-      new Intl.NumberFormat("en-IN", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      }).format(Number(row.revenue) || 0),
+    // Posted and paid invoices only, with the currency code; a company that
+    // billed in several currencies shows each one (never one added-up sum).
+    render: (row: any) => formatCurrencyTotals(row.revenue_by_currency),
     align: "right" as const,
   },
 

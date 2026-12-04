@@ -11,10 +11,11 @@ import {
 
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Toast from "../common/Toast";
 import RightDrawer from "../common/RightDrawer";
 import DeleteConfirmPopup from "../common/DeleteConfirmPopup";
+import LoadErrorNotice from "../common/LoadErrorNotice";
 import AdministratorProfileForm from "../administrator/AdministratorProfileForm";
 import SuperAdminForm from "../administrator/SuperAdminForm";
 import AdminProfileForm from "../superAdmin/AdminProfileForm";
@@ -24,6 +25,15 @@ import {
   updateMyProfile,
   changeMyPassword,
 } from "../../services/profileService";
+import {
+  PLATFORM_MIN_PASSWORD_LENGTH,
+  TENANT_MIN_PASSWORD_LENGTH,
+  passwordPolicyError,
+} from "../../utils/passwordPolicy";
+import { apiErrorMessage } from "../../utils/apiError";
+import { profileErrorField, type ProfileField, type ProfileStep } from "../../utils/profileErrors";
+
+type FieldErrors = Partial<Record<ProfileField, string>>;
 
 type Props = {
   open: boolean;
@@ -32,25 +42,97 @@ type Props = {
 
 export default function ProfileDrawer({ open, onClose }: Props) {
   const [profile, setProfile] = useState<any>(null);
+  // Profile load: "error" shows the message with Retry; Edit Profile waits for
+  // "ready" so a form is never filled from a profile that did not load.
+  const [profileStatus, setProfileStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [profileError, setProfileError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [openEditDrawer, setOpenEditDrawer] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
   const [openLogoutPopup, setOpenLogoutPopup] = useState(false);
+  // Edit Profile errors: a summary at the top of the form, plus the field it
+  // belongs to (shown next to that field where the form supports it).
+  const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [saving, setSaving] = useState(false);
 
   const navigate = useNavigate();
   const { role, logout } = useAuthStore();
+
+  // Latest values of the open Edit Profile form, reported by the form itself
+  // through its onChange/onSubmit prop (was a window.* global per form).
+  const editFormData = useRef<any>(null);
+  const reportFormData = useCallback((data: any) => {
+    editFormData.current = data;
+  }, []);
+
+  // The forms reload their fields whenever initialData changes, so it must stay
+  // the same object while the profile is unchanged: otherwise showing an error
+  // (a re-render) would wipe what the user typed.
+  const initialData = useMemo(
+    () => ({
+      superAdmin: {
+        fullName: profile?.full_name || "",
+        username: profile?.username || "",
+        email: profile?.email || "",
+        phone: profile?.phone || "",
+        country: profile?.country || "",
+        password: "",
+        confirmPassword: "",
+      },
+      administrator: {
+        fullName: profile?.full_name || "",
+        username: profile?.username || "",
+        email: profile?.email || "",
+        phone: profile?.phone || "",
+        companyAddress: profile?.company_address || "",
+        password: "",
+        confirmPassword: "",
+      },
+      admin: {
+        adminName: profile?.admin_name || "",
+        companyName: profile?.company_name || "",
+        companyLocalName: profile?.company_local_name || "",
+        currencySymbol: profile?.currency_symbol || "",
+        username: profile?.username || "",
+        email: profile?.email || "",
+        phone: profile?.phone || "",
+        city: profile?.city || "",
+        address: profile?.address || "",
+        taxNumber: profile?.tax_number || "",
+        password: "",
+        confirmPassword: "",
+      },
+    }),
+    [profile],
+  );
 
   // ─────────────────────────────────────
   // LOAD PROFILE
   // ─────────────────────────────────────
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
+    let active = true;
     if (open) {
+      setProfileStatus("loading");
+      setProfileError("");
       getMyProfile()
-        .then((res) => setProfile(res.data))
-        .catch((err) => console.log(err));
+        .then((res) => {
+          if (!active) return;
+          setProfile(res.data);
+          setProfileStatus("ready");
+        })
+        .catch((err) => {
+          if (!active) return;
+          setProfileError(apiErrorMessage(err, "Could not load your profile."));
+          setProfileStatus("error");
+        });
     }
-    return () => { document.body.style.overflow = ""; };
-  }, [open]);
+    return () => {
+      active = false;
+      document.body.style.overflow = "";
+    };
+  }, [open, loadAttempt]);
 
   if (!open) return null;
 
@@ -67,13 +149,7 @@ export default function ProfileDrawer({ open, onClose }: Props) {
   // ─────────────────────────────────────
   // GET FORM DATA BY ROLE
   // ─────────────────────────────────────
-  const getFormData = () => {
-    if (role === "superAdmin")
-      return (window as any).superAdminProfileSubmit?.();
-    if (role === "administrator")
-      return (window as any).administratorProfileSubmit?.();
-    if (role === "admin") return (window as any).companyProfileSubmit?.();
-  };
+  const getFormData = () => editFormData.current;
 
   // ─────────────────────────────────────
   // BUILD PAYLOAD BY ROLE
@@ -125,34 +201,104 @@ export default function ProfileDrawer({ open, onClose }: Props) {
   // ─────────────────────────────────────
   // SUBMIT EDIT PROFILE
   // ─────────────────────────────────────
-  const handleSubmitProfile = async () => {
-    try {
-      if (!role) return;
-      const formData = await getFormData();
+  const showError = (summary: string, message: string, step: ProfileStep) => {
+    const field = profileErrorField(message, step);
+    setFormError(summary ? `${summary} ${message}` : message);
+    setFieldErrors(field ? { [field]: message } : {});
+  };
 
-      // PASSWORD CHANGE
-      if (formData.password || formData.confirmPassword) {
-        await changeMyPassword({
-          current_password: formData.currentPassword,
-          new_password: formData.password,
-          confirm_password: formData.confirmPassword,
-        });
+  // Order matters: a password change signs every session out (the backend
+  // revokes the token), so the profile is saved first and the password last.
+  const handleSubmitProfile = async () => {
+    if (!role || saving) return;
+    const formData = await getFormData();
+    if (!formData) return;
+    setFormError("");
+    setFieldErrors({});
+
+    const changingPassword = Boolean(formData.password || formData.confirmPassword);
+
+    // 1. Check the password here, so nothing is saved when it would be refused.
+    if (changingPassword) {
+      const minLength =
+        role === "administrator" || role === "superAdmin"
+          ? PLATFORM_MIN_PASSWORD_LENGTH
+          : TENANT_MIN_PASSWORD_LENGTH;
+      const errors: FieldErrors = {};
+      if (!formData.currentPassword) errors.currentPassword = "Enter your current password";
+      const policyError = passwordPolicyError(formData.password, minLength);
+      if (policyError) errors.password = policyError;
+      else if (formData.password !== formData.confirmPassword) {
+        errors.confirmPassword = "Passwords do not match";
+      }
+      if (Object.keys(errors).length) {
+        setFieldErrors(errors);
+        setFormError(Object.values(errors).join(". "));
+        return;
+      }
+    }
+
+    setSaving(true);
+    try {
+      // 2. Profile details — only the fields allowed for this role.
+      try {
+        await updateMyProfile(buildPayload(role, formData));
+      } catch (error) {
+        showError("Nothing was saved.", apiErrorMessage(error, "The profile could not be saved."), "profile");
+        return;
       }
 
-      // UPDATE PROFILE — send only fields allowed for this role
-      await updateMyProfile(buildPayload(role, formData));
+      // 3. Password last.
+      if (changingPassword) {
+        try {
+          await changeMyPassword({
+            current_password: formData.currentPassword,
+            new_password: formData.password,
+            confirm_password: formData.confirmPassword,
+          });
+        } catch (error) {
+          // The details are saved and this session is still valid: show them.
+          getMyProfile().then((res) => setProfile(res.data)).catch(() => {});
+          showError(
+            "Profile saved, but the password was not changed:",
+            apiErrorMessage(error, "The password could not be changed."),
+            "password",
+          );
+          return;
+        }
 
-      // REFRESH
-      const response = await getMyProfile();
-      setProfile(response.data);
+        // Every session of this account is now signed out, this one included:
+        // sign out here on purpose and say why on the sign-in page.
+        const loginPath = role === "administrator" || role === "superAdmin" ? "/platform/login" : "/login";
+        setOpenEditDrawer(false);
+        onClose();
+        logout();
+        navigate(loginPath, {
+          replace: true,
+          state: { notice: "Password changed. Sign in with your new password." },
+        });
+        return;
+      }
 
+      // 4. Details only: refresh the drawer and confirm.
+      try {
+        const response = await getMyProfile();
+        setProfile(response.data);
+      } catch {
+        // Saved already; the drawer shows the old values until it is reopened.
+      }
       setSuccessMessage("Profile Updated Successfully");
       setTimeout(() => setSuccessMessage(""), 3000);
       setOpenEditDrawer(false);
-    } catch (error: any) {
-      const message = error?.response?.data?.detail || "Update failed";
-      (window as any).setAdministratorErrors?.({ currentPassword: message });
+    } finally {
+      setSaving(false);
     }
+  };
+
+  const closeEditDrawer = () => {
+    setOpenEditDrawer(false);
+    setFormError("");
+    setFieldErrors({});
   };
 
   // ─────────────────────────────────────
@@ -167,15 +313,8 @@ export default function ProfileDrawer({ open, onClose }: Props) {
           key={commonKey}
           mode="edit"
           isSelfProfile={true}
-          initialData={{
-            fullName: profile?.full_name || "",
-            username: profile?.username || "",
-            email: profile?.email || "",
-            phone: profile?.phone || "",
-            country: profile?.country || "",
-            password: "",
-            confirmPassword: "",
-          }}
+          initialData={initialData.superAdmin}
+          onSubmit={reportFormData}
         />
       );
     }
@@ -184,15 +323,9 @@ export default function ProfileDrawer({ open, onClose }: Props) {
       return (
         <AdministratorProfileForm
           key={commonKey}
-          initialData={{
-            fullName: profile?.full_name || "",
-            username: profile?.username || "",
-            email: profile?.email || "",
-            phone: profile?.phone || "",
-            companyAddress: profile?.company_address || "",
-            password: "",
-            confirmPassword: "",
-          }}
+          initialData={initialData.administrator}
+          fieldErrors={fieldErrors}
+          onChange={reportFormData}
         />
       );
     }
@@ -201,20 +334,8 @@ export default function ProfileDrawer({ open, onClose }: Props) {
       return (
         <AdminProfileForm
           key={commonKey}
-          initialData={{
-            adminName: profile?.admin_name || "",
-            companyName: profile?.company_name || "",
-            companyLocalName: profile?.company_local_name || "",
-            currencySymbol: profile?.currency_symbol || "",
-            username: profile?.username || "",
-            email: profile?.email || "",
-            phone: profile?.phone || "",
-            city: profile?.city || "",
-            address: profile?.address || "",
-            taxNumber: profile?.tax_number || "",
-            password: "",
-            confirmPassword: "",
-          }}
+          initialData={initialData.admin}
+          onChange={reportFormData}
         />
       );
     }
@@ -239,10 +360,11 @@ export default function ProfileDrawer({ open, onClose }: Props) {
               </div>
               <div>
                 <h2 className="text-[15px] font-semibold text-slate-800">
-                  {profile?.full_name || "Loading..."}
+                  {profile?.full_name ||
+                    (profileStatus === "error" ? "Profile unavailable" : "Loading...")}
                 </h2>
                 <p className="text-[11px] text-gray-500 mt-0.5">
-                  {profile?.username || "Loading..."}
+                  {profile?.username || (profileStatus === "error" ? "" : "Loading...")}
                 </p>
               </div>
             </div>
@@ -251,6 +373,20 @@ export default function ProfileDrawer({ open, onClose }: Props) {
             </button>
           </div>
         </div>
+
+        {profileStatus === "loading" && !profile && (
+          <p role="status" className="px-5 pt-3 text-[12px] text-slate-500">
+            Loading profile...
+          </p>
+        )}
+        {profileStatus === "error" && (
+          <div className="px-5 pt-3">
+            <LoadErrorNotice
+              message={profileError}
+              onRetry={() => setLoadAttempt((attempt) => attempt + 1)}
+            />
+          </div>
+        )}
 
         {/* ACCOUNT */}
         <div className="border-b border-gray-200 px-5 py-3">
@@ -319,7 +455,8 @@ export default function ProfileDrawer({ open, onClose }: Props) {
           <div className="px-5 py-3">
             <button
               onClick={() => setOpenEditDrawer(true)}
-              className="w-full flex items-center justify-between p-2.5 rounded-lg border border-gray-200 hover:bg-gray-50"
+              disabled={profileStatus !== "ready"}
+              className="w-full flex items-center justify-between p-2.5 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <div className="flex items-center gap-2">
                 <Pencil size={14} className="text-blue-600" />
@@ -335,11 +472,20 @@ export default function ProfileDrawer({ open, onClose }: Props) {
       {role !== "user" && (
         <RightDrawer
           open={openEditDrawer}
-          onClose={() => setOpenEditDrawer(false)}
+          onClose={closeEditDrawer}
           title="Edit Profile"
-          submitLabel="Update Profile"
+          submitLabel={saving ? "Saving..." : "Update Profile"}
           onSubmit={handleSubmitProfile}
+          submitDisabled={saving}
         >
+          {formError && (
+            <p
+              role="alert"
+              className="mx-4 mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+            >
+              {formError}
+            </p>
+          )}
           {renderEditForm()}
         </RightDrawer>
       )}
