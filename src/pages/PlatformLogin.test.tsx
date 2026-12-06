@@ -63,6 +63,19 @@ it("shows no notice on a normal visit", () => {
   expect(screen.queryByRole("status")).toBeNull();
 });
 
+// A sign-out or a new email (AUTH-09, SA-12 / PRF-08) leaves for this page with
+// a full page load, so the notice comes through sessionStorage, once.
+it("shows the notice left by a full-page sign-out once", () => {
+  sessionStorage.setItem("platformSignInNotice", "Signed out on every device.");
+  render(<PlatformLogin />);
+  expect(screen.getByRole("status").textContent).toBe("Signed out on every device.");
+  expect(sessionStorage.getItem("platformSignInNotice")).toBeNull();
+
+  cleanup();
+  render(<PlatformLogin />);
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
 it("sends one sign-in request when the form is submitted twice in a row", async () => {
   let finish: (value: unknown) => void = () => {};
   platform.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }) as never);

@@ -112,6 +112,16 @@ export const unifiedLogin = async (email: string, password: string, rememberMe =
 // PLATFORM LOGIN (Administrator / Super Admin) — /platform/login page.
 // The public company form still accepts these accounts too.
 // =====================================
+/**
+ * Server-side sign-out for an Administrator or Super Admin (AUTH-09): the
+ * backend ends every session of the account, this device and any other.
+ * The caller clears the local sign-in whatever the answer.
+ */
+export const signOutEverywhere = async () => {
+  const response = await api.post("/auth/logout", null, { timeout: 8000 });
+  return response.data as { success: boolean; message: string; sessions_ended: boolean };
+};
+
 export const platformLogin = async (email: string, password: string) => {
   const response = await api.post("/auth/platform-login", { email, password });
   return response.data as {

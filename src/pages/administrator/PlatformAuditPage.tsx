@@ -10,6 +10,8 @@ const ACTIONS = [
   // A wrong platform sign-in, and a Super Admin's right password refused because the account is not Active.
   "login_failed",
   "login_blocked",
+  // Sign-out ends every session of the account on the server (AUTH-09).
+  "logout",
   "profile_update",
   // An Administrator or Super Admin changing their own password, and a wrong current password.
   "password_change",

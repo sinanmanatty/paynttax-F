@@ -1,10 +1,11 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Mail, Lock, Eye, EyeOff } from "lucide-react";
 import { useAuthStore } from "../store/authStore";
 import { useLanguage } from "../i18n";
 import { platformLogin } from "../services/authService";
+import { clearPlatformNotice, readPlatformNotice } from "../utils/platformSignOut";
 
 // Platform owner sign-in (Administrator / Super Admin). Not linked from the
 // public company login or the marketing site: it is reached by its address.
@@ -13,7 +14,14 @@ const PlatformLogin = () => {
   const login = useAuthStore((state) => state.login);
   const navigate = useNavigate();
   // Set when the app signs the user out on purpose (e.g. after a password change).
-  const notice = (useLocation().state as { notice?: string } | null)?.notice ?? "";
+  const stateNotice = (useLocation().state as { notice?: string } | null)?.notice ?? "";
+  // A sign-out or a new email leaves with a full page load (utils/platformSignOut),
+  // so its notice comes through sessionStorage; it is shown once.
+  const [storedNotice] = useState(readPlatformNotice);
+  useEffect(() => {
+    clearPlatformNotice();
+  }, []);
+  const notice = stateNotice || storedNotice;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

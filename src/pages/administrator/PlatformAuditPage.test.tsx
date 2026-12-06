@@ -3,7 +3,7 @@
 // the action filter offers them and the detail shows the change (CO-10 / AUD-05).
 // Failed and blocked platform sign-ins and own password changes are audited
 // too (AUTH-18 / AUD-07): the filter offers them and a sign-in by an unknown
-// actor shows as such.
+// actor shows as such. Sign-out (AUTH-09) is audited as logout.
 // The trail can be narrowed by a date range and a text search, and is read a
 // page at a time with "x–y of N" (AUD-06).
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -86,7 +86,7 @@ it("offers the status, sign-in, password, offer and reminder actions in the acti
   for (const action of [
     "company_approve", "company_reject", "company_suspend", "company_activate", "company_rerequest",
     "seller_suspend", "seller_activate",
-    "login_failed", "login_blocked", "password_change", "password_change_failed",
+    "login_failed", "login_blocked", "logout", "password_change", "password_change_failed",
     "plan_offer_create", "plan_offer_update", "plan_offer_remove",
     "subscription_trial_extend", "subscription_reminder_send", "subscription_reminders_run",
   ]) {
