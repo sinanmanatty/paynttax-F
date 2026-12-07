@@ -5,13 +5,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import { Baby, Footprints, Gem, House, LayoutGrid, Minus, Package, Pencil, Plus, Shirt, User, UserRound, Search, Trash2, X } from "lucide-react";
+import { Baby, Footprints, Gem, House, LayoutGrid, Minus, Package, Pencil, Plus, Shirt, User, UserRound, Search, Trash2, Volume2, VolumeX, X } from "lucide-react";
 import { inputCls, selectCls } from "../../components/Billing/billingStyles";
 import { apiErrorMessage } from "../../utils/apiError";
 import { type LaundryOrderType, type LaundryTrip, laundryApi, newRequestKey, type LaundryAny, type LaundryLineDraft, type LaundryOrderBody } from "../../services/laundry/laundryService";
 import { dialCodeFor, isoForCountry, normalizeMobile } from "../../utils/laundryPhone";
 import { LaundryShell, btnPrimary, btnSecondary, cardCls } from "./LaundryCommon";
 import LaundryPaymentBox from "./LaundryPaymentBox";
+import { serviceTones } from "./laundryServiceColors";
+import { GarmentIcon } from "./LaundryGarmentIcon";
+import { garmentIconKey } from "./laundryGarmentIcons";
+import { playErrorSound, playSuccessSound, playTapSound, posSoundOn, setPosSound } from "../../utils/clickSound";
 import { RefundCreditDialog } from "./LaundryRefundDialogs";
 import { money, narrow, tokenSuffix, CONDITION_PLACES, CONDITION_TYPES } from "./laundryFormat";
 import { printOrderReceipt, printTokenSlip, type PrintChannel } from "../../utils/laundryPrint";
@@ -108,6 +112,9 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
   const [custModal, setCustModal] = useState(false);
   const [optsOpen, setOptsOpen] = useState(false);
   const [viewAll, setViewAll] = useState(false);
+  // Counter sounds, remembered on this device.
+  const [soundOn, setSoundOn] = useState(posSoundOn);
+  const sound = (play: () => void) => { if (soundOn) play(); };
   // Pickup / delivery details are filled in a popup, not inside the cart.
   const [tripFor, setTripFor] = useState<LaundryOrderType | null>(null);
   const [tripEdit, setTripEdit] = useState<{ pickup: LaundryTrip; delivery: LaundryTrip }>({ pickup: {}, delivery: {} });
@@ -338,6 +345,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
     if (!draft) return;
     const serviceId = nextService === "default" ? garment.default_service_id : nextService;
     if (!serviceId || !services.has(serviceId)) {
+      sound(playErrorSound);
       toast.error("Choose a service for this garment.");
       return;
     }
@@ -345,11 +353,13 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
     const index = lines.findIndex((l) => l.garment_type_id === garment.id && l.service_id === serviceId);
     if (index >= 0) lines[index] = { ...lines[index], qty: Number(lines[index].qty) + 1 };
     else lines.push({ client_ref: `l${Date.now().toString(36)}${lines.length}`, garment_type_id: garment.id, service_id: serviceId, qty: 1 });
+    sound(playTapSound);
     update({ lines });
   };
 
   const addPerKg = (service: LaundryAny) => {
     if (!draft) return;
+    sound(playTapSound);
     update({ lines: [...draft.lines, { client_ref: `k${Date.now().toString(36)}`, garment_type_id: null, service_id: service.id, qty: 1, piece_count: 1 }] });
   };
 
@@ -402,6 +412,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
       sessionStorage.removeItem(DRAFT_KEY);
       setDraft(emptyDraft(draft.country));
       setPreview(null);
+      sound(playSuccessSound);
       toast.success(`Saved ${result.order.order_no}${tokenSuffix(result.order)}`);
       void printAfterSave(result);
     } catch (error: LaundryAny) {
@@ -411,11 +422,13 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
         if (recovered) {
           sessionStorage.removeItem(DRAFT_KEY);
           setDraft(emptyDraft(draft.country));
+          sound(playSuccessSound);
           toast.success(`Saved ${recovered.order.order_no}`);
           void printAfterSave(recovered);
           return;
         }
       }
+      sound(playErrorSound);
       toast.error(apiErrorMessage(error, "The order was not saved."));
     } finally {
       inFlight.current = false;
@@ -588,9 +601,9 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
                     <td className="px-2 py-1.5">
                       {perKg ? <span className="block text-center">{Number(line.qty)} kg</span> : (
                         <div className="flex items-center justify-center gap-1">
-                          <button type="button" className={`${btnSecondary} h-7 w-7 px-0 text-[#102c57]`} aria-label="Less" onClick={() => line.qty > 1 && setLine(line.client_ref, { qty: Number(line.qty) - 1 })}><Minus size={14} strokeWidth={3} /></button>
+                          <button type="button" className={`${btnSecondary} h-7 w-7 px-0 text-[#102c57]`} aria-label="Less" onClick={() => { if (line.qty > 1) { sound(playTapSound); setLine(line.client_ref, { qty: Number(line.qty) - 1 }); } }}><Minus size={14} strokeWidth={3} /></button>
                           <span className="w-8 text-center">{Number(line.qty)}</span>
-                          <button type="button" className={`${btnSecondary} h-7 w-7 px-0 text-[#102c57]`} aria-label="More" onClick={() => setLine(line.client_ref, { qty: Math.min(200, Number(line.qty) + 1) })}><Plus size={14} strokeWidth={3} /></button>
+                          <button type="button" className={`${btnSecondary} h-7 w-7 px-0 text-[#102c57]`} aria-label="More" onClick={() => { sound(playTapSound); setLine(line.client_ref, { qty: Math.min(200, Number(line.qty) + 1) }); }}><Plus size={14} strokeWidth={3} /></button>
                         </div>
                       )}
                     </td>
@@ -794,6 +807,9 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
     </div>
   ) : null;
 
+  const toneOf = serviceTones(boot.services || []);
+  const activeTone = toneOf(nextService === "default" ? null : nextService);
+
   const content = (
     <div className="flex h-full min-h-0 flex-col">
 
@@ -819,24 +835,35 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
               <input className={`${inputCls} pl-8`} value={itemQuery} placeholder="Search items…" aria-label="Search items"
                 onChange={(e) => setItemQuery(e.target.value)} />
             </div>
-            <div className="w-56">
-              <Select className={selectCls} aria-label="Service for the next garment" value={String(nextService)} onChange={(e) => setNextService(e.target.value === "default" ? "default" : Number(e.target.value))}>
-                <option value="default">Usual service of the garment</option>
-                {unitServices.map((s: LaundryAny) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </Select>
-            </div>
+            <button type="button" className={`${btnSecondary} px-2.5`} aria-pressed={soundOn} aria-label="Sound" title={soundOn ? "Sound on" : "Sound off"}
+              onClick={() => { setPosSound(!soundOn); setSoundOn(!soundOn); if (!soundOn) playTapSound(); }}>
+              {soundOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
+            </button>
             {toolbar}
+          </div>
+          <div className="mb-2 flex shrink-0 flex-wrap gap-1.5" role="radiogroup" aria-label="Service for the next garment">
+            {[{ id: "default" as const, name: "Usual service" }, ...unitServices].map((s: LaundryAny) => {
+              const active = nextService === s.id;
+              const tone = toneOf(s.id === "default" ? null : s.id);
+              return (
+                <button key={s.id} type="button" role="radio" aria-checked={active} onClick={() => { sound(playTapSound); setNextService(s.id); }}
+                  style={tone.style}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${active ? tone.chipOn : tone.chip}`}>{s.name}</button>
+              );
+            })}
           </div>
           <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-2 content-start gap-2 overflow-y-auto pr-1 sm:grid-cols-3 xl:grid-cols-4">
             {visibleGarments.map((g: LaundryAny) => {
               const serviceId = nextService === "default" ? g.default_service_id : nextService;
               const price = serviceId ? priceFor(serviceId, g.id) : null;
+              const tone = toneOf(serviceId);
               return (
                 <div key={g.id} className="group relative">
-                  <button type="button" onClick={() => addGarment(g)}
-                    className="flex min-h-[72px] w-full flex-col items-center justify-center rounded-xl border border-slate-200 bg-white p-2 text-center shadow-sm hover:border-[#0146AD] active:scale-[0.98]">
+                  <button type="button" onClick={() => addGarment(g)} style={tone.style}
+                    className={`flex min-h-[92px] w-full flex-col items-center justify-center rounded-xl border border-t-4 p-2 text-center shadow-sm transition hover:shadow-md active:scale-[0.97] ${tone.tile}`}>
+                    <GarmentIcon name={garmentIconKey(g)} size={30} className={`mb-1 ${tone.icon}`} />
                     <span className="text-sm font-semibold text-[#102c57]">{g.name}</span>
-                    <span className={`text-xs ${price === null ? "text-red-500" : "text-slate-500"}`}>{price === null ? "no price" : money(price)}</span>
+                    <span className={`text-xs ${price === null ? "text-red-500" : "text-slate-600"}`}>{price === null ? "no price" : money(price)}</span>
                   </button>
                   {canEditPrices ? (
                     <button type="button" aria-label={`Edit prices for ${g.name}`} title="Edit prices"
@@ -851,7 +878,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
           {perKgServices.length ? (
             <div className="mt-2 flex shrink-0 flex-wrap gap-2">
               {perKgServices.map((s: LaundryAny) => (
-                <button key={s.id} type="button" className={btnSecondary} onClick={() => addPerKg(s)}><Plus size={14} /> {s.name}</button>
+                <button key={s.id} type="button" className={`inline-flex h-9 items-center gap-2 rounded-full border px-4 text-sm font-semibold hover:shadow-md ${toneOf(s.id).chip}`} style={toneOf(s.id).style} onClick={() => addPerKg(s)}><Plus size={14} /> {s.name}</button>
               ))}
             </div>
           ) : null}
@@ -894,7 +921,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
             const priced = previewLine(line.client_ref);
             const perKg = service?.pricing_basis === "per_kg";
             return (
-              <div key={line.client_ref} className="rounded-lg border border-slate-200 p-2">
+              <div key={line.client_ref} style={toneOf(line.service_id).style} className={`rounded-lg border border-l-4 border-slate-200 p-2 ${toneOf(line.service_id).stripe}`}>
                 <div className="flex items-center gap-2">
                   <div className="flex-1 text-sm font-semibold text-[#102c57]">{garment ? garment.name : service?.name}</div>
                   <span className="text-sm font-semibold">{priced ? money(priced.amount) : "-"}</span>
@@ -908,10 +935,10 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
                         onChange={(e) => setLine(line.client_ref, { service_id: Number(e.target.value) })}>
                         {unitServices.map((s: LaundryAny) => <option key={s.id} value={s.id}>{s.name}</option>)}
                       </Select>
-                      <button type="button" className={btnSecondary} aria-label="Less" onClick={() => line.qty > 1 && setLine(line.client_ref, { qty: Number(line.qty) - 1 })}><Minus size={12} /></button>
+                      <button type="button" className={btnSecondary} aria-label="Less" onClick={() => { if (line.qty > 1) { sound(playTapSound); setLine(line.client_ref, { qty: Number(line.qty) - 1 }); } }}><Minus size={12} /></button>
                       <input className={`${narrow(inputCls)} h-8 w-14 text-center`} value={line.qty} inputMode="numeric"
                         onChange={(e) => setLine(line.client_ref, { qty: Math.max(1, Math.min(200, Number(e.target.value.replace(/\D/g, "")) || 1)) })} />
-                      <button type="button" className={btnSecondary} aria-label="More" onClick={() => setLine(line.client_ref, { qty: Number(line.qty) + 1 })}><Plus size={12} /></button>
+                      <button type="button" className={btnSecondary} aria-label="More" onClick={() => { sound(playTapSound); setLine(line.client_ref, { qty: Math.min(200, Number(line.qty) + 1) }); }}><Plus size={12} /></button>
                     </>
                   ) : (
                     <>
@@ -1019,7 +1046,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
           <div className={`grid shrink-0 gap-2 ${canCollect ? "grid-cols-[auto_1fr_1fr]" : "grid-cols-[auto_1fr]"}`}>
             <button type="button" className={`${btnSecondary} h-12 px-3 text-sm text-red-600 hover:border-red-400`} title="Clear this order"
               onClick={() => { setDraft(emptyDraft(draft.country)); setQ(""); }}>Clear</button>
-            <button type="button" className={`${btnPrimary} h-12 text-base`} disabled={!canConfirm} onClick={() => void confirm()}>
+            <button type="button" className={`${btnPrimary} h-12 text-base ${activeTone.solid}`} style={activeTone.style} disabled={!canConfirm} onClick={() => void confirm()}>
               {saving ? "Saving…" : noToken ? "Save Order (F9)" : "Give Token (F9)"}
             </button>
             {canCollect ? (

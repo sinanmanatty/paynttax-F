@@ -11,6 +11,9 @@ import { laundryApi, type LaundryAny } from "../../services/laundry/laundryServi
 import { Empty, tdCls, thCls } from "./LaundryCommon";
 import { ActiveField, Choice, EditButton, Field, FormSection, MasterDrawer, MasterToolbar, StatusPill, TaxNote } from "./LaundryMasterUi";
 import { groupLabel, hoursLabel, matches, money } from "./laundryFormat";
+import { GarmentIcon } from "./LaundryGarmentIcon";
+import { GARMENT_ICON_KEYS, garmentIconKey } from "./laundryGarmentIcons";
+import { SERVICE_SWATCHES, colorHex, serviceTones } from "./laundryServiceColors";
 
 const GROUPS = ["men", "women", "kids", "household", "footwear", "accessories", "other"];
 
@@ -45,6 +48,8 @@ type GarmentForm = {
   parts: string[];
   default_service_id: string;
   is_active: boolean;
+  icon?: string;        // "" or missing = from the name
+  savedIcon?: string;
 };
 
 const NEW_GARMENT: GarmentForm = {
@@ -84,6 +89,7 @@ export function LaundryGarmentsTab({ services }: { services: LaundryAny[] }) {
     id: g.id, name: g.name, local_name: g.local_name ?? "", short_code: g.short_code, group_code: g.group_code || "other",
     unit: g.unit || "piece", tags_per_unit: String(g.tags_per_unit ?? 1), parts: g.parts ?? [],
     default_service_id: g.default_service_id ? String(g.default_service_id) : "", is_active: g.is_active,
+    icon: g.icon ?? "", savedIcon: g.icon ?? "",
   });
   const set = (patch: Partial<GarmentForm>) => setForm((f) => (f ? { ...f, ...patch } : f));
   const setUnit = (unit: string) => set({ unit, ...(unit === "set" && Number(form?.tags_per_unit) < 2 ? { tags_per_unit: "2" } : {}) });
@@ -100,6 +106,7 @@ export function LaundryGarmentsTab({ services }: { services: LaundryAny[] }) {
       name: form.name.trim(), local_name: form.local_name.trim() || null, short_code: form.short_code.trim().toUpperCase(),
       group_code: form.group_code, unit: form.unit, tags_per_unit: tags, parts: tags > 1 && parts.length ? parts : null,
       default_service_id: form.default_service_id ? Number(form.default_service_id) : null, is_active: form.is_active,
+      ...(form.icon || form.savedIcon ? { icon: form.icon || null } : {}),
     }, form.id, () => setForm(null));
   };
 
@@ -123,8 +130,13 @@ export function LaundryGarmentsTab({ services }: { services: LaundryAny[] }) {
               {shown.map((g) => (
                 <tr key={g.id} className="hover:bg-slate-50">
                   <td className={tdCls}>
-                    <div className="font-semibold text-[#102c57]">{g.name}</div>
-                    {g.local_name ? <div className="text-xs text-slate-500">{g.local_name}</div> : null}
+                    <div className="flex items-center gap-2">
+                      <GarmentIcon name={garmentIconKey(g)} size={22} className="shrink-0 text-[#0146AD]" />
+                      <div>
+                        <div className="font-semibold text-[#102c57]">{g.name}</div>
+                        {g.local_name ? <div className="text-xs text-slate-500">{g.local_name}</div> : null}
+                      </div>
+                    </div>
                   </td>
                   <td className={tdCls}><span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">{g.short_code}</span></td>
                   <td className={tdCls}>{groupLabel(g.group_code)}</td>
@@ -167,6 +179,23 @@ export function LaundryGarmentsTab({ services }: { services: LaundryAny[] }) {
                   </Select>
                 </Field>
               </div>
+            </FormSection>
+            <FormSection title="Icon">
+              <Field label="Icon on New Order" help="Auto picks one from the name.">
+                <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Garment icon">
+                  {["", ...GARMENT_ICON_KEYS].map((key) => {
+                    const active = (form.icon ?? "") === key;
+                    return (
+                      <button key={key || "auto"} type="button" role="radio" aria-checked={active} aria-label={key || "Auto icon"} title={key || "Auto"}
+                        className={`flex h-10 min-w-10 items-center justify-center gap-1 rounded-md border px-1.5 text-xs font-semibold ${active ? "border-[#0146AD] bg-blue-50 text-[#0146AD] ring-1 ring-[#0146AD]" : "border-slate-200 text-slate-600 hover:border-[#0146AD]"}`}
+                        onClick={() => set({ icon: key })}>
+                        <GarmentIcon name={key || garmentIconKey({ name: form.name })} size={22} />
+                        {key ? null : "Auto"}
+                      </button>
+                    );
+                  })}
+                </div>
+              </Field>
             </FormSection>
             <FormSection title="Tags">
               <Choice label="Unit" value={form.unit} options={UNIT_OPTIONS} onChange={setUnit} columns={3} />
@@ -216,6 +245,8 @@ type ServiceForm = {
   tat_hours: string;
   min_kg: string;
   is_active: boolean;
+  color?: string;       // "" or missing = automatic
+  savedColor?: string;
 };
 
 const NEW_SERVICE: ServiceForm = { code: "", name: "", local_name: "", pricing_basis: "per_unit", tat_hours: "48", min_kg: "", is_active: true };
@@ -237,11 +268,13 @@ export function LaundryServicesTab({ services, reload }: { services: LaundryAny[
   const [query, setQuery] = useState("");
   const { saving, run } = useSaver(laundryApi.saveService, "Service", reload);
   const shown = services.filter((s) => matches(query, s.name, s.local_name, s.code));
+  const toneOf = serviceTones(services as { id: number; color?: string | null }[]);
   const set = (patch: Partial<ServiceForm>) => setForm((f) => (f ? { ...f, ...patch } : f));
 
   const edit = (s: LaundryAny) => setForm({
     id: s.id, code: s.code, name: s.name, local_name: s.local_name ?? "", pricing_basis: s.pricing_basis,
     tat_hours: String(s.tat_hours ?? 48), min_kg: s.min_kg == null ? "" : String(s.min_kg), is_active: s.is_active,
+    color: s.color ?? "", savedColor: s.color ?? "",
   });
 
   const submit = () => {
@@ -255,6 +288,7 @@ export function LaundryServicesTab({ services, reload }: { services: LaundryAny[
       code: form.code.trim(), name: form.name.trim(), local_name: form.local_name.trim() || null,
       pricing_basis: form.pricing_basis, tat_hours: Number(form.tat_hours),
       min_kg: form.pricing_basis === "per_kg" && form.min_kg !== "" ? Number(form.min_kg) : null, is_active: form.is_active,
+      ...(form.color || form.savedColor ? { color: form.color || null } : {}),
     }, form.id, () => setForm(null));
   };
 
@@ -270,7 +304,7 @@ export function LaundryServicesTab({ services, reload }: { services: LaundryAny[
               {shown.map((s) => (
                 <tr key={s.id} className="hover:bg-slate-50">
                   <td className={tdCls}>
-                    <div className="font-semibold text-[#102c57]">{s.name}</div>
+                    <span className={`inline-block rounded-full border px-2.5 py-0.5 text-sm font-semibold ${toneOf(s.id).chip}`} style={toneOf(s.id).style}>{s.name}</span>
                     {s.local_name ? <div className="text-xs text-slate-500">{s.local_name}</div> : null}
                   </td>
                   <td className={tdCls}><span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">{s.code}</span></td>
@@ -305,6 +339,24 @@ export function LaundryServicesTab({ services, reload }: { services: LaundryAny[
               <Field label="Code" required htmlFor="service-code" help="Short code, e.g. WI.">
                 <input id="service-code" className={`${inputCls} !w-40 font-mono uppercase`} maxLength={16} value={form.code}
                   onChange={(e) => set({ code: e.target.value.toUpperCase().replace(/\s/g, "") })} />
+              </Field>
+            </FormSection>
+            <FormSection title="Colour">
+              <Field label="Colour on New Order" help="Tiles and order lines of this service use it.">
+                <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Service colour">
+                  <button type="button" role="radio" aria-checked={!form.color} onClick={() => set({ color: "" })}
+                    className={`h-8 rounded-full border px-3 text-xs font-semibold ${!form.color ? "border-[#0146AD] bg-blue-50 text-[#0146AD] ring-1 ring-[#0146AD]" : "border-slate-300 text-slate-600"}`}>Auto</button>
+                  {Object.entries(SERVICE_SWATCHES).map(([c, hex]) => (
+                    <button key={c} type="button" role="radio" aria-checked={form.color === c} aria-label={c} title={c} onClick={() => set({ color: c })}
+                      style={{ backgroundColor: hex }}
+                      className={`h-8 w-8 rounded-full ${form.color === c ? "ring-2 ring-[#102c57] ring-offset-2" : ""}`} />
+                  ))}
+                  <label className={`flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-2 text-xs font-semibold text-slate-600 ${form.color?.startsWith("#") ? "border-[#0146AD] ring-1 ring-[#0146AD]" : "border-slate-300"}`}>
+                    <input type="color" aria-label="Any colour" className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
+                      value={colorHex(form.color) ?? "#2563eb"} onChange={(e) => set({ color: e.target.value })} />
+                    Any colour
+                  </label>
+                </div>
               </Field>
             </FormSection>
             <FormSection title="Pricing">
