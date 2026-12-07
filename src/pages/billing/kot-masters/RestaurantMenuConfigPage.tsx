@@ -48,6 +48,7 @@ import {
   type MenuSectionItem,
   type PopularItem,
 } from "../../../services/billing/restaurantMenuService";
+import { currencySign } from "../../../utils/currency";
 
 type ProductItem = {
   id: number;
@@ -1028,7 +1029,7 @@ export default function RestaurantMenuConfigPage() {
                               </span>
                             </td>
                             <td className="py-2 px-3 text-right font-semibold text-slate-900">
-                              ₹{Number(p.price || 0).toFixed(2)}
+                              {currencySign()}{Number(p.price || 0).toFixed(2)}
                             </td>
                           </tr>
                         ))}
@@ -1126,7 +1127,7 @@ export default function RestaurantMenuConfigPage() {
                                 </span>
                               </td>
                               <td className="py-2 px-3 text-right font-semibold text-slate-900">
-                                ₹{Number(p.price || 0).toFixed(2)}
+                                {currencySign()}{Number(p.price || 0).toFixed(2)}
                               </td>
                               <td className="py-2 px-3 text-center">
                                 <button
@@ -1235,7 +1236,7 @@ export default function RestaurantMenuConfigPage() {
                                 {it.units_sold} sold
                               </td>
                               <td className="py-2 px-3 text-right font-semibold text-slate-900">
-                                ₹{Number(it.price || 0).toFixed(2)}
+                                {currencySign()}{Number(it.price || 0).toFixed(2)}
                               </td>
                             </tr>
                           ))}
@@ -1302,7 +1303,7 @@ export default function RestaurantMenuConfigPage() {
                             <div className="flex items-start justify-between gap-2">
                               <div className="font-bold text-xs text-slate-900">{c.name}</div>
                               <span className="font-extrabold text-xs text-emerald-600">
-                                ₹{Number(c.price || 0).toFixed(2)}
+                                {currencySign()}{Number(c.price || 0).toFixed(2)}
                               </span>
                             </div>
                             {c.barcode && (
@@ -1454,7 +1455,7 @@ export default function RestaurantMenuConfigPage() {
                               </td>
 
                               <td className="py-2 px-3 text-right font-semibold text-slate-900">
-                                ₹{item.price.toFixed(2)}
+                                {currencySign()}{item.price.toFixed(2)}
                               </td>
 
                               <td className="py-2 px-3 text-center">
@@ -1714,7 +1715,7 @@ export default function RestaurantMenuConfigPage() {
                             </span>
                           )}
                           <span className="font-semibold text-slate-900">
-                            ₹{Number(p.price || 0).toFixed(2)}
+                            {currencySign()}{Number(p.price || 0).toFixed(2)}
                           </span>
                         </div>
                       </div>

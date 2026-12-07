@@ -1,4 +1,5 @@
 import type { CartPromotionRewardLine } from "../../services/billing/offerResolutionService";
+import { currencyCode } from "../../utils/currency";
 
 export type RewardPreviewDisplay = {
   line: CartPromotionRewardLine;
@@ -47,14 +48,14 @@ export function POSRewardCard({ line, taxAmount, total }: RewardPreviewDisplay) 
           {line.is_free && <span className="ml-2 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">FREE</span>}
           <div className="text-[10px] text-slate-500">{line.product_code} · {line.unit} · Preview only</div>
         </div>
-        <span className="shrink-0 font-semibold">INR {money(total)}</span>
+        <span className="shrink-0 font-semibold">{currencyCode()} {money(total)}</span>
       </div>
       <div className="mt-1 flex flex-wrap gap-x-3 text-[11px]">
         <span>Qty {line.qty}</span>
-        <span>Rate <s className="text-slate-400">INR {money(line.normal_rate)}</s> INR {money(line.qty ? line.final_amount / line.qty : 0)}</span>
-        <span>Original <s className="text-slate-400">INR {money(line.original_amount)}</s></span>
-        <span>Discount INR {money(line.promotion_discount_amount)}</span>
-        <span>Tax INR {money(taxAmount)}</span>
+        <span>Rate <s className="text-slate-400">{currencyCode()} {money(line.normal_rate)}</s> {currencyCode()} {money(line.qty ? line.final_amount / line.qty : 0)}</span>
+        <span>Original <s className="text-slate-400">{currencyCode()} {money(line.original_amount)}</s></span>
+        <span>Discount {currencyCode()} {money(line.promotion_discount_amount)}</span>
+        <span>Tax {currencyCode()} {money(taxAmount)}</span>
       </div>
     </div>
   );

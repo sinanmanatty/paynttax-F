@@ -9,6 +9,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: false,
+    setupFiles: ["src/test/setupCurrency.ts"],
     include: ["src/**/*.test.{js,jsx,ts,tsx}"],
     // This sandboxed dev environment does not reliably support vitest's
     // default worker-pool process/thread spawning -- run everything

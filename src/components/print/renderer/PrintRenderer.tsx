@@ -32,6 +32,7 @@ import ThermalReceiptPreview from "../templates/thermal/ThermalReceiptPreview";
 import DotMatrixPrintPreview from "../templates/dotMatrix/DotMatrixPrintPreview";
 import DesignerCanvas from "../templateDesigner/DesignerCanvas";
 import AccountingVoucherPrintTemplate from "../templates/voucher/AccountingVoucherPrintTemplate";
+import { withAmountInWords } from "../../../utils/amountInWords";
 import { normalizeDesignerSettings } from "../templateDesigner/templateDesignerConfig";
 import {
   getPrintTemplate,
@@ -186,9 +187,11 @@ function PrintRendererInner({
   // the party label so every purchase print path says SUPPLIER.
   const printData = useMemo(
     () =>
-      withDocumentFields(
-        printType,
-        withDefaultTotalLabel(printType, withDefaultPartyLabel(printType, rawPrintData)),
+      withAmountInWords(
+        withDocumentFields(
+          printType,
+          withDefaultTotalLabel(printType, withDefaultPartyLabel(printType, rawPrintData)),
+        ),
       ),
     [printType, rawPrintData],
   );

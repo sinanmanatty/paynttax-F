@@ -16,6 +16,7 @@ import {
   stockUnitLabel,
 } from "../../services/inventory/StockService";
 import Select from "../../components/common/Select";
+import { currencyCode } from "../../utils/currency";
 
 type StockReportRow = {
   id: number;
@@ -148,7 +149,7 @@ export const stockColumns: Column<StockReportRow>[] = [
     key: "stockValue",
     label: "STOCK VALUE",
     sortable: true,
-    render: (row) => `${formatAmount(row.stockValue)} INR`,
+    render: (row) => `${formatAmount(row.stockValue)} ${currencyCode()}`,
   },
 ];
 
@@ -254,9 +255,9 @@ export function StockExpandedDetails({ row }: { row: StockReportRow }) {
     { label: "Reorder Status", value: stockGapLabel },
     { label: "Status", value: row.status },
     { label: "Stock Location", value: row.stockLocation },
-    { label: "Cost", value: `${formatAmount(row.cost)} INR` },
-    { label: "Stock Value", value: `${formatAmount(row.stockValue)} INR` },
-    { label: "Selling Price", value: `${formatAmount(row.sellingPrice)} INR` },
+    { label: "Cost", value: `${formatAmount(row.cost)} ${currencyCode()}` },
+    { label: "Stock Value", value: `${formatAmount(row.stockValue)} ${currencyCode()}` },
+    { label: "Selling Price", value: `${formatAmount(row.sellingPrice)} ${currencyCode()}` },
     { label: getTenantTaxProfile().taxLabel, value: `${row.vat} %` },
   ];
 

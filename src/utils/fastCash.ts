@@ -1,3 +1,5 @@
+import { currencyCode, currencySign } from "./currency";
+
 // "Fast Cash" quick-fill helper -- Lightspeed-style [Exact][₹500][₹1000]...
 // buttons so a cashier taking cash almost never types the tendered amount
 // by hand. Purely a UI convenience: nothing here is persisted anywhere --
@@ -5,9 +7,10 @@
 // what a cashier keys in as "tendered" (see ActionControls.tsx / the CASH
 // row in SplitPaymentModal.tsx). Change-due display only.
 //
-// Standard INR note denominations -- next-largest-note-up is the natural
+// Note denominations per currency -- next-largest-note-up is the natural
 // mental model cashiers already use ("customer handed me a 500").
-const NOTE_LADDER = [50, 100, 200, 500, 1000, 2000, 5000];
+const INR_NOTES = [50, 100, 200, 500, 1000, 2000, 5000];
+const OTHER_NOTES = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
 
 export type FastCashOption = { label: string; amount: number };
 
@@ -19,10 +22,11 @@ export function getFastCashOptions(total: number): FastCashOption[] {
   const exact = Math.round((total || 0) * 100) / 100;
   if (exact <= 0) return [];
 
-  const roundUps = NOTE_LADDER.filter((n) => n > exact).slice(0, 3);
+  const notes = currencyCode() === "INR" ? INR_NOTES : OTHER_NOTES;
+  const roundUps = notes.filter((n) => n > exact).slice(0, 3);
 
   return [
-    { label: `Exact ₹${exact.toFixed(0)}`, amount: exact },
-    ...roundUps.map((n) => ({ label: `₹${n}`, amount: n })),
+    { label: `Exact ${currencySign()}${Number.isInteger(exact) ? exact : exact.toFixed(2)}`, amount: exact },
+    ...roundUps.map((n) => ({ label: `${currencySign()}${n}`, amount: n })),
   ];
 }

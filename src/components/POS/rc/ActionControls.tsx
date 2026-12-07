@@ -1,6 +1,7 @@
 import type { ActiveRole } from "../../../store/posOrderStore";
 import { useAuthStore } from "../../../store/authStore";
 import Select from "../../common/Select";
+import { currencySign } from "../../../utils/currency";
 
 export type PaymentMode = "CASH" | "BANK" | "CREDIT";
 type BankOption = { id: number; name: string };
@@ -79,7 +80,7 @@ const MODE_TABS: { key: PaymentMode; label: string }[] = [
 const TAB_INACTIVE = "border border-slate-300 bg-white text-slate-600 hover:bg-slate-50";
 const TAB_ACTIVE = "border border-slate-600 bg-slate-600 text-white";
 
-const money = (n: number) => `₹${(Math.round(n * 100) / 100).toFixed(2)}`;
+const money = (n: number) => `${currencySign()}${(Math.round(n * 100) / 100).toFixed(2)}`;
 
 export default function ActionControls({
   activeRole,

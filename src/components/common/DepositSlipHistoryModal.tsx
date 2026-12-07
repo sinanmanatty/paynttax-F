@@ -7,6 +7,7 @@ import {
   voidDepositSlip,
   clearDepositSlipItems,
 } from "../../services/accounting/chequeDepositService";
+import { currencyCode } from "../../utils/currency";
 
 interface DepositSlipSummary {
   id: number;
@@ -68,7 +69,7 @@ const formatMoney = (val: unknown) =>
 export default function DepositSlipHistoryModal({
   isOpen,
   onClose,
-  currency = "INR",
+  currency = currencyCode(),
   canVoid = false,
   canClear = false,
   onSlipVoided,

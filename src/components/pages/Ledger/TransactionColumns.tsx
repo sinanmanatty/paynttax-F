@@ -1,5 +1,5 @@
 import type { Column } from "../../Billing/NormalTable";
-import { formatMoney } from "../../../utils/currency";
+import { formatMoney, currencyMark } from "../../../utils/currency";
 
 export const creditTransactionColumns: Column<any>[] = [
   { key: "sl", label: "SL" },
@@ -21,26 +21,26 @@ export const creditTransactionColumns: Column<any>[] = [
   {
     key: "due",
     label: "DUE",
-    render: (row) => `₹ ${formatMoney(row.due)}`,
-    renderTotal: (total) => `₹ ${formatMoney(total)}`,
+    render: (row) => `${currencyMark()} ${formatMoney(row.due)}`,
+    renderTotal: (total) => `${currencyMark()} ${formatMoney(total)}`,
   },
   {
     key: "payments",
     label: "PAYMENTS",
-    render: (row) => `₹ ${formatMoney(row.payments)}`,
-    renderTotal: (total) => `₹ ${formatMoney(total)}`,
+    render: (row) => `${currencyMark()} ${formatMoney(row.payments)}`,
+    renderTotal: (total) => `${currencyMark()} ${formatMoney(total)}`,
   },
   {
     key: "creditNote",
     label: "CREDIT NOTE",
-    render: (row) => `₹ ${formatMoney(row.creditNote)}`,
-    renderTotal: (total) => `₹ ${formatMoney(total)}`,
+    render: (row) => `${currencyMark()} ${formatMoney(row.creditNote)}`,
+    renderTotal: (total) => `${currencyMark()} ${formatMoney(total)}`,
   },
   {
     key: "balance",
     label: "BALANCE",
-    render: (row) => `₹ ${formatMoney(row.balance)}`,
-    renderTotal: (total) => `₹ ${formatMoney(total)}`,
+    render: (row) => `${currencyMark()} ${formatMoney(row.balance)}`,
+    renderTotal: (total) => `${currencyMark()} ${formatMoney(total)}`,
   },
   { key: "user", label: "DESK USER ID" },
 ];
@@ -81,7 +81,7 @@ export function customerCreditTransactionColumns(
       renderTotal: (total: number) =>
         incomplete
           ? hasKnown
-            ? `Unknown (known subtotal ₹ ${formatMoney(knownSubtotal)})`
+            ? `Unknown (known subtotal ${currencyMark()} ${formatMoney(knownSubtotal)})`
             : "Unknown"
           : column.renderTotal?.(total),
     };
@@ -120,12 +120,12 @@ export const cashTransactionColumns: Column<any>[] = [
     label: "PAYMENTS",
     render: (row) => (
       <span className={row.payments < 0 ? "text-red-500" : "text-blue-600"}>
-        ₹ {formatMoney(row.payments)}
+        {currencyMark()} {formatMoney(row.payments)}
       </span>
     ),
     renderTotal: (total) => (
       <span className={total < 0 ? "text-red-500" : "text-blue-600"}>
-        ₹ {formatMoney(total)}
+        {currencyMark()} {formatMoney(total)}
       </span>
     ),
   },

@@ -14,6 +14,7 @@ import {
   type OpeningStockReportRow,
 } from "../../services/inventory/StockService";
 import Select from "../../components/common/Select";
+import { currencyCode } from "../../utils/currency";
 
 const toNumber = (value: unknown) => Number(value ?? 0) || 0;
 const formatAmount = (value: unknown) =>
@@ -91,7 +92,7 @@ const columns: Column<OpeningStockReportRow>[] = [
   {
     key: "openingValue",
     label: "OPENING STOCK VALUE",
-    render: (row) => `${formatAmount(row.openingValue)} INR`,
+    render: (row) => `${formatAmount(row.openingValue)} ${currencyCode()}`,
   },
 ];
 

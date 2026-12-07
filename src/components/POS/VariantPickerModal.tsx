@@ -1,4 +1,5 @@
 import CommonModal from "./CommonModal";
+import { currencySign } from "../../utils/currency";
 
 type Props = {
   open: boolean;
@@ -61,7 +62,7 @@ export default function VariantPickerModal({ open, displayName, variants, onSele
               {outOfStock ? (
                 <span className="text-xs font-semibold text-red-500">Out of stock</span>
               ) : (
-                <span className="text-emerald-600">₹{priceOf(v).toFixed(2)}</span>
+                <span className="text-emerald-600">{currencySign()}{priceOf(v).toFixed(2)}</span>
               )}
             </button>
           );

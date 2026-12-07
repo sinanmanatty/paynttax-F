@@ -14,6 +14,7 @@ import { printKotTicket } from "../../../utils/kotPrint";
 import { useAuthStore } from "../../../store/authStore";
 import { hasPermission } from "../../../utils/permissionAliases";
 import KotCancellationModal from "../../../components/POS/rc/KotCancellationModal";
+import { currencyCode } from "../../../utils/currency";
 
 export default function KotDetailPage() {
   const navigate = useNavigate();
@@ -222,17 +223,17 @@ export default function KotDetailPage() {
 
                   <Info
                     label="Sub Total"
-                    value={`INR ${Number(kot.sub_total || 0).toFixed(2)}`}
+                    value={`${currencyCode()} ${Number(kot.sub_total || 0).toFixed(2)}`}
                   />
 
                   <Info
                     label="Tax Amount"
-                    value={`INR ${Number(kot.tax_amount || 0).toFixed(2)}`}
+                    value={`${currencyCode()} ${Number(kot.tax_amount || 0).toFixed(2)}`}
                   />
 
                   <Info
                     label="Grand Total"
-                    value={`INR ${Number(kot.grand_total || 0).toFixed(2)}`}
+                    value={`${currencyCode()} ${Number(kot.grand_total || 0).toFixed(2)}`}
                   />
                 </div>
               </div>

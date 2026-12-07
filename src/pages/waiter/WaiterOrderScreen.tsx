@@ -23,6 +23,7 @@ import { groupProductsByVariant, isVariantGroup, type VariantGroup } from "../..
 import VariantPickerModal from "../../components/POS/VariantPickerModal";
 import { useUiClickSound } from "../../hooks/useUiClickSound";
 import { backdropDismiss } from "../../utils/backdropDismiss";
+import { currencySign } from "../../utils/currency";
 
 type LocationState = {
   tableId: number;
@@ -495,7 +496,7 @@ export default function WaiterOrderScreen() {
                   >
                     <p className="line-clamp-2 text-sm font-bold leading-tight text-slate-900">{name}</p>
                     <p className="text-sm font-extrabold text-emerald-600">
-                      {priceLabel}₹{price.toFixed(2)}
+                      {priceLabel}{currencySign()}{price.toFixed(2)}
                     </p>
                     {outOfStock && (
                       <span className="mt-0.5 inline-block w-fit rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">
@@ -533,7 +534,7 @@ export default function WaiterOrderScreen() {
                     <span className="block text-xs text-slate-500">
                       {cartCount} item{cartCount > 1 ? "s" : ""} in this order
                     </span>
-                    <span className="block text-base font-extrabold text-[#0D47A1]">₹{cartTotal.toFixed(2)}</span>
+                    <span className="block text-base font-extrabold text-[#0D47A1]">{currencySign()}{cartTotal.toFixed(2)}</span>
                   </>
                 ) : (
                   <span className="block text-sm font-bold text-amber-800">
@@ -758,7 +759,7 @@ function CartSheetContent({
         <div className="shrink-0 border-t border-slate-200 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-3">
           <div className="mb-2 flex items-center justify-between px-1">
             <span className="text-xs text-slate-500">{cartCount} item{cartCount > 1 ? "s" : ""}</span>
-            <span className="text-base font-extrabold text-[#0D47A1]">₹{cartTotal.toFixed(2)}</span>
+            <span className="text-base font-extrabold text-[#0D47A1]">{currencySign()}{cartTotal.toFixed(2)}</span>
           </div>
           <button
             type="button"

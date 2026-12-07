@@ -17,6 +17,7 @@
 // delivery order, not once per kitchen-bound item change) and wasn't in
 // scope for the QZ Tray swap; revisit if it also needs to go silent.
 import { printKOT, type KotPrintData } from "./PrintService";
+import { currencySign } from "./currency";
 
 export type { KotPrintData };
 
@@ -89,7 +90,7 @@ export function printDeliverySlip(data: DeliverySlipData) {
   const companyName = data.company_name || "PAYNTTAX";
   const codText =
     data.is_cod && data.grand_total != null
-      ? `COLLECT ₹${Number(data.grand_total).toFixed(2)} (COD)`
+      ? `COLLECT ${currencySign()}${Number(data.grand_total).toFixed(2)} (COD)`
       : data.is_cod
         ? "COLLECT ON DELIVERY"
         : "PREPAID — NOTHING TO COLLECT";

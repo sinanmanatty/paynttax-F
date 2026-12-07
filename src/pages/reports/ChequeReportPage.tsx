@@ -32,6 +32,7 @@ import { computeDirectionTotals } from "../../utils/tableTotals";
 import { getTenantCurrency } from "../../utils/printCompanyProfile";
 import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
+import { currencyCode } from "../../utils/currency";
 
 type ChequeReportKind = "cheque-register" | "pdc";
 
@@ -48,7 +49,7 @@ const formatMoney = (value: unknown) =>
     maximumFractionDigits: 2,
   });
 
-const buildInfo = (row: any, currency: string = "INR") => [
+const buildInfo = (row: any, currency: string = currencyCode()) => [
   { label: "Cheque No", value: row.chequeNo || "-" },
   { label: "Cheque Date", value: row.chequeDate || "-" },
   { label: "Party Name", value: row.partyName || "-" },
@@ -86,7 +87,7 @@ const buildDetails = (row: any) =>
     narration: line.narration || "-",
   }));
 
-const mapRows = (rows: any[], currency: string = "INR") =>
+const mapRows = (rows: any[], currency: string = currencyCode()) =>
   rows.map((row) => ({
     ...row,
     info: buildInfo(row, currency),
@@ -122,7 +123,7 @@ export default function ChequeReportPage({ kind }: { kind: ChequeReportKind }) {
     fromDate: today,
     toDate: isPdc ? futureDate() : today,
   }));
-  const [currency, setCurrency] = useState("INR");
+  const [currency, setCurrency] = useState(currencyCode());
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);

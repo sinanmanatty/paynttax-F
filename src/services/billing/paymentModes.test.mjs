@@ -50,6 +50,7 @@ test("historical tender stays readable but cannot become a new payment choice", 
   const Controls = load("../../components/Accounting/VoucherControls.tsx", {
     "../../services/billing/paymentModes": payment,
     "../../utils/backdropDismiss": {},
+    "../../utils/currency": { currencyCode: () => "INR" },
     react: { ...React, useState: () => [true, () => {}] },
   });
   const html = renderToStaticMarkup(React.createElement(Controls.PaymentModeSelect, {

@@ -16,6 +16,7 @@
 // button -- no sub-buttons -- so it remains one massive touch target.
 import { kotHasNoActiveItems, kotOpenAmount } from "../../utils/kotOpenAmount";
 import type { LoadStatus } from "../../utils/loadStatus";
+import { currencySign } from "../../utils/currency";
 
 export type TableGridRow = {
   id: number;
@@ -173,7 +174,7 @@ export default function TableGridPicker({
                   )}
                   {occupied && (
                     <span className="text-xs font-semibold text-slate-500">
-                      {running.length} KOT{running.length > 1 ? "s" : ""} · ₹{total.toFixed(0)}
+                      {running.length} KOT{running.length > 1 ? "s" : ""} · {currencySign()}{total.toFixed(0)}
                     </span>
                   )}
                 </button>

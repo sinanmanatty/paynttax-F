@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { ChevronDown, Pencil, X } from "lucide-react";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { activePaymentModes } from "../../services/billing/paymentModes";
+import { currencyCode } from "../../utils/currency";
 
 const defaultPaymentModes = [
   { label: "CASH", value: "CASH" },
@@ -130,7 +131,7 @@ const formatLedgerClosingBalance = (raw: number | null | undefined, currency: st
   };
 };
 
-export function LedgerSelect({ value, ledgers, currency = "INR", onChange }: LedgerSelectProps) {
+export function LedgerSelect({ value, ledgers, currency = currencyCode(), onChange }: LedgerSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState(value);
   const [hasTypedSearch, setHasTypedSearch] = useState(false);
@@ -264,7 +265,7 @@ type ExchangeRateActionProps = {
   onClick: () => void;
 };
 
-export function ExchangeRateAction({ currency = "INR", onClick }: ExchangeRateActionProps) {
+export function ExchangeRateAction({ currency = currencyCode(), onClick }: ExchangeRateActionProps) {
   return (
     <button
       type="button"

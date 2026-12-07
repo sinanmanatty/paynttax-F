@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import CommonModal from "../CommonModal";
+import { currencyMark, currencySign } from "../../../utils/currency";
 
 type Props = {
   open: boolean;
@@ -54,7 +55,7 @@ export default function DiscountModal({ open, subtotal, discountAmount, onConfir
         <div className="rounded-md bg-slate-50 px-3 py-2 text-sm">
           <p className="flex justify-between text-slate-600">
             <span>Subtotal</span>
-            <span className="font-semibold text-[#081b3f]">₹{subtotal.toFixed(2)}</span>
+            <span className="font-semibold text-[#081b3f]">{currencySign()}{subtotal.toFixed(2)}</span>
           </p>
         </div>
 
@@ -72,7 +73,7 @@ export default function DiscountModal({ open, subtotal, discountAmount, onConfir
         </label>
 
         <label className="block space-y-2">
-          <span className={labelCls}>Discount Amount (₹)</span>
+          <span className={labelCls}>Discount Amount ({currencyMark()})</span>
           <input
             type="number"
             inputMode="decimal"

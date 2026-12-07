@@ -1,8 +1,9 @@
 import type { Column } from "../Billing/NormalTable";
+import { currencyCode } from "../../utils/currency";
 
 const formatMoney = (value: unknown) => {
   const amount = Number(value || 0);
-  return amount ? `${amount.toFixed(2)} INR` : "-";
+  return amount ? `${amount.toFixed(2)} ${currencyCode()}` : "-";
 };
 
 export const ledgerReportColumns: Column<any>[] = [

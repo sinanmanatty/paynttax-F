@@ -2,6 +2,8 @@
 // unrounded floats (e.g. "-998.5150000000001") and bare "-" negatives.
 // Reused anywhere a rupee amount or accounting balance needs display.
 
+import { getTenantId } from "./tenant";
+
 export function formatMoney(val: unknown): string {
   const n = Number(val) || 0;
   return n.toLocaleString(undefined, {
@@ -21,4 +23,48 @@ export function formatBalance(val: unknown): { text: string; isDebit: boolean } 
   const n = Number(val) || 0;
   const isDebit = n > 0;
   return { text: `${formatMoney(Math.abs(n))} ${isDebit ? "DR" : "CR"}`, isDebit };
+}
+
+// ── Tenant currency ──────────────────────────────────────────────────────────
+// Screens must never hardcode a currency. The company's currency code is cached
+// here (filled by utils/tenantCurrencyLoader.ts from GET /profile/me) and read
+// synchronously while rendering. Unknown currency renders nothing: showing no
+// symbol is safe, showing another country's symbol is not.
+
+const STORAGE_KEY = "tenantCurrency";
+const SYMBOLS: Record<string, string> = { INR: "₹", USD: "$", GBP: "£", EUR: "€" };
+
+let forcedForTests: string | null = null;
+
+export function forceCurrencyForTests(code: string | null): void {
+  forcedForTests = code;
+}
+
+export function storeCurrency(code: string): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ tenant: getTenantId(), code }));
+  } catch {
+    // Storage blocked: screens show no symbol until it is available.
+  }
+}
+
+/** ISO code of the logged-in company ("INR", "AED"), or "" while unknown. */
+export function currencyCode(): string {
+  if (forcedForTests !== null) return forcedForTests;
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    return saved && saved.tenant === getTenantId() ? String(saved.code || "") : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Symbol or code with no trailing space, for "<mark> 100.00" layouts. */
+export function currencyMark(code: string = currencyCode()): string {
+  return SYMBOLS[code] ?? code;
+}
+
+/** Prefix written directly against an amount: "₹100.00" but "AED 100.00". */
+export function currencySign(code: string = currencyCode()): string {
+  return SYMBOLS[code] ?? (code ? `${code} ` : "");
 }

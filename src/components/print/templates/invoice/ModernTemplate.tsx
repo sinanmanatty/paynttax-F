@@ -124,6 +124,13 @@ export default function ModernTemplate(props: Partial<InvoiceTemplateProps>) {
           </div>
         </div>
 
+        {props.amountInWords && (
+          <div className="mt-3 text-sm break-inside-avoid">
+            <b>Amount In Words: </b>
+            {props.amountInWords}
+          </div>
+        )}
+
         {props.terms && (
           <div className="mt-6 rounded-xl bg-blue-50 p-4 break-inside-avoid">
             <h3 className="font-bold">Terms</h3>

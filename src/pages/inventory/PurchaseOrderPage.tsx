@@ -43,6 +43,7 @@ import {
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 import { printBranchOf } from "../../utils/printBranch";
 import { ADMIN_BRANCH_VIEW_ONLY_HINT, useAdminBranchViewOnly } from "../../store/useAdminBranchViewOnly";
+import { currencyCode } from "../../utils/currency";
 
 function InfoCell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -572,7 +573,7 @@ export default function PurchaseOrderPage() {
             }`}
           >
             <span className="text-sm font-medium text-gray-700">
-              Grand Total : INR {grandTotal.toFixed(2)}
+              Grand Total : {currencyCode()} {grandTotal.toFixed(2)}
             </span>
             <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center [&>*:last-child:nth-child(odd)]:col-span-2">
               <button

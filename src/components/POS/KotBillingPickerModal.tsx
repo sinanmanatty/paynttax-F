@@ -4,6 +4,7 @@ import { Search } from "lucide-react";
 import CommonModal from "./CommonModal";
 import { getKots } from "../../services/creations/kotMasterService";
 import { isKotBillable } from "../../utils/kotBilling";
+import { currencyCode } from "../../utils/currency";
 
 type KotCard = {
   id: number;
@@ -187,7 +188,7 @@ export default function KotBillingPickerModal({
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-bold">{kot.kot_no}</span>
                       <span className="font-bold">
-                        INR {kot.grand_total.toFixed(2)}
+                        {currencyCode()} {kot.grand_total.toFixed(2)}
                       </span>
                     </div>
                     <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs text-slate-500">

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Landmark, AlertCircle, Loader2 } from "lucide-react";
+import { currencyCode } from "../../utils/currency";
 
 export interface DepositChequeItem {
   id: string | number;
@@ -59,7 +60,7 @@ export default function DepositChequesModal({
   if (!open || cheques.length === 0) return null;
 
   const totalAmount = cheques.reduce((acc, c) => acc + (Number(c.amount) || 0), 0);
-  const currency = cheques[0]?.currency || "INR";
+  const currency = cheques[0]?.currency || currencyCode();
   const bankName = cheques[0]?.bankName || "-";
 
   const handleSubmit = async (e: React.FormEvent) => {

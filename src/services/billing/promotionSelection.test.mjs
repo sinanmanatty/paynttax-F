@@ -21,7 +21,9 @@ function load(relative, base = import.meta.url) {
     const extension = existsSync(fileURLToPath(new URL(`${name}.ts`, url))) ? ".ts" : ".tsx";
     return load(`${name}${extension}`, url);
   };
-  vm.runInNewContext(code, { module, exports: module.exports, require });
+  // Components read the company currency from storage; these tests render an Indian company.
+  const localStorage = { getItem: (key) => (key === "tenantCurrency" ? '{"tenant":null,"code":"INR"}' : null) };
+  vm.runInNewContext(code, { module, exports: module.exports, require, localStorage });
   return module.exports;
 }
 const { setOfferApplied, selectedPreviewRewardLines, promotionRequestLines, offerPreviewKey, previewPrice } = load("./promotionSelection.ts");

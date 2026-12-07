@@ -12,6 +12,7 @@ import {
 } from "../../services/billing/ledgerService";
 import { getResponseList, getResponseObject } from "../../utils/apiResponse";
 import { printableDate } from "../../utils/savedInvoicePrint";
+import { currencyMark } from "../../utils/currency";
 
 type PartyOption = {
   id: number;
@@ -166,7 +167,7 @@ export default function BillWiseSettlementDrawer({
               <div className="flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
                 <span className="font-medium text-slate-600">Current Ledger Balance</span>
                 <span className="font-bold text-[#102c57]">
-                  ₹ {Math.abs(selectedParty.rawBalance).toFixed(2)}{" "}
+                  {currencyMark()} {Math.abs(selectedParty.rawBalance).toFixed(2)}{" "}
                   {selectedParty.rawBalance > 0 ? "Dr" : selectedParty.rawBalance < 0 ? "Cr" : ""}
                 </span>
               </div>

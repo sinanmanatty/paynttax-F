@@ -1,5 +1,6 @@
 import type { Column } from "../Billing/NormalTable";
 import { CreditCard } from "lucide-react";
+import { currencyCode } from "../../utils/currency";
 
 export type PurchaseRow = {
   id: number;
@@ -27,7 +28,7 @@ export type PurchaseRow = {
 
 export function buildPurchaseColumns(
   taxLabel = "VAT",
-  currency = "INR",
+  currency = currencyCode(),
 ): Column<PurchaseRow>[] {
   return [
     {
@@ -124,4 +125,4 @@ export function buildPurchaseColumns(
   ];
 }
 
-export const purchaseColumns: Column<PurchaseRow>[] = buildPurchaseColumns("VAT", "INR");
+export const purchaseColumns: Column<PurchaseRow>[] = buildPurchaseColumns("VAT", currencyCode());

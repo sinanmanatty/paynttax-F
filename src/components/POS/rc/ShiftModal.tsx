@@ -10,6 +10,7 @@ import {
 import { getAllLedgers } from "../../../services/creations/ledgerService";
 import { getAccountGroups } from "../../../services/creations/accountGroupService";
 import Select from "../../common/Select";
+import { currencySign } from "../../../utils/currency";
 
 // A payout must be charged to an Expense-type ledger (Chart of Accounts) --
 // same "which groups count as Expense" rule the backend enforces in
@@ -18,7 +19,7 @@ import Select from "../../common/Select";
 // this is not the source of truth).
 type ExpenseLedgerOption = { id: number; name: string };
 
-const money = (n: number) => `₹${(Math.round((n || 0) * 100) / 100).toFixed(2)}`;
+const money = (n: number) => `${currencySign()}${(Math.round((n || 0) * 100) / 100).toFixed(2)}`;
 
 type View = "open" | "manage" | "close";
 

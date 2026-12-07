@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import Select from "../../common/Select";
 import { backdropDismiss } from "../../../utils/backdropDismiss";
+import { currencyMark } from "../../../utils/currency";
 
 type Kitchen = { id: number; name: string };
 
@@ -96,7 +97,7 @@ export default function OpenItemModal({ open, kitchens, submitting, onConfirm, o
             </div>
             <div>
               <label className="mb-1 block text-xs font-bold uppercase text-slate-500">
-                Rate (₹)
+                Rate ({currencyMark()})
               </label>
               <input
                 type="number"

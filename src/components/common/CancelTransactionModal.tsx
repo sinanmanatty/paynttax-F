@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { X, AlertTriangle, Ban, Loader2 } from "lucide-react";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import TouchButton from "./TouchButton";
+import { currencyCode } from "../../utils/currency";
 
 export interface CancelTransactionModalItem {
   id?: string | number;
@@ -110,7 +111,7 @@ export default function CancelTransactionModal({
               <div>
                 <span className="font-semibold text-slate-500 block">Amount:</span>
                 <span className="font-bold text-slate-900">
-                  {formatAmount(item.amount)} {item.currency || "INR"}
+                  {formatAmount(item.amount)} {item.currency || currencyCode()}
                 </span>
               </div>
             </div>

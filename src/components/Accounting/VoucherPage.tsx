@@ -57,6 +57,7 @@ import {
   resolveVoucherSettlement,
   type SettlementLedger,
 } from "./voucherSettlement";
+import { currencyCode } from "../../utils/currency";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -235,7 +236,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
       : getNextAccountingVoucherNo(config.voucherType).then((res) => res?.data?.data?.voucher_no ?? "");
     fetchNo.then((no) => setVoucherNo(String(no))).catch(() => setVoucherNo(""));
   };
-  const [tenantCurrency, setTenantCurrency] = useState("INR");
+  const [tenantCurrency, setTenantCurrency] = useState(currencyCode());
   useEffect(() => {
     let mounted = true;
     getTenantCurrency()

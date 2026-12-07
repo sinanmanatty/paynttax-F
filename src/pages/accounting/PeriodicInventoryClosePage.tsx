@@ -24,6 +24,7 @@ import {
   type PeriodicCloseStatusData,
   type PeriodicCloseVoucher,
 } from "../../services/accounting/periodicCloseService";
+import { currencyMark, currencySign } from "../../utils/currency";
 
 const formatLocalDate = (date: Date) => {
   const year = date.getFullYear();
@@ -204,7 +205,7 @@ export default function PeriodicInventoryClosePage() {
                 Periodic Close Invalidated by Subsequent Stock Movements
               </h3>
               <p className="text-xs text-rose-700 mt-1">
-                A periodic close voucher exists for this period, but physical stock valuation (₹{money(statusData?.physical_valuation)}) drifts from GL Inventory Asset (₹{money(statusData?.gl_inventory_asset)}) by ₹{money(statusData?.unposted_difference)}. Re-closing this period will bring the General Ledger in sync.
+                A periodic close voucher exists for this period, but physical stock valuation ({currencySign()}{money(statusData?.physical_valuation)}) drifts from GL Inventory Asset ({currencySign()}{money(statusData?.gl_inventory_asset)}) by {currencySign()}{money(statusData?.unposted_difference)}. Re-closing this period will bring the General Ledger in sync.
               </p>
             </div>
           </div>
@@ -263,7 +264,7 @@ export default function PeriodicInventoryClosePage() {
                   Physical Stock Valuation
                 </span>
                 <div className="mt-2 text-2xl font-bold text-slate-800">
-                  ₹{money(statusData.physical_valuation)}
+                  {currencySign()}{money(statusData.physical_valuation)}
                 </div>
                 <span className="text-[11px] text-slate-400 mt-1 block">
                   Weighted MWA verified stock
@@ -276,7 +277,7 @@ export default function PeriodicInventoryClosePage() {
                   Current GL Inventory Asset
                 </span>
                 <div className="mt-2 text-2xl font-bold text-slate-800">
-                  ₹{money(statusData.gl_inventory_asset)}
+                  {currencySign()}{money(statusData.gl_inventory_asset)}
                 </div>
                 <span className="text-[11px] text-slate-400 mt-1 block">
                   General Ledger signed balance
@@ -296,7 +297,7 @@ export default function PeriodicInventoryClosePage() {
                   Math.abs(statusData.unposted_difference) < 0.01 ? "text-emerald-700" : "text-[#0146AD]"
                 }`}>
                   {statusData.unposted_difference >= 0 ? "+" : ""}
-                  ₹{money(statusData.unposted_difference)}
+                  {currencySign()}{money(statusData.unposted_difference)}
                 </div>
                 <span className="text-[11px] text-slate-500 mt-1 block">
                   {statusData.unposted_difference > 0
@@ -400,8 +401,8 @@ export default function PeriodicInventoryClosePage() {
                         <tr>
                           <th className="px-3 py-2">Ledger</th>
                           <th className="px-3 py-2 text-center">Entry</th>
-                          <th className="px-3 py-2 text-right">Debit (₹)</th>
-                          <th className="px-3 py-2 text-right">Credit (₹)</th>
+                          <th className="px-3 py-2 text-right">Debit ({currencyMark()})</th>
+                          <th className="px-3 py-2 text-right">Credit ({currencyMark()})</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -439,7 +440,7 @@ export default function PeriodicInventoryClosePage() {
                           <th className="px-3 py-2.5">Voucher No</th>
                           <th className="px-3 py-2.5">Date</th>
                           <th className="px-3 py-2.5">Type</th>
-                          <th className="px-3 py-2.5">Amount (₹)</th>
+                          <th className="px-3 py-2.5">Amount ({currencyMark()})</th>
                           <th className="px-3 py-2.5">Status</th>
                           <th className="px-3 py-2.5">Narration</th>
                           <th className="px-3 py-2.5 text-right">Action</th>
@@ -508,17 +509,17 @@ export default function PeriodicInventoryClosePage() {
               <div className="p-3.5 bg-slate-50 rounded-xl space-y-2 border border-slate-200 text-xs">
                 <div className="flex justify-between">
                   <span className="text-slate-500">Physical Stock Valuation:</span>
-                  <span className="font-semibold text-slate-800">₹{money(statusData.physical_valuation)}</span>
+                  <span className="font-semibold text-slate-800">{currencySign()}{money(statusData.physical_valuation)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Current GL Inventory Asset:</span>
-                  <span className="font-semibold text-slate-800">₹{money(statusData.gl_inventory_asset)}</span>
+                  <span className="font-semibold text-slate-800">{currencySign()}{money(statusData.gl_inventory_asset)}</span>
                 </div>
                 <div className="flex justify-between pt-1 border-t border-slate-200">
                   <span className="text-slate-600 font-medium">Net GL Adjustment:</span>
                   <span className="font-bold text-[#0146AD]">
                     {statusData.unposted_difference >= 0 ? "+" : ""}
-                    ₹{money(statusData.unposted_difference)}
+                    {currencySign()}{money(statusData.unposted_difference)}
                   </span>
                 </div>
               </div>

@@ -21,6 +21,7 @@ import {
   eligibleSettlementBanks,
   settlementBankId,
 } from "../../Accounting/voucherSettlement";
+import { currencyMark, currencySign } from "../../../utils/currency";
 
 type Props = {
   type: "customer" | "supplier";
@@ -344,7 +345,7 @@ export default function LedgerForm({
       amount > remainingBalance
     ) {
       setError(
-        `Amount cannot exceed remaining balance of ₹${remainingBalance.toFixed(
+        `Amount cannot exceed remaining balance of ${currencySign()}${remainingBalance.toFixed(
           2
         )}`
       );
@@ -543,7 +544,7 @@ export default function LedgerForm({
             TOTAL DUE
           </label>
           <input
-            value={`₹ ${remainingBalance.toFixed(
+            value={`${currencyMark()} ${remainingBalance.toFixed(
               2
             )}`}
             disabled
@@ -585,7 +586,7 @@ export default function LedgerForm({
                   key={doc.id}
                   value={doc.id}
                 >
-                  {doc[documentNoKey]} - ₹
+                  {doc[documentNoKey]} - {currencyMark()}
                   {doc.remaining_balance.toFixed(
                     2
                   )}
@@ -603,10 +604,10 @@ export default function LedgerForm({
           <input
             value={
               selectedDocument
-                ? `₹ ${selectedDocument.remaining_balance.toFixed(
+                ? `${currencyMark()} ${selectedDocument.remaining_balance.toFixed(
                     2
                   )}`
-                : "₹ 0.00"
+                : `${currencyMark()} 0.00`
             }
             disabled
             className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-gray-100"

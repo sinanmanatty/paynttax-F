@@ -11,6 +11,7 @@ import {
   type PosOrder,
   type PosOrderMode,
 } from "../../../services/billing/posOrderService";
+import { currencyMark, currencySign } from "../../../utils/currency";
 
 export type LegacyCharge = {
   line_key: string;
@@ -146,7 +147,7 @@ export default function AdditionalCharges({
     return activeV2.reduce((sum, c) => sum + (parseFloat(c.amount) || 0), 0);
   }, [legacyMode, legacyCharges, activeV2]);
 
-  const totalChargesStr = `₹${totalChargesNum.toFixed(2)}`;
+  const totalChargesStr = `${currencySign()}${totalChargesNum.toFixed(2)}`;
 
   const runV2 = async (fn: (o: PosOrder) => Promise<PosOrder>, done?: () => void) => {
     if (!ensureOrder || !onChange) return;
@@ -308,7 +309,7 @@ export default function AdditionalCharges({
                 <span className="min-w-0 truncate font-medium text-slate-800">{c.name}</span>
                 <span className="flex shrink-0 items-center gap-2">
                   <span className="tabular-nums font-medium text-slate-800">
-                    ₹{c.amount.toFixed(2)}
+                    {currencySign()}{c.amount.toFixed(2)}
                   </span>
                   {editable && (
                     <>
@@ -345,7 +346,7 @@ export default function AdditionalCharges({
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
                   <span className="tabular-nums font-medium text-slate-800">
-                    ₹{Number(c.amount).toFixed(2)}
+                    {currencySign()}{Number(c.amount).toFixed(2)}
                   </span>
                   {editable && (
                     <>
@@ -426,7 +427,7 @@ export default function AdditionalCharges({
                 </label>
 
                 <label className="block space-y-1.5">
-                  <span className="text-xs font-semibold text-[#081b3f]">Amount (₹)</span>
+                  <span className="text-xs font-semibold text-[#081b3f]">Amount ({currencyMark()})</span>
                   <input
                     type="number"
                     inputMode="decimal"
