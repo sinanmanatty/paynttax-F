@@ -28,11 +28,11 @@ import {
 import { signOutEverywhere } from "../../services/authService";
 import { leaveForPlatformLogin } from "../../utils/platformSignOut";
 import {
-  PLATFORM_MIN_PASSWORD_LENGTH,
   TENANT_MIN_PASSWORD_LENGTH,
   passwordPolicyError,
+  platformPasswordError,
 } from "../../utils/passwordPolicy";
-import { apiErrorMessage } from "../../utils/apiError";
+import { apiErrorMessage, apiFieldErrors } from "../../utils/apiError";
 import { profileErrorField, type ProfileField, type ProfileStep } from "../../utils/profileErrors";
 
 type FieldErrors = Partial<Record<ProfileField, string>>;
@@ -244,13 +244,12 @@ export default function ProfileDrawer({ open, onClose }: Props) {
 
     // 1. Check the password here, so nothing is saved when it would be refused.
     if (changingPassword) {
-      const minLength =
-        role === "administrator" || role === "superAdmin"
-          ? PLATFORM_MIN_PASSWORD_LENGTH
-          : TENANT_MIN_PASSWORD_LENGTH;
       const errors: FieldErrors = {};
       if (!formData.currentPassword) errors.currentPassword = "Enter your current password";
-      const policyError = passwordPolicyError(formData.password, minLength);
+      // Administrator and Super Admin: the platform rule (SA-08). Company admin: the signup rule.
+      const policyError = isPlatform
+        ? platformPasswordError(formData.password)
+        : passwordPolicyError(formData.password, TENANT_MIN_PASSWORD_LENGTH);
       if (policyError) errors.password = policyError;
       else if (formData.password !== formData.confirmPassword) {
         errors.confirmPassword = "Passwords do not match";
@@ -311,7 +310,8 @@ export default function ProfileDrawer({ open, onClose }: Props) {
           getMyProfile().then((res) => setProfile(res.data)).catch(() => {});
           showError(
             "Profile saved, but the password was not changed:",
-            apiErrorMessage(error, "The password could not be changed."),
+            // A refused new password comes back as a field error on new_password.
+            apiFieldErrors(error).new_password || apiErrorMessage(error, "The password could not be changed."),
             "password",
           );
           return;
@@ -364,6 +364,7 @@ export default function ProfileDrawer({ open, onClose }: Props) {
           mode="edit"
           isSelfProfile={true}
           initialData={initialData.superAdmin}
+          fieldErrors={fieldErrors}
           onSubmit={reportFormData}
         />
       );

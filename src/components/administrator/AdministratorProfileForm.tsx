@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import PasswordChangeSection from "../common/PasswordChangeSection";
 import type { ProfileField } from "../../utils/profileErrors";
-import { PLATFORM_MIN_PASSWORD_LENGTH } from "../../utils/passwordPolicy";
 
 type Props = {
   initialData?: any;
@@ -167,7 +166,7 @@ export default function AdministratorProfileForm({
 
           showCurrentPassword={true}
 
-          minLength={PLATFORM_MIN_PASSWORD_LENGTH}
+          platformRule
         />
       </div>
     </div>

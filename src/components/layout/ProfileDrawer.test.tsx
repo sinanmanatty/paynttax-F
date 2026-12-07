@@ -352,3 +352,104 @@ it("saves a company admin's own profile from the company form", async () => {
   await waitFor(() => expect(calls).toEqual(["profile"]));
   expect(updateProfile.mock.calls[0][0]).toMatchObject({ company_name: "Chai Co", city: "Kollam" });
 });
+
+// ── SA-08: the platform password rule in the profile drawer ─────────────────
+
+const asSuperAdmin = () => {
+  useAuthStore.setState({ role: "superAdmin" });
+  getProfile.mockResolvedValue({ data: { ...PROFILE, role: "superAdmin", country: "India" } } as never);
+};
+const PLATFORM_ROLES = [
+  ["an Administrator", () => {}],
+  ["a Super Admin", asSuperAdmin],
+] as const;
+
+it.each(PLATFORM_ROLES)("lists the password requirements for %s and ticks them off while typing", async (_who, setUp) => {
+  setUp();
+  await openEditForm();
+  fireEvent.click(screen.getByRole("button", { name: "Change Password" }));
+  const list = screen.getByRole("list", { name: "Password requirements" });
+  expect(list.textContent).toContain("12 to 128 characters");
+  expect(list.textContent).toContain("Not a common password or one character repeated");
+  expect(list.querySelectorAll("li")).toHaveLength(7);
+  expect(list.textContent).not.toContain("(done)");
+
+  type("New Password", "Zebra-Lamp-4");
+  expect(list.textContent).not.toContain("(not yet)");
+  expect(screen.getByPlaceholderText("New Password").getAttribute("aria-invalid")).toBeNull();
+});
+
+it.each(PLATFORM_ROLES.flatMap(([who, setUp]) => [
+  [who, "zebra-lamp-42", "Password must include an uppercase letter", setUp],
+  [who, "ZebraLamp4242", "Password must include a special character", setUp],
+  [who, "Password@123", "Password is too common; choose a less predictable one", setUp],
+  [who, "aaaaaaaaaaaa", "Password cannot be one character repeated", setUp],
+  [who, " Zebra-Lamp-42", "Password cannot start or end with a space", setUp],
+  [who, "Aa1!".repeat(32) + "B", "Password must be at most 128 characters", setUp],
+] as const))("refuses a weak password for %s before sending anything (%s)", async (_who, password, message, setUp) => {
+  setUp();
+  await openEditForm();
+  fillPassword("Old-password-123", password);
+
+  // Shown under the field while typing, and the save sends nothing.
+  expect(screen.getByText(message)).toBeTruthy();
+  expect(screen.getByPlaceholderText("New Password").getAttribute("aria-invalid")).toBe("true");
+  save();
+  expect((await screen.findByRole("alert")).textContent).toContain(message);
+  expect(calls).toEqual([]);
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+it.each(PLATFORM_ROLES)("accepts a 128-character password for %s", async (_who, setUp) => {
+  setUp();
+  await openEditForm();
+  const long = "Aa1!".repeat(32);
+  fillPassword("Old-password-123", long);
+  save();
+
+  await waitFor(() => expect(calls).toEqual(["profile", "password"]));
+  expect(changePassword.mock.calls[0][0]).toMatchObject({ new_password: long, confirm_password: long });
+});
+
+it("does not trim a password: the value with its spaces is refused, not cleaned and sent", async () => {
+  await openEditForm();
+  fillPassword("Old-password-123", "Zebra-Lamp-42 ");
+  save();
+  expect((await screen.findByRole("alert")).textContent).toContain("Password cannot start or end with a space");
+  expect(changePassword).not.toHaveBeenCalled();
+});
+
+it("shows a password the server refuses under the password field and stays signed in", async () => {
+  const message = "Password is too common; choose a less predictable one";
+  changePassword.mockImplementationOnce(async () => {
+    calls.push("password");
+    throw apiError(422, [{ loc: ["body", "new_password"], msg: message, type: "password_policy" }]);
+  });
+  await openEditForm();
+  fillPassword("Old-password-123", NEW_PASSWORD);
+  save();
+
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    `Profile saved, but the password was not changed: ${message}`,
+  );
+  expect(screen.getByText(message)).toBeTruthy(); // under the field, without "new_password:"
+  expect(navigate).not.toHaveBeenCalled();
+  expect(useAuthStore.getState().role).toBe("administrator");
+});
+
+it.each(PLATFORM_ROLES)("replaces a refused password's message as soon as the password is edited, for %s", async (_who, setUp) => {
+  setUp();
+  await openEditForm();
+  fillPassword("Old-password-123", "Password@123");
+  save();
+  await screen.findByRole("alert");
+  const underField = () => document.getElementById("platform-password-error")?.textContent ?? null;
+  expect(underField()).toBe("Password is too common; choose a less predictable one");
+
+  // The message under the field follows the password now typed, not the refused one.
+  type("New Password", "zebra-lamp-42");
+  expect(underField()).toBe("Password must include an uppercase letter");
+  type("New Password", "Zebra-Lamp-42");
+  expect(underField()).toBeNull();
+  expect(screen.getByPlaceholderText("New Password").getAttribute("aria-invalid")).toBeNull();
+});

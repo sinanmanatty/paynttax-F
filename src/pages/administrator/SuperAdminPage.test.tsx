@@ -20,7 +20,12 @@ vi.mock("../../services/superAdminService", () => ({
 import hotToast from "react-hot-toast";
 import SuperAdminPage from "./SuperAdminPage";
 import { getPlatformOperators } from "../../services/adminService";
-import { createSuperAdmin, getAllSuperAdmins, updateSuperAdmin } from "../../services/superAdminService";
+import {
+  changeSuperAdminPassword,
+  createSuperAdmin,
+  getAllSuperAdmins,
+  updateSuperAdmin,
+} from "../../services/superAdminService";
 
 const getList = vi.mocked(getAllSuperAdmins);
 const update = vi.mocked(updateSuperAdmin);
@@ -218,4 +223,89 @@ it("has no Timezone field, which Super Admins cannot store", async () => {
   await screen.findByRole("button", { name: "Suspend" });
   expect(screen.queryByText("Timezone")).toBeNull();
   expect(screen.queryByPlaceholderText("Search timezone...")).toBeNull();
+});
+
+// ── SA-08: the platform password rule when the Administrator sets a Super Admin's password ──
+
+const changePassword = vi.mocked(changeSuperAdminPassword);
+
+async function openPasswordReset() {
+  getList.mockResolvedValue({ data: [ROW] } as never);
+  update.mockResolvedValue({ data: {} } as never);
+  renderPage();
+  fireEvent.click((await screen.findAllByLabelText("Edit"))[0]);
+  await screen.findByRole("button", { name: "Suspend" });
+  fireEvent.click(screen.getByRole("button", { name: "Change Password" }));
+}
+
+it.each([
+  ["Password@123", "Password is too common; choose a less predictable one"],
+  ["zebra-lamp-42", "Password must include an uppercase letter"],
+  ["aaaaaaaaaaaa", "Password cannot be one character repeated"],
+  ["Zebra-Lamp-42 ", "Password cannot start or end with a space"],
+])("refuses a weak reset password before any request (%s)", async (password, message) => {
+  await openPasswordReset();
+  type("New Password", password);
+  type("Confirm Password", password);
+  expect(screen.getByText(message)).toBeTruthy(); // under the field while typing
+  fireEvent.click(screen.getByRole("button", { name: "UPDATE" }));
+
+  expect(await screen.findAllByText(message)).toHaveLength(2); // and in the error popup
+  expect(update).not.toHaveBeenCalled();
+  expect(changePassword).not.toHaveBeenCalled();
+});
+
+it("saves the details, then resets the password, when the password meets the rule", async () => {
+  changePassword.mockResolvedValue({ success: true } as never);
+  await openPasswordReset();
+  expect(screen.getByRole("list", { name: "Password requirements" }).querySelectorAll("li")).toHaveLength(7);
+  type("New Password", "Zebra-Lamp-4");
+  type("Confirm Password", "Zebra-Lamp-4");
+  fireEvent.click(screen.getByRole("button", { name: "UPDATE" }));
+
+  await waitFor(() => expect(changePassword).toHaveBeenCalledWith(3, "Zebra-Lamp-4"));
+  expect(update).toHaveBeenCalled();
+});
+
+it("shows a reset password the server refuses under the password field", async () => {
+  const message = "Password is too common; choose a less predictable one";
+  changePassword.mockRejectedValue(
+    httpError(422, [{ loc: ["body", "new_password"], msg: message, type: "password_policy" }]),
+  );
+  await openPasswordReset();
+  type("New Password", "Zebra-Lamp-4");
+  type("Confirm Password", "Zebra-Lamp-4");
+  fireEvent.click(screen.getByRole("button", { name: "UPDATE" }));
+
+  expect(await screen.findByText(message)).toBeTruthy();
+  expect(screen.queryByText(`new_password: ${message}`)).toBeNull();
+  expect(screen.getByPlaceholderText("New Password").getAttribute("aria-invalid")).toBe("true");
+});
+
+it("drops the server's message from under the field once the reset password is edited", async () => {
+  const message = "Password is too common; choose a less predictable one";
+  changePassword.mockRejectedValue(
+    httpError(422, [{ loc: ["body", "new_password"], msg: message, type: "password_policy" }]),
+  );
+  await openPasswordReset();
+  type("New Password", "Zebra-Lamp-4");
+  type("Confirm Password", "Zebra-Lamp-4");
+  fireEvent.click(screen.getByRole("button", { name: "UPDATE" }));
+  expect(await screen.findByText(message)).toBeTruthy();
+
+  type("New Password", "Zebra-Lamp-42");
+  expect(screen.queryByText(message)).toBeNull();
+  expect(screen.getByPlaceholderText("New Password").getAttribute("aria-invalid")).toBeNull();
+});
+
+it("lists the password requirements on the create form", async () => {
+  getList.mockResolvedValue({ data: [] } as never);
+  renderPage();
+  await screen.findAllByText("No Super Admins yet.");
+  fireEvent.click(screen.getByRole("button", { name: /Create/ }));
+  const list = await screen.findByRole("list", { name: "Password requirements" });
+  expect(list.textContent).toContain("12 to 128 characters");
+  type("Password", "Password@123");
+  expect(screen.getByText("Password is too common; choose a less predictable one")).toBeTruthy();
+  expect(create).not.toHaveBeenCalled();
 });

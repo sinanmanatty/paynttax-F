@@ -26,7 +26,7 @@ import {
   deleteSuperAdmin,
   changeSuperAdminPassword,
 } from "../../services/superAdminService";
-import { PLATFORM_MIN_PASSWORD_LENGTH, passwordPolicyError } from "../../utils/passwordPolicy";
+import { platformPasswordError } from "../../utils/passwordPolicy";
 import { apiErrorMessage, apiFieldErrors } from "../../utils/apiError";
 import LoadErrorNotice from "../../components/common/LoadErrorNotice";
 
@@ -148,8 +148,9 @@ export default function SuperAdminPage() {
     }
 
     // Check the password before any request, so an edit is never half-saved.
+    // The platform rule (SA-08); the backend checks it again.
     if (formData?.password) {
-      const passwordError = passwordPolicyError(formData.password, PLATFORM_MIN_PASSWORD_LENGTH);
+      const passwordError = platformPasswordError(formData.password);
       if (passwordError || formData.password !== formData.confirmPassword) {
         setErrorMessage(passwordError || "Passwords do not match.");
         setErrorPopup(true);
@@ -213,6 +214,11 @@ export default function SuperAdminPage() {
       // Field-level errors (invalid or duplicate email/phone/username) show
       // under their inputs; anything else goes to the error popup.
       const fields = apiFieldErrors(error);
+      // The password routes name the field new_password; the form calls it password.
+      if (fields.new_password && !fields.password) {
+        fields.password = fields.new_password;
+        delete fields.new_password;
+      }
       if (Object.keys(fields).length) {
         setFieldErrors(fields);
         setShowAllFieldErrors(true);
@@ -270,7 +276,7 @@ export default function SuperAdminPage() {
     formData?.password?.trim() &&
     formData?.confirmPassword?.trim() &&
     formData?.password === formData?.confirmPassword &&
-    !passwordPolicyError(formData?.password, PLATFORM_MIN_PASSWORD_LENGTH);
+    !platformPasswordError(formData?.password);
 
   return (
     <Layout>

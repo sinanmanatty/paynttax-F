@@ -4,7 +4,6 @@ import CountrySelect from "../common/CountrySelect";
 import StateField from "../common/StateField";
 import { isStateValidForCountry } from "../../utils/countryStates";
 import PasswordChangeSection from "../common/PasswordChangeSection";
-import { PLATFORM_MIN_PASSWORD_LENGTH } from "../../utils/passwordPolicy";
 import { superAdminContactErrors } from "../../utils/contactValidation";
 
 // 1. ADD prop
@@ -294,11 +293,13 @@ export default function SuperAdminForm({
 
           setForm={setForm}
 
+          errors={fieldErrors}
+
           showCurrentPassword={mode !== "create" && isSelfProfile}
 
           mode={mode}
 
-          minLength={PLATFORM_MIN_PASSWORD_LENGTH}
+          platformRule
         />
 
         {/* STATUS BUTTON */}
