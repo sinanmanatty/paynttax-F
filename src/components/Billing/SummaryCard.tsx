@@ -12,6 +12,7 @@ import {
   printTaxAmountLabel,
 } from "../../utils/taxLabels";
 import { formatMoney } from "../../utils/currency";
+import { allocateComponentDisplay } from "./taxComponentPreview";
 
 // One row per active Tax Component aggregated across the transaction's
 // line items (e.g. CGST 9% / SGST 9% under a GST 18% split tax). Driven
@@ -195,6 +196,8 @@ export default function SummaryCard({
     return row.label;
   };
 
+  const shownComponents = allocateComponentDisplay(taxComponents);
+
   const handleDiscountDone = (pct: number, amt: number) => {
     setDiscountPct(pct);
     onDiscountChange(pct, amt);
@@ -262,7 +265,7 @@ export default function SummaryCard({
               {row.type === "tax" ? (
                 taxComponents.length > 0 ? (
                   <div className="w-full py-1 text-right">
-                    {taxComponents.map((c, i) => (
+                    {shownComponents.map((c, i) => (
                       <div
                         key={i}
                         className="flex justify-between gap-4 text-[13px] text-[#5b6b8c]"
@@ -288,7 +291,7 @@ export default function SummaryCard({
                   >
                     {liveValue(row.type ?? "")}
                   </span>
-                  {taxComponents.map((c, i) => (
+                  {shownComponents.map((c, i) => (
                     <div key={i} className="flex justify-between gap-4 text-[12px] text-[#5b6b8c]">
                       <span>{c.component_name}</span>
                       <span>{fmt(c.amount)}</span>
