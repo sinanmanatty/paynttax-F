@@ -7,6 +7,8 @@ import { getTaxProfile, printTaxNumberLabel } from "../../../../utils/taxLabels"
 import { hasFinancialBreakdown } from "../../../../utils/printTotalLabel";
 import { thermalFooterText } from "../../../../utils/printDocumentFields";
 import { thermalVariant } from "./thermalVariants";
+import SupermarketReceipt from "./SupermarketReceipt";
+import PoweredBy from "./PoweredBy";
 import { receiptLineAmounts, receiptTaxParts, receiptTaxSummary } from "./thermalReceiptMath";
 import {
   isLegacyThermalTaxPlaceholder,
@@ -82,6 +84,12 @@ export default function ThermalReceiptPreview({
         receiptWidth={settings.thermalReceiptWidth}
       />
     );
+  }
+
+  // Supermarket bill: 80mm sales documents only; others keep the layouts below.
+  if (v.layout === "supermarket" && printData && !printData.thermalShowAll &&
+      printData.partyLabel !== "Supplier" && settings.thermalReceiptWidth !== "58mm") {
+    return <SupermarketReceipt data={printData} settings={settings} />;
   }
 
   // Documents that must print every row (Service Invoice) override the
@@ -238,7 +246,9 @@ export default function ThermalReceiptPreview({
             number always print, even when the tenant hides the header. */}
         {(!settings.hideThermalHeader || showAll) && (
           <div className="text-center">
-            {settings.thermalShowLogo && (
+            {settings.thermalShowLogo && settings.thermalLogo ? (
+              <img data-thermal-part="logo" src={settings.thermalLogo} alt="" className="mx-auto mb-1 max-h-20 max-w-full" />
+            ) : settings.thermalShowLogo && (
               <div data-thermal-part="placeholder" className="mx-auto mb-2 flex h-12 w-16 flex-col items-center justify-center border border-slate-200 bg-slate-50 text-[7px] text-slate-400">
                 <div className="mb-1 h-3 w-4 rounded-sm bg-slate-400" />
                 {translate("LOGO")}
@@ -260,6 +270,9 @@ export default function ThermalReceiptPreview({
             {companyAddressText && <p data-thermal-part="company" className="mt-0.5">{companyAddressText}</p>}
             {companyPhoneText && <p data-thermal-part="company">{companyPhoneText}</p>}
             {showTax && companyTaxText && <p data-thermal-part="company">{companyTaxText}</p>}
+            {String(settings.thermalHeaderLines || "").split("\n").filter((line) => line.trim()).map((line, n) => (
+              <p key={n} data-thermal-part="company">{line.trim()}</p>
+            ))}
           </div>
         )}
 
@@ -557,6 +570,7 @@ export default function ThermalReceiptPreview({
             </div>
           </>
         )}
+        <PoweredBy />
       </div>
     </div>
   );

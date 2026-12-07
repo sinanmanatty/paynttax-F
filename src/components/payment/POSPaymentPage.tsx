@@ -36,6 +36,7 @@ import { isKotBillable } from "../../utils/kotBilling";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { createBasePrintSnapshot } from "../../utils/printCompanyProfile";
 import { printBranchOf } from "../../utils/printBranch";
+import { printableTime } from "../../utils/savedInvoicePrint";
 import { getPrintablePaymentMode, resolvePrintBankDetails } from "../../utils/printBankDetails";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import PrinterTypeDialog from "../print/PrinterTypeDialog";
@@ -134,6 +135,16 @@ const calculateCartTotals = (cart: any[], discountAmount: number, adjustmentAmou
     grandTotal: totals.grand_total,
   };
 };
+
+/** Name of the person at the till, for the receipt's Staff line. */
+function loggedInName(): string {
+  try {
+    const user = JSON.parse(localStorage.getItem("user") || "null");
+    return String(user?.full_name || user?.username || user?.admin_name || "");
+  } catch {
+    return "";
+  }
+}
 
 export default function POSPaymentPage({
   total,
@@ -529,6 +540,8 @@ export default function POSPaymentPage({
         const taxAmount = hasSaved ? Number(item.tax_amt ?? 0) : Number(preview?.tax_amt ?? 0);
         return {
           name: item.product_name || item.name || "Item",
+          code: item.product_code || item.code || "",
+          mrp: Number(item.mrp ?? 0),
           description: item.specification || "",
           qty: Number(item.qty || 0),
           price: Number(item.price ?? item.rate ?? 0),
@@ -550,6 +563,9 @@ export default function POSPaymentPage({
       terms: "",
       narration: savedInvoice?.narration || "",
       documentStatus: savedInvoice?.status,
+      invoiceTime: printableTime(savedInvoice?.created_at),
+      counterName: getTerminalId(),
+      cashierName: loggedInName(),
       ...(mode ? { _printMode: mode } : {}),
     };
   };

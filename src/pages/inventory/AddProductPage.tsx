@@ -146,6 +146,7 @@ const formatProduct = (p: any, categoryNames: Map<number, string>) => ({
     },
     { label: "Margin %", value: `${formatNumber(p.margin_percent)} %` },
     { label: "Margin Amount", value: formatNumber(p.margin_amount) },
+    { label: "MRP", value: p.mrp != null ? formatNumber(p.mrp) : "-" },
     { label: "Min Selling Rate", value: formatNumber(p.min_selling_rate) },
     { label: "Max Selling Rate", value: formatNumber(p.max_selling_rate) },
     { label: "Min Stock Qty", value: `${p.min_stock_qty ?? 0}` },

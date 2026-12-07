@@ -3,6 +3,7 @@ import { Pencil } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import Layout from "../../../components/layout/Layout";
+import { useAuthStore } from "../../../store/authStore";
 import {
   usePrintSettings,
   type ThermalTemplate,
@@ -18,6 +19,7 @@ import ThermalReceiptPreview from "../../../components/print/templates/thermal/T
 import type { InvoiceTemplateProps } from "../../../components/print/templates/invoice/invoiceTemplateTypes";
 import {
   THERMAL_VARIANTS,
+  thermalPresetId,
   thermalVariant,
 } from "../../../components/print/templates/thermal/thermalVariants";
 
@@ -54,11 +56,12 @@ export default function ThermalTemplatesPage() {
   const [defaultCustomId, setDefaultCustomId] = useState<number | null>(null);
   // Mirrors what a print uses (PrintRenderer): an explicit pick wins; the
   // default custom template applies only when nothing is picked.
+  const businessCategory = useAuthStore((state) => state.businessCategory);
   const picked = resolveModeTemplate(settings, "thermal");
   const selectedCustomTemplateId =
     picked.kind === "custom" ? picked.id : picked.kind === "none" ? defaultCustomId : null;
   const selectedPresetId = thermalVariant(
-    picked.kind === "builtin" ? picked.key : settings.thermalTemplate,
+    thermalPresetId(picked, settings.thermalTemplate, businessCategory),
   ).id;
 
   useEffect(() => {
@@ -307,17 +310,17 @@ const SAMPLE_PRINT_DATA: Partial<InvoiceTemplateProps> = {
   salesman: "Admin",
   items: [
     {
-      name: "Laptop Stand", description: "", qty: 1, price: 52, tax: 5, total: 54.6,
+      name: "Laptop Stand", code: "100231", mrp: 60, description: "", qty: 1, price: 52, tax: 5, total: 54.6,
       taxableAmount: 52, taxAmount: 2.6,
       components: [{ component_name: "VAT", component_rate: 5, component_amount: 2.6 }],
     },
     {
-      name: "Wireless Mouse", description: "", qty: 2, price: 12, tax: 5, total: 25.2,
+      name: "Wireless Mouse", code: "100232", mrp: 15, description: "", qty: 2, price: 12, tax: 5, total: 25.2,
       taxableAmount: 24, taxAmount: 1.2,
       components: [{ component_name: "VAT", component_rate: 5, component_amount: 1.2 }],
     },
     {
-      name: "Keyboard", description: "", qty: 1, price: 24, tax: 5, total: 25.2,
+      name: "Keyboard", code: "100233", mrp: 30, description: "", qty: 1, price: 24, tax: 5, total: 25.2,
       taxableAmount: 24, taxAmount: 1.2,
       components: [{ component_name: "VAT", component_rate: 5, component_amount: 1.2 }],
     },

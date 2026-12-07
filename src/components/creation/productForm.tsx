@@ -186,6 +186,7 @@ export interface ProductFormPayload {
   margin_amount: number;
   selling_price_exc_tax: number;
   selling_price_inc_tax: number;
+  mrp?: number | null;
   min_selling_rate: number;
   max_selling_rate: number;
   min_stock_qty: number;
@@ -261,6 +262,7 @@ export const DEFAULT = {
   margin_amount: "0",
   selling_price_exc_tax: "0",
   selling_price_inc_tax: "0",
+  mrp: "",
   min_selling_rate: "0",
   max_selling_rate: "0",
   min_stock_qty: "0",
@@ -822,6 +824,7 @@ export default function ProductForm({
         margin_amount: String(initialData.margin_amount ?? 0),
         selling_price_exc_tax: String(initialData.selling_price_exc_tax ?? 0),
         selling_price_inc_tax: String(initialData.selling_price_inc_tax ?? 0),
+        mrp: String(initialData.mrp ?? ""),
         min_selling_rate: String(initialData.min_selling_rate ?? 0),
         max_selling_rate: String(initialData.max_selling_rate ?? 0),
         min_stock_qty: String(initialData.min_stock_qty ?? 0),
@@ -975,6 +978,8 @@ export default function ProductForm({
       margin_amount: parseFloat(form.margin_amount) || 0,
       selling_price_exc_tax: parseFloat(form.selling_price_exc_tax) || 0,
       selling_price_inc_tax: parseFloat(form.selling_price_inc_tax) || 0,
+      // Sent only when set or previously saved (clearing it sends null).
+      ...(form.mrp || initialData?.mrp != null ? { mrp: parseFloat(form.mrp) || null } : {}),
       min_selling_rate: parseFloat(form.min_selling_rate) || 0,
       max_selling_rate: parseFloat(form.max_selling_rate) || 0,
       min_stock_qty: parseFloat(form.min_stock_qty) || 0,
@@ -2389,6 +2394,23 @@ export default function ProductForm({
                 value={form.selling_price_inc_tax}
                 onChange={handlePricingFieldChange}
               />
+            </div>
+
+            <div>
+              <label className="label">MRP (Tax Inc)</label>
+              <input
+                name="mrp"
+                type="number"
+                min="0"
+                className="input"
+                placeholder="Printed maximum retail price"
+                aria-label="MRP"
+                value={form.mrp}
+                onChange={handleChange}
+              />
+              {Number(form.mrp) > 0 && Number(form.selling_price_inc_tax) > Number(form.mrp) && (
+                <p className="mt-1 text-xs text-amber-600" role="status">Selling price is above MRP.</p>
+              )}
             </div>
 
             <div>

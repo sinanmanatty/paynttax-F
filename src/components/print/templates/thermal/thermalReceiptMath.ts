@@ -113,3 +113,18 @@ export function receiptTaxSummary(data: Data, taxName: string): TaxSummary | nul
     taxes: split ? parts.map((p) => p.amount) : [round2(taxTotal)],
   };
 }
+
+/** Saving against MRP, from saved values only. 0 when no line carries an MRP
+ *  or nothing was saved. */
+export function receiptYouSaved(data: Data): number {
+  const items: Item[] = data.items || [];
+  const priced = items.filter((i) => Number(i.mrp) > 0);
+  if (priced.length === 0) return 0;
+  const atMrp = sum(priced.map((i) => Number(i.mrp) * Number(i.qty)));
+  // Every line has an MRP: compare with what the customer paid, so a bill
+  // discount counts too. Otherwise only the lines that have one.
+  const paid = priced.length === items.length
+    ? Number(data.total ?? 0) - Number(data.adjustment ?? 0)
+    : sum(priced.map((i) => Number(i.total ?? 0)));
+  return Math.max(0, round2(atMrp - paid));
+}

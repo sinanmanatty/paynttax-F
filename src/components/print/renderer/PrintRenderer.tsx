@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { usePrintSettings } from "../../../context/PrintSettingsContext";
+import { useAuthStore } from "../../../store/authStore";
+import { thermalPresetId } from "../templates/thermal/thermalVariants";
 import {
   hasDocumentSpecificModeType,
   modeDefaultPrintTypes,
@@ -509,7 +511,7 @@ function PrintRendererInner({
             // Built-in pick (thermal_template_1..6) selects the layout; a custom
             // template (customTemplate below) still takes precedence.
             const picked = resolveModeTemplate(settings, "thermal");
-            return picked.kind === "builtin" ? picked.key : settings.thermalTemplate;
+            return thermalPresetId(picked, settings.thermalTemplate, useAuthStore.getState().businessCategory);
           })()}
           customTemplate={
             backendTemplate?.settings as

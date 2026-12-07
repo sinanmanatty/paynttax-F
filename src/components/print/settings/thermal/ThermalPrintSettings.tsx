@@ -25,6 +25,33 @@ const selectClass =
 const inputClass =
   "h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-[#061b44] focus:border-[#0073c8] focus:outline-none focus:ring-1 focus:ring-[#0073c8]";
 
+/** The logo travels with the print settings, so it is shrunk to receipt size
+ *  (at most 384 x 160 px) before saving. */
+function resizeLogo(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      const scale = Math.min(1, 384 / image.width, 160 / image.height);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(image.width * scale);
+      canvas.height = Math.round(image.height * scale);
+      const context = canvas.getContext("2d");
+      URL.revokeObjectURL(url);
+      if (!context) return reject(new Error("canvas unavailable"));
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL("image/png"));
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("not an image"));
+    };
+    image.src = url;
+  });
+}
+
 export default function ThermalPrintSettings({
   search = "",
 }: {
@@ -185,6 +212,45 @@ export default function ThermalPrintSettings({
                 updateSetting("thermalShowLogo", !settings.thermalShowLogo)
               }
             />
+          )}
+
+          {!settings.hideThermalHeader && settings.thermalShowLogo && matches("Logo Image") && (
+            <SettingsField label="Logo Image">
+              <div className="flex flex-wrap items-center gap-2">
+                {settings.thermalLogo && (
+                  <img src={settings.thermalLogo} alt="" className="max-h-12 max-w-[120px] border border-gray-200" />
+                )}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  aria-label="Upload logo"
+                  className="text-[12px]"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) void resizeLogo(file).then((logo) => updateSetting("thermalLogo", logo)).catch(() => {});
+                  }}
+                />
+                {settings.thermalLogo && (
+                  <button type="button" className="text-[12px] text-red-600" onClick={() => updateSetting("thermalLogo", "")}>
+                    Remove
+                  </button>
+                )}
+              </div>
+            </SettingsField>
+          )}
+
+          {!settings.hideThermalHeader && matches("Extra Header Lines") && (
+            <SettingsField label="Extra Header Lines">
+              <textarea
+                rows={2}
+                aria-label="Extra Header Lines"
+                placeholder={"FSSAI No: ...\nState Code: 32"}
+                value={settings.thermalHeaderLines}
+                onChange={(event) => updateSetting("thermalHeaderLines", event.target.value)}
+                className={`${inputClass} h-auto py-2`}
+              />
+            </SettingsField>
           )}
 
           {!settings.hideThermalHeader && matches("Header Text") && (

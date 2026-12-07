@@ -45,6 +45,13 @@ export function printableDate(value?: string | null): string {
   return `${y}-${m}-${d}`;
 }
 
+/** Local clock time of a saved API timestamp, "" when unknown. */
+export function printableTime(value?: string | null): string {
+  const date = value ? new Date(value) : null;
+  if (!date || Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
+}
+
 /**
  * Print snapshot for a SAVED sales invoice, shared by every reprint entry
  * point (Transaction Report row print, Invoice History modal). Built from the
@@ -90,9 +97,12 @@ export async function buildSavedInvoicePrintSnapshotWithoutParty(
     bankDetails: resolvePrintBankDetails(banks, paymentMode, full.bank_id),
     salesman: "",
     documentStatus: full.status,
+    invoiceTime: printableTime(full.created_at),
     narration: full.narration || "",
     items: (full.items || []).map((item) => ({
       name: item.product_name || "Item",
+      code: item.product_code || "",
+      mrp: Number(item.mrp ?? 0),
       description: "",
       qty: Number(item.qty || 0),
       price: Number(item.rate || 0),

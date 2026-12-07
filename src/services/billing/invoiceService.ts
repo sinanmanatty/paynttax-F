@@ -118,6 +118,7 @@ export interface InvoiceItemOut {
   qty: number;
   unit: string;
   rate: number;
+  mrp?: number | null;          // saved MRP per billed unit
   entered_qty?: string | null;
   entered_unit_id?: number | null;
   entered_unit_name?: string | null;

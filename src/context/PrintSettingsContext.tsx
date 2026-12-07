@@ -67,7 +67,8 @@ export type ThermalTemplate =
   | "thermal_template_3"
   | "thermal_template_4"
   | "thermal_template_5"
-  | "thermal_template_6";
+  | "thermal_template_6"
+  | "thermal_template_7";
 
 export type DotMatrixTemplate =
   | "dot_matrix_1"
@@ -78,7 +79,7 @@ export type ThermalLogoPosition = "left" | "center" | "right";
 export type ThermalFontSize = "small" | "normal" | "large";
 export type ThermalItemLayout = "single_line" | "two_line";
 
-type PrintSettings = {
+export type PrintSettings = {
   printMode: PrintMode;
   // true (default): report/history print buttons show the A4/Thermal/Dot
   // Matrix chooser. false: they print straight away with printMode.
@@ -120,6 +121,10 @@ type PrintSettings = {
   thermalFooterImage: boolean;
 
   thermalHeaderText: string;
+  /** Shop logo as a data URL ("" = none). Resized before saving. */
+  thermalLogo: string;
+  /** Extra header lines, one per line (FSSAI no, state code, ...). */
+  thermalHeaderLines: string;
   thermalFooterText: string;
   thermalReceiptWidth: "58mm" | "80mm";
   thermalShowLogo: boolean;
@@ -220,6 +225,8 @@ const defaultSettings: PrintSettings = {
   thermalFooterImage: false,
 
   thermalHeaderText: "PAYNTTAX ERP",
+  thermalLogo: "",
+  thermalHeaderLines: "",
   thermalFooterText: "Thank you, visit again",
   thermalReceiptWidth: "80mm",
   thermalShowLogo: true,
