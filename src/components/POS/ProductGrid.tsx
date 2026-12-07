@@ -7,7 +7,7 @@ import {
 } from "../../utils/productVariants";
 import VariantPickerModal from "./VariantPickerModal";
 import type { Bundle } from "../../services/inventory/bundleService";
-import { currencyCode } from "../../utils/currency";
+import { currencyCode, formatMoney } from "../../utils/currency";
 
 // Same is_inventory_tracked fallback formula used in pos.tsx (isStockTracked) --
 // service/non-inventory items never show a stock badge or dim overlay.
@@ -134,7 +134,7 @@ export default function ProductGrid({ products, bundles = [], onAddBundle, addTo
             <div className={`flex flex-col gap-1 border-t border-slate-100 ${layoutClass.pad}`}>
               <p className={`${layoutClass.name} line-clamp-2 font-semibold uppercase leading-snug text-[#081b3f]`}>{bundle.name}</p>
               <p className="text-[10px] text-slate-500">{bundle.barcode}</p>
-              <p className={`${layoutClass.price} font-extrabold text-[#0146AD]`}>{currencyCode()} {Number(bundle.price).toFixed(2)}</p>
+              <p className={`${layoutClass.price} font-extrabold text-[#0146AD]`}>{currencyCode()} {formatMoney(Number(bundle.price))}</p>
             </div>
           </button>
         ))}
@@ -350,7 +350,7 @@ function ProductCard({
           {name}
         </p>
         <p className={`${layoutClass.price} font-extrabold text-[#0146AD]`}>
-          {currencyCode()} {Number(product.price || 0).toFixed(2)}
+          {currencyCode()} {formatMoney(Number(product.price || 0))}
         </p>
       </div>
     </button>

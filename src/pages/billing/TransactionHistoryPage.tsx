@@ -22,6 +22,7 @@ import {
   type TransactionOut,
 } from "../../services/billing/TransactionHistoryService";
 import { useTableFilter } from "../../components/hooks/useTableFilter";
+import { formatMoney } from "../../utils/currency";
 
 const INVOICE_DOC_TYPE = "invoice";
 
@@ -80,7 +81,7 @@ function fmtDate(iso?: string, createdAt?: string): string {
 // default only matters if a response somehow omits it entirely, so it
 // stays neutral rather than assuming "INR" for a non-Indian tenant.
 function fmtMoney(value?: number, currency = NEUTRAL_FALLBACK_CURRENCY): string {
-  return `${currency} ${Number(value || 0).toFixed(2)}`;
+  return `${currency} ${formatMoney(Number(value || 0))}`;
 }
 
 function isInvoiceTransaction(transaction: TransactionOut) {

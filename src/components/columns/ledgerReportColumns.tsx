@@ -1,9 +1,9 @@
 import type { Column } from "../Billing/NormalTable";
-import { currencyCode } from "../../utils/currency";
+import { currencyCode, formatMoney as groupedAmount } from "../../utils/currency";
 
 const formatMoney = (value: unknown) => {
   const amount = Number(value || 0);
-  return amount ? `${amount.toFixed(2)} ${currencyCode()}` : "-";
+  return amount ? `${groupedAmount(amount)} ${currencyCode()}` : "-";
 };
 
 export const ledgerReportColumns: Column<any>[] = [
@@ -35,7 +35,7 @@ export const ledgerReportColumns: Column<any>[] = [
     label: "BALANCE",
     render: (row) =>
       row.balance !== undefined && row.balance !== null
-        ? `${Number(row.balance).toFixed(2)} ${row.balanceType ?? ""}`
+        ? `${groupedAmount(Number(row.balance))} ${row.balanceType ?? ""}`
         : "-",
   },
 ];

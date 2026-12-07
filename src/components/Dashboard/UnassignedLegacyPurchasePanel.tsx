@@ -7,6 +7,7 @@ import {
   type DashboardBranchScope,
   type UnassignedLegacyPurchaseSummary,
 } from "../../services/dashboardService";
+import { numberLocale } from "../../utils/currency";
 
 type PanelState =
   | { kind: "loading" }
@@ -69,7 +70,7 @@ export default function UnassignedLegacyPurchasePanel({ scope }: { scope: Dashbo
           <div className="mt-3 grid gap-3 md:grid-cols-3">
             <div><p className="text-xs text-slate-500">All unassigned purchases</p><p className="text-xl font-semibold">{state.summary.purchaseCount}</p></div>
             <div><p className="text-xs text-slate-500">Posted unassigned purchases</p><p className="text-xl font-semibold">{state.summary.postedPurchaseCount}</p></div>
-            <div><p className="text-xs text-slate-500">Posted purchase grand total</p><p className="text-xl font-semibold">{state.summary.postedPurchaseTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div>
+            <div><p className="text-xs text-slate-500">Posted purchase grand total</p><p className="text-xl font-semibold">{state.summary.postedPurchaseTotal.toLocaleString(numberLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div>
           </div>
           <p className="mt-2 text-xs text-slate-500">Grand total is purchase value before returns or settlements; it is not inventory valuation or cash paid.</p>
         </>

@@ -21,6 +21,7 @@ import { getAllQuotations, getQuotationById } from "../../services/billing/quota
 import { getAllDeliveryNotes, getDeliveryNoteById } from "../../services/billing/deliveryNoteService";
 import { getAllProformas, getProformaById } from "../../services/billing/proformaInvoiceService";
 import { getAllPurchaseOrders, getPurchaseOrderById } from "../../services/inventory/purchaseOrderService";
+import { formatMoney } from "../../utils/currency";
 
 const thClass = "border border-slate-200 px-3 py-2 text-left text-xs font-semibold text-gray-500";
 const tdClass = "border border-slate-200 px-3 py-2 text-xs text-[#102c57]";
@@ -109,7 +110,7 @@ export default function DocumentHistory({ kind, refreshKey = 0 }: { kind: Docume
                     <td className={tdClass}>{documentDate(kind, row)}</td>
                     <td className={tdClass}>{documentPartyName(kind, row) || "-"}</td>
                     <td className={`${tdClass} text-right`}>
-                      {(row.currency ? `${row.currency} ` : "") + Number(row.grand_total || 0).toFixed(2)}
+                      {(row.currency ? `${row.currency} ` : "") + formatMoney(Number(row.grand_total || 0))}
                     </td>
                     <td className={`${tdClass} uppercase`}>{row.status}</td>
                     <td className={tdClass}>

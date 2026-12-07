@@ -1,3 +1,5 @@
+import { numberLocale } from "../../utils/currency";
+
 // Pure helpers for BalanceSheetReportPage. Display mapping only: every figure
 // comes straight from the backend response (reportsRepository.get_balance_sheet);
 // nothing here recomputes profit, inventory or the suspense adjustment.
@@ -89,7 +91,7 @@ export type BalanceSheetModel = {
 // Negative amounts in accounting parentheses, e.g. "(8,814.50)".
 export const fmt = (n: number | null | undefined) => {
   const num = n ?? 0;
-  const abs = Math.abs(num).toLocaleString(undefined, {
+  const abs = Math.abs(num).toLocaleString(numberLocale(), {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });

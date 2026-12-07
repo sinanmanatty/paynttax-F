@@ -1,4 +1,5 @@
 import { NEUTRAL_FALLBACK_CURRENCY } from "../../../../utils/currencyFromCountry";
+import { numberLocale } from "../../../../utils/currency";
 
 export type InvoiceItemTaxComponent = {
   component_name: string;
@@ -164,7 +165,7 @@ export const formatMoney = (
   // last-resort neutral default.
   currency: string = NEUTRAL_FALLBACK_CURRENCY,
 ) =>
-  `${currency} ${(amount ?? 0).toLocaleString("en-US", {
+  `${currency} ${(amount ?? 0).toLocaleString(numberLocale(currency), {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;

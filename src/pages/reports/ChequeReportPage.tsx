@@ -32,7 +32,7 @@ import { computeDirectionTotals } from "../../utils/tableTotals";
 import { getTenantCurrency } from "../../utils/printCompanyProfile";
 import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
-import { currencyCode } from "../../utils/currency";
+import { currencyCode, numberLocale } from "../../utils/currency";
 
 type ChequeReportKind = "cheque-register" | "pdc";
 
@@ -44,7 +44,7 @@ const localDate = (date: Date) => {
 };
 
 const formatMoney = (value: unknown) =>
-  Number(value ?? 0).toLocaleString("en-IN", {
+  Number(value ?? 0).toLocaleString(numberLocale(), {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });

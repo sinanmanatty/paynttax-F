@@ -6,7 +6,7 @@ import {
   type PreviewSalesLine,
 } from "./marginPreview";
 import type { TaxTotalsResult } from "./taxCalculation";
-import { currencySign } from "./currency";
+import { currencySign, formatMoney } from "./currency";
 
 export type OfferStatusFlags = {
   loading?: boolean;
@@ -290,10 +290,10 @@ export function calcCartTotalsWithOffers(
 
     // Build tooltip
     const tooltipParts = [preview.campaign_name || "Offer Campaign"];
-    tooltipParts.push(`Normal ${currencySign()}${normalRate.toFixed(2)} → Offer ${currencySign()}${offerRate.toFixed(2)}`);
+    tooltipParts.push(`Normal ${currencySign()}${formatMoney(normalRate)} → Offer ${currencySign()}${formatMoney(offerRate)}`);
     const unitSaving = normalRate - offerRate;
     if (unitSaving > 0) {
-      tooltipParts.push(`Save ${currencySign()}${unitSaving.toFixed(2)}/unit`);
+      tooltipParts.push(`Save ${currencySign()}${formatMoney(unitSaving)}/unit`);
     }
     if (normalQty > 0) {
       tooltipParts.push(`${eligibleQty} qty @ offer price, ${normalQty} qty @ normal price`);

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getAllCustomers } from "../../services/creations/customerService";
 import { getQuotationsByCustomer } from "../../services/billing/quotationService";
 import { backdropDismiss } from "../../utils/backdropDismiss";
+import { formatMoney } from "../../utils/currency";
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -267,7 +268,7 @@ export default function CreateSalesOrderFromModal({
                         <div className="text-sm text-gray-700 space-y-0.5">
                           <p>Quot.No : {q.quotation_no}</p>
                           <p>Date : {q.date}</p>
-                          <p>Amount : {q.amount.toFixed(2)}</p>
+                          <p>Amount : {formatMoney(q.amount)}</p>
                         </div>
                       </label>
                     );

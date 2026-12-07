@@ -7,6 +7,7 @@ import { getAllLedgers } from "../../services/creations/ledgerService";
 import { getAllCustomers } from "../../services/creations/customerService";
 import { getAllSuppliers } from "../../services/creations/supplierService";
 import { getResponseList } from "../../utils/apiResponse";
+import { numberLocale } from "../../utils/currency";
 
 type CashBankRow = {
   key: string;
@@ -23,7 +24,7 @@ type PartySummary = {
 };
 
 const fmt = (n: number) =>
-  n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  n.toLocaleString(numberLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function AdminFinancialPosition() {
   const [accounts, setAccounts] = useState<CashBankRow[]>([]);

@@ -5,6 +5,7 @@ import { RestaurantOrderRows, RestaurantItemNotes } from "./restaurantBillBlocks
 import { printTaxNumberLabel } from "../../../../utils/taxLabels";
 import { showDiscountRow, showTaxRow } from "../../../../utils/printSummaryRows";
 import { dueDateRow } from "../../../../utils/printDocumentFields";
+import { formatMoney as groupedAmount } from "../../../../utils/currency";
 
 export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
   const currency = props.currencySymbol;
@@ -61,7 +62,7 @@ export default function CompactTemplate(props: Partial<InvoiceTemplateProps>) {
             {Array.isArray(props.payments) && props.payments.length > 1 && (
               <div className="text-[11px] text-slate-600 pl-2">
                 {props.payments.map((p, i) => (
-                  <span key={i} className="mr-2">{p.mode}: {props.currencySymbol} {Number(p.amount || 0).toFixed(2)}</span>
+                  <span key={i} className="mr-2">{p.mode}: {props.currencySymbol} {groupedAmount(Number(p.amount || 0), props.currencySymbol)}</span>
                 ))}
               </div>
             )}

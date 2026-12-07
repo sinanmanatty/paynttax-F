@@ -1,4 +1,5 @@
 import api from "../api/api";
+import { numberLocale } from "../utils/currency";
 
 export type BillingInterval = "monthly" | "yearly";
 export type SubscriptionStateName = "legacy" | "trial" | "active" | "grace" | "expired";
@@ -496,7 +497,7 @@ export const formatDate = (value: string | null | undefined): string => {
 };
 
 export const formatMoney = (amount: number, currency: string): string =>
-  `${currency} ${Number(amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  `${currency} ${Number(amount).toLocaleString(numberLocale(currency), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // Tax on subscription payments, by company country (canonical lower-case name).
 export type TaxRate = { country: string; tax_label: string; rate: number };

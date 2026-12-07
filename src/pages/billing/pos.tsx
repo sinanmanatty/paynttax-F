@@ -92,6 +92,7 @@ import Select from "../../components/common/Select";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { resolveBatchPrice } from "../../utils/batchPricing";
 import { getInventoryFeatures, resolvePrice } from "../../services/inventory/uomV3Service";
+import { formatMoney } from "../../utils/currency";
 
 const normalizeText = (value: any) =>
   String(value || "")
@@ -2217,7 +2218,7 @@ export default function POS() {
                 {cart.length} item{cart.length === 1 ? "" : "s"}
               </span>
               <span className="text-base font-bold">
-                {tenantCurrency} {browsedInvoiceTotal(browsingInvoiceFull, grandTotal).toFixed(2)}
+                {tenantCurrency} {formatMoney(browsedInvoiceTotal(browsingInvoiceFull, grandTotal))}
               </span>
               <span className="rounded-md bg-white/15 px-3 py-2 text-sm font-bold">
                 View Cart
@@ -2534,12 +2535,12 @@ function CartItemEditModal({
         {offerPreview?.applies ? (
           <div className="rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
             <p className="font-semibold">
-              Offer: {offerPreview.campaign_name || "Campaign"} — Normal {offerPreview.normal_rate.toFixed(2)} to Rate {offerPreview.offer_rate ?? "-"}
+              Offer: {offerPreview.campaign_name || "Campaign"} — Normal {formatMoney(offerPreview.normal_rate)} to Rate {offerPreview.offer_rate ?? "-"}
               {offerPreview.offer_percent != null ? ` (${offerPreview.offer_percent}% off)` : ""}
             </p>
             {offerPreview.offer_rate != null && (
               <p className="mt-0.5">
-                Discount: {(offerPreview.normal_rate - offerPreview.offer_rate).toFixed(2)}/unit
+                Discount: {formatMoney(offerPreview.normal_rate - offerPreview.offer_rate)}/unit
               </p>
             )}
             {offerPreview.normal_qty > 0 ? (

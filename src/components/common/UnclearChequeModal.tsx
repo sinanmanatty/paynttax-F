@@ -1,7 +1,7 @@
 import React from "react";
 import { RotateCcw, AlertTriangle, AlertCircle, Loader2, X } from "lucide-react";
 import { backdropDismiss } from "../../utils/backdropDismiss";
-import { currencyCode } from "../../utils/currency";
+import { currencyCode, numberLocale } from "../../utils/currency";
 
 export interface UnclearChequeModalItem {
   id: string | number;
@@ -29,7 +29,7 @@ export interface UnclearChequeModalProps {
 }
 
 const formatMoney = (val: unknown) =>
-  Number(val ?? 0).toLocaleString("en-IN", {
+  Number(val ?? 0).toLocaleString(numberLocale(), {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });

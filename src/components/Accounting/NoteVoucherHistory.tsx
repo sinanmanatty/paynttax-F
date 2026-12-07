@@ -19,6 +19,7 @@ import { getAllCreditNotes } from "../../services/billing/creditNoteService";
 import { getAllSalesReturns } from "../../services/billing/salesReturnService";
 import { getAllDebitNotes } from "../../services/inventory/debitNoteService";
 import { getAllPurchaseReturns } from "../../services/inventory/purchaseReturnService";
+import { formatMoney } from "../../utils/currency";
 
 const thClass = "border border-slate-200 px-3 py-2 text-left text-xs font-semibold text-gray-500";
 const tdClass = "border border-slate-200 px-3 py-2 text-xs text-[#102c57]";
@@ -107,7 +108,7 @@ export default function NoteVoucherHistory({
                   <td className={tdClass}>{printableDate(note.voucher_date)}</td>
                   <td className={tdClass}>{note.ref_inv_no || "-"}</td>
                   <td className={`${tdClass} text-right`}>
-                    {(note.currency ? `${note.currency} ` : "") + Number(note.grand_total || 0).toFixed(2)}
+                    {(note.currency ? `${note.currency} ` : "") + formatMoney(Number(note.grand_total || 0))}
                   </td>
                   <td className={`${tdClass} uppercase`}>{note.status}</td>
                   <td className={tdClass}>

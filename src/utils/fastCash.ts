@@ -1,4 +1,4 @@
-import { currencyCode, currencySign } from "./currency";
+import { currencyCode, currencySign, formatMoney } from "./currency";
 
 // "Fast Cash" quick-fill helper -- Lightspeed-style [Exact][₹500][₹1000]...
 // buttons so a cashier taking cash almost never types the tendered amount
@@ -26,7 +26,7 @@ export function getFastCashOptions(total: number): FastCashOption[] {
   const roundUps = notes.filter((n) => n > exact).slice(0, 3);
 
   return [
-    { label: `Exact ${currencySign()}${Number.isInteger(exact) ? exact : exact.toFixed(2)}`, amount: exact },
+    { label: `Exact ${currencySign()}${Number.isInteger(exact) ? exact : formatMoney(exact)}`, amount: exact },
     ...roundUps.map((n) => ({ label: `${currencySign()}${n}`, amount: n })),
   ];
 }

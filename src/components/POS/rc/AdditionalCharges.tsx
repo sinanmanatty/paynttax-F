@@ -11,7 +11,7 @@ import {
   type PosOrder,
   type PosOrderMode,
 } from "../../../services/billing/posOrderService";
-import { currencyMark, currencySign } from "../../../utils/currency";
+import { currencyMark, currencySign, formatMoney } from "../../../utils/currency";
 
 export type LegacyCharge = {
   line_key: string;
@@ -147,7 +147,7 @@ export default function AdditionalCharges({
     return activeV2.reduce((sum, c) => sum + (parseFloat(c.amount) || 0), 0);
   }, [legacyMode, legacyCharges, activeV2]);
 
-  const totalChargesStr = `${currencySign()}${totalChargesNum.toFixed(2)}`;
+  const totalChargesStr = `${currencySign()}${formatMoney(totalChargesNum)}`;
 
   const runV2 = async (fn: (o: PosOrder) => Promise<PosOrder>, done?: () => void) => {
     if (!ensureOrder || !onChange) return;
@@ -309,7 +309,7 @@ export default function AdditionalCharges({
                 <span className="min-w-0 truncate font-medium text-slate-800">{c.name}</span>
                 <span className="flex shrink-0 items-center gap-2">
                   <span className="tabular-nums font-medium text-slate-800">
-                    {currencySign()}{c.amount.toFixed(2)}
+                    {currencySign()}{formatMoney(c.amount)}
                   </span>
                   {editable && (
                     <>
@@ -346,7 +346,7 @@ export default function AdditionalCharges({
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
                   <span className="tabular-nums font-medium text-slate-800">
-                    {currencySign()}{Number(c.amount).toFixed(2)}
+                    {currencySign()}{formatMoney(Number(c.amount))}
                   </span>
                   {editable && (
                     <>

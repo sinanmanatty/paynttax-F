@@ -5,6 +5,7 @@ import Select from "../common/Select";
 import { activePaymentModes, isRetiredPaymentMode } from "../../services/billing/paymentModes";
 import { customerLedgerBalanceTone, formatCustomerLedgerBalance, type CustomerLedgerBalance } from "../Billing/useCustomers";
 import { defaultPaymentAmount, remainingPaymentAmount } from "./paymentAmountDefaults";
+import { formatMoney } from "../../utils/currency";
 
 export interface PaymentEntry {
   id: number;
@@ -50,7 +51,7 @@ interface PaymentModeModalProps {
 }
 
 const defaultModes = ["Cash", "Credit"];
-const formatAmount = (value: number) => Number(value || 0).toFixed(2);
+const formatAmount = (value: number) => formatMoney(Number(value || 0));
 const isBankMode = (mode: string) => mode.trim().toUpperCase() === "BANK";
 
 export function PaymentModeModal({

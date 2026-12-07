@@ -1,8 +1,9 @@
 import type { Column } from "../Billing/NormalTable";
 import type { OfferCampaignProduct } from "../../types/creationTable";
+import { numberLocale } from "../../utils/currency";
 
 const money = (value?: number | null) =>
-  (value ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2 });
+  (value ?? 0).toLocaleString(numberLocale(), { minimumFractionDigits: 2 });
 
 // Column order/labels match the frozen design spec exactly: "Normal Rate |
 // Offer % | Offer Rate | Max Qty/Customer" -- Product is prepended purely

@@ -63,6 +63,7 @@ import {
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 import { printBranchOf } from "../../utils/printBranch";
 import { taxRegistrationLabel, taxRegistrationPlaceholder } from "../../utils/taxLabels";
+import { formatMoney } from "../../utils/currency";
 
 const Field = BillingField;
 
@@ -548,7 +549,7 @@ export default function SalesReturnPage() {
     if (historicalReturn.current && splits.length > 0) {
       const paid = splits.reduce((s: number, p: any) => s + p.amount, 0);
       if (Math.abs(paid - grandTotal) > 0.01) {
-        toast.error(`Split refunds (${paid.toFixed(2)}) must equal Refund Total (${grandTotal.toFixed(2)})`);
+        toast.error(`Split refunds (${formatMoney(paid)}) must equal Refund Total (${formatMoney(grandTotal)})`);
         return;
       }
     }

@@ -11,6 +11,7 @@ import {
   printTaxableAmountLabel,
   printTaxAmountLabel,
 } from "../../utils/taxLabels";
+import { formatMoney } from "../../utils/currency";
 
 // One row per active Tax Component aggregated across the transaction's
 // line items (e.g. CGST 9% / SGST 9% under a GST 18% split tax). Driven
@@ -130,7 +131,7 @@ export default function SummaryCard({
       })()
     : baseData;
 
-  const fmt = (n: number) => n.toFixed(2);
+  const fmt = (n: number) => formatMoney(n);
 
   // Sales Invoice / Sales Return: the payable is stored at currency
   // precision (backend money2, ROUND_HALF_UP) and payments must equal it

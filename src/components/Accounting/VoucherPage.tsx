@@ -57,7 +57,7 @@ import {
   resolveVoucherSettlement,
   type SettlementLedger,
 } from "./voucherSettlement";
-import { currencyCode } from "../../utils/currency";
+import { currencyCode, formatMoney } from "../../utils/currency";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -545,7 +545,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
               id: row.id,
               label: `${row.return_no || `#${row.id}`} — ${
                 row.customer_name || row.supplier_name || ""
-              } (${Number(row.grand_total || 0).toFixed(2)})`,
+              } (${formatMoney(Number(row.grand_total || 0))})`,
             })),
           );
         })
@@ -931,7 +931,7 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     const debitSum = Math.round(payload.debit_total * 100) / 100;
     const creditSum = Math.round(payload.credit_total * 100) / 100;
     if (debitSum !== creditSum) {
-      toast.error(`Debit total (${debitSum.toFixed(2)}) must equal Credit total (${creditSum.toFixed(2)})`);
+      toast.error(`Debit total (${formatMoney(debitSum)}) must equal Credit total (${formatMoney(creditSum)})`);
       return null;
     }
     saveInFlight.current = true;
@@ -1298,10 +1298,10 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                       TOTAL
                     </td>
                     <td className="border border-slate-200 px-3 py-2 text-right font-semibold text-green-600">
-                      {debitTotal.toFixed(2)}
+                      {formatMoney(debitTotal)}
                     </td>
                     <td className="border border-slate-200 px-3 py-2 text-right font-semibold text-red-600">
-                      {creditTotal.toFixed(2)}
+                      {formatMoney(creditTotal)}
                     </td>
                     <td className="border border-slate-200"></td>
                   </tr>

@@ -166,7 +166,7 @@ test("Billing shows every offer as a compact collapsed row", () => {
   assert.match(html, /Campaign 5/);
   assert.match(html, /Buy 1 Laptop, get Charger FREE/);
   assert.match(html, /10% OFF/);
-  assert.match(html, /QAR 2000.00 OFF/);
+  assert.match(html, /QAR 2,000.00 OFF/);
   assert.doesNotMatch(html, /Current Qty|Normal Value|Need: Phone/);
 });
 
@@ -182,9 +182,9 @@ test("Billing compact benefit and full details reuse existing preview fields", (
   assert.match(html, /Remaining Qty: 0/);
   assert.match(html, /Eligible Groups: 1/);
   assert.match(html, /Reward: Charger × 1/);
-  assert.match(html, /Normal Value: QAR 22000.00/);
-  assert.match(html, /Discount: QAR 2000.00/);
-  assert.match(html, /Final Value: QAR 20000.00/);
+  assert.match(html, /Normal Value: QAR 22,000.00/);
+  assert.match(html, /Discount: QAR 2,000.00/);
+  assert.match(html, /Final Value: QAR 20,000.00/);
   assert.match(html, /type="checkbox"[^>]*checked=""/);
 });
 
@@ -246,8 +246,8 @@ test("POS card keeps compact Offers action without permanent green offer details
     declinedOfferCampaignIds: [], onToggleCartPromotion() {},
   }));
   assert.match(html, /Offers/);
-  assert.doesNotMatch(html, /Offer applied:|Normal 22000\.00 to Offer|save 2200\.00\/unit/);
-  assert.match(html, /INR 19800\.00/);
+  assert.doesNotMatch(html, /Offer applied:|Normal 22,000\.00 to Offer|save 2,200\.00\/unit/);
+  assert.match(html, /INR 19,800\.00/);
 });
 
 test("expanded checkbox event targets only its own campaign", () => {

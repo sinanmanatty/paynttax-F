@@ -63,6 +63,7 @@ import {
   getPurchaseReturnReport,
   getSalesReturnReport,
 } from "../../services/reports/reportsService";
+import { numberLocale } from "../../utils/currency";
 
 type Props = {
   config: DashboardRoleConfig;
@@ -100,7 +101,7 @@ const trendRangeDescriptions: Record<DashboardTrendRange, string> = {
 };
 
 function money(value: number | undefined) {
-  return (value ?? 0).toLocaleString(undefined, {
+  return (value ?? 0).toLocaleString(numberLocale(), {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });

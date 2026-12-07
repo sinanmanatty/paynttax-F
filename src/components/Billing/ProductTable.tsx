@@ -64,6 +64,7 @@ import type { InvoiceOut } from "../../services/billing/invoiceService";
 import { historicalInvoiceRows } from "../../pages/billing/invoiceEditSafety";
 import HistoricalInvoiceRows from "./HistoricalInvoiceRows";
 import { previewSourceReturn, type SourceLine } from "../../utils/purchaseReturnSourcePreview";
+import { formatMoney } from "../../utils/currency";
 
 // Batches originate on the purchase side — only these document types get
 // the "Create New Batch" option; everywhere else (sales side) can only
@@ -2445,7 +2446,7 @@ export default function ProductTable({
                               className="mt-1 w-full rounded border border-slate-200 px-1 py-1 text-xs" />}
                             {baseRate !== null && Number.isFinite(baseRate) &&
                               <span className="block text-[10px] text-slate-500" data-testid="base-unit-rate">
-                                = {baseRate.toFixed(2)}/{String(row.base_unit_name || "base unit")}
+                                = {formatMoney(baseRate)}/{String(row.base_unit_name || "base unit")}
                               </span>}
                             {purchaseUnitSide && selected?.variable_package_size && !Number(row.package_content_qty) &&
                               <span className="block text-[10px] text-red-600">Enter actual content to suggest rate per {String(row.unit || "package")}</span>}

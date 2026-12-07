@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
 import { getBatches, type Batch } from "../../services/inventory/batchService";
 import { backdropDismiss } from "../../utils/backdropDismiss";
+import { formatMoney } from "../../utils/currency";
 
 interface BatchPickerModalProps {
   open: boolean;
@@ -182,7 +183,7 @@ export default function BatchPickerModal({
                       </span>
                       {Number(batch.tax_excl_rate || batch.tax_incl_rate || 0) > 0 && (
                         <p className="text-xs font-semibold text-[#0146AD]">
-                          Rate: {Number(batch.tax_excl_rate || batch.tax_incl_rate).toFixed(2)}
+                          Rate: {formatMoney(Number(batch.tax_excl_rate || batch.tax_incl_rate))}
                         </p>
                       )}
                     </div>

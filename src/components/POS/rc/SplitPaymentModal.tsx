@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import CommonModal from "../CommonModal";
 import type { PaymentMode, SplitAmounts } from "./ActionControls";
 import { getFastCashOptions } from "../../../utils/fastCash";
-import { currencySign } from "../../../utils/currency";
+import { currencySign, formatMoney } from "../../../utils/currency";
 
 const MODE_TABS: { key: PaymentMode; label: string }[] = [
   { key: "CASH", label: "Cash" },
@@ -10,7 +10,7 @@ const MODE_TABS: { key: PaymentMode; label: string }[] = [
   { key: "CREDIT", label: "Due" },
 ];
 
-const money = (n: number) => `${currencySign()}${(Math.round(n * 100) / 100).toFixed(2)}`;
+const money = (n: number) => `${currencySign()}${formatMoney(Math.round(n * 100) / 100)}`;
 
 // One entered split row -- Add appends, trash removes. Same interaction
 // pattern as the "normal POS" split-payment modal (MultiplePaymentModal.tsx

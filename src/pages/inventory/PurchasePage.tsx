@@ -60,7 +60,7 @@ import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } fr
 import { printBranchOf } from "../../utils/printBranch";
 import { buildSavedPurchasePrintSnapshot, unwrapSavedPurchase } from "../../utils/purchasePrint";
 import { ADMIN_BRANCH_VIEW_ONLY_HINT, useAdminBranchViewOnly } from "../../store/useAdminBranchViewOnly";
-import { currencyCode } from "../../utils/currency";
+import { currencyCode, formatMoney } from "../../utils/currency";
 
 // ─── Info Cell ────────────────────────────────────────────────────────────────
 
@@ -705,7 +705,7 @@ export default function PurchasePage() {
     if (splits.length > 0) {
       const paid = splits.reduce((s: number, p: any) => s + p.amount, 0);
       if (Math.abs(paid - payableTotal) > 0.01) {
-        toast.error(`Split payments (${paid.toFixed(2)}) must equal Grand Total (${payableTotal.toFixed(2)})`);
+        toast.error(`Split payments (${formatMoney(paid)}) must equal Grand Total (${formatMoney(payableTotal)})`);
         return;
       }
     }
@@ -1101,11 +1101,11 @@ export default function PurchasePage() {
             }`}
           >
             <div className="flex items-baseline justify-between gap-3 sm:block sm:space-y-0.5">
-              <p className="text-sm font-medium text-gray-700">Grand Total : {currencyCode()} {payableTotal.toFixed(2)}</p>
+              <p className="text-sm font-medium text-gray-700">Grand Total : {currencyCode()} {formatMoney(payableTotal)}</p>
               {landedTotal > 0 && (
-                <p className="text-xs text-gray-500">Includes landed cost : {currencyCode()} {landedTotal.toFixed(2)}</p>
+                <p className="text-xs text-gray-500">Includes landed cost : {currencyCode()} {formatMoney(landedTotal)}</p>
               )}
-              <p className="text-xs text-gray-400">Tax Amount : {currencyCode()} {taxAmount.toFixed(2)}</p>
+              <p className="text-xs text-gray-400">Tax Amount : {currencyCode()} {formatMoney(taxAmount)}</p>
             </div>
             <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center [&>*:last-child:nth-child(odd)]:col-span-2">
               <button

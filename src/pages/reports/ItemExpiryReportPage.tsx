@@ -14,11 +14,11 @@ import {
   type ItemExpiryRow,
 } from "../../services/inventory/StockService";
 import Select from "../../components/common/Select";
-import { currencyCode } from "../../utils/currency";
+import { currencyCode, numberLocale } from "../../utils/currency";
 
 const toNumber = (value: unknown) => Number(value ?? 0) || 0;
 const formatAmount = (value: unknown) =>
-  toNumber(value).toLocaleString("en-IN", {
+  toNumber(value).toLocaleString(numberLocale(), {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });

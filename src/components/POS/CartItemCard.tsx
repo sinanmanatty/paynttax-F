@@ -2,7 +2,7 @@ import { Minus, Pencil, Plus, Trash2 } from "lucide-react";
 import type { CartPromotionPreview, OfferPreview } from "../../services/billing/offerResolutionService";
 import POSOfferPopover from "./POSOfferPopover";
 import { offersForProduct } from "../Billing/productOfferMatches";
-import { currencyCode } from "../../utils/currency";
+import { currencyCode, formatMoney } from "../../utils/currency";
 
 type Props = {
   item: any;
@@ -52,12 +52,12 @@ export default function CartItemCard({ item, index, updateQty, onEdit,
             )}
           </div>
           <p className="mt-1 text-xs font-semibold text-[#0146AD]">
-            {qty} x {price.toFixed(2)}
+            {qty} x {formatMoney(price)}
           </p>
         </div>
 
         <div className="text-right font-bold text-[#081b3f]">
-          {currencyCode()} {netAmount.toFixed(2)}
+          {currencyCode()} {formatMoney(netAmount)}
           {discountPct > 0 && (
             <p className="text-xs font-semibold text-slate-500">
               Dis %:{discountPct.toFixed(2)}

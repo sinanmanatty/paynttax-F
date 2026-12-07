@@ -3,6 +3,7 @@ import CommonModal from "./CommonModal";
 import { searchLedgers } from "../../services/creations/ledgerService";
 import { getResponseList } from "../../utils/apiResponse";
 import Select from "../common/Select";
+import { formatMoney } from "../../utils/currency";
 
 interface Ledger {
   id: number;
@@ -184,14 +185,14 @@ export function AdditionalChargeModal({
             <span className="text-gray-600">
               {c.ledger} {c.type ? `(${c.type})` : ""}
             </span>
-            <span className="font-medium">{c.amount.toFixed(2)}</span>
+            <span className="font-medium">{formatMoney(c.amount)}</span>
           </div>
         ))}
       </div>
 
       {/* Total */}
       <div className="mt-3 text-sm font-semibold text-teal-600">
-        Total : {signedTotal.toFixed(2)}
+        Total : {formatMoney(signedTotal)}
       </div>
 
       {/* Footer */}

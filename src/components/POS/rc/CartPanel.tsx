@@ -11,7 +11,7 @@ import type { LoadStatus } from "../../../utils/loadStatus";
 import PosSalesUnitSelector from "./PosSalesUnitSelector";
 // @ts-expect-error POS batch allocator is JavaScript; callback is typed here.
 import PosBatchAllocator from "./PosBatchAllocator";
-import { currencySign } from "../../../utils/currency";
+import { currencySign, formatMoney } from "../../../utils/currency";
 
 type Props = {
   cart: CartLine[];
@@ -285,7 +285,7 @@ export default function CartPanel({
                             </span>
                           </div>
                           <span className="font-bold text-slate-700">
-                            Total: {currencySign()}{comboGroupTotal.toFixed(2)}
+                            Total: {currencySign()}{formatMoney(comboGroupTotal)}
                           </span>
                         </div>
                       </td>
@@ -321,8 +321,8 @@ export default function CartPanel({
                           const detailParts = [preview.campaign_name || "Offer"];
                           if (preview.offer_rate != null) {
                             detailParts.push(
-                              `Normal ${preview.normal_rate.toFixed(2)} to Offer ${preview.offer_rate.toFixed(2)}`,
-                              `Save ${(preview.normal_rate - preview.offer_rate).toFixed(2)}/unit`,
+                              `Normal ${formatMoney(preview.normal_rate)} to Offer ${formatMoney(preview.offer_rate)}`,
+                              `Save ${formatMoney(preview.normal_rate - preview.offer_rate)}/unit`,
                             );
                           }
                           if (preview.normal_qty > 0) {
@@ -414,9 +414,9 @@ export default function CartPanel({
                       )}
                     </td>
                     <td className="px-4 py-2 text-right font-semibold text-[#081b3f]">
-                      <div>{currencySign()}{row.total.toFixed(2)}</div>
+                      <div>{currencySign()}{formatMoney(row.total)}</div>
                       {line.isComboParent && line.qty > 1 && (
-                        <div className="text-[10px] text-slate-400 font-normal">@ {currencySign()}{line.rate.toFixed(2)}</div>
+                        <div className="text-[10px] text-slate-400 font-normal">@ {currencySign()}{formatMoney(line.rate)}</div>
                       )}
                     </td>
                     <td className="px-2 py-2 text-center">
@@ -459,7 +459,7 @@ export default function CartPanel({
       <div className="space-y-1 border-t border-slate-200 px-4 py-2 text-sm">
         <div className="flex justify-between text-slate-600">
           <span>Subtotal</span>
-          <span>{currencySign()}{totals.sub_total.toFixed(2)}</span>
+          <span>{currencySign()}{formatMoney(totals.sub_total)}</span>
         </div>
 
         <div className="flex justify-between text-slate-600">
@@ -480,18 +480,18 @@ export default function CartPanel({
               </button>
             )}
           </span>
-          <span>{currencySign()}{totals.discount_amount.toFixed(2)}</span>
+          <span>{currencySign()}{formatMoney(totals.discount_amount)}</span>
         </div>
         {additionalChargesSlot}
         <div className="flex justify-between text-slate-600">
           <span>Tax</span>
-          <span>{currencySign()}{totals.tax_amount.toFixed(2)}</span>
+          <span>{currencySign()}{formatMoney(totals.tax_amount)}</span>
         </div>
         {roundOff !== 0 && (
           <div className="flex justify-between text-slate-600" data-testid="cart-round-off">
             <span>Round off</span>
             <span>
-              {roundOff > 0 ? "+" : "-"}{currencySign()}{Math.abs(roundOff).toFixed(2)}
+              {roundOff > 0 ? "+" : "-"}{currencySign()}{formatMoney(Math.abs(roundOff))}
             </span>
           </div>
         )}
@@ -513,7 +513,7 @@ export default function CartPanel({
           )}
           <span className="flex items-baseline gap-2 text-base font-bold text-[#081b3f]">
             <span className="text-sm font-semibold text-slate-500">Total</span>
-            <span>{currencySign()}{(totals.grand_total + roundOff).toFixed(2)}</span>
+            <span>{currencySign()}{formatMoney(totals.grand_total + roundOff)}</span>
           </span>
         </div>
       </div>

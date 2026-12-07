@@ -18,6 +18,7 @@ import { printableDate } from "../../utils/savedInvoicePrint";
 import { getAllSalesReturns, getSalesReturnById } from "../../services/billing/salesReturnService";
 import { getAllPurchaseReturns, getPurchaseReturnById } from "../../services/inventory/purchaseReturnService";
 import { getPurchaseById } from "../../services/inventory/purchaseService";
+import { formatMoney } from "../../utils/currency";
 
 const thClass = "border border-slate-200 px-3 py-2 text-left text-xs font-semibold text-gray-500";
 const tdClass = "border border-slate-200 px-3 py-2 text-xs text-[#102c57]";
@@ -121,7 +122,7 @@ export default function ReturnHistory({ kind, refreshKey = 0 }: { kind: ReturnKi
                   <td className={tdClass}>{printableDate(row.return_date)}</td>
                   <td className={tdClass}>{returnPartyName(kind, row) || "-"}</td>
                   <td className={`${tdClass} text-right`}>
-                    {(row.currency ? `${row.currency} ` : "") + Number(row.grand_total || 0).toFixed(2)}
+                    {(row.currency ? `${row.currency} ` : "") + formatMoney(Number(row.grand_total || 0))}
                   </td>
                   <td className={`${tdClass} uppercase`}>{row.status}</td>
                   <td className={tdClass}>

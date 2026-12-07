@@ -1,7 +1,7 @@
 import type { Column } from "../Billing/NormalTable";
-import { currencyCode } from "../../utils/currency";
+import { currencyCode, formatMoney as groupedAmount } from "../../utils/currency";
 
-const formatMoney = (value: unknown) => `${Number(value || 0).toFixed(2)} ${currencyCode()}`;
+const formatMoney = (value: unknown) => `${groupedAmount(Number(value || 0))} ${currencyCode()}`;
 
 const branchReportColumns: Column<any>[] = [
   { key: "date", label: "DATE" },

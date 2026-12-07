@@ -1,3 +1,5 @@
+import { numberLocale } from "../../../utils/currency";
+
 export type ReportColumn = {
   key: string;
   label: string;
@@ -22,11 +24,11 @@ function formatValue(value: any, column: ReportColumn) {
   if (value === null || value === undefined || value === "") return "";
 
   if (column.format === "number") {
-    return Number(value).toLocaleString();
+    return Number(value).toLocaleString(numberLocale());
   }
 
   if (column.format === "currency") {
-    return Number(value).toLocaleString(undefined, {
+    return Number(value).toLocaleString(numberLocale(), {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     });

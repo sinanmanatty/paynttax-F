@@ -1,11 +1,12 @@
 import type { PurchaseOrderVariance } from "../../utils/purchaseOrderVariance";
 import { getTaxProfile } from "../../utils/taxLabels";
+import { formatMoney } from "../../utils/currency";
 
 // ACC-06H2B: shown on the Purchase Invoice screen while a Purchase Order is being converted. Informational only:
 // it never disables Save -- the invoice is the statutory document and is always calculated from its own inputs.
 // Payable (grand total) and VAT/GST are compared separately: a tax-inclusive legacy PO keeps the same payable while its
 // tax changes, so a payable-only comparison would hide a real difference.
-const fmt = (n: number) => n.toFixed(2);
+const fmt = (n: number) => formatMoney(n);
 const signed = (n: number) => `${n > 0 ? "+" : ""}${fmt(n)}`;
 
 export function describeVariance(variance: PurchaseOrderVariance, taxLabel = "VAT"): string {

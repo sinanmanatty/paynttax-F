@@ -7,7 +7,7 @@ import {
   voidDepositSlip,
   clearDepositSlipItems,
 } from "../../services/accounting/chequeDepositService";
-import { currencyCode } from "../../utils/currency";
+import { currencyCode, numberLocale } from "../../utils/currency";
 
 interface DepositSlipSummary {
   id: number;
@@ -61,7 +61,7 @@ const localToday = () => {
 };
 
 const formatMoney = (val: unknown) =>
-  Number(val ?? 0).toLocaleString("en-IN", {
+  Number(val ?? 0).toLocaleString(numberLocale(), {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });

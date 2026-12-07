@@ -36,7 +36,7 @@ test("grid renders one combo card alongside ordinary products or on its own", ()
   const Grid = compile(read("../../components/POS/ProductGrid.tsx"), { require: (name) => {
     if (name.endsWith("productVariants")) return variants;
     if (name === "./VariantPickerModal") return { __esModule: true, default: () => null };
-    if (name.endsWith("utils/currency")) return { currencyCode: () => "INR" };
+    if (name.endsWith("utils/currency")) return { currencyCode: () => "INR", formatMoney: (v) => Number(v || 0).toFixed(2) };
     return nodeRequire(name);
   } }).default;
   for (const items of [[], products]) {

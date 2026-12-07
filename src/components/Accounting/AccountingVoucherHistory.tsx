@@ -22,6 +22,7 @@ import {
   type AccountingVoucherRecord,
 } from "../../services/accounting/voucherService";
 import { getBanks } from "../../services/creations/bankService";
+import { formatMoney } from "../../utils/currency";
 
 const thClass = "border border-slate-200 px-3 py-2 text-left text-xs font-semibold text-gray-500";
 const tdClass = "border border-slate-200 px-3 py-2 text-xs text-[#102c57]";
@@ -153,7 +154,7 @@ export default function AccountingVoucherHistory({
                   ? `Chq #${v.cheque_number}`
                   : v.ref_no || "-";
                 const currency = v.currency ? `${v.currency} ` : "";
-                const total = Number(v.grand_total || v.debit_total || v.credit_total || 0).toFixed(2);
+                const total = formatMoney(Number(v.grand_total || v.debit_total || v.credit_total || 0));
 
                 return (
                   <tr key={v.id}>

@@ -105,7 +105,7 @@ import { kotHasNoActiveItems, kotOpenAmount } from "../../utils/kotOpenAmount";
 import { roundOffFor, useTotalRoundingStep } from "../../hooks/useTotalRoundingStep";
 import { countUnsentKitchenLines, hasSendableUnsentLines } from "../../utils/kotEligibility";
 import { getInventoryFeatures, resolvePrice } from "../../services/inventory/uomV3Service";
-import { currencySign } from "../../utils/currency";
+import { currencySign, formatMoney } from "../../utils/currency";
 
 // ─── shared response-shape helpers (mirrors pos.tsx's own copies) ─────────
 const extractRows = (response: any) => {
@@ -1554,7 +1554,7 @@ export default function RestaurantCafePOS() {
       const paid = Math.round(splitPayments.reduce((s, p) => s + p.amount, 0) * 100) / 100;
       const due = cartPayable;
       if (splitPayments.length === 0 || Math.abs(paid - due) > 0.01) {
-        toast.error(`Split payments (${currencySign()}${paid.toFixed(2)}) must equal total (${currencySign()}${due.toFixed(2)})`);
+        toast.error(`Split payments (${currencySign()}${formatMoney(paid)}) must equal total (${currencySign()}${formatMoney(due)})`);
         return;
       }
     }

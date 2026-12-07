@@ -14,7 +14,7 @@ import { printKotTicket } from "../../../utils/kotPrint";
 import { useAuthStore } from "../../../store/authStore";
 import { hasPermission } from "../../../utils/permissionAliases";
 import KotCancellationModal from "../../../components/POS/rc/KotCancellationModal";
-import { currencyCode } from "../../../utils/currency";
+import { currencyCode, formatMoney } from "../../../utils/currency";
 
 export default function KotDetailPage() {
   const navigate = useNavigate();
@@ -223,17 +223,17 @@ export default function KotDetailPage() {
 
                   <Info
                     label="Sub Total"
-                    value={`${currencyCode()} ${Number(kot.sub_total || 0).toFixed(2)}`}
+                    value={`${currencyCode()} ${formatMoney(Number(kot.sub_total || 0))}`}
                   />
 
                   <Info
                     label="Tax Amount"
-                    value={`${currencyCode()} ${Number(kot.tax_amount || 0).toFixed(2)}`}
+                    value={`${currencyCode()} ${formatMoney(Number(kot.tax_amount || 0))}`}
                   />
 
                   <Info
                     label="Grand Total"
-                    value={`${currencyCode()} ${Number(kot.grand_total || 0).toFixed(2)}`}
+                    value={`${currencyCode()} ${formatMoney(Number(kot.grand_total || 0))}`}
                   />
                 </div>
               </div>
@@ -293,15 +293,15 @@ export default function KotDetailPage() {
                           </td>
 
                           <td className="px-4 py-3 text-right">
-                            {Number(item.rate || 0).toFixed(2)}
+                            {formatMoney(Number(item.rate || 0))}
                           </td>
 
                           <td className="px-4 py-3 text-right">
-                            {Number(item.tax_amt || 0).toFixed(2)}
+                            {formatMoney(Number(item.tax_amt || 0))}
                           </td>
 
                           <td className="px-4 py-3 text-right font-semibold">
-                            {Number(item.total || 0).toFixed(2)}
+                            {formatMoney(Number(item.total || 0))}
                           </td>
 
                           <td className="px-4 py-3 text-center">

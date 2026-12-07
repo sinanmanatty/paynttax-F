@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import type { CartPromotionPreview } from "../../services/billing/offerResolutionService";
+import { formatMoney } from "../../utils/currency";
 
 type OfferDisplayProps = { offer: CartPromotionPreview; currency?: string };
 type OfferDetailsProps = OfferDisplayProps & {
@@ -11,7 +12,7 @@ type OfferDetailsProps = OfferDisplayProps & {
 };
 
 const money = (value: number, currency?: string) =>
-  `${currency ? `${currency} ` : ""}${Number(value || 0).toFixed(2)}`;
+  `${currency ? `${currency} ` : ""}${formatMoney(value, currency)}`;
 
 export function OfferTitle({ offer }: OfferDisplayProps) {
   if (offer.promotion_type === "BUY_X_GET_Y") {

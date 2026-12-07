@@ -1,3 +1,5 @@
+import { numberLocale } from "../../utils/currency";
+
 // Pure helpers for ProfitLossReportPage (kept out of the component so the
 // column totals, print rows and CSV rows can be unit-tested).
 
@@ -31,7 +33,7 @@ export type PnLData = {
 export const normalizeAmount = (value: number) => (Math.abs(value) < 0.005 ? 0 : value);
 
 export const fmt = (n: number | null | undefined) =>
-  normalizeAmount(n ?? 0).toLocaleString(undefined, {
+  normalizeAmount(n ?? 0).toLocaleString(numberLocale(), {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
@@ -134,7 +136,7 @@ export function buildPrintRows(data: PnLData, figures: PnLFigures): Record<strin
     { particulars: "Gross Profit", amount: fmt(data.grossProfit) },
     {
       particulars: "Gross Margin %",
-      amount: `${normalizeAmount(data.grossMarginPct).toLocaleString(undefined, { maximumFractionDigits: 2 })}%`,
+      amount: `${normalizeAmount(data.grossMarginPct).toLocaleString(numberLocale(), { maximumFractionDigits: 2 })}%`,
     },
   );
 

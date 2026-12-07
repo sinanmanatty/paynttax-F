@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { ChevronDown, Pencil, X } from "lucide-react";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { activePaymentModes } from "../../services/billing/paymentModes";
-import { currencyCode } from "../../utils/currency";
+import { currencyCode, formatMoney } from "../../utils/currency";
 
 const defaultPaymentModes = [
   { label: "CASH", value: "CASH" },
@@ -126,7 +126,7 @@ const formatLedgerClosingBalance = (raw: number | null | undefined, currency: st
   const side = bal > 0 ? "Dr" : "Cr";
   const tone = bal > 0 ? "text-emerald-600" : "text-red-600";
   return {
-    text: `CLOSING BALANCE: ${currency} ${Math.abs(bal).toFixed(2)} ${side}`,
+    text: `CLOSING BALANCE: ${currency} ${formatMoney(Math.abs(bal))} ${side}`,
     tone,
   };
 };

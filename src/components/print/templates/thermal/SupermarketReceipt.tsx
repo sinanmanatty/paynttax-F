@@ -6,9 +6,10 @@ import { thermalFooterText } from "../../../../utils/printDocumentFields";
 import { receiptLineAmounts, receiptTaxSummary, receiptYouSaved } from "./thermalReceiptMath";
 import BillBarcode from "./BillBarcode";
 import PoweredBy from "./PoweredBy";
+import { formatMoney } from "../../../../utils/currency";
 
 // Narrow columns: no thousands separators, so six figures fit on 80mm.
-const money = (value: number | null | undefined) => Number(value ?? 0).toFixed(2);
+const money = (value: number | null | undefined) => formatMoney(Number(value ?? 0));
 const count = (value: number) => String(Math.round(value * 1000) / 1000);
 
 /** 80mm supermarket bill: each item takes a name line and a figures line

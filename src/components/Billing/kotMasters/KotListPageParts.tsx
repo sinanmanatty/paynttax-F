@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, FileText, Filter, X } from "lucide-react";
 import type { Column } from "../NormalTable";
 import Select from "../../common/Select";
 import { backdropDismiss } from "../../../utils/backdropDismiss";
-import { currencyMark } from "../../../utils/currency";
+import { currencyMark, formatMoney } from "../../../utils/currency";
 
 type PageShellProps = {
   title: string;
@@ -493,7 +493,7 @@ export function MergeKOTModal({
 
                       <div className="text-right">
                         <p className="text-sm font-semibold text-[#23395f]">
-                          {currencyMark()} {Number(kot.grand_total || 0).toFixed(2)}
+                          {currencyMark()} {formatMoney(Number(kot.grand_total || 0))}
                         </p>
                         <p className="mt-1 text-xs text-slate-400">
                           {new Date(kot.kot_date).toLocaleString()}

@@ -31,6 +31,7 @@ test("current tenders exclude retired mode, including split payments", () => {
       formatCustomerLedgerBalance: () => "Balance unavailable",
       customerLedgerBalanceTone: () => "text-slate-600",
     },
+    "../../utils/currency": { currencyCode: () => "INR", formatMoney: (v) => Number(v || 0).toFixed(2) },
     "./paymentAmountDefaults": load("../../components/payment/paymentAmountDefaults.ts"),
     "lucide-react": { Trash2: () => React.createElement("span") },
     "../POS/CommonModal": { __esModule: true, default: ({ children }) => React.createElement("div", null, children) },
@@ -50,7 +51,7 @@ test("historical tender stays readable but cannot become a new payment choice", 
   const Controls = load("../../components/Accounting/VoucherControls.tsx", {
     "../../services/billing/paymentModes": payment,
     "../../utils/backdropDismiss": {},
-    "../../utils/currency": { currencyCode: () => "INR" },
+    "../../utils/currency": { currencyCode: () => "INR", formatMoney: (v) => Number(v || 0).toFixed(2) },
     react: { ...React, useState: () => [true, () => {}] },
   });
   const html = renderToStaticMarkup(React.createElement(Controls.PaymentModeSelect, {

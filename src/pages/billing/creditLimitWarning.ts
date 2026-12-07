@@ -6,6 +6,7 @@
 // the NEW unpaid credit this sale adds.
 import type { CustomerLedgerBalance } from "../../components/Billing/useCustomers";
 import type { InvoicePaymentSplit } from "./invoicePaymentMapping";
+import { formatMoney } from "../../utils/currency";
 
 const isCredit = (mode: string | undefined) => (mode || "").trim().toUpperCase() === "CREDIT";
 
@@ -38,7 +39,7 @@ export function creditLimitWarning(args: {
   const exposure = outstanding + newCredit;
   if (exposure <= creditLimit + 0.005) return null;
   const cur = (args.currency || "").trim();
-  const fmt = (n: number) => `${cur ? `${cur} ` : ""}${n.toFixed(2)}`;
+  const fmt = (n: number) => `${cur ? `${cur} ` : ""}${formatMoney(n, cur)}`;
   const known = balance.status === "ready";
   return (
     `Credit limit exceeded: ${known ? `outstanding ${fmt(outstanding)} + ` : ""}this sale's credit ${fmt(newCredit)}` +

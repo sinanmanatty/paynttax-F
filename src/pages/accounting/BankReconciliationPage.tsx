@@ -17,6 +17,7 @@ import {
   type BankReconciliationRow,
 } from "../../services/accounting/voucherService";
 import Select from "../../components/common/Select";
+import { formatMoney } from "../../utils/currency";
 
 const formatLocalDate = (date: Date) => {
   const year = date.getFullYear();
@@ -32,7 +33,7 @@ const firstDayOfMonth = () => {
   return formatLocalDate(new Date(now.getFullYear(), now.getMonth(), 1));
 };
 
-const money = (value: unknown) => Number(value || 0).toFixed(2);
+const money = (value: unknown) => formatMoney(Number(value || 0));
 
 const PAGE_SIZE = 10;
 

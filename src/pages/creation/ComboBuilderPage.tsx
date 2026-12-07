@@ -22,7 +22,7 @@ import {
   type Bundle,
   type BundleItemPayload,
 } from "../../services/inventory/bundleService";
-import { currencySign } from "../../utils/currency";
+import { currencySign, formatMoney } from "../../utils/currency";
 
 // Same price-field fallback order pos.tsx's normalizeProduct uses -- kept
 // identical so "Standard Price" here always agrees with what the product
@@ -45,7 +45,7 @@ const resolveProductPrice = (product: any): number =>
 
 type ProductOption = { id: number; name: string; price: number };
 
-const money = (value: unknown) => `${currencySign()}${Number(value || 0).toFixed(2)}`;
+const money = (value: unknown) => `${currencySign()}${formatMoney(Number(value || 0))}`;
 
 const labelClass = "mb-1 block text-xs font-medium text-slate-600";
 const inputClass =

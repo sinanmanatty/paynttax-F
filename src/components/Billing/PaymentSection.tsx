@@ -26,6 +26,7 @@ import { NarrationModal } from "../POS/NarrationModal";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { activePaymentModes } from "../../services/billing/paymentModes";
 import { customerLedgerBalanceTone, formatCustomerLedgerBalance, type CustomerLedgerBalance } from "./useCustomers";
+import { formatMoney } from "../../utils/currency";
 
 const ATTACHMENT_HEADINGS: Partial<Record<PageType, string>> = {
   quotation: "Attach File(s) to Quotation",
@@ -409,7 +410,7 @@ export default function PaymentSection({
                 : type === "purchase" ? payment.mode.toUpperCase()
                 : payment.mode.toUpperCase() === "CREDIT"
                   ? payment.uses_existing_ledger_credit ? "Existing ledger Cr" : "Unpaid CREDIT"
-                  : payment.mode.toUpperCase()} {currency ? `${currency} ` : ""}{Number(payment.amount).toFixed(2)}
+                  : payment.mode.toUpperCase()} {currency ? `${currency} ` : ""}{formatMoney(Number(payment.amount))}
             </span>
           ))}
         </div>

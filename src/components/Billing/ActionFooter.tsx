@@ -1,6 +1,7 @@
 import { useUIStore } from "../../store/uiStore";
 import { ADMIN_BRANCH_VIEW_ONLY_HINT, useAdminBranchViewOnly } from "../../store/useAdminBranchViewOnly";
 import { NEUTRAL_FALLBACK_CURRENCY } from "../../utils/currencyFromCountry";
+import { formatMoney } from "../../utils/currency";
 
 type ActionFooterProps = {
   grandTotal: number;
@@ -70,13 +71,13 @@ export default function ActionFooter({
 
   const grandTotalText =
     currencyPosition === "after"
-      ? `${grandTotal.toFixed(2)} ${currency}`
-      : `${currency} ${grandTotal.toFixed(2)}`;
+      ? `${formatMoney(grandTotal)} ${currency}`
+      : `${currency} ${formatMoney(grandTotal)}`;
   const taxAmountText =
     typeof taxAmount === "number"
       ? currencyPosition === "after"
-        ? `${taxAmount.toFixed(2)} ${currency}`
-        : `${currency} ${taxAmount.toFixed(2)}`
+        ? `${formatMoney(taxAmount)} ${currency}`
+        : `${currency} ${formatMoney(taxAmount)}`
       : "";
   const tertiaryClass =
     tertiaryVariant === "outline"

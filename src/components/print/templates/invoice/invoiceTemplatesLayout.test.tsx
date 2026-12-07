@@ -64,7 +64,7 @@ describe.each(Object.entries(templates))("%s A4 layout", (_n, Template) => {
 
   it("financial cells never wrap and rows never split across pages", () => {
     const { container } = render(<Template {...props({ items: [item("A", { price: 1234567.89, total: 1234567.89 })] })} />);
-    const moneyCell = Array.from(container.querySelectorAll("td")).find((td) => td.textContent?.includes("1,234,567.89"))!;
+    const moneyCell = Array.from(container.querySelectorAll("td")).find((td) => td.textContent?.includes("12,34,567.89"))!;
     expect(moneyCell.className).toContain("whitespace-nowrap");
     expect(container.querySelector("tbody tr")!.className).toContain("break-inside-avoid");
   });

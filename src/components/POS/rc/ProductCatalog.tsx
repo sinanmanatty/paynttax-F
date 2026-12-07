@@ -4,7 +4,7 @@ import { groupProductsByVariant, isVariantGroup, type VariantGroup } from "../..
 import VariantPickerModal from "../VariantPickerModal";
 import type { Bundle } from "../../../services/inventory/bundleService";
 import type { PopularItem, MenuSection } from "../../../services/billing/restaurantMenuService";
-import { currencySign } from "../../../utils/currency";
+import { currencySign, formatMoney } from "../../../utils/currency";
 
 // Same is_inventory_tracked fallback formula used in pos.tsx/ProductGrid --
 // service/non-inventory items never show a stock badge or dim overlay.
@@ -490,7 +490,7 @@ function ComboCard({
             </div>
           </div>
           <span className="shrink-0 text-sm font-extrabold text-emerald-600">
-            {currencySign()}{Number(combo.price || 0).toFixed(2)}
+            {currencySign()}{formatMoney(Number(combo.price || 0))}
           </span>
         </div>
 
@@ -544,7 +544,7 @@ function ComboCard({
           }}
           className="flex-1 h-8 rounded-md bg-[#0D47A1] px-2.5 text-xs font-bold uppercase tracking-wide text-white transition hover:bg-[#0a3880] active:scale-95 shadow-xs"
         >
-          Add • {currencySign()}{(Number(combo.price || 0) * qty).toFixed(2)}
+          Add • {currencySign()}{formatMoney(Number(combo.price || 0) * qty)}
         </button>
       </div>
     </div>
@@ -637,7 +637,7 @@ function ProductCard({
         <p className="line-clamp-1 text-sm font-bold text-slate-900">
           {name}
         </p>
-        <p className="text-sm font-extrabold text-emerald-600">{priceLabel}{currencySign()}{Number(product.price || 0).toFixed(2)}</p>
+        <p className="text-sm font-extrabold text-emerald-600">{priceLabel}{currencySign()}{formatMoney(Number(product.price || 0))}</p>
       </div>
     </button>
   );

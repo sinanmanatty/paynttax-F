@@ -43,7 +43,7 @@ import {
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 import { printBranchOf } from "../../utils/printBranch";
 import { ADMIN_BRANCH_VIEW_ONLY_HINT, useAdminBranchViewOnly } from "../../store/useAdminBranchViewOnly";
-import { currencyCode } from "../../utils/currency";
+import { currencyCode, formatMoney } from "../../utils/currency";
 
 function InfoCell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -339,7 +339,7 @@ export default function PurchaseOrderPage() {
     if (splits.length > 0) {
       const paid = splits.reduce((sum: number, payment: any) => sum + payment.amount, 0);
       if (Math.abs(paid - grandTotal) > 0.01) {
-        toast.error(`Split payments (${paid.toFixed(2)}) must equal Grand Total (${grandTotal.toFixed(2)})`);
+        toast.error(`Split payments (${formatMoney(paid)}) must equal Grand Total (${formatMoney(grandTotal)})`);
         return false;
       }
     }
@@ -573,7 +573,7 @@ export default function PurchaseOrderPage() {
             }`}
           >
             <span className="text-sm font-medium text-gray-700">
-              Grand Total : {currencyCode()} {grandTotal.toFixed(2)}
+              Grand Total : {currencyCode()} {formatMoney(grandTotal)}
             </span>
             <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center [&>*:last-child:nth-child(odd)]:col-span-2">
               <button

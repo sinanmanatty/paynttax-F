@@ -14,14 +14,13 @@ import {
   isLegacyThermalTaxPlaceholder,
   taxSummaryLabel,
 } from "../../../../utils/printTaxSummaryLabel";
+import { currencyCode, numberLocale } from "../../../../utils/currency";
 
 export function formatAmount(
   amount: number | null | undefined,
   currency?: string,
 ): string {
-  const isIndian = currency === "INR" || currency === "₹";
-  const locale = isIndian ? "en-IN" : "en-US";
-  return (amount ?? 0).toLocaleString(locale, {
+  return (amount ?? 0).toLocaleString(numberLocale(currency || currencyCode()), {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });

@@ -27,6 +27,7 @@ import ReportExpandedDetails from "../reports/ReportExpandedDetails";
 import { useLanguage } from "../../i18n";
 import TouchButton from "../common/TouchButton";
 import { computeColumnTotals } from "../../utils/tableTotals";
+import { numberLocale } from "../../utils/currency";
 
 export type Column<T> = {
   key: keyof T | string;
@@ -632,7 +633,7 @@ export default function NormalTable<T extends object>({
                       <td key={key} className={`td ${alignClass(col.align)}`}>
                         {col.renderTotal
                           ? col.renderTotal(Number(totals[key] ?? 0), safeData)
-                          : totals[key]?.toLocaleString()}
+                          : totals[key]?.toLocaleString(numberLocale())}
                       </td>
                     );
                   }

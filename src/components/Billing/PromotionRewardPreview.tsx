@@ -1,5 +1,5 @@
 import type { CartPromotionRewardLine } from "../../services/billing/offerResolutionService";
-import { currencyCode } from "../../utils/currency";
+import { currencyCode, formatMoney } from "../../utils/currency";
 
 export type RewardPreviewDisplay = {
   line: CartPromotionRewardLine;
@@ -7,7 +7,7 @@ export type RewardPreviewDisplay = {
   total: number;
 };
 
-const money = (value: number) => value.toFixed(2);
+const money = (value: number) => formatMoney(value);
 
 export function BillingRewardRow({ line, taxAmount, total }: RewardPreviewDisplay) {
   return (

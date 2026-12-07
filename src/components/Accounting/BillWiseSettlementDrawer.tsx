@@ -12,7 +12,7 @@ import {
 } from "../../services/billing/ledgerService";
 import { getResponseList, getResponseObject } from "../../utils/apiResponse";
 import { printableDate } from "../../utils/savedInvoicePrint";
-import { currencyMark } from "../../utils/currency";
+import { currencyMark, formatMoney } from "../../utils/currency";
 
 type PartyOption = {
   id: number;
@@ -167,7 +167,7 @@ export default function BillWiseSettlementDrawer({
               <div className="flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
                 <span className="font-medium text-slate-600">Current Ledger Balance</span>
                 <span className="font-bold text-[#102c57]">
-                  {currencyMark()} {Math.abs(selectedParty.rawBalance).toFixed(2)}{" "}
+                  {currencyMark()} {formatMoney(Math.abs(selectedParty.rawBalance))}{" "}
                   {selectedParty.rawBalance > 0 ? "Dr" : selectedParty.rawBalance < 0 ? "Cr" : ""}
                 </span>
               </div>
@@ -214,7 +214,7 @@ export default function BillWiseSettlementDrawer({
                             {row.payment_type || "-"}
                           </td>
                           <td className="border border-slate-200 px-2 py-1.5 text-right font-semibold text-[#102c57]">
-                            {Number(row.amount || 0).toFixed(2)}
+                            {formatMoney(Number(row.amount || 0))}
                           </td>
                           <td className="border border-slate-200 px-2 py-1.5">
                             <span

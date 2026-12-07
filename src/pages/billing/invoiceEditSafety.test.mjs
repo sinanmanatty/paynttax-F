@@ -19,6 +19,7 @@ const safety = load("./invoiceEditSafety.ts");
 const { completeInvoiceSave, isHistoricalInvoice, historicalInvoiceRows, savedInvoicePrintFields } = safety;
 const History = load("../../components/Billing/HistoricalInvoiceRows.tsx", {
   "../../pages/billing/invoiceEditSafety": safety,
+  "../../utils/currency": { currencyCode: () => "INR", formatMoney: (v) => Number(v || 0).toFixed(2) },
 }).default;
 const sample = (status = "posted") => ({
   id: 12, status, invoice_no: status === "draft" ? null : "INV-0012", invoice_date: "2026-10-14",

@@ -1,5 +1,6 @@
 import type { InvoiceOut } from "../../services/billing/invoiceService";
 import { historicalInvoiceRows } from "../../pages/billing/invoiceEditSafety";
+import { formatMoney } from "../../utils/currency";
 
 export default function HistoricalInvoiceRows({ invoice, columns }: {
   invoice: InvoiceOut;
@@ -23,10 +24,10 @@ export default function HistoricalInvoiceRows({ invoice, columns }: {
               {offers.map((offer, position) => <div key={position}>
                 {String(offer.campaign_name || offer.promotion_type || "Saved promotion")}
               </div>)}
-              <div>Saved discount: {saved.discount_amt.toFixed(2)} · Tax: {saved.tax_amt.toFixed(2)}</div>
+              <div>Saved discount: {formatMoney(saved.discount_amt)} · Tax: {formatMoney(saved.tax_amt)}</div>
             </details>}
           </> : typeof value === "number" ? <span className={reward && ["rate", "amount"].includes(column.key) ? "line-through" : ""}>
-            {["qty", "tax_pct", "dis_pct"].includes(column.key) ? value : value.toFixed(2)}
+            {["qty", "tax_pct", "dis_pct"].includes(column.key) ? value : formatMoney(value)}
           </span> : String(value ?? "")}
         </td>;
       })}

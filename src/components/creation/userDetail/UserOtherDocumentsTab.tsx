@@ -9,6 +9,7 @@ import { getAllPurchaseOrders } from "../../../services/inventory/purchaseOrderS
 import { getStockAdjustments } from "../../../services/inventory/stockAdjustmentService";
 import { getReportErrorMessage } from "../../../services/reports/reportsService";
 import { tenantToday } from "../../../utils/timezoneFormat";
+import { numberLocale } from "../../../utils/currency";
 
 export type UserOtherDocumentKind =
   | "quotation"
@@ -104,7 +105,7 @@ export const USER_OTHER_DOCUMENT_KINDS: Record<UserOtherDocumentKind, KindConfig
 };
 
 const dayOf = (value: unknown) => String(value ?? "").slice(0, 10);
-const money = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money = (n: number) => n.toLocaleString(numberLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
  * Simple read-only list of one document type created by one staff user. These documents have no

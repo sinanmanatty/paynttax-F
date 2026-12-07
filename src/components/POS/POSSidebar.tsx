@@ -6,6 +6,7 @@ import type { CartPromotionPreview } from "../../services/billing/offerResolutio
 import { POSRewardCard, type RewardPreviewDisplay } from "../Billing/PromotionRewardPreview";
 import { offerPreviewKey } from "../../services/billing/promotionSelection";
 import { formatDisplayDate } from "../../utils/localDate";
+import { formatMoney } from "../../utils/currency";
 
 interface Props {
   cart: any[];
@@ -330,7 +331,7 @@ export default function POSSidebar({
           <div className="flex items-center justify-between text-base">
             <span className="font-bold text-[#081b3f]">Grand Total:</span>
             <span className="font-bold text-[#081b3f]">
-              {currency ? `${currency} ` : ""}{total.toFixed(2)}
+              {currency ? `${currency} ` : ""}{formatMoney(total)}
             </span>
           </div>
         </div>

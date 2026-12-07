@@ -5,6 +5,7 @@ import { getOfflineDb, type OutboxBill } from "../../offline/offlineDb";
 import { getTenantId } from "../../offline/offlineBilling";
 import { receiptTotals, type ReceiptItem } from "../../offline/offlineReceipt";
 import { listConflicts } from "../../offline/offlineSyncRunner";
+import { formatMoney } from "../../utils/currency";
 
 const REASONS: Record<string, string> = {
   NUMBER_VOIDED: "This invoice number was voided before the bill reached the server.",
@@ -53,7 +54,7 @@ export default function OfflineConflictsModal({ open, onClose }: { open: boolean
             <div key={bill.clientMutationId} className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">
               <div className="flex items-center justify-between">
                 <span className="font-semibold">{bill.invoiceNo}</span>
-                <span className="text-gray-600">{totalOf(bill).toFixed(2)}</span>
+                <span className="text-gray-600">{formatMoney(totalOf(bill))}</span>
               </div>
               <div className="text-xs text-gray-500">{new Date(bill.createdAt).toLocaleString()}</div>
               <p className="mt-1 text-gray-800">{(bill.errorCode && REASONS[bill.errorCode]) || bill.lastError || "Rejected by the server."}</p>

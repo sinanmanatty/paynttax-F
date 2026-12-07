@@ -21,7 +21,7 @@ import {
 import SearchableSelect from "../../components/common/SearchableSelect";
 import Select from "../../components/common/Select";
 import { useAuthStore } from "../../store/authStore";
-import { currencySign } from "../../utils/currency";
+import { currencySign, formatMoney } from "../../utils/currency";
 
 // Same "which Chart-of-Accounts groups count as Expense" rule the backend
 // enforces (ShiftRepository._resolve_expense_ledger) and ShiftModal.tsx's
@@ -49,7 +49,7 @@ const firstDayOfMonth = () => {
   return formatLocalDate(new Date(now.getFullYear(), now.getMonth(), 1));
 };
 
-const money = (value: unknown) => `${currencySign()}${Number(value || 0).toFixed(2)}`;
+const money = (value: unknown) => `${currencySign()}${formatMoney(Number(value || 0))}`;
 
 const labelClass = "mb-1 block text-xs font-medium text-slate-600";
 const inputClass =

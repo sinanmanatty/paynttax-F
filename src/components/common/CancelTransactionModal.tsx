@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { X, AlertTriangle, Ban, Loader2 } from "lucide-react";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import TouchButton from "./TouchButton";
-import { currencyCode } from "../../utils/currency";
+import { currencyCode, numberLocale } from "../../utils/currency";
 
 export interface CancelTransactionModalItem {
   id?: string | number;
@@ -60,7 +60,7 @@ export default function CancelTransactionModal({
     const num = Number(val ?? 0);
     return isNaN(num)
       ? "0.00"
-      : num.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      : num.toLocaleString(numberLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
 
   return (

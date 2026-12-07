@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getAllCustomers, getCustomerById } from "../../services/creations/customerService";
+import { formatMoney } from "../../utils/currency";
 
 export type CustomerOption = {
   id: number;
@@ -35,7 +36,7 @@ export function formatCustomerLedgerBalance(balance: CustomerLedgerBalance, curr
   if (balance.status === "error") return "Balance unavailable";
   if (balance.status !== "ready" || balance.amount === undefined) return "Select customer";
   if (!currency.trim()) return "Loading currency…";
-  const value = Math.abs(balance.amount).toFixed(2);
+  const value = formatMoney(Math.abs(balance.amount));
   return `CLOSING BALANCE: ${currency.trim()} ${value}${balance.amount > 0 ? " Dr" : balance.amount < 0 ? " Cr" : ""}`;
 }
 

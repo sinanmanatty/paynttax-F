@@ -3,6 +3,7 @@ import toast from "react-hot-toast";
 import DeleteConfirmPopup from "./DeleteConfirmPopup";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { formatDisplayDate } from "../../utils/localDate";
+import { formatMoney } from "../../utils/currency";
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -154,7 +155,7 @@ export default function DraftsModal({
                       <td className="p-2.5 text-slate-700 font-medium whitespace-nowrap">{d.docNo}</td>
                       <td className="p-2.5 text-slate-600 whitespace-nowrap">{formatDisplayDate(d.date) || "-"}</td>
                       <td className="p-2.5 text-slate-600">{d.partyName || "-"}</td>
-                      <td className="p-2.5 text-slate-700 text-right whitespace-nowrap">{d.netAmount.toFixed(2)}</td>
+                      <td className="p-2.5 text-slate-700 text-right whitespace-nowrap">{formatMoney(d.netAmount)}</td>
                       <td className="p-2.5 text-slate-500 whitespace-nowrap">{d.createdBy || "-"}</td>
                       <td className="p-2.5 text-slate-500 whitespace-nowrap">{d.updatedAt ? formatDisplayDate(d.updatedAt) : "-"}</td>
                       <td className="p-2.5">

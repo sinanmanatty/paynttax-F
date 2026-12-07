@@ -24,7 +24,7 @@ import {
   type PeriodicCloseStatusData,
   type PeriodicCloseVoucher,
 } from "../../services/accounting/periodicCloseService";
-import { currencyMark, currencySign } from "../../utils/currency";
+import { currencyMark, currencySign, numberLocale } from "../../utils/currency";
 
 const formatLocalDate = (date: Date) => {
   const year = date.getFullYear();
@@ -36,7 +36,7 @@ const formatLocalDate = (date: Date) => {
 const today = () => formatLocalDate(new Date());
 
 const money = (val: number | undefined | null) =>
-  Number(val || 0).toLocaleString("en-IN", {
+  Number(val || 0).toLocaleString(numberLocale(), {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });

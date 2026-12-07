@@ -53,6 +53,7 @@ import {
 } from "../../utils/printBankDetails";
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 import { printBranchOf } from "../../utils/printBranch";
+import { formatMoney } from "../../utils/currency";
 
 const Field = BillingField;
 
@@ -373,7 +374,7 @@ export default function ProformaInvoicePage() {
     const advance = Number(formState.advance_amount || 0);
     if (advance > grandTotal) {
       toast.error(
-        `Advance Amount (${advance.toFixed(2)}) cannot exceed Grand Total (${grandTotal.toFixed(2)})`,
+        `Advance Amount (${formatMoney(advance)}) cannot exceed Grand Total (${formatMoney(grandTotal)})`,
       );
       return false;
     }
@@ -381,7 +382,7 @@ export default function ProformaInvoicePage() {
     if (splits.length > 0) {
       const paid = splits.reduce((s: number, p: any) => s + p.amount, 0);
       if (Math.abs(paid - grandTotal) > 0.01) {
-        toast.error(`Split payments (${paid.toFixed(2)}) must equal Grand Total (${grandTotal.toFixed(2)})`);
+        toast.error(`Split payments (${formatMoney(paid)}) must equal Grand Total (${formatMoney(grandTotal)})`);
         return false;
       }
     }

@@ -1,3 +1,5 @@
+import { formatMoney } from "../../utils/currency";
+
 // Sales Invoice payment state <-> API mapping for the billing page. Pure:
 // unit-tested in invoicePaymentMapping.test.ts.
 //
@@ -66,5 +68,5 @@ export function splitPaymentMismatch(splits: InvoicePaymentSplit[] | undefined, 
   if (!splits || splits.length === 0) return null;
   const paid = splits.reduce((s, p) => s + p.amount, 0);
   if (Math.abs(paid - grandTotal) <= 0.01) return null;
-  return `Split payments (${paid.toFixed(2)}) must equal Grand Total (${grandTotal.toFixed(2)})`;
+  return `Split payments (${formatMoney(paid)}) must equal Grand Total (${formatMoney(grandTotal)})`;
 }

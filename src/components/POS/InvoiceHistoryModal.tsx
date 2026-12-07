@@ -10,6 +10,7 @@ import { usePrintableBanks } from "../../utils/printBankDetails";
 import { buildSavedInvoicePrintSnapshot } from "../../utils/savedInvoicePrint";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { formatDisplayDate } from "../../utils/localDate";
+import { formatMoney } from "../../utils/currency";
 
 interface InvoiceHistoryModalProps {
   open: boolean;
@@ -165,7 +166,7 @@ export default function InvoiceHistoryModal({
                     <td className="p-2.5 text-slate-600">{invoice.customer_name || "Cash Sale"}</td>
                     <td className="p-2.5 text-slate-600">{invoice.payment_method}</td>
                     <td className="p-2.5 text-slate-700 text-right">
-                      {Number(invoice.grand_total || 0).toFixed(2)}
+                      {formatMoney(Number(invoice.grand_total || 0))}
                     </td>
                     <td className="p-2.5">
                       <div className="flex items-center justify-center">

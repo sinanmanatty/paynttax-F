@@ -43,6 +43,7 @@ import PrinterTypeDialog from "../print/PrinterTypeDialog";
 import PriceApprovalPanel from "../Billing/PriceApprovalPanel";
 import { posPaymentApprovalItems } from "../Billing/minimumPriceLines";
 import type { PrintMode } from "../../context/PrintSettingsContext";
+import { formatMoney } from "../../utils/currency";
 
 type Props = {
   total: number;
@@ -930,7 +931,7 @@ export default function POSPaymentPage({
                       </span>
                       <input
                         readOnly
-                        value={paidTotal.toFixed(2)}
+                        value={formatMoney(paidTotal)}
                         className="h-[53px] w-full rounded-md border border-slate-300 px-3.5 text-base font-bold text-slate-900 outline-none"
                       />
                     </label>
@@ -941,7 +942,7 @@ export default function POSPaymentPage({
                       </span>
                       <input
                         readOnly
-                        value={(grandTotal - paidTotal).toFixed(2)}
+                        value={formatMoney(grandTotal - paidTotal)}
                         className="h-[53px] w-full rounded-md border border-slate-400 px-3.5 text-base font-bold text-slate-400 outline-none"
                       />
                     </label>
@@ -952,10 +953,10 @@ export default function POSPaymentPage({
                     <span className="text-lg font-bold">
                       {roundOffAmount !== 0 && (
                         <span className="mr-2 text-xs font-semibold text-slate-500">
-                          (Round off {roundOffAmount > 0 ? "+" : ""}{roundOffAmount.toFixed(2)})
+                          (Round off {roundOffAmount > 0 ? "+" : ""}{formatMoney(roundOffAmount)})
                         </span>
                       )}
-                      {tenantCurrencyLabel} {grandTotal.toFixed(2)}
+                      {tenantCurrencyLabel} {formatMoney(grandTotal)}
                     </span>
                   </div>
                 )}

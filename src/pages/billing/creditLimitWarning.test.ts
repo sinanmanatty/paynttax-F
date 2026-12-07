@@ -46,8 +46,8 @@ describe("creditLimitWarning", () => {
     expect(text).toContain("Credit limit exceeded");
     expect(text).toContain("QAR 800.00");
     expect(text).toContain("QAR 300.00");
-    expect(text).toContain("QAR 1100.00");
-    expect(text).toContain("QAR 1000.00");
+    expect(text).toContain("QAR 1,100.00");
+    expect(text).toContain("QAR 1,000.00");
     expect(text).toContain("can still save");
   });
 
@@ -57,7 +57,7 @@ describe("creditLimitWarning", () => {
 
   it("counts a customer advance (Cr balance) as no outstanding", () => {
     expect(creditLimitWarning({ creditLimit: 1000, balance: ready(-500), newCredit: 900, currency: "QAR" })).toBeNull();
-    expect(creditLimitWarning({ creditLimit: 1000, balance: ready(-500), newCredit: 1200, currency: "QAR" })).toContain("QAR 1200.00");
+    expect(creditLimitWarning({ creditLimit: 1000, balance: ready(-500), newCredit: 1200, currency: "QAR" })).toContain("QAR 1,200.00");
   });
 
   it("waits while the balance is loading, and falls back to this sale alone if the balance is unavailable", () => {
@@ -65,7 +65,7 @@ describe("creditLimitWarning", () => {
     expect(creditLimitWarning({ creditLimit: 1000, balance: loading, newCredit: 5000, currency: "QAR" })).toBeNull();
     const failed: CustomerLedgerBalance = { customerId: 7, status: "error" };
     expect(creditLimitWarning({ creditLimit: 1000, balance: failed, newCredit: 900, currency: "QAR" })).toBeNull();
-    expect(creditLimitWarning({ creditLimit: 1000, balance: failed, newCredit: 1500, currency: "QAR" })).toContain("QAR 1500.00");
+    expect(creditLimitWarning({ creditLimit: 1000, balance: failed, newCredit: 1500, currency: "QAR" })).toContain("QAR 1,500.00");
   });
 });
 
