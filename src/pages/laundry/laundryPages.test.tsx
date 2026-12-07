@@ -161,6 +161,7 @@ describe("Laundry pages", () => {
   });
 
   it("Dashboard, masters, settings and reports render", async () => {
+    useAuthStore.setState({ role: "admin" } as never); // only the admin changes masters
     let view = at("/dashboard", <LaundryDashboard />);
     expect(await screen.findByText("Orders today")).toBeTruthy();
     view.unmount();
@@ -230,6 +231,8 @@ describe("Laundry dashboard", () => {
 });
 
 describe("Laundry v5 UI additions", () => {
+  beforeEach(() => useAuthStore.setState({ role: "admin" } as never));
+
   it("Price List: branch rates override the all-branch rate; clearing a branch rate switches it off", async () => {
     api.services.mockResolvedValue([{ id: 10, name: "Wash & Iron", pricing_basis: "per_unit", is_active: true }]);
     api.prices.mockResolvedValue([
@@ -252,6 +255,8 @@ describe("Laundry v5 UI additions", () => {
 
 });
 describe("Laundry Masters: Services and Add-ons", () => {
+  beforeEach(() => useAuthStore.setState({ role: "admin" } as never));
+
   it("creates a per-kg service in the side panel, validates input, edits and deactivates", async () => {
     api.services.mockResolvedValue([{ id: 10, code: "WI", name: "Wash & Iron", pricing_basis: "per_unit", tat_hours: 48, min_kg: null, is_active: true }]);
     api.saveService.mockResolvedValue({});

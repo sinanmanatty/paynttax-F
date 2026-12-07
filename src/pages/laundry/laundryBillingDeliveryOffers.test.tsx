@@ -68,6 +68,8 @@ describe("Invoice print", () => {
 });
 
 describe("Offers", () => {
+  beforeEach(() => useAuthStore.setState({ role: "admin" } as never));
+
   it("creates an offer", async () => {
     api.offers.mockResolvedValue([]);
     api.services.mockResolvedValue([{ id: 2, name: "Wash & Iron", is_active: true }]);
