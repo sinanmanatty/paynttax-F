@@ -143,6 +143,15 @@ const totalRoundingAdapter: SelectAdapter = {
     String((await saveTaxSettings({ total_rounding: value as "none" | "0.05" | "1" }))?.data?.data?.total_rounding ?? value),
 };
 
+const roundingModeAdapter: SelectAdapter = {
+  load: async () => String((await getTaxSettings())?.data?.data?.total_rounding_mode ?? "nearest"),
+  save: async (value) =>
+    String(
+      (await saveTaxSettings({ total_rounding_mode: value as "nearest" | "up" | "down" }))?.data?.data
+        ?.total_rounding_mode ?? value,
+    ),
+};
+
 import {
   getAssistantUserPreference,
   setAssistantUserPreference,
@@ -170,15 +179,34 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
     group: "Tax",
     label: "Round off totals",
     description:
-      "Rounds Sales Invoice and Purchase totals to the nearest step. The difference is saved as Round Off. Existing documents are not changed; you can still edit Round Off by hand.",
+      "Rounds Sales Invoice and Purchase totals to this step. A difference under 1 posts to the Round Off ledgers. Existing documents are not changed; you can still edit Round Off by hand.",
     scope: "admin-policy",
     keywords: ["round", "rounding", "round off", "total", "nearest"],
     permission: "TAX_MASTER",
     adapter: totalRoundingAdapter,
     options: [
       { value: "none", label: "No rounding" },
-      { value: "0.05", label: "Nearest 0.05" },
-      { value: "1", label: "Nearest 1" },
+      { value: "0.05", label: "To 0.05" },
+      { value: "1", label: "To 1" },
+    ],
+    adminOnlyEdit: true,
+  },
+  {
+    id: "total-rounding-mode",
+    kind: "select",
+    category: "accounting",
+    group: "Tax",
+    label: "Round off direction (sales)",
+    description:
+      "Which way sales bill totals are rounded when Round off totals is on. Purchases always use Nearest, to match the supplier's bill.",
+    scope: "admin-policy",
+    keywords: ["round", "rounding", "round off", "up", "down", "nearest"],
+    permission: "TAX_MASTER",
+    adapter: roundingModeAdapter,
+    options: [
+      { value: "nearest", label: "Nearest" },
+      { value: "up", label: "Always up" },
+      { value: "down", label: "Always down" },
     ],
     adminOnlyEdit: true,
   },

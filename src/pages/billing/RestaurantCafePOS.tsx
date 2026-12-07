@@ -102,7 +102,7 @@ import { useOfferPreviews } from "../../components/hooks/useOfferPreviews";
 import { useCartPromotionPreviews } from "../../components/hooks/useCartPromotionPreviews";
 import { priceCartLines, setOfferApplied } from "../../services/billing/promotionSelection";
 import { kotHasNoActiveItems, kotOpenAmount } from "../../utils/kotOpenAmount";
-import { roundOffFor, useTotalRoundingStep } from "../../hooks/useTotalRoundingStep";
+import { roundOffFor, useSalesRounding } from "../../hooks/useTotalRoundingStep";
 import { countUnsentKitchenLines, hasSendableUnsentLines } from "../../utils/kotEligibility";
 import { getInventoryFeatures, resolvePrice } from "../../services/inventory/uomV3Service";
 import { currencySign, formatMoney } from "../../utils/currency";
@@ -355,8 +355,8 @@ export default function RestaurantCafePOS() {
     + (v2ChargeTotals?.grand_total ?? 0);
   // Company Round Off (Settings > Accounting). The server applies the same step when auto_round_off is sent, so
   // the amount the cashier collects and the split below equal the invoice's final grand total.
-  const roundingStep = useTotalRoundingStep();
-  const cartRoundOff = roundOffFor(Math.round(cartGrandTotal * 100) / 100, roundingStep);
+  const { step: roundingStep, mode: roundingMode } = useSalesRounding();
+  const cartRoundOff = roundOffFor(Math.round(cartGrandTotal * 100) / 100, roundingStep, roundingMode);
   const cartPayable = Math.round((cartGrandTotal + cartRoundOff) * 100) / 100;
 
 

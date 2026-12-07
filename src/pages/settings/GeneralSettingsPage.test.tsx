@@ -244,7 +244,7 @@ describe("tracking info and read-only accounting facts", () => {
     // Only the Tax group's own settings are editable here (round off, lock date); costing and
     // terminology stay read-only facts.
     const combos = screen.queryAllByRole("combobox");
-    expect(combos.map((c) => c.getAttribute("aria-label"))).toEqual(["Round off totals"]);
+    expect(combos.map((c) => c.getAttribute("aria-label"))).toEqual(["Round off totals", "Round off direction (sales)"]);
     expect(screen.getByLabelText("Tax lock date")).toBeDefined();
   });
 

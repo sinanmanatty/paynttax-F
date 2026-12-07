@@ -17,3 +17,23 @@ describe("roundOffFor", () => {
     expect(roundOffFor(10.05, 0.05)).toBe(0);
   });
 });
+
+
+describe("roundOffFor up / down", () => {
+  it("rounds sales totals only in the chosen direction", () => {
+    expect(roundOffFor(10.01, 0.05, "up")).toBe(0.04);
+    expect(roundOffFor(10.04, 0.05, "down")).toBe(-0.04);
+    expect(roundOffFor(99.01, 1, "up")).toBe(0.99);
+    expect(roundOffFor(99.99, 1, "down")).toBe(-0.99);
+  });
+
+  it("leaves an aligned total alone despite float noise", () => {
+    expect(roundOffFor(10.05, 0.05, "up")).toBe(0);
+    expect(roundOffFor(10.05, 0.05, "down")).toBe(0);
+    expect(roundOffFor(0.3, 0.05, "down")).toBe(0);
+  });
+
+  it("never rounds a payable away to nothing", () => {
+    expect(roundOffFor(0.6, 1, "down")).toBe(0);
+  });
+});

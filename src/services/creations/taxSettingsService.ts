@@ -5,5 +5,9 @@ import api from "../../api/api";
 export const getTaxSettings = () => api.get("/tax-settings");
 
 // Partial update: send only the field being changed.
-export const saveTaxSettings = (data: { tax_locked_until?: string | null; total_rounding?: "none" | "0.05" | "1" }) =>
+export const saveTaxSettings = (data: {
+  tax_locked_until?: string | null;
+  total_rounding?: "none" | "0.05" | "1";
+  total_rounding_mode?: "nearest" | "up" | "down";
+}) =>
   api.put("/tax-settings", data);

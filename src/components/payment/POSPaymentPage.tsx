@@ -30,7 +30,7 @@ import { printRawEscPos } from "../../utils/PrintService";
 import { getKotById } from "../../services/creations/kotMasterService";
 import { todayLocalDate } from "../../utils/localDate";
 import { round2 } from "../../utils/taxCalculation";
-import { roundOffFor, useTotalRoundingStep } from "../../hooks/useTotalRoundingStep";
+import { roundOffFor, useSalesRounding } from "../../hooks/useTotalRoundingStep";
 import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../utils/marginPreview";
 import { isKotBillable } from "../../utils/kotBilling";
 import { usePrintModal } from "../../context/PrintModalContext";
@@ -230,8 +230,8 @@ export default function POSPaymentPage({
   // Company Round Off (Settings > Accounting). The server adds the same step on top of the adjustment when it
   // sees auto_round_off, so what is collected here equals the invoice's final grand total. An already
   // rounded total rounds to itself, so sending it in adjustment_amount too (needed for offline bills) is safe.
-  const roundingStep = useTotalRoundingStep();
-  const roundOffAmount = roundOffFor(round2(grandTotalBeforeRoundOff), roundingStep);
+  const { step: roundingStep, mode: roundingMode } = useSalesRounding();
+  const roundOffAmount = roundOffFor(round2(grandTotalBeforeRoundOff), roundingStep, roundingMode);
   const grandTotal = round2(grandTotalBeforeRoundOff + roundOffAmount);
   const effectiveAdjustment = round2(Number(adjustmentTotal || 0) + roundOffAmount);
   const paidTotal = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);

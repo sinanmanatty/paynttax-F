@@ -5,7 +5,7 @@ import { DiscountModal } from "../POS/DiscountModal";
 import { AdditionalChargeModal } from "../POS/AdditionalChargeModal";
 import { CirclePlus } from "lucide-react";
 import { round2 } from "../../utils/taxCalculation";
-import { roundOffFor } from "../../hooks/useTotalRoundingStep";
+import { roundOffFor, type RoundingMode } from "../../hooks/useTotalRoundingStep";
 import Select from "../common/Select";
 import {
   printTaxableAmountLabel,
@@ -65,6 +65,8 @@ interface SummaryProps {
   // Company Round Off step (0 / undefined = off). When > 0 the Round Off (adjustment) is prefilled so the
   // total lands on a multiple of the step; a manually entered adjustment is never overwritten.
   roundingStep?: number;
+  // Direction of that Round Off (sales only; purchase pages leave it at nearest).
+  roundingMode?: RoundingMode;
   // Reverse charge purchase/return: tax is self-assessed, so the payable excludes it.
   reverseCharge?: boolean;
 }
@@ -87,6 +89,7 @@ export default function SummaryCard({
   offerDiscountAmount = 0,
   offerDiscountIncludedInItems = false,
   roundingStep = 0,
+  roundingMode = "nearest",
   reverseCharge = false,
 }: SummaryProps) {
   const baseData = summaryData[type];
@@ -104,13 +107,13 @@ export default function SummaryCard({
     if (!roundingStep || roundingStep <= 0) return;
     if (manualAdjustment.current) return;
     const base = itemsTotal - (reverseCharge ? taxAmount : 0) - discountAmount - (offerDiscountIncludedInItems ? 0 : offerDiscountAmount);
-    const next = roundOffFor(base, roundingStep);
+    const next = roundOffFor(base, roundingStep, roundingMode);
     const mayAuto = adjustmentAmount === 0 || adjustmentAmount === lastAutoRoundOff.current;
     if (mayAuto && next !== adjustmentAmount) {
       lastAutoRoundOff.current = next;
       onAdjustmentChange(next);
     }
-  }, [roundingStep, reverseCharge, taxAmount, itemsTotal, discountAmount, offerDiscountAmount, offerDiscountIncludedInItems, adjustmentAmount, onAdjustmentChange]);
+  }, [roundingStep, roundingMode, reverseCharge, taxAmount, itemsTotal, discountAmount, offerDiscountAmount, offerDiscountIncludedInItems, adjustmentAmount, onAdjustmentChange]);
 
   if (!baseData) return null;
 
