@@ -578,7 +578,7 @@ interface Props {
    *  (a saved legacy purchase / a legacy Purchase Order). */
   headerDiscountBeforeTax?: boolean;
   /** Purchase Order -> Purchase Invoice conversion (ACC-06J): a line that carries VAT but has no Tax Master entry is
-   *  shown as "Unmapped tax" (never "No Tax"). Off elsewhere, so saved purchases and drafts render as before. */
+   *  highlighted and asks for a Tax. Elsewhere such a line reads "5% (unmapped)": rate first, because the column is narrow. */
   flagUnmappedTax?: boolean;
   /** Server-produced PRICE_DISCOUNT previews for live invoice display.
    * Backend resolves every promotion again before saving. */
@@ -2492,9 +2492,11 @@ export default function ProductTable({
                               value={String(row.tax_id || "")}
                               onChange={(e) => handleTaxSelect(rowIdx, e.target.value)}
                               title={
-                                (flagUnmappedTax && isUnmappedTaxLine(row))
-                                  ? "This line carries VAT but is not mapped to a Tax Master entry. Select the Tax."
-                                  : undefined
+                                !isUnmappedTaxLine(row)
+                                  ? undefined
+                                  : flagUnmappedTax
+                                    ? "This line carries VAT but is not mapped to a Tax Master entry. Select the Tax."
+                                    : "Tax rate comes from the item. No Tax Master entry is selected."
                               }
                               className={`w-full border-0 px-2 py-1 text-xs focus:outline-none ${
                                 (flagUnmappedTax && isUnmappedTaxLine(row)) ? "bg-amber-50 font-medium text-amber-800" : "bg-transparent"
@@ -2502,8 +2504,12 @@ export default function ProductTable({
                             >
                               {/* A line that carries VAT is never shown as "No Tax": until a Tax is selected it is
                                   explicitly unmapped (its VAT would otherwise post to a legacy tax ledger). */}
-                              {(flagUnmappedTax && isUnmappedTaxLine(row)) ? (
-                                <option value="">Unmapped tax ({Number(row.tax_pct)}%) - select Tax</option>
+                              {isUnmappedTaxLine(row) ? (
+                                <option value="">
+                                  {flagUnmappedTax
+                                    ? `Unmapped tax (${Number(row.tax_pct)}%) - select Tax`
+                                    : `${Number(row.tax_pct)}% (unmapped)`}
+                                </option>
                               ) : (
                                 <option value="">No Tax</option>
                               )}
