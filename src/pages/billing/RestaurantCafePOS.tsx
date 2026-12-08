@@ -106,6 +106,7 @@ import { roundOffFor, useSalesRounding } from "../../hooks/useTotalRoundingStep"
 import { countUnsentKitchenLines, hasSendableUnsentLines } from "../../utils/kotEligibility";
 import { getInventoryFeatures, resolvePrice } from "../../services/inventory/uomV3Service";
 import { currencySign, formatMoney } from "../../utils/currency";
+import { paymentSlack, roundNearest } from "../../utils/money";
 
 // ─── shared response-shape helpers (mirrors pos.tsx's own copies) ─────────
 const extractRows = (response: any) => {
@@ -356,8 +357,8 @@ export default function RestaurantCafePOS() {
   // Company Round Off (Settings > Accounting). The server applies the same step when auto_round_off is sent, so
   // the amount the cashier collects and the split below equal the invoice's final grand total.
   const { step: roundingStep, mode: roundingMode } = useSalesRounding();
-  const cartRoundOff = roundOffFor(Math.round(cartGrandTotal * 100) / 100, roundingStep, roundingMode);
-  const cartPayable = Math.round((cartGrandTotal + cartRoundOff) * 100) / 100;
+  const cartRoundOff = roundOffFor(roundNearest(cartGrandTotal), roundingStep, roundingMode);
+  const cartPayable = roundNearest(cartGrandTotal + cartRoundOff);
 
 
   // Customer offer-limit notification (informational only -- backend stays
@@ -1551,9 +1552,9 @@ export default function RestaurantCafePOS() {
         toast.error("Select a customer (New Order) before billing part on Due/Credit");
         return;
       }
-      const paid = Math.round(splitPayments.reduce((s, p) => s + p.amount, 0) * 100) / 100;
+      const paid = roundNearest(splitPayments.reduce((s, p) => s + p.amount, 0));
       const due = cartPayable;
-      if (splitPayments.length === 0 || Math.abs(paid - due) > 0.01) {
+      if (splitPayments.length === 0 || Math.abs(paid - due) > paymentSlack()) {
         toast.error(`Split payments (${currencySign()}${formatMoney(paid)}) must equal total (${currencySign()}${formatMoney(due)})`);
         return;
       }

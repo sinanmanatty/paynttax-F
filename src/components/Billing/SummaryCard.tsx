@@ -4,7 +4,7 @@ import { summaryData } from "../../data/Billing/summaryData";
 import { DiscountModal } from "../POS/DiscountModal";
 import { AdditionalChargeModal } from "../POS/AdditionalChargeModal";
 import { CirclePlus } from "lucide-react";
-import { round2 } from "../../utils/taxCalculation";
+import { roundMoney } from "../../utils/money";
 import { roundOffFor, type RoundingMode } from "../../hooks/useTotalRoundingStep";
 import Select from "../common/Select";
 import {
@@ -141,7 +141,7 @@ export default function SummaryCard({
   // precision (backend money2, ROUND_HALF_UP) and payments must equal it
   // exactly -- round the same way here. Other documents keep 4dp.
   const toPayable = (v: number) =>
-    type === "billing" || type === "sales_return" || type === "service_invoice" ? round2(v) : v;
+    type === "billing" || type === "sales_return" || type === "service_invoice" ? roundMoney(v) : v;
   const rcmTax = reverseCharge ? taxAmount : 0;
   const grandTotal = toPayable(
     itemsTotal - rcmTax - discountAmount + adjustmentAmount - offerAdjustment,

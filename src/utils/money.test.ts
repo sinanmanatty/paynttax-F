@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currencyDecimals, moneyTolerance, roundMoney } from "./money";
+import { currencyDecimals, moneyTolerance, paymentSlack, roundMoney, roundNearest } from "./money";
 import { round2 } from "./taxCalculation";
 
 describe("money", () => {
@@ -20,5 +20,17 @@ describe("money", () => {
 
   it("uses half the smallest unit as tolerance", () => {
     expect([0, 2, 3].map((d) => moneyTolerance(d))).toEqual([0.5, 0.005, 0.0005]);
+  });
+});
+
+describe("screen arithmetic", () => {
+  it("keeps 0.01 payment slack for 2 decimals, half a unit otherwise", () => {
+    expect([0, 2, 3].map((d) => paymentSlack(d))).toEqual([0.5, 0.01, 0.0005]);
+    expect(Math.abs(118.393 - 118.392) > paymentSlack(3)).toBe(true);
+  });
+
+  it("rounds at the currency's decimals", () => {
+    expect(roundNearest(100.001 + 17.998, 3)).toBe(117.999);
+    expect(roundNearest(117.999, 2)).toBe(118);
   });
 });

@@ -23,6 +23,17 @@ export function roundMoney(value: number, decimals: number = currencyDecimals())
   return (sign * Math.floor((Math.abs(units) + divisor / 2) / divisor)) / 10 ** decimals;
 }
 
+/** Math.round at the currency's decimals (screen arithmetic that never used the 4dp half-up form). */
+export function roundNearest(value: number, decimals: number = currencyDecimals()): number {
+  const factor = 10 ** decimals;
+  return Math.round(value * factor) / factor;
+}
+
+/** How far a collected amount may differ from the payable on screen. 2-decimal currencies keep 0.01. */
+export function paymentSlack(decimals: number = currencyDecimals()): number {
+  return decimals === 2 ? 0.01 : moneyTolerance(decimals);
+}
+
 /** Half of the smallest unit, for comparing two amounts. */
 export function moneyTolerance(decimals: number = currencyDecimals()): number {
   return 0.5 / 10 ** decimals;

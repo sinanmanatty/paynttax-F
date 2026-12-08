@@ -58,6 +58,7 @@ import {
   type SettlementLedger,
 } from "./voucherSettlement";
 import { currencyCode, formatMoney } from "../../utils/currency";
+import { roundNearest } from "../../utils/money";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -928,8 +929,8 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
       toast.error("Please choose a ledger and enter an amount");
       return null;
     }
-    const debitSum = Math.round(payload.debit_total * 100) / 100;
-    const creditSum = Math.round(payload.credit_total * 100) / 100;
+    const debitSum = roundNearest(payload.debit_total);
+    const creditSum = roundNearest(payload.credit_total);
     if (debitSum !== creditSum) {
       toast.error(`Debit total (${formatMoney(debitSum)}) must equal Credit total (${formatMoney(creditSum)})`);
       return null;

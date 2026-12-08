@@ -29,7 +29,7 @@ import { buildOfflineReceipt } from "../../offline/offlineReceipt";
 import { printRawEscPos } from "../../utils/PrintService";
 import { getKotById } from "../../services/creations/kotMasterService";
 import { todayLocalDate } from "../../utils/localDate";
-import { round2 } from "../../utils/taxCalculation";
+import { currencyDecimals, paymentSlack, roundMoney } from "../../utils/money";
 import { roundOffFor, useSalesRounding } from "../../hooks/useTotalRoundingStep";
 import { calcPreviewSalesInvoice, calcPreviewSalesLine } from "../../utils/marginPreview";
 import { isKotBillable } from "../../utils/kotBilling";
@@ -226,14 +226,14 @@ export default function POSPaymentPage({
   const taxAmount = cart.length ? cartTotals.taxAmount : 0;
   const grandTotalBeforeRoundOff = cart.length
     ? cartTotals.grandTotal
-    : round2(total - discount.amount + adjustmentTotal);
+    : roundMoney(total - discount.amount + adjustmentTotal);
   // Company Round Off (Settings > Accounting). The server adds the same step on top of the adjustment when it
   // sees auto_round_off, so what is collected here equals the invoice's final grand total. An already
   // rounded total rounds to itself, so sending it in adjustment_amount too (needed for offline bills) is safe.
   const { step: roundingStep, mode: roundingMode } = useSalesRounding();
-  const roundOffAmount = roundOffFor(round2(grandTotalBeforeRoundOff), roundingStep, roundingMode);
-  const grandTotal = round2(grandTotalBeforeRoundOff + roundOffAmount);
-  const effectiveAdjustment = round2(Number(adjustmentTotal || 0) + roundOffAmount);
+  const roundOffAmount = roundOffFor(roundMoney(grandTotalBeforeRoundOff), roundingStep, roundingMode);
+  const grandTotal = roundMoney(grandTotalBeforeRoundOff + roundOffAmount);
+  const effectiveAdjustment = roundMoney(Number(adjustmentTotal || 0) + roundOffAmount);
   const paidTotal = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
   const invoiceDate = salesInfo?.date || todayLocalDate();
 
@@ -314,17 +314,17 @@ export default function POSPaymentPage({
   // every mode switch or total recalc (discount/adjustment added etc).
   useEffect(() => {
     if (!multiMode) {
-      setPayments([{ id: 1, mode: selectedPaymentMode, amount: Number(grandTotal.toFixed(2)) }]);
+      setPayments([{ id: 1, mode: selectedPaymentMode, amount: Number(grandTotal.toFixed(currencyDecimals())) }]);
     }
   }, [grandTotal, multiMode, selectedPaymentMode]);
 
   const buildPaymentSplits = () => {
-    const roundedGrandTotal = Number(grandTotal.toFixed(2));
+    const roundedGrandTotal = Number(grandTotal.toFixed(currencyDecimals()));
     const validPayments = payments
       .filter((payment) => Number(payment.amount || 0) > 0)
       .map((payment) => ({
         mode: payment.mode,
-        amount: Number(Number(payment.amount || 0).toFixed(2)),
+        amount: Number(Number(payment.amount || 0).toFixed(currencyDecimals())),
         // Split-specific bank routing: each BANK split keeps the bank chosen
         // for it in the split modal; other modes send null.
         bank_id: payment.mode.trim().toUpperCase() === "BANK" ? payment.bank_id ?? null : null,
@@ -332,7 +332,7 @@ export default function POSPaymentPage({
 
     if (multiMode) {
       const splitTotal = validPayments.reduce((sum, payment) => sum + payment.amount, 0);
-      if (Math.abs(splitTotal - roundedGrandTotal) > 0.01) {
+      if (Math.abs(splitTotal - roundedGrandTotal) > paymentSlack()) {
         throw new Error("Multiple payment total must match the grand total.");
       }
       return validPayments;
@@ -344,7 +344,7 @@ export default function POSPaymentPage({
       throw new Error("Enter the cash tendered amount before saving.");
     }
 
-    if (isCash && paidTotal + 0.01 < roundedGrandTotal) {
+    if (isCash && paidTotal + paymentSlack() < roundedGrandTotal) {
       throw new Error("Cash tendered is less than the grand total.");
     }
 
@@ -352,7 +352,7 @@ export default function POSPaymentPage({
       ? [{
           mode: selectedPaymentMode,
           amount: isCash
-            ? Number(Math.min(paidTotal, roundedGrandTotal).toFixed(2))
+            ? Number(Math.min(paidTotal, roundedGrandTotal).toFixed(currencyDecimals()))
             : roundedGrandTotal,
         }]
       : [];
@@ -361,7 +361,7 @@ export default function POSPaymentPage({
   const selectSinglePaymentMode = (mode: SinglePaymentMode) => {
     setMultiMode(false);
     setSelectedPaymentMode(mode);
-    setPayments([{ id: 1, mode, amount: Number(grandTotal.toFixed(2)) }]);
+    setPayments([{ id: 1, mode, amount: Number(grandTotal.toFixed(currencyDecimals())) }]);
   };
 
   const handleMultiplePaymentsDone = (nextPayments: PaymentEntry[]) => {

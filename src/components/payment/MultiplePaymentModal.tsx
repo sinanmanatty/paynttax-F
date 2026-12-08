@@ -6,6 +6,7 @@ import { activePaymentModes, isRetiredPaymentMode } from "../../services/billing
 import { customerLedgerBalanceTone, formatCustomerLedgerBalance, type CustomerLedgerBalance } from "../Billing/useCustomers";
 import { defaultPaymentAmount, remainingPaymentAmount } from "./paymentAmountDefaults";
 import { formatMoney } from "../../utils/currency";
+import { currencyDecimals, moneyTolerance, paymentSlack } from "../../utils/money";
 
 export interface PaymentEntry {
   id: number;
@@ -101,7 +102,7 @@ export function PaymentModeModal({
 
   const paidTotal = payments.reduce((sum, p) => sum + p.amount, 0);
   const balance = remainingPaymentAmount(saleTotal, payments);
-  const isPaid = Math.abs(balance) <= 0.01;
+  const isPaid = Math.abs(balance) <= paymentSlack();
   const availableCredit = customerBalance?.status === "ready"
     ? Math.max(0, -(customerBalance.amount ?? 0)) : 0;
   const allocatedCredit = payments.reduce((sum, payment) =>
@@ -117,14 +118,14 @@ export function PaymentModeModal({
 
     const fallbackAmount = !billingPaymentUi && balance > 0 ? balance : 0;
     const nextAmount = amount.trim() ? parseFloat(amount) : fallbackAmount;
-    const paymentAmount = Number((nextAmount || 0).toFixed(2));
+    const paymentAmount = Number((nextAmount || 0).toFixed(currencyDecimals()));
 
     if (paymentAmount <= 0) {
       setError("Enter a valid amount");
       return;
     }
 
-    if (paymentAmount > balance + 0.01) {
+    if (paymentAmount > balance + paymentSlack()) {
       setError("Amount cannot be more than balance");
       return;
     }
@@ -139,7 +140,7 @@ export function PaymentModeModal({
         setError("Customer balance is not available. Try again after it loads.");
         return;
       }
-      if (paymentAmount + allocatedCredit > availableCredit + 0.001) {
+      if (paymentAmount + allocatedCredit > availableCredit + Math.min(0.001, moneyTolerance())) {
         setError("Existing customer ledger credit is insufficient");
         return;
       }
@@ -182,7 +183,7 @@ export function PaymentModeModal({
     setPayments(remainingPayments);
     onPaymentsPreview?.(remainingPayments);
     setMode(payment.mode);
-    setAmount(payment.amount.toFixed(2));
+    setAmount(payment.amount.toFixed(currencyDecimals()));
     setAmountManuallyEdited(true);
     setPendingBankId(payment.bank_id ?? defaultBankId);
     setApplyExistingCredit(Boolean(payment.uses_existing_ledger_credit));

@@ -3,6 +3,7 @@ import CommonModal from "../CommonModal";
 import type { PaymentMode, SplitAmounts } from "./ActionControls";
 import { getFastCashOptions } from "../../../utils/fastCash";
 import { currencySign, formatMoney } from "../../../utils/currency";
+import { currencyDecimals, paymentSlack, roundNearest } from "../../../utils/money";
 
 const MODE_TABS: { key: PaymentMode; label: string }[] = [
   { key: "CASH", label: "Cash" },
@@ -10,7 +11,7 @@ const MODE_TABS: { key: PaymentMode; label: string }[] = [
   { key: "CREDIT", label: "Due" },
 ];
 
-const money = (n: number) => `${currencySign()}${formatMoney(Math.round(n * 100) / 100)}`;
+const money = (n: number) => `${currencySign()}${formatMoney(roundNearest(n))}`;
 
 // One entered split row -- Add appends, trash removes. Same interaction
 // pattern as the "normal POS" split-payment modal (MultiplePaymentModal.tsx
@@ -78,14 +79,14 @@ export default function SplitPaymentModal({
         .reduce((s, row) => s + row.amount, 0);
       const current = parseFloat(splitAmounts[tab.key]) || 0;
       if (Math.abs(sum - current) > 0.001) {
-        onAmountChange(tab.key, sum ? sum.toFixed(2) : "");
+        onAmountChange(tab.key, sum ? sum.toFixed(currencyDecimals()) : "");
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows]);
 
   const entered = rows.reduce((sum, row) => sum + row.amount, 0);
-  const remaining = Math.round((total - entered) * 100) / 100;
+  const remaining = roundNearest(total - entered);
   const balanced = remaining === 0 && entered > 0;
 
   const cashFastOptions = getFastCashOptions(total);
@@ -94,13 +95,13 @@ export default function SplitPaymentModal({
     setError("");
     const fallback = remaining > 0 ? remaining : total;
     const raw = amountInput.trim() ? parseFloat(amountInput) : fallback;
-    const amount = Math.round((raw || 0) * 100) / 100;
+    const amount = roundNearest(raw || 0);
 
     if (amount <= 0) {
       setError("Enter a valid amount");
       return;
     }
-    if (amount > remaining + 0.01) {
+    if (amount > remaining + paymentSlack()) {
       setError("Amount cannot be more than balance");
       return;
     }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getTaxSettings } from "../services/creations/taxSettingsService";
+import { currencyDecimals } from "../utils/money";
 
 export type RoundingMode = "nearest" | "up" | "down";
 
@@ -32,14 +33,21 @@ export function useTotalRoundingStep(): number {
 }
 
 // Round Off amount that brings `base` to a multiple of `step` in the direction of `mode`. 0 when no step.
-// Works in whole cents so float noise can never push Up / Down one step too far. Mirrors the backend
+// Works in whole minor units so float noise can never push Up / Down one step too far. Mirrors the backend
 // services/billing/roundOff.py.
-export function roundOffFor(base: number, step: number, mode: RoundingMode = "nearest"): number {
+export function roundOffFor(
+  base: number,
+  step: number,
+  mode: RoundingMode = "nearest",
+  decimals: number = currencyDecimals(),
+): number {
   if (!step || step <= 0) return 0;
-  const cents = Math.round((base + Number.EPSILON) * 100);
-  const stepCents = Math.round(step * 100);
+  const factor = 10 ** decimals;
+  const units = Math.round((base + Number.EPSILON) * factor);
+  const stepUnits = Math.round(step * factor);
+  if (!stepUnits) return 0; // step smaller than the currency's smallest unit
   const toStep = mode === "up" ? Math.ceil : mode === "down" ? Math.floor : Math.round;
-  const target = toStep(cents / stepCents) * stepCents;
-  if (mode === "down" && cents > 0 && target <= 0) return 0; // never round a payable away to nothing
-  return (target - cents) / 100;
+  const target = toStep(units / stepUnits) * stepUnits;
+  if (mode === "down" && units > 0 && target <= 0) return 0; // never round a payable away to nothing
+  return (target - units) / factor;
 }

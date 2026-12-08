@@ -11,6 +11,7 @@ import { getAllLedgers } from "../../../services/creations/ledgerService";
 import { getAccountGroups } from "../../../services/creations/accountGroupService";
 import Select from "../../common/Select";
 import { currencySign, formatMoney } from "../../../utils/currency";
+import { roundNearest } from "../../../utils/money";
 
 // A payout must be charged to an Expense-type ledger (Chart of Accounts) --
 // same "which groups count as Expense" rule the backend enforces in
@@ -19,7 +20,7 @@ import { currencySign, formatMoney } from "../../../utils/currency";
 // this is not the source of truth).
 type ExpenseLedgerOption = { id: number; name: string };
 
-const money = (n: number) => `${currencySign()}${formatMoney(Math.round((n || 0) * 100) / 100)}`;
+const money = (n: number) => `${currencySign()}${formatMoney(roundNearest(n || 0))}`;
 
 type View = "open" | "manage" | "close";
 
@@ -180,7 +181,7 @@ export default function ShiftModal({ open, onClose, currentShift, onShiftChanged
   // saved.
   const expected = currentShift?.running_expected_cash ?? 0;
   const countedPreview = parseFloat(closingCounted);
-  const variancePreview = isNaN(countedPreview) ? null : Math.round((countedPreview - expected) * 100) / 100;
+  const variancePreview = isNaN(countedPreview) ? null : roundNearest(countedPreview - expected);
 
   const noShiftOpen = !currentShift || currentShift.status !== "open";
 

@@ -37,3 +37,12 @@ describe("roundOffFor up / down", () => {
     expect(roundOffFor(0.6, 1, "down")).toBe(0);
   });
 });
+
+describe("roundOffFor with 3 and 0 decimals", () => {
+  it("works in the currency's smallest unit", () => {
+    expect(roundOffFor(10.023, 0.05, "nearest", 3)).toBe(-0.023);
+    expect(roundOffFor(10.023, 0.005, "up", 3)).toBe(0.002);
+    expect(roundOffFor(10.4, 1, "up", 0)).toBe(0);
+    expect(roundOffFor(10, 0.05, "nearest", 0)).toBe(0);
+  });
+});
