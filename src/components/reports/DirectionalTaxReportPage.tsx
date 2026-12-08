@@ -4,6 +4,7 @@ import type { Column } from "../Billing/NormalTable";
 import { getReportErrorMessage } from "../../services/reports/reportsService";
 import TaxReconciliationSummary from "./TaxReconciliationSummary";
 import { historicalTaxRateDisplay, type TaxReportRow } from "./taxReportPresentation";
+import { roundNearest } from "../../utils/money";
 
 const numberValue = (value: unknown) =>
   Number(String(value ?? 0).replace(/[^0-9.-]/g, "")) || 0;
@@ -95,7 +96,7 @@ export default function DirectionalTaxReportPage({
       tax += sign * Math.abs(numberValue(row[taxKey] ?? row.taxAmount));
       net += sign * Math.abs(numberValue(row.netAmount));
     }
-    const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+    const round2 = (n: number) => roundNearest(n + Number.EPSILON);
     return {
       taxableAmount: round2(taxable),
       [taxKey]: round2(tax),

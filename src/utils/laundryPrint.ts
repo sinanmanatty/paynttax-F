@@ -10,6 +10,7 @@
 import JsBarcode from "jsbarcode";
 import { printRawEscPos } from "./PrintService";
 import { resolveTokenPrint, type LayoutBlock, type TokenPrintConfig } from "./tokenPrintProfiles";
+import { currencyDecimals, roundNearest } from "./money";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -46,7 +47,7 @@ export function ascii(text: unknown): string {
 
 const pad = (text: string, width: number) => (text.length >= width ? text.slice(0, width) : text + " ".repeat(width - text.length));
 const padLeft = (text: string, width: number) => (text.length >= width ? text.slice(0, width) : " ".repeat(width - text.length) + text);
-const money = (value: unknown) => Number(value || 0).toFixed(2);
+const money = (value: unknown) => Number(value || 0).toFixed(currencyDecimals());
 
 export function wrap(text: string, width: number): string[] {
   const out: string[] = [];
@@ -500,8 +501,9 @@ function totalRows(r: Any, totalLabel: string, india = true): TotalRow[] {
   if (discount > 0) rows.push({ label: "Discount", value: `-${money(discount)}` });
   if (tax > 0) {
     const taxable = total - tax;
-    const cgst = Math.round((tax * 100) / 2) / 100;
-    const sgst = Math.round((tax - cgst) * 100) / 100;
+    const factor = 10 ** currencyDecimals();
+    const cgst = Math.round((tax * factor) / 2) / factor;
+    const sgst = roundNearest(tax - cgst);
     const pctOf = (part: number) => {
       if (taxable <= 0) return "";
       const raw = (part / taxable) * 100;

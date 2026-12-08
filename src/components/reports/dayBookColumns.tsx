@@ -3,12 +3,13 @@
 // Billing/NormalTable.tsx Column type and adjust if it uses `format` instead.
 import type { Column } from "../Billing/NormalTable";
 import { formatMoney as formatAmount } from "../../utils/currency";
+import { moneyTolerance } from "../../utils/money";
 
 // `currency` is the company's configured currency (usePrintCompanyProfile),
 // never India-specific formatting; empty until the profile has resolved.
 const formatMoney = (value: unknown, currency: string, showZero = false) => {
   const amount = Number(value ?? 0);
-  if (!showZero && Math.abs(amount) < 0.005) return "";
+  if (!showZero && Math.abs(amount) < moneyTolerance()) return "";
 
   return `${currency} ${formatAmount(amount)}`.trim();
 };

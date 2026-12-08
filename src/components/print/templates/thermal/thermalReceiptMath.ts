@@ -3,12 +3,15 @@
 // recalculated: when the saved values do not agree with each other, the
 // receipt falls back to the plainer line instead of printing its own figure.
 import type { InvoiceTemplateProps } from "../invoice/invoiceTemplateTypes";
+import { currencyDecimals, roundNearest } from "../../../../utils/money";
 
 type Data = Partial<InvoiceTemplateProps>;
 type Item = InvoiceTemplateProps["items"][number];
 
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const round2 = (n: number) => roundNearest(n + Number.EPSILON);
 const near = (a: number, b: number, tolerance: number) => Math.abs(a - b) <= tolerance + 1e-9;
+/** Allowance in smallest units of the currency (0.011 for a 2-decimal one). */
+const units = (count: number) => count / 10 ** currencyDecimals();
 const sum = (values: number[]) => values.reduce((total, n) => total + n, 0);
 
 export type LineAmounts = {
@@ -29,7 +32,7 @@ export function receiptLineAmounts(data: Data): LineAmounts {
   const gross = items.map((i) => Number(i.qty) * Number(i.price));
   const net = sum(items.map((i, n) => gross[n] - Number(i.discountAmount ?? 0)));
   const subtotal = Number(data.subtotal ?? 0);
-  if (items.length > 0 && gross.every(Number.isFinite) && near(net, subtotal, 0.011)) {
+  if (items.length > 0 && gross.every(Number.isFinite) && near(net, subtotal, units(1.1))) {
     return { amounts: gross.map(round2), subtotalLabel: "SUB TOTAL", gross: true };
   }
   const amounts = items.map((i) => Number(i.total ?? 0));
@@ -37,8 +40,8 @@ export function receiptLineAmounts(data: Data): LineAmounts {
   // Lines that carry their tax: the saved subtotal is the value before tax.
   const taxInclusive =
     Number(data.taxAmount) > 0 &&
-    !near(lines, subtotal, 0.011) &&
-    near(lines, Number(data.total ?? 0) + Number(data.discount ?? 0) - Number(data.adjustment ?? 0), 0.021);
+    !near(lines, subtotal, units(1.1)) &&
+    near(lines, Number(data.total ?? 0) + Number(data.discount ?? 0) - Number(data.adjustment ?? 0), units(2.1));
   return { amounts, subtotalLabel: taxInclusive ? "TAXABLE VALUE" : "SUB TOTAL", gross: false };
 }
 
@@ -56,13 +59,13 @@ export function receiptTaxParts(data: Data): TaxPart[] {
   for (const item of taxed) {
     const parts = item.components || [];
     const partSum = sum(parts.map((c) => Number(c.component_amount)));
-    if (parts.length === 0 || !near(partSum, Number(item.taxAmount), 0.011)) return [];
+    if (parts.length === 0 || !near(partSum, Number(item.taxAmount), units(1.1))) return [];
     for (const c of parts) {
       totals.set(c.component_name, (totals.get(c.component_name) ?? 0) + Number(c.component_amount));
     }
   }
   const result = [...totals].map(([name, amount]) => ({ name, amount: round2(amount) }));
-  return near(sum(result.map((p) => p.amount)), round2(Number(data.taxAmount)), 0.01) ? result : [];
+  return near(sum(result.map((p) => p.amount)), round2(Number(data.taxAmount)), units(1)) ? result : [];
 }
 
 export type TaxSummary = {
@@ -83,8 +86,8 @@ export function receiptTaxSummary(data: Data, taxName: string): TaxSummary | nul
 
   const taxableTotal = sum(items.map((i) => Number(i.taxableAmount)));
   const taxTotal = sum(items.map((i) => Number(i.taxAmount)));
-  if (!near(taxTotal, Number(data.taxAmount), 0.005)) return null;
-  if (!near(taxableTotal + taxTotal, Number(data.total ?? 0) - Number(data.adjustment ?? 0), 0.021)) return null;
+  if (!near(taxTotal, Number(data.taxAmount), units(0.5))) return null;
+  if (!near(taxableTotal + taxTotal, Number(data.total ?? 0) - Number(data.adjustment ?? 0), units(2.1))) return null;
 
   // At most two component columns fit the paper (CGST + SGST).
   const parts = receiptTaxParts(data);

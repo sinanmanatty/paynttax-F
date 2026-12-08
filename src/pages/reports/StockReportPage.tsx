@@ -17,6 +17,7 @@ import {
 } from "../../services/inventory/StockService";
 import Select from "../../components/common/Select";
 import { currencyCode, numberLocale } from "../../utils/currency";
+import { moneyDigits } from "../../utils/money";
 
 type StockReportRow = {
   id: number;
@@ -94,10 +95,7 @@ const printColumns = [
 
 const toNumber = (value: unknown) => Number(value ?? 0) || 0;
 const formatAmount = (value: unknown) =>
-  toNumber(value).toLocaleString(numberLocale(), {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  toNumber(value).toLocaleString(numberLocale(), moneyDigits());
 
 const resolveImageUrl = (url?: string) => {
   if (!url) return "";

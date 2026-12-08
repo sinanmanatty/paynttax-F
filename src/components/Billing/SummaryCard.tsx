@@ -174,7 +174,7 @@ export default function SummaryCard({
       case "grandTotal":
         return fmt(grandTotal);
       default:
-        return "0.00";
+        return fmt(0);
     }
   };
 

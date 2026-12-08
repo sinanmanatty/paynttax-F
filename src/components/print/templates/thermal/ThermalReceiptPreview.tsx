@@ -15,15 +15,13 @@ import {
   taxSummaryLabel,
 } from "../../../../utils/printTaxSummaryLabel";
 import { currencyCode, numberLocale } from "../../../../utils/currency";
+import { currencyDecimals, moneyDigits } from "../../../../utils/money";
 
 export function formatAmount(
   amount: number | null | undefined,
   currency?: string,
 ): string {
-  return (amount ?? 0).toLocaleString(numberLocale(currency || currencyCode()), {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  return (amount ?? 0).toLocaleString(numberLocale(currency || currencyCode()), moneyDigits(currencyDecimals(currency || currencyCode())));
 }
 
 type Props = {

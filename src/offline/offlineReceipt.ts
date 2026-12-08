@@ -1,3 +1,4 @@
+import { currencyDecimals, roundNearest } from "../utils/money";
 // Raw ESC/POS receipt for bills saved offline. Pure string building so it is unit testable;
 // the QZ Tray hand-off lives in utils/PrintService.printRawEscPos.
 const ESC = "\x1B";
@@ -9,7 +10,7 @@ const BOLD_OFF = `${ESC}E\x00`;
 const FEED = (n: number) => `${ESC}d${String.fromCharCode(n)}`;
 const CUT = `${ESC}i`;
 
-const money = (n: number) => (Math.round((n + Number.EPSILON) * 100) / 100).toFixed(2);
+const money = (n: number) => roundNearest(n + Number.EPSILON).toFixed(currencyDecimals());
 const qtyText = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/\.?0+$/, ""));
 const pad = (s: string, w: number) => (s.length >= w ? s.slice(0, w) : s + " ".repeat(w - s.length));
 const row = (l: string, r: string, w: number) => pad(l, Math.max(1, w - r.length)) + r + "\n";

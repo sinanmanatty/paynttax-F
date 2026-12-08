@@ -19,7 +19,7 @@ type Props = {
 // same as before -- there's no per-order discount_pct concept downstream.
 export default function DiscountModal({ open, subtotal, discountAmount, onConfirm, onClose }: Props) {
   const [pct, setPct] = useState("0");
-  const [amount, setAmount] = useState("0.00");
+  const [amount, setAmount] = useState(() => (0).toFixed(currencyDecimals()));
 
   useEffect(() => {
     if (!open) return;

@@ -5,6 +5,7 @@ import { withPartyIdentity } from "./printPartyIdentity";
 import { getPrintablePaymentMode, resolvePrintBankDetails } from "./printBankDetails";
 import { printableDate, savedEmployeeName } from "./savedInvoicePrint";
 import { printTaxNumberLabel } from "./taxLabels";
+import { paymentSlack, roundNearest } from "./money";
 
 type PrintableBanks = Parameters<typeof resolvePrintBankDetails>[0];
 
@@ -36,9 +37,9 @@ export function serviceTaxBreakdown(full: ServiceInvoiceOut): Array<{ label: str
       totals.set(label, (totals.get(label) || 0) + Number(c.component_amount || 0));
     }
   }
-  const rows = [...totals].map(([label, amount]) => ({ label, amount: Math.round(amount * 100) / 100 }));
+  const rows = [...totals].map(([label, amount]) => ({ label, amount: roundNearest(amount) }));
   const sum = rows.reduce((acc, row) => acc + row.amount, 0);
-  return rows.length && Math.abs(sum - Number(full.tax_amount || 0)) <= 0.01 ? rows : [];
+  return rows.length && Math.abs(sum - Number(full.tax_amount || 0)) <= paymentSlack() ? rows : [];
 }
 
 export async function buildSavedServiceInvoicePrintSnapshotWithoutParty(

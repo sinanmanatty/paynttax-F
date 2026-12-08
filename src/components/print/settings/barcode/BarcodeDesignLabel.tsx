@@ -9,6 +9,7 @@ import {
   type BarcodeLabelData,
   type CustomBarcodeField,
 } from "./barcodeDesignerTypes";
+import { currencyDecimals } from "../../../../utils/money";
 
 type Props = {
   label: BarcodeLabelData;
@@ -47,7 +48,7 @@ function formatPrice(value: number | string | null | undefined): string {
   if (value === null || value === undefined || value === "") return "";
   const numeric = Number(value);
   if (Number.isNaN(numeric)) return String(value);
-  return numeric.toFixed(2);
+  return numeric.toFixed(currencyDecimals());
 }
 
 /** A field is pulled out of the normal top-to-bottom stack and drawn at an

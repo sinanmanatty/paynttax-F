@@ -10,6 +10,7 @@ import {
   type BarcodeDesignerSettings,
   type BarcodeLabelData,
 } from "./barcodeDesignerTypes";
+import { currencyDecimals } from "../../../../utils/money";
 
 type Positioned = Pick<BarcodeContentFieldSetting, "x" | "y" | "align" | "rotation">;
 
@@ -189,7 +190,7 @@ function labelToPngBlob(
       const numeric = Number(label.price);
       const priceText = Number.isNaN(numeric)
         ? String(label.price)
-        : numeric.toFixed(2);
+        : numeric.toFixed(currencyDecimals());
       const prefix =
         fields.cursymbol.visible && fields.cursymbol.label
           ? `${fields.cursymbol.label} `
@@ -204,7 +205,7 @@ function labelToPngBlob(
     ) {
       const numeric = Number(label.taxExclusiveRate);
       render(
-        Number.isNaN(numeric) ? String(label.taxExclusiveRate) : numeric.toFixed(2),
+        Number.isNaN(numeric) ? String(label.taxExclusiveRate) : numeric.toFixed(currencyDecimals()),
         fields.taxExclusiveRate,
       );
     }
@@ -216,7 +217,7 @@ function labelToPngBlob(
     ) {
       const numeric = Number(label.minSellingRate);
       render(
-        Number.isNaN(numeric) ? String(label.minSellingRate) : numeric.toFixed(2),
+        Number.isNaN(numeric) ? String(label.minSellingRate) : numeric.toFixed(currencyDecimals()),
         fields.minSellingRate,
       );
     }
@@ -228,7 +229,7 @@ function labelToPngBlob(
     ) {
       const numeric = Number(label.maxSellingRate);
       render(
-        Number.isNaN(numeric) ? String(label.maxSellingRate) : numeric.toFixed(2),
+        Number.isNaN(numeric) ? String(label.maxSellingRate) : numeric.toFixed(currencyDecimals()),
         fields.maxSellingRate,
       );
     }

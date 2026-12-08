@@ -1,3 +1,4 @@
+import { roundNearest } from "../../utils/money";
 export interface TaxReportRow {
   docType: string;
   type?: string;
@@ -34,7 +35,7 @@ export function salesTaxReconciliation(rows: TaxReportRow[]) {
       taxReversedOnReturns += Math.abs(Number(row.outputTax ?? row.taxAmount) || 0);
     }
   }
-  const currency = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+  const currency = (value: number) => roundNearest(value + Number.EPSILON);
   return {
     grossSalesTaxable: currency(grossSalesTaxable),
     salesReturnTaxable: currency(salesReturnTaxable),

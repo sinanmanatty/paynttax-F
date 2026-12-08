@@ -9,6 +9,7 @@ import { useLanguage } from "../../i18n";
 import { todayLocalDate } from "../../utils/localDate";
 import { usePrintModal } from "../../context/PrintModalContext";
 import { numberLocale } from "../../utils/currency";
+import { moneyDigits, paymentSlack } from "../../utils/money";
 
 type TreeNode = {
   type: "group" | "ledger";
@@ -35,7 +36,7 @@ const defaultFrom = `${today.getFullYear()}-01-01`;
 const defaultTo = todayLocalDate();
 
 const fmt = (n: number | null | undefined) =>
-  Math.abs(n ?? 0).toLocaleString(numberLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  Math.abs(n ?? 0).toLocaleString(numberLocale(), moneyDigits());
 
 const flattenLedgers = (nodes: TreeNode[]): TreeNode[] => {
   const result: TreeNode[] = [];
@@ -103,7 +104,7 @@ export default function TrialBalanceReportPage() {
       rows: [
         ...flattenForPrint(data.groups || []),
         { account: "Total", debit: data.totalDebit, credit: data.totalCredit },
-        ...(Math.abs(diff) >= 0.01
+        ...(Math.abs(diff) >= paymentSlack()
           ? [
               {
                 account: "Difference",
@@ -144,7 +145,7 @@ export default function TrialBalanceReportPage() {
   };
 
   const showDifferenceRow = useMemo(
-    () => Boolean(data && Math.abs(data.difference) >= 0.01),
+    () => Boolean(data && Math.abs(data.difference) >= paymentSlack()),
     [data],
   );
 

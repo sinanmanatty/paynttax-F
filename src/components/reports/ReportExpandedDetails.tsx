@@ -4,6 +4,7 @@ import { useLanguage } from "../../i18n";
 import InventoryUnitSummary from "../inventory/InventoryUnitSummary";
 import HistoricalOfferDetails, { type HistoricalOffer } from "./HistoricalOfferDetails";
 import type { InventoryUnitSummary as Unit } from "../../services/inventory/inventoryUnitService";
+import { currencyDecimals } from "../../utils/money";
 
 type ExpandedTab = "info" | "details";
 
@@ -189,7 +190,7 @@ export default function ReportExpandedDetails({
                         {index === 0
                           ? t("Total")
                           : DETAIL_TOTAL_KEYS.includes(key)
-                            ? totals[key].toFixed(2)
+                            ? totals[key].toFixed(currencyDecimals())
                             : ""}
                       </td>
                     ))}

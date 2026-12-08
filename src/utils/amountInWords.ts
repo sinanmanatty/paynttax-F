@@ -1,3 +1,4 @@
+import { currencyDecimals } from "./money";
 // "Amount in words" for printed documents, in the company's own currency units.
 // INR counts in thousand / lakh / crore; every other currency in thousand / million / billion.
 
@@ -52,7 +53,7 @@ export function amountInWords(amount: unknown, currency: unknown): string {
   const code = String(currency ?? "").trim().toUpperCase();
   if (!Number.isFinite(value) || value <= 0 || !/^[A-Z]{3}$/.test(code)) return "";
   const units = UNITS[code];
-  const per = units?.per ?? 100;
+  const per = units?.per ?? 10 ** currencyDecimals(code);
   const total = Math.round(Number((value * per).toFixed(4)));
   if (!total || !Number.isSafeInteger(total)) return "";
   const whole = Math.floor(total / per);

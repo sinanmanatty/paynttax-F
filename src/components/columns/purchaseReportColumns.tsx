@@ -1,5 +1,6 @@
 import type { Column } from "../Billing/NormalTable";
 import type { InventoryUnitSummary } from "../../services/inventory/inventoryUnitService";
+import { currencyDecimals } from "../../utils/money";
 
 export type PurchaseReportRow = {
   id: number;
@@ -39,7 +40,7 @@ export type PurchaseReportRow = {
 };
 
 const formatReportMoney = (value: unknown) =>
-  (Number(value ?? 0) || 0).toFixed(2);
+  (Number(value ?? 0) || 0).toFixed(currencyDecimals());
 
 export const purchaseReportColumns: Column<PurchaseReportRow>[] = [
   { key: "purchaseNo", label: "PURCHASE NO", sortable: true },

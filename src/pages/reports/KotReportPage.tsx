@@ -13,6 +13,7 @@ import { getKots } from "../../services/creations/kotMasterService";
 import { getReportErrorMessage } from "../../services/reports/reportsService";
 import { getResponseList } from "../../utils/apiResponse";
 import { toLocalDateInput } from "../../utils/localDate";
+import { currencyDecimals } from "../../utils/money";
 
 type KotApiRow = {
   id?: number;
@@ -152,7 +153,7 @@ function normalizeKot(row: KotApiRow): KotReportRow {
 }
 
 function formatAmount(value: number) {
-  return value.toFixed(2);
+  return value.toFixed(currencyDecimals());
 }
 
 export default function KotReportPage() {

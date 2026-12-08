@@ -1,5 +1,6 @@
 import { NEUTRAL_FALLBACK_CURRENCY } from "../../../../utils/currencyFromCountry";
-import { numberLocale } from "../../../../utils/currency";
+import { currencyCode, numberLocale } from "../../../../utils/currency";
+import { currencyDecimals, moneyDigits } from "../../../../utils/money";
 
 export type InvoiceItemTaxComponent = {
   component_name: string;
@@ -165,10 +166,7 @@ export const formatMoney = (
   // last-resort neutral default.
   currency: string = NEUTRAL_FALLBACK_CURRENCY,
 ) =>
-  `${currency} ${(amount ?? 0).toLocaleString(numberLocale(currency), {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+  `${currency} ${(amount ?? 0).toLocaleString(numberLocale(currency), moneyDigits(currencyDecimals(currency || currencyCode())))}`;
 
 /**
  * Tax Component invoice display rule: instead of a single "GST 18%" figure,

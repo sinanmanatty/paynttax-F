@@ -20,10 +20,11 @@ import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
 import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import { currencyCode, numberLocale } from "../../utils/currency";
+import { moneyDigits } from "../../utils/money";
 
 const toNumber = (value: unknown) => Number(value ?? 0) || 0;
 const formatAmount = (value: unknown) =>
-  toNumber(value).toLocaleString(numberLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  toNumber(value).toLocaleString(numberLocale(), moneyDigits());
 const formatDate = (value: string) => {
   if (!value) return "-";
   const date = new Date(value);

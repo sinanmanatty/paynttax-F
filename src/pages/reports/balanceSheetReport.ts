@@ -1,4 +1,5 @@
 import { numberLocale } from "../../utils/currency";
+import { moneyDigits, moneyTolerance, roundNearest } from "../../utils/money";
 
 // Pure helpers for BalanceSheetReportPage. Display mapping only: every figure
 // comes straight from the backend response (reportsRepository.get_balance_sheet);
@@ -91,16 +92,13 @@ export type BalanceSheetModel = {
 // Negative amounts in accounting parentheses, e.g. "(8,814.50)".
 export const fmt = (n: number | null | undefined) => {
   const num = n ?? 0;
-  const abs = Math.abs(num).toLocaleString(numberLocale(), {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  const abs = Math.abs(num).toLocaleString(numberLocale(), moneyDigits());
   return num < 0 ? `(${abs})` : abs;
 };
 
 const num = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
-const nonZero = (n: number) => Math.abs(n) >= 0.005;
+const round2 = (n: number) => roundNearest(n + Number.EPSILON);
+const nonZero = (n: number) => Math.abs(n) >= moneyTolerance();
 
 export function buildBalanceSheetModel(data: BalanceSheetData): BalanceSheetModel {
   const a = data.assets ?? {};
