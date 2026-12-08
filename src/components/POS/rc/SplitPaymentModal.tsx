@@ -3,7 +3,7 @@ import CommonModal from "../CommonModal";
 import type { PaymentMode, SplitAmounts } from "./ActionControls";
 import { getFastCashOptions } from "../../../utils/fastCash";
 import { currencySign, formatMoney } from "../../../utils/currency";
-import { currencyDecimals, paymentSlack, roundNearest } from "../../../utils/money";
+import { currencyDecimals, moneyStep, moneyTolerance, paymentSlack, roundNearest } from "../../../utils/money";
 
 const MODE_TABS: { key: PaymentMode; label: string }[] = [
   { key: "CASH", label: "Cash" },
@@ -78,7 +78,7 @@ export default function SplitPaymentModal({
         .filter((row) => row.mode === tab.key)
         .reduce((s, row) => s + row.amount, 0);
       const current = parseFloat(splitAmounts[tab.key]) || 0;
-      if (Math.abs(sum - current) > 0.001) {
+      if (Math.abs(sum - current) > Math.min(0.001, moneyTolerance())) {
         onAmountChange(tab.key, sum ? sum.toFixed(currencyDecimals()) : "");
       }
     });
@@ -152,7 +152,7 @@ export default function SplitPaymentModal({
           <input
             type="number"
             min="0"
-            step="0.01"
+            step={moneyStep()}
             inputMode="decimal"
             placeholder={`0.00 (blank = ${money(Math.max(remaining, 0))})`}
             value={amountInput}

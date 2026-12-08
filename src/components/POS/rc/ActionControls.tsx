@@ -2,6 +2,7 @@ import type { ActiveRole } from "../../../store/posOrderStore";
 import { useAuthStore } from "../../../store/authStore";
 import Select from "../../common/Select";
 import { currencySign, formatMoney } from "../../../utils/currency";
+import { roundNearest } from "../../../utils/money";
 
 export type PaymentMode = "CASH" | "BANK" | "CREDIT";
 type BankOption = { id: number; name: string };
@@ -80,7 +81,7 @@ const MODE_TABS: { key: PaymentMode; label: string }[] = [
 const TAB_INACTIVE = "border border-slate-300 bg-white text-slate-600 hover:bg-slate-50";
 const TAB_ACTIVE = "border border-slate-600 bg-slate-600 text-white";
 
-const money = (n: number) => `${currencySign()}${formatMoney(Math.round(n * 100) / 100)}`;
+const money = (n: number) => `${currencySign()}${formatMoney(roundNearest(n))}`;
 
 export default function ActionControls({
   activeRole,
@@ -124,7 +125,7 @@ export default function ActionControls({
     (sum, mode) => sum + (parseFloat(splitAmounts[mode]) || 0),
     0,
   );
-  const splitRemaining = Math.round((total - splitEntered) * 100) / 100;
+  const splitRemaining = roundNearest(total - splitEntered);
   const splitBreakdown = MODE_TABS.filter((tab) => (parseFloat(splitAmounts[tab.key]) || 0) > 0)
     .map((tab) => `${tab.label} ${money(parseFloat(splitAmounts[tab.key]) || 0)}`)
     .join(" + ");

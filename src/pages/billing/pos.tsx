@@ -93,6 +93,7 @@ import { backdropDismiss } from "../../utils/backdropDismiss";
 import { resolveBatchPrice } from "../../utils/batchPricing";
 import { getInventoryFeatures, resolvePrice } from "../../services/inventory/uomV3Service";
 import { formatMoney } from "../../utils/currency";
+import { currencyDecimals, moneyStep } from "../../utils/money";
 
 const normalizeText = (value: any) =>
   String(value || "")
@@ -2461,7 +2462,7 @@ function CartItemEditModal({
       qty: String(qty),
       unit: item.unit || "Nos",
       discountPct: String(discountPct),
-      discountAmount: ((amount * discountPct) / 100).toFixed(2),
+      discountAmount: ((amount * discountPct) / 100).toFixed(currencyDecimals()),
       specification: item.specification || "",
     });
   }, [item]);
@@ -2474,7 +2475,7 @@ function CartItemEditModal({
     setForm((prev) => ({
       ...prev,
       discountPct: value,
-      discountAmount: ((amount * pct) / 100).toFixed(2),
+      discountAmount: ((amount * pct) / 100).toFixed(currencyDecimals()),
     }));
   };
 
@@ -2563,7 +2564,7 @@ function CartItemEditModal({
           <input
             type="number"
             min="0"
-            step="0.01"
+            step={moneyStep()}
             value={form.price}
             onChange={(event) =>
               setForm((prev) => ({ ...prev, price: event.target.value }))
@@ -2630,7 +2631,7 @@ function CartItemEditModal({
           <input
             type="number"
             min="0"
-            step="0.01"
+            step={moneyStep()}
             value={form.discountAmount}
             onChange={(event) => updateDiscountAmount(event.target.value)}
             className={fieldCls}

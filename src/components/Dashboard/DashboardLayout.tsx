@@ -64,6 +64,7 @@ import {
   getSalesReturnReport,
 } from "../../services/reports/reportsService";
 import { numberLocale } from "../../utils/currency";
+import { moneyDigits, roundNearest } from "../../utils/money";
 
 type Props = {
   config: DashboardRoleConfig;
@@ -101,10 +102,7 @@ const trendRangeDescriptions: Record<DashboardTrendRange, string> = {
 };
 
 function money(value: number | undefined) {
-  return (value ?? 0).toLocaleString(numberLocale(), {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  return (value ?? 0).toLocaleString(numberLocale(), moneyDigits());
 }
 
 function compactMoney(value: number | undefined) {
@@ -217,8 +215,8 @@ function mergePointsWithReturns(
 
     if (type === "purchase") {
       const gross = Number(p.purchase || 0);
-      const returns = Math.round(returnAmount * 100) / 100;
-      const net = Math.max(0, Math.round((gross - returns) * 100) / 100);
+      const returns = roundNearest(returnAmount);
+      const net = Math.max(0, roundNearest(gross - returns));
       return {
         ...p,
         grossPurchase: gross,
@@ -227,8 +225,8 @@ function mergePointsWithReturns(
       };
     } else {
       const gross = Number(p.sales || 0);
-      const returns = Math.round(returnAmount * 100) / 100;
-      const net = Math.max(0, Math.round((gross - returns) * 100) / 100);
+      const returns = roundNearest(returnAmount);
+      const net = Math.max(0, roundNearest(gross - returns));
       return {
         ...p,
         grossSales: gross,

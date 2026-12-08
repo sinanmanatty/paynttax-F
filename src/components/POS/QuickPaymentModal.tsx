@@ -8,6 +8,7 @@ import { todayLocalDate } from "../../utils/localDate";
 import { getTenantCurrency } from "../../utils/printCompanyProfile";
 import Select from "../common/Select";
 import { currencyCode } from "../../utils/currency";
+import { roundNearest } from "../../utils/money";
 
 // Same expense-side account groups used by the app's Chart of Accounts
 // (services/seedAccountGroups.py) -- anything under these is a valid
@@ -96,7 +97,7 @@ export default function QuickPaymentModal({ open, onClose }: QuickPaymentModalPr
       return;
     }
 
-    const roundedAmt = Math.round(amt * 100) / 100;
+    const roundedAmt = roundNearest(amt);
 
     try {
       setSaving(true);

@@ -25,6 +25,7 @@ import {
   type PeriodicCloseVoucher,
 } from "../../services/accounting/periodicCloseService";
 import { currencyMark, currencySign, numberLocale } from "../../utils/currency";
+import { moneyDigits, paymentSlack } from "../../utils/money";
 
 const formatLocalDate = (date: Date) => {
   const year = date.getFullYear();
@@ -36,10 +37,7 @@ const formatLocalDate = (date: Date) => {
 const today = () => formatLocalDate(new Date());
 
 const money = (val: number | undefined | null) =>
-  Number(val || 0).toLocaleString(numberLocale(), {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  Number(val || 0).toLocaleString(numberLocale(), moneyDigits());
 
 export default function PeriodicInventoryClosePage() {
   const [asOfDate, setAsOfDate] = useState(today());
@@ -286,7 +284,7 @@ export default function PeriodicInventoryClosePage() {
 
               {/* Proposed Adjustment */}
               <div className={`p-4 rounded-xl border shadow-sm ${
-                Math.abs(statusData.unposted_difference) < 0.01
+                Math.abs(statusData.unposted_difference) < paymentSlack()
                   ? "bg-emerald-50/50 border-emerald-200"
                   : "bg-blue-50/50 border-blue-200"
               }`}>
@@ -294,7 +292,7 @@ export default function PeriodicInventoryClosePage() {
                   Proposed Adjustment
                 </span>
                 <div className={`mt-2 text-2xl font-bold ${
-                  Math.abs(statusData.unposted_difference) < 0.01 ? "text-emerald-700" : "text-[#0146AD]"
+                  Math.abs(statusData.unposted_difference) < paymentSlack() ? "text-emerald-700" : "text-[#0146AD]"
                 }`}>
                   {statusData.unposted_difference >= 0 ? "+" : ""}
                   {currencySign()}{money(statusData.unposted_difference)}

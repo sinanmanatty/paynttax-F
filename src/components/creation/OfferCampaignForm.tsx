@@ -5,6 +5,7 @@ import OfferProductMultiSelect, { type OfferProductOption } from "./OfferProduct
 import { getProducts } from "../../services/creations/productService";
 import { getAllLedgers } from "../../services/creations/ledgerService";
 import { getResponseList } from "../../utils/apiResponse";
+import { moneyStep } from "../../utils/money";
 
 interface OfferCampaignFormProps {
   mode?: "create" | "edit";
@@ -353,7 +354,7 @@ export default function OfferCampaignForm({
           <input
             className={`input ${discountValueInvalid ? "border-red-300" : ""}`}
             type="number"
-            step="0.01"
+            step={formData.default_discount_type === "PERCENTAGE" ? "0.01" : moneyStep()}
             min="0"
             max={formData.default_discount_type === "PERCENTAGE" ? 100 : undefined}
             name="default_discount_value"

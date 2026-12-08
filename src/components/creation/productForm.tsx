@@ -27,6 +27,7 @@ import SearchableSelect from "../common/SearchableSelect";
 import Select from "../common/Select";
 // @ts-expect-error UOM v3 unit picker is authored in JavaScript; its props are typed at each call site.
 import UnitQuantityPicker from "../inventory/UnitQuantityPicker";
+import { currencyDecimals } from "../../utils/money";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -340,7 +341,8 @@ export const belowCostInfo = (
   const loss = cost - sell;
   return { loss, lossPct: (loss / cost) * 100 };
 };
-const moneyString = (value: number) => String(parseFloat((value || 0).toFixed(2)));
+const percentString = (value: number) => String(parseFloat((value || 0).toFixed(2)));
+const moneyString = (value: number) => String(parseFloat((value || 0).toFixed(currencyDecimals())));
 
 // ─── Portion/Size grid (Distinct-SKU model, 2026-09-03) ────────────────────
 // Local, string-backed mirror of ProductVariantRow (same string-input
@@ -451,7 +453,7 @@ export const calculatePricing = (next: typeof DEFAULT, changedField?: string) =>
       // typed field kept showing the real negative value was the bug; now
       // every derived field reflects the same negative margin consistently.
       marginPct = cost > 0 ? (marginAmount / cost) * 100 : 0;
-      derived.margin_percent = moneyString(marginPct);
+      derived.margin_percent = percentString(marginPct);
       derived.margin_amount = moneyString(marginAmount);
       derived.selling_price_exc_tax = moneyString(sellingExc);
       break;
@@ -460,7 +462,7 @@ export const calculatePricing = (next: typeof DEFAULT, changedField?: string) =>
       marginAmount = sellingExc - cost;
       marginPct = cost > 0 ? (marginAmount / cost) * 100 : 0;
       sellingInc = sellingIncFromExc(sellingExc, cost, taxPct, taxOnMargin);
-      derived.margin_percent = moneyString(marginPct);
+      derived.margin_percent = percentString(marginPct);
       derived.margin_amount = moneyString(marginAmount);
       derived.selling_price_inc_tax = moneyString(sellingInc);
       break;
@@ -469,7 +471,7 @@ export const calculatePricing = (next: typeof DEFAULT, changedField?: string) =>
       marginPct = cost > 0 ? (marginAmount / cost) * 100 : 0;
       sellingExc = cost + marginAmount;
       sellingInc = sellingIncFromExc(sellingExc, cost, taxPct, taxOnMargin);
-      derived.margin_percent = moneyString(marginPct);
+      derived.margin_percent = percentString(marginPct);
       derived.selling_price_exc_tax = moneyString(sellingExc);
       derived.selling_price_inc_tax = moneyString(sellingInc);
       break;

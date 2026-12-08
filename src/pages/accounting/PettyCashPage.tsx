@@ -22,6 +22,7 @@ import SearchableSelect from "../../components/common/SearchableSelect";
 import Select from "../../components/common/Select";
 import { useAuthStore } from "../../store/authStore";
 import { currencySign, formatMoney } from "../../utils/currency";
+import { moneyStep } from "../../utils/money";
 
 // Same "which Chart-of-Accounts groups count as Expense" rule the backend
 // enforces (ShiftRepository._resolve_expense_ledger) and ShiftModal.tsx's
@@ -415,7 +416,7 @@ export default function PettyCashPage() {
             <input
               type="number"
               min="0"
-              step="0.01"
+              step={moneyStep()}
               inputMode="decimal"
               placeholder="0.00"
               value={amount}

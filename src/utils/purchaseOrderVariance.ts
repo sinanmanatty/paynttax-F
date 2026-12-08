@@ -1,3 +1,4 @@
+import { roundNearest } from "./money";
 // ACC-06H2B: Purchase Order vs Purchase Invoice variance (informational only -- never blocks a conversion).
 //
 // The invoice is always calculated from its own inputs under the current policy (header trade discount allocated
@@ -29,7 +30,7 @@ export interface PurchaseOrderVariance {
 const money2 = (value: number): number => {
   const n = Number(value);
   if (!Number.isFinite(n)) return 0;
-  return Math.round((Math.abs(n) + Number.EPSILON) * 100) / 100 * (n < 0 ? -1 : 1);
+  return roundNearest(Math.abs(n) + Number.EPSILON) * (n < 0 ? -1 : 1);
 };
 
 /** Reads the prefill-from-PO response (purchase_order_total / _tax_amount / _tax_calc_version). null when the

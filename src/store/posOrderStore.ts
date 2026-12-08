@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { roundNearest } from "../utils/money";
 
 // One item as returned by createKot()'s response (repository/billing/
 // KotRepository.py::create_kot's `items` list) -- only the fields
@@ -495,7 +496,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
           product_code: undefined,
           qty: 1,
           unit: "Nos",
-          rate: Math.round(Number(amount) * 100) / 100,
+          rate: roundNearest(Number(amount)),
           tax_pct: 0,
           discount_pct: 0,
           sentToKot: false,
@@ -510,7 +511,7 @@ export const usePosOrderStore = create<PosOrderState>()((set) => ({
     set((state) => ({
       cart: state.cart.map((line) =>
         line.line_key === lineKey
-          ? { ...line, rate: Math.round(Number(amount) * 100) / 100 }
+          ? { ...line, rate: roundNearest(Number(amount)) }
           : line,
       ),
     }));

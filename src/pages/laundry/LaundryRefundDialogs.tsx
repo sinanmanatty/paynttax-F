@@ -11,6 +11,7 @@ import { apiErrorMessage } from "../../utils/apiError";
 import { laundryApi, newRequestKey, type LaundryAny } from "../../services/laundry/laundryService";
 import { btnDanger, btnPrimary, btnSecondary } from "./LaundryCommon";
 import { money } from "./laundryFormat";
+import { currencyDecimals, moneyStep, roundNearest } from "../../utils/money";
 
 type Method = { method: string; bankId: number | null };
 
@@ -290,7 +291,7 @@ export function ReturnDamageDialog({ order, payment, canRefund, onDone, onClose 
   const unpaid = Number(order.balance || 0);
   const value = mode === "return" ? tickedValue : num > 0 ? num : 0;
   const cleared = Math.min(value, unpaid);
-  const payable = Math.max(Math.round((value - cleared) * 100) / 100, 0);
+  const payable = Math.max(roundNearest(value - cleared), 0);
   const settledByBalance = value > 0 && payable <= 0.009;
   const walkIn = !!order.walk_in_customer;
   const choose = settledByBalance ? "credit" : walkIn ? "refund" : how;
@@ -395,7 +396,7 @@ export function ReturnDamageDialog({ order, payment, canRefund, onDone, onClose 
                     const next = e.target.checked ? [...ids, p.id] : ids.filter((i) => i !== p.id);
                     setIds(next);
                     const sum = delivered.filter((d) => next.includes(d.id)).reduce((t, d) => t + Number(d.value || 0), 0);
-                    setAmount(sum > 0 ? String((order.can_override ? sum : Math.min(sum, limit)).toFixed(2)) : "");
+                    setAmount(sum > 0 ? String((order.can_override ? sum : Math.min(sum, limit)).toFixed(currencyDecimals())) : "");
                   }} />
                   <span className="flex-1">{p.garment_label || `Piece ${p.piece_seq}`}</span>
                   <span className="text-slate-500">{money(p.value || 0)}</span>
@@ -406,7 +407,7 @@ export function ReturnDamageDialog({ order, payment, canRefund, onDone, onClose 
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="return-amount">Compensation amount * (up to {money(limit)})</label>
-            <input id="return-amount" type="number" min="0" step="0.01" className={`${inputCls} h-10`} value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <input id="return-amount" type="number" min="0" step={moneyStep()} className={`${inputCls} h-10`} value={amount} onChange={(e) => setAmount(e.target.value)} />
             {num > limit + 0.001 ? (
               order.can_override ? (
                 <label className="mt-1 flex items-center gap-2 text-xs text-amber-700">

@@ -17,6 +17,7 @@ import { laundryApi, type LaundryAny } from "../../services/laundry/laundryServi
 import { apiErrorMessage } from "../../utils/apiError";
 import { STATUS_LABEL, money, paymentLabel } from "./laundryFormat";
 import { numberLocale } from "../../utils/currency";
+import { roundNearest } from "../../utils/money";
 
 type ReportDef = {
   title: string;
@@ -123,7 +124,7 @@ export default function LaundryReportsPage() {
         const list: LaundryAny[] = Array.isArray(data?.rows) ? data.rows : [];
         // The server's "paid" is money actually received; only rows without it fall back to total minus balance.
         setRows(list.map((r) => (!("paid" in r) && "grand_total" in r && "balance" in r
-          ? { ...r, paid: Math.round((Number(r.grand_total || 0) - Number(r.balance || 0)) * 100) / 100 }
+          ? { ...r, paid: roundNearest(Number(r.grand_total || 0) - Number(r.balance || 0)) }
           : r)));
       })
       .catch((err) => {

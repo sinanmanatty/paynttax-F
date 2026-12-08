@@ -12,6 +12,7 @@ import {
   type PosOrderMode,
 } from "../../../services/billing/posOrderService";
 import { currencyMark, currencySign, formatMoney } from "../../../utils/currency";
+import { moneyStep } from "../../../utils/money";
 
 export type LegacyCharge = {
   line_key: string;
@@ -431,8 +432,8 @@ export default function AdditionalCharges({
                   <input
                     type="number"
                     inputMode="decimal"
-                    min="0.01"
-                    step="0.01"
+                    min={moneyStep()}
+                    step={moneyStep()}
                     placeholder="0.00"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}

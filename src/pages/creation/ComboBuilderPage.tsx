@@ -23,6 +23,7 @@ import {
   type BundleItemPayload,
 } from "../../services/inventory/bundleService";
 import { currencySign, formatMoney } from "../../utils/currency";
+import { moneyStep } from "../../utils/money";
 
 // Same price-field fallback order pos.tsx's normalizeProduct uses -- kept
 // identical so "Standard Price" here always agrees with what the product
@@ -364,7 +365,7 @@ export default function ComboBuilderPage({ sectionTabs }: { sectionTabs?: React.
               <input
                 type="number"
                 min="0"
-                step="0.01"
+                step={moneyStep()}
                 inputMode="decimal"
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}

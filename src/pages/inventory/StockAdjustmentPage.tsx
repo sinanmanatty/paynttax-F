@@ -61,6 +61,7 @@ import UnitQuantityPicker from "../../components/inventory/UnitQuantityPicker";
 import { useAuthStore } from "../../store/authStore";
 import { canWrite } from "../../utils/permissionAliases";
 import { numberLocale } from "../../utils/currency";
+import { moneyDigits } from "../../utils/money";
 
 type LineRow = {
   key: string;
@@ -128,7 +129,7 @@ const emptyRow = (): LineRow => ({
 
 const toNumber = (value: unknown) => Number(value ?? 0) || 0;
 const formatAmount = (value: unknown) =>
-  toNumber(value).toLocaleString(numberLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  toNumber(value).toLocaleString(numberLocale(), moneyDigits());
 
 export default function StockAdjustmentPage() {
   const navigate = useNavigate();

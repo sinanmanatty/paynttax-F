@@ -1,3 +1,4 @@
+import { roundNearest } from "./money";
 /**
  * Footer totals for list tables.
  *
@@ -49,7 +50,7 @@ export function computeDirectionTotals<T extends object>(
   }
 
   return {
-    totalReceived: Math.round(totalReceived * 100) / 100,
-    totalIssued: Math.round(totalIssued * 100) / 100,
+    totalReceived: roundNearest(totalReceived),
+    totalIssued: roundNearest(totalIssued),
   };
 }

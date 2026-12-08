@@ -8,6 +8,7 @@ import { getAllCustomers } from "../../services/creations/customerService";
 import { getAllSuppliers } from "../../services/creations/supplierService";
 import { getResponseList } from "../../utils/apiResponse";
 import { numberLocale } from "../../utils/currency";
+import { moneyDigits, moneyTolerance } from "../../utils/money";
 
 type CashBankRow = {
   key: string;
@@ -24,7 +25,7 @@ type PartySummary = {
 };
 
 const fmt = (n: number) =>
-  n.toLocaleString(numberLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  n.toLocaleString(numberLocale(), moneyDigits());
 
 export default function AdminFinancialPosition() {
   const [accounts, setAccounts] = useState<CashBankRow[]>([]);
@@ -77,7 +78,7 @@ export default function AdminFinancialPosition() {
         let receivableCount = 0;
         for (const c of customers) {
           const bal = Number(c.current_ledger_balance ?? 0);
-          if (bal > 0.005) {
+          if (bal > moneyTolerance()) {
             receivables += bal;
             receivableCount += 1;
           }
@@ -88,7 +89,7 @@ export default function AdminFinancialPosition() {
         let payableCount = 0;
         for (const s of suppliers) {
           const bal = Number(s.current_ledger_balance ?? 0);
-          if (bal < -0.005) {
+          if (bal < -moneyTolerance()) {
             payables += Math.abs(bal);
             payableCount += 1;
           }

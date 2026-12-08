@@ -11,7 +11,7 @@ import { getAllLedgers } from "../../../services/creations/ledgerService";
 import { getAccountGroups } from "../../../services/creations/accountGroupService";
 import Select from "../../common/Select";
 import { currencySign, formatMoney } from "../../../utils/currency";
-import { roundNearest } from "../../../utils/money";
+import { moneyStep, roundNearest } from "../../../utils/money";
 
 // A payout must be charged to an Expense-type ledger (Chart of Accounts) --
 // same "which groups count as Expense" rule the backend enforces in
@@ -203,7 +203,7 @@ export default function ShiftModal({ open, onClose, currentShift, onShiftChanged
             <input
               type="number"
               min="0"
-              step="0.01"
+              step={moneyStep()}
               inputMode="decimal"
               placeholder="0.00"
               value={openingFloat}
@@ -248,7 +248,7 @@ export default function ShiftModal({ open, onClose, currentShift, onShiftChanged
             <input
               type="number"
               min="0"
-              step="0.01"
+              step={moneyStep()}
               inputMode="decimal"
               placeholder="0.00"
               value={closingCounted}
@@ -346,7 +346,7 @@ export default function ShiftModal({ open, onClose, currentShift, onShiftChanged
               <input
                 type="number"
                 min="0"
-                step="0.01"
+                step={moneyStep()}
                 inputMode="decimal"
                 placeholder="Amount"
                 value={moveAmount}

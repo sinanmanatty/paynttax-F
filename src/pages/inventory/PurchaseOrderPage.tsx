@@ -44,6 +44,7 @@ import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } fr
 import { printBranchOf } from "../../utils/printBranch";
 import { ADMIN_BRANCH_VIEW_ONLY_HINT, useAdminBranchViewOnly } from "../../store/useAdminBranchViewOnly";
 import { currencyCode, formatMoney } from "../../utils/currency";
+import { paymentSlack } from "../../utils/money";
 
 function InfoCell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -338,7 +339,7 @@ export default function PurchaseOrderPage() {
     const splits = formState.payments || [];
     if (splits.length > 0) {
       const paid = splits.reduce((sum: number, payment: any) => sum + payment.amount, 0);
-      if (Math.abs(paid - grandTotal) > 0.01) {
+      if (Math.abs(paid - grandTotal) > paymentSlack()) {
         toast.error(`Split payments (${formatMoney(paid)}) must equal Grand Total (${formatMoney(grandTotal)})`);
         return false;
       }

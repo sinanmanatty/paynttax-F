@@ -14,6 +14,7 @@ import {
   type InvoicePaymentSplit,
 } from "./invoicePaymentMapping";
 import { formatMoney } from "../../utils/currency";
+import { paymentSlack } from "../../utils/money";
 
 export type ServiceFormItem = {
   product_id?: number;
@@ -143,7 +144,7 @@ export function validateServiceInvoiceForm(input: {
   const splits = input.payments || [];
   if (splits.length > 0) {
     const paid = splits.reduce((sum, p) => sum + Number(p.amount || 0), 0);
-    if (Math.abs(paid - input.grandTotal) > 0.01) {
+    if (Math.abs(paid - input.grandTotal) > paymentSlack()) {
       return `Split payments (${formatMoney(paid)}) must equal Grand Total (${formatMoney(input.grandTotal)})`;
     }
   }

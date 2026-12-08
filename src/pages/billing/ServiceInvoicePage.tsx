@@ -45,6 +45,7 @@ import {
   type SubmissionAttempt,
 } from "./serviceInvoicePayload";
 import { formatMoney } from "../../utils/currency";
+import { paymentSlack } from "../../utils/money";
 
 // SI-0 containment (2026-10-28) removed the old browser-only save: it wrote
 // to one localStorage key shared by every tenant on the browser, with no
@@ -373,7 +374,7 @@ export default function ServiceInvoicePage() {
     attemptRef.current = null;
     setLastSaved(saved);
     toast.success(`Service invoice ${saved.invoice_no} saved`);
-    if (Math.abs(Number(saved.grand_total) - grandTotal) > 0.01) {
+    if (Math.abs(Number(saved.grand_total) - grandTotal) > paymentSlack()) {
       toast(
         `Saved total ${formatMoney(Number(saved.grand_total))} differs from the on-screen total ` +
           `${formatMoney(grandTotal)}. The saved (server) amounts are authoritative.`,

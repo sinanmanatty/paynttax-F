@@ -65,6 +65,7 @@ import { historicalInvoiceRows } from "../../pages/billing/invoiceEditSafety";
 import HistoricalInvoiceRows from "./HistoricalInvoiceRows";
 import { previewSourceReturn, type SourceLine } from "../../utils/purchaseReturnSourcePreview";
 import { formatMoney } from "../../utils/currency";
+import { currencyDecimals } from "../../utils/money";
 
 // Batches originate on the purchase side — only these document types get
 // the "Create New Batch" option; everywhere else (sales side) can only
@@ -2100,7 +2101,7 @@ export default function ProductTable({
     );
 
   const fmt = (v: string | number | boolean) =>
-    typeof v === "number" ? v.toFixed(2) : String(v);
+    typeof v === "number" ? v.toFixed(currencyDecimals()) : String(v);
 
   return (
     <div className="space-y-0">

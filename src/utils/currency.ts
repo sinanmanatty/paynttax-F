@@ -3,6 +3,7 @@
 // Reused anywhere a rupee amount or accounting balance needs display.
 
 import { getTenantId } from "./tenant";
+import { currencyDecimals, moneyDigits } from "./money";
 
 /** Digit grouping follows the currency, never the PC's language settings:
  *  INR uses lakh/crore (12,34,567.50), every other currency 1,234,567.50. */
@@ -14,10 +15,7 @@ export function numberLocale(code: string = currencyCode()): string {
  *  grouped by currency. Never use the result as an input value or payload. */
 export function formatMoney(val: unknown, code?: string): string {
   const n = Number(val) || 0;
-  return n.toLocaleString(numberLocale(code || currencyCode()), {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  return n.toLocaleString(numberLocale(code || currencyCode()), moneyDigits(currencyDecimals(code || currencyCode())));
 }
 
 /**

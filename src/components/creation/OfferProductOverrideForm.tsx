@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import ProductSearchInput from "../common/ProductSearchInput";
 import type { OfferCampaign, OfferCampaignProduct } from "../../types/creationTable";
 import { numberLocale } from "../../utils/currency";
+import { moneyDigits, moneyStep } from "../../utils/money";
 
 interface OfferProductOverrideFormProps {
   mode?: "create" | "edit";
@@ -157,7 +158,7 @@ export default function OfferProductOverrideForm({
         <p className="flex justify-between text-slate-600">
           <span>Normal Rate</span>
           <span className="font-semibold text-[#081b3f]">
-            {normalRate.toLocaleString(numberLocale(), { minimumFractionDigits: 2 })}
+            {normalRate.toLocaleString(numberLocale(), moneyDigits())}
           </span>
         </p>
       </div>
@@ -180,7 +181,7 @@ export default function OfferProductOverrideForm({
           <input
             className={`input ${rateInvalid ? "border-red-300" : ""}`}
             type="number"
-            step="0.01"
+            step={moneyStep()}
             min="0"
             value={offerRate}
             onChange={(e) => handleRateChange(e.target.value)}
@@ -189,7 +190,7 @@ export default function OfferProductOverrideForm({
       </div>
       {rateInvalid && (
         <p className="text-xs text-red-600">
-          Offer rate cannot exceed the normal rate ({normalRate.toLocaleString(numberLocale(), { minimumFractionDigits: 2 })}).
+          Offer rate cannot exceed the normal rate ({normalRate.toLocaleString(numberLocale(), moneyDigits())}).
         </p>
       )}
 

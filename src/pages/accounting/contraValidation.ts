@@ -1,3 +1,4 @@
+import { currencyDecimals } from "../../utils/money";
 type Row = {
   type: "Debit" | "Credit";
   ledgerId: number | null;
@@ -5,13 +6,15 @@ type Row = {
   creditAmount: number;
 };
 
-const isTwoDecimals = (n: number) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6;
+const fitsDecimals = (n: number, factor: number) => Math.abs(n * factor - Math.round(n * factor)) < 1e-6;
 
 /** Client-side Contra rules (the backend enforces the same ones). Returns an
  *  error message, or null when the rows look postable. Eligibility of the
  *  accounts themselves (Cash/Bank, tenant-owned) is guaranteed by the ledger
  *  list the selector is fed from and re-checked server-side. */
 export function validateContraRows(rows: Row[]): string | null {
+  const decimals = currencyDecimals();
+  const factor = 10 ** decimals;
   let debitCents = 0;
   let creditCents = 0;
   const debitLedgers = new Set<number>();
@@ -22,12 +25,14 @@ export function validateContraRows(rows: Row[]): string | null {
     if (!row.ledgerId && amount === 0) continue; // untouched blank row is ignored
     if (!row.ledgerId) return "Choose a Cash/Bank account for every row with an amount";
     if (!(amount > 0)) return "Enter a positive amount for every selected account";
-    if (!isTwoDecimals(amount)) return "Amounts can have at most 2 decimal places";
+    if (!fitsDecimals(amount, factor)) {
+      return decimals ? `Amounts can have at most ${decimals} decimal places` : "Amounts cannot have decimals";
+    }
     if (row.type === "Debit") {
-      debitCents += Math.round(amount * 100);
+      debitCents += Math.round(amount * factor);
       debitLedgers.add(row.ledgerId);
     } else {
-      creditCents += Math.round(amount * 100);
+      creditCents += Math.round(amount * factor);
       creditLedgers.add(row.ledgerId);
     }
   }

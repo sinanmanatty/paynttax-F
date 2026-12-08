@@ -54,6 +54,7 @@ import {
 import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 import { printBranchOf } from "../../utils/printBranch";
 import { formatMoney } from "../../utils/currency";
+import { paymentSlack } from "../../utils/money";
 
 const Field = BillingField;
 
@@ -381,7 +382,7 @@ export default function ProformaInvoicePage() {
     const splits = formState.payments || [];
     if (splits.length > 0) {
       const paid = splits.reduce((s: number, p: any) => s + p.amount, 0);
-      if (Math.abs(paid - grandTotal) > 0.01) {
+      if (Math.abs(paid - grandTotal) > paymentSlack()) {
         toast.error(`Split payments (${formatMoney(paid)}) must equal Grand Total (${formatMoney(grandTotal)})`);
         return false;
       }

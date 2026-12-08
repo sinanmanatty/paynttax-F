@@ -1,5 +1,6 @@
 import { useState } from "react";
 import CommonModal from "./CommonModal";
+import { currencyDecimals } from "../../utils/money";
 
 interface DiscountModalProps {
   open: boolean;
@@ -20,7 +21,7 @@ export function DiscountModal({
   const handlePercentChange = (val: string) => {
     setDiscountPercent(val);
     const pct = parseFloat(val) || 0;
-    setDiscountAmount(((subTotal * pct) / 100).toFixed(2));
+    setDiscountAmount(((subTotal * pct) / 100).toFixed(currencyDecimals()));
   };
 
   const handleAmountChange = (val: string) => {

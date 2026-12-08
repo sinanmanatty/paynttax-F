@@ -34,6 +34,16 @@ export function paymentSlack(decimals: number = currencyDecimals()): number {
   return decimals === 2 ? 0.01 : moneyTolerance(decimals);
 }
 
+/** Smallest amount of the currency, for number inputs. */
+export function moneyStep(decimals: number = currencyDecimals()): string {
+  return decimals > 0 ? (1 / 10 ** decimals).toFixed(decimals) : "1";
+}
+
+/** Fraction digits for toLocaleString() of an amount. */
+export function moneyDigits(decimals: number = currencyDecimals()): Intl.NumberFormatOptions {
+  return { minimumFractionDigits: decimals, maximumFractionDigits: decimals };
+}
+
 /** Half of the smallest unit, for comparing two amounts. */
 export function moneyTolerance(decimals: number = currencyDecimals()): number {
   return 0.5 / 10 ** decimals;

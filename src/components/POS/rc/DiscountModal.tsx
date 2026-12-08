@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import CommonModal from "../CommonModal";
 import { currencyMark, currencySign, formatMoney } from "../../../utils/currency";
+import { currencyDecimals, moneyStep } from "../../../utils/money";
 
 type Props = {
   open: boolean;
@@ -24,14 +25,14 @@ export default function DiscountModal({ open, subtotal, discountAmount, onConfir
     if (!open) return;
     const amt = Number(discountAmount || 0);
     const p = subtotal > 0 ? (amt / subtotal) * 100 : 0;
-    setAmount(amt.toFixed(2));
+    setAmount(amt.toFixed(currencyDecimals()));
     setPct(p.toFixed(2));
   }, [open, discountAmount, subtotal]);
 
   const updatePct = (value: string) => {
     const p = Number(value || 0);
     setPct(value);
-    setAmount(((subtotal * p) / 100).toFixed(2));
+    setAmount(((subtotal * p) / 100).toFixed(currencyDecimals()));
   };
 
   const updateAmount = (value: string) => {
@@ -78,7 +79,7 @@ export default function DiscountModal({ open, subtotal, discountAmount, onConfir
             type="number"
             inputMode="decimal"
             min="0"
-            step="0.01"
+            step={moneyStep()}
             value={amount}
             onChange={(event) => updateAmount(event.target.value)}
             className={fieldCls}

@@ -3,6 +3,7 @@ import { X, AlertTriangle, Ban, Loader2 } from "lucide-react";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import TouchButton from "./TouchButton";
 import { currencyCode, numberLocale } from "../../utils/currency";
+import { currencyDecimals, moneyDigits } from "../../utils/money";
 
 export interface CancelTransactionModalItem {
   id?: string | number;
@@ -59,8 +60,8 @@ export default function CancelTransactionModal({
   const formatAmount = (val: unknown) => {
     const num = Number(val ?? 0);
     return isNaN(num)
-      ? "0.00"
-      : num.toLocaleString(numberLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      ? (0).toFixed(currencyDecimals())
+      : num.toLocaleString(numberLocale(), moneyDigits());
   };
 
   return (

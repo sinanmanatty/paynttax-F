@@ -1,4 +1,5 @@
 import { currencyCode, currencySign, formatMoney } from "./currency";
+import { roundNearest } from "./money";
 
 // "Fast Cash" quick-fill helper -- Lightspeed-style [Exact][₹500][₹1000]...
 // buttons so a cashier taking cash almost never types the tendered amount
@@ -19,7 +20,7 @@ export type FastCashOption = { label: string; amount: number };
  * Followed by up to 3 distinct standard notes >= total, smallest first.
  */
 export function getFastCashOptions(total: number): FastCashOption[] {
-  const exact = Math.round((total || 0) * 100) / 100;
+  const exact = roundNearest(total || 0);
   if (exact <= 0) return [];
 
   const notes = currencyCode() === "INR" ? INR_NOTES : OTHER_NOTES;

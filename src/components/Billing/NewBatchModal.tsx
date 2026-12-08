@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { createBatch, type Batch } from "../../services/inventory/batchService";
 import { todayLocalDate } from "../../utils/localDate";
 import { backdropDismiss } from "../../utils/backdropDismiss";
+import { currencyDecimals } from "../../utils/money";
 
 interface NewBatchModalProps {
   open: boolean;
@@ -59,17 +60,17 @@ export default function NewBatchModal({
   // Margin Amount = Purchase Rate * Margin% / 100
   useEffect(() => {
     const amount = (numOr0(purchaseRate) * numOr0(marginPercent)) / 100;
-    setMarginAmount(amount ? amount.toFixed(2) : "0");
+    setMarginAmount(amount ? amount.toFixed(currencyDecimals()) : "0");
   }, [purchaseRate, marginPercent]);
 
   // Tax Excl Rate defaults to Purchase Rate + Margin Amount (selling price before tax)
   useEffect(() => {
     const excl = numOr0(purchaseRate) + numOr0(marginAmount);
-    setTaxExclRate(excl ? excl.toFixed(2) : "0");
+    setTaxExclRate(excl ? excl.toFixed(currencyDecimals()) : "0");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [purchaseRate, marginAmount]);
 
-  const taxInclRate = (numOr0(taxExclRate) * (1 + (taxPercent || 0) / 100)).toFixed(2);
+  const taxInclRate = (numOr0(taxExclRate) * (1 + (taxPercent || 0) / 100)).toFixed(currencyDecimals());
 
   const handleSave = async () => {
     if (!batchNo.trim()) return toast.error("Enter a batch number");

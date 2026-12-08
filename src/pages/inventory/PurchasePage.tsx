@@ -61,6 +61,7 @@ import { printBranchOf } from "../../utils/printBranch";
 import { buildSavedPurchasePrintSnapshot, unwrapSavedPurchase } from "../../utils/purchasePrint";
 import { ADMIN_BRANCH_VIEW_ONLY_HINT, useAdminBranchViewOnly } from "../../store/useAdminBranchViewOnly";
 import { currencyCode, formatMoney } from "../../utils/currency";
+import { paymentSlack } from "../../utils/money";
 
 // ─── Info Cell ────────────────────────────────────────────────────────────────
 
@@ -704,7 +705,7 @@ export default function PurchasePage() {
     const splits = formState.payments || [];
     if (splits.length > 0) {
       const paid = splits.reduce((s: number, p: any) => s + p.amount, 0);
-      if (Math.abs(paid - payableTotal) > 0.01) {
+      if (Math.abs(paid - payableTotal) > paymentSlack()) {
         toast.error(`Split payments (${formatMoney(paid)}) must equal Grand Total (${formatMoney(payableTotal)})`);
         return;
       }

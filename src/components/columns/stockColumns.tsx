@@ -2,13 +2,11 @@ import type { StockRow } from "../../types/reportsPageType";
 import { getTenantTaxProfile } from "../../utils/taxLabels";
 import type { Column } from "../Billing/NormalTable";
 import { currencyCode, numberLocale } from "../../utils/currency";
+import { moneyDigits } from "../../utils/money";
 
 const toNumber = (value: unknown) => Number(value ?? 0) || 0;
 const formatAmount = (value: unknown) =>
-  toNumber(value).toLocaleString(numberLocale(), {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  toNumber(value).toLocaleString(numberLocale(), moneyDigits());
 
 export const stockColumns: Column<StockRow>[] = [
   {

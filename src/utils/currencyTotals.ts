@@ -1,4 +1,5 @@
 import { numberLocale } from "./currency";
+import { currencyDecimals, moneyDigits } from "./money";
 
 // Revenue from the platform reports (/super_admin/report, /admin/report)
 // comes per currency: { "INR": 1200.5, "AED": 300 }. Companies bill in their
@@ -6,7 +7,7 @@ import { numberLocale } from "./currency";
 export type CurrencyTotals = Record<string, number>;
 
 const formatAmount = (amount: number, code: string) =>
-  amount.toLocaleString(numberLocale(code), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  amount.toLocaleString(numberLocale(code), moneyDigits(currencyDecimals(code)));
 
 export function mergeCurrencyTotals(
   list: Array<CurrencyTotals | null | undefined>,

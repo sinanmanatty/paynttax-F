@@ -5,6 +5,7 @@ import { ChevronDown, Pencil, X } from "lucide-react";
 import { backdropDismiss } from "../../utils/backdropDismiss";
 import { activePaymentModes } from "../../services/billing/paymentModes";
 import { currencyCode, formatMoney } from "../../utils/currency";
+import { moneyTolerance } from "../../utils/money";
 
 const defaultPaymentModes = [
   { label: "CASH", value: "CASH" },
@@ -117,7 +118,7 @@ type LedgerSelectProps = {
 
 const formatLedgerClosingBalance = (raw: number | null | undefined, currency: string) => {
   const bal = Number(raw ?? 0);
-  if (!Number.isFinite(bal) || Math.abs(bal) < 0.005) {
+  if (!Number.isFinite(bal) || Math.abs(bal) < moneyTolerance()) {
     return {
       text: `CLOSING BALANCE: ${currency} 0.00`,
       tone: "text-slate-500",

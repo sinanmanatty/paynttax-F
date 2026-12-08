@@ -25,6 +25,7 @@ import { hasPermission } from "../../utils/permissionAliases";
 
 import Select from "../../components/common/Select";
 import DecimalInput from "../../components/common/DecimalInput";
+import { roundNearest } from "../../utils/money";
 const DRAFT_KEY = "laundry-new-order-draft";
 const GROUP_ICONS: Record<string, typeof Shirt> = {
   all: LayoutGrid, men: User, women: UserRound, kids: Baby, household: House, footwear: Footprints, accessories: Gem, other: Package,
@@ -229,7 +230,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
   const total = Number(preview?.grand_total || 0);
   // Customer credit applied to this order (whole account credit, at most the order total).
   const creditUsed = draft?.customerId && draft.useCredit
-    ? Math.round(Math.min(Number(draft.customerCredit || 0), total) * 100) / 100 : 0;
+    ? roundNearest(Math.min(Number(draft.customerCredit || 0), total)) : 0;
   const isWalkIn = !!draft && !draft.customerId && !draft.newCustomer;
   const canConfirm = !!draft && !!preview && !saving && draft.lines.length > 0 &&
     (draft.customerId !== null || (isWalkIn

@@ -1,8 +1,9 @@
 import { numberLocale } from "../../utils/currency";
+import { moneyDigits } from "../../utils/money";
 
 // Display helpers for the Laundry pages.
 export const money = (value: unknown) =>
-  Number(value || 0).toLocaleString(numberLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  Number(value || 0).toLocaleString(numberLocale(), moneyDigits());
 
 export const shortDateTime = (value: string | null | undefined) =>
   value ? String(value).replace("T", " ").slice(0, 16) : "-";
