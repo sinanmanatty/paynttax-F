@@ -4,8 +4,10 @@ import { currencyDecimals } from "../utils/money";
 
 export type RoundingMode = "nearest" | "up" | "down";
 
+const STEPS: Record<string, number> = { "0.005": 0.005, "0.05": 0.05, "1": 1 };
+
 // Company Round Off from Settings > Accounting (tax_settings): step is 0 = none (default, also while loading or
-// when the request fails), 0.05 or 1. mode is the direction for SALES totals; purchases always use nearest.
+// when the request fails), 0.005 (3-decimal currencies), 0.05 or 1. mode is the direction for SALES totals; purchases always use nearest.
 export function useSalesRounding(): { step: number; mode: RoundingMode } {
   const [rounding, setRounding] = useState<{ step: number; mode: RoundingMode }>({ step: 0, mode: "nearest" });
   useEffect(() => {
@@ -13,7 +15,7 @@ export function useSalesRounding(): { step: number; mode: RoundingMode } {
     getTaxSettings()
       .then((res) => {
         const raw = res?.data?.data?.total_rounding;
-        const step = raw === "0.05" ? 0.05 : raw === "1" ? 1 : 0;
+        const step = STEPS[String(raw)] ?? 0;
         const rawMode = res?.data?.data?.total_rounding_mode;
         const mode: RoundingMode = rawMode === "up" || rawMode === "down" ? rawMode : "nearest";
         if (!cancelled) setRounding({ step, mode });

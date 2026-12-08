@@ -3,6 +3,7 @@ import { EXPIRY_SALE_POLICIES, getExpirySalePolicy, saveExpirySalePolicy, type E
 import { getTaxSettings, saveTaxSettings } from "../../services/creations/taxSettingsService";
 import { hasPermission } from "../../utils/permissionAliases";
 import { getTenantTaxProfile } from "../../utils/taxLabels";
+import { currencyDecimals } from "../../utils/money";
 
 // Typed registry behind Settings > General Settings.
 //
@@ -140,7 +141,7 @@ const taxLockAdapter: SelectAdapter = {
 const totalRoundingAdapter: SelectAdapter = {
   load: async () => String((await getTaxSettings())?.data?.data?.total_rounding ?? "none"),
   save: async (value) =>
-    String((await saveTaxSettings({ total_rounding: value as "none" | "0.05" | "1" }))?.data?.data?.total_rounding ?? value),
+    String((await saveTaxSettings({ total_rounding: value as "none" | "0.005" | "0.05" | "1" }))?.data?.data?.total_rounding ?? value),
 };
 
 const roundingModeAdapter: SelectAdapter = {
@@ -184,11 +185,15 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
     keywords: ["round", "rounding", "round off", "total", "nearest"],
     permission: "TAX_MASTER",
     adapter: totalRoundingAdapter,
-    options: [
-      { value: "none", label: "No rounding" },
-      { value: "0.05", label: "To 0.05" },
-      { value: "1", label: "To 1" },
-    ],
+    // Read at render time: the company currency is not known when this file loads.
+    get options() {
+      return [
+        { value: "none", label: "No rounding" },
+        ...(currencyDecimals() === 3 ? [{ value: "0.005", label: "To 0.005" }] : []),
+        { value: "0.05", label: "To 0.05" },
+        { value: "1", label: "To 1" },
+      ];
+    },
     adminOnlyEdit: true,
   },
   {
