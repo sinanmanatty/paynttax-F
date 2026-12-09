@@ -70,6 +70,8 @@ interface SummaryProps {
   roundingMode?: RoundingMode;
   // Reverse charge purchase/return: tax is self-assessed, so the payable excludes it.
   reverseCharge?: boolean;
+  // Purchase landed cost on the same bill. Display only: onGrandTotalChange still reports the goods total.
+  landedCost?: number;
 }
 
 const ROUNDED_PAYABLE = new Set([
@@ -96,6 +98,7 @@ export default function SummaryCard({
   roundingStep = 0,
   roundingMode = "nearest",
   reverseCharge = false,
+  landedCost = 0,
 }: SummaryProps) {
   const baseData = summaryData[type];
 
@@ -176,7 +179,7 @@ export default function SummaryCard({
       case "adjustment":
         return fmt(adjustmentAmount);
       case "grandTotal":
-        return fmt(grandTotal);
+        return fmt(grandTotal + landedCost);
       default:
         return fmt(0);
     }
@@ -286,7 +289,7 @@ export default function SummaryCard({
                 )
               ) : row.type === "grandTotal" ? (
                 <span className="text-[16px] font-bold text-[#1b2b52]">
-                  {fmt(grandTotal)}
+                  {fmt(grandTotal + landedCost)}
                 </span>
               ) : row.type === "taxAmt" && taxComponents.length > 0 ? (
                 <div className="text-right">
@@ -313,6 +316,11 @@ export default function SummaryCard({
           </div>
         ))}
       </div>
+      {landedCost > 0 && (
+        <p role="note" className="border-t border-gray-200 px-4 py-2 text-xs text-[#5b6b8c]">
+          Grand Total includes landed cost {fmt(landedCost)}.
+        </p>
+      )}
       {reverseCharge && taxAmount > 0 && (
         <p role="note" className="border-t border-gray-200 px-4 py-2 text-xs text-amber-800 bg-amber-50">
           Reverse charge: tax {fmt(taxAmount)} is not paid to the supplier. It is booked as input tax and

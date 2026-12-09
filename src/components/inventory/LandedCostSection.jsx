@@ -7,6 +7,8 @@
 // from the purchase's own net-of-tax line values.
 import { useEffect, useMemo, useState } from "react";
 import { getInventoryFeatures, previewLandedCost } from "../../services/inventory/uomV3Service";
+import { apiErrorMessage } from "../../utils/apiError";
+import { currencyDecimals } from "../../utils/money";
 
 const CHARGE_TYPES = [["FREIGHT", "Freight"], ["LOADING", "Loading / unloading"], ["OTHER", "Other same-bill charge"]];
 const BASES = [["QUANTITY", "By quantity"], ["VALUE", "By value"]];
@@ -94,7 +96,7 @@ export default function LandedCostSection({ charges, onChange, getItems, taxMode
       const data = res.data?.data;
       setPreview({ ...data, names: lines.map((l) => l._name), before: lines.map((l) => l.net_acquisition_cost) });
     } catch (err) {
-      setError(err?.response?.data?.detail || "Could not preview the allocation");
+      setError(apiErrorMessage(err, "Could not preview the allocation"));
     } finally {
       setPreviewing(false);
     }
@@ -160,7 +162,7 @@ export default function LandedCostSection({ charges, onChange, getItems, taxMode
             </div>
           ))}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-2">
-            <p className="text-sm text-gray-700">Total charges: <strong>{total.toFixed(2)}</strong></p>
+            <p className="text-sm text-gray-700">Total charges: <strong>{total.toFixed(currencyDecimals())}</strong></p>
             {feature.effective && (
               <button type="button" onClick={runPreview} disabled={previewing}
                 className="h-8 rounded-lg bg-blue-600 px-3 text-sm text-white hover:bg-blue-700 disabled:opacity-60">
@@ -182,7 +184,7 @@ export default function LandedCostSection({ charges, onChange, getItems, taxMode
               {preview.lines.map((line) => (
                 <tr key={line.index} className="border-t border-gray-100">
                   <td className="py-1">{preview.names[line.index]}</td>
-                  <td className="py-1 text-right">{Number(preview.before[line.index]).toFixed(2)}</td>
+                  <td className="py-1 text-right">{Number(preview.before[line.index]).toFixed(currencyDecimals())}</td>
                   <td className="py-1 text-right">{Number(line.allocated_landed_cost).toFixed(4)}</td>
                   <td className="py-1 text-right">{Number(line.net_acquisition_cost).toFixed(4)}</td>
                 </tr>

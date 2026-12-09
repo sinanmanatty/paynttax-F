@@ -1091,6 +1091,7 @@ export default function PurchasePage() {
                   onGrandTotalChange={setGrandTotal}
                   roundingStep={editingPurchaseId ? 0 : roundingStep}
                   reverseCharge={reverseCharge}
+                  landedCost={landedTotal}
                 />
               </div>
             </div>
