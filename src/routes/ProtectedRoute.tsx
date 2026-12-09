@@ -7,6 +7,8 @@ export default function ProtectedRoute({
   children,
   allowedRoles,
   permission,
+  // Any one of these is enough.
+  anyPermission,
   // Restricts a route to specific Admin.business_category values (e.g.
   // ["RESTAURANT", "CAFE"]) on top of the permission check -- for KOT/
   // kitchen screens that are permission-gated only by legacy role grants
@@ -27,6 +29,10 @@ export default function ProtectedRoute({
     permission &&
     !hasPermission(permissions, permission)
   ) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  if (anyPermission && !anyPermission.some((p: string) => hasPermission(permissions, p))) {
     return <Navigate to="/dashboard" replace />;
   }
 

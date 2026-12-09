@@ -15,12 +15,16 @@ import type { SidebarItem } from "../types/sidebar";
 
 const LAUNDRY = ["LAUNDRY"];
 
+// Whoever takes, processes or hands over orders can open them.
+export const LAUNDRY_ORDER_VIEW = ["LAUNDRY_ORDER", "LAUNDRY_PROCESS", "LAUNDRY_DELIVERY"];
+
 // Opens New Order directly. Orders is reached from the New Order toolbar and the dashboard shortcut.
 const laundryWork: SidebarItem = {
   name: "Laundry",
   icon: Shirt,
   path: "/laundry/new",
   permission: "LAUNDRY_ORDER",
+  anyPermission: LAUNDRY_ORDER_VIEW,
   requiresCategory: LAUNDRY,
 };
 
@@ -80,6 +84,9 @@ const bookReports: SidebarItem = {
     { name: "Bank Book", path: "/report/bank-book", permission: "BANK_BOOK_REPORT" },
   ],
 };
+
+const laundrySettings: SidebarItem =
+  { name: "Laundry Settings", path: "/laundry/settings", permission: "LAUNDRY_SETTINGS", requiresCategory: LAUNDRY };
 
 export const laundrySidebarConfig: Record<string, SidebarItem[]> = {
   admin: [
@@ -163,7 +170,7 @@ export const laundrySidebarConfig: Record<string, SidebarItem[]> = {
       path: "#",
       children: [
         { name: "General Settings", path: "/settings/general", permission: "SETTINGS" },
-        { name: "Laundry Settings", path: "/laundry/settings", permission: "LAUNDRY_SETTINGS", requiresCategory: LAUNDRY },
+        laundrySettings,
         { name: "Dashboard Shortcuts", path: "/settings/dashboard-shortcuts", permission: "DASHBOARD" },
         { name: "Print", path: "/settings/print", permission: "SETTINGS" },
         { name: "Plan & Billing", path: "/settings/billing", alwaysVisible: true },
@@ -172,9 +179,13 @@ export const laundrySidebarConfig: Record<string, SidebarItem[]> = {
   ],
   // Staff (spec section 4.2): Laundry pages only -- no existing Customer, Receipt,
   // accounting, creation or ledger pages (they show tenant-wide balances).
+  // Masters and Laundry Settings appear only for staff who hold those permissions
+  // (a group with no visible child is hidden).
   user: [
     { name: "Dashboard", icon: LayoutDashboard, path: "/dashboard", permission: "DASHBOARD" },
     laundryWork,
+    laundryMasters,
     { ...laundryReports, icon: BarChart3 },
+    { name: "Settings", icon: Settings, path: "#", children: [laundrySettings] },
   ],
 };

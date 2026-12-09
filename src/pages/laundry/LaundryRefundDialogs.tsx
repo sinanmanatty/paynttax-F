@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { X } from "lucide-react";
 import { inputCls, selectCls } from "../../components/Billing/billingStyles";
 import Select from "../../components/common/Select";
+import DecimalInput from "../../components/common/DecimalInput";
 import { todayLocalDate } from "../../utils/localDate";
 import { apiErrorMessage } from "../../utils/apiError";
 import { laundryApi, newRequestKey, type LaundryAny } from "../../services/laundry/laundryService";
@@ -60,20 +61,22 @@ const shell = (title: string, onClose: () => void, body: React.ReactNode) => (
 
 /** Payment voucher for the refund of a cancelled order, prefilled: customer debited, cash / bank / mode credited.
  *  The amount is fixed by the cancellation; staff pick the mode, bank, date and narration. */
-export function RefundVoucherPanel({ order, payment, onDone, onClose }: {
+export function RefundVoucherPanel({ order, payment, waiting, onDone, onClose }: {
   order: LaundryAny; payment: LaundryAny; onDone: (voucherNo?: string) => void; onClose: () => void;
+  /** An unpaid return or compensation refund; without it this pays the refund of the cancelled order. */
+  waiting?: { id: string; kind: string; amount: number };
 }) {
-  const amount = Number(order.refunded?.amount || 0);
+  const amount = Number((waiting ?? order.refunded)?.amount || 0);
   const modes: LaundryAny[] = payment?.modes || [{ code: "CASH", label: "Cash", needs_bank: false }];
   const banks: LaundryAny[] = payment?.banks || [];
-  const startCode = String(order.refunded?.method || "CASH").toUpperCase();
+  const startCode = String((!waiting && order.refunded?.method) || "CASH").toUpperCase();
   const [method, setMethod] = useState<Method>(() => {
     const needs = modes.find((m) => m.code === startCode)?.needs_bank;
     const primary = banks.find((b) => b.is_primary) ?? (banks.length === 1 ? banks[0] : null);
     return { method: startCode, bankId: needs ? primary?.id ?? null : null };
   });
   const [date, setDate] = useState(todayLocalDate());
-  const [narration, setNarration] = useState(`Laundry ${order.order_no} cancelled: refund`);
+  const [narration, setNarration] = useState(`Laundry ${order.order_no} ${waiting ? waiting.kind : "cancelled"}: refund`);
   const [busy, setBusy] = useState(false);
   const mode = modes.find((m) => m.code === method.method);
   const bank = banks.find((b) => b.id === method.bankId);
@@ -83,9 +86,10 @@ export function RefundVoucherPanel({ order, payment, onDone, onClose }: {
   const submit = async () => {
     setBusy(true);
     try {
-      const result = await laundryApi.refundOrder(order.id, {
-        method: method.method, bank_id: method.bankId, voucher_date: date, narration: narration.trim(),
-      });
+      const body = { method: method.method, bank_id: method.bankId, voucher_date: date, narration: narration.trim() };
+      const result = waiting
+        ? await laundryApi.payWaitingRefund(order.id, { ...body, refund_id: waiting.id })
+        : await laundryApi.refundOrder(order.id, body);
       const voucher = result?.refund?.voucher_no;
       toast.success(`Refund paid · ${money(amount)}${voucher ? ` (${voucher})` : ""}`);
       onDone(voucher);
@@ -122,7 +126,7 @@ export function RefundVoucherPanel({ order, payment, onDone, onClose }: {
           <input id="refund-narration" className={`${inputCls} h-10`} maxLength={300} value={narration} onChange={(e) => setNarration(e.target.value)} />
         </div>
         <div className="flex justify-between rounded bg-blue-50 px-3 py-2 font-semibold text-[#102c57]"><span>Refund to customer</span><span>{money(amount)}</span></div>
-        <p className="text-xs text-slate-500">The amount is what the customer paid on this order, so it cannot be changed here.</p>
+        <p className="text-xs text-slate-500">{waiting ? `The amount was fixed when the ${waiting.kind} was recorded` : "The amount is what the customer paid on this order"}, so it cannot be changed here.</p>
         <div className="flex gap-2 pt-1">
           <button type="button" className={`${btnSecondary} flex-1`} disabled={busy} onClick={onClose}>Pay later</button>
           <button type="button" className={`${btnPrimary} flex-1`} disabled={busy || blocked} onClick={() => void submit()}>{busy ? "Paying…" : "Pay refund"}</button>
@@ -247,8 +251,8 @@ export function RefundCreditDialog({ customerId, name, credit, payment, onDone, 
       </div>
       <div>
         <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="refund-amount">Amount to refund</label>
-        <input id="refund-amount" className={`${inputCls} h-11 text-lg font-semibold`} inputMode="decimal" value={amount || ""}
-          onChange={(e) => setAmount(Number(e.target.value) || 0)} />
+        <DecimalInput id="refund-amount" className={`${inputCls} h-11 text-lg font-semibold`} value={amount} blankZero
+          onValueChange={(next) => setAmount(next ?? 0)} />
         {amount > credit + 0.009 ? <p className="mt-1 text-xs text-red-600">More than the credit ({money(credit)}).</p> : null}
       </div>
       <MethodPicker payment={payment} value={method} onChange={setMethod} label="Refund by" />
@@ -282,28 +286,38 @@ export function ReturnDamageDialog({ order, payment, canRefund, onDone, onClose 
   const num = Number(amount);
   const tickedValue = delivered.filter((p) => ids.includes(p.id)).reduce((t, p) => t + Number(p.value || 0), 0);
   const needsBank = (payment?.modes || []).find((m: LaundryAny) => m.code === method.method)?.needs_bank;
+  // The unpaid balance absorbs the amount first; only the rest can be paid back or kept as credit.
+  const unpaid = Number(order.balance || 0);
+  const value = mode === "return" ? tickedValue : num > 0 ? num : 0;
+  const cleared = Math.min(value, unpaid);
+  const payable = Math.max(Math.round((value - cleared) * 100) / 100, 0);
+  const settledByBalance = value > 0 && payable <= 0.009;
+  const walkIn = !!order.walk_in_customer;
+  const choose = settledByBalance ? "credit" : walkIn ? "refund" : how;
+  const noRefund = choose === "refund" && (!canRefund || (!!needsBank && !method.bankId));
   const bad = reason.trim().length < 3
     || ((mode === "rewash" || mode === "return") && ids.length === 0)
-    || (mode === "return" && how === "refund" && needsBank && !method.bankId)
-    || (mode === "compensate" && (!(num > 0) || (num > limit + 0.001 && !(above && order.can_override)) || (how === "refund" && needsBank && !method.bankId)));
+    || (mode === "return" && noRefund)
+    || (mode === "compensate" && (!(num > 0) || (num > limit + 0.001 && !(above && order.can_override)) || noRefund));
 
   const submit = async () => {
     setBusy(true);
     try {
       const result = await laundryApi.returnItems(order.id, {
-        idempotency_key: key, mode: mode === "rewash" ? "rewash" : mode === "return" ? "return" : how,
+        idempotency_key: key, mode: mode === "rewash" ? "rewash" : mode === "return" ? "return" : choose,
         reason: reason.trim(), garment_ids: ids,
-        ...(mode === "return" ? { how, voucher_date: date } : {}),
+        ...(mode === "return" ? { how: choose, voucher_date: date } : {}),
         ...(mode === "compensate" ? { amount: num, voucher_date: date, override: above && num > limit + 0.001 } : {}),
-        ...((mode === "compensate" || mode === "return") && how === "refund" ? { method: method.method, bank_id: method.bankId } : {}),
+        ...((mode === "compensate" || mode === "return") && choose === "refund" ? { method: method.method, bank_id: method.bankId } : {}),
         version: order.version,
       });
       if (mode === "rewash") toast.success(`${result?.pieces ?? ids.length} piece(s) sent back for re-wash`);
       else if (mode === "return") {
         toast.success(result?.refund ? `Returned · refunded ${money(result.refund.amount)} (${result.refund.voucher_no})`
-          : "Returned · kept as customer credit");
+          : settledByBalance ? "Returned · taken off the unpaid balance" : "Returned · kept as customer credit");
       }
-      else if (result?.refund) toast.success(`Compensation ${money(num)} paid (${result.refund.voucher_no})`);
+      else if (result?.refund) toast.success(`Compensation ${money(num)} saved · ${money(result.refund.amount)} paid (${result.refund.voucher_no})`);
+      else if (settledByBalance) toast.success(`Compensation ${money(num)} taken off the unpaid balance (${result?.voucher})`);
       else toast.success(`Compensation ${money(num)} kept as customer credit (${result?.voucher})`);
       onDone();
     } catch (error) {
@@ -312,6 +326,24 @@ export function ReturnDamageDialog({ order, payment, canRefund, onDone, onClose 
       setBusy(false);
     }
   };
+
+  const split = unpaid > 0.009 && value > 0 ? (
+    <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+      <div className="flex justify-between"><span>Taken off the unpaid balance of {money(unpaid)}</span><span className="font-semibold">{money(cleared)}</span></div>
+      <div className="flex justify-between"><span>Owed to the customer</span><span className="font-semibold">{money(payable)}</span></div>
+    </div>
+  ) : null;
+  const howButtons = (refundTitle: string) => (settledByBalance ? null : (
+    <>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" disabled={!canRefund} className={`rounded border p-2 text-left ${choose === "refund" ? "border-[#0146AD] bg-blue-50" : "border-slate-200"} ${canRefund ? "" : "opacity-50"}`}
+          onClick={() => setHow("refund")}><span className="block font-semibold text-[#102c57]">{refundTitle}</span><span className="text-xs text-slate-500">{canRefund ? "Payment voucher" : "Needs Payment permission"}</span></button>
+        <button type="button" disabled={walkIn} className={`rounded border p-2 text-left ${choose === "credit" ? "border-[#0146AD] bg-blue-50" : "border-slate-200"} ${walkIn ? "opacity-50" : ""}`}
+          onClick={() => setHow("credit")}><span className="block font-semibold text-[#102c57]">Keep as credit</span><span className="text-xs text-slate-500">{walkIn ? "Not for walk-in customers" : "For their next order"}</span></button>
+      </div>
+      {choose === "refund" ? <MethodPicker payment={payment} value={method} onChange={setMethod} label="Paid by" /> : null}
+    </>
+  ));
 
   const tab = (value: "rewash" | "compensate" | "return", text: string) => (
     <button type="button" className={`flex-1 rounded border px-3 py-2 text-sm font-semibold ${mode === value ? "border-[#0146AD] bg-blue-50 text-[#102c57]" : "border-slate-200 text-slate-600"}`}
@@ -336,20 +368,15 @@ export function ReturnDamageDialog({ order, payment, canRefund, onDone, onClose 
             ))}
           </div>
           <p className="mt-1 text-xs text-slate-500">{mode === "rewash" ? "They go back to In process. No money moves."
-            : "Their price (with tax) is refunded and the sale is reversed by a Credit Note. They leave the order."}</p>
+            : "The sale of these pieces is reversed by a Credit Note. They leave the order."}</p>
           {mode === "return" ? (
-            <div className="mt-2 flex justify-between rounded bg-blue-50 px-3 py-2 font-semibold text-[#102c57]"><span>Refund (price with tax)</span><span>{money(tickedValue)}</span></div>
+            <div className="mt-2 flex justify-between rounded bg-blue-50 px-3 py-2 font-semibold text-[#102c57]"><span>Return value (price with tax)</span><span>{money(tickedValue)}</span></div>
           ) : null}
           </div>
           {mode === "return" ? (
             <>
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" disabled={!canRefund} className={`rounded border p-2 text-left ${how === "refund" ? "border-[#0146AD] bg-blue-50" : "border-slate-200"} ${canRefund ? "" : "opacity-50"}`}
-                  onClick={() => setHow("refund")}><span className="block font-semibold text-[#102c57]">Refund now</span><span className="text-xs text-slate-500">{canRefund ? "Payment voucher" : "Needs Payment permission"}</span></button>
-                <button type="button" className={`rounded border p-2 text-left ${how === "credit" ? "border-[#0146AD] bg-blue-50" : "border-slate-200"}`}
-                  onClick={() => setHow("credit")}><span className="block font-semibold text-[#102c57]">Keep as credit</span><span className="text-xs text-slate-500">For their next order</span></button>
-              </div>
-              {how === "refund" ? <MethodPicker payment={payment} value={method} onChange={setMethod} label="Paid by" /> : null}
+              {split}
+              {howButtons("Refund now")}
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="return-date2">Date</label>
                 <input id="return-date2" type="date" className={`${inputCls} h-10`} value={date} max={todayLocalDate()} onChange={(e) => setDate(e.target.value)} />
@@ -389,13 +416,8 @@ export function ReturnDamageDialog({ order, payment, canRefund, onDone, onClose 
               ) : <p className="mt-1 text-xs text-red-600">More than the limit of {money(limit)}. Ask a manager to override.</p>
             ) : null}
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={!canRefund} className={`rounded border p-2 text-left ${how === "refund" ? "border-[#0146AD] bg-blue-50" : "border-slate-200"} ${canRefund ? "" : "opacity-50"}`}
-              onClick={() => setHow("refund")}><span className="block font-semibold text-[#102c57]">Pay back now</span><span className="text-xs text-slate-500">{canRefund ? "Payment voucher" : "Needs Payment permission"}</span></button>
-            <button type="button" className={`rounded border p-2 text-left ${how === "credit" ? "border-[#0146AD] bg-blue-50" : "border-slate-200"}`}
-              onClick={() => setHow("credit")}><span className="block font-semibold text-[#102c57]">Keep as credit</span><span className="text-xs text-slate-500">For their next order</span></button>
-          </div>
-          {how === "refund" ? <MethodPicker payment={payment} value={method} onChange={setMethod} label="Paid by" /> : null}
+          {split}
+          {howButtons("Pay back now")}
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="return-date">Date</label>
             <input id="return-date" type="date" className={`${inputCls} h-10`} value={date} max={todayLocalDate()} onChange={(e) => setDate(e.target.value)} />
@@ -410,7 +432,8 @@ export function ReturnDamageDialog({ order, payment, canRefund, onDone, onClose 
       <div className="flex gap-2 pt-1">
         <button type="button" className={`${btnSecondary} flex-1`} disabled={busy} onClick={onClose}>Close</button>
         <button type="button" className={`${btnPrimary} flex-1`} disabled={busy || bad} onClick={() => void submit()}>
-          {busy ? "Saving…" : mode === "rewash" ? "Send for re-wash" : mode === "return" ? (how === "refund" ? "Return and refund" : "Return, keep credit") : how === "refund" ? "Pay compensation" : "Save credit"}
+          {busy ? "Saving…" : mode === "rewash" ? "Send for re-wash" : mode === "return" ? (settledByBalance ? "Return" : choose === "refund" ? "Return and refund" : "Return, keep credit")
+            : settledByBalance ? "Save compensation" : choose === "refund" ? "Pay compensation" : "Save credit"}
         </button>
       </div>
     </div>

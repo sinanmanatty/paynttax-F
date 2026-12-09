@@ -5,12 +5,13 @@ import { Link, useLocation } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
 import { inventorySubmenuItems, purchaseSubmenuItems } from "../../config/sidebar";
-import { laundrySidebarConfig } from "../../config/laundrySidebar";
+import { LAUNDRY_ORDER_VIEW, laundrySidebarConfig } from "../../config/laundrySidebar";
 
 type ModuleTab = {
   name: string;
   path: string;
   permission: string;
+  anyPermission?: string[];
   requiresCategory?: string[];
   allowedRoles?: string[];
 };
@@ -66,7 +67,7 @@ const creationTabs: ModuleTab[] = inventorySubmenuItems.map((item) => ({
 // Accounting module header tabs per AG-UX-02 preferred order
 const laundryTabs: ModuleTab[] = [
   { name: "New Order", path: "/laundry/new", permission: "LAUNDRY_ORDER", requiresCategory: ["LAUNDRY"] },
-  { name: "Orders", path: "/laundry/new?view=orders", permission: "LAUNDRY_ORDER", requiresCategory: ["LAUNDRY"] },
+  { name: "Orders", path: "/laundry/new?view=orders", permission: "LAUNDRY_ORDER", anyPermission: LAUNDRY_ORDER_VIEW, requiresCategory: ["LAUNDRY"] },
 ];
 
 const laundryMastersTabs: ModuleTab[] = [
@@ -182,7 +183,8 @@ export default function ModuleTabs({
     if (tab.allowedRoles && (!role || !tab.allowedRoles.includes(role))) {
       return false;
     }
-    return permissions?.includes("ALL") || hasPermission(permissions, tab.permission);
+    return permissions?.includes("ALL") || hasPermission(permissions, tab.permission) ||
+      !!tab.anyPermission?.some((p) => hasPermission(permissions, p));
   });
 
   const isTabActive = (tabPath: string): boolean => {

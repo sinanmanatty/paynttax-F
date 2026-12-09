@@ -3,6 +3,8 @@ export type SidebarItem = {
   path: string;
   icon?: any;
   permission?: string;
+  // Any one of these also shows the item.
+  anyPermission?: string[];
   // Admin.business_category values this item is restricted to (e.g.
   // ["RESTAURANT", "CAFE"] on KOT nav) -- gate is enforced in
   // Sidebar.tsx's filterMenu alongside the permission check, even under

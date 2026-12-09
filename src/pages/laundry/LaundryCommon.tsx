@@ -1,15 +1,14 @@
 // Shared pieces for the Laundry pages: the standard ERP page shell (Layout,
 // Breadcrumb, ModuleTabs, MineWhiteBody) and small display helpers that use
 // the existing Tailwind tokens. No new design system.
-import { createContext, useContext, type ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import type { PageType } from "../../types/pageTypes";
-
-// Inside the POS workspace the pages render without the ERP shell (no Layout, breadcrumb or tabs).
-export const LaundryEmbedContext = createContext(false);
+import { LaundryEmbedContext } from "./laundryContext";
+import { STATUS_LABEL } from "./laundryFormat";
 
 export function LaundryShell({
   page = "laundry",
@@ -81,15 +80,6 @@ const STATUS_TONE: Record<string, string> = {
   PARTIALLY_DELIVERED: "bg-amber-500 text-white border-amber-500",
   DELIVERED: "bg-slate-600 text-white border-slate-600",
   CANCELLED: "bg-red-600 text-white border-red-600",
-};
-
-// Words shop staff use for each order status.
-export const STATUS_LABEL: Record<string, string> = {
-  RECEIVED: "In process",
-  READY: "Ready for pickup",
-  PARTIALLY_DELIVERED: "Partly delivered",
-  DELIVERED: "Delivered",
-  CANCELLED: "Cancelled",
 };
 
 export function StatusBadge({ status }: { status: string }) {

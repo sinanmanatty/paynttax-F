@@ -26,6 +26,7 @@ import Signup from "../pages/Signup";
 
 import Dashboard from "../pages/dashboards/Dashboard";
 import LaundryPosPage from "../pages/laundry/LaundryPosPage";
+import { LAUNDRY_ORDER_VIEW } from "../config/laundrySidebar";
 import LaundryMastersPage from "../pages/laundry/LaundryMastersPage";
 import LaundrySettingsPage from "../pages/laundry/LaundrySettingsPage";
 import LaundryReportsPage from "../pages/laundry/LaundryReportsPage";
@@ -238,7 +239,7 @@ export default function AppRoutes() {
       {/* ====================================================== */}
       {/* LAUNDRY (Laundry & Dry Cleaning, Phase 1): LAUNDRY companies only */}
       {/* ====================================================== */}
-      <Route path="/laundry/new" element={<ProtectedRoute allowedRoles={["user", "admin"]} permission="LAUNDRY_ORDER" requiresCategory={["LAUNDRY"]}><LaundrySetupGate><LaundryPosPage /></LaundrySetupGate></ProtectedRoute>} />
+      <Route path="/laundry/new" element={<ProtectedRoute allowedRoles={["user", "admin"]} anyPermission={LAUNDRY_ORDER_VIEW} requiresCategory={["LAUNDRY"]}><LaundrySetupGate><LaundryPosPage /></LaundrySetupGate></ProtectedRoute>} />
       {/* The old Orders, Processing, Handover, Billing and Pickup & Delivery pages are now the POS Orders view. */}
       <Route path="/laundry/orders" element={<Navigate to="/laundry/new?view=orders&tab=all" replace />} />
       <Route path="/laundry/orders/:id" element={<LaundryOrderRedirect />} />

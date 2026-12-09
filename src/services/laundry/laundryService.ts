@@ -50,7 +50,8 @@ export type LaundryTrip = {
 export const laundryApi = {
   bootstrap: () => api.get("/laundry/bootstrap").then(unwrap),
   setupStatus: () => api.get("/laundry/setup/status").then(unwrap),
-  getSettings: () => api.get("/laundry/settings").then(unwrap),
+  getSettings: (branchId?: number | null) =>
+    api.get("/laundry/settings", { params: branchId ? { branch_id: branchId } : {} }).then(unwrap),
   saveSettings: (body: LaundryAny) => api.put("/laundry/settings", body).then(unwrap),
   seed: (serviceTaxId: number | null) => api.post("/laundry/setup/seed", { service_tax_id: serviceTaxId }).then(unwrap),
   serviceTax: () => api.get("/laundry/service-tax").then(unwrap),
@@ -78,6 +79,8 @@ export const laundryApi = {
   order: (id: number) => api.get(`/laundry/orders/${id}`).then(unwrap),
   orderByKey: (key: string) => api.get(`/laundry/orders/by-key/${encodeURIComponent(key)}`).then(unwrap),
   patchOrder: (id: number, body: LaundryAny) => api.patch(`/laundry/orders/${id}`, body).then(unwrap),
+  // Change items before billing, only while no money is on the order. preview: new totals, nothing saved.
+  changeItems: (id: number, body: LaundryAny) => api.post(`/laundry/orders/${id}/items`, body).then(unwrap),
   ready: (id: number, garmentIds: number[] | "all", version?: number) =>
     api.post(`/laundry/orders/${id}/ready`, { garment_ids: garmentIds, version }).then(unwrap),
   unready: (id: number, garmentIds: number[], reason: string, version?: number) =>
@@ -91,6 +94,9 @@ export const laundryApi = {
   // Pay the refund of a cancelled order (a Payment voucher). The amount is fixed by the cancellation.
   refundOrder: (id: number, body: { method: string; bank_id: number | null; voucher_date: string; narration: string }) =>
     api.post(`/laundry/orders/${id}/refund`, body).then(unwrap),
+  // Pay a return or compensation refund that failed, or whose Payment voucher was cancelled.
+  payWaitingRefund: (id: number, body: { refund_id: string; method: string; bank_id: number | null; voucher_date: string; narration: string }) =>
+    api.post(`/laundry/orders/${id}/pay-refund`, body).then(unwrap),
   // Delivered items brought back or damaged: re-wash, or compensation kept as credit / paid back.
   returnItems: (id: number, body: {
     idempotency_key: string; mode: "rewash" | "credit" | "refund" | "return"; how?: "refund" | "credit"; reason: string; garment_ids: number[];
