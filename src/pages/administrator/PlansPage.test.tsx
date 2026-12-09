@@ -197,7 +197,7 @@ describe("PlansPage integrated plan offers", () => {
     });
   });
 
-  it("removes an offer directly from the plan card", async () => {
+  it("removes an offer from the plan card only after it is confirmed", async () => {
     const removeSpy = vi
       .spyOn(subService, "removePlanOffer")
       .mockResolvedValue({ id: 501, removed: true, archived: false });
@@ -211,8 +211,36 @@ describe("PlansPage integrated plan offers", () => {
     const removeBtn = await screen.findByRole("button", { name: "Remove offer" });
     fireEvent.click(removeBtn);
 
+    // OF-04: the first click only asks; nothing is removed yet.
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain('Remove the offer "Launch 20% Off" from Starter?');
+    expect(removeSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+
     await waitFor(() => {
+      expect(removeSpy).toHaveBeenCalledTimes(1);
       expect(removeSpy).toHaveBeenCalledWith(501);
     });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("keeps the offer when the removal is cancelled", async () => {
+    const removeSpy = vi
+      .spyOn(subService, "removePlanOffer")
+      .mockResolvedValue({ id: 501, removed: true, archived: false });
+
+    render(
+      <MemoryRouter>
+        <PlansPage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Remove offer" }));
+    await screen.findByRole("dialog");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(removeSpy).not.toHaveBeenCalled();
   });
 });

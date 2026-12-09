@@ -23,6 +23,14 @@ export const getSuperAdminReport = async () => {
   return response.data;
 };
 
+// SELLER REPORT: one row per Super Admin with their companies, users and
+// revenue per currency (Administrator only).
+export const getSellerReport = async () => {
+  const response = await api.get("/super_admin/seller-report");
+
+  return response.data;
+};
+
 export const getSuperAdminById = async (id: number) => {
   const response = await api.get(`/super_admin/${id}`);
 

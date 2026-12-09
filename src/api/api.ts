@@ -4,6 +4,7 @@ import axios, { type InternalAxiosRequestConfig } from "axios";
 import { useAuthStore } from "../store/authStore";
 // @ts-expect-error Branch scope store is JavaScript, matching the existing frontend runtime.
 import { scopeForTenant, useBranchScopeStore } from "../store/branchScopeStore.js";
+import { endSupportSession, getSupportReturn } from "../utils/supportSession";
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000",
@@ -115,7 +116,16 @@ api.interceptors.response.use((response) => {
   }
   if (axios.isAxiosError(error) && error.response?.status === 401) {
     const reqUrl = String(error.config?.url || "");
-    const isAuthRequest = /\/auth\//.test(reqUrl);
+    // /support/end answers 401 for a session that already ended: never a sign-out.
+    const isAuthRequest = /\/auth\//.test(reqUrl) || /\/support\/end\b/.test(reqUrl);
+    // A support token refused (session ended or expired, P6-F02): put the owner back
+    // instead of signing everyone out.
+    if (!isAuthRequest && !redirectingOn401 && typeof window !== "undefined" && getSupportReturn()) {
+      redirectingOn401 = true;
+      const path = endSupportSession();
+      window.location.replace(path || "/dashboard");
+      return Promise.reject(error);
+    }
     if (!isAuthRequest && !redirectingOn401 && typeof window !== "undefined") {
       const prevRole = useAuthStore.getState().role;
       localStorage.removeItem("token");

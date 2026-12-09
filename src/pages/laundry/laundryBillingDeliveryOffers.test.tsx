@@ -68,7 +68,9 @@ describe("Invoice print", () => {
 });
 
 describe("Offers", () => {
+  // All-branch offers: only the company admin creates them (useCanEditMasters, remote commit 8cd4073).
   beforeEach(() => useAuthStore.setState({ role: "admin" } as never));
+  afterEach(() => useAuthStore.setState({ role: null } as never));
 
   it("creates an offer", async () => {
     api.offers.mockResolvedValue([]);

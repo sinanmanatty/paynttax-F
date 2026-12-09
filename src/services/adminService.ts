@@ -1,4 +1,5 @@
 import api from "../api/api";
+import { getTenantTimezone } from "../utils/tenant";
 
 // CREATE
 export const createAdmin = async (data: any) => {
@@ -126,6 +127,25 @@ export const getAdminDetail = async (id: number): Promise<{ success: boolean; da
 };
 
 // SUPPORT SESSION (platform owner only): short, read-only token for one company
+/**
+ * End the open support session on the server (P6-F02). Call it while the support token is
+ * still the active one; the token is refused from the next request. Never throws: the
+ * owner is put back either way, and an expired session needs no ending.
+ */
+export const endCurrentSupportSession = async (): Promise<void> => {
+  try {
+    await api.post("/support/end");
+  } catch {
+    // Already ended or expired: nothing to do.
+  }
+};
+
+/** End every open support session of the signed-in Administrator (one left in another tab). */
+export const endOpenSupportSessions = async (): Promise<number> => {
+  const response = await api.post("/support/end-open");
+  return (response.data?.ended as number) ?? 0;
+};
+
 export const startSupportSession = async (id: number, reason: string, minutes: number) => {
   const response = await api.post(`/admin/${id}/impersonate`, { reason, minutes });
 
@@ -158,6 +178,60 @@ export const getPlatformAudit = async (
   const response = await api.get("/platform/audit", { params });
 
   return response.data?.data ?? [];
+};
+
+export type PlatformAuditQuery = {
+  action?: string;
+  /** First and last local day, inclusive, as "YYYY-MM-DD". */
+  dateFrom?: string;
+  dateTo?: string;
+  /** Text in the description, the actor name or the action. */
+  q?: string;
+  limit?: number;
+  offset?: number;
+};
+
+export type PlatformAuditPage = {
+  items: PlatformAuditEvent[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+/** The IANA zone the audit times are shown in, so a date range means the same days on screen. */
+function auditDisplayTimezone(): string | undefined {
+  const tz = getTenantTimezone();
+  if (tz) return tz;
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** One page of the platform audit, newest first, with how many rows match the filters. */
+export const searchPlatformAudit = async (query: PlatformAuditQuery): Promise<PlatformAuditPage> => {
+  const params: Record<string, string | number> = {
+    limit: query.limit ?? 50,
+    offset: query.offset ?? 0,
+  };
+  if (query.action) params.action = query.action;
+  if (query.dateFrom) params.date_from = query.dateFrom;
+  if (query.dateTo) params.date_to = query.dateTo;
+  if (query.dateFrom || query.dateTo) {
+    const tz = auditDisplayTimezone();
+    if (tz) params.tz = tz;
+  }
+  const text = query.q?.trim();
+  if (text) params.q = text;
+  const response = await api.get("/platform/audit", { params });
+  const items: PlatformAuditEvent[] = response.data?.data ?? [];
+  return {
+    items,
+    total: typeof response.data?.total === "number" ? response.data.total : items.length,
+    limit: typeof response.data?.limit === "number" ? response.data.limit : Number(params.limit),
+    offset: typeof response.data?.offset === "number" ? response.data.offset : Number(params.offset),
+  };
 };
 
 export type PlatformOperator = {

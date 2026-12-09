@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { endSupportSession, getSupportReturn } from "../../utils/supportSession";
+import { endCurrentSupportSession } from "../../services/adminService";
 
 export default function SupportSessionBanner() {
   const navigate = useNavigate();
@@ -13,14 +14,21 @@ export default function SupportSessionBanner() {
     return () => clearInterval(t);
   }, [parked]);
 
-  const exit = () => {
+  const exiting = useRef(false);
+
+  const exit = async () => {
+    if (exiting.current) return;
+    exiting.current = true;
+    // P6-F02: end the session on the server while the support token is still active,
+    // so the token stops working now rather than when it expires.
+    await endCurrentSupportSession();
     const path = endSupportSession();
     setParked(null);
     navigate(path || "/dashboard");
   };
 
   useEffect(() => {
-    if (parked && now >= parked.expiresAt) exit();
+    if (parked && now >= parked.expiresAt) void exit();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now, parked]);
 
@@ -31,7 +39,7 @@ export default function SupportSessionBanner() {
       <span>
         Support session for {parked.company}: read-only, every request is logged. Ends in about {minutes} min.
       </span>
-      <button type="button" onClick={exit} className="rounded bg-amber-600 px-3 py-1 text-white hover:bg-amber-700">
+      <button type="button" onClick={() => void exit()} className="rounded bg-amber-600 px-3 py-1 text-white hover:bg-amber-700">
         Exit support session
       </button>
     </div>

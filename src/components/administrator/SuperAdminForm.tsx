@@ -4,7 +4,7 @@ import CountrySelect from "../common/CountrySelect";
 import StateField from "../common/StateField";
 import { isStateValidForCountry } from "../../utils/countryStates";
 import PasswordChangeSection from "../common/PasswordChangeSection";
-import { PLATFORM_MIN_PASSWORD_LENGTH } from "../../utils/passwordPolicy";
+import { superAdminContactErrors } from "../../utils/contactValidation";
 
 // 1. ADD prop
 type Props = {
@@ -13,7 +13,22 @@ type Props = {
   onSubmit?: (data: any) => void;
   onStatusChange?: (status: string) => void;
   isSelfProfile?: boolean; // ← ADD THIS
+  // Field messages from the server (422 format / 409 duplicate), by field name.
+  fieldErrors?: Record<string, string>;
+  // Called when the user edits a field, so the parent can drop its server message.
+  onFieldChange?: (field: string) => void;
+  // Show every client-side message now (e.g. after a submit attempt).
+  showAllErrors?: boolean;
 };
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return (
+    <p id={id} role="alert" className="mt-1 text-xs text-red-600">
+      {message}
+    </p>
+  );
+}
 
 export default function SuperAdminForm({
   mode = "create",
@@ -21,8 +36,13 @@ export default function SuperAdminForm({
   onSubmit,
   onStatusChange,
   isSelfProfile = false, // ← ADD THIS
+  fieldErrors = {},
+  onFieldChange,
+  showAllErrors = false,
 }: Props) {
   const [, setPasswordError] = useState("");
+  // Fields the user has left at least once: their client-side message shows from then on.
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
 
   const [form, setForm] = useState({
     fullName: "",
@@ -111,7 +131,25 @@ export default function SuperAdminForm({
 
       [e.target.name]: e.target.value,
     });
+    onFieldChange?.(e.target.name);
   };
+
+  const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
+    const name = e.target.name;
+    setTouched((current) => (current[name] ? current : { ...current, [name]: true }));
+  };
+
+  const clientErrors = superAdminContactErrors(form, mode === "edit" ? initialData : null);
+  // A server message wins; a client message shows once the field was left or a submit was tried.
+  const errorFor = (field: string) =>
+    fieldErrors[field] || ((touched[field] || showAllErrors) ? clientErrors[field] : "") || "";
+  // SA-03: the full name is required (lists, audit and conflict messages show it).
+  const fullNameError =
+    fieldErrors.full_name ||
+    ((touched.fullName || showAllErrors) && !form.fullName?.trim() ? "Full name is required" : "");
+  const usernameError = errorFor("username");
+  const emailMessage = errorFor("email");
+  const phoneMessage = errorFor("phone");
 
 
   useEffect(() => {
@@ -131,16 +169,24 @@ export default function SuperAdminForm({
       >
         {/* FULL NAME */}
         <div>
-          <label className="label">Full Name</label>
+          <label className="label" htmlFor="super-admin-full-name">
+            Full Name
+            <span className="text-red-500 ml-1">*</span>
+          </label>
           <input
+            id="super-admin-full-name"
             type="text"
             name="fullName"
             value={form.fullName}
             placeholder="Full Name"
             className="input"
             autoComplete="off"
+            aria-invalid={fullNameError ? true : undefined}
+            aria-describedby={fullNameError ? "super-admin-full-name-error" : undefined}
             onChange={handleChange}
+            onBlur={handleBlur}
           />
+          <FieldError id="super-admin-full-name-error" message={fullNameError} />
         </div>
         {/* USERNAME */}
         <div>
@@ -156,8 +202,12 @@ export default function SuperAdminForm({
             placeholder="Username"
             className="input"
             autoComplete="off"
+            aria-invalid={usernameError ? true : undefined}
+            aria-describedby={usernameError ? "super-admin-username-error" : undefined}
             onChange={handleChange}
+            onBlur={handleBlur}
           />
+          <FieldError id="super-admin-username-error" message={usernameError} />
         </div>
 
         {/* EMAIL */}
@@ -174,8 +224,12 @@ export default function SuperAdminForm({
             placeholder="Email"
             className="input"
             autoComplete="off"
+            aria-invalid={emailMessage ? true : undefined}
+            aria-describedby={emailMessage ? "super-admin-email-error" : undefined}
             onChange={handleChange}
+            onBlur={handleBlur}
           />
+          <FieldError id="super-admin-email-error" message={emailMessage} />
         </div>
 
         {/* PHONE */}
@@ -183,14 +237,18 @@ export default function SuperAdminForm({
           <label className="label">Phone</label>
 
           <input
-            type="text"
+            type="tel"
             name="phone"
             value={form.phone}
             placeholder="Phone"
             className="input"
             autoComplete="off"
+            aria-invalid={phoneMessage ? true : undefined}
+            aria-describedby={phoneMessage ? "super-admin-phone-error" : undefined}
             onChange={handleChange}
+            onBlur={handleBlur}
           />
+          <FieldError id="super-admin-phone-error" message={phoneMessage} />
         </div>
 
         {/* COUNTRY */}
@@ -247,11 +305,13 @@ export default function SuperAdminForm({
 
           setForm={setForm}
 
+          errors={fieldErrors}
+
           showCurrentPassword={mode !== "create" && isSelfProfile}
 
           mode={mode}
 
-          minLength={PLATFORM_MIN_PASSWORD_LENGTH}
+          platformRule
         />
 
         {/* STATUS BUTTON */}

@@ -77,3 +77,28 @@ export function apiErrorMessage(error: unknown, fallback: string): string {
   const localMessage = (error as { message?: unknown })?.message;
   return text(localMessage) || fallback;
 }
+
+/**
+ * Field-level messages from a FastAPI error whose `detail` is a list of
+ * { loc: ["body", field], msg } items (a 422, or a 409 duplicate), keyed by
+ * field name: { email: "Enter a valid email address" }. Empty when the
+ * error carries no field-level detail.
+ */
+export function apiFieldErrors(error: unknown): Record<string, string> {
+  const data = (error as { response?: { data?: { detail?: unknown } } })?.response?.data;
+  const detail = data && typeof data === "object" ? data.detail : undefined;
+  const fields: Record<string, string> = {};
+  if (!Array.isArray(detail)) return fields;
+  for (const item of detail) {
+    if (!item || typeof item !== "object") continue;
+    const { loc, msg } = item as ValidationDetail;
+    // Only request-body fields ({ loc: ["body", "email"] }); a query or path
+    // problem is not something the user can fix in a form field.
+    const field = Array.isArray(loc) && loc[0] === "body" && loc.length >= 2 ? loc[loc.length - 1] : undefined;
+    const message = text(msg).replace(/^Value error, /, "");
+    if (typeof field === "string" && message && !fields[field]) {
+      fields[field] = message;
+    }
+  }
+  return fields;
+}

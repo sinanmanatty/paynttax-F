@@ -3,6 +3,7 @@ import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import MineWhiteBody from "../../components/common/mineWhiteBody";
 import RightDrawer from "../../components/common/RightDrawer";
+import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
 import PlanOffersSection from "../../components/subscription/PlanOffersSection";
 import TaxRatesSection from "../../components/subscription/TaxRatesSection";
 import {
@@ -232,6 +233,8 @@ export default function PlansPage() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
+  // The offer waiting for "Remove offer" to be confirmed (and its plan's name).
+  const [offerToRemove, setOfferToRemove] = useState<{ offer: PlanOffer; planName: string } | null>(null);
 
   const load = () =>
     getAllPlans()
@@ -259,13 +262,17 @@ export default function PlansPage() {
     setOpen(true);
   };
 
-  const handleCardRemoveOffer = async (offer: PlanOffer) => {
+  // Runs only after the confirmation popup's "Yes".
+  const handleCardRemoveOffer = async () => {
+    if (!offerToRemove || saving) return;
     setSaving(true);
     setLoadError("");
     try {
-      await removePlanOffer(offer.id);
+      await removePlanOffer(offerToRemove.offer.id);
+      setOfferToRemove(null);
       await load();
     } catch (err) {
+      setOfferToRemove(null);
       setLoadError(apiErrorMessage(err, "Could not remove the offer."));
     } finally {
       setSaving(false);
@@ -464,7 +471,7 @@ export default function PlansPage() {
                         type="button"
                         disabled={saving}
                         className="shrink-0 font-semibold text-red-600 hover:underline disabled:opacity-40"
-                        onClick={() => handleCardRemoveOffer(currentOffer)}
+                        onClick={() => setOfferToRemove({ offer: currentOffer, planName: plan.name })}
                       >
                         Remove offer
                       </button>
@@ -496,6 +503,20 @@ export default function PlansPage() {
           </div>
 
           <PlanOffersSection plans={plans} onChanged={load} />
+
+          <DeleteConfirmPopup
+            open={offerToRemove !== null}
+            title="Remove offer"
+            message={
+              offerToRemove
+                ? `Remove the offer "${offerToRemove.offer.name}" from ${offerToRemove.planName}? ` +
+                  "New purchases stop getting it. An offer already used by a payment is ended and kept for history instead of deleted."
+                : ""
+            }
+            confirmLoading={saving}
+            onClose={() => !saving && setOfferToRemove(null)}
+            onConfirm={handleCardRemoveOffer}
+          />
           <TaxRatesSection />
         </MineWhiteBody>
       </div>

@@ -57,3 +57,28 @@ it("shows 0.00 when no invoice is posted or paid", async () => {
 
   expect((await screen.findAllByText("0.00")).length).toBeGreaterThan(0);
 });
+
+// P2-F01: one failed source no longer blanks the dashboard or shows 0 / 0.00 as if real.
+it("keeps the other figures when the country report fails", async () => {
+  vi.mocked(getAllAdmins).mockResolvedValue({
+    data: [{ id: 1, company_name: "Acme", status: "Active" }],
+  } as never);
+  vi.mocked(getSuperAdminReport).mockRejectedValue(new Error("Network Error"));
+  render(<AdministratorDashboard />);
+
+  expect(await screen.findByText(/Could not load country report/)).toBeTruthy();
+  expect(screen.getByText("Not available")).toBeTruthy(); // Total Revenue only
+  expect(screen.queryByText("0.00")).toBeNull();
+  expect(screen.getAllByText("1").length).toBeGreaterThan(0); // Total and Active companies still shown
+  expect(screen.getByText("Country performance could not be loaded")).toBeTruthy();
+});
+
+it("shows company figures as not available when the company list fails", async () => {
+  vi.mocked(getAllAdmins).mockRejectedValue(new Error("Network Error"));
+  vi.mocked(getSuperAdminReport).mockResolvedValue({ data: [country("India", { INR: 10 })] } as never);
+  render(<AdministratorDashboard />);
+
+  expect(await screen.findByText(/Could not load companies/)).toBeTruthy();
+  expect(screen.getAllByText("Not available")).toHaveLength(3);
+  expect(screen.getAllByText("INR 10.00").length).toBeGreaterThan(0);
+});

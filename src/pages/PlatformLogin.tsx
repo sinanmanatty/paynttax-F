@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Mail, Lock, Eye, EyeOff } from "lucide-react";
 import { useAuthStore } from "../store/authStore";
 import { useLanguage } from "../i18n";
 import { platformLogin } from "../services/authService";
+import { clearPlatformNotice, readPlatformNotice } from "../utils/platformSignOut";
 
 // Platform owner sign-in (Administrator / Super Admin). Not linked from the
 // public company login or the marketing site: it is reached by its address.
@@ -13,19 +14,31 @@ const PlatformLogin = () => {
   const login = useAuthStore((state) => state.login);
   const navigate = useNavigate();
   // Set when the app signs the user out on purpose (e.g. after a password change).
-  const notice = (useLocation().state as { notice?: string } | null)?.notice ?? "";
+  const stateNotice = (useLocation().state as { notice?: string } | null)?.notice ?? "";
+  // A sign-out or a new email leaves with a full page load (utils/platformSignOut),
+  // so its notice comes through sessionStorage; it is shown once.
+  const [storedNotice] = useState(readPlatformNotice);
+  useEffect(() => {
+    clearPlatformNotice();
+  }, []);
+  const notice = stateNotice || storedNotice;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  // Set synchronously, so a second Enter or click in the same moment (before
+  // React re-renders with loading=true) cannot send a second sign-in request.
+  const submitting = useRef(false);
 
   const handleLogin = async () => {
+    if (submitting.current) return;
     setError("");
     if (!email.trim()) return setError(t("Email required"));
     if (!password.trim()) return setError(t("Password required"));
 
+    submitting.current = true;
     try {
       setLoading(true);
       const data = await platformLogin(email, password);
@@ -52,6 +65,7 @@ const PlatformLogin = () => {
         setError(t("Login failed"));
       }
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
   };
@@ -121,7 +135,9 @@ const PlatformLogin = () => {
 
           <button
             type="submit"
-            className="min-h-11 w-full rounded-lg bg-slate-900 py-3 font-medium text-white transition hover:bg-slate-800"
+            disabled={loading}
+            aria-busy={loading || undefined}
+            className="min-h-11 w-full rounded-lg bg-slate-900 py-3 font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-70"
           >
             {loading ? t("Signing in...") : t("Sign in")}
           </button>

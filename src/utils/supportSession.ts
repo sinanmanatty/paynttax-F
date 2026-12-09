@@ -36,7 +36,13 @@ export const getSupportReturn = (): SupportReturn | null => {
   }
 };
 
-export const beginSupportSession = (grant: SupportGrant, returnPath: string) => {
+/**
+ * Park the owner and switch to the support token. Returns false, changing nothing, when a
+ * support session is already parked in this tab: parking again would overwrite the owner's
+ * token with the first support token (P6-F01).
+ */
+export const beginSupportSession = (grant: SupportGrant, returnPath: string): boolean => {
+  if (getSupportReturn()) return false;
   const auth = useAuthStore.getState();
   const parked: SupportReturn = {
     ownerToken: localStorage.getItem("token") ?? "",
@@ -50,6 +56,7 @@ export const beginSupportSession = (grant: SupportGrant, returnPath: string) => 
   localStorage.setItem("token", grant.token);
   localStorage.setItem("user", JSON.stringify({ id: grant.company.id, company_name: grant.company.name }));
   auth.login(grant.company.name, "admin", grant.company.permissions, grant.company.id, grant.company.businessCategory as never);
+  return true;
 };
 
 /** Put the owner back. Returns the path to open next, or null when no support session was open. */

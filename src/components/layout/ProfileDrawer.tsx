@@ -25,12 +25,14 @@ import {
   updateMyProfile,
   changeMyPassword,
 } from "../../services/profileService";
+import { signOutEverywhere } from "../../services/authService";
+import { leaveForPlatformLogin } from "../../utils/platformSignOut";
 import {
-  PLATFORM_MIN_PASSWORD_LENGTH,
   TENANT_MIN_PASSWORD_LENGTH,
   passwordPolicyError,
+  platformPasswordError,
 } from "../../utils/passwordPolicy";
-import { apiErrorMessage } from "../../utils/apiError";
+import { apiErrorMessage, apiFieldErrors } from "../../utils/apiError";
 import { profileErrorField, type ProfileField, type ProfileStep } from "../../utils/profileErrors";
 
 type FieldErrors = Partial<Record<ProfileField, string>>;
@@ -50,6 +52,7 @@ export default function ProfileDrawer({ open, onClose }: Props) {
   const [openEditDrawer, setOpenEditDrawer] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
   const [openLogoutPopup, setOpenLogoutPopup] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   // Edit Profile errors: a summary at the top of the form, plus the field it
   // belongs to (shown next to that field where the form supports it).
   const [formError, setFormError] = useState("");
@@ -58,6 +61,7 @@ export default function ProfileDrawer({ open, onClose }: Props) {
 
   const navigate = useNavigate();
   const { role, logout } = useAuthStore();
+  const isPlatform = role === "administrator" || role === "superAdmin";
 
   // Latest values of the open Edit Profile form, reported by the form itself
   // through its onChange/onSubmit prop (was a window.* global per form).
@@ -139,11 +143,31 @@ export default function ProfileDrawer({ open, onClose }: Props) {
   // ─────────────────────────────────────
   // LOGOUT
   // ─────────────────────────────────────
-  const handleConfirmLogout = () => {
+  // A platform account (Administrator, Super Admin) is also signed out on the
+  // server, which ends its sessions on every device (AUTH-09). The local
+  // sign-in is cleared whatever the answer: a token that is already invalid,
+  // or no network, must not keep anyone signed in here.
+  const handleConfirmLogout = async () => {
+    if (signingOut) return;
+    if (!isPlatform) {
+      logout();
+      setProfile(null);
+      onClose();
+      navigate("/");
+      return;
+    }
+    setSigningOut(true);
+    let everywhere = false;
+    try {
+      everywhere = Boolean((await signOutEverywhere()).sessions_ended);
+    } catch {
+      // Already invalid, refused or offline: sign out here anyway.
+    }
     logout();
     setProfile(null);
     onClose();
-    navigate("/");
+    leaveForPlatformLogin(everywhere ? "Signed out on every device." : "Signed out on this device.");
+    setSigningOut(false);
   };
 
   // ─────────────────────────────────────
@@ -220,13 +244,12 @@ export default function ProfileDrawer({ open, onClose }: Props) {
 
     // 1. Check the password here, so nothing is saved when it would be refused.
     if (changingPassword) {
-      const minLength =
-        role === "administrator" || role === "superAdmin"
-          ? PLATFORM_MIN_PASSWORD_LENGTH
-          : TENANT_MIN_PASSWORD_LENGTH;
       const errors: FieldErrors = {};
       if (!formData.currentPassword) errors.currentPassword = "Enter your current password";
-      const policyError = passwordPolicyError(formData.password, minLength);
+      // Administrator and Super Admin: the platform rule (SA-08). Company admin: the signup rule.
+      const policyError = isPlatform
+        ? platformPasswordError(formData.password)
+        : passwordPolicyError(formData.password, TENANT_MIN_PASSWORD_LENGTH);
       if (policyError) errors.password = policyError;
       else if (formData.password !== formData.confirmPassword) {
         errors.confirmPassword = "Passwords do not match";
@@ -238,13 +261,39 @@ export default function ProfileDrawer({ open, onClose }: Props) {
       }
     }
 
+    // A new email signs a platform account out everywhere (SA-12 / PRF-08), so
+    // the password could not be changed after it in the same save. Refuse the
+    // pair before anything is sent; a change of letter case is not a new email.
+    const emailChanging =
+      isPlatform &&
+      String(formData.email ?? "").trim().toLowerCase() !==
+        String(profile?.email ?? "").trim().toLowerCase();
+    if (emailChanging && changingPassword) {
+      const message = "Save the new email first, then change your password: a new email signs you out.";
+      setFieldErrors({ email: message });
+      setFormError(message);
+      return;
+    }
+
     setSaving(true);
     try {
       // 2. Profile details — only the fields allowed for this role.
+      let signedOut = false;
       try {
-        await updateMyProfile(buildPayload(role, formData));
+        const response = await updateMyProfile(buildPayload(role, formData));
+        signedOut = response?.data?.signed_out === true;
       } catch (error) {
         showError("Nothing was saved.", apiErrorMessage(error, "The profile could not be saved."), "profile");
+        return;
+      }
+
+      // A new email ended every session of this account, this one included:
+      // sign out here and say why on the sign-in page.
+      if (signedOut) {
+        setOpenEditDrawer(false);
+        onClose();
+        logout();
+        leaveForPlatformLogin("Email updated. Sign in again with your new email.");
         return;
       }
 
@@ -261,7 +310,8 @@ export default function ProfileDrawer({ open, onClose }: Props) {
           getMyProfile().then((res) => setProfile(res.data)).catch(() => {});
           showError(
             "Profile saved, but the password was not changed:",
-            apiErrorMessage(error, "The password could not be changed."),
+            // A refused new password comes back as a field error on new_password.
+            apiFieldErrors(error).new_password || apiErrorMessage(error, "The password could not be changed."),
             "password",
           );
           return;
@@ -314,6 +364,7 @@ export default function ProfileDrawer({ open, onClose }: Props) {
           mode="edit"
           isSelfProfile={true}
           initialData={initialData.superAdmin}
+          fieldErrors={fieldErrors}
           onSubmit={reportFormData}
         />
       );
@@ -494,9 +545,14 @@ export default function ProfileDrawer({ open, onClose }: Props) {
       <DeleteConfirmPopup
         open={openLogoutPopup}
         title="Sign Out"
-        message="Are you sure you want to sign out?"
+        message={
+          isPlatform
+            ? "Are you sure you want to sign out? This signs you out on every device."
+            : "Are you sure you want to sign out?"
+        }
         onClose={() => setOpenLogoutPopup(false)}
         onConfirm={handleConfirmLogout}
+        confirmLoading={signingOut}
       />
     </>
   );
