@@ -53,6 +53,7 @@ const inventoryTabs: ModuleTab[] = purchaseSubmenuItems.map((item) => ({
   name: item.name,
   path: item.path,
   permission: item.permission ?? "INVENTORY",
+  anyPermission: item.anyPermission,
   requiresCategory: item.requiresCategory,
 }));
 

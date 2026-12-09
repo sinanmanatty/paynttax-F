@@ -597,7 +597,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute
             allowedRoles={["user", "admin"]}
-            permission="INVENTORY"
+            anyPermission={["INVENTORY", "PRICE_LIST", "PRICE_OVERRIDE_APPROVE", "SALES_RETURN"]}
           >
             <UomGovernancePage />
           </ProtectedRoute>
