@@ -11,6 +11,7 @@ import { OrderTripDetails, OrderTypeBadge } from "./LaundryOrderTrip";
 import { Empty, PaymentBadge, StatusBadge } from "./LaundryCommon";
 import { longDate } from "../../utils/laundryPrint";
 import { lineLabel, money, shortDateTime } from "./laundryFormat";
+import { settledWithin } from "../../utils/money";
 
 const TABS: { key: string; label: string; params: Record<string, unknown> }[] = [
   { key: "process", label: "In process", params: { queue: "process" } },
@@ -115,7 +116,7 @@ export default function LaundryPosOrders({ initialOrderId, initialTab, toolbar }
                 <div className="flex items-start gap-2">
                   <div className="text-right">
                     <div className="text-sm font-bold">{money(o.grand_total)}</div>
-                    {Number(o.balance) > 0.009 ? <div className="text-[11px] font-semibold text-red-600">Due {money(o.balance)}</div> : null}
+                    {Number(o.balance) > settledWithin() ? <div className="text-[11px] font-semibold text-red-600">Due {money(o.balance)}</div> : null}
                   </div>
                   <button type="button" aria-label={`View ${o.order_no}`} title="View items"
                     className="rounded border border-slate-300 p-1.5 text-[#102c57] hover:border-[#0146AD] hover:bg-white"
@@ -179,7 +180,7 @@ export default function LaundryPosOrders({ initialOrderId, initialTab, toolbar }
             </div>
             <div className="mt-2 grid grid-cols-3 gap-2 text-center text-xs">
               <div className="rounded border border-slate-200 p-1.5"><div className="text-slate-500">Paid</div><div className="font-semibold">{money(peek.invoice?.paid ?? Number(peek.grand_total || 0) - Number(peek.balance || 0))}</div></div>
-              <div className="rounded border border-slate-200 p-1.5"><div className="text-slate-500">Balance</div><div className={`font-semibold ${Number(peek.balance) > 0.009 ? "text-red-600" : ""}`}>{money(peek.balance)}</div></div>
+              <div className="rounded border border-slate-200 p-1.5"><div className="text-slate-500">Balance</div><div className={`font-semibold ${Number(peek.balance) > settledWithin() ? "text-red-600" : ""}`}>{money(peek.balance)}</div></div>
               <div className="rounded border border-slate-200 p-1.5"><div className="text-slate-500">Due</div><div className="font-semibold">{peek.promised_at ? shortDateTime(peek.promised_at) : "-"}</div></div>
             </div>
             {peek.notes ? <p className="mt-2 text-sm text-slate-600">Note: {peek.notes}</p> : null}

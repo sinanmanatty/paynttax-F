@@ -21,6 +21,7 @@ import { OrderTripDetails, OrderTypeBadge } from "./LaundryOrderTrip";
 import LaundryPaymentBox from "./LaundryPaymentBox";
 import { CancelOrderDialog, RefundVoucherPanel, ReturnDamageDialog } from "./LaundryRefundDialogs";
 import { lineLabel, money, shortDateTime } from "./laundryFormat";
+import { settledWithin } from "../../utils/money";
 
 export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { orderId: number; onChanged?: () => void; onClose?: () => void }) {
   const permissions = useAuthStore((s) => s.permissions);
@@ -149,7 +150,7 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
   const due = Number(b?.amount_due || 0);
   const collect = canCollect ? Math.min(Math.max(Number(pay.amount) || 0, 0), due) : 0;
   const remaining = Math.max(due - collect, 0);
-  const shortPay = remaining > 0.009;
+  const shortPay = remaining > settledWithin();
   const reasons: string[] = b?.reasons || [];
   const canBill = !!bill && !bill.billed && !reasons.length && !busy && (!shortPay || payLater)
     && (collect <= 0 || !needsBank || !!pay.bankId);
@@ -276,7 +277,7 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
           <div className="grid grid-cols-3 text-center text-xs">
             <div className="p-1.5"><div className="text-slate-500">Total</div><div className="font-semibold">{money(order.grand_total)}</div></div>
             <div className="border-x border-slate-100 p-1.5"><div className="text-slate-500">Paid</div><div className="font-semibold">{money(order.is_cancelled ? 0 : paidSoFar)}</div></div>
-            <div className="p-1.5"><div className="text-slate-500">Balance</div><div className={`font-semibold ${balance > 0.009 ? "text-red-600" : ""}`}>{money(balance)}</div></div>
+            <div className="p-1.5"><div className="text-slate-500">Balance</div><div className={`font-semibold ${balance > settledWithin() ? "text-red-600" : ""}`}>{money(balance)}</div></div>
           </div>
         </div>
         <div className="mt-1 text-xs text-slate-500">
@@ -333,10 +334,10 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
           Net after returns: <span className="font-semibold">{money(Math.max(Number(order.grand_total || 0) - Number(order.returned_amount || 0), 0))}</span>
         </p>
       ) : null}
-      {Number(order.compensated || 0) - Number(order.returned_amount || 0) > 0.009 ? (
+      {Number(order.compensated || 0) - Number(order.returned_amount || 0) > settledWithin() ? (
         <p className="text-sm text-slate-600">Compensation given: <span className="font-semibold">{money(Number(order.compensated || 0) - Number(order.returned_amount || 0))}</span></p>
       ) : null}
-      {!order.is_cancelled && writtenOff > 0.009 ? (
+      {!order.is_cancelled && writtenOff > settledWithin() ? (
         <p className="text-sm text-slate-600">Unpaid amount cleared by return / compensation: <span className="font-semibold">{money(writtenOff)}</span></p>
       ) : null}
       {order.is_cancelled ? (
@@ -346,7 +347,7 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
           {order.refunded && !order.refunded.voucher_no && boot?.can_refund ? (
             <button type="button" className={btnPrimary} onClick={() => setRefundOpen(true)}>Refund now</button>
           ) : null}
-          {Number(order.credit_kept) > 0.009 ? <span className="font-semibold text-green-700">{money(order.credit_kept)} kept as customer credit.</span> : null}
+          {Number(order.credit_kept) > settledWithin() ? <span className="font-semibold text-green-700">{money(order.credit_kept)} kept as customer credit.</span> : null}
         </p>
       ) : null}
     </div>
@@ -389,10 +390,10 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
   // Normal view: one next step.
   const act = (name: string, extra: LaundryAny, ok: string) =>
     run(() => laundryApi.logistics(orderId, { action: name, version: order.version, ...extra }), ok);
-  const collectNow = canCollect && balance > 0.009 ? Math.min(Math.max(Number(pay.amount) || 0, 0), balance) : 0;
+  const collectNow = canCollect && balance > settledWithin() ? Math.min(Math.max(Number(pay.amount) || 0, 0), balance) : 0;
   const grand = Number(order.grand_total || 0);
-  const collectBox = balance <= 0.009 ? null : canCollect ? (
-    <LaundryPaymentBox total={grand} paid={Math.max(grand - balance, 0)} paidLabel={writtenOff > 0.009 ? "Paid / cleared" : "Already paid"}
+  const collectBox = balance <= settledWithin() ? null : canCollect ? (
+    <LaundryPaymentBox total={grand} paid={Math.max(grand - balance, 0)} paidLabel={writtenOff > settledWithin() ? "Paid / cleared" : "Already paid"}
       due={balance} dueLabel="Balance to collect" value={pay} onChange={setPay} modes={modes} banks={boot?.payment?.banks || []} />
   ) : (
     <p className="rounded border border-amber-200 bg-amber-50 p-2 text-sm text-amber-800">Balance {money(balance)}. Collecting it needs the Receipt permission.</p>
@@ -415,7 +416,7 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
               </label>
             ))}
           </div>
-          {handIds.length < readyIds.length && boot?.settings?.handover_requires_full_payment && balance > 0.009
+          {handIds.length < readyIds.length && boot?.settings?.handover_requires_full_payment && balance > settledWithin()
             ? <p className="mt-1 text-xs text-amber-700">The full balance must be paid before any piece leaves.</p> : null}
         </div>
       ) : null}
@@ -441,7 +442,7 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
   if (stage === "cancelled") {
     action = <p className="text-sm font-semibold text-red-600">This order is cancelled.</p>;
   } else if (stage === "done") {
-    action = balance <= 0.009 ? <p className="text-sm font-semibold text-green-700">Delivered. Nothing more to do.</p> : (
+    action = balance <= settledWithin() ? <p className="text-sm font-semibold text-green-700">Delivered. Nothing more to do.</p> : (
       <div className="space-y-2">
         <p className="text-sm font-semibold text-amber-700">Delivered. {money(balance)} still to collect.</p>
         {collectBox}

@@ -44,6 +44,11 @@ export function moneyDigits(decimals: number = currencyDecimals()): Intl.NumberF
   return { minimumFractionDigits: decimals, maximumFractionDigits: decimals };
 }
 
+/** An amount up to this is "nothing left": just under the smallest unit (0.009 for 2 decimals, 0.0009 for 3). */
+export function settledWithin(decimals: number = currencyDecimals()): number {
+  return Number((0.9 / 10 ** decimals).toPrecision(12));
+}
+
 /** Half of the smallest unit, for comparing two amounts. */
 export function moneyTolerance(decimals: number = currencyDecimals()): number {
   return 0.5 / 10 ** decimals;

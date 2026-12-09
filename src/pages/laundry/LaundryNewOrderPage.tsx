@@ -25,7 +25,7 @@ import { hasPermission } from "../../utils/permissionAliases";
 
 import Select from "../../components/common/Select";
 import DecimalInput from "../../components/common/DecimalInput";
-import { roundNearest } from "../../utils/money";
+import { roundNearest, settledWithin } from "../../utils/money";
 const DRAFT_KEY = "laundry-new-order-draft";
 const GROUP_ICONS: Record<string, typeof Shirt> = {
   all: LayoutGrid, men: User, women: UserRound, kids: Baby, household: House, footwear: Footprints, accessories: Gem, other: Package,
@@ -508,9 +508,9 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
     </div>
   );
 
-  const account = draft.customerId && (Number(draft.customerDue) > 0.009 || Number(draft.customerCredit) > 0.009) ? (
-    <div className={`mt-1 flex items-center justify-between rounded border px-3 py-1.5 text-xs ${Number(draft.customerCredit) > 0.009 ? "border-green-300 bg-green-50 text-green-800" : "border-amber-300 bg-amber-50 text-amber-800"}`}>
-      {Number(draft.customerCredit) > 0.009 ? (
+  const account = draft.customerId && (Number(draft.customerDue) > settledWithin() || Number(draft.customerCredit) > settledWithin()) ? (
+    <div className={`mt-1 flex items-center justify-between rounded border px-3 py-1.5 text-xs ${Number(draft.customerCredit) > settledWithin() ? "border-green-300 bg-green-50 text-green-800" : "border-amber-300 bg-amber-50 text-amber-800"}`}>
+      {Number(draft.customerCredit) > settledWithin() ? (
         <>
           <span className="flex items-center gap-2 font-semibold">Credit {money(draft.customerCredit)}
             {boot?.can_refund ? (
@@ -1052,7 +1052,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
             </button>
             {canCollect ? (
               <button type="button" className={`${btnSecondary} h-12 text-base font-semibold`}
-                disabled={!canConfirm || toPay <= 0.009}
+                disabled={!canConfirm || toPay <= settledWithin()}
                 onClick={() => { setPm({ amount: toPay, method: modes[0]?.code || "CASH", bankId: null }); setPayOpen(true); }}>
                 {noToken ? "Pay & Save" : "Pay & Token"}
               </button>
@@ -1082,7 +1082,7 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
           onDone={(c: LaundryAny) => {
             setRefundOpen(false);
             const credit = Number(c?.account_credit || 0);
-            update({ customerCredit: credit, customerDue: Number(c?.account_due || 0), useCredit: credit > 0.009 ? draft.useCredit : false });
+            update({ customerCredit: credit, customerDue: Number(c?.account_due || 0), useCredit: credit > settledWithin() ? draft.useCredit : false });
           }} />
       ) : null}
     </div>

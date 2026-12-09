@@ -10,7 +10,7 @@
 import JsBarcode from "jsbarcode";
 import { printRawEscPos } from "./PrintService";
 import { resolveTokenPrint, type LayoutBlock, type TokenPrintConfig } from "./tokenPrintProfiles";
-import { currencyDecimals, roundNearest } from "./money";
+import { currencyDecimals, roundNearest, settledWithin } from "./money";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -342,7 +342,7 @@ const slipDate = (r: Any) => longDate(r.token_date || r.received_at);
 
 const qtyText = (value: unknown) => {
   const n = Number(value || 0);
-  return String(Number(n.toFixed(2)));
+  return String(Number(n.toFixed(3)));   // weights are kept to 3 decimals
 };
 
 type SlipItem = { label: string; qty: string };
@@ -424,8 +424,8 @@ function payState(r: Any): string {
   if (total <= 0) return "";
   const paid = Number(r.paid || 0);
   const balance = Number(r.balance ?? total - paid);
-  if (balance <= 0.009) return "PAID IN FULL";
-  return paid > 0.009 ? "PARTLY PAID" : "PAY LATER";
+  if (balance <= settledWithin()) return "PAID IN FULL";
+  return paid > settledWithin() ? "PARTLY PAID" : "PAY LATER";
 }
 
 /**
@@ -593,7 +593,7 @@ function dueInfo(r: Any) {
   const state = payState(r);
   const method = methodText(r.paid_method);
   const base = state === "PAID IN FULL" ? "Paid" : "Advance paid";
-  return { state, paid, balance, stamp: RECEIPT_STATE[state] || "", paidLabel: method && paid > 0.009 ? `${base} (${method})` : base };
+  return { state, paid, balance, stamp: RECEIPT_STATE[state] || "", paidLabel: method && paid > settledWithin() ? `${base} (${method})` : base };
 }
 
 const isCompact = (cfg: Any) => cfg?.receipt_layout === "compact";
@@ -734,7 +734,7 @@ export function buildPaymentReceiptHtml(payload: Any, payment: Any, opts: { repr
   setClock(payload);
   const currency = payload.print?.company?.currency;
   const cur = currency ? `${currency} ` : "";
-  const paidInFull = Number(payment.balance_after) <= 0.009;
+  const paidInFull = Number(payment.balance_after) <= settledWithin();
   const cfg = tokenConfig(payload);
   const barcode = showBarcode(cfg) && r.order_no ? tagBarcodeSvg(String(r.order_no), 0.3, 9) : "";
   return `<div class="slip" data-laundry-print="payment-receipt">
@@ -879,7 +879,7 @@ export function buildPaymentReceiptEscPos(payload: Any, payment: Any, opts: { re
   for (const line of kvLines("Method", methodText(payment.method), cols)) out.push(`${line}\n`);
   out.push(`${twoCol("Paid before", money(payment.previously_paid), cols)}\n`);
   out.push(CMD.boldOn, CMD.tall, `${twoCol("BALANCE", money(payment.balance_after), cols)}\n`, CMD.normal, CMD.boldOff);
-  out.push(CMD.center, CMD.boldOn, Number(payment.balance_after) <= 0.009 ? "[ PAID IN FULL ]\n" : "[ PARTIALLY PAID ]\n", CMD.boldOff);
+  out.push(CMD.center, CMD.boldOn, Number(payment.balance_after) <= settledWithin() ? "[ PAID IN FULL ]\n" : "[ PARTIALLY PAID ]\n", CMD.boldOff);
   if (showBarcode(cfg) && r.order_no) out.push("\n", code128(String(r.order_no)), "\n", `${ascii(r.order_no)}\n`);
   out.push(`${rule(cols)}\n`);
   if (showTerms(cfg)) out.push(...termsEsc(r, cols));

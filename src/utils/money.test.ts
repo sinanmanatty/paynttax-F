@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currencyDecimals, moneyTolerance, paymentSlack, roundMoney, roundNearest } from "./money";
+import { currencyDecimals, moneyTolerance, paymentSlack, roundMoney, roundNearest, settledWithin } from "./money";
 import { round2 } from "./taxCalculation";
 
 describe("money", () => {
@@ -16,6 +16,12 @@ describe("money", () => {
 
   it("matches round2 exactly for 2 decimals", () => {
     for (let t = -3000; t <= 3000; t++) expect(roundMoney(t / 1000, 2)).toBe(round2(t / 1000));
+  });
+
+  it("treats an amount below the smallest unit as settled", () => {
+    expect([0, 2, 3].map((d) => settledWithin(d))).toEqual([0.9, 0.009, 0.0009]);
+    expect(0.005 > settledWithin(3)).toBe(true);   // 5 fils are still owed
+    expect(0.005 > settledWithin(2)).toBe(false);  // half a cent is not
   });
 
   it("uses half the smallest unit as tolerance", () => {
