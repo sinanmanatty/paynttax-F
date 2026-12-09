@@ -22,6 +22,7 @@ import {
   settlementBankId,
 } from "../../Accounting/voucherSettlement";
 import { currencyMark, currencySign } from "../../../utils/currency";
+import { currencyDecimals } from "../../../utils/money";
 
 type Props = {
   type: "customer" | "supplier";
@@ -345,9 +346,7 @@ export default function LedgerForm({
       amount > remainingBalance
     ) {
       setError(
-        `Amount cannot exceed remaining balance of ${currencySign()}${remainingBalance.toFixed(
-          2
-        )}`
+        `Amount cannot exceed remaining balance of ${currencySign()}${remainingBalance.toFixed(currencyDecimals())}`
       );
       return false;
     }
@@ -544,9 +543,7 @@ export default function LedgerForm({
             TOTAL DUE
           </label>
           <input
-            value={`${currencyMark()} ${remainingBalance.toFixed(
-              2
-            )}`}
+            value={`${currencyMark()} ${remainingBalance.toFixed(currencyDecimals())}`}
             disabled
             className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-gray-100"
           />
@@ -587,9 +584,7 @@ export default function LedgerForm({
                   value={doc.id}
                 >
                   {doc[documentNoKey]} - {currencyMark()}
-                  {doc.remaining_balance.toFixed(
-                    2
-                  )}
+                  {doc.remaining_balance.toFixed(currencyDecimals())}
                 </option>
               ))}
             </Select>
@@ -604,10 +599,8 @@ export default function LedgerForm({
           <input
             value={
               selectedDocument
-                ? `${currencyMark()} ${selectedDocument.remaining_balance.toFixed(
-                    2
-                  )}`
-                : `${currencyMark()} 0.00`
+                ? `${currencyMark()} ${selectedDocument.remaining_balance.toFixed(currencyDecimals())}`
+                : `${currencyMark()} ${(0).toFixed(currencyDecimals())}`
             }
             disabled
             className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-gray-100"
@@ -636,7 +629,7 @@ export default function LedgerForm({
           <input
             type="number"
             name="amount"
-            placeholder="0.00"
+            placeholder={(0).toFixed(currencyDecimals())}
             value={formData.amount}
             onChange={handleInputChange}
             max={remainingBalance}
