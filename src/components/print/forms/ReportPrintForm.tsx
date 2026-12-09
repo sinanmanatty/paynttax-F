@@ -1,5 +1,6 @@
 import { numberLocale } from "../../../utils/currency";
 import { moneyDigits } from "../../../utils/money";
+import { usePrintCompanyProfile } from "../../../utils/printCompanyProfile";
 
 export type ReportColumn = {
   key: string;
@@ -40,6 +41,7 @@ function formatValue(value: any, column: ReportColumn) {
 }
 
 export default function ReportPrintForm({ data }: ReportPrintFormProps) {
+  const company = usePrintCompanyProfile();
   const title = data?.title || "Report";
   const subtitle = data?.subtitle || "";
   const columns = Array.isArray(data?.columns) ? data.columns : [];
@@ -51,9 +53,9 @@ export default function ReportPrintForm({ data }: ReportPrintFormProps) {
     <div className="bg-white text-[10px] text-black">
       <div className="mb-4 flex items-start justify-between">
         <div className="leading-tight">
-          <div className="text-[12px] font-bold">Company Name</div>
-          <div>Company Address</div>
-          <div>Phone: +971 4 000 000</div>
+          <div className="text-[12px] font-bold">{company.companyName}</div>
+          {company.companyAddress ? <div>{company.companyAddress}</div> : null}
+          {company.companyPhone ? <div>Phone: {company.companyPhone}</div> : null}
         </div>
 
         <div className="text-right leading-tight">

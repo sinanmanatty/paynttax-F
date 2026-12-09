@@ -126,7 +126,8 @@ export async function buildInvoicePrintData(row: any, printType: string) {
     documentTitle: documentTitles[printType] || "Invoice",
     invoiceNo,
     invoiceDate,
-    dueDate: fieldValue(row, ["Due Date"]) || invoiceDate,
+    // The report details carry "-" when a bill has no due date; that is a placeholder, not a date.
+    dueDate: /\d/.test(fieldValue(row, ["Due Date"])) ? fieldValue(row, ["Due Date"]) : invoiceDate,
     // Issuing branch from the report row; rows without one (documents saved before branches
     // existed) print the company letterhead.
     branchId: typeof row?.branchId === "number" ? row.branchId : null,
