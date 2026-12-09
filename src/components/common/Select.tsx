@@ -134,7 +134,7 @@ export default function Select({
 
   useLayoutEffect(() => {
     if (open && active >= 0) {
-      listRef.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.scrollIntoView({ block: "nearest" });
+      listRef.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.scrollIntoView?.({ block: "nearest" });
     }
   }, [open, active]);
 
@@ -195,9 +195,15 @@ export default function Select({
   const wrapCls = [...tokens.filter((t) => LAYOUT.test(t)), ...(tokens.includes("input") ? ["w-full"] : [])].join(" ");
   const btnCls = tokens.filter((t) => !LAYOUT.test(t)).join(" ");
 
+  // aria-label, aria-describedby, data-testid ... belong on the control the user reaches, which is the button.
+  const forwarded = Object.fromEntries(
+    Object.entries(rest).filter(([key]) => key.startsWith("aria-") || key.startsWith("data-")),
+  );
+
   return (
     <div className={`relative inline-block ${wrapCls}`} style={style}>
       <button
+        {...forwarded}
         ref={btnRef}
         id={id}
         type="button"

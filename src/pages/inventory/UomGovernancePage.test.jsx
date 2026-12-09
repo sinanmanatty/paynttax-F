@@ -95,7 +95,7 @@ describe("Price lists screen", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Wholesale" }));
     expect(await screen.findByText("Crate", { selector: "td" })).toBeTruthy();
     expect(await screen.findByText("Tomato", { selector: "td" })).toBeTruthy();
-    expect(screen.getByText("Hotel Sea View", { selector: "p" })).toBeTruthy();
+    expect(screen.getByText(/Customers on Wholesale: .*Hotel Sea View/, { selector: "p" })).toBeTruthy();
   });
 
   it("refuses a minimum above the price before calling the server", async () => {

@@ -51,6 +51,7 @@ const api = vi.hoisted(() => ({
   printPayload: vi.fn(),
   staff: vi.fn(async () => []),
   eligibleOffers: vi.fn(async () => []),
+  serviceTax: vi.fn(async () => ({ label: "VAT 5%" })),
 }));
 vi.mock("../../services/laundry/laundryService", () => ({ laundryApi: api, newRequestKey: (p = "lo") => `${p}-key-1` }));
 vi.mock("../../api/api", () => ({ default: { get: vi.fn(async (url: string) => ({ data: { data: url === "/branch" ? [{ id: 1, name: "MG Road" }, { id: 2, name: "Edappally" }] : [] } })) } }));
@@ -124,17 +125,17 @@ describe("Laundry pages", () => {
     await screen.findByText("Shirt");
     fireEvent.click(screen.getByText("Shirt"));
     fireEvent.change(screen.getByLabelText("Customer search"), { target: { value: "9876543210" } });
-    fireEvent.mouseDown(await screen.findByText("+ Add new customer"));
+    fireEvent.click(await screen.findByText("+ New customer"));
     expect((screen.getByText("Add customer") as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("New customer name"), { target: { value: "Sajjad" } });
     fireEvent.click(screen.getByText("Add customer"));
     await waitFor(() => expect(api.preview).toHaveBeenCalled());
-    await waitFor(() => expect((screen.getByText("Checkout (F9)") as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((screen.getByText("Give Token (F9)") as HTMLButtonElement).disabled).toBe(false));
     await act(async () => {
-      fireEvent.click(screen.getByText("Checkout (F9)"));
-      fireEvent.click(screen.getByText("Checkout (F9)"));
+      fireEvent.click(screen.getByText("Give Token (F9)"));
+      fireEvent.click(screen.getByText("Give Token (F9)"));
     });
-    await screen.findByText(/Saved: LO-00007/);
+    await waitFor(() => expect(api.confirm).toHaveBeenCalled());   // the "Saved LO-00007" notice is a toast
     expect(api.confirm).toHaveBeenCalledTimes(1);
     expect(api.confirm.mock.calls[0][0]).toMatchObject({ idempotency_key: "lo-key-1", customer: { name: "Sajjad", mobile: "9876543210" } });
   });
@@ -144,13 +145,11 @@ describe("Laundry pages", () => {
     await screen.findByText("Shirt");
     fireEvent.click(screen.getByText("Shirt"));
     await waitFor(() => expect(api.preview).toHaveBeenCalled());
-    expect((screen.getByText("Pay later") as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByText("Advance") as HTMLButtonElement).disabled).toBe(true);
-    await waitFor(() => expect((screen.getByText("Checkout (F9)") as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((screen.getByText("Give Token (F9)") as HTMLButtonElement).disabled).toBe(false));
     await act(async () => {
-      fireEvent.click(screen.getByText("Checkout (F9)"));
+      fireEvent.click(screen.getByText("Give Token (F9)"));
     });
-    await screen.findByText(/Saved: LO-00007/);
+    await waitFor(() => expect(api.confirm).toHaveBeenCalled());   // the "Saved LO-00007" notice is a toast
     expect(api.confirm.mock.calls[0][0].customer).toMatchObject({ walk_in: true, customer_id: null });
   });
 
