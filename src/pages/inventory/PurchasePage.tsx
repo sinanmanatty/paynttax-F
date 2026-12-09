@@ -61,7 +61,7 @@ import { printBranchOf } from "../../utils/printBranch";
 import { buildSavedPurchasePrintSnapshot, unwrapSavedPurchase } from "../../utils/purchasePrint";
 import { ADMIN_BRANCH_VIEW_ONLY_HINT, useAdminBranchViewOnly } from "../../store/useAdminBranchViewOnly";
 import { currencyCode, formatMoney } from "../../utils/currency";
-import { paymentSlack } from "../../utils/money";
+import { paymentSlack, roundMoney } from "../../utils/money";
 
 // ─── Info Cell ────────────────────────────────────────────────────────────────
 
@@ -416,7 +416,7 @@ export default function PurchasePage() {
   const [landedAvailable, setLandedAvailable] = useState(false);
   const [loadedStatus, setLoadedStatus] = useState<string | null>(null);
   const landedTotal = landedChargesTotal(landedCharges);
-  const payableTotal = grandTotal + landedTotal;
+  const payableTotal = roundMoney(grandTotal + landedTotal);
   const unsavedNavigationWarning = useDocumentUnsavedWarning({
     formState,
     pageName: "Purchase",

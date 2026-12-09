@@ -72,6 +72,10 @@ interface SummaryProps {
   reverseCharge?: boolean;
 }
 
+const ROUNDED_PAYABLE = new Set([
+  "billing", "sales_return", "service_invoice", "purchase", "purchase_return", "purchase_order",
+]);
+
 export default function SummaryCard({
   type = "billing",
   subTotal = 0,
@@ -137,11 +141,11 @@ export default function SummaryCard({
 
   const fmt = (n: number) => formatMoney(n);
 
-  // Sales Invoice / Sales Return: the payable is stored at currency
-  // precision (backend money2, ROUND_HALF_UP) and payments must equal it
-  // exactly -- round the same way here. Other documents keep 4dp.
-  const toPayable = (v: number) =>
-    type === "billing" || type === "sales_return" || type === "service_invoice" ? roundMoney(v) : v;
+  // Sales and purchase documents that move money store the payable at currency
+  // precision (backend round_money, ROUND_HALF_UP) and payments must equal it
+  // exactly -- round the same way here. Quotation, sales order, delivery note
+  // and proforma keep 4dp.
+  const toPayable = (v: number) => (ROUNDED_PAYABLE.has(type) ? roundMoney(v) : v);
   const rcmTax = reverseCharge ? taxAmount : 0;
   const grandTotal = toPayable(
     itemsTotal - rcmTax - discountAmount + adjustmentAmount - offerAdjustment,

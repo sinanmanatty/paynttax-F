@@ -158,6 +158,29 @@ describe("SummaryCard tax summary", () => {
     expect(screen.getByText("Tax Amt")).toBeTruthy();
   });
 
+  it.each([
+    ["purchase", 118.01],
+    ["purchase_return", 118.01],
+    ["purchase_order", 118.01],
+    ["quotation", 118.0059],
+  ] as const)("%s payable is rounded like the saved total", (type, expected) => {
+    const onGrandTotalChange = vi.fn();
+    render(
+      <SummaryCard
+        type={type}
+        subTotal={100.005}
+        taxAmount={18.0009}
+        itemsTotal={118.0059}
+        discountAmount={0}
+        onDiscountChange={noop}
+        adjustmentAmount={0}
+        onAdjustmentChange={noop}
+        onGrandTotalChange={onGrandTotalChange}
+      />,
+    );
+    expect(onGrandTotalChange).toHaveBeenLastCalledWith(expected);
+  });
+
   describe.each(["purchase", "purchase_return", "purchase_order"] as const)("%s summary", (type) => {
     const base = {
       discountAmount: 0,
