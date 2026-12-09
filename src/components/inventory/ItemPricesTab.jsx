@@ -28,10 +28,14 @@ const priceField = (basis) => (basis === "inclusive" ? "selling_price_inc_tax" :
 const savedValue = (row, field, basis) => (field === "price" ? row[priceField(basis)] : row[field]);
 const isAmount = (text, places) => new RegExp(places ? `^\\d+(\\.\\d{1,${places}})?$` : "^\\d+$").test(text);
 
-// A typed cell is a change only when it differs from what is saved. An empty MRP clears it.
-function isChanged(row, field, text, basis) {
+// A typed cell is a change only when it differs from what is saved. An empty MRP or lowest price clears it
+// (the server stores no lowest price as 0), so clearing an unset one is no change.
+export function isChanged(row, field, text, basis) {
   const saved = savedValue(row, field, basis);
-  if (text.trim() === "") return field === "mrp" ? saved != null : false;
+  if (text.trim() === "") {
+    if (field === "price") return false;
+    return saved != null && (field === "mrp" || Number(saved) > 0);
+  }
   return saved == null || Number(text) !== Number(saved);
 }
 
@@ -292,7 +296,7 @@ export default function ItemPricesTab() {
               <td className={`${td} text-right`}>{roundMoney(row.purchase_cost, places)}</td>
               {cell(row, "price", "Selling price")}
               <td className={`${td} text-right`}>
-                {other > 0 || !(price > 0) ? other : <span className="text-gray-400"
+                {other > 0 ? Number(other).toFixed(places) : !(price > 0) ? other : <span className="text-gray-400"
                   title="Not stored on this item yet. Saving a new selling price fills it.">not set</span>}</td>
               {cell(row, "mrp", "MRP")}
               {cell(row, "min_selling_rate", "Lowest price")}

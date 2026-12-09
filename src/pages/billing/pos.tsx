@@ -1010,11 +1010,16 @@ export default function POS() {
       .catch(() => { if (alive) setPriceListsOn(false); });
     return () => { alive = false; };
   }, []);
+  // The customer on screen now, so a price list answer for a customer who has since been replaced is dropped.
+  const currentCustomerId = useRef<unknown>(null);
+  useEffect(() => { currentCustomerId.current = selectedCustomer?.id ?? null; }, [selectedCustomer?.id]);
   const applyPosListPrice = (lineKey: string, productId: number, addedPrice: number) => {
     if (!priceListsOn || !productId) return;
+    const askedFor = selectedCustomer?.id ?? null;
     resolvePrice({ product_id: productId, tax_mode: "exclusive",
                    customer_id: Number(selectedCustomer?.id) > 0 ? Number(selectedCustomer.id) : undefined })
       .then((res: any) => {
+        if (currentCustomerId.current !== askedFor) return;
         const found = res.data?.data;
         if (!found || (found.source !== "customer_price_list" && found.source !== "default_price_list")) return;
         if (found.tax_inclusive) return;
