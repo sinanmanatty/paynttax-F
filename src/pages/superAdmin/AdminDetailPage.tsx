@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import Layout from "../../components/layout/Layout";
@@ -7,12 +7,13 @@ import MineWhiteBody from "../../components/common/mineWhiteBody";
 import {
   getAdminDetail,
   getPlatformAudit,
+  endOpenSupportSessions,
   startSupportSession,
   type AdminDetail,
   type PlatformAuditEvent,
 } from "../../services/adminService";
 import { useAuthStore } from "../../store/authStore";
-import { beginSupportSession } from "../../utils/supportSession";
+import { beginSupportSession, getSupportReturn } from "../../utils/supportSession";
 import { formatDateTimeInTenantTz } from "../../utils/timezoneFormat";
 
 const TABS = [
@@ -67,6 +68,8 @@ export default function AdminDetailPage() {
   const [minutes, setMinutes] = useState(15);
   const [supportError, setSupportError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [canEndOpen, setCanEndOpen] = useState(false);
+  const startingRef = useRef(false);
 
   useEffect(() => {
     if (!adminId || tab !== "platform") return;
@@ -81,18 +84,43 @@ export default function AdminDetailPage() {
   }, [adminId, tab]);
 
   const openSupport = async () => {
+    // P6-F01: a second click before the first answer must not start a second session.
+    if (startingRef.current) return;
+    if (getSupportReturn()) {
+      setSupportError("A support session is already open in this tab. Exit it first.");
+      return;
+    }
+    startingRef.current = true;
+    setCanEndOpen(false);
     setStarting(true);
     setSupportError(null);
     try {
       const grant = await startSupportSession(adminId, reason.trim(), minutes);
-      beginSupportSession(grant, `/companies/${adminId}`);
+      if (!beginSupportSession(grant, `/companies/${adminId}`)) {
+        setSupportError("A support session is already open in this tab. Exit it first.");
+        return;
+      }
       navigate("/dashboard");
     } catch (e) {
-      const detail = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      const response = (e as { response?: { status?: number; data?: { detail?: unknown } } })?.response;
+      const detail = response?.data?.detail;
       setSupportError(typeof detail === "string" ? detail : "Could not open a support session.");
+      setCanEndOpen(response?.status === 409 && typeof detail === "string" && detail.includes("already open"));
     } finally {
+      startingRef.current = false;
       setStarting(false);
     }
+  };
+
+  const endOpenAndRetry = async () => {
+    setCanEndOpen(false);
+    try {
+      await endOpenSupportSessions();
+    } catch {
+      setSupportError("Could not end the open support session.");
+      return;
+    }
+    await openSupport();
   };
 
   useEffect(() => {
@@ -178,6 +206,16 @@ export default function AdminDetailPage() {
                     {starting ? "Opening..." : "Open read-only"}
                   </button>
                   {supportError && <span className="text-xs font-semibold text-red-700">{supportError}</span>}
+                  {canEndOpen && (
+                    <button
+                      type="button"
+                      disabled={starting}
+                      onClick={() => void endOpenAndRetry()}
+                      className="rounded-md border border-red-300 px-3 py-1.5 text-xs font-semibold text-red-700 disabled:opacity-50"
+                    >
+                      End open session and retry
+                    </button>
+                  )}
                 </div>
               </div>
             )}

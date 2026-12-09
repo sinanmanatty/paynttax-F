@@ -127,6 +127,25 @@ export const getAdminDetail = async (id: number): Promise<{ success: boolean; da
 };
 
 // SUPPORT SESSION (platform owner only): short, read-only token for one company
+/**
+ * End the open support session on the server (P6-F02). Call it while the support token is
+ * still the active one; the token is refused from the next request. Never throws: the
+ * owner is put back either way, and an expired session needs no ending.
+ */
+export const endCurrentSupportSession = async (): Promise<void> => {
+  try {
+    await api.post("/support/end");
+  } catch {
+    // Already ended or expired: nothing to do.
+  }
+};
+
+/** End every open support session of the signed-in Administrator (one left in another tab). */
+export const endOpenSupportSessions = async (): Promise<number> => {
+  const response = await api.post("/support/end-open");
+  return (response.data?.ended as number) ?? 0;
+};
+
 export const startSupportSession = async (id: number, reason: string, minutes: number) => {
   const response = await api.post(`/admin/${id}/impersonate`, { reason, minutes });
 

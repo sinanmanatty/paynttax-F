@@ -270,6 +270,7 @@ export default function SuperAdminPage() {
   };
 
   const isCreateValid =
+    formData?.fullName?.trim() &&
     formData?.username?.trim() &&
     formData?.email?.trim() &&
     formData?.country?.trim() &&

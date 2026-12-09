@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import PasswordChangeSection from "../common/PasswordChangeSection";
 import type { ProfileField } from "../../utils/profileErrors";
 
@@ -19,6 +19,8 @@ export default function AdministratorProfileForm({
   onChange,
   fieldErrors = {},
 }: Props) {
+  // P9-F04: each label names its input for screen readers.
+  const fieldId = useId();
   const [form, setForm] = useState({
     fullName: "",
     username: "",
@@ -75,11 +77,12 @@ export default function AdministratorProfileForm({
       >
         {/* FULL NAME */}
         <div>
-          <label className="label">Full Name</label>
+          <label htmlFor={`${fieldId}-fullName`} className="label">Full Name</label>
 
           <input
             type="text"
-            name="fullName"
+            id={`${fieldId}-fullName`}
+              name="fullName"
             value={form.fullName}
             placeholder="Full Name"
             className={`input ${fieldErrors.fullName ? "border-red-500" : ""}`}
@@ -91,11 +94,12 @@ export default function AdministratorProfileForm({
 
         {/* USERNAME */}
         <div>
-          <label className="label">Username</label>
+          <label htmlFor={`${fieldId}-username`} className="label">Username</label>
 
           <input
             type="text"
-            name="username"
+            id={`${fieldId}-username`}
+              name="username"
             value={form.username}
             placeholder="Username"
             className={`input ${fieldErrors.username ? "border-red-500" : ""}`}
@@ -107,11 +111,12 @@ export default function AdministratorProfileForm({
 
         {/* EMAIL */}
         <div>
-          <label className="label">Email Address</label>
+          <label htmlFor={`${fieldId}-email`} className="label">Email Address</label>
 
           <input
             type="email"
-            name="email"
+            id={`${fieldId}-email`}
+              name="email"
             value={form.email}
             placeholder="Email Address"
             className={`input ${fieldErrors.email ? "border-red-500" : ""}`}
@@ -123,11 +128,12 @@ export default function AdministratorProfileForm({
 
         {/* PHONE */}
         <div>
-          <label className="label">Phone Number</label>
+          <label htmlFor={`${fieldId}-phone`} className="label">Phone Number</label>
 
           <input
             type="text"
-            name="phone"
+            id={`${fieldId}-phone`}
+              name="phone"
             value={form.phone}
             placeholder="Phone Number"
             className={`input ${fieldErrors.phone ? "border-red-500" : ""}`}
@@ -139,10 +145,11 @@ export default function AdministratorProfileForm({
 
         {/* COMPANY ADDRESS */}
         <div>
-          <label className="label">Company Address</label>
+          <label htmlFor={`${fieldId}-companyAddress`} className="label">Company Address</label>
 
           <textarea
-            name="companyAddress"
+            id={`${fieldId}-companyAddress`}
+              name="companyAddress"
             value={form.companyAddress}
             placeholder="Company Address"
             rows={4}

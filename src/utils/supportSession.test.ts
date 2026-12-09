@@ -39,6 +39,16 @@ describe("support session", () => {
     expect(localStorage.getItem("token")).toBe("owner-token");
   });
 
+  // P6-F01: a second start must never park the first support token as the "owner".
+  it("refuses a second session while one is parked and keeps the owner", () => {
+    expect(beginSupportSession(grant, "/companies/7")).toBe(true);
+    const second = { ...grant, token: "second-support-token" };
+    expect(beginSupportSession(second, "/companies/8")).toBe(false);
+    expect(localStorage.getItem("token")).toBe("support-token");
+    expect(endSupportSession()).toBe("/companies/7");
+    expect(localStorage.getItem("token")).toBe("owner-token");
+  });
+
   it("logout clears the parked owner", () => {
     beginSupportSession(grant, "/companies/7");
     useAuthStore.getState().logout();

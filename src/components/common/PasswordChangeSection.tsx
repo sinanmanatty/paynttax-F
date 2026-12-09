@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   passwordPolicyError,
   platformPasswordError,
@@ -39,6 +39,8 @@ export default function PasswordChangeSection({
 
   platformRule = false,
 }: Props) {
+  // P9-F04: each label names its input for screen readers.
+  const fieldId = useId();
   // Shown once something is typed, so an untouched edit form stays quiet.
   const policyError = !form.password
     ? null
@@ -117,11 +119,12 @@ export default function PasswordChangeSection({
           {/* CURRENT PASSWORD */}
           {showCurrentPassword && (
             <div className="space-y-1">
-              <label>Current Password</label>
+              <label htmlFor={`${fieldId}-currentPassword`}>Current Password</label>
 
               <input
                 type="password"
-                name="currentPassword"
+                id={`${fieldId}-currentPassword`}
+              name="currentPassword"
                 value={form.currentPassword || ""}
                 placeholder="Current Password"
                 className={`
@@ -140,7 +143,7 @@ export default function PasswordChangeSection({
 
           {/* PASSWORD */}
           <div className="space-y-1">
-            <label>
+            <label htmlFor={`${fieldId}-password`}>
               {mode === "create" ? "Password" : "New Password"}
 
               {mode === "create" && (
@@ -157,6 +160,7 @@ export default function PasswordChangeSection({
 
             <input
               type="password"
+              id={`${fieldId}-password`}
               name="password"
               value={form.password || ""}
               placeholder={mode === "create" ? "Password" : "New Password"}
@@ -222,7 +226,7 @@ export default function PasswordChangeSection({
 
           {/* CONFIRM PASSWORD */}
           <div className="space-y-1">
-            <label>
+            <label htmlFor={`${fieldId}-confirmPassword`}>
               Confirm Password
               {mode === "create" && (
                 <span
@@ -238,6 +242,7 @@ export default function PasswordChangeSection({
 
             <input
               type="password"
+              id={`${fieldId}-confirmPassword`}
               name="confirmPassword"
               value={form.confirmPassword || ""}
               placeholder="Confirm Password"

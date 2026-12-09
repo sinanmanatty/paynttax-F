@@ -252,6 +252,11 @@ describe("Laundry v5 UI additions", () => {
 
 });
 describe("Laundry Masters: Services and Add-ons", () => {
+  // Services and add-ons apply to every branch: only the company admin creates them
+  // (useCanEditMasters, remote commit 8cd4073). Staff see the list without Create.
+  beforeEach(() => useAuthStore.setState({ role: "admin" } as never));
+  afterEach(() => useAuthStore.setState({ role: null } as never));
+
   it("creates a per-kg service in the side panel, validates input, edits and deactivates", async () => {
     api.services.mockResolvedValue([{ id: 10, code: "WI", name: "Wash & Iron", pricing_basis: "per_unit", tat_hours: 48, min_kg: null, is_active: true }]);
     api.saveService.mockResolvedValue({});

@@ -426,14 +426,14 @@ export default function AdminPage() {
         title={
           pendingStatus === "Suspended"
             ? "Suspend Admin"
-            : pendingStatus === "Pending"
+            : pendingStatus === "Requested"
               ? "Re-Request Admin"
               : "Activate Admin"
         }
         message={
           pendingStatus === "Suspended"
             ? "Are you sure you want to suspend this admin?"
-            : pendingStatus === "Pending"
+            : pendingStatus === "Requested"
               ? "Are you sure you want to re-request this admin?"
               : "Are you sure you want to activate this admin?"
         }

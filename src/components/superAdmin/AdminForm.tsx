@@ -635,7 +635,8 @@ export default function AdminForm({
                 {initialData?.status === "Rejected" && (
                   <button
                     type="button"
-                    onClick={() => onStatusChange?.("Pending")}
+                    // P4-F03: the backend accepts only "Requested" for a re-request ("Pending" was always 403).
+                    onClick={() => onStatusChange?.("Requested")}
                     className="px-4 py-2 rounded-md bg-blue-600 text-white"
                   >
                     Re-Request

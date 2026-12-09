@@ -46,6 +46,22 @@ const MENU_ITEMS_BY_STATUS: Record<string, MenuItem[]> = {
       className: "text-green-700 hover:bg-green-50",
     },
   ],
+  // P4-F03: a rejected company used to be a dead end. The Administrator can accept it
+  // now, or move it back to the request queue.
+  Rejected: [
+    {
+      type: "accept",
+      label: "Accept",
+      icon: Check,
+      className: "text-green-700 hover:bg-green-50",
+    },
+    {
+      type: "reopen",
+      label: "Reopen",
+      icon: Undo2,
+      className: "text-blue-700 hover:bg-blue-50",
+    },
+  ],
   Requested: [
     {
       type: "accept",

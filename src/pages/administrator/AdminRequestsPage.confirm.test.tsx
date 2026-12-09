@@ -59,6 +59,9 @@ describe("company status actions are confirmed first", () => {
     ["Suspended", "Unsuspend", "Unsuspend Admin", "Reactivate AUDIT Company Disposable?", "Active"],
     ["Requested", "Reject", "Reject Admin", "reject the request from AUDIT Company Disposable?", "Rejected"],
     ["Active", "Suspend", "Suspend Admin", "suspend AUDIT Company Disposable?", "Suspended"],
+    // P4-F03: a rejected company is no longer a dead end.
+    ["Rejected", "Accept", "Accept Admin", "Accept AUDIT Company Disposable?", "Active"],
+    ["Rejected", "Reopen", "Reopen Request", "Move AUDIT Company Disposable back to the request queue?", "Requested"],
   ])("%s company: %s asks, then Yes sends the change", async (status, label, title, question, target) => {
     await renderWith(status);
     await chooseAction(label);

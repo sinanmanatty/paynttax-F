@@ -143,6 +143,10 @@ export default function SuperAdminForm({
   // A server message wins; a client message shows once the field was left or a submit was tried.
   const errorFor = (field: string) =>
     fieldErrors[field] || ((touched[field] || showAllErrors) ? clientErrors[field] : "") || "";
+  // SA-03: the full name is required (lists, audit and conflict messages show it).
+  const fullNameError =
+    fieldErrors.full_name ||
+    ((touched.fullName || showAllErrors) && !form.fullName?.trim() ? "Full name is required" : "");
   const usernameError = errorFor("username");
   const emailMessage = errorFor("email");
   const phoneMessage = errorFor("phone");
@@ -165,16 +169,24 @@ export default function SuperAdminForm({
       >
         {/* FULL NAME */}
         <div>
-          <label className="label">Full Name</label>
+          <label className="label" htmlFor="super-admin-full-name">
+            Full Name
+            <span className="text-red-500 ml-1">*</span>
+          </label>
           <input
+            id="super-admin-full-name"
             type="text"
             name="fullName"
             value={form.fullName}
             placeholder="Full Name"
             className="input"
             autoComplete="off"
+            aria-invalid={fullNameError ? true : undefined}
+            aria-describedby={fullNameError ? "super-admin-full-name-error" : undefined}
             onChange={handleChange}
+            onBlur={handleBlur}
           />
+          <FieldError id="super-admin-full-name-error" message={fullNameError} />
         </div>
         {/* USERNAME */}
         <div>

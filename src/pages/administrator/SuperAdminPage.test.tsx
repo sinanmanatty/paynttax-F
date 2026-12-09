@@ -309,3 +309,36 @@ it("lists the password requirements on the create form", async () => {
   expect(screen.getByText("Password is too common; choose a less predictable one")).toBeTruthy();
   expect(create).not.toHaveBeenCalled();
 });
+
+// ── SA-03: a Super Admin needs a full name ──
+
+it("asks for the full name on create and never sends a blank one", async () => {
+  getList.mockResolvedValue({ data: [] } as never);
+  renderPage();
+  await screen.findAllByText("No Super Admins yet.");
+  fireEvent.click(screen.getByRole("button", { name: /Create/ }));
+  type("Username", "seller_two");
+  type("Email", "seller.two@example.com");
+  type("Password", "Zebra-Lamp-42");
+  type("Confirm Password", "Zebra-Lamp-42");
+  const createButton = screen.getByRole("button", { name: "CREATE" }) as HTMLButtonElement;
+  fireEvent.blur(screen.getByLabelText(/Full Name/));
+  expect(await screen.findByText("Full name is required")).toBeTruthy();
+  expect(createButton.disabled).toBe(true);
+
+  type("Full Name", "   ");
+  expect(createButton.disabled).toBe(true);
+  expect(create).not.toHaveBeenCalled();
+});
+
+it("shows a blank full name refused by the server under the field", async () => {
+  getList.mockResolvedValue({ data: [ROW] } as never);
+  update.mockRejectedValue(httpError(422, [{ loc: ["body", "full_name"], msg: "Full name is required", type: "value_error" }]));
+  renderPage();
+  fireEvent.click((await screen.findAllByLabelText("Edit"))[0]);
+  await screen.findByRole("button", { name: "Suspend" });
+  type("Full Name", "Seller One Again");
+  fireEvent.click(screen.getByRole("button", { name: "UPDATE" }));
+
+  expect(await screen.findByText("Full name is required")).toBeTruthy();
+});

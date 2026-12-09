@@ -46,6 +46,7 @@ const ACTIONS = [
   "tax_rate_set",
   "impersonation_start",
   "impersonation_request",
+  "impersonation_end",
 ];
 
 /** Rows per page. */

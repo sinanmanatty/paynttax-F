@@ -114,6 +114,13 @@ export function AdministratorDashboard() {
   const [countryReport, setCountryReport] = useState<CountryReportRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  // P2-F01: which of the three sources failed. Their figures show "Not available"
+  // instead of 0 / 0.00, which read like real numbers.
+  const [failed, setFailed] = useState<{ admins: boolean; superAdmins: boolean; report: boolean }>({
+    admins: false,
+    superAdmins: false,
+    report: false,
+  });
 
   useEffect(() => {
     let mounted = true;
@@ -123,27 +130,35 @@ export function AdministratorDashboard() {
       setError("");
 
       try {
-        const [adminsResponse, superAdminsResponse, reportResponse] =
-          await Promise.all([
+        // Each source loads on its own: one failure no longer blanks the others.
+        const [adminsResult, superAdminsResult, reportResult] =
+          await Promise.allSettled([
             getAllAdmins(),
             getAllSuperAdmins(),
             getSuperAdminReport(),
           ]);
 
         if (mounted) {
-          setAdmins(unwrapList(adminsResponse));
-          setSuperAdmins(unwrapList(superAdminsResponse));
-          setCountryReport(unwrapList(reportResponse));
-        }
-      } catch (err: any) {
-        if (mounted) {
-          setAdmins([]);
-          setSuperAdmins([]);
-          setCountryReport([]);
+          const ok = (result: PromiseSettledResult<unknown>) => result.status === "fulfilled";
+          const valueOf = (result: PromiseSettledResult<unknown>) =>
+            result.status === "fulfilled" ? unwrapList(result.value) : [];
+          setAdmins(valueOf(adminsResult));
+          setSuperAdmins(valueOf(superAdminsResult));
+          setCountryReport(valueOf(reportResult));
+          setFailed({
+            admins: !ok(adminsResult),
+            superAdmins: !ok(superAdminsResult),
+            report: !ok(reportResult),
+          });
+          const missing = [
+            !ok(adminsResult) && "companies",
+            !ok(superAdminsResult) && "super admins",
+            !ok(reportResult) && "country report",
+          ].filter(Boolean);
           setError(
-            err?.response?.data?.detail ||
-              err?.message ||
-              "Failed to load dashboard data",
+            missing.length
+              ? `Could not load ${missing.join(", ")}. Those figures are not shown; the rest is current.`
+              : "",
           );
         }
       } finally {
@@ -191,31 +206,34 @@ export function AdministratorDashboard() {
   const allPendingRequests = admins.filter((row) => row.status === "Requested");
   const pendingRequests = allPendingRequests.slice(0, 5);
 
+  const NOT_AVAILABLE = "Not available";
   const cards = [
     {
       label: "Total Companies",
-      value: String(admins.length),
-      helper: `${superAdmins.length} super admins managed`,
+      value: failed.admins ? NOT_AVAILABLE : String(admins.length),
+      helper: failed.superAdmins
+        ? "super admins could not be loaded"
+        : `${superAdmins.length} super admins managed`,
       icon: Building2,
       tone: "bg-blue-50 text-blue-700 ring-blue-100",
     },
     {
       label: "Active Companies",
-      value: String(activeCompanies),
+      value: failed.admins ? NOT_AVAILABLE : String(activeCompanies),
       helper: "healthy accounts",
       icon: ShieldCheck,
       tone: "bg-emerald-50 text-emerald-700 ring-emerald-100",
     },
     {
       label: "Suspended / Rejected",
-      value: String(issueCompanies),
+      value: failed.admins ? NOT_AVAILABLE : String(issueCompanies),
       helper: "needs attention",
       icon: AlertTriangle,
       tone: "bg-red-50 text-red-700 ring-red-100",
     },
     {
       label: "Total Revenue",
-      value: formatCurrencyTotals(totalRevenue),
+      value: failed.report ? NOT_AVAILABLE : formatCurrencyTotals(totalRevenue),
       helper: "posted and paid invoices, all-time",
       icon: CircleDollarSign,
       tone: "bg-amber-50 text-amber-700 ring-amber-100",
@@ -293,7 +311,9 @@ export function AdministratorDashboard() {
                 </div>
 
                 <div className="space-y-4">
-                  {countryReport.length === 0 ? (
+                  {failed.report ? (
+                    <p className="text-xs text-red-600">{t("Country performance could not be loaded")}</p>
+                  ) : countryReport.length === 0 ? (
                     <p className="text-xs text-slate-400">{t("No data yet")}</p>
                   ) : (
                     countryReport.map((item) => {

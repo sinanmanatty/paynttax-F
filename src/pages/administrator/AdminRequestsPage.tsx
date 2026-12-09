@@ -19,7 +19,7 @@ import CompanySubscriptionPanel from "../../components/subscription/CompanySubsc
 import LoadErrorNotice from "../../components/common/LoadErrorNotice";
 import { apiErrorMessage } from "../../utils/apiError";
 
-type StatusAction = "accept" | "reject" | "suspend" | "unsuspend";
+type StatusAction = "accept" | "reject" | "suspend" | "unsuspend" | "reopen";
 
 // Wording and target status of each confirmed status action.
 const STATUS_ACTIONS: Record<
@@ -46,6 +46,13 @@ const STATUS_ACTIONS: Record<
     question: (company) => `Are you sure you want to suspend ${company}?`,
     success: "Admin suspended",
     failure: "Failed to suspend admin",
+  },
+  reopen: {
+    status: "Requested",
+    title: "Reopen Request",
+    question: (company) => `Move ${company} back to the request queue? It stays unable to sign in until accepted.`,
+    success: "Request reopened",
+    failure: "Failed to reopen request",
   },
   unsuspend: {
     status: "Active",
