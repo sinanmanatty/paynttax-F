@@ -188,6 +188,12 @@ export function applyBranchHeader(profile: PrintCompanyProfile, header: BranchPr
   };
 }
 
+/** The calendar day printed on a document: a saved timestamp ("2026-12-09T00:00:00Z") prints as its day, never raw. */
+export function printDay(value?: string | null): string {
+  const text = String(value ?? "");
+  return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : text;
+}
+
 /**
  * Fields common to every printable document type (company letterhead +
  * document identity). Deliberately does NOT know about customer/supplier
@@ -205,7 +211,7 @@ export async function createBasePrintSnapshot(
     ...applyBranchHeader(profile, header),
     documentTitle: params.documentTitle,
     invoiceNo: params.invoiceNo,
-    invoiceDate: params.invoiceDate,
-    dueDate: params.dueDate || params.invoiceDate,
+    invoiceDate: printDay(params.invoiceDate),
+    dueDate: printDay(params.dueDate) || printDay(params.invoiceDate),
   };
 }

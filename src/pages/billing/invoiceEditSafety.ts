@@ -1,4 +1,5 @@
 import type { InvoiceOut } from "../../services/billing/invoiceService";
+import { printDay } from "../../utils/printCompanyProfile";
 
 export const isHistoricalInvoice = (status?: string) => ["posted", "paid", "cancelled"].includes(status || "");
 
@@ -27,7 +28,7 @@ export async function completeInvoiceSave(
 export function savedInvoicePrintFields(invoice: InvoiceOut) {
   return {
     invoiceNo: invoice.invoice_no || `Draft #${invoice.id}`,
-    invoiceDate: invoice.invoice_date,
+    invoiceDate: printDay(invoice.invoice_date),
     customerName: invoice.customer_name || "Cash Sale",
     customerPhone: invoice.phone || "",
     paymentMode: invoice.payment_method,
