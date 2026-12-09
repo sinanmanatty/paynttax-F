@@ -823,6 +823,8 @@ export default function POSPaymentPage({
       }
       checkoutStore.settle("success");
       const savedInvoice = response?.data?.data;
+      // The sale is saved; an expired batch sold under the "warn" policy is told to the cashier, as on the billing page.
+      [...new Set<string>(savedInvoice?.expiryWarnings || [])].forEach((message) => toast.error(message, { duration: 6000 }));
       if (printAfterSave) {
         setSavedInvoiceToPrint(savedInvoice);
       } else {

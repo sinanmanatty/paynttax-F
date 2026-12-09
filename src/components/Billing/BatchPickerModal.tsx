@@ -24,11 +24,16 @@ const formatExpiry = (value?: string | null) => {
 // .nulls_last()) — this just adds the visual status on top of that order.
 const WARN_DAYS = 30;
 type ExpiryStatus = "expired" | "soon" | "ok" | "none";
-const getExpiryStatus = (value?: string | null): ExpiryStatus => {
+// A batch is good through its expiry day. The date is read as a calendar day in the user's time zone:
+// new Date("2026-12-09") is UTC midnight and would call a batch expired part-way through its last day.
+export const getExpiryStatus = (value?: string | null): ExpiryStatus => {
   if (!value) return "none";
-  const date = new Date(value);
+  const day = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  const date = day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : new Date(value);
   if (Number.isNaN(date.getTime())) return "none";
-  const days = Math.floor((date.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const days = Math.round((date.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
   if (days < 0) return "expired";
   if (days <= WARN_DAYS) return "soon";
   return "ok";
