@@ -190,14 +190,14 @@ export default function RestaurantCafePOS() {
       .catch(() => { if (alive) setPriceListsOn(false); });
     return () => { alive = false; };
   }, []);
-  const addItem = (product: Parameters<typeof addItemToCart>[0]) => {
-    addItemToCart(product);
-    const productId = Number((product as any).id);
-    if (!priceListsOn || !productId) return;
-    const addedRate = Number((product as any).price) || 0;
+  // The normal price each product had when it was added: a customer change starts again from it.
+  const normalRates = useRef(new Map<number, number>());
+  const applyListPriceFor = (productId: number, addedRate: number) => {
     const customerId = Number(usePosOrderStore.getState().orderMeta?.customerId) || undefined;
     resolvePrice({ product_id: productId, tax_mode: "exclusive", customer_id: customerId })
       .then((res: any) => {
+        // A late answer for a customer that has since changed is dropped.
+        if ((Number(usePosOrderStore.getState().orderMeta?.customerId) || undefined) !== customerId) return;
         const found = res.data?.data;
         if (!found || (found.source !== "customer_price_list" && found.source !== "default_price_list")) return;
         if (found.tax_inclusive || !Number.isFinite(Number(found.price)) || Number(found.price) < 0) return;
@@ -205,6 +205,38 @@ export default function RestaurantCafePOS() {
       })
       .catch(() => { /* no list price: the line keeps its normal price */ });
   };
+  const addItem = (product: Parameters<typeof addItemToCart>[0]) => {
+    addItemToCart(product);
+    const productId = Number((product as any).id);
+    if (!priceListsOn || !productId) return;
+    const addedRate = Number((product as any).price) || 0;
+    normalRates.current.set(productId, addedRate);
+    applyListPriceFor(productId, addedRate);
+  };
+  // Customer changed after items were added: lines still at their normal or list price take the new customer's list
+  // price (or go back to the normal price). Edited, batch, pack-unit and sent lines are left alone.
+  const pricedForCustomer = useRef<unknown>(undefined);
+  const orderCustomerId = usePosOrderStore((s) => s.orderMeta?.customerId ?? null);
+  useEffect(() => {
+    if (pricedForCustomer.current === undefined) { pricedForCustomer.current = orderCustomerId; return; }
+    if (pricedForCustomer.current === orderCustomerId || !priceListsOn) return;
+    pricedForCustomer.current = orderCustomerId;
+    const eligible = (line: any) => !line.sentToKot && !(line.batch_allocations || []).length
+      && (line.sales_conversion_factor == null || Number(line.sales_conversion_factor) === 1)
+      && normalRates.current.has(Number(line.product_id))
+      && (line.price_source === "price_list" || Number(line.rate) === normalRates.current.get(Number(line.product_id)));
+    const products = new Set<number>();
+    usePosOrderStore.setState((state: any) => ({
+      cart: state.cart.map((line: any) => {
+        if (!eligible(line)) return line;
+        const base = normalRates.current.get(Number(line.product_id)) as number;
+        products.add(Number(line.product_id));
+        return { ...line, rate: base, base_unit_rate: base, price_source: undefined };
+      }),
+    }));
+    products.forEach((id) => applyListPriceFor(id, normalRates.current.get(id) as number));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderCustomerId, priceListsOn]);
   const addCombo = usePosOrderStore((s) => s.addCombo);
   const updateQty = usePosOrderStore((s) => s.updateQty);
   const setSaleUnit = usePosOrderStore((s) => s.setSaleUnit);
@@ -922,7 +954,7 @@ export default function RestaurantCafePOS() {
         setCustomers(
           customerRows.map((c: any) => ({
             id: c.id,
-            name: c.name || "Cash Sale",
+            name: c.name || c.ledger_name || "Cash Sale",
             phone: c.phone_number || c.phone || undefined,
             address: c.address || c.local_address || undefined,
           })),

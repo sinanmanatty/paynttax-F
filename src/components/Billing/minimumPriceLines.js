@@ -123,6 +123,8 @@ export function buildMinimumCheckLines(items, headerDiscount = 0) {
     const qty = Number(item.qty);
     const hasQty = Number.isFinite(qty) && qty > 0;
     const pct = Number(item.discount_pct) || 0;
+    // Minimum prices are without tax: tell the server how much tax a tax-inclusive rate already contains.
+    const included = Number(item.included_tax_pct) || 0;
     lines.push({
       product_id: Number(item.product_id),
       unit_id: Number(item.sales_unit_id) > 0 ? Number(item.sales_unit_id) : null,
@@ -131,9 +133,10 @@ export function buildMinimumCheckLines(items, headerDiscount = 0) {
       content: Number(item.package_content_qty) > 0 ? String(item.package_content_qty) : null,
       ...(hasQty ? { qty: String(qty) } : {}),
       ...(pct > 0 ? { discount_pct: String(pct) } : {}),
+      ...(included > 0 ? { included_tax_pct: String(included) } : {}),
       ...(hasQty && shares[i] > 0n ? { header_discount_amt: units4ToString(shares[i]) } : {}),
     });
-    sources.push({ qty: hasQty ? qty : null, discount_pct: pct,
+    sources.push({ qty: hasQty ? qty : null, discount_pct: pct, ...(included > 0 ? { included_tax_pct: included } : {}),
                    header_discount_amt: hasQty && shares[i] > 0n ? units4ToString(shares[i]) : null });
   });
   return { lines, sources };

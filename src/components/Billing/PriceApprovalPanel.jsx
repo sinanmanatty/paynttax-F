@@ -9,6 +9,8 @@
 import { useEffect, useState } from "react";
 import { checkMinimumPrices, getInventoryFeatures, requestPriceApproval } from "../../services/inventory/uomV3Service";
 import { buildMinimumCheckLines } from "./minimumPriceLines";
+import { apiErrorMessage } from "../../utils/apiError";
+import { currencyDecimals } from "../../utils/money";
 
 // items: every line the document will post, in save order; headerDiscount: the invoice-level discount.
 export function checkLines(items, headerDiscount = 0) {
@@ -20,7 +22,7 @@ export function approvalPrice(line) {
   return line.net_rate ?? line.rate;
 }
 
-const money = (value) => (value == null || value === "" ? "—" : Number(value).toFixed(2));
+const money = (value) => (value == null || value === "" ? "—" : Number(value).toFixed(currencyDecimals()));
 
 // The approval that posting would use for this line, or the reason none applies.
 export function lineState(line) {
@@ -83,7 +85,7 @@ export default function PriceApprovalPanel({ getItems, getHeaderDiscount, custom
                                              ...docRef });
       setLines(res.data?.data?.lines || []);
     } catch (err) {
-      setError(err?.response?.data?.detail || "Could not check minimum prices");
+      setError(apiErrorMessage(err, "Could not check minimum prices"));
     } finally {
       setChecking(false);
     }
@@ -105,7 +107,7 @@ export default function PriceApprovalPanel({ getItems, getHeaderDiscount, custom
       setReasons((r) => ({ ...r, [line.index]: "" }));
       await check();
     } catch (err) {
-      setError(err?.response?.data?.detail || "Could not request the approval");
+      setError(apiErrorMessage(err, "Could not request the approval"));
     } finally {
       setSubmitting(null);
     }
@@ -116,7 +118,8 @@ export default function PriceApprovalPanel({ getItems, getHeaderDiscount, custom
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-semibold text-gray-800">Minimum selling price</h3>
-          <p className="text-xs text-gray-500">Lines below the minimum need an approved price before the invoice posts.</p>
+          <p className="text-xs text-gray-500">Minimum prices are without tax. Lines below them need an approved price before
+            the invoice posts.</p>
         </div>
         <button type="button" onClick={check} disabled={checking}
           className="h-8 rounded-lg border border-amber-600 px-3 text-sm text-amber-800 hover:bg-amber-100 disabled:opacity-60">
@@ -151,7 +154,7 @@ export default function PriceApprovalPanel({ getItems, getHeaderDiscount, custom
                   <div><dt className="inline">Net unit price: </dt><dd className="inline">{money(net)}</dd></div>
                   <div><dt className="inline">Minimum: </dt><dd className="inline">{money(line.min_price)}</dd></div>
                   <div><dt className="inline">Approval needed for: </dt><dd className="inline">{money(net)}
-                    {discounted ? " (net of discounts)" : ""}</dd></div>
+                    {src.included_tax_pct ? " (without tax)" : discounted ? " (net of discounts)" : ""}</dd></div>
                 </dl>
                 {state.kind === "approved" && (
                   <p className="mt-1 text-green-700">Approved{a.decided_by_name ? ` by ${a.decided_by_name}` : ""}.

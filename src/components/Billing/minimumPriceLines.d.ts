@@ -8,6 +8,7 @@ export interface ApprovalItem {
   qty?: number | string | null;
   discount_pct?: number | string | null;
   package_content_qty?: number | string | null;
+  included_tax_pct?: number | string | null;   // tax already inside rate (tax-inclusive invoice)
   min_check?: boolean;
 }
 
@@ -20,12 +21,14 @@ export interface MinimumCheckLine {
   qty?: string;
   discount_pct?: string;
   header_discount_amt?: string;
+  included_tax_pct?: string;
 }
 
 export interface MinimumCheckSource {
   qty: number | null;
   discount_pct: number;
   header_discount_amt: string | null;
+  included_tax_pct?: number;
 }
 
 export function toScaled(value: unknown): bigint;

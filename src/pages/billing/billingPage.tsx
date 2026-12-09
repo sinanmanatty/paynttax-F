@@ -1376,7 +1376,9 @@ export default function BillingPage() {
               <PriceApprovalPanel
                 // The lines Save sends (same filter and order) and the invoice discount, so each line's net
                 // unit price is computed exactly as posting will (audit F2).
-                getItems={() => (getItemsRef.current ? getItemsRef.current() : []).filter(isValidInvoiceItem)}
+                getItems={() => (getItemsRef.current ? getItemsRef.current() : []).filter(isValidInvoiceItem)
+                  .map((item) => ({ ...item,
+                    included_tax_pct: formState.tax_mode === "inclusive" ? Number(item.tax_pct || 0) : 0 }))}
                 getHeaderDiscount={() => discountAmount}
                 customerId={formState.customer_id || null}
                 documentKey={submissionKey.current}

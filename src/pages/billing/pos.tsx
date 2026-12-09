@@ -1033,6 +1033,26 @@ export default function POS() {
       .catch(() => { /* no list price: the line keeps its normal price */ });
   };
 
+  // Customer changed after items were added: lines still at their normal or list price take the new customer's
+  // list price (or go back to the normal price). Edited prices, batch lines and combos are left alone.
+  const pricedForCustomer = useRef<unknown>(undefined);
+  useEffect(() => {
+    const customerId = selectedCustomer?.id ?? null;
+    if (pricedForCustomer.current === undefined) { pricedForCustomer.current = customerId; return; }
+    if (pricedForCustomer.current === customerId || !priceListsOn) return;
+    pricedForCustomer.current = customerId;
+    const lines = latestCart.current.filter((item) => !item.batch_id && !item.bundle_id
+      && item.list_base_price !== undefined
+      && (item.price_source === "price_list" || Number(item.price) === Number(item.list_base_price)));
+    if (!lines.length) return;
+    const next = latestCart.current.map((item) => lines.includes(item)
+      ? { ...item, price: item.list_base_price, rate: item.list_base_rate, price_source: undefined } : item);
+    latestCart.current = next;
+    setCart(next);
+    lines.forEach((item) => applyPosListPrice(item.line_key, Number(item.id), Number(item.list_base_price)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCustomer?.id, priceListsOn]);
+
   const commitCartChange = (nextCart: any[]) => {
     // Backstop: every cart edit funnels through here.
     if (blockEdit()) return;
@@ -1115,6 +1135,9 @@ export default function POS() {
         batch_msp: pricing.effectiveMsp,
         expiry_date: expiryDate ?? null,
         line_key: lineKey,
+        // The price the line had before any list price: a customer change starts again from it.
+        list_base_price: pricing.price,
+        list_base_rate: pricing.rate,
       },
     ]);
     if (!batchId) applyPosListPrice(lineKey, Number(product.id), pricing.price);

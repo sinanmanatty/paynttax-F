@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import type { ReactNode } from "react";
 import { Trash2, FileText, Layers, Hash, X,
@@ -894,6 +894,7 @@ export default function ProductTable({
   const [purchaseBaseIds, setPurchaseBaseIds] = useState<Record<number, number>>({});
   const [salesUnits, setSalesUnits] = useState<Record<number, any[]>>({});
   const [salesBaseIds, setSalesBaseIds] = useState<Record<number, number>>({});
+  const salesBaseIdsRef = useRef<Record<number, number>>({});
   const [locationStock, setLocationStock] = useState<Record<number, number>>({});
   const [locationStockCatalog, setLocationStockCatalog] = useState<Record<number, { qty: number; unit?: string }>>({});
   const [stockLoadFailed, setStockLoadFailed] = useState(false);
@@ -1018,6 +1019,7 @@ export default function ProductTable({
         ? [{ unit_id: baseId, default_conversion_factor: 1, variable_package_size: false,
              is_package_unit: false, sales_price: null }, ...configured]
         : configured;
+      salesBaseIdsRef.current[productId] = baseId;
       setSalesBaseIds((prev) => ({ ...prev, [productId]: baseId }));
       setSalesUnits((prev) => ({ ...prev, [productId]: eligible }));
       // UOM v3 S3: a line the user has just picked takes the product's default sales unit; every other line
@@ -1816,21 +1818,55 @@ export default function ProductTable({
     };
   };
 
+  // The customer / date (inside the resolver) and tax mode a list price was asked for: a late answer for an older
+  // choice is dropped.
+  const listContext = useRef({ resolveListPrice, taxMode });
+  listContext.current = { resolveListPrice, taxMode };
   const applyListPrice = (rowIdx: number, productId: number, unitId: number | null) => {
     if (!LIST_PRICE_TYPES.has(type) || !resolveListPrice || !productId || historicalInvoice) return;
     resolveListPrice({ product_id: productId, unit_id: unitId || null, tax_mode: taxMode })
       .then((found) => {
+        if (listContext.current.resolveListPrice !== resolveListPrice || listContext.current.taxMode !== taxMode) return;
         if (!found || !Number.isFinite(Number(found.price)) || Number(found.price) < 0) return;
         setRows((prev) => prev.map((r, i) => {
           if (i !== rowIdx || Number(r.product_id) !== productId) return r;
           if (Number(r.batch_id) > 0 || r.bundle_id || r.sales_rate_source === "manual") return r;
           const current = Number(r.sales_unit_id) || 0;
-          if (unitId ? current !== unitId : current !== 0 && current !== Number(salesBaseIds[productId])) return r;
+          // Read through the ref: the base unit usually loads while this request is in flight.
+          if (unitId ? current !== unitId : current !== 0 && current !== Number(salesBaseIdsRef.current[productId])) return r;
           return calcRowWithComponents({ ...r, rate: Number(found.price), sales_rate_source: "price_list" }, taxMode);
         }));
       })
       .catch(() => { /* no list price: the line keeps its normal price */ });
   };
+
+  // Customer, document date or tax mode changed after lines were added: price those lines again. Only lines picked
+  // on this screen take part -- loaded and pulled lines keep their agreed price, as do typed rates, batches and
+  // bundles. A line holding a list price first returns to its normal price, then asks for the list price again.
+  useEffect(() => {
+    if (!LIST_PRICE_TYPES.has(type) || historicalInvoice) return;
+    const repriced = (r: Row) => r.picked_here && Number(r.product_id) > 0 && !(Number(r.batch_id) > 0)
+      && !r.bundle_id && r.sales_rate_source !== "manual";
+    setRows((prev) => prev.map((r) => {
+      if (!repriced(r) || r.sales_rate_source !== "price_list") return r;
+      const unitId = Number(r.sales_unit_id) || 0;
+      const base = Number(salesBaseIdsRef.current[Number(r.product_id)]) || 0;
+      const mapping = unitId && unitId !== base
+        ? salesUnits[Number(r.product_id)]?.find((m: any) => Number(m.unit_id) === unitId) : null;
+      const normal: Row = mapping ? unitSwitchPatch(r, mapping, unitId, false)
+        : { rate: saleRateForTaxMode(r, taxMode), sales_rate_source: "base" };
+      // A unit priced from the line's own content keeps that content.
+      if (mapping && mapping.sales_price == null && Number(r.package_content_qty) > 0) {
+        Object.assign(normal, { rate: salesRateFromBase(r, r.package_content_qty, taxMode),
+          sales_rate_source: "base", package_content_qty: r.package_content_qty });
+      }
+      return calcRowWithComponents({ ...r, ...normal }, taxMode);
+    }));
+    rows.forEach((r, i) => {
+      if (repriced(r)) applyListPrice(i, Number(r.product_id), Number(r.sales_unit_id) || null);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resolveListPrice, taxMode]);
 
   const handleProductSelect = (rowIdx: number, product: any) => {
     if (purchaseUnitSide) loadPurchaseUnits(Number(product.id));
@@ -1865,6 +1901,7 @@ export default function ProductTable({
           sales_unit_id: 0,
           package_content_qty: "",
           unit_default_pending: true,
+          picked_here: true,
           is_inventory_tracked:
             product.is_inventory_tracked ?? (String(product.item_type || "product").toLowerCase() !== "service"),
           requires_batch: product.requires_batch ?? false,
@@ -1939,7 +1976,8 @@ export default function ProductTable({
         if (purchaseUnitSide && key === "rate") {
           next.purchase_rate_source = "manual";
         }
-        if (type === "billing" && key === "rate") {
+        // Invoice, quotation and sales order: a typed rate is never replaced by an item or list price afterwards.
+        if (LIST_PRICE_TYPES.has(type) && key === "rate") {
           next.sales_rate_source = "manual";
         }
         if (type === "billing" && key === "package_content_qty" &&
