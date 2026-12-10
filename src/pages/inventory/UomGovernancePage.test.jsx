@@ -1,22 +1,30 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Approvals, PriceLists, ReturnReceipts } from "./UomGovernancePage";
+import { PriceLists, ReturnReceipts } from "./UomGovernancePage";
 
 const mocks = vi.hoisted(() => ({ getReturnReceipts: vi.fn(), createReturnReceipt: vi.fn(),
   reverseReturnReceipt: vi.fn(), setCreditOnly: vi.fn(), getPriceLists: vi.fn(), getPriceListItems: vi.fn(),
-  createPriceList: vi.fn(), updatePriceList: vi.fn(), savePriceListItem: vi.fn(), assignCustomerPriceList: vi.fn(),
-  getAllCustomers: vi.fn(), getPriceApprovals: vi.fn(), decidePriceApproval: vi.fn() }));
+  getPriceListPreview: vi.fn(), createPriceList: vi.fn(), updatePriceList: vi.fn(), deletePriceList: vi.fn(),
+  savePriceListItem: vi.fn(), updatePriceListItem: vi.fn(), deletePriceListItem: vi.fn(),
+  bulkSavePriceListItems: vi.fn(), assignCustomerPriceList: vi.fn(), assignSupplierPriceList: vi.fn(),
+  getAllCustomers: vi.fn(), getAllSuppliers: vi.fn(), getAllBranches: vi.fn() }));
 vi.mock("../../services/inventory/uomV3Service", () => ({
   getReturnReceipts: mocks.getReturnReceipts, createReturnReceipt: mocks.createReturnReceipt,
   reverseReturnReceipt: mocks.reverseReturnReceipt, setCreditOnly: mocks.setCreditOnly,
-  createPriceList: mocks.createPriceList, decidePriceApproval: mocks.decidePriceApproval, getInventoryFeatures: vi.fn(),
-  getPriceApprovals: mocks.getPriceApprovals, getPriceListItems: mocks.getPriceListItems, getPriceLists: mocks.getPriceLists,
-  savePriceListItem: mocks.savePriceListItem, setInventoryFeature: vi.fn(), updatePriceList: mocks.updatePriceList,
-  assignCustomerPriceList: mocks.assignCustomerPriceList,
+  createPriceList: mocks.createPriceList, deletePriceList: mocks.deletePriceList, getInventoryFeatures: vi.fn(),
+  getPriceListItems: mocks.getPriceListItems, getPriceLists: mocks.getPriceLists,
+  getPriceListPreview: mocks.getPriceListPreview,
+  savePriceListItem: mocks.savePriceListItem, updatePriceListItem: mocks.updatePriceListItem,
+  deletePriceListItem: mocks.deletePriceListItem, bulkSavePriceListItems: mocks.bulkSavePriceListItems,
+  setInventoryFeature: vi.fn(), updatePriceList: mocks.updatePriceList,
+  assignCustomerPriceList: mocks.assignCustomerPriceList, assignSupplierPriceList: mocks.assignSupplierPriceList,
 }));
 vi.mock("../../services/creations/productService", () => ({
-  getProducts: vi.fn().mockResolvedValue({ data: { data: [{ id: 4, name: "Tomato" }] } }) }));
+  getProducts: vi.fn().mockResolvedValue({ data: { data: [
+    { id: 4, name: "Tomato", code: "TOM1", category_name: "General", purchase_cost: 100, sale_tax_percent: 5, selling_price_exc_tax: 100 },
+    { id: 9, name: "Basmati rice", code: "RIC9", category_name: "General", purchase_cost: 150, sale_tax_percent: 5, selling_price_exc_tax: 200 },
+  ] } }) }));
 vi.mock("../../services/creations/unitService", () => ({
   getUnits: vi.fn().mockResolvedValue({ success: true, data: [{ id: 12, name: "Kilogram", short_name: "Kg" },
     { id: 15, name: "Crate", short_name: "Crate" }] }) }));
@@ -24,6 +32,8 @@ vi.mock("../../services/creations/productUomService", () => ({
   getProductUnits: vi.fn().mockResolvedValue({ data: { base_unit_id: 12, data: [
     { unit_id: 15, is_active: true, sales_enabled: true }] } }) }));
 vi.mock("../../services/creations/customerService", () => ({ getAllCustomers: mocks.getAllCustomers }));
+vi.mock("../../services/creations/supplierService", () => ({ getAllSuppliers: mocks.getAllSuppliers }));
+vi.mock("../../services/creations/branchService", () => ({ getAllBranches: mocks.getAllBranches }));
 
 vi.mock("../../services/creations/stockLocationService", () => ({
   getStockLocations: vi.fn().mockResolvedValue({ data: { data: [
@@ -85,8 +95,13 @@ describe("Price lists screen", () => {
   const setup = () => {
     mocks.getPriceLists.mockResolvedValue({ data: { data: lists } });
     mocks.getPriceListItems.mockResolvedValue({ data: { data: [
-      { id: 7, product_id: 4, unit_id: 15, price: "900", min_price: null, valid_from: "2026-11-01", valid_to: null }] } });
+      { id: 7, product_id: 4, unit_id: 15, price: "900", valid_from: "2026-11-01", valid_to: null }] } });
     mocks.getAllCustomers.mockResolvedValue({ success: true, data: [{ id: 3, name: "Hotel Sea View", price_list_id: 1 }] });
+    mocks.getAllSuppliers.mockResolvedValue({ success: true, data: [] });
+    mocks.getAllBranches.mockResolvedValue({ success: true, data: [] });
+    mocks.getPriceListPreview.mockResolvedValue({ data: { data: { price_list_id: 1, tax_inclusive: false,
+      rule_type: "percent", rule_value: "-10", items: [{ product_id: 9, name: "Basmati rice", item_price_exc_tax: "100.00",
+        item_price_inc_tax: "105.00", list_price_exc_tax: "90.00", list_price_inc_tax: "94.50", source: "rule" }] } } });
   };
 
   it("shows prices by product and unit name and the customers on the list", async () => {
@@ -95,26 +110,56 @@ describe("Price lists screen", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Wholesale" }));
     expect(await screen.findByText("Crate", { selector: "td" })).toBeTruthy();
     expect(await screen.findByText("Tomato", { selector: "td" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: /Customers/ }));
     expect(screen.getByText(/Customers on Wholesale: .*Hotel Sea View/, { selector: "p" })).toBeTruthy();
   });
 
-  it("refuses a minimum above the price before calling the server", async () => {
+  it("saves a percentage decrease as a negative rule value", async () => {
+    setup();
+    mocks.updatePriceList.mockResolvedValue({ data: { data: {} } });
+    render(<PriceLists />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Rule, Scope & Preview" }));
+    await screen.findByLabelText("Rate method");
+    fireEvent.change(screen.getByLabelText("Rate method"), { target: { value: "percent" } });
+    fireEvent.change(screen.getByLabelText("Increase or decrease"), { target: { value: "down" } });
+    fireEvent.change(screen.getByLabelText("Adjustment"), { target: { value: "10" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save method" }));
+    await waitFor(() => expect(mocks.updatePriceList).toHaveBeenCalledWith(1, { rule_type: "percent", rule_value: "-10" }));
+  });
+
+  it("refuses a percentage decrease of 100 or more", async () => {
     setup();
     render(<PriceLists />);
-    fireEvent.click(await screen.findByRole("button", { name: "Wholesale" }));
-    await screen.findByRole("option", { name: "Tomato" });
-    fireEvent.change(screen.getByLabelText("Product"), { target: { value: "4" } });
-    fireEvent.change(screen.getByLabelText("Price"), { target: { value: "50" } });
-    fireEvent.change(screen.getByLabelText("Minimum price"), { target: { value: "60" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save price" }));
-    expect(await screen.findByText("The minimum cannot be above the price")).toBeTruthy();
-    expect(mocks.savePriceListItem).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("tab", { name: "Rule, Scope & Preview" }));
+    await screen.findByLabelText("Rate method");
+    fireEvent.change(screen.getByLabelText("Rate method"), { target: { value: "percent" } });
+    fireEvent.change(screen.getByLabelText("Increase or decrease"), { target: { value: "down" } });
+    fireEvent.change(screen.getByLabelText("Adjustment"), { target: { value: "100" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save method" }));
+    expect(await screen.findByText("A percentage decrease must be below 100")).toBeTruthy();
+    expect(mocks.updatePriceList).not.toHaveBeenCalled();
+  });
+
+  it("shows the rate preview and previews an unsaved rule", async () => {
+    setup();
+    render(<PriceLists />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Rule, Scope & Preview" }));
+    const table = await screen.findByRole("table", { name: "Rate preview" });
+    expect(table.textContent).toContain("Basmati rice");
+    expect(table.textContent).toContain("90.00");
+    expect(table.textContent).toContain("Rate method");
+    fireEvent.change(screen.getByLabelText("Rate method"), { target: { value: "fixed" } });
+    fireEvent.change(screen.getByLabelText("Adjustment"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Preview before saving" }));
+    await waitFor(() => expect(mocks.getPriceListPreview).toHaveBeenCalledWith(
+      1, expect.objectContaining({ rule_type: "fixed", rule_value: "5" })));
   });
 
   it("moves a customer back to default prices", async () => {
     setup();
     mocks.assignCustomerPriceList.mockResolvedValue({ data: { data: {} } });
     render(<PriceLists />);
+    fireEvent.click(await screen.findByRole("tab", { name: /Customers/ }));
     await screen.findByRole("option", { name: "Hotel Sea View" });
     fireEvent.change(screen.getByLabelText("Customer"), { target: { value: "3" } });
     expect(screen.getByLabelText("Customer price list").value).toBe("1");
@@ -123,82 +168,88 @@ describe("Price lists screen", () => {
     await waitFor(() => expect(mocks.assignCustomerPriceList).toHaveBeenCalledWith(3, null));
     expect(await screen.findByText("Customer now uses the default prices")).toBeTruthy();
   });
-});
 
-// ─── UOM v3 S6: approver inbox (F1-F4) ────────────────────────────────────────
-describe("Price approvals inbox", () => {
-  const pending = { id: 41, status: "PENDING", product_id: 4, product_name: "Tomato", unit_id: 15,
-    unit_name: "Crate", customer_id: 3, customer_name: "Hotel Sea View", batch_id: 6, batch_no: "B-77",
-    document_ref: "key:pos-abc", requested_price: "45", min_price: "50", reason: "damaged lot",
-    requested_by_name: "cashier1", created_at: "2026-11-18T10:15:00" };
-  const decided = { ...pending, id: 42, status: "CONSUMED", decided_by_name: "manager", decision_reason: "ok",
-    consumed_document_id: 900 };
-  const forbidden = (detailText) => Object.assign(new Error("403"),
-    { response: { status: 403, data: { detail: detailText } } });
+  it("renames and deletes a price list when no customers are assigned", async () => {
+    setup();
+    mocks.getAllCustomers.mockResolvedValue({ success: true, data: [] });
+    mocks.updatePriceList.mockResolvedValue({ data: { data: {} } });
+    mocks.deletePriceList.mockResolvedValue({ data: { data: { deleted: true } } });
+    render(<PriceLists />);
+    fireEvent.click(await screen.findByRole("button", { name: "Rename" }));
+    fireEvent.change(screen.getByLabelText("Rename price list"), { target: { value: "VIP" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+    await waitFor(() => expect(mocks.updatePriceList).toHaveBeenCalledWith(1, { name: "VIP" }));
 
-  it("shows product, unit, batch, customer, document and prices of a pending request", async () => {
-    mocks.getPriceApprovals.mockResolvedValue({ data: { data: [pending] } });
-    render(<Approvals />);
-    const row = await screen.findByTestId("approval-41");
-    expect(mocks.getPriceApprovals).toHaveBeenCalledWith("PENDING");
-    expect(row.textContent).toContain("Tomato");
-    expect(row.textContent).toContain("Crate");
-    expect(row.textContent).toContain("Batch B-77");
-    expect(row.textContent).toContain("Hotel Sea View");
-    expect(row.textContent).toContain("Billing document pos-abc");
-    expect(row.textContent).toContain("Requested 45 (minimum 50)");
-    expect(row.textContent).toContain("requested by cashier1");
+    fireEvent.click(screen.getByRole("button", { name: "Delete list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+    await waitFor(() => expect(mocks.deletePriceList).toHaveBeenCalledWith(1));
   });
 
-  it("sends the typed reason when approving and the default text when rejecting without one", async () => {
-    mocks.getPriceApprovals.mockResolvedValue({ data: { data: [pending] } });
-    mocks.decidePriceApproval.mockResolvedValue({ data: { data: {} } });
-    render(<Approvals />);
-    fireEvent.change(await screen.findByLabelText("Decision reason for request 41"),
-      { target: { value: "regular guest" } });
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
-    await waitFor(() => expect(mocks.decidePriceApproval).toHaveBeenCalledWith(41, true, "regular guest"));
-    await waitFor(() => expect(mocks.getPriceApprovals).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Reject" }).disabled).toBe(false));
-    expect(screen.getByLabelText("Decision reason for request 41").value).toBe("");   // reason cleared after use
-    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
-    await waitFor(() => expect(mocks.decidePriceApproval).toHaveBeenLastCalledWith(41, false, "Rejected"));
+  it("edits and deletes a price list item row and filters products", async () => {
+    setup();
+    mocks.updatePriceListItem.mockResolvedValue({ data: { data: {} } });
+    mocks.deletePriceListItem.mockResolvedValue({ data: { data: { deleted: true } } });
+    render(<PriceLists />);
+    await screen.findByText("Tomato", { selector: "td" });
+    fireEvent.change(screen.getByLabelText("Search item to add"), { target: { value: "RIC9" } });
+    expect(screen.queryByRole("option", { name: /Tomato/ })).toBeNull();
+    expect(screen.getByRole("option", { name: /Basmati rice/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Edit price"), { target: { value: "950" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocks.updatePriceListItem).toHaveBeenCalledWith(1, 7, expect.objectContaining({
+      unit_id: 15, price: "950",
+    })));
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(mocks.deletePriceListItem).toHaveBeenCalledWith(1, 7));
   });
 
-  it("lists decided requests read-only with the decision and the invoice that used it", async () => {
-    mocks.getPriceApprovals.mockImplementation((status) => Promise.resolve(
-      { data: { data: status === "PENDING" ? [] : [decided] } }));
-    render(<Approvals />);
-    expect(await screen.findByText("No pending requests.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Decided" }));
-    const row = await screen.findByTestId("approval-42");
-    expect(mocks.getPriceApprovals).toHaveBeenLastCalledWith("APPROVED,REJECTED,CONSUMED");
-    expect(row.textContent).toContain("CONSUMED by manager · ok · used by invoice #900");
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  it("submits bulk price entries", async () => {
+    setup();
+    mocks.bulkSavePriceListItems.mockResolvedValue({ data: { data: [] } });
+    render(<PriceLists />);
+    fireEvent.click(await screen.findByRole("button", { name: "+ Bulk entry" }));
+    fireEvent.change(screen.getByLabelText("Bulk price for Tomato"), { target: { value: "88" } });
+    fireEvent.change(screen.getByLabelText("Bulk price for Basmati rice"), { target: { value: "180" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save bulk prices/ }));
+    await waitFor(() => expect(mocks.bulkSavePriceListItems).toHaveBeenCalledWith(1, [
+      { product_id: 4, unit_id: null, min_qty: "1", price: "88", valid_from: null, valid_to: null },
+      { product_id: 9, unit_id: null, min_qty: "1", price: "180", valid_from: null, valid_to: null },
+    ]));
   });
 
-  it("refresh reloads the current view", async () => {
-    mocks.getPriceApprovals.mockResolvedValue({ data: { data: [] } });
-    render(<Approvals />);
-    await screen.findByText("No pending requests.");
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    await waitFor(() => expect(mocks.getPriceApprovals).toHaveBeenCalledTimes(2));
-    expect(mocks.getPriceApprovals).toHaveBeenLastCalledWith("PENDING");
+  it("paginates the rate preview when more items exist", async () => {
+    setup();
+    mocks.getPriceListPreview.mockResolvedValue({ data: { data: {
+      price_list_id: 1, tax_inclusive: false, rule_type: "none", rule_value: "0",
+      total: 3, offset: 0, limit: 1,
+      items: [{ product_id: 4, name: "Tomato", item_price_exc_tax: "100.00", item_price_inc_tax: "105.00",
+        list_price_exc_tax: "100.00", list_price_inc_tax: "105.00", source: "item" }],
+    } } });
+    render(<PriceLists />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Rule, Scope & Preview" }));
+    expect(await screen.findByText("Showing 1–1 of 3")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(mocks.getPriceListPreview).toHaveBeenCalledWith(1, { search: undefined, offset: 1 }));
   });
 
-  it("explains a 403 on the inbox instead of showing an empty list", async () => {
-    mocks.getPriceApprovals.mockRejectedValue(forbidden("PRICE_OVERRIDE_APPROVE Permission Required"));
-    render(<Approvals />);
-    expect((await screen.findByRole("alert")).textContent).toContain("PRICE_OVERRIDE_APPROVE");
-    expect(screen.queryByText("No pending requests.")).toBeNull();
-  });
-
-  it("shows the server's reason when a decision is refused", async () => {
-    mocks.getPriceApprovals.mockResolvedValue({ data: { data: [pending] } });
-    mocks.decidePriceApproval.mockRejectedValue(forbidden("A request cannot be approved by the person who made it"));
-    render(<Approvals />);
-    fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
-    expect((await screen.findByRole("alert")).textContent)
-      .toBe("Not allowed: A request cannot be approved by the person who made it");
+  it("auto-calculates Margin %, Margin Amt, Rate Exc and Rate Inc in bulk entry", async () => {
+    setup();
+    mocks.bulkSavePriceListItems.mockResolvedValue({ data: { data: [] } });
+    render(<PriceLists />);
+    fireEvent.click(await screen.findByRole("button", { name: "+ Bulk entry" }));
+    fireEvent.change(screen.getByLabelText("Bulk margin percent for Tomato"), { target: { value: "10" } });
+    expect(screen.getByLabelText("Bulk margin amount for Tomato").value).toBe("10");
+    expect(screen.getByLabelText("Bulk price for Tomato").value).toBe("110");
+    expect(screen.getByLabelText("Bulk price inc for Tomato").value).toBe("115.5");
+    fireEvent.change(screen.getByLabelText("Bulk min price for Tomato"), { target: { value: "95" } });
+    fireEvent.change(screen.getByLabelText("Bulk max price for Tomato"), { target: { value: "130" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save bulk prices/ }));
+    await waitFor(() => expect(mocks.bulkSavePriceListItems).toHaveBeenCalledWith(1, [
+      { product_id: 4, unit_id: null, min_qty: "1", price: "110", min_price: "95", max_price: "130", valid_from: null, valid_to: null },
+    ]));
   });
 });

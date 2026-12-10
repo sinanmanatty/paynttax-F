@@ -197,8 +197,6 @@ export default function QuotationPage() {
     todayLocalDate(),
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
-  // UOM v3 S7: customer / default price list for newly picked lines (server-resolved; entered prices kept).
-  const listPriceResolver = usePriceListResolver(formState.customer_id, quotationDate);
   useSharedMoreInfoDefaults(setFormState);
 
   // Tenant's own resolved currency, fetched once. Below, the fallback
@@ -216,6 +214,13 @@ export default function QuotationPage() {
   // resolved tenant currency re-renders the footer the instant the
   // fetch below resolves, instead of waiting on an unrelated re-render.
   const [tenantCurrency, setTenantCurrency] = useState("");
+  const priceListIdRef = useRef<number | null>(null);
+  const listPriceResolver = usePriceListResolver(
+    formState.customer_id,
+    quotationDate,
+    false,
+    { branchId: formState.branch_id, currency: formState.currency || tenantCurrency },
+  );
   useEffect(() => {
     getTenantCurrency().then((currency) => {
       tenantCurrencyRef.current = currency;
@@ -396,6 +401,7 @@ export default function QuotationPage() {
         user_id: currentUserId ?? undefined,
         sales_ledger: formState.sales_ledger || undefined,
         pricelist: formState.pricelist || "Default",
+        price_list_id: priceListIdRef.current ?? undefined,
         status,
         items: validItems.map((i): QuotationItemCreate => ({
           product_id: i.product_id,
@@ -606,6 +612,7 @@ export default function QuotationPage() {
               type="quotation"
               taxMode={formState.tax_mode || "exclusive"}
               resolveListPrice={listPriceResolver}
+              onPriceListApplied={(id) => { priceListIdRef.current = id; }}
               initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               toolbarRight={

@@ -395,8 +395,10 @@ function rowRateForTaxMode(row: Row, taxMode: "exclusive" | "inclusive") {
   return exclusiveRate || inclusiveRate;
 }
 
-// UOM v3 S7: sales documents whose newly picked lines may take a price-list price.
-const LIST_PRICE_TYPES = new Set<string>(["billing", "quotation", "sales_order"]);
+// UOM v3 S7: sales and purchase documents whose newly picked lines may take a price-list price.
+const LIST_PRICE_TYPES = new Set<string>([
+  "billing", "quotation", "sales_order", "proforma_invoice", "delivery_note", "purchase", "purchase_order",
+]);
 
 const purchaseTypes: PageType[] = [
   "purchase",
@@ -595,10 +597,11 @@ interface Props {
   declinedOfferCampaignIds?: number[];
   onToggleCartPromotion?: (campaignId: number, apply: boolean) => void;
   offerCurrency?: string;
-  /** UOM v3 S7 (billing, quotation, sales order): customer / default price-list price for a freshly selected line, or null.
+  /** UOM v3 S7 (billing, quotation, sales order, proforma, delivery note, purchase): price-list price for a freshly selected line, or null.
    *  Never applied to loaded lines, after a manual rate edit, or to a line with a batch (batch pricing wins). */
-  resolveListPrice?: (args: { product_id: number; unit_id: number | null; tax_mode: "exclusive" | "inclusive" })
-    => Promise<{ price: number } | null>;
+  resolveListPrice?: (args: { product_id: number; unit_id: number | null; tax_mode: "exclusive" | "inclusive"; qty?: number })
+    => Promise<{ price?: number; price_list_id?: number; skipped?: "tax_basis" } | null>;
+  onPriceListApplied?: (priceListId: number | null) => void;
   /** Display-only server preview; never enters editable rows or onGetItems. */
   rewardDisplayLines?: RewardPreviewDisplay[];
 
@@ -837,6 +840,7 @@ export default function ProductTable({
   onToggleCartPromotion,
   offerCurrency,
   resolveListPrice,
+  onPriceListApplied,
   rewardDisplayLines = [],
   presetItems,
   sourceLines,
@@ -1822,19 +1826,23 @@ export default function ProductTable({
   // choice is dropped.
   const listContext = useRef({ resolveListPrice, taxMode });
   listContext.current = { resolveListPrice, taxMode };
-  const applyListPrice = (rowIdx: number, productId: number, unitId: number | null) => {
+  const applyListPrice = (rowIdx: number, productId: number, unitId: number | null, qty?: number) => {
     if (!LIST_PRICE_TYPES.has(type) || !resolveListPrice || !productId || historicalInvoice) return;
-    resolveListPrice({ product_id: productId, unit_id: unitId || null, tax_mode: taxMode })
+    resolveListPrice({ product_id: productId, unit_id: unitId || null, tax_mode: taxMode, qty })
       .then((found) => {
         if (listContext.current.resolveListPrice !== resolveListPrice || listContext.current.taxMode !== taxMode) return;
-        if (!found || !Number.isFinite(Number(found.price)) || Number(found.price) < 0) return;
+        // A list on the other tax basis is skipped: the line keeps its normal price and shows a small notice.
+        const skipped = found?.skipped === "tax_basis";
+        const usable = !skipped && found != null && Number.isFinite(Number(found.price)) && Number(found.price) >= 0;
+        if (usable && found?.price_list_id) onPriceListApplied?.(found.price_list_id);
         setRows((prev) => prev.map((r, i) => {
           if (i !== rowIdx || Number(r.product_id) !== productId) return r;
-          if (Number(r.batch_id) > 0 || r.bundle_id || r.sales_rate_source === "manual") return r;
-          const current = Number(r.sales_unit_id) || 0;
+          if (Number(r.batch_id) > 0 || r.bundle_id || r.sales_rate_source === "manual" || r.purchase_rate_source === "manual") return r;
+          const current = Number(r.sales_unit_id || r.entered_unit_id) || 0;
           // Read through the ref: the base unit usually loads while this request is in flight.
           if (unitId ? current !== unitId : current !== 0 && current !== Number(salesBaseIdsRef.current[productId])) return r;
-          return calcRowWithComponents({ ...r, rate: Number(found.price), sales_rate_source: "price_list" }, taxMode);
+          if (!usable) return Boolean(r.list_price_skipped) === skipped ? r : { ...r, list_price_skipped: skipped };
+          return calcRowWithComponents({ ...r, rate: Number(found!.price), sales_rate_source: "price_list", list_price_skipped: false }, taxMode);
         }));
       })
       .catch(() => { /* no list price: the line keeps its normal price */ });
@@ -1846,7 +1854,7 @@ export default function ProductTable({
   useEffect(() => {
     if (!LIST_PRICE_TYPES.has(type) || historicalInvoice) return;
     const repriced = (r: Row) => r.picked_here && Number(r.product_id) > 0 && !(Number(r.batch_id) > 0)
-      && !r.bundle_id && r.sales_rate_source !== "manual";
+      && !r.bundle_id && r.sales_rate_source !== "manual" && r.purchase_rate_source !== "manual";
     setRows((prev) => prev.map((r) => {
       if (!repriced(r) || r.sales_rate_source !== "price_list") return r;
       const unitId = Number(r.sales_unit_id) || 0;
@@ -1863,7 +1871,7 @@ export default function ProductTable({
       return calcRowWithComponents({ ...r, ...normal }, taxMode);
     }));
     rows.forEach((r, i) => {
-      if (repriced(r)) applyListPrice(i, Number(r.product_id), Number(r.sales_unit_id) || null);
+      if (repriced(r)) applyListPrice(i, Number(r.product_id), Number(r.sales_unit_id || r.entered_unit_id) || null, Number(r.qty) || 1);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resolveListPrice, taxMode]);
@@ -1979,6 +1987,13 @@ export default function ProductTable({
         // Invoice, quotation and sales order: a typed rate is never replaced by an item or list price afterwards.
         if (LIST_PRICE_TYPES.has(type) && key === "rate") {
           next.sales_rate_source = "manual";
+        }
+        if (key === "qty" && LIST_PRICE_TYPES.has(type) && resolveListPrice && r.picked_here && Number(r.product_id) > 0
+            && !(Number(r.batch_id) > 0) && !r.bundle_id && r.sales_rate_source !== "manual" && r.purchase_rate_source !== "manual") {
+          const nextQty = Number(value) || 0;
+          if (nextQty > 0) {
+            queueMicrotask(() => applyListPrice(index, Number(r.product_id), Number(r.sales_unit_id || r.entered_unit_id) || null, nextQty));
+          }
         }
         if (type === "billing" && key === "package_content_qty" &&
             (r.sales_rate_source === "base" || r.sales_rate_source === "awaiting_content")) {
@@ -2637,6 +2652,14 @@ export default function ProductTable({
                         {col.key === "rate" && row.sales_rate_source === "price_list" &&
                           <span className="block px-2 text-right text-[10px] text-blue-600" data-testid="price-list-rate">
                             Price list
+                          </span>}
+                        {col.key === "rate" && row.list_price_skipped && row.sales_rate_source !== "price_list"
+                          && row.sales_rate_source !== "manual" &&
+                          <span className="block px-2 text-right text-[10px] text-amber-600" data-testid="price-list-skipped"
+                            title={taxMode === "inclusive"
+                              ? "This bill includes tax but the customer's price list excludes it, so the item's normal price is used."
+                              : "This bill excludes tax but the customer's price list includes it, so the item's normal price is used."}>
+                            List skipped: tax basis differs
                           </span>}
                       </td>
                     );

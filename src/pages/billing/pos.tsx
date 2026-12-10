@@ -1016,13 +1016,13 @@ export default function POS() {
   const applyPosListPrice = (lineKey: string, productId: number, addedPrice: number) => {
     if (!priceListsOn || !productId) return;
     const askedFor = selectedCustomer?.id ?? null;
-    resolvePrice({ product_id: productId, tax_mode: "exclusive",
+    resolvePrice({ product_id: productId, tax_mode: "exclusive", convert_tax: true,
                    customer_id: Number(selectedCustomer?.id) > 0 ? Number(selectedCustomer.id) : undefined })
       .then((res: any) => {
         if (currentCustomerId.current !== askedFor) return;
         const found = res.data?.data;
-        if (!found || (found.source !== "customer_price_list" && found.source !== "default_price_list")) return;
-        if (found.tax_inclusive) return;
+        if (!found || (found.source !== "customer_price_list" && found.source !== "default_price_list" && found.source !== "scoped_price_list")) return;
+        if (!found.tax_converted && found.tax_inclusive) return;
         const price = Number(found.price);
         if (!Number.isFinite(price) || price < 0) return;
         let changed = false;

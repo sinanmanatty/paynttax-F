@@ -2416,18 +2416,6 @@ export default function ProductForm({
             </div>
 
             <div>
-              <label className="label">Minimum Selling Rate (without tax)</label>
-              <input
-                name="min_selling_rate"
-                type="number"
-                className="input"
-                placeholder="0"
-                value={form.min_selling_rate}
-                onChange={handleChange}
-              />
-            </div>
-
-            <div>
               <label className="label">Maximum Selling Rate</label>
               <input
                 name="max_selling_rate"

@@ -22,11 +22,19 @@ import {
   getAccountingVouchers,
   type AccountingVoucherRecord,
 } from "../../services/accounting/voucherService";
+import {
+  cancelPayment,
+  cancelReceipt,
+  getPayments,
+  getReceipts,
+} from "../../services/billing/ledgerService";
 import { getBanks } from "../../services/creations/bankService";
 import type { PageType } from "../../types/pageTypes";
 
 interface AccountingVoucherReportRow {
   id: number;
+  rawId: number;
+  source: "voucher" | "billwise";
   voucherNo: string;
   date: string;
   reference: string;
@@ -36,7 +44,7 @@ interface AccountingVoucherReportRow {
   status: string;
   isCancelled: boolean;
   canCancel: boolean;
-  raw: AccountingVoucherRecord;
+  raw: any;
 }
 
 const localDate = (date: Date) => {
@@ -120,30 +128,65 @@ export default function AccountingVoucherReportPage({
     setLoading(true);
     setErrorMessage(null);
     try {
-      const [voucherRes, bankRes] = await Promise.all([
+      const [voucherRes, billwiseRes, bankRes] = await Promise.all([
         getAccountingVouchers(voucherType),
+        voucherType === "payment" && typeof getPayments === "function"
+          ? Promise.resolve(getPayments()).catch(() => null)
+          : voucherType === "receipt" && typeof getReceipts === "function"
+            ? Promise.resolve(getReceipts()).catch(() => null)
+            : Promise.resolve(null),
         Promise.resolve(getBanks()).catch(() => null),
       ]);
       const list = getResponseList<AccountingVoucherRecord>(voucherRes);
-      setRows(
-        list.map((v) => {
-          const status = String(v.status || "posted").toLowerCase();
-          const isCancelled = status === "cancelled" || status === "reversed";
-          return {
-            id: v.id,
-            voucherNo: v.voucher_no || `#${v.id}`,
-            date: printableDate(v.voucher_date),
-            reference: v.ref_no || v.cheque_number || "-",
-            debitLedgers: ledgerNames(v, "Debit"),
-            creditLedgers: ledgerNames(v, "Credit"),
-            amount: Number(v.grand_total ?? v.debit_total ?? 0),
-            status,
-            isCancelled,
-            canCancel: canCancel && !isCancelled,
-            raw: v,
-          };
-        }),
-      );
+      const voucherRows: AccountingVoucherReportRow[] = list.map((v) => {
+        const status = String(v.status || "posted").toLowerCase();
+        const isCancelled = status === "cancelled" || status === "reversed";
+        return {
+          id: v.id,
+          rawId: v.id,
+          source: "voucher",
+          voucherNo: v.voucher_no || `#${v.id}`,
+          date: printableDate(v.voucher_date),
+          reference: v.ref_no || v.cheque_number || "-",
+          debitLedgers: ledgerNames(v, "Debit"),
+          creditLedgers: ledgerNames(v, "Credit"),
+          amount: Number(v.grand_total ?? v.debit_total ?? 0),
+          status,
+          isCancelled,
+          canCancel: canCancel && !isCancelled,
+          raw: v,
+        };
+      });
+      const billwiseList = billwiseRes ? getResponseList<any>(billwiseRes) : [];
+      const billwiseRows: AccountingVoucherReportRow[] = billwiseList.map((entry) => {
+        const status = String(entry.status || "Completed").toLowerCase();
+        const isCancelled = status === "cancelled" || status === "reversed";
+        const modeLabel = entry.payment_type === "Cash" ? "Cash" : entry.bank_name || entry.payment_type || "-";
+        const isPayment = voucherType === "payment";
+        const partyLabel = isPayment
+          ? entry.supplier_name || `Supplier #${entry.supplier_id}`
+          : entry.customer_name || `Customer #${entry.customer_id}`;
+        return {
+          id: -Number(entry.id),
+          rawId: Number(entry.id),
+          source: "billwise",
+          voucherNo: (isPayment ? entry.payment_no : entry.receipt_no) || `#${entry.id}`,
+          date: printableDate(entry.payment_date),
+          reference: (isPayment ? entry.bill_no : entry.invoice_no) || entry.cheque_number || entry.payment_type || "-",
+          debitLedgers: isPayment ? partyLabel : modeLabel,
+          creditLedgers: isPayment ? modeLabel : partyLabel,
+          amount: Number(entry.amount ?? 0),
+          status,
+          isCancelled,
+          canCancel: canCancel && !isCancelled,
+          raw: entry,
+        };
+      });
+      const merged = [...voucherRows, ...billwiseRows].sort((a, b) => {
+        if (a.date !== b.date) return b.date.localeCompare(a.date);
+        return b.voucherNo.localeCompare(a.voucherNo);
+      });
+      setRows(merged);
       setBanks(bankRes ? getResponseList<BankDetailsOption>(bankRes) : []);
     } catch (error) {
       setRows([]);
@@ -159,8 +202,33 @@ export default function AccountingVoucherReportPage({
 
   const buildPrintData = async (row: AccountingVoucherReportRow) => {
     try {
+      if (row.source === "billwise") {
+        const profile = await fetchCompanyProfile();
+        const raw = row.raw || {};
+        const synthetic = {
+          id: row.rawId,
+          voucher_no: row.voucherNo,
+          voucher_type: voucherType,
+          voucher_date: raw.payment_date || row.date,
+          ref_no: row.reference,
+          narration: raw.remarks || "",
+          grand_total: row.amount,
+          debit_total: row.amount,
+          credit_total: row.amount,
+          bank_id: raw.bank_id ?? null,
+          cheque_number: raw.cheque_number ?? null,
+          cheque_date: raw.cheque_date ?? null,
+          pdc_cheque: Boolean(raw.pdc_cheque),
+          status: row.status,
+          lines: [
+            { ledger_id: 0, ledger_name: row.debitLedgers, entry_type: "Debit" as const, amount: row.amount },
+            { ledger_id: 0, ledger_name: row.creditLedgers, entry_type: "Credit" as const, amount: row.amount },
+          ],
+        } as unknown as AccountingVoucherRecord;
+        return buildSavedVoucherPrintSnapshot(synthetic, profile, banks);
+      }
       const [detailRes, profile] = await Promise.all([
-        getAccountingVoucherById(row.id),
+        getAccountingVoucherById(row.rawId),
         fetchCompanyProfile(),
       ]);
       const full = getResponseObject<AccountingVoucherRecord>(detailRes, row.raw);
@@ -175,7 +243,15 @@ export default function AccountingVoucherReportPage({
     if (!cancelTarget || cancelling) return;
     setCancelling(true);
     try {
-      await cancelAccountingVoucher(cancelTarget.id);
+      if (cancelTarget.source === "billwise") {
+        if (voucherType === "payment") {
+          await cancelPayment(cancelTarget.rawId, "Cancelled from Payment Report");
+        } else {
+          await cancelReceipt(cancelTarget.rawId, "Cancelled from Receipt Report");
+        }
+      } else {
+        await cancelAccountingVoucher(cancelTarget.rawId);
+      }
       toast.success(`${cancelTarget.voucherNo} cancelled`);
       setCancelTarget(null);
       await load();

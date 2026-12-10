@@ -1,25 +1,30 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import * as XLSX from "xlsx";
 import ItemPricesTab from "../../components/inventory/ItemPricesTab";
+import { currencyDecimals, roundMoney } from "../../utils/money";
 import { canWrite } from "../../utils/permissionAliases";
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import { useAuthStore } from "../../store/authStore";
 import {
-  createPriceList, createReturnReceipt, decidePriceApproval, getInventoryFeatures, getPriceApprovals,
-  getPriceListItems, getPriceLists, getReturnReceipts, reverseReturnReceipt, savePriceListItem, setCreditOnly,
-  setInventoryFeature, updatePriceList, assignCustomerPriceList,
+  assignCustomerPriceList, assignSupplierPriceList, bulkSavePriceListItems, createPriceList,
+  createReturnReceipt, deletePriceList, deletePriceListItem, getInventoryFeatures, getPriceListItems,
+  getPriceListPreview, getPriceLists, getReturnReceipts, reverseReturnReceipt, savePriceListItem,
+  setCreditOnly, setInventoryFeature, updatePriceList, updatePriceListItem,
 } from "../../services/inventory/uomV3Service";
 import { getStockLocations } from "../../services/creations/stockLocationService";
+import { getAllBranches } from "../../services/creations/branchService";
 import { getProducts } from "../../services/creations/productService";
 import { getUnits } from "../../services/creations/unitService";
 import { getProductUnits } from "../../services/creations/productUomService";
 import { getAllCustomers } from "../../services/creations/customerService";
+import { getAllSuppliers } from "../../services/creations/supplierService";
 import { getAllSalesReturns } from "../../services/billing/salesReturnService";
 import { apiErrorMessage } from "../../utils/apiError";
 
-// UOM v3 governance screen, one job per tab: quick item price update, price lists (S13), price approvals inbox
-// (S12), sales return receipts (S10) and feature switches (S8). Features the server has not released are hidden. The server
+// UOM v3 governance screen, one job per tab: quick item price update, price lists (S13), sales return
+// receipts (S10) and feature switches (S8). Features the server has not released are hidden. The server
 // enforces every rule; this page only submits and shows results.
 // Always a string: a 422 `detail` is a list, and rendering it crashed the whole app.
 const detail = (error, fallback) => apiErrorMessage(error, fallback);
@@ -36,7 +41,6 @@ const heading = "text-sm font-semibold text-[#0d254b]";
 const help = "text-xs text-slate-600";
 const thc = "border-r border-white/20 bg-[#0146AD] px-3 py-2 text-left text-xs font-medium uppercase text-white last:border-r-0";
 const tdc = "border-b border-gray-200 px-3 py-1.5 text-xs";
-const emptyText = "text-xs text-slate-500";
 const card = "space-y-1 rounded border border-gray-200 p-3 text-xs";
 
 function Field({ label, children }) {
@@ -46,8 +50,6 @@ function Field({ label, children }) {
 
 const FEATURES = {
   PRICE_LISTS: ["Customer price lists", "Give some customers a different price. Bills pick it automatically."],
-  MIN_PRICE_ENFORCEMENT: ["Minimum price approval",
-    "A sale below the minimum price (without tax) needs approval before it can be saved."],
   RETURN_RECEIPTS: ["Receive returned goods", "Returned stock is added only after you record the goods."],
   LANDED_COST: ["Landed cost on purchases",
     "Add transport or loading charges on the Purchase page. They raise item cost and the supplier's bill amount."],
@@ -87,7 +89,7 @@ function OffNotice({ features, feature }) {
 }
 
 function Settings({ features }) {
-  const rows = features.rows.filter((row) => row.released !== false);
+  const rows = features.rows.filter((row) => row.released !== false && row.feature !== "RETURN_RECEIPTS");
   return <section className={box} aria-label="Inventory feature settings">
     <h2 className={heading}>Settings</h2>
     <p className={help}>Turn on only what your shop needs.</p>
@@ -104,91 +106,6 @@ function Settings({ features }) {
   </section>;
 }
 
-// UOM v3 S6: what an approver needs to see before deciding (F1). document_ref is "key:<billing key>" or
-// "invoice:<draft id>"; the server binds the approval to exactly that document.
-const documentLabel = (ref) => {
-  const [kind, ...rest] = String(ref || "").split(":");
-  const value = rest.join(":");
-  if (kind === "invoice") return `Draft invoice #${value}`;
-  if (kind === "key") return `Billing document ${value.slice(0, 8)}`;   // enough to tell bills apart
-  return ref || "-";
-};
-const STATUS_VIEWS = { PENDING: "PENDING", DECIDED: "APPROVED,REJECTED,CONSUMED" };
-const FORBIDDEN_TEXT = "You do not have permission to review price approvals. Ask a company admin to assign "
-  + "PRICE_OVERRIDE_APPROVE.";
-
-export function Approvals() {
-  const [rows, setRows] = useState([]);
-  const [error, setError] = useState("");
-  const [forbidden, setForbidden] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [view, setView] = useState("PENDING");
-  const [reasons, setReasons] = useState({});
-  const load = useCallback(() => {
-    setError("");
-    return getPriceApprovals(STATUS_VIEWS[view])
-      .then((r) => { setForbidden(false); setRows(r.data?.data || []); })
-      .catch((e) => {
-        // F4: the server refuses the tenant-wide list without PRICE_OVERRIDE_APPROVE; show that plainly.
-        if (e?.response?.status === 403) { setForbidden(true); setRows([]); }
-        else setError(detail(e, "Could not load approvals"));
-      });
-  }, [view]);
-  useEffect(() => { load(); }, [load]);
-  const decide = async (row, approve) => {
-    setBusy(true); setError("");
-    // F2: optional reason; without one the decision keeps the previous default text.
-    const reason = (reasons[row.id] || "").trim() || (approve ? "Approved" : "Rejected");
-    try {
-      await decidePriceApproval(row.id, approve, reason);
-      setReasons((current) => { const next = { ...current }; delete next[row.id]; return next; });
-      await load();
-    } catch (e) {
-      setError(e?.response?.status === 403
-        ? `Not allowed: ${detail(e, "permission required")}` : detail(e, "Could not record the decision"));
-    } finally { setBusy(false); }
-  };
-  const tab = (key, label) => <button type="button" aria-pressed={view === key} disabled={busy}
-    className={view === key ? button : plainButton} onClick={() => setView(key)}>{label}</button>;
-  return <section className={box} aria-label="Price approvals">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className={heading}>Price approvals</h2>
-      <span className="flex gap-2">
-        {tab("PENDING", "Pending")}
-        {tab("DECIDED", "Decided")}
-        <button type="button" className={plainButton} disabled={busy}
-          onClick={() => load()}>Refresh</button>
-      </span>
-    </div>
-    <p className={help}>Staff asked to sell below the minimum price. Approve or reject. Amounts are without tax.</p>
-    {forbidden && <p role="alert" className="rounded bg-amber-50 px-3 py-2 text-xs text-amber-800">{FORBIDDEN_TEXT}</p>}
-    {error && <p role="alert" className="rounded bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
-    {!forbidden && (rows.length === 0
-      ? <p className={emptyText}>{view === "PENDING" ? "No pending requests." : "No decided requests."}</p>
-      : rows.map((row) => <div key={row.id} className={card}
-        data-testid={`approval-${row.id}`}>
-        <p className="text-sm font-semibold text-[#0d254b]">{row.product_name || `Product #${row.product_id}`}
-          {row.unit_name && <span> · {row.unit_name}</span>}
-          {row.batch_no && <span> · Batch {row.batch_no}</span>}</p>
-        <p>Requested {num(row.requested_price)} (minimum {num(row.min_price)}) · Customer: {row.customer_name
-          || (row.customer_id ? `#${row.customer_id}` : "none")} · {documentLabel(row.document_ref)}</p>
-        <p className="text-slate-600">Reason: {row.reason} · requested by {row.requested_by_name || row.requested_by_role}
-          {row.created_at && <span> on {String(row.created_at).replace("T", " ").slice(0, 16)}</span>}</p>
-        {row.status === "PENDING" ? <div className="flex flex-wrap items-center gap-2">
-          <input className={input} aria-label={`Decision reason for request ${row.id}`} placeholder="Reason (optional)"
-            value={reasons[row.id] || ""} onChange={(e) => setReasons({ ...reasons, [row.id]: e.target.value })} />
-          <button type="button" className={button} disabled={busy} onClick={() => decide(row, true)}>Approve</button>
-          <button type="button" className={plainButton} disabled={busy}
-            onClick={() => decide(row, false)}>Reject</button>
-        </div> : <p className="text-slate-600">{row.status}
-          {row.decided_by_name && <span> by {row.decided_by_name}</span>}
-          {row.decision_reason && <span> · {row.decision_reason}</span>}
-          {row.status === "CONSUMED" && row.consumed_document_id
-            && <span> · used by invoice #{row.consumed_document_id}</span>}</p>}
-      </div>))}
-  </section>;
-}
-
 const rowsOf = (res) => {
   const data = res?.data?.data ?? res?.data ?? res ?? [];
   return Array.isArray(data) ? data : [];
@@ -196,33 +113,100 @@ const rowsOf = (res) => {
 
 // S7 price lists: list settings (tax basis, default, active), dated product/unit prices and customer assignment.
 // The server resolves prices (customer list, then default list, then the normal price) and checks every rule.
-export function PriceLists({ showMinimum = true }) {
+const ruleFromList = (list) => {
+  const value = Number(list?.rule_value || 0);
+  return {
+    type: list?.rule_type || "none",
+    dir: value < 0 ? "down" : "up",
+    value: value ? String(Math.abs(value)) : "",
+  };
+};
+
+export function PriceLists() {
   const [lists, setLists] = useState([]);
   const [selected, setSelected] = useState(null);
+  const [subTab, setSubTab] = useState("items");
   const [items, setItems] = useState([]);
-  const [newList, setNewList] = useState({ name: "", tax_inclusive: false, is_default: false });
-  const [entry, setEntry] = useState({ product_id: "", unit_id: "", price: "", min_price: "", valid_from: "", valid_to: "" });
+  const [newList, setNewList] = useState({
+    name: "", list_type: "sales", branch_id: "", customer_group: "", currency: "",
+    tax_inclusive: false, is_default: false,
+  });
+  const [scope, setScope] = useState({ branch_id: "", customer_group: "", currency: "" });
+  const [entry, setEntry] = useState({ product_id: "", unit_id: "", min_qty: "1", price: "", valid_from: "", valid_to: "" });
+  const [productSearch, setProductSearch] = useState("");
+  const [itemFilter, setItemFilter] = useState("");
+  const [renaming, setRenaming] = useState(false);
+  const [renameText, setRenameText] = useState("");
+  const [confirmDeleteList, setConfirmDeleteList] = useState(false);
+  const [editingItem, setEditingItem] = useState(null);
+  const [editUnits, setEditUnits] = useState({ base: null, others: [], loaded: false });
+  const [confirmDeleteItemId, setConfirmDeleteItemId] = useState(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkSearch, setBulkSearch] = useState("");
+  const [bulkCategory, setBulkCategory] = useState("");
+  const [bulkPage, setBulkPage] = useState(0);
+  const [bulkDates, setBulkDates] = useState({ valid_from: "", valid_to: "" });
+  const [bulkDrafts, setBulkDrafts] = useState({});
+  const [bulkMinPrices, setBulkMinPrices] = useState({});
+  const [bulkMaxPrices, setBulkMaxPrices] = useState({});
+  const [bulkMinQtys, setBulkMinQtys] = useState({});
+  const [bulkUnits, setBulkUnits] = useState({});
+  const [bulkUnitCache, setBulkUnitCache] = useState({});
+  const places = currencyDecimals();
+  const [branches, setBranches] = useState([]);
   const [products, setProducts] = useState([]);
   const [units, setUnits] = useState(new Map());
   const [productUnits, setProductUnits] = useState({ base: null, others: [], loaded: false });
   const [customers, setCustomers] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
   const [assign, setAssign] = useState({ customer_id: "", price_list_id: "" });
+  const [assignSupplier, setAssignSupplier] = useState({ supplier_id: "", price_list_id: "" });
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [rule, setRule] = useState({ type: "none", dir: "up", value: "" });
+  const [preview, setPreview] = useState(null);
+  const [previewSearch, setPreviewSearch] = useState("");
+  const [previewOffset, setPreviewOffset] = useState(0);
+  const [previewDraftActive, setPreviewDraftActive] = useState(false);
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
 
-  const load = useCallback(() => getPriceLists().then((r) => {
+  const syncListState = useCallback((list) => {
+    setRule(ruleFromList(list));
+    setScope({
+      branch_id: list?.branch_id ? String(list.branch_id) : "",
+      customer_group: list?.customer_group || "",
+      currency: list?.currency || "",
+    });
+  }, []);
+
+  const selectList = useCallback((list) => {
+    setSelected(list?.id ?? null);
+    syncListState(list);
+    setRenaming(false);
+    setConfirmDeleteList(false);
+    setEditingItem(null);
+    setConfirmDeleteItemId(null);
+  }, [syncListState]);
+
+  const load = useCallback((preferredId) => getPriceLists().then((r) => {
     const rows = r.data?.data || [];
     setLists(rows);
     // Open a list straight away (the default one first), so prices can be typed without an extra click.
-    setSelected((current) => current ?? (rows.find((l) => l.is_default) || rows[0])?.id ?? null);
-  }).catch((e) => setError(detail(e, "Could not load price lists"))), []);
+    const targetId = preferredId !== undefined ? preferredId : selectedRef.current;
+    const picked = rows.find((l) => l.id === targetId) || rows.find((l) => l.is_default) || rows[0] || null;
+    setSelected(picked?.id ?? null);
+    syncListState(picked);
+  }).catch((e) => setError(detail(e, "Could not load price lists"))), [syncListState]);
   useEffect(() => {
     load();
+    getAllBranches().then((r) => setBranches(rowsOf(r))).catch(() => setBranches([]));
     getProducts().then((r) => setProducts(rowsOf(r))).catch(() => setProducts([]));
     getUnits().then((r) => setUnits(new Map(rowsOf(r).map((u) => [Number(u.id), u.short_name || u.name]))))
       .catch(() => setUnits(new Map()));
     getAllCustomers().then((r) => setCustomers(rowsOf(r))).catch(() => setCustomers([]));
+    getAllSuppliers().then((r) => setSuppliers(rowsOf(r))).catch(() => setSuppliers([]));
   }, [load]);
   useEffect(() => {
     if (!selected) { setItems([]); return; }
@@ -242,44 +226,354 @@ export function PriceLists({ showMinimum = true }) {
     }).catch(() => { if (alive) setProductUnits(empty); });
     return () => { alive = false; };
   }, [entry.product_id]);
+  useEffect(() => {
+    const empty = { base: null, others: [], loaded: false };
+    setEditUnits(empty);
+    if (!editingItem?.product_id) return undefined;
+    let alive = true;
+    getProductUnits(Number(editingItem.product_id)).then((r) => {
+      const base = Number(r.data?.base_unit_id) || null;
+      const others = (r.data?.data || []).filter((m) => m.is_active !== false && m.sales_enabled)
+        .map((m) => Number(m.unit_id)).filter((id) => id !== base);
+      if (alive) setEditUnits({ base, others, loaded: true });
+    }).catch(() => { if (alive) setEditUnits(empty); });
+    return () => { alive = false; };
+  }, [editingItem?.product_id]);
   const noUnit = productUnits.loaded && !productUnits.base && !productUnits.others.length;
   const needsUnit = productUnits.loaded && !productUnits.base && productUnits.others.length > 0;
 
   const run = async (fn, done) => {
     if (busy) return;
     setBusy(true); setError(""); setNotice("");
-    try { await fn(); if (done) setNotice(done); } catch (e) { setError(detail(e, "The change was not saved")); }
+    try { await fn(); if (done) setNotice(typeof done === "function" ? done() : done); } catch (e) { setError(detail(e, "The change was not saved")); }
     finally { setBusy(false); }
   };
   const productName = (id) => products.find((p) => Number(p.id) === Number(id))?.name || `Product ${id}`;
   const unitName = (id) => (id ? units.get(Number(id)) || `Unit ${id}` : "Base unit");
   const current = lists.find((l) => l.id === selected);
 
+  const loadPreview = useCallback((params) => {
+    if (!selected) return Promise.resolve();
+    return getPriceListPreview(selected, params).then((r) => setPreview(r.data?.data || null))
+      .catch((e) => setError(detail(e, "Could not load the preview")));
+  }, [selected]);
+  useEffect(() => {
+    setPreview(null);
+    setPreviewOffset(0);
+    setPreviewDraftActive(false);
+    if (selected) loadPreview({});
+  }, [selected, loadPreview, current?.rule_type, current?.rule_value]);
+  // Signed rule value as text ("-10" for a decrease), or null (and an error shown) when it is not valid.
+  const ruleValue = () => {
+    if (rule.type === "none") return "0";
+    if (!isNumberText(rule.value)) { setError(NUMBER_HELP); return null; }
+    if (rule.type === "percent" && rule.dir === "down" && Number(rule.value) >= 100) {
+      setError("A percentage decrease must be below 100"); return null;
+    }
+    return `${rule.dir === "down" && Number(rule.value) !== 0 ? "-" : ""}${String(rule.value).trim()}`;
+  };
+  const saveRule = () => {
+    const value = ruleValue();
+    if (value === null) return;
+    run(async () => { await updatePriceList(selected, { rule_type: rule.type, rule_value: value }); await load(); }, "Rate method saved");
+  };
+  const showDraftPreview = (nextOffset = 0) => {
+    const value = ruleValue();
+    if (value === null) return;
+    setError("");
+    setPreviewOffset(nextOffset);
+    setPreviewDraftActive(true);
+    loadPreview({
+      rule_type: rule.type,
+      rule_value: value,
+      search: previewSearch.trim() || undefined,
+      ...(nextOffset > 0 ? { offset: nextOffset } : {}),
+    });
+  };
+  const pagePreview = (nextOffset) => {
+    if (previewDraftActive) {
+      showDraftPreview(nextOffset);
+      return;
+    }
+    setPreviewOffset(nextOffset);
+    loadPreview({
+      search: previewSearch.trim() || undefined,
+      ...(nextOffset > 0 ? { offset: nextOffset } : {}),
+    });
+  };
+
   const addList = () => {
     if (!newList.name.trim()) { setError("Enter a name for the price list"); return; }
     run(async () => {
-      await createPriceList({ ...newList, name: newList.name.trim() });
-      setNewList({ name: "", tax_inclusive: false, is_default: false });
-      await load();
+      const res = await createPriceList({
+        name: newList.name.trim(),
+        list_type: newList.list_type || "sales",
+        branch_id: newList.branch_id ? Number(newList.branch_id) : null,
+        customer_group: newList.customer_group.trim() || null,
+        currency: newList.currency.trim().toUpperCase() || null,
+        tax_inclusive: newList.tax_inclusive,
+        is_default: newList.is_default,
+      });
+      const createdId = res?.data?.data?.id;
+      setNewList({
+        name: "", list_type: "sales", branch_id: "", customer_group: "", currency: "",
+        tax_inclusive: false, is_default: false,
+      });
+      setNewOpen(false);
+      await load(createdId);
     }, "Price list created");
   };
+  const saveScope = () => run(async () => {
+    await updatePriceList(selected, {
+      branch_id: scope.branch_id ? Number(scope.branch_id) : null,
+      customer_group: scope.customer_group.trim() || null,
+      currency: scope.currency.trim().toUpperCase() || null,
+    });
+    await load();
+  }, "Scope saved");
   const updateList = (patch) => run(async () => { await updatePriceList(selected, patch); await load(); }, "Price list updated");
+  const saveRename = () => {
+    const name = renameText.trim();
+    if (!name) { setError("Enter a name for the price list"); return; }
+    run(async () => {
+      await updatePriceList(selected, { name });
+      setRenaming(false);
+      await load();
+    }, "Price list renamed");
+  };
+  const removeList = () => {
+    if (!selected) return;
+    run(async () => {
+      await deletePriceList(selected);
+      setConfirmDeleteList(false);
+      await load(null);
+    }, "Price list deleted");
+  };
   const saveEntry = () => {
     if (!entry.product_id || entry.price === "") { setError("Choose a product and enter a price"); return; }
-    if (!isNumberText(entry.price) || (entry.min_price !== "" && !isNumberText(entry.min_price))) { setError(NUMBER_HELP); return; }
+    if (!isNumberText(entry.price)) { setError(NUMBER_HELP); return; }
+    if (entry.min_qty && (!isNumberText(entry.min_qty) || Number(entry.min_qty) <= 0)) {
+      setError("Minimum quantity must be greater than 0"); return;
+    }
     if (noUnit) { setError("This product has no base unit yet. Set it on the item first, then add the price."); return; }
     if (needsUnit && !entry.unit_id) { setError("Choose a unit"); return; }
-    if (entry.min_price !== "" && Number(entry.min_price) > Number(entry.price)) { setError("The minimum cannot be above the price"); return; }
     if (entry.valid_from && entry.valid_to && entry.valid_to < entry.valid_from) { setError("The end date is before the start date"); return; }
     run(async () => {
       await savePriceListItem(selected, {
         product_id: Number(entry.product_id), unit_id: entry.unit_id ? Number(entry.unit_id) : null,
-        price: entry.price, min_price: entry.min_price === "" ? null : entry.min_price,
-        valid_from: entry.valid_from || null, valid_to: entry.valid_to || null,
+        min_qty: entry.min_qty ? String(entry.min_qty).trim() : "1",
+        price: entry.price, valid_from: entry.valid_from || null, valid_to: entry.valid_to || null,
       });
       setItems((await getPriceListItems(selected)).data?.data || []);
-      setEntry({ product_id: entry.product_id, unit_id: "", price: "", min_price: "", valid_from: "", valid_to: "" });
+      setEntry({ product_id: entry.product_id, unit_id: "", min_qty: "1", price: "", valid_from: "", valid_to: "" });
+      await loadPreview({});
     }, "Price saved");
+  };
+  const startEditItem = (row) => {
+    setConfirmDeleteItemId(null);
+    setEditingItem({
+      id: row.id,
+      product_id: row.product_id,
+      unit_id: row.unit_id ? String(row.unit_id) : "",
+      min_qty: row.min_qty ? num(row.min_qty) : "1",
+      price: num(row.price),
+      valid_from: row.valid_from ? String(row.valid_from) : "",
+      valid_to: row.valid_to ? String(row.valid_to) : "",
+    });
+  };
+  const saveEditItem = () => {
+    if (!editingItem) return;
+    if (editingItem.price === "" || !isNumberText(editingItem.price)) { setError(NUMBER_HELP); return; }
+    if (!isNumberText(editingItem.min_qty) || Number(editingItem.min_qty) <= 0) {
+      setError("Minimum quantity must be greater than 0"); return;
+    }
+    if (editingItem.valid_from && editingItem.valid_to && editingItem.valid_to < editingItem.valid_from) {
+      setError("The end date is before the start date"); return;
+    }
+    run(async () => {
+      await updatePriceListItem(selected, editingItem.id, {
+        unit_id: editingItem.unit_id ? Number(editingItem.unit_id) : null,
+        min_qty: String(editingItem.min_qty).trim(),
+        price: String(editingItem.price).trim(),
+        valid_from: editingItem.valid_from || null,
+        valid_to: editingItem.valid_to || null,
+      });
+      setItems((await getPriceListItems(selected)).data?.data || []);
+      setEditingItem(null);
+      await loadPreview({});
+    }, "Price updated");
+  };
+  const removeItem = (itemId) => {
+    run(async () => {
+      await deletePriceListItem(selected, itemId);
+      setItems((await getPriceListItems(selected)).data?.data || []);
+      setConfirmDeleteItemId(null);
+      if (editingItem?.id === itemId) setEditingItem(null);
+      await loadPreview({});
+    }, "Price removed");
+  };
+  const loadBulkUnitsFor = (productId) => {
+    if (bulkUnitCache[productId]) return;
+    getProductUnits(Number(productId)).then((r) => {
+      const base = Number(r.data?.base_unit_id) || null;
+      const others = (r.data?.data || []).filter((m) => m.is_active !== false)
+        .map((m) => Number(m.unit_id)).filter((id) => id && id !== base);
+      setBulkUnitCache((prev) => ({ ...prev, [productId]: { base, others } }));
+    }).catch(() => {});
+  };
+  const productTaxRate = (p) => {
+    const isPurchase = (current?.list_type || "sales") === "purchase";
+    const raw = isPurchase
+      ? (p.default_purchase_tax_rate ?? p.purchase_tax_percent ?? 0)
+      : (p.default_sales_tax_rate ?? p.sale_tax_percent ?? 0);
+    return Number(raw) || 0;
+  };
+  const productCategory = (p) => p.category_name || p.category?.name || (typeof p.category === "string" ? p.category : "") || "-";
+  const updateBulkDraft = (p, field, raw) => {
+    const text = String(raw ?? "");
+    if (text.trim() === "") {
+      setBulkDrafts((prev) => {
+        const next = { ...prev };
+        delete next[p.id];
+        return next;
+      });
+      return;
+    }
+    const cost = Number(p.purchase_cost) || 0;
+    const tax = productTaxRate(p);
+    const factor = 1 + tax / 100;
+    const val = Number(text);
+    if (!Number.isFinite(val)) {
+      setBulkDrafts((prev) => ({ ...prev, [p.id]: { ...(prev[p.id] || {}), [field]: text } }));
+      return;
+    }
+    let exc = 0;
+    let inc = 0;
+    let marginAmt = 0;
+    let marginPct = 0;
+    if (field === "exc") {
+      exc = val;
+      inc = roundMoney(exc * factor, places);
+      marginAmt = roundMoney(exc - cost, places);
+      marginPct = cost > 0 ? roundMoney((marginAmt / cost) * 100, 2) : 0;
+    } else if (field === "inc") {
+      inc = val;
+      exc = roundMoney(inc / factor, places);
+      marginAmt = roundMoney(exc - cost, places);
+      marginPct = cost > 0 ? roundMoney((marginAmt / cost) * 100, 2) : 0;
+    } else if (field === "marginAmt") {
+      marginAmt = val;
+      exc = roundMoney(Math.max(cost + marginAmt, 0), places);
+      inc = roundMoney(exc * factor, places);
+      marginPct = cost > 0 ? roundMoney((marginAmt / cost) * 100, 2) : 0;
+    } else if (field === "marginPct") {
+      marginPct = val;
+      exc = roundMoney(Math.max(cost * (1 + marginPct / 100), 0), places);
+      inc = roundMoney(exc * factor, places);
+      marginAmt = roundMoney(exc - cost, places);
+    }
+    setBulkDrafts((prev) => ({
+      ...prev,
+      [p.id]: {
+        exc: field === "exc" ? text : String(exc),
+        inc: field === "inc" ? text : String(inc),
+        marginAmt: field === "marginAmt" ? text : String(marginAmt),
+        marginPct: field === "marginPct" ? text : String(marginPct),
+      },
+    }));
+  };
+  const saveBulk = () => {
+    const entries = Object.entries(bulkDrafts)
+      .map(([productId, draft]) => ({
+        product_id: Number(productId),
+        unit_id: bulkUnits[productId] ? Number(bulkUnits[productId]) : null,
+        min_qty: String(bulkMinQtys[productId] ?? "1").trim() || "1",
+        min_price: String(bulkMinPrices[productId] ?? "").trim(),
+        max_price: String(bulkMaxPrices[productId] ?? "").trim(),
+        value: String((current?.tax_inclusive ? draft?.inc : draft?.exc) ?? "").trim(),
+      }))
+      .filter((r) => r.value !== "");
+    if (!entries.length) { setError("Enter at least one price to save"); return; }
+    const bad = entries.find((r) => !isNumberText(r.value));
+    if (bad) { setError(`${productName(bad.product_id)}: ${NUMBER_HELP}`); return; }
+    const badQty = entries.find((r) => !isNumberText(r.min_qty) || Number(r.min_qty) <= 0);
+    if (badQty) { setError(`${productName(badQty.product_id)}: Minimum quantity must be greater than 0`); return; }
+    const badBound = entries.find((r) => (r.min_price && !isNumberText(r.min_price)) || (r.max_price && !isNumberText(r.max_price)));
+    if (badBound) { setError(`${productName(badBound.product_id)}: ${NUMBER_HELP}`); return; }
+    const badOrder = entries.find((r) => r.min_price && r.max_price && Number(r.min_price) > Number(r.max_price));
+    if (badOrder) { setError(`${productName(badOrder.product_id)}: Minimum price cannot exceed maximum price`); return; }
+    if (bulkDates.valid_from && bulkDates.valid_to && bulkDates.valid_to < bulkDates.valid_from) {
+      setError("The end date is before the start date"); return;
+    }
+    run(async () => {
+      await bulkSavePriceListItems(selected, entries.map((r) => ({
+        product_id: r.product_id,
+        unit_id: r.unit_id,
+        min_qty: r.min_qty,
+        price: r.value,
+        ...(r.min_price ? { min_price: r.min_price } : {}),
+        ...(r.max_price ? { max_price: r.max_price } : {}),
+        valid_from: bulkDates.valid_from || null,
+        valid_to: bulkDates.valid_to || null,
+      })));
+      setItems((await getPriceListItems(selected)).data?.data || []);
+      setBulkDrafts({});
+      setBulkMinPrices({});
+      setBulkMaxPrices({});
+      setBulkMinQtys({});
+      setBulkUnits({});
+      setBulkOpen(false);
+      await loadPreview({});
+    }, `${entries.length} price${entries.length === 1 ? "" : "s"} saved`);
+  };
+  const importFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !selected) return;
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf);
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+      if (!rows.length) { setError("The file has no rows"); return; }
+      const unitByName = new Map();
+      units.forEach((label, id) => unitByName.set(String(label).trim().toLowerCase(), id));
+      const payload = [];
+      for (let i = 0; i < rows.length; i += 1) {
+        const raw = Object.fromEntries(Object.entries(rows[i]).map(([k, v]) => [String(k).trim().toLowerCase(), v]));
+        const pidRaw = raw.product_id ?? raw.id;
+        const codeRaw = String(raw.code ?? raw.product_code ?? "").trim().toLowerCase();
+        const nameRaw = String(raw.name ?? raw.product_name ?? raw.item ?? "").trim().toLowerCase();
+        const prod = products.find((p) => (pidRaw && Number(p.id) === Number(pidRaw))
+          || (codeRaw && String(p.code || "").trim().toLowerCase() === codeRaw)
+          || (nameRaw && String(p.name || "").trim().toLowerCase() === nameRaw));
+        if (!prod) { setError(`Row ${i + 2}: item not found`); return; }
+        const priceVal = String(raw.price ?? raw.rate ?? "").trim();
+        if (!isNumberText(priceVal)) { setError(`Row ${i + 2} (${prod.name}): ${NUMBER_HELP}`); return; }
+        const unitRaw = String(raw.unit ?? raw.unit_name ?? "").trim().toLowerCase();
+        const uid = unitRaw ? (unitByName.get(unitRaw) ?? null) : null;
+        if (unitRaw && !uid) { setError(`Row ${i + 2} (${prod.name}): unit '${unitRaw}' not found`); return; }
+        const minQtyVal = String(raw.min_qty ?? raw.qty ?? "1").trim() || "1";
+        if (!isNumberText(minQtyVal) || Number(minQtyVal) <= 0) {
+          setError(`Row ${i + 2} (${prod.name}): minimum quantity must be greater than 0`); return;
+        }
+        payload.push({
+          product_id: prod.id,
+          unit_id: uid,
+          min_qty: minQtyVal,
+          price: priceVal,
+          valid_from: String(raw.valid_from ?? "").trim() || null,
+          valid_to: String(raw.valid_to ?? "").trim() || null,
+        });
+      }
+      await run(async () => {
+        await bulkSavePriceListItems(selected, payload);
+        setItems((await getPriceListItems(selected)).data?.data || []);
+        await loadPreview({});
+      }, `${payload.length} price${payload.length === 1 ? "" : "s"} imported`);
+    } catch (err) {
+      setError(detail(err, "Could not read the import file"));
+    }
   };
   const assignCustomer = () => {
     if (!assign.customer_id) { setError("Choose a customer"); return; }
@@ -288,7 +582,34 @@ export function PriceLists({ showMinimum = true }) {
       setCustomers(rowsOf(await getAllCustomers()));
     }, assign.price_list_id ? "Customer assigned" : "Customer now uses the default prices");
   };
+  const assignSupplierAction = () => {
+    if (!assignSupplier.supplier_id) { setError("Choose a supplier"); return; }
+    run(async () => {
+      await assignSupplierPriceList(Number(assignSupplier.supplier_id),
+        assignSupplier.price_list_id ? Number(assignSupplier.price_list_id) : null);
+      setSuppliers(rowsOf(await getAllSuppliers()));
+    }, assignSupplier.price_list_id ? "Supplier assigned" : "Supplier now uses the default prices");
+  };
   const assigned = customers.filter((c) => selected && Number(c.price_list_id) === Number(selected));
+  const assignedSuppliers = suppliers.filter((s) => selected && Number(s.price_list_id) === Number(selected));
+  const productQuery = productSearch.trim().toLowerCase();
+  const filteredProducts = productQuery
+    ? products.filter((p) => [p.name, p.code, p.barcode].some((v) => String(v || "").toLowerCase().includes(productQuery)))
+    : products;
+  const itemQuery = itemFilter.trim().toLowerCase();
+  const filteredItems = itemQuery
+    ? items.filter((row) => productName(row.product_id).toLowerCase().includes(itemQuery)
+        || unitName(row.unit_id).toLowerCase().includes(itemQuery))
+    : items;
+  const BULK_PAGE_SIZE = 25;
+  const bulkCategories = [...new Set(products.map(productCategory).filter((c) => c && c !== "-"))].sort();
+  const bulkQuery = bulkSearch.trim().toLowerCase();
+  const bulkFilteredProducts = products.filter((p) => (!bulkCategory || productCategory(p) === bulkCategory)
+    && (!bulkQuery || [p.name, p.code, p.barcode].some((v) => String(v || "").toLowerCase().includes(bulkQuery))));
+  const bulkPages = Math.max(Math.ceil(bulkFilteredProducts.length / BULK_PAGE_SIZE), 1);
+  const safeBulkPage = Math.min(bulkPage, bulkPages - 1);
+  const bulkProducts = bulkFilteredProducts.slice(safeBulkPage * BULK_PAGE_SIZE, (safeBulkPage + 1) * BULK_PAGE_SIZE);
+  const bulkCount = Object.values(bulkDrafts).filter((d) => String((current?.tax_inclusive ? d?.inc : d?.exc) ?? "").trim() !== "").length;
 
   const customerName = (c) => c.name || c.customer_name || c.ledger_name || `#${c.id}`;
   const small = "h-8 rounded border border-gray-300 bg-white px-2 text-xs";
@@ -304,15 +625,29 @@ export function PriceLists({ showMinimum = true }) {
       <div className="flex flex-wrap items-center gap-2">
         {lists.map((list) => <button key={list.id} type="button" aria-pressed={selected === list.id}
           className={`h-8 rounded px-3 text-xs ${selected === list.id ? "bg-[#0146AD] text-white" : "border border-gray-300 hover:bg-gray-100"}`}
-          onClick={() => setSelected(list.id)}>{list.name}{list.is_default ? " (default)" : ""}
+          onClick={() => selectList(list)}>{list.name}{list.is_default ? " (default)" : ""}
           {list.is_active === false ? " (inactive)" : ""}</button>)}
         {lists.length > 0 && <button type="button" className={ghost} onClick={() => setNewOpen(!newOpen)}>
           {newOpen ? "Cancel" : "+ New list"}</button>}
       </div>
 
-      {creating && <div className="flex flex-wrap items-center gap-3 rounded bg-gray-50 p-2">
-        <input className={`${small} w-48`} placeholder="New list name" value={newList.name}
+      {creating && <div className="flex flex-wrap items-center gap-2 rounded bg-gray-50 p-2">
+        <input className={`${small} w-44`} placeholder="New list name" value={newList.name}
           onChange={(e) => setNewList({ ...newList, name: e.target.value })} />
+        <select className={small} aria-label="List type" value={newList.list_type}
+          onChange={(e) => setNewList({ ...newList, list_type: e.target.value })}>
+          <option value="sales">Sales</option>
+          <option value="purchase">Purchase</option>
+        </select>
+        {branches.length > 0 && <select className={small} aria-label="New list branch" value={newList.branch_id}
+          onChange={(e) => setNewList({ ...newList, branch_id: e.target.value })}>
+          <option value="">All branches</option>
+          {branches.map((b) => <option key={b.id} value={b.id}>{b.name || b.branch_name}</option>)}
+        </select>}
+        <input className={`${small} w-32`} aria-label="New list party group" placeholder="Group (optional)"
+          value={newList.customer_group} onChange={(e) => setNewList({ ...newList, customer_group: e.target.value })} />
+        <input className={`${small} w-24`} aria-label="New list currency" placeholder="Currency"
+          value={newList.currency} onChange={(e) => setNewList({ ...newList, currency: e.target.value })} />
         <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={newList.tax_inclusive}
           onChange={(e) => setNewList({ ...newList, tax_inclusive: e.target.checked })} />Prices include tax</label>
         <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={newList.is_default}
@@ -322,19 +657,142 @@ export function PriceLists({ showMinimum = true }) {
 
       {current && <>
         <div className="flex flex-wrap items-center gap-3 text-xs text-gray-600">
+          <span className="rounded bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
+            {(current.list_type || "sales") === "purchase" ? "Purchase" : "Sales"}
+          </span>
           <span>{current.tax_inclusive ? "Prices include tax" : "Prices exclude tax"}</span>
+          {!renaming ? <button type="button" className={ghost} disabled={busy}
+            onClick={() => { setRenameText(current.name); setRenaming(true); }}>Rename</button>
+            : <span className="flex flex-wrap items-center gap-1">
+              <input className={`${small} w-44`} aria-label="Rename price list" value={renameText}
+                onChange={(e) => setRenameText(e.target.value)} />
+              <button type="button" className={btn} disabled={busy} onClick={saveRename}>Save name</button>
+              <button type="button" className={plainButton} onClick={() => setRenaming(false)}>Cancel</button>
+            </span>}
           <button type="button" className={ghost} disabled={busy}
             onClick={() => updateList({ is_default: !current.is_default })}>
             {current.is_default ? "Remove default" : "Make default"}</button>
           <button type="button" className={ghost} disabled={busy}
             onClick={() => updateList({ is_active: current.is_active === false })}>
             {current.is_active === false ? "Activate" : "Deactivate"}</button>
+          {!confirmDeleteList ? <button type="button" className="text-xs text-red-600 hover:underline disabled:opacity-50"
+            disabled={busy || assigned.length > 0 || assignedSuppliers.length > 0}
+            title={assigned.length > 0 || assignedSuppliers.length > 0 ? "Unassign parties before deleting this list" : undefined}
+            onClick={() => setConfirmDeleteList(true)}>Delete list</button>
+            : <span className="flex items-center gap-1">
+              <button type="button" className="h-7 rounded bg-red-600 px-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                disabled={busy} onClick={removeList}>Confirm delete</button>
+              <button type="button" className={plainButton} onClick={() => setConfirmDeleteList(false)}>Cancel</button>
+            </span>}
+        </div>
+        <div role="tablist" aria-label="Price list sections" className="flex gap-1 border-b border-gray-200">
+          {[
+            ["items", `Item Prices (${items.length})`],
+            ["rules", "Rule, Scope & Preview"],
+            ["parties", (current.list_type || "sales") === "purchase"
+              ? `Suppliers (${assignedSuppliers.length})` : `Customers (${assigned.length})`],
+          ].map(([key, label]) => (
+            <button key={key} type="button" role="tab" aria-selected={subTab === key}
+              className={`border-b-2 px-3 py-1.5 text-xs ${subTab === key
+                ? "border-[#0146AD] font-semibold text-[#0146AD]" : "border-transparent text-slate-600 hover:text-slate-900"}`}
+              onClick={() => setSubTab(key)}>{label}</button>
+          ))}
+        </div>
+
+        {subTab === "rules" && <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2 rounded bg-gray-50 p-2 text-xs">
+          <span className="font-medium text-gray-700">Scope</span>
+          <select className={small} aria-label="List branch" value={scope.branch_id}
+            onChange={(e) => setScope({ ...scope, branch_id: e.target.value })}>
+            <option value="">All branches</option>
+            {branches.map((b) => <option key={b.id} value={b.id}>{b.name || b.branch_name}</option>)}
+          </select>
+          <input className={`${small} w-36`} aria-label="List party group" placeholder="Party group (optional)"
+            value={scope.customer_group} onChange={(e) => setScope({ ...scope, customer_group: e.target.value })} />
+          <input className={`${small} w-24`} aria-label="List currency" placeholder="Currency"
+            value={scope.currency} onChange={(e) => setScope({ ...scope, currency: e.target.value })} />
+          <button type="button" className={plainButton} disabled={busy} onClick={saveScope}>Save scope</button>
+        </div>
+        <div className="space-y-2 rounded bg-gray-50 p-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-gray-700">Rate method</span>
+            <select className={small} aria-label="Rate method" value={rule.type}
+              onChange={(e) => setRule({ ...rule, type: e.target.value })}>
+              <option value="none">Manual item prices only</option>
+              <option value="percent">Percentage of item price</option>
+              <option value="fixed">Fixed amount on item price</option>
+            </select>
+            {rule.type !== "none" && <>
+              <select className={small} aria-label="Increase or decrease" value={rule.dir}
+                onChange={(e) => setRule({ ...rule, dir: e.target.value })}>
+                <option value="up">Increase</option>
+                <option value="down">Decrease</option>
+              </select>
+              <input className={`${small} w-24 text-right`} aria-label="Adjustment" inputMode="decimal"
+                placeholder={rule.type === "percent" ? "0 %" : "0.00"} value={rule.value}
+                onChange={(e) => setRule({ ...rule, value: e.target.value })} />
+              <span className="text-xs text-gray-500">{rule.type === "percent" ? "%" : "per unit sold"}</span>
+            </>}
+            <button type="button" className={btn} disabled={busy} onClick={saveRule}>Save method</button>
+          </div>
+          <p className="text-xs text-gray-500">{rule.type === "none"
+            ? "Only items with a price below use this list; every other item sells at its normal price."
+            : "Items with no price below get the item selling price changed by this rule, and follow it when the item price changes. A price below always wins."}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <input className={`${small} w-48`} aria-label="Search preview items" placeholder="Search items to preview"
+              value={previewSearch} onChange={(e) => setPreviewSearch(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") showDraftPreview(0); }} />
+            <button type="button" className={ghost} onClick={() => showDraftPreview(0)}>Preview before saving</button>
+          </div>
+          {preview && (preview.items.length ? <div className="space-y-1">
+            <div className="max-h-72 overflow-auto rounded border border-gray-200 bg-white">
+              <table className="w-full min-w-[560px] border-separate border-spacing-0 text-xs" aria-label="Rate preview">
+                <thead><tr><th className={thc}>Item</th><th className={`${thc} text-right`}>Item price</th>
+                  <th className={`${thc} text-right`}>List price, no tax</th><th className={`${thc} text-right`}>List price, with tax</th>
+                  <th className={thc}>From</th></tr></thead>
+                <tbody>{preview.items.map((row) => <tr key={row.product_id} className="odd:bg-white even:bg-gray-50">
+                  <td className={tdc}>{row.name}</td>
+                  <td className={`${tdc} text-right`}>{preview.tax_inclusive ? row.item_price_inc_tax : row.item_price_exc_tax}</td>
+                  <td className={`${tdc} text-right`}>{row.list_price_exc_tax}</td>
+                  <td className={`${tdc} text-right`}>{row.list_price_inc_tax}</td>
+                  <td className={tdc}>{row.source === "manual" ? "Price below" : row.source === "rule" ? "Rate method" : "Item price"}</td>
+                </tr>)}</tbody>
+              </table>
+            </div>
+            {(preview.total ?? preview.items.length) > (preview.limit ?? 200) && <div className="flex items-center justify-between text-xs text-gray-600">
+              <span>Showing {(preview.offset ?? previewOffset) + 1}–{(preview.offset ?? previewOffset) + preview.items.length} of {preview.total}</span>
+              <span className="flex gap-2">
+                <button type="button" className={plainButton} disabled={busy || (preview.offset ?? previewOffset) <= 0}
+                  onClick={() => pagePreview(Math.max(0, (preview.offset ?? previewOffset) - (preview.limit ?? 200)))}>Previous</button>
+                <button type="button" className={plainButton}
+                  disabled={busy || (preview.offset ?? previewOffset) + preview.items.length >= (preview.total ?? 0)}
+                  onClick={() => pagePreview((preview.offset ?? previewOffset) + (preview.limit ?? 200))}>Next</button>
+              </span>
+            </div>}
+          </div> : <p className="text-xs text-gray-500">No items match.</p>)}
+        </div>
+        </div>}
+
+        {subTab === "items" && <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-medium text-gray-700">Price for one item (overrides the rate method)</p>
+          <div className="flex items-center gap-3">
+            <label className={`${ghost} cursor-pointer`}>
+              + Import CSV/Excel
+              <input type="file" accept=".csv,.xlsx,.xls" aria-label="Import price list file" className="hidden"
+                onChange={importFile} />
+            </label>
+            <button type="button" className={ghost} onClick={() => setBulkOpen(!bulkOpen)}>
+              {bulkOpen ? "Close bulk entry" : "+ Bulk entry"}</button>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <input className={`${small} w-44`} aria-label="Search item to add" placeholder="Search item by name or code"
+            value={productSearch} onChange={(e) => setProductSearch(e.target.value)} />
           <select className={`${small} min-w-44`} aria-label="Product" value={entry.product_id}
             onChange={(e) => setEntry({ ...entry, product_id: e.target.value, unit_id: "" })}>
-            <option value="">Choose item</option>
-            {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            <option value="">{productQuery ? `Choose item (${filteredProducts.length})` : "Choose item"}</option>
+            {filteredProducts.map((p) => <option key={p.id} value={p.id}>{p.name}{p.code ? ` (${p.code})` : ""}</option>)}
           </select>
           <select className={small} aria-label="Unit" value={entry.unit_id} disabled={!entry.product_id}
             onChange={(e) => setEntry({ ...entry, unit_id: e.target.value })}>
@@ -342,52 +800,221 @@ export function PriceLists({ showMinimum = true }) {
               ? `Base unit (${unitName(productUnits.base)})` : "Base unit"}</option>
             {productUnits.others.map((id) => <option key={id} value={id}>{unitName(id)}</option>)}
           </select>
+          <input className={`${small} w-20 text-right`} aria-label="Min qty" placeholder="Min qty" inputMode="decimal"
+            title="Minimum quantity for this tier" value={entry.min_qty}
+            onChange={(e) => setEntry({ ...entry, min_qty: e.target.value })} />
           <input className={`${small} w-24 text-right`} aria-label="Price" placeholder="Price" inputMode="decimal"
             value={entry.price} onChange={(e) => setEntry({ ...entry, price: e.target.value })} />
-          {showMinimum && <input className={`${small} w-32 text-right`} aria-label="Minimum price"
-            placeholder="Lowest (no tax)" inputMode="decimal" value={entry.min_price}
-            onChange={(e) => setEntry({ ...entry, min_price: e.target.value })} />}
           <input className={small} aria-label="Valid from" type="date" title="From date (optional)" value={entry.valid_from}
             onChange={(e) => setEntry({ ...entry, valid_from: e.target.value })} />
           <input className={small} aria-label="Valid to" type="date" title="To date (optional)" value={entry.valid_to}
             onChange={(e) => setEntry({ ...entry, valid_to: e.target.value })} />
           <button type="button" className={btn} disabled={busy} onClick={saveEntry}>Save price</button>
         </div>
+        {bulkOpen && <div className="space-y-2 rounded border border-gray-200 bg-gray-50 p-3" aria-label="Bulk add prices">
+          <div className="flex flex-wrap items-center gap-2">
+            <input className={`${small} w-52`} aria-label="Search items for bulk entry"
+              placeholder="Search items for bulk entry" value={bulkSearch}
+              onChange={(e) => { setBulkSearch(e.target.value); setBulkPage(0); }} />
+            {bulkCategories.length > 0 && <select className={small} aria-label="Bulk category filter"
+              value={bulkCategory} onChange={(e) => { setBulkCategory(e.target.value); setBulkPage(0); }}>
+              <option value="">All categories</option>
+              {bulkCategories.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>}
+            <input className={small} aria-label="Bulk valid from" type="date" title="From date (optional)"
+              value={bulkDates.valid_from} onChange={(e) => setBulkDates({ ...bulkDates, valid_from: e.target.value })} />
+            <input className={small} aria-label="Bulk valid to" type="date" title="To date (optional)"
+              value={bulkDates.valid_to} onChange={(e) => setBulkDates({ ...bulkDates, valid_to: e.target.value })} />
+            <button type="button" className={btn} disabled={busy || !bulkCount} onClick={saveBulk}>
+              Save bulk prices{bulkCount ? ` (${bulkCount})` : ""}</button>
+          </div>
+          {!bulkProducts.length ? <p className="text-xs text-gray-500">No items match.</p>
+            : <div className="space-y-1">
+              <div className="max-h-72 overflow-auto rounded border border-gray-200 bg-white">
+                <table className="w-full min-w-[1100px] border-separate border-spacing-0 text-xs" aria-label="Bulk prices">
+                  <thead><tr>
+                    <th className={thc}>Item Name</th><th className={thc}>Item Code</th><th className={thc}>Category</th>
+                    <th className={thc}>Unit</th><th className={`${thc} text-right`}>Min Qty</th>
+                    <th className={`${thc} text-right`}>Purchase Rate</th><th className={`${thc} text-right`}>Min Price</th>
+                    <th className={`${thc} text-right`}>Max Price</th><th className={`${thc} text-right`}>Tax %</th>
+                    <th className={`${thc} text-right`}>Margin %</th><th className={`${thc} text-right`}>Margin Amt</th>
+                    <th className={`${thc} text-right`}>Rate Exclusive</th><th className={`${thc} text-right`}>Rate Inclusive</th>
+                  </tr></thead>
+                  <tbody>{bulkProducts.map((p) => {
+                    const cached = bulkUnitCache[p.id];
+                    const draft = bulkDrafts[p.id] || {};
+                    const tax = productTaxRate(p);
+                    return <tr key={p.id} className="odd:bg-white even:bg-gray-50">
+                      <td className={tdc}>{p.name}</td>
+                      <td className={tdc}>{p.code || "-"}</td>
+                      <td className={tdc}>{productCategory(p)}</td>
+                      <td className={tdc}>
+                        <select className={small} aria-label={`Bulk unit for ${p.name}`}
+                          value={bulkUnits[p.id] ?? ""} onFocus={() => loadBulkUnitsFor(p.id)}
+                          onChange={(e) => setBulkUnits({ ...bulkUnits, [p.id]: e.target.value })}>
+                          <option value="">{cached?.base ? unitName(cached.base) : "Base unit"}</option>
+                          {(cached?.others || []).map((uid) => <option key={uid} value={uid}>{unitName(uid)}</option>)}
+                        </select>
+                      </td>
+                      <td className={`${tdc} text-right`}>
+                        <input className={`${small} w-16 text-right`} aria-label={`Bulk min qty for ${p.name}`}
+                          placeholder="1" inputMode="decimal" value={bulkMinQtys[p.id] ?? ""}
+                          onChange={(e) => setBulkMinQtys({ ...bulkMinQtys, [p.id]: e.target.value })} />
+                      </td>
+                      <td className={`${tdc} text-right tabular-nums`}>{p.purchase_cost != null ? num(p.purchase_cost) : "0"}</td>
+                      <td className={`${tdc} text-right`}>
+                        <input className={`${small} w-20 text-right`} aria-label={`Bulk min price for ${p.name}`}
+                          placeholder="0.00" inputMode="decimal" value={bulkMinPrices[p.id] ?? ""}
+                          onChange={(e) => setBulkMinPrices({ ...bulkMinPrices, [p.id]: e.target.value })} />
+                      </td>
+                      <td className={`${tdc} text-right`}>
+                        <input className={`${small} w-20 text-right`} aria-label={`Bulk max price for ${p.name}`}
+                          placeholder="0.00" inputMode="decimal" value={bulkMaxPrices[p.id] ?? ""}
+                          onChange={(e) => setBulkMaxPrices({ ...bulkMaxPrices, [p.id]: e.target.value })} />
+                      </td>
+                      <td className={`${tdc} text-right tabular-nums`}>{tax}%</td>
+                      <td className={`${tdc} text-right`}>
+                        <input className={`${small} w-20 text-right`} aria-label={`Bulk margin percent for ${p.name}`}
+                          placeholder="0.00" inputMode="decimal" value={draft.marginPct ?? ""}
+                          onChange={(e) => updateBulkDraft(p, "marginPct", e.target.value)} />
+                      </td>
+                      <td className={`${tdc} text-right`}>
+                        <input className={`${small} w-20 text-right`} aria-label={`Bulk margin amount for ${p.name}`}
+                          placeholder="0.00" inputMode="decimal" value={draft.marginAmt ?? ""}
+                          onChange={(e) => updateBulkDraft(p, "marginAmt", e.target.value)} />
+                      </td>
+                      <td className={`${tdc} text-right`}>
+                        <input className={`${small} w-24 text-right`}
+                          aria-label={current.tax_inclusive ? `Bulk price exc for ${p.name}` : `Bulk price for ${p.name}`}
+                          placeholder="0.00" inputMode="decimal" value={draft.exc ?? ""}
+                          onChange={(e) => updateBulkDraft(p, "exc", e.target.value)} />
+                      </td>
+                      <td className={`${tdc} text-right`}>
+                        <input className={`${small} w-24 text-right`}
+                          aria-label={current.tax_inclusive ? `Bulk price for ${p.name}` : `Bulk price inc for ${p.name}`}
+                          placeholder="0.00" inputMode="decimal" value={draft.inc ?? ""}
+                          onChange={(e) => updateBulkDraft(p, "inc", e.target.value)} />
+                      </td>
+                    </tr>;
+                  })}</tbody>
+                </table>
+              </div>
+              {bulkFilteredProducts.length > BULK_PAGE_SIZE && <div className="flex items-center justify-between text-xs text-gray-600">
+                <span>Showing {safeBulkPage * BULK_PAGE_SIZE + 1}–{safeBulkPage * BULK_PAGE_SIZE + bulkProducts.length} of {bulkFilteredProducts.length}</span>
+                <span className="flex gap-2">
+                  <button type="button" className={plainButton} disabled={safeBulkPage <= 0}
+                    onClick={() => setBulkPage((p) => Math.max(0, p - 1))}>Previous</button>
+                  <button type="button" className={plainButton} disabled={safeBulkPage >= bulkPages - 1}
+                    onClick={() => setBulkPage((p) => Math.min(bulkPages - 1, p + 1))}>Next</button>
+                </span>
+              </div>}
+            </div>}
+        </div>}
         {noUnit && <p className="text-xs text-amber-700">This item has no base unit. Open the item, set its base unit, then add its price here.</p>}
+        {items.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <input className={`${small} w-52`} aria-label="Filter price list items" placeholder="Filter saved prices"
+            value={itemFilter} onChange={(e) => setItemFilter(e.target.value)} />
+          <span className="text-xs text-gray-500">{filteredItems.length} of {items.length} entries</span>
+        </div>}
         {!items.length ? <p className="text-xs text-gray-500">No prices in this list yet.</p> :
-          <div className="overflow-x-auto rounded border border-gray-200"><table className="w-full min-w-[480px] border-separate border-spacing-0 text-xs">
-            <thead><tr><th className={thc}>Item</th><th className={thc}>Unit</th><th className={`${thc} text-right`}>Price</th>
-              {showMinimum && <th className={`${thc} text-right`}>Lowest</th>}<th className={thc}>From</th><th className={thc}>To</th></tr></thead>
-            <tbody>{items.map((row) => <tr key={row.id} className="odd:bg-white even:bg-gray-50">
-              <td className={tdc}>{productName(row.product_id)}</td><td className={tdc}>{unitName(row.unit_id)}</td>
-              <td className={`${tdc} text-right`}>{num(row.price)}</td>
-              {showMinimum && <td className={`${tdc} text-right`}>{num(row.min_price)}</td>}
-              <td className={tdc}>{row.valid_from ? String(row.valid_from) : "-"}</td>
-              <td className={tdc}>{row.valid_to ? String(row.valid_to) : "-"}</td></tr>)}</tbody>
+          !filteredItems.length ? <p className="text-xs text-gray-500">No saved prices match.</p> :
+          <div className="overflow-x-auto rounded border border-gray-200"><table className="w-full min-w-[620px] border-separate border-spacing-0 text-xs" aria-label="Saved price list items">
+            <thead><tr><th className={thc}>Item</th><th className={thc}>Unit</th><th className={`${thc} text-right`}>Min Qty</th>
+              <th className={`${thc} text-right`}>Price</th><th className={thc}>From</th><th className={thc}>To</th><th className={thc}>Actions</th></tr></thead>
+            <tbody>{filteredItems.map((row) => {
+              const isEditing = editingItem?.id === row.id;
+              const isDeleting = confirmDeleteItemId === row.id;
+              const rowUnitIds = [editUnits.base, ...editUnits.others].filter(Boolean);
+              if (editingItem?.unit_id && !rowUnitIds.includes(Number(editingItem.unit_id))) {
+                rowUnitIds.unshift(Number(editingItem.unit_id));
+              }
+              return <tr key={row.id} className="odd:bg-white even:bg-gray-50">
+                <td className={tdc}>{productName(row.product_id)}</td>
+                <td className={tdc}>{isEditing ? <select className={small} aria-label="Edit unit"
+                  value={editingItem.unit_id} onChange={(e) => setEditingItem({ ...editingItem, unit_id: e.target.value })}>
+                  {rowUnitIds.map((id) => <option key={id} value={id}>{unitName(id)}</option>)}
+                </select> : unitName(row.unit_id)}</td>
+                <td className={`${tdc} text-right`}>{isEditing ? <input className={`${small} w-20 text-right`}
+                  aria-label="Edit min qty" inputMode="decimal" value={editingItem.min_qty}
+                  onChange={(e) => setEditingItem({ ...editingItem, min_qty: e.target.value })} /> : num(row.min_qty ?? 1)}</td>
+                <td className={`${tdc} text-right`}>{isEditing ? <input className={`${small} w-24 text-right`}
+                  aria-label="Edit price" inputMode="decimal" value={editingItem.price}
+                  onChange={(e) => setEditingItem({ ...editingItem, price: e.target.value })} /> : num(row.price)}</td>
+                <td className={tdc}>{isEditing ? <input className={small} aria-label="Edit valid from" type="date"
+                  value={editingItem.valid_from}
+                  onChange={(e) => setEditingItem({ ...editingItem, valid_from: e.target.value })} />
+                  : (row.valid_from ? String(row.valid_from) : "-")}</td>
+                <td className={tdc}>{isEditing ? <input className={small} aria-label="Edit valid to" type="date"
+                  value={editingItem.valid_to}
+                  onChange={(e) => setEditingItem({ ...editingItem, valid_to: e.target.value })} />
+                  : (row.valid_to ? String(row.valid_to) : "-")}</td>
+                <td className={tdc}>
+                  {isEditing ? <span className="flex items-center gap-2">
+                    <button type="button" className={ghost} disabled={busy} onClick={saveEditItem}>Save</button>
+                    <button type="button" className="text-xs text-gray-600 hover:underline"
+                      onClick={() => setEditingItem(null)}>Cancel</button>
+                  </span> : isDeleting ? <span className="flex items-center gap-2">
+                    <button type="button" className="text-xs font-semibold text-red-600 hover:underline"
+                      disabled={busy} onClick={() => removeItem(row.id)}>Confirm</button>
+                    <button type="button" className="text-xs text-gray-600 hover:underline"
+                      onClick={() => setConfirmDeleteItemId(null)}>Cancel</button>
+                  </span> : <span className="flex items-center gap-2">
+                    <button type="button" className={ghost} disabled={busy} onClick={() => startEditItem(row)}>Edit</button>
+                    <button type="button" className="text-xs text-red-600 hover:underline disabled:opacity-50"
+                      disabled={busy} onClick={() => { setEditingItem(null); setConfirmDeleteItemId(row.id); }}>Delete</button>
+                  </span>}
+                </td>
+              </tr>;
+            })}</tbody>
           </table></div>}
-      </>}
-    </div>
+        </div>}
 
-    <div className="space-y-2 rounded-lg border border-gray-200 bg-white p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs font-medium text-gray-700">Customer price list</span>
-        <select className={small} aria-label="Customer" value={assign.customer_id}
-          onChange={(e) => {
-            const customer = customers.find((c) => String(c.id) === e.target.value);
-            setAssign({ customer_id: e.target.value, price_list_id: customer?.price_list_id ? String(customer.price_list_id) : "" });
-          }}>
-          <option value="">Choose customer</option>
-          {customers.map((c) => <option key={c.id} value={c.id}>{customerName(c)}</option>)}
-        </select>
-        <select className={small} aria-label="Customer price list" value={assign.price_list_id}
-          onChange={(e) => setAssign({ ...assign, price_list_id: e.target.value })}>
-          <option value="">Default prices</option>
-          {lists.filter((l) => l.is_active !== false).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-        </select>
-        <button type="button" className={btn} disabled={busy} onClick={assignCustomer}>Assign</button>
-      </div>
-      {current && <p className="text-xs text-gray-600">Customers on {current.name}: {assigned.length
-        ? assigned.map(customerName).join(", ") : "none"}</p>}
+        {subTab === "parties" && <div className="space-y-2 rounded bg-gray-50 p-3">
+          {(current?.list_type || "sales") === "purchase" ? <>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-gray-700">Supplier price list</span>
+              <select className={small} aria-label="Supplier" value={assignSupplier.supplier_id}
+                onChange={(e) => {
+                  const sup = suppliers.find((s) => String(s.id) === e.target.value);
+                  setAssignSupplier({ supplier_id: e.target.value, price_list_id: sup?.price_list_id ? String(sup.price_list_id) : "" });
+                }}>
+                <option value="">Choose supplier</option>
+                {suppliers.map((s) => <option key={s.id} value={s.id}>{customerName(s)}</option>)}
+              </select>
+              <select className={small} aria-label="Supplier price list" value={assignSupplier.price_list_id}
+                onChange={(e) => setAssignSupplier({ ...assignSupplier, price_list_id: e.target.value })}>
+                <option value="">Default prices</option>
+                {lists.filter((l) => l.is_active !== false && (l.list_type || "sales") === "purchase")
+                  .map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
+              <button type="button" className={btn} disabled={busy} onClick={assignSupplierAction}>Assign</button>
+            </div>
+            {current && <p className="text-xs text-gray-600">Suppliers on {current.name}: {assignedSuppliers.length
+              ? assignedSuppliers.map(customerName).join(", ") : "none"}</p>}
+          </> : <>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-gray-700">Customer price list</span>
+              <select className={small} aria-label="Customer" value={assign.customer_id}
+                onChange={(e) => {
+                  const customer = customers.find((c) => String(c.id) === e.target.value);
+                  setAssign({ customer_id: e.target.value, price_list_id: customer?.price_list_id ? String(customer.price_list_id) : "" });
+                }}>
+                <option value="">Choose customer</option>
+                {customers.map((c) => <option key={c.id} value={c.id}>{customerName(c)}</option>)}
+              </select>
+              <select className={small} aria-label="Customer price list" value={assign.price_list_id}
+                onChange={(e) => setAssign({ ...assign, price_list_id: e.target.value })}>
+                <option value="">Default prices</option>
+                {lists.filter((l) => l.is_active !== false && (l.list_type || "sales") === "sales")
+                  .map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
+              <button type="button" className={btn} disabled={busy} onClick={assignCustomer}>Assign</button>
+            </div>
+            {current && <p className="text-xs text-gray-600">Customers on {current.name}: {assigned.length
+              ? assigned.map(customerName).join(", ") : "none"}</p>}
+          </>}
+        </div>}
+      </>}
     </div>
   </section>;
 }
@@ -559,16 +1186,14 @@ export function ReturnReceipts({ initialReturnId = "" }) {
 }
 
 const TABS = [
-  ["items", "Item prices"], ["lists", "Price lists"], ["approvals", "Price approvals", "MIN_PRICE_ENFORCEMENT"],
-  ["returns", "Returns", "RETURN_RECEIPTS"], ["settings", "Settings"],
+  ["items", "Item prices"], ["lists", "Price lists"], ["settings", "Settings"],
 ];
 
 export default function UomGovernancePage() {
-  const returnId = new URLSearchParams(window.location.search).get("return") || "";
   const role = useAuthStore((state) => state.role);
   const permissions = useAuthStore((state) => state.permissions);
   const mayPrice = canWrite(role, permissions, "ITEM");       // same rule as editing one item
-  const [tab, setTab] = useState(returnId ? "returns" : mayPrice ? "items" : "lists");
+  const [tab, setTab] = useState(mayPrice ? "items" : "lists");
   const [pricesOpened, setPricesOpened] = useState(false);
   const features = useFeatures();
   // A feature the server has not released has no tab at all.
@@ -590,15 +1215,7 @@ export default function UomGovernancePage() {
       {pricesOpened && mayPrice && <div hidden={active !== "items"}><ItemPricesTab /></div>}
       {active === "lists" && <>
         <OffNotice features={features} feature="PRICE_LISTS" />
-        <PriceLists showMinimum={features.released("MIN_PRICE_ENFORCEMENT")} />
-      </>}
-      {active === "approvals" && <>
-        <OffNotice features={features} feature="MIN_PRICE_ENFORCEMENT" />
-        <Approvals />
-      </>}
-      {active === "returns" && <>
-        <OffNotice features={features} feature="RETURN_RECEIPTS" />
-        <ReturnReceipts initialReturnId={returnId} />
+        <PriceLists />
       </>}
       {active === "settings" && <Settings features={features} />}
     </>}

@@ -15,7 +15,6 @@ import {
 import Layout from "../../components/layout/Layout";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
-import PriceApprovalPanel from "../../components/Billing/PriceApprovalPanel";
 import { usePriceListResolver } from "../../components/Billing/usePriceListResolver";
 import ProductTable, {
   type InitialItem,
@@ -551,7 +550,13 @@ export default function BillingPage() {
         currency: tenantCurrency,
       });
   // UOM v3 S7: price list for newly picked lines (never for a historical invoice).
-  const listPriceResolver = usePriceListResolver(formState.customer_id, invoiceDate, Boolean(historicalInvoice));
+  const priceListIdRef = useRef<number | null>(null);
+  const listPriceResolver = usePriceListResolver(
+    formState.customer_id,
+    invoiceDate,
+    Boolean(historicalInvoice),
+    { branchId: formState.branch_id, currency: formState.currency || tenantCurrency },
+  );
   const [pendingKotInvoice, setPendingKotInvoice] =
     useState<PendingKotInvoice | null>(null);
   const banks = usePrintableBanks();
@@ -1045,6 +1050,7 @@ export default function BillingPage() {
           : undefined,
         sales_ledger: formState.sales_ledger || "SALE",
         pricelist: formState.pricelist || "Default",
+        price_list_id: priceListIdRef.current ?? undefined,
         currency: formState.currency || tenantCurrencyRef.current || undefined,
         tax_mode: formState.tax_mode || "exclusive",
         // payment_method / bank_id / payments -- see invoicePaymentMapping.ts.
@@ -1364,6 +1370,7 @@ export default function BillingPage() {
               onToggleCartPromotion={toggleCartPromotion}
               offerCurrency={formState.currency || tenantCurrency || undefined}
               resolveListPrice={listPriceResolver}
+              onPriceListApplied={(id) => { priceListIdRef.current = id; }}
               rewardDisplayLines={displayRewardLines.map((line) => {
                 const priced = calcPreviewSalesLine(line, formState.tax_mode === "inclusive" ? "inclusive" : "exclusive");
                 return { line, taxAmount: priced.tax_amt, total: priced.total };
@@ -1371,20 +1378,6 @@ export default function BillingPage() {
               onTaxRateChange={setTaxRate}
               onTaxComponentsChange={setTaxComponents}
             />
-
-            {!historicalInvoice && (
-              <PriceApprovalPanel
-                // The lines Save sends (same filter and order) and the invoice discount, so each line's net
-                // unit price is computed exactly as posting will (audit F2).
-                getItems={() => (getItemsRef.current ? getItemsRef.current() : []).filter(isValidInvoiceItem)
-                  .map((item) => ({ ...item,
-                    included_tax_pct: formState.tax_mode === "inclusive" ? Number(item.tax_pct || 0) : 0 }))}
-                getHeaderDiscount={() => discountAmount}
-                customerId={formState.customer_id || null}
-                documentKey={submissionKey.current}
-                invoiceId={editingInvoiceId}
-              />
-            )}
 
             {creditWarning && (
               <div

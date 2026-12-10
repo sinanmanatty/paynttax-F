@@ -9,6 +9,7 @@ import { useUIStore } from "../../store/uiStore";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import ProductTable from "../../components/Billing/ProductTable";
+import { usePriceListResolver } from "../../components/Billing/usePriceListResolver";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
 import { formPrintExtras } from "../../utils/savedDocumentPrint";
@@ -212,6 +213,12 @@ export default function PurchaseOrderPage() {
 
   const [formState, setFormState] = useState<Record<string, any>>({
     order_date: todayLocalDate(),
+  });
+  const poListPriceResolver = usePriceListResolver(undefined, formState.order_date, false, {
+    supplierId: formState.supplier_id,
+    listType: "purchase",
+    branchId: formState.branch_id,
+    currency: formState.currency,
   });
   useSharedMoreInfoDefaults(setFormState);
 
@@ -515,6 +522,7 @@ export default function PurchaseOrderPage() {
               key={productTableResetKey}
               type="purchase_order"
               initialItems={prefillItems ?? undefined}
+              resolveListPrice={poListPriceResolver}
               salesStockLocationId={Number(formState.stock_location_id) || undefined}
               salesStockLocationName={formState.stock_location_name || undefined}
               taxMode={formState.tax_mode || "exclusive"}

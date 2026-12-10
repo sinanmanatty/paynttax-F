@@ -51,6 +51,8 @@ vi.mock("../../services/creations/supplierService", () => ({
   getSupplierById: mocks.getSupplierById,
 }));
 vi.mock("../../services/billing/ledgerService", () => ({
+  getReceipts: vi.fn().mockResolvedValue({ data: { data: [] } }),
+  getPayments: vi.fn().mockResolvedValue({ data: { data: [] } }),
   getReceiptsByCustomer: mocks.getReceiptsByCustomer,
   getPaymentsBySupplier: mocks.getPaymentsBySupplier,
   cancelReceipt: vi.fn(),

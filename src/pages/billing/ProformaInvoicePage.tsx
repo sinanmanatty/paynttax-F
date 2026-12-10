@@ -14,6 +14,7 @@ import { inputCls } from "../../components/Billing/billingStyles";
 import { useCustomers } from "../../components/Billing/useCustomers";
 import CustomerSelect from "../../components/Billing/CustomerSelect";
 import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
+import { usePriceListResolver } from "../../components/Billing/usePriceListResolver";
 import ProductTable, { type InitialItem } from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
@@ -216,6 +217,7 @@ export default function ProformaInvoicePage() {
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
   useSharedMoreInfoDefaults(setFormState);
+  const listPriceResolver = usePriceListResolver(formState.customer_id, proformaDate);
 
   // Tenant's own resolved currency, fetched once. Below, the fallback
   // chain ends in `|| undefined` (never a literal like "INR") -- if this
@@ -633,6 +635,7 @@ export default function ProformaInvoicePage() {
               type={type}
               taxMode={formState.tax_mode || "exclusive"}
               initialItems={prefillItems ?? undefined}
+              resolveListPrice={listPriceResolver}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               toolbarRight={
                 <TaxModeToggle

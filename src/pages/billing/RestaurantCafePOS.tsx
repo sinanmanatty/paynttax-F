@@ -68,8 +68,6 @@ import { getCurrentShift, type ShiftDetail } from "../../services/billing/shiftS
 import { usePrintModal } from "../../context/PrintModalContext";
 import { getTenantCurrency } from "../../utils/printCompanyProfile";
 import PrinterTypeDialog from "../../components/print/PrinterTypeDialog";
-import PriceApprovalPanel from "../../components/Billing/PriceApprovalPanel";
-import { restaurantApprovalItems } from "../../components/Billing/minimumPriceLines";
 import InvoiceHistoryModal from "../../components/POS/InvoiceHistoryModal";
 import type { PrintMode } from "../../context/PrintSettingsContext";
 import {
@@ -194,13 +192,13 @@ export default function RestaurantCafePOS() {
   const normalRates = useRef(new Map<number, number>());
   const applyListPriceFor = (productId: number, addedRate: number) => {
     const customerId = Number(usePosOrderStore.getState().orderMeta?.customerId) || undefined;
-    resolvePrice({ product_id: productId, tax_mode: "exclusive", customer_id: customerId })
+    resolvePrice({ product_id: productId, tax_mode: "exclusive", customer_id: customerId, convert_tax: true })
       .then((res: any) => {
         // A late answer for a customer that has since changed is dropped.
         if ((Number(usePosOrderStore.getState().orderMeta?.customerId) || undefined) !== customerId) return;
         const found = res.data?.data;
-        if (!found || (found.source !== "customer_price_list" && found.source !== "default_price_list")) return;
-        if (found.tax_inclusive || !Number.isFinite(Number(found.price)) || Number(found.price) < 0) return;
+        if (!found || (found.source !== "customer_price_list" && found.source !== "default_price_list" && found.source !== "scoped_price_list")) return;
+        if ((!found.tax_converted && found.tax_inclusive) || !Number.isFinite(Number(found.price)) || Number(found.price) < 0) return;
         applyListPriceToCart(productId, addedRate, Number(found.price));
       })
       .catch(() => { /* no list price: the line keeps its normal price */ });
@@ -240,6 +238,29 @@ export default function RestaurantCafePOS() {
   const addCombo = usePosOrderStore((s) => s.addCombo);
   const updateQty = usePosOrderStore((s) => s.updateQty);
   const setSaleUnit = usePosOrderStore((s) => s.setSaleUnit);
+  const handleSaleUnitChange = (
+    lineKey: string, unitId: number, unitName: string, content: string, rate?: number, factor?: number,
+  ) => {
+    setSaleUnit(lineKey, unitId, unitName, content, rate, factor);
+    if (!priceListsOn || rate != null) return;
+    const line = usePosOrderStore.getState().cart.find((l: any) => l.line_key === lineKey);
+    if (!line || line.sentToKot || (line.batch_allocations || []).length || !line.product_id) return;
+    const customerId = Number(usePosOrderStore.getState().orderMeta?.customerId) || undefined;
+    resolvePrice({ product_id: Number(line.product_id), unit_id: unitId, tax_mode: "exclusive",
+                   customer_id: customerId, convert_tax: true })
+      .then((res: any) => {
+        if ((Number(usePosOrderStore.getState().orderMeta?.customerId) || undefined) !== customerId) return;
+        const found = res.data?.data;
+        if (!found || (found.source !== "customer_price_list" && found.source !== "default_price_list" && found.source !== "scoped_price_list")) return;
+        const price = Number(found.price);
+        if (!Number.isFinite(price) || price < 0) return;
+        usePosOrderStore.setState((state: any) => ({
+          cart: state.cart.map((l: any) => (l.line_key === lineKey && !l.sentToKot && l.sales_unit_id === unitId
+            ? { ...l, rate: price, price_source: "price_list" } : l)),
+        }));
+      })
+      .catch(() => { /* keep derived unit rate */ });
+  };
   const setBatchAllocations = usePosOrderStore((s) => s.setBatchAllocations);
   const applyKotBilling = usePosOrderStore((s) => s.applyKotBilling);
   const removeLine = usePosOrderStore((s) => s.removeLine);
@@ -2391,7 +2412,7 @@ export default function RestaurantCafePOS() {
             activeOrderType={orderMeta.orderType}
             onOrderTypeChange={handleOrderTypeChange}
             onUpdateQty={updateQty}
-            onSaleUnitChange={setSaleUnit}
+            onSaleUnitChange={handleSaleUnitChange}
             onBatchAllocationsChange={setBatchAllocations}
             billQtyByKotItem={chargesV2 && posOrder ? billQtyByKotItem : undefined}
             onBillQtyChange={chargesV2 && posOrder ? (id, qty) =>
@@ -2476,17 +2497,6 @@ export default function RestaurantCafePOS() {
             onPrintDeliverySlip={handlePrintDeliverySlip}
             settlementUnavailableReason={v2SettlementBlockedReason}
             holdUnavailableReason={v2HoldBlockedReason}
-          />
-          {/* UOM v3 S6: below-minimum approvals for this bill. Renders nothing while enforcement is off. Approvals
-              bind to the reserved settle key that Settle Bill then sends; posting re-checks and consumes them. */}
-          <PriceApprovalPanel
-            // The bill's lines in cart order (the KOT lines when the order has any, as Settle bills them; charge
-            // and fee lines never share the bill discount) with qty and line discount, plus the bill discount, so
-            // each line's net unit price matches posting. Combo lines take their share but are not checked (F2).
-            getItems={() => restaurantApprovalItems(usePosOrderStore.getState().cart)}
-            getHeaderDiscount={() => usePosOrderStore.getState().orderMeta.discountAmount || 0}
-            customerId={orderMeta.customerId ?? null}
-            getDocumentKey={() => settleStoreRef.current.reserveKey()}
           />
         </div>
       </div>

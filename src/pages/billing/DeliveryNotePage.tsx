@@ -9,6 +9,7 @@ import { todayLocalDate } from "../../utils/localDate";
 import Layout from "../../components/layout/Layout";
 import CustomerSelect from "../../components/Billing/CustomerSelect";
 import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
+import { usePriceListResolver } from "../../components/Billing/usePriceListResolver";
 import BillingField from "../../components/Billing/BillingField";
 import { inputCls, readOnlyCls } from "../../components/Billing/billingStyles";
 import { useCustomers } from "../../components/Billing/useCustomers";
@@ -228,6 +229,7 @@ export default function DeliveryNotePage() {
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
   useSharedMoreInfoDefaults(setFormState);
+  const listPriceResolver = usePriceListResolver(formState.customer_id, noteDate);
 
   // Tenant's own resolved currency, fetched once. Below, the fallback
   // chain ends in `|| undefined` (never a literal like "INR") -- if this
@@ -682,6 +684,7 @@ export default function DeliveryNotePage() {
               type="delivery_note"
               taxMode={formState.tax_mode || "exclusive"}
               initialItems={prefillItems ?? undefined}
+              resolveListPrice={listPriceResolver}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               toolbarRight={
                 <TaxModeToggle

@@ -230,8 +230,6 @@ export default function SalesOrderPage() {
     todayLocalDate(),
   );
   const [formState, setFormState] = useState<Record<string, any>>({});
-  // UOM v3 S7: customer / default price list for newly picked lines (server-resolved; entered prices kept).
-  const listPriceResolver = usePriceListResolver(formState.customer_id, orderDate);
   useSharedMoreInfoDefaults(setFormState);
 
   // Tenant's own resolved currency, fetched once. Below, the fallback
@@ -249,6 +247,13 @@ export default function SalesOrderPage() {
   // resolved tenant currency re-renders the footer the instant the
   // fetch below resolves, instead of waiting on an unrelated re-render.
   const [tenantCurrency, setTenantCurrency] = useState("");
+  const priceListIdRef = useRef<number | null>(null);
+  const listPriceResolver = usePriceListResolver(
+    formState.customer_id,
+    orderDate,
+    false,
+    { branchId: formState.branch_id, currency: formState.currency || tenantCurrency },
+  );
   useEffect(() => {
     getTenantCurrency().then((currency) => {
       tenantCurrencyRef.current = currency;
@@ -489,6 +494,7 @@ export default function SalesOrderPage() {
         user_id: currentUserId ?? undefined,
         sales_ledger: formState.sales_ledger || undefined,
         pricelist: formState.pricelist || "Default",
+        price_list_id: priceListIdRef.current ?? undefined,
         quotation_id: formState.quotation_id
           ? Number(formState.quotation_id)
           : undefined,
@@ -709,6 +715,7 @@ export default function SalesOrderPage() {
               type="sales_order"
               taxMode={formState.tax_mode || "exclusive"}
               resolveListPrice={listPriceResolver}
+              onPriceListApplied={(id) => { priceListIdRef.current = id; }}
               initialItems={prefillItems ?? undefined}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               toolbarRight={

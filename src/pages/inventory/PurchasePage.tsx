@@ -10,6 +10,7 @@ import { useUIStore } from "../../store/uiStore";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import ProductTable, { type InitialItem } from "../../components/Billing/ProductTable";
+import { usePriceListResolver } from "../../components/Billing/usePriceListResolver";
 import LandedCostSection, { chargeErrors, landedChargesTotal } from "../../components/inventory/LandedCostSection";
 import PaymentSection from "../../components/Billing/PaymentSection";
 import SummaryCard from "../../components/Billing/SummaryCard";
@@ -338,6 +339,12 @@ export default function PurchasePage() {
   // since it's only read at load/submit time, not rendered.
   const tenantCurrencyRef = useRef<string>("");
   const [tenantCurrency, setTenantCurrency] = useState("");
+  const purchaseListPriceResolver = usePriceListResolver(undefined, purchaseDate, false, {
+    supplierId: formState.supplier_id,
+    listType: "purchase",
+    branchId: formState.branch_id,
+    currency: formState.currency || tenantCurrency,
+  });
   const supplierBalance = useSupplierLedgerBalance(
     Number(formState.supplier_id) > 0 ? Number(formState.supplier_id) : null,
   );
@@ -1023,6 +1030,7 @@ export default function PurchasePage() {
               salesStockLocationId={Number(formState.stock_location_id) || undefined}
               salesStockLocationName={formState.stock_location_name || undefined}
               initialItems={prefillItems ?? undefined}
+              resolveListPrice={purchaseListPriceResolver}
               onCreateItemClick={() => setItemDrawerOpen(true)}
               toolbarRight={
                 <TaxModeToggle
