@@ -19,7 +19,7 @@ type Props = {
   onTabChange: (tab: ExpandedTab) => void;
 };
 
-const DETAIL_TOTAL_KEYS = ["grossAmount", "netValue", "taxAmount", "netAmount"];
+const DETAIL_TOTAL_KEYS = ["grossAmount", "netValue", "taxAmount", "netAmount", "total", "net"];
 const PAGE_SIZE = 10;
 
 function isHistoricalReward(value: unknown) {
@@ -104,7 +104,7 @@ export default function ReportExpandedDetails({
 
   return (
     <>
-      <div className="mx-auto mb-3 flex w-[92%] max-w-[1550px] items-center gap-3 text-xs font-semibold">
+      <div className="mb-3 flex w-full max-w-full items-center gap-3 text-xs font-semibold">
         <button
           type="button"
           onClick={() => handleTabChange("info")}
@@ -131,7 +131,7 @@ export default function ReportExpandedDetails({
       </div>
 
       {activeTab === "info" && (
-        <div className="mx-auto grid w-[92%] max-w-[1550px] grid-cols-1 gap-x-8 gap-y-1.5 rounded-md border border-slate-300 px-5 py-3 text-[12px] sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid w-full max-w-full grid-cols-1 gap-x-8 gap-y-1.5 rounded-md border border-slate-300 px-5 py-3 text-[12px] sm:grid-cols-2 xl:grid-cols-3">
           {info.map((item, index) => (
             <div
               key={`${item.label}-${index}`}
@@ -147,7 +147,7 @@ export default function ReportExpandedDetails({
       )}
 
       {activeTab === "details" && (
-        <div className="mx-auto w-[92%] max-w-[1550px] overflow-hidden rounded-md border border-slate-300 bg-white px-4 py-3">
+        <div className="w-full max-w-full overflow-hidden rounded-md border border-slate-300 bg-white px-4 py-3">
           <div className="overflow-auto">
             <table className="min-w-full text-xs">
               <thead className="bg-slate-50 text-slate-500">
@@ -183,7 +183,7 @@ export default function ReportExpandedDetails({
                   ))
                 )}
 
-                {details.length > 0 && (
+                {details.length > 0 && columns.some((k) => DETAIL_TOTAL_KEYS.includes(k)) && (
                   <tr className="border-t border-slate-200 font-semibold text-[#0d254b]">
                     {columns.map((key, index) => (
                       <td key={key} className={`px-3 py-2 ${compactDetails && DETAIL_TOTAL_KEYS.includes(key) ? "text-right" : ""}`}>

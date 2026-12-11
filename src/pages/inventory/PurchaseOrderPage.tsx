@@ -18,6 +18,7 @@ import BillingField from "../../components/Billing/BillingField";
 import TaxModeToggle from "../../components/Billing/TaxModeToggle";
 import { inputCls } from "../../components/Billing/billingStyles";
 import SupplierSearchInput from "../../components/common/SupplierSearchInput";
+import { useSupplierLedgerBalance } from "../../components/common/useSupplierLedgerBalance";
 import MoreSalesInfoDrawer from "../../components/Billing/MoreSalesInfoDrawer";
 import { todayLocalDate } from "../../utils/localDate";
 
@@ -67,7 +68,14 @@ interface POFormProps {
   onPrint?: () => void;
 }
 
-function PurchaseOrderForm({ formState, onFormChange, onMoreInfo, onPrint }: POFormProps) {
+function PurchaseOrderForm({
+  formState,
+  onFormChange,
+  onMoreInfo,
+  onPrint,
+  supplierBalance,
+  tenantCurrency,
+}: POFormProps & { supplierBalance?: any; tenantCurrency?: string }) {
   const [basicOpen, setBasicOpen] = usePersistentBooleanState(
     "paynttax.purchaseOrder.header.basicOpen",
     true,
@@ -131,7 +139,7 @@ function PurchaseOrderForm({ formState, onFormChange, onMoreInfo, onPrint }: POF
                   <InfoCell label="Stock Location">
                     <input
                       readOnly
-                      value={formState.stock_location_name || "IN Store"}
+                      value={formState.stock_location_name || "—"}
                       className="h-7 w-full cursor-default bg-transparent text-sm text-slate-400 outline-none"
                     />
                   </InfoCell>
@@ -164,6 +172,8 @@ function PurchaseOrderForm({ formState, onFormChange, onMoreInfo, onPrint }: POF
             <div>
               <SupplierSearchInput
                 value={formState.supplier_id ? Number(formState.supplier_id) : null}
+                balance={supplierBalance}
+                currency={tenantCurrency}
                 label={formState.supplier_name || ""}
                 onChange={(id, supplier) => {
                   h("supplier_id", id);
@@ -214,6 +224,9 @@ export default function PurchaseOrderPage() {
   const [formState, setFormState] = useState<Record<string, any>>({
     order_date: todayLocalDate(),
   });
+  const supplierBalance = useSupplierLedgerBalance(
+    Number(formState.supplier_id) > 0 ? Number(formState.supplier_id) : null,
+  );
   const poListPriceResolver = usePriceListResolver(undefined, formState.order_date, false, {
     supplierId: formState.supplier_id,
     listType: "purchase",
@@ -231,9 +244,11 @@ export default function PurchaseOrderPage() {
   // accident over a real tenant/country-derived currency. Ref (not state)
   // since it's only read at load/submit time, not rendered.
   const tenantCurrencyRef = useRef<string>("");
+  const [tenantCurrency, setTenantCurrency] = useState("");
   useEffect(() => {
     getTenantCurrency().then((currency) => {
       tenantCurrencyRef.current = currency;
+      setTenantCurrency(currency);
     });
   }, []);
   const [saving, setSaving] = useState(false);
@@ -515,6 +530,8 @@ export default function PurchaseOrderPage() {
             onFormChange={handleFormChange}
             onMoreInfo={() => setMoreInfoOpen(true)}
             onPrint={async () => openPrintForm("purchase_order", await buildPrintSnapshot())}
+            supplierBalance={supplierBalance}
+            tenantCurrency={tenantCurrency}
           />
 
           <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-24">
@@ -577,7 +594,7 @@ export default function PurchaseOrderPage() {
           </div>
 
           <div
-            className={`fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 border-t border-gray-200 bg-white px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-md transition-all duration-300 sm:inset-x-2 sm:flex-row sm:items-center sm:justify-between sm:px-4 ${
+            className={`fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 border-t border-gray-200 bg-white pl-3 pr-24 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-md transition-all duration-300 sm:inset-x-2 sm:flex-row sm:items-center sm:justify-between sm:pl-4 sm:pr-28 ${
               sidebarCollapsed ? "md:left-[6.5rem]" : "md:left-[16.5rem]"
             }`}
           >

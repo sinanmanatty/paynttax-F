@@ -53,7 +53,7 @@ export const stockColumns: Column<StockRow>[] = [
   {
     key: "stockValue",
     label: "STOCK VALUE",
-    render: (row) => `${currencyCode()} ${formatAmount(row.stock * row.cost)}`,
+    render: (row) => `${currencyCode()} ${formatAmount(row.stockValue)}`,
     renderTotal: (total) => `${currencyCode()} ${formatAmount(total)}`,
   },
 ];

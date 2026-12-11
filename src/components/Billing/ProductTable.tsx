@@ -1493,8 +1493,13 @@ export default function ProductTable({
     if (historicalInvoice) return null;
     const hd = (type === "billing" || type === "sales_return" || type === "service_invoice"
       || ((type === "purchase" || type === "purchase_order") && headerDiscountBeforeTax)) && !isPresetMode
-      ? Number(headerDiscount) || 0 : 0;
+      ? Math.max(Number(headerDiscount) || 0, 0) : 0;
     if (hd <= 0 || promotionRows.length === 0) return null;
+    const totalBase = promotionRows.reduce((sum, r) => sum + Math.max(headerDiscountBase({
+      qty: r.qty as number, rate: r.rate as number, discount_pct: r.dis_pct as number,
+    }), 0), 0);
+    const effectiveHd = Math.min(hd, totalBase);
+    if (effectiveHd <= 0) return null;
 
     if (type === "sales_return") {
       const isReversing = (r: Row) => Number(r.source_invoice_item_id) > 0;
@@ -1521,7 +1526,7 @@ export default function ProductTable({
             ),
       );
       return {
-        hd,
+        hd: effectiveHd,
         rows: calcRows,
         totals: calcSalesInvoiceTotals(
           calcRows.map((r) => {
@@ -1537,7 +1542,7 @@ export default function ProductTable({
               is_tax_on_margin: Boolean(r.margin_tax_preview),
             };
           }),
-          hd,
+          effectiveHd,
           0,
         ),
       };
@@ -1552,10 +1557,10 @@ export default function ProductTable({
         };
       }),
       taxMode,
-      hd,
+      effectiveHd,
     );
     return {
-      hd,
+      hd: effectiveHd,
       rows: promotionRows.map((r, i): Row => ({
         ...r,
         tax_amt: calc[i].tax_amt,
@@ -1567,7 +1572,7 @@ export default function ProductTable({
           componentsByTax[Number(r.tax_id) || 0] || [], forPurchase ? "purchase" : "sales",
         ),
       })),
-      totals: calcSalesInvoiceTotals(calc, hd, 0),
+      totals: calcSalesInvoiceTotals(calc, effectiveHd, 0),
     };
     // marginCostBasisFor reads the shared product cache (marginProductsReady)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1716,6 +1721,7 @@ export default function ProductTable({
       0,
     );
     const taxable = activeRows.reduce((sum, r) => {
+      if (!(Number(r.tax_pct) > 0)) return sum;
       if (type === "sales_return") return sum + (Number(r.taxable_base) || 0);
       const grossAfterDiscount = (Number(r.amount) || 0) - (Number(r.dis_amt) || 0);
       const net = taxMode === "inclusive"
@@ -1980,12 +1986,22 @@ export default function ProductTable({
     setRows((prev) =>
       prev.map((r, i) => {
         if (i !== index) return r;
-        let next = { ...r, [key]: value };
+        let sanitizedValue: string | number = value;
+        if (key === "qty" && value !== "" && Number(value) < 0) {
+          sanitizedValue = 0;
+        } else if (key === "rate" && value !== "" && Number(value) < 0) {
+          sanitizedValue = 0;
+        } else if (key === "dis_pct" && value !== "") {
+          const pct = Number(value) || 0;
+          if (pct < 0) sanitizedValue = 0;
+          else if (pct > 100) sanitizedValue = 100;
+        }
+        let next = { ...r, [key]: sanitizedValue };
         if (purchaseUnitSide && key === "rate") {
           next.purchase_rate_source = "manual";
         }
-        // Invoice, quotation and sales order: a typed rate is never replaced by an item or list price afterwards.
-        if (LIST_PRICE_TYPES.has(type) && key === "rate") {
+        // Any sales document: a manually typed rate is preserved across tax-mode toggles.
+        if (!forPurchase && key === "rate") {
           next.sales_rate_source = "manual";
         }
         if (key === "qty" && LIST_PRICE_TYPES.has(type) && resolveListPrice && r.picked_here && Number(r.product_id) > 0
@@ -2271,7 +2287,12 @@ export default function ProductTable({
 
                     const val = row[col.key] ?? "";
 
-                    if (col.readOnly) {
+                    const isSourceLockedReturnCol =
+                      type === "purchase_return" &&
+                      Boolean(row.purchase_item_id) &&
+                      (col.key === "rate" || col.key === "dis_pct");
+
+                    if (col.readOnly || isSourceLockedReturnCol) {
                       return (
                         <td
                           key={col.key}
@@ -2782,7 +2803,15 @@ export default function ProductTable({
         <span className="text-xs text-gray-500 font-medium border border-[#0146AD] px-3 py-1 rounded">
           {isPresetMode
             ? `Selected : ${rows.filter((r) => r.selected && Number(r.qty) > 0).length} Nos`
-            : `Total Items : ${rows.length} Nos`}
+            : (() => {
+                const active = rows.filter((r) => Number(r.qty) > 0);
+                if (active.length === 0) return "Total Items : 0";
+                const qtySum = round4(active.reduce((s, r) => s + (Number(r.qty) || 0), 0));
+                const units = Array.from(new Set(active.map((r) => String(r.unit || "Nos"))));
+                return units.length === 1
+                  ? `Total Items : ${qtySum} ${units[0]}`
+                  : `Total Items : ${active.length} items (${qtySum})`;
+              })()}
         </span>
       </div>
 

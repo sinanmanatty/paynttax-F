@@ -1,3 +1,4 @@
+import { getStockReport } from "../../services/inventory/StockService";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -180,6 +181,22 @@ export default function StockAdjustmentPage() {
       setRows((prev) => prev.map((row) => ({ ...row, ...serialResetForLocationChange(row) })));
       setUnitsRowKey(null);
       setPickRowKey(null);
+      const locId = value ? Number(value) : null;
+      getStockReport(locId)
+        .then((res) => {
+          const items: any[] = res?.data?.data ?? [];
+          const byId = new Map<number, number>(
+            items.map((item) => [Number(item.product_id), toNumber(item.stock)]),
+          );
+          setRows((prev) =>
+            prev.map((row) =>
+              row.product_id && byId.has(Number(row.product_id))
+                ? { ...row, stock: byId.get(Number(row.product_id))! }
+                : row,
+            ),
+          );
+        })
+        .catch(() => {});
     }
     setFormState((prev) => ({ ...prev, [key]: value }));
   };
@@ -376,12 +393,25 @@ export default function StockAdjustmentPage() {
   // matches what gets saved and later shown in the Stock Adjustment Report
   // (net value impact, not gross value).
   const rowTotal = (row: LineRow) => {
-    const magnitude = Math.abs(toNumber(row.qty)) * toNumber(row.rate);
+    const magnitude = Math.max(0, toNumber(row.qty)) * Math.max(0, toNumber(row.rate));
     return row.effect === "out" ? -magnitude : magnitude;
   };
 
   const grandTotal = useMemo(() => rows.reduce((sum, row) => sum + rowTotal(row), 0), [rows]);
-  const totalItemsQty = useMemo(() => rows.reduce((sum, row) => sum + toNumber(row.qty), 0), [rows]);
+  const totalItemsQty = useMemo(() => rows.reduce((sum, row) => sum + Math.max(0, toNumber(row.qty)), 0), [rows]);
+  const unitTotalsLabel = useMemo(() => {
+    const byUnit = new Map<string, number>();
+    for (const row of rows) {
+      const q = Math.max(0, toNumber(row.qty));
+      if (!row.product_id && q === 0) continue;
+      const unit = row.unit || "Nos";
+      byUnit.set(unit, (byUnit.get(unit) ?? 0) + q);
+    }
+    if (byUnit.size === 0) return "0 Nos";
+    return Array.from(byUnit.entries())
+      .map(([unit, qty]) => `${Number(qty.toFixed(4))} ${unit}`)
+      .join(" + ");
+  }, [rows]);
 
   const unsavedNavigationWarning = useDocumentUnsavedWarning({
     formState,
@@ -413,6 +443,18 @@ export default function StockAdjustmentPage() {
     );
     if (missingBatch) {
       toast.error(`${missingBatch.product_name} requires a batch to be selected for a Stock Out adjustment.`);
+      return null;
+    }
+    const outExceedsStock = validRows.find((row) => {
+      if (row.effect !== "out") return false;
+      const entered = Math.max(0, toNumber(row.qty));
+      const baseNeeded = row.base_qty != null ? Math.max(0, toNumber(row.base_qty)) : entered;
+      return baseNeeded > row.stock;
+    });
+    if (outExceedsStock) {
+      toast.error(
+        `Stock Out quantity for ${outExceedsStock.product_name} exceeds available stock (${outExceedsStock.stock} ${outExceedsStock.unit}).`,
+      );
       return null;
     }
     // Serial/IMEI lines must carry exactly |qty| units (UX mirror of the
@@ -696,8 +738,24 @@ export default function StockAdjustmentPage() {
                             min="0"
                             className="w-full border-0 bg-transparent px-2 py-1 text-xs text-right focus:outline-none"
                             value={row.qty}
-                            onChange={(event) => updateRow(row.key, { qty: event.target.value })}
+                            onChange={(event) => {
+                              const raw = event.target.value;
+                              if (raw !== "" && Number(raw) < 0) {
+                                updateRow(row.key, { qty: "0" });
+                                return;
+                              }
+                              updateRow(row.key, { qty: raw });
+                            }}
                           />
+                          {row.product_id && row.effect === "out" && (() => {
+                            const entered = Math.max(0, toNumber(row.qty));
+                            const baseNeeded = row.base_qty != null ? Math.max(0, toNumber(row.base_qty)) : entered;
+                            return baseNeeded > row.stock ? (
+                              <span className="block px-1 text-right text-[10px] font-medium text-red-600">
+                                Exceeds stock ({row.stock})
+                              </span>
+                            ) : null;
+                          })()}
                           {row.product_id && isUnitTracked(row.tracking_mode) && (() => {
                             const required = Math.abs(toNumber(row.qty));
                             const count = row.effect === "in" ? row.units.length : row.unit_ids.length;
@@ -777,7 +835,14 @@ export default function StockAdjustmentPage() {
                             min="0"
                             className="w-full border-0 bg-transparent px-2 py-1 text-xs text-right focus:outline-none"
                             value={row.rate}
-                            onChange={(event) => updateRow(row.key, { rate: event.target.value, rate_follows_unit: false })}
+                            onChange={(event) => {
+                              const raw = event.target.value;
+                              if (raw !== "" && Number(raw) < 0) {
+                                updateRow(row.key, { rate: "0", rate_follows_unit: false });
+                                return;
+                              }
+                              updateRow(row.key, { rate: raw, rate_follows_unit: false });
+                            }}
                           />
                         </td>
                         <td className={`px-3 py-1.5 text-right font-medium border-b border-r border-gray-200 bg-gray-50 ${rowTotal(row) < 0 ? "text-red-600" : "text-gray-700"}`}>{formatAmount(rowTotal(row))}</td>
@@ -853,7 +918,7 @@ export default function StockAdjustmentPage() {
                 Add New Row
               </button>
               <span className="text-xs text-gray-500 font-medium border border-[#0146AD] px-3 py-1 rounded">
-                Total Items : {totalItemsQty} Nos
+                Total Items : {unitTotalsLabel}
               </span>
             </div>
             </div>

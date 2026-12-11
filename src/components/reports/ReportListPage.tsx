@@ -442,6 +442,7 @@ export default function ReportListPage({ config }: { config: ReportPageConfig })
                     renderExpanded={config.renderExpanded}
                     showActions={showActions}
                     pagination={config.pagination ?? true}
+                    cardsBelowDesktop
                     actions={actions}
                     onActionClick={(type, row) => {
                       if (type === "print") {

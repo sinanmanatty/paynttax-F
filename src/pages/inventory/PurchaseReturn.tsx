@@ -89,11 +89,17 @@ function PurchaseReturnForm({
             value={formState.supplier_id ?? null}
             label={formState.supplier_name || ""}
             onChange={(id, supplier) => {
+              if (formState.purchase_id && Number(formState.supplier_id) !== Number(id)) {
+                onSelectPurchase("");
+              }
               h("supplier_id", id);
               h("supplier_name", supplier.name);
               h("phone", supplier.phone || "");
             }}
             onClear={() => {
+              if (formState.purchase_id) {
+                onSelectPurchase("");
+              }
               h("supplier_id", undefined);
               h("supplier_name", "");
               h("phone", "");
@@ -117,7 +123,10 @@ function PurchaseReturnForm({
             className={selectCls}
           >
             <option value="">Select Purchase Invoice</option>
-            {purchases.map((p: any) => (
+            {(formState.supplier_id != null && formState.supplier_id !== ""
+              ? purchases.filter((p: any) => Number(p.supplier_id) === Number(formState.supplier_id))
+              : purchases
+            ).map((p: any) => (
               <option key={p.id} value={p.id}>
                 {p.purchase_no} — {p.supplier_name}
               </option>
@@ -763,7 +772,16 @@ export default function PurchaseReturnPage() {
   };
 
   const handleReset = () => {
-    setFormState({ return_date: todayLocalDate() });
+    setFormState((prev) => ({
+      return_date: todayLocalDate(),
+      return_no: prev.return_no,
+      employee_id: prev.employee_id,
+      employee_name: prev.employee_name,
+      branch_id: prev.branch_id,
+      branch_name: prev.branch_name,
+      stock_location_id: prev.stock_location_id,
+      stock_location_name: prev.stock_location_name,
+    }));
     setPresetItems(undefined);
     setReturnableUnits([]);
     setSelectedUnitIds([]);

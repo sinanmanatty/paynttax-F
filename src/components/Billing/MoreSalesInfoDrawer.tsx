@@ -184,25 +184,30 @@ export default function MoreSalesInfoDrawer({
   }, [formState.stock_location_id, isService, refreshPreference]);
 
   useEffect(() => {
-    if (!open) return;
-
-    void refreshEmployeeSelection();
-
-    // A Service Invoice has no stock location (no stock moves).
     if (isService) return;
-
     getStockLocations()
       .then((response) => {
         const rows = response?.data?.data ?? response?.data ?? [];
-        setStockLocations(
-          rows.map((location: any) => ({
-            id: location.id,
-            name: location.name ?? location.stock_location_name ?? `Stock Location #${location.id}`,
-          })),
-        );
+        const mapped: Option[] = rows.map((location: any) => ({
+          id: location.id,
+          name: location.name ?? location.stock_location_name ?? `Stock Location #${location.id}`,
+        }));
+        setStockLocations(mapped);
+        if (formLocationRef.current) {
+          const matched = mapped.find((loc) => String(loc.id) === String(formLocationRef.current));
+          if (matched && !formState.stock_location_name) {
+            onFormChangeRef.current("stock_location_name", matched.name);
+          }
+        }
       })
       .catch(() => setStockLocations([]));
-  }, [open, isService, refreshEmployeeSelection]);
+  }, [isService, open]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    void refreshEmployeeSelection();
+  }, [open, refreshEmployeeSelection]);
 
   const isSalesReturn   = variant === "sales_return";
   const isQuotation     = variant === "quotation";

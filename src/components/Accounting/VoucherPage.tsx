@@ -269,7 +269,9 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
   const [narration, setNarration] = useState("");
   // 2026-08-24: config.returnLinking (debit_note/credit_note only) —
   // options loaded once on mount, selection reset on save (resetForm).
-  const [availableReturns, setAvailableReturns] = useState<{ id: number; label: string }[]>([]);
+  const [availableReturns, setAvailableReturns] = useState<
+    { id: number; label: string; returnNo: string; partyName: string; grandTotal: number }[]
+  >([]);
   const [selectedReturnId, setSelectedReturnId] = useState<number | null>(null);
   const [paymentMode, setPaymentMode] = useState("CASH");
   // Seeded with the built-ins so the dropdown is never empty while the ledger list
@@ -544,6 +546,9 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
           setAvailableReturns(
             posted.map((row) => ({
               id: row.id,
+              returnNo: String(row.return_no || `#${row.id}`),
+              partyName: String(row.customer_name || row.supplier_name || ""),
+              grandTotal: Number(row.grand_total || 0),
               label: `${row.return_no || `#${row.id}`} — ${
                 row.customer_name || row.supplier_name || ""
               } (${formatMoney(Number(row.grand_total || 0))})`,
@@ -589,6 +594,9 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
             debitAmount: value === "Debit" ? row.debitAmount : 0,
             creditAmount: value === "Credit" ? row.creditAmount : 0,
           };
+        }
+        if (key === "debitAmount" || key === "creditAmount") {
+          return { ...row, [key]: Math.max(Number(value) || 0, 0) };
         }
         return { ...row, [key]: value };
       }),
@@ -1252,9 +1260,10 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                       <td className="border border-slate-200 px-2 py-2">
                         <input
                           type="number"
+                          min="0"
                           value={row.debitAmount}
                           disabled={row.type === "Credit"}
-                          onChange={(e) => updateRow(row.id, "debitAmount", Number(e.target.value || 0))}
+                          onChange={(e) => updateRow(row.id, "debitAmount", Math.max(Number(e.target.value || 0), 0))}
                           className="h-9 w-full rounded-md border border-slate-200 px-3 text-right text-xs outline-none disabled:bg-slate-100"
                         />
                       </td>
@@ -1262,9 +1271,10 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                       <td className="border border-slate-200 px-2 py-2">
                         <input
                           type="number"
+                          min="0"
                           value={row.creditAmount}
                           disabled={row.type === "Debit"}
-                          onChange={(e) => updateRow(row.id, "creditAmount", Number(e.target.value || 0))}
+                          onChange={(e) => updateRow(row.id, "creditAmount", Math.max(Number(e.target.value || 0), 0))}
                           className="h-9 w-full rounded-md border border-slate-200 px-3 text-right text-xs outline-none disabled:bg-slate-100"
                         />
                       </td>
@@ -1308,9 +1318,24 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                   </tr>
                 </tbody>
               </table>
-              <p className="mt-2 text-right text-xs font-medium text-slate-500">
-                * Every debit has a corresponding credit.
-              </p>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                {(() => {
+                  const d = roundNearest(debitTotal);
+                  const c = roundNearest(creditTotal);
+                  const diff = roundNearest(Math.abs(d - c));
+                  if ((d > 0 || c > 0) && d !== c) {
+                    return (
+                      <span role="alert" className="font-semibold text-red-600">
+                        Out of balance: Debit ({formatMoney(d)}) != Credit ({formatMoney(c)}) — Diff {formatMoney(diff)}
+                      </span>
+                    );
+                  }
+                  return <span />;
+                })()}
+                <p className="font-medium text-slate-500">
+                  * Every debit has a corresponding credit.
+                </p>
+              </div>
             </div>
 
             {/* FORM FIELDS */}
@@ -1341,7 +1366,64 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                 >
                   <Select
                     value={selectedReturnId ?? ""}
-                    onChange={(e) => setSelectedReturnId(e.target.value ? Number(e.target.value) : null)}
+                    onChange={(e) => {
+                      const nextId = e.target.value ? Number(e.target.value) : null;
+                      setSelectedReturnId(nextId);
+                      if (!nextId) return;
+                      const picked = availableReturns.find((r) => r.id === nextId);
+                      if (!picked) return;
+                      if (!refNo.trim()) setRefNo(picked.returnNo);
+                      if (!narration.trim()) {
+                        setNarration(`Against ${picked.returnNo}${picked.partyName ? ` (${picked.partyName})` : ""}`);
+                      }
+                      const matchedLedger = picked.partyName
+                        ? ledgers.find(
+                            (l) => l.ledger_name.trim().toLowerCase() === picked.partyName.trim().toLowerCase(),
+                          )
+                        : undefined;
+                      const amt = Math.max(picked.grandTotal, 0);
+                      const oppositeType: "Debit" | "Credit" =
+                        config.initialRowType === "Debit" ? "Credit" : "Debit";
+                      setRows((prev) => {
+                        const next = prev.map((row, idx) => {
+                          if (idx === 0) {
+                            const isEmptyRow = !row.ledgerId && row.debitAmount === 0 && row.creditAmount === 0;
+                            if (!isEmptyRow) return row;
+                            return {
+                              ...row,
+                              ledgerId: matchedLedger ? matchedLedger.id : row.ledgerId,
+                              ledgerName: matchedLedger ? matchedLedger.ledger_name : row.ledgerName,
+                              debitAmount: row.type === "Debit" ? amt : 0,
+                              creditAmount: row.type === "Credit" ? amt : 0,
+                            };
+                          }
+                          if (idx === 1) {
+                            const isEmptyRow = !row.ledgerId && row.debitAmount === 0 && row.creditAmount === 0;
+                            if (!isEmptyRow) return row;
+                            return {
+                              ...row,
+                              type: oppositeType,
+                              debitAmount: oppositeType === "Debit" ? amt : 0,
+                              creditAmount: oppositeType === "Credit" ? amt : 0,
+                            };
+                          }
+                          return row;
+                        });
+                        if (next.length === 1 && amt > 0) {
+                          const nextId = Math.max(0, ...next.map((r) => r.id)) + 1;
+                          next.push({
+                            id: nextId,
+                            type: oppositeType,
+                            ledgerId: null,
+                            ledgerName: "",
+                            debitAmount: oppositeType === "Debit" ? amt : 0,
+                            creditAmount: oppositeType === "Credit" ? amt : 0,
+                            narration: "",
+                          });
+                        }
+                        return next;
+                      });
+                    }}
                     className={`${voucherInputClass} max-w-[420px]`}
                   >
                     <option value="">Standalone (no linked return)</option>
@@ -1351,6 +1433,17 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
                       </option>
                     ))}
                   </Select>
+                  {selectedReturnId != null && (() => {
+                    const picked = availableReturns.find((r) => r.id === selectedReturnId);
+                    if (picked && picked.grandTotal > 0 && grandTotal > picked.grandTotal) {
+                      return (
+                        <p role="alert" className="mt-1 text-xs font-semibold text-amber-700">
+                          Note amount ({formatMoney(grandTotal)}) exceeds linked return ({formatMoney(picked.grandTotal)}).
+                        </p>
+                      );
+                    }
+                    return null;
+                  })()}
                 </VoucherSectionField>
               )}
 

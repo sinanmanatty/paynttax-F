@@ -27,16 +27,17 @@ export default function MoreVoucherInfoDrawer({
   employees = [],
   seriesOptions = ["PAYMENT", "RECEIPT", "JOURNAL", "CONTRA"],
 }: Props) {
+  useEffect(() => {
+    if (!open) return;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = ""; };
+  }, [open]);
+
   if (!open) return null;
 
   const update = <K extends keyof MoreVoucherInfo>(key: K, nextValue: MoreVoucherInfo[K]) => {
     onChange({ ...value, [key]: nextValue });
   };
-
-  useEffect(() => {
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = ""; };
-  }, []);
 
   return (
     <>

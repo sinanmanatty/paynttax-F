@@ -174,7 +174,7 @@ function PurchaseForm({
                 <InfoCell label="Stock Location">
                   <input
                     readOnly
-                    value={formState.stock_location_name || "IN Store"}
+                    value={formState.stock_location_name || "—"}
                     className="h-7 w-full bg-transparent text-sm text-slate-400 outline-none cursor-default"
                   />
                 </InfoCell>
@@ -1106,7 +1106,7 @@ export default function PurchasePage() {
           </div>
 
           <div
-            className={`fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 border-t border-gray-200 bg-white px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-md transition-all duration-300 sm:inset-x-2 sm:flex-row sm:items-center sm:justify-between sm:px-4 ${
+            className={`fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 border-t border-gray-200 bg-white pl-3 pr-24 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-md transition-all duration-300 sm:inset-x-2 sm:flex-row sm:items-center sm:justify-between sm:pl-4 sm:pr-28 ${
               sidebarCollapsed ? "md:left-[6.5rem]" : "md:left-[16.5rem]"
             }`}
           >
