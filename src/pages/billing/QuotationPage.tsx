@@ -236,6 +236,7 @@ export default function QuotationPage() {
   // initialItems goes back to null/empty. Same pattern as the
   // working Sales Invoice page (billingPage.tsx tableResetKey).
   const [tableResetKey, setTableResetKey] = useState(0);
+  const [paymentLoadKey, setPaymentLoadKey] = useState(0);
 
   // ── Totals ────────────────────────────────────────────────────────────────
   const [subTotal, setSubTotal] = useState(0);
@@ -536,6 +537,7 @@ export default function QuotationPage() {
     setFormState({});
     setPrefillItems(null);
     setTableResetKey((k) => k + 1);
+    setPaymentLoadKey((k) => k + 1);
     setSubTotal(0);
     setTaxAmount(0);
     setItemsTotal(0);
@@ -596,7 +598,7 @@ export default function QuotationPage() {
             onFormChange={handleFormChange}
           />
 
-          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-20">
+          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-24">
             <QuotationForm
               formState={formState}
               onFormChange={handleFormChange}
@@ -634,6 +636,7 @@ export default function QuotationPage() {
               <div className="col-span-7 space-y-3">
                 <PaymentSection
                   type={type}
+                  loadKey={paymentLoadKey}
                   saleTotal={grandTotal}
                   paymentMethod={formState.payment_method || "CASH"}
                   onPaymentMethodChange={(m) => handleFormChange("payment_method", m)}

@@ -1,4 +1,5 @@
 import type { Column } from "../Billing/NormalTable";
+import { formatMoney } from "../../utils/currency";
 export type TransactionRow = {
     id: string;
     invoice: string;
@@ -9,6 +10,7 @@ export type TransactionRow = {
     total: string;
     discount: string;
     tax: string;
+    adjustment: string;
     net: string;
     status: string;
 
@@ -63,16 +65,25 @@ export const transactionColumns: Column<TransactionRow>[] = [
     {
         key: "total",
         label: "TOTAL",
+        renderTotal: (total) => formatMoney(total),
     },
 
     {
         key: "discount",
         label: "DISCOUNT",
+        renderTotal: (total) => formatMoney(total),
     },
 
     {
         key: "tax",
         label: "TAX",
+        renderTotal: (total) => formatMoney(total),
+    },
+
+    {
+        key: "adjustment",
+        label: "ADJUSTMENT",
+        renderTotal: (total) => formatMoney(total),
     },
 
     {
@@ -83,6 +94,7 @@ export const transactionColumns: Column<TransactionRow>[] = [
                 {row.net}
             </span>
         ),
+        renderTotal: (total) => formatMoney(total),
     },
 
     {

@@ -254,12 +254,14 @@ export default function ProformaInvoicePage() {
 
   // ── Totals ───────────────────────────────────────────────────────────────
   const [subTotal, setSubTotal] = useState(0);
+  const [taxableTotal, setTaxableTotal] = useState(0);
   const [taxAmount, setTaxAmount] = useState(0);
   // Real single tax rate across active taxable rows (from
   // ProductTable.onTaxRateChange) -- "multiple" when 2+ distinct
   // rates apply, null when none/not-yet-known. Feeds SummaryCard's
   // optional "GST 18%"-style suffix; never fabricated.
   const [taxRate, setTaxRate] = useState<number | "multiple" | null>(null);
+  const [taxComponents, setTaxComponents] = useState<{ component_name: string; amount: number }[]>([]);
   const [itemsTotal, setItemsTotal] = useState(0); // subTotal + tax, pre discount/adjustment
   const [grandTotal, setGrandTotal] = useState(0); // final total, owned by SummaryCard
 
@@ -273,6 +275,7 @@ export default function ProformaInvoicePage() {
   // initialItems goes back to null/empty. Same pattern as the
   // working Sales Invoice page (billingPage.tsx tableResetKey).
   const [tableResetKey, setTableResetKey] = useState(0);
+  const [paymentLoadKey, setPaymentLoadKey] = useState(0);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [editingProformaId, setEditingProformaId] = useState<number | null>(null);
@@ -569,9 +572,12 @@ export default function ProformaInvoicePage() {
     setFormState({});
     setPrefillItems(null);
     setTableResetKey((k) => k + 1);
+    setPaymentLoadKey((k) => k + 1);
     setEditingProformaId(null);
     setSubTotal(0);
+    setTaxableTotal(0);
     setTaxAmount(0);
+    setTaxComponents([]);
     setItemsTotal(0);
     setGrandTotal(0);
     setDiscountAmount(0);
@@ -623,7 +629,7 @@ export default function ProformaInvoicePage() {
             onFormChange={handleFormChange}
           />
 
-          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-20">
+          <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-24">
             <ProformaForm
               formState={formState}
               onFormChange={handleFormChange}
@@ -648,7 +654,9 @@ export default function ProformaInvoicePage() {
               }}
               onTotalChange={setItemsTotal}
               onSubTotalChange={setSubTotal}
+              onTaxableChange={setTaxableTotal}
               onTaxChange={setTaxAmount}
+              onTaxComponentsChange={setTaxComponents}
               onTaxRateChange={setTaxRate}
             />
 
@@ -656,6 +664,7 @@ export default function ProformaInvoicePage() {
               <div className="col-span-7 space-y-3">
                 <PaymentSection
                   type={type}
+                  loadKey={paymentLoadKey}
                   saleTotal={grandTotal}
                   paymentMethod={formState.payment_method || "CASH"}
                   onPaymentMethodChange={(m) => handleFormChange("payment_method", m)}
@@ -670,7 +679,9 @@ export default function ProformaInvoicePage() {
                 <SummaryCard
                   type={type}
                   subTotal={subTotal}
+                  taxableAmount={taxableTotal}
                   taxAmount={taxAmount}
+                  taxComponents={taxComponents}
                   itemsTotal={itemsTotal}
                   taxMode={formState.tax_mode || "exclusive"}
                   country={companyTaxProfile.country}

@@ -131,6 +131,7 @@ function mapTransaction(transaction: TransactionOut) {
     total: fmtMoney(transaction.sub_total, currency),
     discount: fmtMoney(transaction.discount_amount, currency),
     tax: fmtMoney(transaction.tax_amount, currency),
+    adjustment: fmtMoney(transaction.adjustment_amount, currency),
     net: fmtMoney(transaction.grand_total, currency),
     status: (transaction.status || "-").toUpperCase(),
 
@@ -289,6 +290,7 @@ export default function TransactionHistoryPage() {
         { key: "total", label: "Total", align: "right" },
         { key: "discount", label: "Discount", align: "right" },
         { key: "tax", label: "Tax", align: "right" },
+        { key: "adjustment", label: "Adjustment", align: "right" },
         { key: "net", label: "Net Total", align: "right" },
         { key: "status", label: "Status" },
       ],
@@ -306,6 +308,7 @@ export default function TransactionHistoryPage() {
       ["total", "Total"],
       ["discount", "Discount"],
       ["tax", "Tax"],
+      ["adjustment", "Adjustment"],
       ["net", "Net Total"],
       ["status", "Status"],
     ];
@@ -394,6 +397,9 @@ export default function TransactionHistoryPage() {
                 columns={transactionColumns}
                 data={reportRows}
                 expandable
+                showTotal
+                totalKeys={["total", "discount", "tax", "adjustment", "net"]}
+                excludeFromTotals={(row) => String(row.status || "").toUpperCase() === "CANCELLED"}
                 pagination
                 actions={{
                   print: true,

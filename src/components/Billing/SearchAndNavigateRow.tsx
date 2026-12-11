@@ -1,6 +1,7 @@
 // SmartSearch.tsx
 import { useState } from "react";
 import { Search } from "lucide-react";
+import toast from "react-hot-toast";
 import { useLanguage } from "../../i18n";
 import SearchableSelect from "../common/SearchableSelect";
 
@@ -40,6 +41,10 @@ export default function SmartSearch({
   const selectedColumnLabel = columns.find((c) => c.key === type)?.label ?? "";
 
   const handleFilter = () => {
+    if (showDate && fromDate && toDate && fromDate > toDate) {
+      toast.error(t("From date cannot be after To date"));
+      return;
+    }
     onFilter({ type, value, fromDate, toDate });
   };
 

@@ -1338,7 +1338,7 @@ export default function BillingPage() {
             onDrafts={() => setDraftsOpen(true)}
           />
 
-          <div className="space-y-3 p-3 pb-40 sm:p-4 sm:pb-20">
+          <div className="space-y-3 p-3 pb-40 sm:p-4 sm:pb-24">
             <ProductTable
               historicalInvoice={historicalInvoice}
               key={tableResetKey}

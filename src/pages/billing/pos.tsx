@@ -1572,6 +1572,9 @@ export default function POS() {
 
   const updateCartItem = (updatedItem: any) => {
     if (blockEdit()) return;
+    const safePrice = Math.max(Number(updatedItem.price || updatedItem.rate || 0) || 0, 0);
+    const safeQty = Math.max(Number(updatedItem.qty || 0) || 0, 0);
+    const safeDiscPct = Math.min(Math.max(Number(updatedItem.discount_pct || 0) || 0, 0), 100);
     commitCartChange(
       cart
         .map((item) => {
@@ -1579,10 +1582,10 @@ export default function POS() {
           const merged = {
             ...item,
             ...updatedItem,
-            price: Number(updatedItem.price || updatedItem.rate || 0),
-            rate: Number(updatedItem.price || updatedItem.rate || 0),
-            qty: Number(updatedItem.qty || 0),
-            discount_pct: Number(updatedItem.discount_pct || 0),
+            price: safePrice,
+            rate: safePrice,
+            qty: safeQty,
+            discount_pct: safeDiscPct,
             unit: updatedItem.unit || item.unit || "Nos",
             specification: updatedItem.specification || "",
           };
@@ -1613,13 +1616,19 @@ export default function POS() {
     const priced = calcPreviewSalesLine(line, "exclusive");
     return { line, total: priced.total, taxAmount: priced.tax_amt };
   });
-  const grandTotal = round4(
-    pricingCart.reduce((sum, item) => {
-      // Tax-on-Margin aware preview (same rule the backend applies on save).
+  const cartSummary = pricingCart.reduce(
+    (acc, item) => {
       const calc = calcPreviewSalesLine({ ...item, rate: item.price }, "exclusive");
-      return sum + calc.total;
-    }, 0),
+      return {
+        subTotal: round4(acc.subTotal + calc.net),
+        discount: round4(acc.discount + calc.discount_amt),
+        tax: round4(acc.tax + calc.tax_amt),
+        total: round4(acc.total + calc.total),
+      };
+    },
+    { subTotal: 0, discount: 0, tax: 0, total: 0 },
   );
+  const grandTotal = cartSummary.total;
 
   const handleHoldInvoice = (description: string) => {
     if (cart.length === 0) {
@@ -1932,6 +1941,13 @@ export default function POS() {
     cart: pricedCart,
     // Saved invoice view shows the saved grand total (adjustment/header discount included).
     total: browsedInvoiceTotal(browsingInvoiceFull, grandTotal),
+    summary: browsingInvoiceId != null && browsingInvoiceFull
+      ? {
+          subTotal: Number(browsingInvoiceFull.sub_total ?? 0),
+          discount: Number(browsingInvoiceFull.discount_amount ?? 0),
+          tax: Number(browsingInvoiceFull.tax_amount ?? 0),
+        }
+      : cartSummary,
     currency: tenantCurrency,
     updateQty,
     onEditItem: (item: (typeof cart)[number]) => {
@@ -2495,39 +2511,61 @@ function CartItemEditModal({
     });
   }, [item]);
 
-  const amount = Number(form.price || 0) * Number(form.qty || 0);
+  const safePriceNum = Math.max(Number(form.price || 0) || 0, 0);
+  const safeQtyNum = Math.max(Number(form.qty || 0) || 0, 0);
+  const amount = safePriceNum * safeQtyNum;
   const itemName = item?.name || item?.product_name || "Item";
 
+  const recalcDiscountAmount = (priceVal: string, qtyVal: string, pctVal: string) => {
+    const lineAmt = Math.max(Number(priceVal || 0) || 0, 0) * Math.max(Number(qtyVal || 0) || 0, 0);
+    const pct = Math.min(Math.max(Number(pctVal || 0) || 0, 0), 100);
+    return ((lineAmt * pct) / 100).toFixed(currencyDecimals());
+  };
+
   const updateDiscountPct = (value: string) => {
-    const pct = Number(value || 0);
+    if (value === "") {
+      setForm((prev) => ({ ...prev, discountPct: "", discountAmount: (0).toFixed(currencyDecimals()) }));
+      return;
+    }
+    const raw = Number(value);
+    if (Number.isNaN(raw)) return;
+    const pct = Math.min(Math.max(raw, 0), 100);
     setForm((prev) => ({
       ...prev,
-      discountPct: value,
+      discountPct: raw !== pct ? String(pct) : value,
       discountAmount: ((amount * pct) / 100).toFixed(currencyDecimals()),
     }));
   };
 
   const updateDiscountAmount = (value: string) => {
-    const discountAmount = Number(value || 0);
-    const pct = amount > 0 ? (discountAmount / amount) * 100 : 0;
+    if (value === "") {
+      setForm((prev) => ({ ...prev, discountAmount: "", discountPct: "0" }));
+      return;
+    }
+    const raw = Number(value);
+    if (Number.isNaN(raw)) return;
+    const clampedAmt = Math.min(Math.max(raw, 0), amount);
+    const pct = amount > 0 ? (clampedAmt / amount) * 100 : 0;
     setForm((prev) => ({
       ...prev,
-      discountAmount: value,
+      discountAmount: raw !== clampedAmt ? clampedAmt.toFixed(currencyDecimals()) : value,
       discountPct: pct.toFixed(2),
     }));
   };
 
   const handleDone = () => {
     if (!item) return;
-    const editedPrice = Number(form.price || 0);
+    const editedPrice = Math.max(Number(form.price || 0) || 0, 0);
+    const editedQty = Math.max(Number(form.qty || 0) || 0, 0);
+    const editedPct = Math.min(Math.max(Number(form.discountPct || 0) || 0, 0), 100);
 
     onDone({
       ...item,
       price: editedPrice,
       rate: editedPrice,
-      qty: Number(form.qty || 0),
+      qty: editedQty,
       unit: form.unit || "Nos",
-      discount_pct: Number(form.discountPct || 0),
+      discount_pct: editedPct,
       specification: form.specification,
     });
   };
@@ -2594,9 +2632,15 @@ function CartItemEditModal({
             min="0"
             step={moneyStep()}
             value={form.price}
-            onChange={(event) =>
-              setForm((prev) => ({ ...prev, price: event.target.value }))
-            }
+            onChange={(event) => {
+              const raw = event.target.value;
+              const nextPrice = raw !== "" && Number(raw) < 0 ? "0" : raw;
+              setForm((prev) => ({
+                ...prev,
+                price: nextPrice,
+                discountAmount: recalcDiscountAmount(nextPrice, prev.qty, prev.discountPct),
+              }));
+            }}
             className={fieldCls}
           />
         </label>
@@ -2609,9 +2653,15 @@ function CartItemEditModal({
               min="0"
               step="0.01"
               value={form.qty}
-              onChange={(event) =>
-                setForm((prev) => ({ ...prev, qty: event.target.value }))
-              }
+              onChange={(event) => {
+                const raw = event.target.value;
+                const nextQty = raw !== "" && Number(raw) < 0 ? "0" : raw;
+                setForm((prev) => ({
+                  ...prev,
+                  qty: nextQty,
+                  discountAmount: recalcDiscountAmount(prev.price, nextQty, prev.discountPct),
+                }));
+              }}
               className={fieldCls}
             />
           </label>
