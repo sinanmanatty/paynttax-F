@@ -339,15 +339,20 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
     [rows],
   );
   const grandTotal = config.grandTotalSource === "debit" ? debitTotal : creditTotal;
+  const eligibleBanks = useMemo(() => eligibleSettlementBanks(banks), [banks]);
   const visiblePaymentModeOptions = useMemo(() => {
     const selectedBank = banks.find((bank) => bank.name === paymentMode);
+    const hideBankModes = banks.length > 0 && eligibleBanks.length === 0;
+    const baseOptions = hideBankModes
+      ? paymentModeOptions.filter((m) => m !== "BANK" && m !== "CHEQUE")
+      : paymentModeOptions;
     return Array.from(
       new Set([
-        ...paymentModeOptions,
+        ...baseOptions,
         ...(selectedBank?.name ? [selectedBank.name] : []),
       ]),
     );
-  }, [banks, paymentMode, paymentModeOptions]);
+  }, [banks, eligibleBanks.length, paymentMode, paymentModeOptions]);
   const resolverLedgers = useMemo(() => {
     const byId = new Map<number, SettlementLedger>();
     [...settlementLedgers, ...ledgers].forEach((ledger) => {
@@ -368,7 +373,6 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
       }),
     [paymentMode, banks, resolverLedgers, selectedBankId],
   );
-  const eligibleBanks = useMemo(() => eligibleSettlementBanks(banks), [banks]);
 
   const loadPaymentModeOptions = () =>
     getPaymentModeLedgers()

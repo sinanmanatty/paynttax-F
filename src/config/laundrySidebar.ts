@@ -118,6 +118,7 @@ export const laundrySidebarConfig: Record<string, SidebarItem[]> = {
         { name: "Ledger", path: "/creation/ledger", permission: "LEDGER" },
         { name: "Account Groups", path: "/creation/account-groups", permission: "ACCOUNT_GROUPS" },
         { name: "Bank", path: "/creation/bank", permission: "BANK" },
+        { name: "Payment Modes", path: "/creation/payment-mode", permission: "BANK" },
         { name: "Tax & Tax Models", path: "/creation/tax-tax-models", permission: "TAX_MASTER" },
       ],
     },

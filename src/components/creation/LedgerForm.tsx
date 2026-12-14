@@ -52,7 +52,14 @@ export default function LedgerForm({
     .replace(/[-_]+/g, " ")
     .replace(/\s+/g, " ");
 
-  const paymentModeEligibleGroups = ["cash in hand", "bank accounts", "bank account", "bank"];
+  const paymentModeEligibleGroups = [
+    "bank accounts",
+    "bank account",
+    "bank",
+    "cash in hand",
+    "current assets",
+    "current asset",
+  ];
   const canListInPaymentMode = paymentModeEligibleGroups.includes(
     normalizedAccountGroup,
   );

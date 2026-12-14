@@ -117,6 +117,7 @@ import TaxDetailsPage from "../pages/creation/TaxDetailsPage";
 import OffersCombosPage from "../pages/creation/OffersCombosPage";
 import OfferCampaignDetailsPage from "../pages/creation/OfferCampaignDetailsPage";
 import BankPage from "../pages/creation/BankPage";
+import PaymentModePage from "../pages/creation/PaymentModePage";
 import EmployeePage from "../pages/creation/EmployeePage";
 import VehiclePage from "../pages/creation/VehiclePage";
 import StockLocationPage from "../pages/creation/StockLocationPage";
@@ -931,6 +932,15 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={["user", "admin"]} permission="BANK">
             <BankPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/creation/payment-mode"
+        element={
+          <ProtectedRoute allowedRoles={["user", "admin"]} permission="BANK">
+            <PaymentModePage />
           </ProtectedRoute>
         }
       />

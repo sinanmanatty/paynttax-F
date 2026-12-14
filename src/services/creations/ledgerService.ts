@@ -1,4 +1,5 @@
 import api from "../../api/api"; // adjust this import to match your actual axios instance path
+import { getPaymentModes } from "./paymentModeService";
 
 // includeBankLedgers=true also returns each Bank's own auto-linked Ledger
 // (hidden by default so it doesn't clutter the manual voucher-entry ledger
@@ -8,12 +9,41 @@ export const getAllLedgers = (includeBankLedgers = false) =>
   api.get("/ledger", { params: includeBankLedgers ? { include_bank_ledgers: true } : {} });
 
 export const getPaymentModeLedgers = async () => {
-  const res = await getAllLedgers();
-  const ledgers = res?.data?.data ?? res?.data ?? [];
-  return ledgers
-    .filter((ledger: any) => ledger.status !== "Suspended" && ledger.list_in_payment_mode)
-    .map((ledger: any) => ledger.ledger_name)
+  const [ledgerRes, modeRes] = await Promise.all([
+    getAllLedgers(),
+    getPaymentModes().catch(() => ({ data: { data: [] } })),
+  ]);
+  const ledgers = ledgerRes?.data?.data ?? ledgerRes?.data ?? [];
+  const modes = modeRes?.data?.data ?? modeRes?.data ?? [];
+
+  const mappedNames = (Array.isArray(modes) ? modes : [])
+    .filter((m: any) => m?.is_active !== false && m?.target_active !== false && m?.name)
+    .map((m: any) => String(m.name).trim())
     .filter(Boolean);
+
+  // An INACTIVE Payment Mode master row also hides a same-named ledger:
+  // the backend refuses to post an inactive mode (no silent fallback).
+  const inactiveMapped = new Set(
+    (Array.isArray(modes) ? modes : [])
+      .filter((m: any) => m?.name && (m?.is_active === false || m?.target_active === false))
+      .map((m: any) => String(m.name).trim().toLowerCase()),
+  );
+
+  const ledgerNames = (Array.isArray(ledgers) ? ledgers : [])
+    .filter((ledger: any) => ledger.status !== "Suspended" && ledger.list_in_payment_mode)
+    .filter((ledger: any) => !inactiveMapped.has(String(ledger.ledger_name || "").trim().toLowerCase()))
+    .map((ledger: any) => String(ledger.ledger_name || "").trim())
+    .filter(Boolean);
+
+  const seen = new Set<string>();
+  const combined: string[] = [];
+  for (const name of [...mappedNames, ...ledgerNames]) {
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    combined.push(name);
+  }
+  return combined;
 };
 
 export const getLedgerSummary = () => api.get("/ledger/summary");

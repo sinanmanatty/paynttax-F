@@ -119,6 +119,11 @@ export const inventorySubmenuItems: SidebarItem[] = [
     permission: "BANK",
   },
   {
+    name: "Payment Modes",
+    path: "/creation/payment-mode",
+    permission: "BANK",
+  },
+  {
     name: "Tax & Tax Models",
     path: "/creation/tax-tax-models",
     permission: "TAX_MASTER",

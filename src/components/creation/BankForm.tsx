@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { getAllLedgers } from "../../services/creations/ledgerService";
+import { getResponseList } from "../../utils/apiResponse";
 
 interface BankFormProps {
   mode?: "create" | "edit";
@@ -17,6 +19,9 @@ const emptyBankForm = {
   branch_address: "",
   is_primary: false,
   is_default: false,
+  ledger_id: null as number | null,
+  opening_balance: 0,
+  opening_type: "Dr" as "Dr" | "Cr",
 };
 
 export default function BankForm({
@@ -25,6 +30,30 @@ export default function BankForm({
   setFormData,
 }: BankFormProps) {
   const [form, setForm] = useState(emptyBankForm);
+  const [bankLedgers, setBankLedgers] = useState<
+    { id: number; ledger_name: string; ledger_code?: string; bank_id?: number | null }[]
+  >([]);
+
+  useEffect(() => {
+    getAllLedgers(true)
+      .then((res) => {
+        const list = getResponseList<any>(res);
+        setBankLedgers(
+          list.filter(
+            (l) =>
+              String(l.account_group || "").trim().toUpperCase() === "BANK ACCOUNTS" &&
+              l.status !== "Suspended" &&
+              (!l.bank_id || (initialData?.id != null && Number(l.bank_id) === Number(initialData.id))),
+          ),
+        );
+      })
+      .catch(() => setBankLedgers([]));
+  }, [initialData?.id]);
+
+  const selectedLedger = bankLedgers.find((l) => l.id === form.ledger_id);
+  const isCustomLinkedLedger = Boolean(
+    form.ledger_id && !(selectedLedger?.ledger_code || "").startsWith("BANK-"),
+  );
 
   useEffect(() => {
     if (mode === "create") {
@@ -44,13 +73,21 @@ export default function BankForm({
         branch_address: initialData.branch_address ?? "",
         is_primary: initialData.is_primary ?? false,
         is_default: initialData.is_default ?? false,
+        ledger_id: initialData.ledger_id ?? null,
+        opening_balance: Number(initialData.opening_balance ?? 0),
+        opening_type: initialData.opening_type === "Cr" ? "Cr" : "Dr",
       });
     }
   }, [mode, initialData]);
 
   useEffect(() => {
-    setFormData?.(form);
-  }, [form, setFormData]);
+    setFormData?.({
+      ...form,
+      ledger_id: form.ledger_id ? Number(form.ledger_id) : undefined,
+      opening_balance: isCustomLinkedLedger ? undefined : Math.max(0, Number(form.opening_balance) || 0),
+      opening_type: isCustomLinkedLedger ? undefined : form.opening_type,
+    });
+  }, [form, isCustomLinkedLedger, setFormData]);
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
   ) => {
@@ -66,6 +103,66 @@ export default function BankForm({
   return (
     <div className="flex flex-col h-full">
       <div className="flex-1 p-4 overflow-y-auto space-y-4 text-sm">
+        <div>
+          <label className="label">Bank Ledger (Chart of Accounts)</label>
+          <select
+            name="ledger_id"
+            className="input"
+            value={form.ledger_id ?? ""}
+            onChange={(e) =>
+              setForm((prev) => ({
+                ...prev,
+                ledger_id: e.target.value ? Number(e.target.value) : null,
+              }))
+            }
+          >
+            <option value="">
+              {mode === "create"
+                ? "Auto-create new Bank Ledger"
+                : "Select Bank Ledger"}
+            </option>
+            {bankLedgers.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.ledger_name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {!isCustomLinkedLedger && (
+          <div>
+            <label className="label">Opening Balance</label>
+            <div className="flex gap-2">
+              <select
+                name="opening_type"
+                className="input w-28"
+                value={form.opening_type}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, opening_type: e.target.value === "Cr" ? "Cr" : "Dr" }))
+                }
+              >
+                <option value="Dr">Debit (Dr)</option>
+                <option value="Cr">Credit (Cr)</option>
+              </select>
+              <input
+                name="opening_balance"
+                type="number"
+                min="0"
+                step="any"
+                className="input flex-1"
+                placeholder="0"
+                value={form.opening_balance}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    opening_balance: Math.max(0, Number(e.target.value) || 0),
+                  }))
+                }
+              />
+            </div>
+          </div>
+        )}
+
         <div>
           <label className="label">Bank Name</label>
           <input
