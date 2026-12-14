@@ -35,6 +35,7 @@ export interface SalesOrderCreate {
   user_id?: number;
   sales_ledger?: string;
   pricelist?: string;
+  price_list_id?: number;
   quotation_id?: number;
   quotation_no?: string;
   // Draft Management: "draft" -> document only. "posted" (default) -> final.
