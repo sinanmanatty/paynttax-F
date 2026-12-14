@@ -3,9 +3,10 @@ import toast from "react-hot-toast";
 
 import ReportListPage, { type ReportPageConfig } from "../../components/reports/ReportListPage";
 import type { Column } from "../../components/Billing/NormalTable";
-import DeleteConfirmPopup from "../../components/common/DeleteConfirmPopup";
+import CancelVoucherDialog from "../../components/common/CancelVoucherDialog";
+import VoucherRowDetails from "../../components/reports/VoucherRowDetails";
 import { useAuthStore } from "../../store/authStore";
-import { canWrite, hasPermission } from "../../utils/permissionAliases";
+import { hasPermission } from "../../utils/permissionAliases";
 import { getResponseList, getResponseObject } from "../../utils/apiResponse";
 import { fetchCompanyProfile } from "../../utils/printCompanyProfile";
 import { printableDate } from "../../utils/savedInvoicePrint";
@@ -110,10 +111,12 @@ export default function AccountingVoucherReportPage({
   const role = useAuthStore((s) => s.role);
   const permissions = useAuthStore((s) => s.permissions);
   const isAdmin = role === "admin";
-  const canCancel =
-    isAdmin ||
-    hasPermission(permissions, "JOURNAL") ||
-    canWrite(role, permissions, permission);
+  // Same rule as the backend (require_financial_cancellation_authority): admin, or ACCOUNTS plus the
+  // document permission. Bill settlements need the report's permission, voucher entries need JOURNAL.
+  const hasAccounts = hasPermission(permissions, "ACCOUNTS");
+  const canCancelBillwise = isAdmin || (hasAccounts && hasPermission(permissions, permission));
+  const canCancelVoucher = isAdmin || (hasAccounts && hasPermission(permissions, "JOURNAL"));
+  const canCancel = canCancelBillwise || canCancelVoucher;
 
   const today = localDate(new Date());
   const [initialFilters] = useState(() => ({ fromDate: today, toDate: today }));
@@ -132,9 +135,9 @@ export default function AccountingVoucherReportPage({
       const [voucherRes, billwiseRes, bankRes] = await Promise.all([
         getAccountingVouchers(voucherType),
         voucherType === "payment" && typeof getPayments === "function"
-          ? Promise.resolve(getPayments()).catch(() => null)
+          ? Promise.resolve(getPayments({ include_cancelled: true })).catch(() => null)
           : voucherType === "receipt" && typeof getReceipts === "function"
-            ? Promise.resolve(getReceipts()).catch(() => null)
+            ? Promise.resolve(getReceipts({ include_cancelled: true })).catch(() => null)
             : Promise.resolve(null),
         Promise.resolve(getBanks()).catch(() => null),
       ]);
@@ -154,7 +157,8 @@ export default function AccountingVoucherReportPage({
           amount: Number(v.grand_total ?? v.debit_total ?? 0),
           status,
           isCancelled,
-          canCancel: canCancel && !isCancelled,
+          // Vouchers raised by another document are cancelled from that document; the backend refuses them here.
+          canCancel: canCancelVoucher && !isCancelled && !v.is_system_generated && v.source_id == null,
           raw: v,
         };
       });
@@ -179,7 +183,7 @@ export default function AccountingVoucherReportPage({
           amount: Number(entry.amount ?? 0),
           status,
           isCancelled,
-          canCancel: canCancel && !isCancelled,
+          canCancel: canCancelBillwise && !isCancelled,
           raw: entry,
         };
       });
@@ -195,7 +199,7 @@ export default function AccountingVoucherReportPage({
     } finally {
       setLoading(false);
     }
-  }, [voucherType, title, canCancel]);
+  }, [voucherType, title, canCancelBillwise, canCancelVoucher]);
 
   useEffect(() => {
     load();
@@ -240,18 +244,18 @@ export default function AccountingVoucherReportPage({
     }
   };
 
-  const handleConfirmCancel = async () => {
+  const handleConfirmCancel = async (reason: string) => {
     if (!cancelTarget || cancelling) return;
     setCancelling(true);
     try {
       if (cancelTarget.source === "billwise") {
         if (voucherType === "payment") {
-          await cancelPayment(cancelTarget.rawId, "Cancelled from Payment Report");
+          await cancelPayment(cancelTarget.rawId, reason);
         } else {
-          await cancelReceipt(cancelTarget.rawId, "Cancelled from Receipt Report");
+          await cancelReceipt(cancelTarget.rawId, reason);
         }
       } else {
-        await cancelAccountingVoucher(cancelTarget.rawId);
+        await cancelAccountingVoucher(cancelTarget.rawId, reason);
       }
       toast.success(`${cancelTarget.voucherNo} cancelled`);
       setCancelTarget(null);
@@ -296,6 +300,8 @@ export default function AccountingVoucherReportPage({
     createRoute,
     actions: { print: true, cancel: canCancel },
     buildPrintData,
+    expandable: true,
+    renderExpanded: (row) => <VoucherRowDetails row={row} />,
     onActionClick: (type, row) => {
       if (type === "cancel") setCancelTarget(row);
     },
@@ -304,14 +310,14 @@ export default function AccountingVoucherReportPage({
   return (
     <>
       <ReportListPage config={config} />
-      <DeleteConfirmPopup
-        open={Boolean(cancelTarget)}
-        title={`Cancel ${cancelTarget?.voucherNo ?? "voucher"}?`}
-        message="This reverses the ledger entries for this voucher and cannot be undone."
-        confirmLoading={cancelling}
-        onClose={() => !cancelling && setCancelTarget(null)}
-        onConfirm={handleConfirmCancel}
-      />
+      {cancelTarget && (
+        <CancelVoucherDialog
+          voucherNo={cancelTarget.voucherNo}
+          busy={cancelling}
+          onClose={() => !cancelling && setCancelTarget(null)}
+          onConfirm={handleConfirmCancel}
+        />
+      )}
     </>
   );
 }

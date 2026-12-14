@@ -176,7 +176,7 @@ export const getContraLedgers = () => api.get("/accounting/contra/ledgers");
 export const createContraVoucher = (payload: ContraVoucherPayload) =>
   api.post("/accounting/contra", payload);
 
-export const cancelAccountingVoucher = (voucherId: number) =>
-  api.post(`/accounting/vouchers/${voucherId}/cancel`);
+export const cancelAccountingVoucher = (voucherId: number, reason?: string) =>
+  api.post(`/accounting/vouchers/${voucherId}/cancel`, reason ? { reason } : undefined);
 
 export const cancelVoucher = cancelAccountingVoucher;
