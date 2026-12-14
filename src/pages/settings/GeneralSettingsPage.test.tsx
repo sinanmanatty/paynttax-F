@@ -241,10 +241,10 @@ describe("tracking info and read-only accounting facts", () => {
     expect(screen.getByText("Tax terminology")).toBeDefined();
     expect(screen.getByRole("link", { name: /Manage/ }).getAttribute("href")).toBe("/creation/tax-tax-models");
     expect(screen.queryByRole("switch")).toBeNull();
-    // Only the Tax group's own settings are editable here (round off, lock date); costing and
+    // Only real settings are editable here (round off, lock date, cheque posting); costing and
     // terminology stay read-only facts.
     const combos = screen.queryAllByRole("combobox");
-    expect(combos.map((c) => c.getAttribute("aria-label"))).toEqual(["Round off totals", "Round off direction (sales)"]);
+    expect(combos.map((c) => c.getAttribute("aria-label"))).toEqual(["Round off totals", "Round off direction (sales)", "Cheque / PDC posting"]);
     expect(screen.getByLabelText("Tax lock date")).toBeDefined();
   });
 

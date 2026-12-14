@@ -1,5 +1,6 @@
 import { getPosSettings, updatePosSettings } from "../../services/creations/posSettingsService";
 import { EXPIRY_SALE_POLICIES, getExpirySalePolicy, saveExpirySalePolicy, type ExpirySalePolicy } from "../../services/inventory/expirySalePolicyService";
+import { getChequePosting, saveChequePosting, type ChequePostingModel } from "../../services/accounting/chequePostingService";
 import { getTaxSettings, saveTaxSettings } from "../../services/creations/taxSettingsService";
 import { hasPermission } from "../../utils/permissionAliases";
 import { getTenantTaxProfile } from "../../utils/taxLabels";
@@ -138,6 +139,14 @@ const taxLockAdapter: SelectAdapter = {
   save: async (value) => String(getLockValue(await saveTaxSettings({ tax_locked_until: value || null }))),
 };
 
+// GET/PUT /accounting-settings/cheque-posting (Admin.cheque_lifecycle_model). Backend restricts PUT to the
+// administrator, refuses "standard" unless released, and refuses switching off with cheques pending.
+const chequePostingAdapter: SelectAdapter = {
+  load: async () => String((await getChequePosting()).data?.data?.cheque_lifecycle_model ?? "legacy"),
+  save: async (value) =>
+    String((await saveChequePosting(value as ChequePostingModel)).data?.data?.cheque_lifecycle_model ?? value),
+};
+
 const totalRoundingAdapter: SelectAdapter = {
   load: async () => String((await getTaxSettings())?.data?.data?.total_rounding ?? "none"),
   save: async (value) =>
@@ -227,6 +236,24 @@ export const SETTINGS_REGISTRY: SettingEntry[] = [
     keywords: ["tax", "lock", "period", "close", "filing", "return"],
     permission: "TAX_MASTER",
     adapter: taxLockAdapter,
+    adminOnlyEdit: true,
+  },
+  {
+    id: "cheque-posting",
+    kind: "select",
+    category: "accounting",
+    group: "Banking",
+    label: "Cheque / PDC posting",
+    description:
+      "With clearing, a cheque sits in Cheques in Hand or Cheques Issued and reaches the bank only when marked cleared, never before its date. Applies to new entries.",
+    scope: "admin-policy",
+    keywords: ["cheque", "pdc", "post dated", "clearing", "bank"],
+    permission: "TAX_MASTER",
+    adapter: chequePostingAdapter,
+    options: [
+      { value: "legacy", label: "Post to bank immediately" },
+      { value: "standard", label: "Post to bank on clearance" },
+    ],
     adminOnlyEdit: true,
   },
   // ---------------------------------------------------------------- General
