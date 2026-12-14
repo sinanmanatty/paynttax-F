@@ -726,11 +726,21 @@ function CustomThermalReceipt({
 
   return (
     <div className="flex justify-center bg-[#f4f7fb] p-5">
+      {/* Custom (designer) receipts print like the built-in thermal layouts:
+          Arial, pure black, heavy weight. Thermal heads render 400-500 weight
+          and grey text faint/dithered, which is why designer-saved receipts
+          looked lighter than the built-in ones. */}
       <div
+        data-thermal-custom="sheet"
         className="relative bg-white text-black shadow-sm overflow-hidden"
         style={{
           width: `${targetWidthCm * scale}px`,
           minHeight: `${maxContentY * scale}px`,
+          fontFamily: "Arial, Helvetica, sans-serif",
+          fontWeight: 700,
+          color: "#000",
+          WebkitPrintColorAdjust: "exact",
+          printColorAdjust: "exact",
         }}
       >
         {safeElements.map((element) => {
@@ -766,7 +776,7 @@ function CustomThermalReceipt({
             return (
               <div
                 key={element.id}
-                className="absolute flex items-center justify-center border border-slate-300 text-[8px]"
+                className="absolute flex items-center justify-center border border-black text-[8px]"
                 style={{
                   left: `${element.x * hScale * scale}px`,
                   top: `${element.y * scale}px`,
@@ -802,7 +812,7 @@ function CustomThermalReceipt({
                 top: `${element.y * scale}px`,
                 width: element.width ? `${element.width * hScale * scale}px` : undefined,
                 fontSize: `${element.fontSize || 8}px`,
-                fontWeight: element.bold ? 800 : 500,
+                fontWeight: element.bold ? 900 : 700,
                 textAlign: element.align || "left",
               }}
             >
@@ -862,18 +872,18 @@ function CustomThermalTable({
             {items.map((item, index) => (
               <tr
                 key={`${item.name}-${index}`}
-                className="border-b border-dotted border-slate-300"
+                className="border-b border-dashed border-black"
               >
                 <td className="py-1 px-1 text-left align-top">
-                  <div className="font-medium break-words leading-tight">
+                  <div className="font-bold break-words leading-tight">
                     {item.name || item.description || "-"}
                   </div>
                   {item.description && item.name && item.description !== item.name && (
-                    <div className="text-[7px] text-slate-500 break-words mt-0.5">
+                    <div className="text-[7px] text-black break-words mt-0.5">
                       {item.description}
                     </div>
                   )}
-                  <div className="text-[7.5px] text-slate-600 mt-0.5">
+                  <div className="text-[7.5px] text-black mt-0.5">
                     {item.qty ?? 0} × {formatAmount(item.price, currency)}
                   </div>
                 </td>
@@ -954,7 +964,7 @@ function CustomThermalTable({
           {items.map((item, index) => (
             <tr
               key={`${item.name}-${index}`}
-              className="border-b border-dotted border-slate-300"
+              className="border-b border-dashed border-black"
             >
               {normalizedColumns.map((column) => {
                 const widthPercent =

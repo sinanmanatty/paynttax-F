@@ -1368,7 +1368,7 @@ export default function ThermalDesignerPage() {
                         ? `${element.width * SCALE}px`
                         : undefined,
                       fontSize: `${element.fontSize || 8}px`,
-                      fontWeight: element.bold ? 800 : 500,
+                      fontWeight: element.bold ? 900 : 700, // same as the printed receipt
                       textAlign: element.align || "left",
                     }}
                   >
