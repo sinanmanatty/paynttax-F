@@ -25,8 +25,8 @@ import {
   offlineBlockReason,
   queueOfflineBill,
 } from "../../offline/offlineBilling";
-import { buildOfflineReceipt } from "../../offline/offlineReceipt";
-import { printRawEscPos } from "../../utils/PrintService";
+import { buildOfflineReceiptHtml, OFFLINE_RECEIPT_CSS } from "../../offline/offlineReceipt";
+import { printHtmlDocument } from "../../utils/printHtml";
 import { getKotById } from "../../services/creations/kotMasterService";
 import { todayLocalDate } from "../../utils/localDate";
 import { currencyDecimals, paymentSlack, roundMoney } from "../../utils/money";
@@ -599,8 +599,8 @@ export default function POSPaymentPage({
     if (printAfterSave) {
       let company: string | undefined;
       try { company = JSON.parse(localStorage.getItem("user") || "null")?.company_name || undefined; } catch { /* ignore */ }
-      void printRawEscPos(
-        buildOfflineReceipt({
+      void printHtmlDocument(
+        buildOfflineReceiptHtml({
           companyName: company,
           invoiceNo: queued.invoiceNo,
           invoiceDate,
@@ -609,6 +609,8 @@ export default function POSPaymentPage({
           adjustmentAmount: request.payload.adjustment_amount,
           paymentMethod: request.payload.payment_method,
         }),
+        72,
+        OFFLINE_RECEIPT_CSS,
       );
     }
     onSaved?.();

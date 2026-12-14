@@ -3,34 +3,17 @@
 // "category" = one slip per garment category, "none" = no token slip (receipt only).
 // Orders made before token modes ("piece") still print one tag per garment.
 // Uses ONLY the existing print settings (thermalReceiptWidth, thermalShowQrCode,
-// barcode label size) and the existing QZ Tray raw printing (printRawEscPos).
-// Printer and scanner capabilities are NOT assumed (Q1/Q2 pending hardware
-// verification): barcode on/off and the tag output are Laundry Settings, and a
-// receipt QR is only sent as the printer's native ESC/POS QR command.
+// barcode label size). Everything prints as HTML through the browser print dialog.
+// Printer and scanner capabilities are NOT assumed: barcode on/off and the tag
+// output are Laundry Settings.
 import JsBarcode from "jsbarcode";
-import { printRawEscPos } from "./PrintService";
+import { printHtmlDocument } from "./printHtml";
+import { qrSvg } from "./qrSvg";
 import { resolveTokenPrint, type LayoutBlock, type TokenPrintConfig } from "./tokenPrintProfiles";
 import { currencyDecimals, roundNearest, settledWithin } from "./money";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
-
-const ESC = "\x1B";
-const GS = "\x1D";
-export const CMD = {
-  init: `${ESC}@`,
-  codePage: `${ESC}t\x00`,
-  left: `${ESC}a\x00`,
-  center: `${ESC}a\x01`,
-  boldOn: `${ESC}E\x01`,
-  boldOff: `${ESC}E\x00`,
-  normal: `${GS}!\x00`,
-  double: `${GS}!\x11`,
-  tall: `${GS}!\x01`,
-  big: `${GS}!\x33`,
-  cut: `${ESC}i`,
-  feed: (n: number) => `${ESC}d${String.fromCharCode(n)}`,
-};
 
 export function columnsFor(width: string | null | undefined): number {
   return String(width || "").startsWith("80") ? 48 : 32;
@@ -44,151 +27,9 @@ export function ascii(text: unknown): string {
     .replace(/[–—]/g, "-")
     .replace(/[^\x20-\x7E\n]/g, "");
 }
-
-const pad = (text: string, width: number) => (text.length >= width ? text.slice(0, width) : text + " ".repeat(width - text.length));
-const padLeft = (text: string, width: number) => (text.length >= width ? text.slice(0, width) : " ".repeat(width - text.length) + text);
 const money = (value: unknown) => Number(value || 0).toFixed(currencyDecimals());
 
-export function wrap(text: string, width: number): string[] {
-  const out: string[] = [];
-  for (const paragraph of ascii(text).split("\n")) {
-    let line = "";
-    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
-      if ((line + " " + word).trim().length > width) {
-        if (line) out.push(line);
-        line = word.length > width ? word.slice(0, width) : word;
-      } else {
-        line = (line + " " + word).trim();
-      }
-    }
-    out.push(line);
-  }
-  return out;
-}
-
-const rule = (cols: number) => "-".repeat(cols);
-const twoCol = (left: string, right: string, cols: number) =>
-  pad(ascii(left), cols - Math.max(right.length, 1) - 1) + " " + padLeft(ascii(right), Math.max(right.length, 1));
-
-function code128(data: string): string {
-  const payload = `{B${data}`;
-  return `${GS}h\x50${GS}w\x02${GS}H\x00${GS}k\x49${String.fromCharCode(payload.length)}${payload}`;
-}
-
-function nativeQr(data: string): string {
-  const len = data.length + 3;
-  const pL = String.fromCharCode(len % 256);
-  const pH = String.fromCharCode(Math.floor(len / 256));
-  return (
-    `${GS}(k\x04\x00\x31\x41\x32\x00` + // model 2
-    `${GS}(k\x03\x00\x31\x43\x05` + // module size 5
-    `${GS}(k\x03\x00\x31\x45\x31` + // error correction M
-    `${GS}(k${pL}${pH}\x31\x50\x30${data}` + // store
-    `${GS}(k\x03\x00\x31\x51\x30` // print
-  );
-}
-
-export function buildReceiptEscPos(payload: Any): string {
-  const r = payload.receipt;
-  const thermal = payload.print?.thermal || {};
-  const company = payload.print?.company || {};
-  const cols = columnsFor(thermal.thermalReceiptWidth);
-  const wide = cols >= 48;
-  const out: string[] = [CMD.init, CMD.codePage, CMD.center, CMD.boldOn];
-  if (!thermal.hideThermalHeader) {
-    out.push(`${ascii(company.name || thermal.thermalHeaderText || "")}\n`, CMD.boldOff);
-    for (const line of wrap(company.address || "", cols)) if (line) out.push(`${line}\n`);
-    if (company.phone) out.push(`Ph ${ascii(company.phone)}\n`);
-    if (company.tax_number) out.push(`${taxNumberText(payload)}\n`);
-  }
-  out.push(CMD.boldOff, `${rule(cols)}\n`);
-  if ((r.tokens || []).length) {
-    out.push("TOKENS\n", CMD.left);
-    for (const t of r.tokens) out.push(CMD.double, `${ascii(t.token)} `, CMD.normal, `${ascii(t.label)} x${t.pieces}\n`);
-    out.push(CMD.center);
-  } else if (r.token) {
-    out.push("TOKEN\n", CMD.big, `${ascii(r.token)}\n`, CMD.normal);
-  } else {
-    out.push("ORDER\n", CMD.double, `${ascii(r.order_no)}\n`, CMD.normal);
-  }
-  out.push(`${rule(cols)}\n`, CMD.left);
-  out.push(`${twoCol(`Order: ${r.order_no}`, r.invoice_no ? `Inv: ${r.invoice_no}` : "", cols)}\n`);
-  out.push(`In : ${ascii(String(r.received_at || "").replace("T", " "))}\n`);
-  out.push(CMD.boldOn, `Due: ${ascii(String(r.promised_at || "").replace("T", " "))}\n`, CMD.boldOff);
-  out.push(`Cust: ${ascii(r.customer_name)}\n`, `Mob : ${ascii(r.customer_mobile)}\n`, `${rule(cols)}\n`);
-  if (wide) out.push(`${pad("Item / Service", 26)}${padLeft("Qty", 5)}${padLeft("Rate", 8)}${padLeft("Amt", 9)}\n`);
-  else out.push(`${pad("Item / Service", 18)}${padLeft("Qty", 5)}${padLeft("Amt", 9)}\n`);
-  for (const line of r.lines || []) {
-    const qty = Number(line.qty) % 1 ? Number(line.qty).toFixed(3) : String(Number(line.qty));
-    const name = ascii(line.description);
-    if (wide) {
-      out.push(`${pad(name, 26)}${padLeft(qty, 5)}${padLeft(money(line.rate), 8)}${padLeft(money(line.amount), 9)}\n`);
-      if (name.length > 26) out.push(`  ${name.slice(26, 26 + cols - 2)}\n`);
-    } else {
-      out.push(`${pad(name, 18)}${padLeft(qty, 5)}${padLeft(money(line.amount), 9)}\n`);
-      if (name.length > 18) out.push(`  ${name.slice(18, 18 + cols - 2)}\n`);
-    }
-  }
-  for (const addon of r.addons || []) out.push(`${twoCol(`+ ${addon.name} x${Number(addon.qty)}`, money(addon.amount), cols)}\n`);
-  out.push(`${rule(cols)}\n`);
-  out.push(`${twoCol(`Pieces: ${r.pieces_total}   Total`, money(r.grand_total), cols)}\n`);
-  if (Number(r.discount_amount)) out.push(`${twoCol("Discount", money(r.discount_amount), cols)}\n`);
-  out.push(`${twoCol(`Tax (${r.tax_mode === "inclusive" ? "incl" : "excl"})`, money(r.tax_amount), cols)}\n`);
-  out.push(`${twoCol("Paid", money(r.paid), cols)}\n`, CMD.boldOn, `${twoCol("BALANCE", money(r.balance), cols)}\n`, CMD.boldOff);
-  if ((r.conditions || []).length) {
-    out.push(`${rule(cols)}\n`, "Noted at receipt (pre-existing):\n");
-    for (const c of r.conditions) {
-      const notes = (c.conditions || []).map((x: Any) => [x.type, x.location].filter(Boolean).join(" - ")).join(", ");
-      for (const line of wrap(`#${String(c.piece_seq).padStart(2, "0")} ${c.garment_label}: ${notes}`, cols)) out.push(`${line}\n`);
-    }
-  }
-  out.push(`${rule(cols)}\n`, CMD.center);
-  if (thermal.thermalShowQrCode && r.qr) out.push(nativeQr(r.qr), "\n");
-  else out.push(CMD.double, `${ascii(r.order_no)}\n`, CMD.normal);
-  for (const line of wrap(collectText(r), cols)) out.push(`${line}\n`);
-  out.push(CMD.left);
-  for (const line of wrap(r.terms || "", cols)) out.push(`${line}\n`);
-  if (!thermal.hideThermalFooter && thermal.thermalFooterText) out.push(CMD.center, `${ascii(thermal.thermalFooterText)}\n`, CMD.left);
-  out.push(CMD.feed(4), CMD.cut);
-  return out.join("");
-}
-
-export function buildTagsEscPos(payload: Any, reprint = false): string {
-  const thermal = payload.print?.thermal || {};
-  const cols = columnsFor(thermal.thermalReceiptWidth);
-  const barcode = payload.settings?.tag_barcode !== false;
-  const out: string[] = [CMD.init, CMD.codePage];
-  for (const tag of payload.tags || []) {
-    const seq = `${String(tag.piece_seq).padStart(2, "0")}/${tag.pieces_total}${reprint ? " R" : ""}`;
-    out.push(CMD.left, CMD.double, `${ascii(tag.token)} `, CMD.normal, `${twoCol(ascii(tag.order_no), seq, cols - 8)}\n`);
-    out.push(CMD.boldOn, `${ascii(tag.garment_label).toUpperCase()}\n`, CMD.boldOff);
-    out.push(`${ascii(tag.service).slice(0, cols)}\n`);
-    out.push(`${twoCol(`Due ${ascii(String(tag.due || "").replace("T", " ").slice(5, 16))}`, ascii(tag.branch_name || ""), cols)}\n`);
-    if (barcode) out.push(CMD.center, code128(tag.tag_code), "\n", ascii(tag.tag_code), "\n", CMD.left);
-    else out.push(CMD.center, CMD.double, `${ascii(tag.tag_code)}\n`, CMD.normal, CMD.left);
-    if ((tag.conditions || []).length) out.push(`! ${ascii(tag.conditions.join(", ")).slice(0, cols - 2)}\n`);
-    out.push(CMD.feed(3), CMD.cut);
-  }
-  return out.join("");
-}
-
-export function buildTokensEscPos(payload: Any, reprint = false): string {
-  const thermal = payload.print?.thermal || {};
-  const cols = columnsFor(thermal.thermalReceiptWidth);
-  const out: string[] = [CMD.init, CMD.codePage];
-  for (const t of payload.tokens || []) {
-    out.push(CMD.center, "TOKEN", t.count > 1 ? ` ${t.seq}/${t.count}` : "", reprint ? " R" : "", "\n");
-    out.push(CMD.big, `${ascii(t.token)}\n`, CMD.normal, CMD.boldOn, `${ascii(t.label).toUpperCase()} - ${t.pieces} pcs\n`, CMD.boldOff);
-    out.push(CMD.left, `${ascii(t.order_no)}\n`);
-    for (const item of t.items || []) out.push(`${twoCol(ascii(item.label), `x${Number(item.qty)}`, cols)}\n`);
-    out.push(`${twoCol(`Due ${ascii(String(t.due || "").replace("T", " ").slice(5, 16))}`, ascii(t.branch_name || ""), cols)}\n`);
-    if (t.customer_mobile) out.push(`${ascii(t.customer_mobile)}\n`);
-    out.push(CMD.feed(3), CMD.cut);
-  }
-  return out.join("");
-}
-
-// ── Browser fallback (existing OS print dialog) ──────────────────────────────
+// ── HTML slips ──────────────────────────────
 
 function collectText(r: Any): string {
   return r.token || (r.tokens || []).length ? "Show this receipt or token to collect." : "Show this receipt to collect.";
@@ -398,7 +239,9 @@ const SLIP_CSS = (cfg: TokenPrintConfig) => `
       .slip .bar { text-align: center; margin-top: 1.5mm; } .slip .bar svg { margin: 0 auto; }
       .slip .code { text-align: center; font-size: 0.9em; letter-spacing: 0.1em; }
       .slip .terms { font-size: 0.8em; font-weight: 600; text-align: left; margin-top: 1.2mm; overflow-wrap: anywhere; }
-      .slip .escprev .bar { margin: 0.5mm 0; } .slip .esc-cut { border-top: 1px dashed #999; margin-top: 2mm; }
+      .slip .txt { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.2; }
+      .slip .txt.strong { font-weight: 800; -webkit-text-stroke: 0.25px #000; }
+      .slip .note.due { font-size: 1.3em; }
       .slip .row2 { display: flex; justify-content: space-between; gap: 1.5mm; } .slip .row2 > span:last-child { text-align: right; }
       .slip .note { text-align: center; font-weight: 800; margin-top: 1.2mm; overflow-wrap: anywhere; }
       .slip .copy { text-align: center; font-size: 0.85em; margin-top: 1mm; }
@@ -407,7 +250,19 @@ const SLIP_CSS = (cfg: TokenPrintConfig) => `
       .slip table.bill th:first-child, .slip table.bill td:first-child { text-align: left; overflow-wrap: anywhere; }
       .slip table.bill td { vertical-align: top; padding: 0.3mm 0; }
       .slip table.bill td.n { text-align: right; white-space: nowrap; padding-left: 1.5mm; }
-      .slip table.bill th:nth-child(2), .slip table.bill td:nth-child(2) { text-align: center; }`;
+      .slip table.bill th.q, .slip table.bill td.q { text-align: center; }
+      .slip .part.al-left > * { text-align: left; } .slip .part.al-center > * { text-align: center; } .slip .part.al-right > * { text-align: right; }
+      .slip .part.al-left svg, .slip .part.al-left img { margin-left: 0; margin-right: auto; }
+      .slip .part.al-right svg, .slip .part.al-right img { margin-left: auto; margin-right: 0; }
+      .slip .part.w-bold, .slip .part.w-bold * { font-weight: 900; -webkit-text-stroke: 0.25px #000; }
+      .slip .part.w-normal, .slip .part.w-normal * { font-weight: 500; -webkit-text-stroke: 0; }
+      .slip .logo img { display: block; margin: 0 auto; max-width: 100%; max-height: 20mm; }
+      .slip .qr svg { display: block; margin: 1mm auto 0; width: 24mm; height: 24mm; }
+      .slip hr.dashed { border-top: 2px dashed #000; } .slip hr.double { border-top: 4px double #000; }
+      .slip .row { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1.5mm; }
+      .slip .row > .cell { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+      .slip .row > .cell.stretch { flex: 1 1 0; }
+      .slip .row > .cell.ar { margin-left: auto; } .slip .row > .cell.ac { margin-left: auto; margin-right: auto; }`;
 
 const kv = (label: string, value: unknown, strong = false) =>
   value === null || value === undefined || value === ""
@@ -518,56 +373,14 @@ function totalRows(r: Any, totalLabel: string, india = true): TotalRow[] {
   return rows;
 }
 
-/** Text centred in a fixed-width column (QTY sits under its header). */
-const centre = (text: string, width: number) => {
-  if (text.length >= width) return text.slice(0, width);
-  const left = Math.ceil((width - text.length) / 2);
-  return " ".repeat(left) + text + " ".repeat(width - text.length - left);
-};
-
-/** Bill table: ITEM | QTY | RATE | AMT. Narrow paper (58 mm) falls back to two lines per item. */
-function billTableEsc(r: Any, cols: number): string[] {
-  const rows = billRows(r);
-  if (!rows.length) return [];
-  const out: string[] = [`${rule(cols)}\n`];
-  if (cols >= 40) {
-    const nameW = cols - 27;
-    out.push(CMD.boldOn, `${pad("ITEM", nameW)}${centre("QTY", 6)}${padLeft("RATE", 9)}${padLeft("AMT", 12)}\n`, CMD.boldOff, `${rule(cols)}\n`);
-    for (const l of rows) {
-      const parts = wrap(l.description, nameW - 1);
-      out.push(`${pad(parts[0] || "", nameW)}${centre(rowQty(l), 6)}${padLeft(money(l.rate), 9)}${padLeft(money(l.amount), 12)}\n`);
-      for (const part of parts.slice(1)) out.push(`  ${part}\n`);
-    }
-  } else {
-    out.push(CMD.boldOn, `${twoCol("ITEM", "AMOUNT", cols)}\n`, CMD.boldOff);
-    for (const l of rows) {
-      for (const line of wrap(l.description, cols)) if (line) out.push(`${line}\n`);
-      out.push(`${twoCol(`  ${rowQty(l)} x ${money(l.rate)}`, money(l.amount), cols)}\n`);
-    }
-  }
-  return out;
-}
-
-function totalsEsc(r: Any, cols: number, totalLabel: string, india = true): string[] {
-  const out: string[] = [`${rule(cols)}\n`];
-  let others = false;
-  for (const row of totalRows(r, totalLabel, india)) {
-    if (row.strong) {
-      if (others) out.push(`${rule(cols)}\n`);
-      out.push(CMD.boldOn, `${twoCol(row.label, row.value, cols)}\n`, CMD.boldOff, `${rule(cols)}\n`);
-    } else {
-      others = true;
-      out.push(`${twoCol(row.label, row.value, cols)}\n`);
-    }
-  }
-  return out;
-}
-
-function billTableHtml(r: Any): string {
+function billTableHtml(r: Any, b?: LayoutBlock): string {
   const rows = billRows(r);
   if (!rows.length) return "";
-  return `<hr/><table class="bill"><thead><tr><th>ITEM</th><th>QTY</th><th>RATE</th><th>AMT</th></tr></thead><tbody>${rows.map((l) =>
-    `<tr><td>${esc(l.description)}</td><td class="n">${esc(rowQty(l))}</td><td class="n">${money(l.rate)}</td><td class="n">${money(l.amount)}</td></tr>`).join("")}</tbody></table>`;
+  const head = (key: string, fallback: string) => esc(b?.labels?.[key] || fallback);
+  const qty = !b?.hideQty;
+  const rate = !b?.hideRate;
+  return `<hr/><table class="bill"><thead><tr><th>${head("item", "ITEM")}</th>${qty ? `<th class="q">${head("qty", "QTY")}</th>` : ""}${rate ? `<th>${head("rate", "RATE")}</th>` : ""}<th>${head("amt", "AMT")}</th></tr></thead><tbody>${rows.map((l) =>
+    `<tr><td>${esc(l.description)}</td>${qty ? `<td class="n q">${esc(rowQty(l))}</td>` : ""}${rate ? `<td class="n">${money(l.rate)}</td>` : ""}<td class="n">${money(l.amount)}</td></tr>`).join("")}</tbody></table>`;
 }
 
 function totalsHtml(r: Any, totalLabel: string, india = true): string {
@@ -619,7 +432,7 @@ export function buildTokenSlipHtml(payload: Any, opts: { reprint?: boolean } = {
   const cfg = tokenConfig(payload);
   setClock(payload);
   if (customBlocks(cfg, "bag")) {
-    const one = () => `<div class="slip" data-laundry-print="token-slip" data-layout="custom">${escToHtml(renderBlocksEsc(payload, customBlocks(cfg, "bag")!, "bag", !!opts.reprint), cfg)}</div>`;
+    const one = () => `<div class="slip" data-laundry-print="token-slip" data-layout="custom">${renderBlocksHtml(payload, customBlocks(cfg, "bag")!, "bag", !!opts.reprint)}</div>`;
     return cfg.copies === 2 ? one() + one() : one();
   }
   const head = slipHeadline(r);
@@ -669,7 +482,7 @@ export function buildOrderReceiptHtml(payload: Any, opts: { reprint?: boolean } 
   const cfg = tokenConfig(payload);
   setClock(payload);
   const custom = customBlocks(cfg, "receipt");
-  if (custom) return `<div class="slip" data-laundry-print="order-receipt" data-layout="custom">${escToHtml(renderBlocksEsc(payload, custom, "receipt", !!opts.reprint), cfg)}</div>`;
+  if (custom) return `<div class="slip" data-laundry-print="order-receipt" data-layout="custom">${renderBlocksHtml(payload, custom, "receipt", !!opts.reprint)}</div>`;
   const head = slipHeadline(r);
   const due = dueInfo(r);
   const barcode = showBarcode(cfg) && r.order_no ? `<div class="bar">${tagBarcodeSvg(String(r.order_no), 0.3, 9)}</div><div class="code">${esc(r.order_no)}</div>` : "";
@@ -764,322 +577,192 @@ export function buildPaymentReceiptHtml(payload: Any, payment: Any, opts: { repr
     </div>`;
 }
 
-/** "Label    value" rows. wrap() collapses spaces, so only the value is wrapped (hanging indent). */
-const kvLines = (label: string, value: unknown, cols: number): string[] =>
-  value === null || value === undefined || value === ""
-    ? []
-    : wrap(String(value), Math.max(cols - 9, 8)).map((line, i) => `${i === 0 ? pad(label, 9) : " ".repeat(9)}${line}`);
+/* ── Custom layouts in the browser: same Arial classes as the presets (thin monospace printed badly) ── */
 
-/** Feed enough paper for the last line to clear the cutter (about 19 mm), then cut. */
-const slipEnd = () => [CMD.feed(5), CMD.cut];
+const amtRow = (label: string, value: string, big = false) =>
+  `<div class="amt${big ? " big" : ""}"><span>${esc(label)}</span><span>${value}</span></div>`;
 
-/** Shop name (double size when it fits), phone; full header adds address and tax number. Centred. */
-function shopHeaderEsc(payload: Any, cols: number, full: boolean): string[] {
-  const company = payload.print?.company || {};
-  const name = ascii(shopName(payload)).trim();
-  const out: string[] = [CMD.center];
-  if (name && name.length * 2 <= cols) out.push(CMD.boldOn, CMD.double, `${name}\n`, CMD.normal, CMD.boldOff);
-  else {
-    out.push(CMD.boldOn);
-    for (const line of wrap(name, cols)) if (line) out.push(`${line}\n`);
-    out.push(CMD.boldOff);
-  }
-  if (full) for (const line of wrap(company.address || "", cols)) if (line) out.push(`${line}\n`);
-  if (company.phone) out.push(`Ph ${ascii(company.phone)}\n`);
-  if (full) for (const line of wrap(taxNumberText(payload), cols)) if (line) out.push(`${line}\n`);
-  return out;
+/** A styled free-text block. Every weight stays heavy for thermal heads; "bold" adds a stroke on top. */
+function styledTextHtml(b: LayoutBlock): string {
+  const text = String(b.text ?? "").trim();
+  if (!text) return "";
+  const size = b.size === "double" ? "1.8em" : b.size === "tall" ? "1.3em" : "1em";
+  return `<div class="txt${b.bold ? " strong" : ""}" style="text-align:${b.align || "left"};font-size:${size}">${esc(text)}</div>`;
 }
 
-/** One item row: label wrapped to the paper, quantity right-aligned on the first line. */
-function itemRowsEsc(label: string, qty: string, cols: number): string[] {
-  const parts = wrap(label, Math.max(cols - qty.length - 1, 8));
-  const rows = [twoCol(parts[0] || "", qty, cols)];
-  for (const part of parts.slice(1)) rows.push(`  ${part}`);
+/** Saved shop logo (Print Settings); only an embedded image is ever placed in the page. */
+const logoHtml = (payload: Any) => {
+  const src = String(payload.print?.thermal?.thermalLogo || "");
+  return /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(src) ? `<div class="logo"><img src="${src}" alt=""/></div>` : "";
+};
+
+/** HTML of one custom block; the same content and order as blockEsc() sends to a raw printer. */
+function blockHtml(b: LayoutBlock, payload: Any, slip: "receipt" | "bag"): string {
+  const r = payload.receipt || {};
+  const cfg = tokenConfig(payload);
+  const head = slipHeadline(r);
+  const orderSlip = head.title === "ORDER SLIP";
+  const label = (key: string, fallback: string) => b.labels?.[key] || fallback;
+  switch (b.type) {
+    case "logo": return logoHtml(payload);
+    case "qr": {
+      const svg = qrSvg(String(b.text ?? "").trim() || String(r.order_no || ""));
+      return svg ? `<div class="qr">${svg}</div>` : "";
+    }
+    case "line": return `<hr class="${b.lineStyle || "solid"}"/>`;
+    case "shop_name": return `<div class="shop">${esc(shopName(payload))}</div>`;
+    case "shop_address": return payload.print?.company?.address ? `<div class="addr">${esc(payload.print.company.address)}</div>` : "";
+    case "shop_phone": return payload.print?.company?.phone ? `<div class="phone">Ph ${esc(payload.print.company.phone)}</div>` : "";
+    case "shop_gstin": return taxNumberText(payload) ? `<div class="phone">${esc(taxNumberText(payload))}</div>` : "";
+    case "token_head": return `<div class="kind">${orderSlip ? "ORDER" : esc(label("token", head.title))} ${esc(head.big)}</div>`;
+    case "token_big":
+      return `<div class="kind">${orderSlip ? head.title : esc(label("token", head.title))}</div><div class="tok${orderSlip ? " order" : ""}">${esc(head.big)}</div>`
+        + head.extra.map((t) => `<div class="it"><span>${esc(t.token)} ${esc(t.label)}</span><span>${esc(t.pieces)} pcs</span></div>`).join("");
+    case "token_date": return slipDate(r) ? `<div class="tdate">${esc(slipDate(r))}</div>` : "";
+    case "order_no": return !orderSlip && r.order_no ? `<div>${esc(r.order_no)}</div>` : "";
+    case "due_line": return `<div><b>${esc(label("due", "Due:"))} ${esc(dueShort(r.promised_at))}</b></div>`;
+    case "order_row": return orderSlip ? "" : kv("Order", r.order_no);
+    case "name_row": return kv("Name", r.customer_name);
+    case "mobile_row": return cfg.show_mobile ? kv("Mobile", r.customer_mobile) : "";
+    case "received_row": return kv("Received", shortDate(r.received_at));
+    case "delivery_row": return kv("Delivery", shortDate(r.promised_at), true);
+    case "customer_name": return r.customer_name ? `<div>${esc(r.customer_name)}</div>` : "";
+    case "customer_mobile": return cfg.show_mobile && r.customer_mobile ? `<div>(${esc(r.customer_mobile)})</div>` : "";
+    case "tax_lines": return totalRows(r, "TOTAL", isIndia(payload)).filter((row) => !row.strong).map((row) => amtRow(row.label, row.value)).join("");
+    case "grand_total": return amtRow(label("total", "TOTAL"), money(r.grand_total), true);
+    case "tax_short": return compactTotals(payload, r).map((row) => amtRow(row.label, row.value)).join("");
+    case "total_short":
+      return `<div class="amt big"><span>Pcs: ${esc(r.pieces_total ?? "")} &nbsp; ${esc(label("total", "TOTAL"))}</span><span>${money(r.grand_total)}</span></div>`;
+    case "paid_line": {
+      const due = dueInfo(r);
+      return due.state ? amtRow(label("paid", due.paidLabel), money(due.paid)) : "";
+    }
+    case "balance_line": {
+      const due = dueInfo(r);
+      return due.state ? amtRow(label("balance", "BALANCE DUE"), money(due.balance), true) : "";
+    }
+    case "pay_stamp": return dueInfo(r).state ? `<div class="state">${dueInfo(r).stamp}</div>` : "";
+    case "shop": return shopHeaderHtml(payload, true);
+    case "shop_short": {
+      const company = payload.print?.company || {};
+      const taxNo = slip === "receipt" && Number(r.tax_amount) > 0 ? taxNumberText(payload) : "";
+      const sub = [company.phone ? `Ph ${company.phone}` : "", taxNo].filter(Boolean).join(" | ");
+      return `<div class="shop">${esc(shopName(payload))}</div>${sub ? `<div class="phone">${esc(sub)}</div>` : ""}`;
+    }
+    case "title":
+    case "text": return styledTextHtml(b);
+    case "token":
+      return `<div class="kind">${orderSlip ? head.title : esc(label("token", head.title))}</div><div class="tok${orderSlip ? " order" : ""}">${esc(head.big)}</div><div class="tdate">${esc(slipDate(r))}</div>`
+        + head.extra.map((t) => `<div class="it"><span>${esc(t.token)} ${esc(t.label)}</span><span>${esc(t.pieces)} pcs</span></div>`).join("");
+    case "token_line":
+      return `<div class="kind">${orderSlip ? "ORDER" : esc(label("token", head.title))} ${esc(head.big)}</div>`
+        + `<div class="row2"><span>${orderSlip ? "" : esc(r.order_no || "")}</span><span><b>${esc(label("due", "Due:"))} ${esc(dueShort(r.promised_at))}</b></span></div>`;
+    case "due": return `<div class="note due">${esc(label("due", "Due:"))} ${esc(dueShort(r.promised_at))}</div>`;
+    case "details":
+      return [
+        orderSlip ? "" : kv("Order", r.order_no), kv("Name", r.customer_name), cfg.show_mobile ? kv("Mobile", r.customer_mobile) : "",
+        kv("Received", shortDate(r.received_at)), kv("Delivery", shortDate(r.promised_at), true),
+      ].join("");
+    case "customer_line": {
+      const who = `${r.customer_name || ""}${cfg.show_mobile && r.customer_mobile ? ` (${r.customer_mobile})` : ""}`;
+      return who ? `<div>${esc(who)}</div>` : "";
+    }
+    case "items": {
+      if (slip === "receipt") return billTableHtml(r, b);
+      const { items, more } = slipItems(r);
+      if (!cfg.show_items || !items.length) return "";
+      return items.map((i) => `<div class="it"><span>${esc(i.label)}</span><span>${esc(i.qty)}</span></div>`).join("") + (more ? `<div>+ ${more} more</div>` : "");
+    }
+    case "pieces": return kv(label("pieces", "Pieces"), r.pieces_total, true);
+    case "totals": {
+      const rows = totalRows(r, label("total", "TOTAL"), isIndia(payload));
+      return rows.map((row) => (row.strong && rows.length > 1 ? "<hr/>" : "") + amtRow(row.label, row.value, row.strong)).join("") + "<hr/>";
+    }
+    case "totals_short":
+      return compactTotals(payload, r).map((row) => amtRow(row.label, row.value)).join("")
+        + `<div class="amt big"><span>Pcs: ${esc(r.pieces_total ?? "")} &nbsp; ${esc(label("total", "TOTAL"))}</span><span>${money(r.grand_total)}</span></div>`;
+    case "payment": {
+      const due = dueInfo(r);
+      if (!due.state) return "";
+      return amtRow(label("paid", due.paidLabel), money(due.paid)) + amtRow(label("balance", "BALANCE DUE"), money(due.balance), true) + `<div class="state">${due.stamp}</div>`;
+    }
+    case "barcode": return r.order_no ? `<div class="bar">${tagBarcodeSvg(String(r.order_no), 0.3, 9)}</div><div class="code">${esc(r.order_no)}</div>` : "";
+    case "terms": return termsHtml(r);
+    default: return "";
+  }
+}
+
+/** The part with its own size / alignment / weight (nothing added when all are automatic), then its lines. */
+function withDividers(b: LayoutBlock, body: string): string {
+  const cls = [b.textAlign ? `al-${b.textAlign}` : "", b.weight ? `w-${b.weight}` : ""].filter(Boolean).join(" ");
+  const size = Number(b.fontSize) > 0 ? ` style="font-size:${Number(b.fontSize)}px"` : "";
+  const part = body && (cls || size) ? `<div class="part${cls ? ` ${cls}` : ""}"${size}>${body}</div>` : body;
+  return `${b.dividerTop ? "<hr/>" : ""}${part}${b.dividerBottom ? "<hr/>" : ""}`;
+}
+
+/** Parts that span the line (amounts, tables, rows): a left offset indents them instead of shrinking them. */
+export const STRETCH_TYPES = new Set(["items", "line", "totals", "totals_short", "tax_lines", "tax_short", "grand_total", "total_short",
+  "payment", "paid_line", "balance_line", "pay_stamp", "details", "order_row", "name_row", "mobile_row", "received_row", "delivery_row", "terms"]);
+
+type PartBox = { className: string; style: { marginTop?: string; marginLeft?: string; width?: string; maxWidth?: string } };
+
+/** Where a part sits. Only margins and flex lines are used, so parts can never overlap however long the bill is. */
+export function partBox(b: LayoutBlock, inRow: boolean): PartBox {
+  const style: PartBox["style"] = {};
+  if (b.gap) style.marginTop = `${b.gap}px`;
+  if (b.x) {
+    style.marginLeft = `${b.x}%`;
+    if (!STRETCH_TYPES.has(b.type)) Object.assign(style, { width: "max-content", maxWidth: `${100 - b.x}%` });
+  }
+  const align = b.textAlign || (b.type === "title" || b.type === "text" ? b.align : "");
+  const classes = inRow ? ["cell", STRETCH_TYPES.has(b.type) ? "stretch" : "", !b.x && align === "right" ? "ar" : "", !b.x && align === "center" ? "ac" : ""] : [];
+  return { className: classes.filter(Boolean).join(" "), style };
+}
+
+/** Visible parts that print something, grouped into lines ("sameRow" joins the line above). */
+export function layoutRows(blocks: LayoutBlock[], bodyOf: (b: LayoutBlock) => string): { block: LayoutBlock; index: number; body: string }[][] {
+  const rows: { block: LayoutBlock; index: number; body: string }[][] = [];
+  let open = false;
+  blocks.forEach((block, index) => {
+    const body = block.visible ? bodyOf(block) : "";
+    if (!body) {
+      if (!block.sameRow) open = false;   // its followers start their own line
+      return;
+    }
+    if (block.sameRow && open) rows[rows.length - 1].push({ block, index, body });
+    else rows.push([{ block, index, body }]);
+    open = true;
+  });
   return rows;
 }
 
-/** Terms, left aligned, each point on its own line (wrapped lines indent under the point). */
-function termsEsc(r: Any, cols: number): string[] {
-  const out: string[] = [];
-  for (const term of termsLines(r)) wrap(term, cols - 2).forEach((line, i) => { if (line) out.push(`${i ? "  " : ""}${line}\n`); });
-  return out.length ? [CMD.left, ...out] : [];
+const boxHtml = (body: string, box: PartBox) => {
+  const style = Object.entries(box.style).map(([key, value]) => `${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}:${value}`).join(";");
+  return box.className || style ? `<div${box.className ? ` class="${box.className}"` : ""}${style ? ` style="${style}"` : ""}>${body}</div>` : body;
+};
+
+/** A custom slip for browser printing: every visible block in order, with its dividers. */
+function renderBlocksHtml(payload: Any, blocks: LayoutBlock[], slip: "receipt" | "bag", reprint: boolean): string {
+  const bodyOf = (b: LayoutBlock) => {
+    const body = blockHtml(b, payload, slip);
+    return body ? withDividers(b, body) : "";
+  };
+  const parts = layoutRows(blocks, bodyOf).map((row) => (row.length === 1
+    ? boxHtml(row[0].body, partBox(row[0].block, false))
+    : `<div class="row">${row.map((cell) => boxHtml(cell.body, partBox(cell.block, true))).join("")}</div>`));
+  return (reprint ? '<div class="note">- REPRINT -</div>' : "") + parts.join("");
 }
 
-export function buildTokenSlipEscPos(payload: Any, opts: { reprint?: boolean } = {}): string {
-  const r = payload.receipt || {};
-  const cfg = tokenConfig(payload);
+/** A whole custom receipt body (no reprint mark). */
+export function blockLayoutHtml(payload: Any, blocks: LayoutBlock[]): string {
   setClock(payload);
-  const custom = customBlocks(cfg, "bag");
-  if (custom) {
-    const one = () => renderBlocksEsc(payload, custom, "bag", !!opts.reprint) + slipEnd().join("");
-    return CMD.init + CMD.codePage + (cfg.copies === 2 ? one() + one() : one());
-  }
-  const cols = cfg.columns;
-  const heavy = "=".repeat(cols);
-  const head = slipHeadline(r);
-  const { items, more } = slipItems(r);
-  const title = `** STORE / BAG COPY **${opts.reprint ? " REPRINT" : ""}\n`;
-  const itemRows = () => {
-    const out: string[] = [];
-    if (!cfg.show_items || !items.length) return out;
-    out.push(`${rule(cols)}\n`);
-    for (const i of items) for (const row of itemRowsEsc(i.label, i.qty, cols)) out.push(`${row}\n`);
-    if (more) out.push(`+ ${more} more\n`);
-    return out;
-  };
-  const mini = () => {
-    const out: string[] = [CMD.center, title, `${head.title}\n`];
-    out.push(CMD.boldOn, CMD.big, `${ascii(head.big)}\n`, CMD.normal);
-    out.push(CMD.tall, `Due: ${dueShort(r.promised_at)}\n`, CMD.normal, CMD.boldOff, CMD.left);
-    out.push(`${twoCol(ascii(r.customer_name || "").slice(0, cols - 12), head.title === "ORDER SLIP" ? "" : ascii(r.order_no || ""), cols)}\n`);
-    out.push(...itemRows());
-    out.push(`${rule(cols)}\n`, CMD.boldOn, `${twoCol("Pcs", String(r.pieces_total ?? ""), cols)}\n`, CMD.boldOff, ...slipEnd());
-    return out.join("");
-  };
-  const standard = () => {
-    const out: string[] = [...shopHeaderEsc(payload, cols, false), CMD.boldOn, title, CMD.boldOff, `${heavy}\n`];
-    out.push(`${head.title}\n`);
-    out.push(CMD.boldOn, CMD.big, `${ascii(head.big)}\n`, CMD.normal, `${slipDate(r)}\n`, CMD.boldOff);
-    out.push(CMD.left);
-    for (const t of head.extra) out.push(`${twoCol(`${t.token} ${t.label}`, `${t.pieces} pcs`, cols)}\n`);
-    out.push(`${heavy}\n`);
-    const rows = [
-      ...(head.title === "ORDER SLIP" ? [] : kvLines("Order", r.order_no, cols)),
-      ...kvLines("Name", r.customer_name, cols),
-      ...(cfg.show_mobile ? kvLines("Mobile", r.customer_mobile, cols) : []),
-      ...kvLines("Received", shortDate(r.received_at), cols),
-    ];
-    for (const line of rows) out.push(`${line}\n`);
-    const delivery = kvLines("Delivery", shortDate(r.promised_at), cols);
-    if (delivery.length) out.push(CMD.boldOn, ...delivery.map((line) => `${line}\n`), CMD.boldOff);
-    out.push(...itemRows());
-    out.push(`${rule(cols)}\n`, CMD.boldOn, `${twoCol("Pieces", String(r.pieces_total ?? ""), cols)}\n`, CMD.boldOff, ...slipEnd());
-    return out.join("");
-  };
-  const one = isMini(cfg) ? mini : standard;
-  return CMD.init + CMD.codePage + (cfg.copies === 2 ? one() + one() : one());
-}
-
-export function buildPaymentReceiptEscPos(payload: Any, payment: Any, opts: { reprint?: boolean } = {}): string {
-  const r = payload.receipt || {};
-  setClock(payload);
-  const cfg = tokenConfig(payload);
-  const cols = cfg.columns;
-  const heavy = "=".repeat(cols);
-  const out: string[] = [CMD.init, CMD.codePage, ...shopHeaderEsc(payload, cols, true), `${heavy}\n`];
-  out.push(CMD.boldOn, `PAYMENT RECEIPT${opts.reprint ? " - REPRINT" : ""}\n`, CMD.boldOff, `${heavy}\n`, CMD.left);
-  const rows: [string, unknown][] = [
-    ["Receipt", paymentRef(r, payment)], ["Date", shortDate(payment.at_local)], ["Token", tokenText(r)],
-    ["Order", r.order_no], ["Name", r.customer_name], ["Mobile", r.customer_mobile],
-    ["Received", shortDate(r.received_at)], ["Delivery", shortDate(r.promised_at)],
-  ];
-  for (const [label, value] of rows) for (const line of kvLines(label, value, cols)) out.push(`${line}\n`);
-  out.push(...billTableEsc(r, cols), ...totalsEsc(r, cols, "Order total", isIndia(payload)));
-  out.push(CMD.boldOn, CMD.tall, `${twoCol("RECEIVED", money(payment.amount), cols)}\n`, CMD.normal, CMD.boldOff);
-  for (const line of kvLines("Method", methodText(payment.method), cols)) out.push(`${line}\n`);
-  out.push(`${twoCol("Paid before", money(payment.previously_paid), cols)}\n`);
-  out.push(CMD.boldOn, CMD.tall, `${twoCol("BALANCE", money(payment.balance_after), cols)}\n`, CMD.normal, CMD.boldOff);
-  out.push(CMD.center, CMD.boldOn, Number(payment.balance_after) <= settledWithin() ? "[ PAID IN FULL ]\n" : "[ PARTIALLY PAID ]\n", CMD.boldOff);
-  if (showBarcode(cfg) && r.order_no) out.push("\n", code128(String(r.order_no)), "\n", `${ascii(r.order_no)}\n`);
-  out.push(`${rule(cols)}\n`);
-  if (showTerms(cfg)) out.push(...termsEsc(r, cols));
-  out.push(CMD.center, CMD.boldOn, "Thank you, visit again\n", CMD.boldOff, CMD.left, ...slipEnd());
-  return out.join("");
-}
-
-export function buildOrderReceiptEscPos(payload: Any, opts: { reprint?: boolean } = {}): string {
-  const r = payload.receipt || {};
-  const cfg = tokenConfig(payload);
-  setClock(payload);
-  const custom = customBlocks(cfg, "receipt");
-  if (custom) return CMD.init + CMD.codePage + renderBlocksEsc(payload, custom, "receipt", !!opts.reprint) + slipEnd().join("");
-  const cols = cfg.columns;
-  const heavy = "=".repeat(cols);
-  const head = slipHeadline(r);
-  const due = dueInfo(r);
-  const reprint = opts.reprint ? " - REPRINT" : "";
-  const dueBlock = () => {
-    if (!due.state) return [];
-    return [`${twoCol(due.paidLabel, money(due.paid), cols)}\n`,
-      CMD.boldOn, CMD.tall, `${twoCol("BALANCE DUE", money(due.balance), cols)}\n`, CMD.normal, CMD.boldOff,
-      CMD.center, CMD.boldOn, `[ ${due.stamp} ]\n`, CMD.boldOff];
-  };
-  const barcode = () => (showBarcode(cfg) && r.order_no ? [CMD.center, "\n", code128(String(r.order_no)), "\n", `${ascii(r.order_no)}\n`] : []);
-  if (isCompact(cfg)) {
-    const company = payload.print?.company || {};
-    const out: string[] = [CMD.init, CMD.codePage, CMD.center, CMD.boldOn];
-    for (const line of wrap(shopName(payload), cols)) if (line) out.push(`${line}\n`);
-    out.push(CMD.boldOff);
-    const sub = [company.phone ? `Ph ${ascii(company.phone)}` : "", Number(r.tax_amount) > 0 ? taxNumberText(payload) : ""].filter(Boolean).join(" | ");
-    for (const line of wrap(sub, cols)) if (line) out.push(`${line}\n`);
-    out.push(`${heavy}\n`, CMD.boldOn, CMD.double, `${head.title === "ORDER SLIP" ? "ORDER" : head.title} ${ascii(head.big)}`.slice(0, Math.floor(cols / 2)), "\n", CMD.normal);
-    if (reprint) out.push("REPRINT\n");
-    out.push(CMD.boldOff, CMD.left);
-    out.push(CMD.boldOn, `${twoCol(head.title === "ORDER SLIP" ? "" : ascii(r.order_no || ""), `Due: ${dueShort(r.promised_at)}`, cols)}\n`, CMD.boldOff);
-    const who = `${ascii(r.customer_name || "")}${cfg.show_mobile && r.customer_mobile ? ` (${ascii(r.customer_mobile)})` : ""}`;
-    for (const line of wrap(who, cols)) if (line) out.push(`${line}\n`);
-    out.push(...billTableEsc(r, cols), `${rule(cols)}\n`);
-    for (const row of compactTotals(payload, r)) out.push(`${twoCol(row.label, row.value, cols)}\n`);
-    out.push(CMD.boldOn, `${twoCol(`Pcs: ${r.pieces_total ?? ""}`, `TOTAL ${money(r.grand_total)}`, cols)}\n`, CMD.boldOff, `${rule(cols)}\n`);
-    out.push(...dueBlock(), ...barcode());
-    out.push(CMD.center, CMD.boldOn, "Thank you, visit again\n", CMD.boldOff, CMD.left, ...slipEnd());
-    return out.join("");
-  }
-  const out: string[] = [CMD.init, CMD.codePage, ...shopHeaderEsc(payload, cols, true), `${heavy}\n`];
-  out.push(CMD.boldOn, `ORDER RECEIPT${reprint}\n`, CMD.boldOff);
-  if (head.title !== "ORDER SLIP") out.push(`${head.title}\n`);
-  out.push(CMD.boldOn, CMD.big, `${ascii(head.big)}\n`, CMD.normal, `${slipDate(r)}\n`, CMD.boldOff);
-  out.push(CMD.left);
-  for (const t of head.extra) out.push(`${twoCol(`${t.token} ${t.label}`, `${t.pieces} pcs`, cols)}\n`);
-  out.push(`${heavy}\n`);
-  const rows = [
-    ...(head.title === "ORDER SLIP" ? [] : kvLines("Order", r.order_no, cols)),
-    ...kvLines("Name", r.customer_name, cols),
-    ...(cfg.show_mobile ? kvLines("Mobile", r.customer_mobile, cols) : []),
-    ...kvLines("Received", shortDate(r.received_at), cols),
-  ];
-  for (const line of rows) out.push(`${line}\n`);
-  const delivery = kvLines("Delivery", shortDate(r.promised_at), cols);
-  if (delivery.length) out.push(CMD.boldOn, ...delivery.map((line) => `${line}\n`), CMD.boldOff);
-  out.push(...billTableEsc(r, cols));
-  out.push(`${rule(cols)}\n`, CMD.boldOn, `${twoCol("Pieces", String(r.pieces_total ?? ""), cols)}\n`, CMD.boldOff);
-  out.push(...totalsEsc(r, cols, "TOTAL", isIndia(payload)));
-  out.push(...dueBlock(), ...barcode(), CMD.center, `${rule(cols)}\n`);
-  if (showTerms(cfg)) out.push(...termsEsc(r, cols));
-  out.push(CMD.center, CMD.boldOn);
-  for (const line of wrap("Thank you, visit again", cols)) if (line) out.push(`${line}\n`);
-  out.push(CMD.boldOff, CMD.left, ...slipEnd());
-  return out.join("");
-}
-
-/* ── Custom layouts: blocks printed in the shop's order (Print Settings > Token Print > Custom) ── */
-
-const SIZE_CMD: Record<string, string> = { normal: CMD.normal, tall: CMD.tall, double: CMD.double };
-const ALIGN_CMD: Record<string, string> = { left: CMD.left, center: CMD.center, right: `${ESC}a\x02` };
-
-/** A styled free-text block: alignment, bold and size, wrapped to the paper (half the columns when double). */
-function styledTextEsc(b: LayoutBlock, text: string, cols: number): string[] {
-  if (!text.trim()) return [];
-  const width = b.size === "double" ? Math.floor(cols / 2) : cols;
-  const out: string[] = [ALIGN_CMD[b.align || "left"] || CMD.left, b.bold ? CMD.boldOn : CMD.boldOff, SIZE_CMD[b.size || "normal"] || CMD.normal];
-  for (const raw of text.split("\n")) for (const line of wrap(raw, width)) if (line) out.push(`${line}\n`);
-  return out;
-}
-
-/** Shop name and phone, the short header (bag copy, compact receipt). GSTIN only on a taxed bill. */
-function shopShortEsc(payload: Any, r: Any, cols: number, withTax: boolean): string[] {
-  const company = payload.print?.company || {};
-  const out: string[] = [CMD.center, CMD.boldOn];
-  for (const line of wrap(shopName(payload), cols)) if (line) out.push(`${line}\n`);
-  out.push(CMD.boldOff);
-  const sub = [company.phone ? `Ph ${ascii(company.phone)}` : "", withTax && Number(r.tax_amount) > 0 ? taxNumberText(payload) : ""].filter(Boolean).join(" | ");
-  for (const line of wrap(sub, cols)) if (line) out.push(`${line}\n`);
-  return out;
-}
-
-function paymentEsc(r: Any, cols: number): string[] {
-  const due = dueInfo(r);
-  if (!due.state) return [];
-  return [CMD.left, `${twoCol(due.paidLabel, money(due.paid), cols)}\n`,
-    CMD.boldOn, CMD.tall, `${twoCol("BALANCE DUE", money(due.balance), cols)}\n`, CMD.normal, CMD.boldOff,
-    CMD.center, CMD.boldOn, `[ ${due.stamp} ]\n`, CMD.boldOff];
-}
-
-const barcodeEsc = (r: Any) => (r.order_no ? [CMD.center, "\n", code128(String(r.order_no)), "\n", `${ascii(r.order_no)}\n`] : []);
-
-/** Clothes list with quantities, no prices (bag copy). */
-function clothesEsc(r: Any, cols: number, withRule: boolean): string[] {
-  const { items, more } = slipItems(r);
-  if (!items.length) return [];
-  const out: string[] = withRule ? [`${rule(cols)}\n`] : [];
-  for (const i of items) for (const row of itemRowsEsc(i.label, i.qty, cols)) out.push(`${row}\n`);
-  if (more) out.push(`+ ${more} more\n`);
-  return out;
-}
-
-function detailsEsc(r: Any, cfg: TokenPrintConfig, cols: number): string[] {
-  const head = slipHeadline(r);
-  const out: string[] = [CMD.left];
-  const rows = [
-    ...(head.title === "ORDER SLIP" ? [] : kvLines("Order", r.order_no, cols)),
-    ...kvLines("Name", r.customer_name, cols),
-    ...(cfg.show_mobile ? kvLines("Mobile", r.customer_mobile, cols) : []),
-    ...kvLines("Received", shortDate(r.received_at), cols),
-  ];
-  for (const line of rows) out.push(`${line}\n`);
-  const delivery = kvLines("Delivery", shortDate(r.promised_at), cols);
-  if (delivery.length) out.push(CMD.boldOn, ...delivery.map((line) => `${line}\n`), CMD.boldOff);
-  return out;
-}
-
-function tokenBlockEsc(r: Any, cols: number): string[] {
-  const head = slipHeadline(r);
-  const out: string[] = [CMD.center, `${head.title}\n`, CMD.boldOn, CMD.big, `${ascii(head.big)}\n`, CMD.normal, `${slipDate(r)}\n`, CMD.boldOff];
-  out.push(CMD.left);
-  for (const t of head.extra) out.push(`${twoCol(`${t.token} ${t.label}`, `${t.pieces} pcs`, cols)}\n`);
-  return out;
-}
-
-function blockEsc(b: LayoutBlock, payload: Any, slip: "receipt" | "bag"): string[] {
-  const r = payload.receipt || {};
-  const cfg = tokenConfig(payload);
-  const cols = cfg.columns;
-  const head = slipHeadline(r);
-  const customer = `${ascii(r.customer_name || "")}${cfg.show_mobile && r.customer_mobile ? ` (${ascii(r.customer_mobile)})` : ""}`;
-  switch (b.type) {
-    case "shop": return shopHeaderEsc(payload, cols, true);
-    case "shop_short": return shopShortEsc(payload, r, cols, slip === "receipt");
-    case "title": return styledTextEsc(b, b.text ?? "", cols);
-    case "text": return styledTextEsc(b, b.text ?? "", cols);
-    case "token": return tokenBlockEsc(r, cols);
-    case "token_line":
-      return [CMD.center, CMD.boldOn, CMD.double, `${head.title === "ORDER SLIP" ? "ORDER" : head.title} ${ascii(head.big)}`.slice(0, Math.floor(cols / 2)), "\n", CMD.normal,
-        CMD.left, `${twoCol(head.title === "ORDER SLIP" ? "" : ascii(r.order_no || ""), `Due: ${dueShort(r.promised_at)}`, cols)}\n`, CMD.boldOff];
-    case "due": return [CMD.center, CMD.boldOn, CMD.tall, `Due: ${dueShort(r.promised_at)}\n`, CMD.normal, CMD.boldOff];
-    case "details": return detailsEsc(r, cfg, cols);
-    case "customer_line": return [CMD.left, ...wrap(customer, cols).filter(Boolean).map((line) => `${line}\n`)];
-    case "items": return slip === "receipt" ? billTableEsc(r, cols) : cfg.show_items ? clothesEsc(r, cols, false) : [];
-    case "pieces": return [CMD.left, CMD.boldOn, `${twoCol("Pieces", String(r.pieces_total ?? ""), cols)}\n`, CMD.boldOff];
-    case "totals": return totalsEsc(r, cols, "TOTAL", isIndia(payload)).slice(1);
-    case "totals_short": {
-      const out: string[] = [CMD.left];
-      for (const row of compactTotals(payload, r)) out.push(`${twoCol(row.label, row.value, cols)}\n`);
-      out.push(CMD.boldOn, `${twoCol(`Pcs: ${r.pieces_total ?? ""}`, `TOTAL ${money(r.grand_total)}`, cols)}\n`, CMD.boldOff);
-      return out;
-    }
-    case "payment": return paymentEsc(r, cols);
-    case "barcode": return barcodeEsc(r);
-    case "terms": return termsEsc(r, cols);
-    default: return [];
-  }
-}
-
-/** A custom slip: every visible block in order, with its dividers; printer state reset after each block. */
-function renderBlocksEsc(payload: Any, blocks: LayoutBlock[], slip: "receipt" | "bag", reprint: boolean): string {
-  const cols = tokenConfig(payload).columns;
-  const out: string[] = [];
-  if (reprint) out.push(CMD.center, CMD.boldOn, "- REPRINT -\n", CMD.boldOff, CMD.left);
-  for (const b of blocks) {
-    if (!b.visible) continue;
-    const body = blockEsc(b, payload, slip);
-    if (!body.length) continue;
-    if (b.dividerTop) out.push(CMD.left, `${rule(cols)}\n`);
-    out.push(...body, CMD.normal, CMD.boldOff, CMD.left);
-    if (b.dividerBottom) out.push(`${rule(cols)}\n`);
-  }
-  return out.join("");
+  return renderBlocksHtml(payload, blocks, "receipt", false);
 }
 
 /** One block of a custom layout as it prints, for the Laundry Print Studio canvas (click to select). */
 export function blockPreviewHtml(payload: Any, b: LayoutBlock, slip: "receipt" | "bag"): string {
-  const cfg = tokenConfig(payload);
   setClock(payload);
-  const cols = cfg.columns;
-  const parts: string[] = [CMD.init];
-  if (b.dividerTop) parts.push(`${rule(cols)}\n`);
-  parts.push(...blockEsc(b, payload, slip), CMD.normal, CMD.boldOff, CMD.left);
-  if (b.dividerBottom) parts.push(`${rule(cols)}\n`);
-  return escToHtml(parts.join(""), cfg);
+  return withDividers(b, blockHtml(b, payload, slip));
 }
 
 const customBlocks = (cfg: TokenPrintConfig, slip: "receipt" | "bag"): LayoutBlock[] | null => {
@@ -1087,85 +770,27 @@ const customBlocks = (cfg: TokenPrintConfig, slip: "receipt" | "bag"): LayoutBlo
   return cfg.token_layout === "custom" && cfg.token_blocks?.length ? cfg.token_blocks : null;
 };
 
-/**
- * Screen / browser copy of an ESC/POS slip, drawn from the very bytes sent to the printer (monospace, the
- * paper's column count), so the preview of a custom layout cannot drift from the print. Handles the
- * commands these builders use: reset, align, bold, character size, Code128 barcode, feed, cut.
- */
-export function escToHtml(raw: string, cfg: TokenPrintConfig): string {
-  type Style = { align: string; bold: boolean; w: number; h: number };
-  let style: Style = { align: "left", bold: false, w: 1, h: 1 };
-  let lineStyle: Style | null = null;
-  let buf = "";
-  const parts: string[] = [];
-  const flush = () => {
-    const st = lineStyle || style;
-    const text = buf ? esc(buf) : "&nbsp;";
-    parts.push(`<div class="el" style="text-align:${st.align};font-weight:${st.bold ? 800 : 400};height:${st.h * 1.2}em">`
-      + `<span style="display:inline-block;white-space:pre;transform:scale(${st.w},${st.h});transform-origin:top ${st.align}">${text}</span></div>`);
-    buf = "";
-    lineStyle = null;
-  };
-  for (let i = 0; i < raw.length; i += 1) {
-    const c = raw[i];
-    if (c === ESC) {
-      const n = raw[i + 1];
-      const v = raw.charCodeAt(i + 2);
-      if (n === "@") { style = { align: "left", bold: false, w: 1, h: 1 }; i += 1; }
-      else if (n === "a") { style = { ...style, align: v === 1 ? "center" : v === 2 ? "right" : "left" }; i += 2; }
-      else if (n === "E") { style = { ...style, bold: v === 1 }; i += 2; }
-      else if (n === "t" || n === "d") i += 2;
-      else if (n === "i") { if (buf) flush(); parts.push('<div class="esc-cut"></div>'); i += 1; }
-      else i += 1;
-      continue;
-    }
-    if (c === GS) {
-      const n = raw[i + 1];
-      if (n === "!") { const v = raw.charCodeAt(i + 2); style = { ...style, w: (v >> 4) + 1, h: (v & 15) + 1 }; i += 2; }
-      else if (n === "h" || n === "w" || n === "H") i += 2;
-      else if (n === "k") {
-        const len = raw.charCodeAt(i + 3);
-        const data = raw.slice(i + 4, i + 4 + len).replace(/^\{B/, "");
-        parts.push(`<div class="bar" style="display:flex;justify-content:center;margin:1mm 0">${tagBarcodeSvg(data, 0.3, 9)}</div>`);
-        i += 3 + len;
-      } else if (n === "(") i += 4 + raw.charCodeAt(i + 3) + raw.charCodeAt(i + 4) * 256;
-      else i += 1;
-      continue;
-    }
-    if (c === "\n") { flush(); continue; }
-    if (!lineStyle) lineStyle = style;
-    buf += c;
-  }
-  if (buf) flush();
-  // Courier is 0.6 em per character; the slip box keeps 1.5 mm padding each side, so the columns fill the rest.
-  const fontMm = (cfg.printable_mm - 3) / (cfg.columns * 0.602);
-  return `<div class="escprev" style="font-family:'Courier New',Courier,monospace;font-size:${fontMm.toFixed(3)}mm;line-height:1.2;overflow:hidden">${parts.join("")}</div>`;
-}
-
 /** True for a payment that may be printed as a receipt: recorded, above zero, not cancelled. */
 export function isPrintablePayment(payment: Any): boolean {
   return !!payment && Number(payment.amount) > 0 && !payment.cancelled && payment.kind !== "credit";
 }
 
 /** Print the customer order receipt (works for every order, also with nothing paid yet). */
-export async function printOrderReceipt(payload: Any, channel: PrintChannel, reprint = false): Promise<boolean> {
+export async function printOrderReceipt(payload: Any, reprint = false): Promise<boolean> {
   const cfg = tokenConfig(payload);
-  if (channel === "qz") return printRawEscPos(buildOrderReceiptEscPos(payload, { reprint }));
   return printHtmlDocument(buildOrderReceiptHtml(payload, { reprint }), cfg.printable_mm, SLIP_CSS(cfg));
 }
 
 /** Print the customer token / order slip. Works in every token mode and with no payment. */
-export async function printTokenSlip(payload: Any, channel: PrintChannel, reprint = false): Promise<boolean> {
+export async function printTokenSlip(payload: Any, reprint = false): Promise<boolean> {
   const cfg = tokenConfig(payload);
-  if (channel === "qz") return printRawEscPos(buildTokenSlipEscPos(payload, { reprint }));
   return printHtmlDocument(buildTokenSlipHtml(payload, { reprint }), cfg.printable_mm, SLIP_CSS(cfg));
 }
 
 /** Print the receipt of one recorded payment. Refuses a zero or cancelled payment. */
-export async function printPaymentReceipt(payload: Any, payment: Any, channel: PrintChannel, reprint = false): Promise<boolean> {
+export async function printPaymentReceipt(payload: Any, payment: Any, reprint = false): Promise<boolean> {
   if (!isPrintablePayment(payment)) return false;
   const cfg = tokenConfig(payload);
-  if (channel === "qz") return printRawEscPos(buildPaymentReceiptEscPos(payload, payment, { reprint }));
   return printHtmlDocument(buildPaymentReceiptHtml(payload, payment, { reprint }), cfg.printable_mm, SLIP_CSS(cfg));
 }
 
@@ -1174,64 +799,15 @@ export function slipCss(cfg: TokenPrintConfig): string {
   return SLIP_CSS(cfg);
 }
 
-export function printHtmlDocument(bodyHtml: string, widthMm: number, extraCss = ""): Promise<boolean> {
-  return new Promise((resolve) => {
-    const frame = document.createElement("iframe");
-    frame.setAttribute("aria-hidden", "true");
-    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
-    document.body.appendChild(frame);
-    const doc = frame.contentDocument;
-    if (!doc || !frame.contentWindow) {
-      frame.remove();
-      resolve(false);
-      return;
-    }
-    doc.open();
-    doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Laundry print</title><style>
-      @page { margin: 0; size: auto; }
-      *, *::before, *::after { box-sizing: border-box; }
-      html, body { margin: 0; padding: 0; background: #fff; min-width: 0; }
-      body { width: ${widthMm}mm; max-width: 100%; padding: 0 1.5mm; overflow: hidden; font-family: Arial, Helvetica, sans-serif; font-size: 12px; font-weight: 700; color: #000; }
-      * { color: #000; }
-      hr { border: 0; border-top: 2px solid #000; margin: 2mm 0; }
-      table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: 0.3mm 0; vertical-align: top; }
-      .n { text-align: right; white-space: nowrap; } .c { text-align: center; } .b { font-weight: 800; }
-      .token { font-size: 40px; line-height: 1.05; } .big { font-size: 18px; } .terms { font-size: 11px; margin-top: 2mm; }
-      .tag { border-bottom: 2px dashed #000; padding: 2mm 0; page-break-after: always; break-after: page; }
-      .tag .row { display: flex; justify-content: space-between; align-items: center; } .tag .token { font-size: 24px; }
-      .code { font-family: "Courier New", monospace; } svg { display: block; margin: 1mm auto 0; shape-rendering: crispEdges; }
-      ${extraCss}
-    </style></head><body>${bodyHtml}</body></html>`);
-    doc.close();
-    window.setTimeout(() => {
-      try {
-        frame.contentWindow!.focus();
-        frame.contentWindow!.print();
-        resolve(true);
-      } catch {
-        resolve(false);
-      } finally {
-        window.setTimeout(() => frame.remove(), 1000);
-      }
-    }, 250);
-  });
-}
-
-export type PrintChannel = "qz" | "browser";
-
-export async function printLaundryReceipt(payload: Any, channel: PrintChannel): Promise<boolean> {
-  if (channel === "qz") return printRawEscPos(buildReceiptEscPos(payload));
+export async function printLaundryReceipt(payload: Any): Promise<boolean> {
   return printHtmlDocument(buildReceiptHtml(payload), pageWidthMm(payload));
 }
 
 // Prints the order's customer token slips, or for orders made before token modes, one tag per
 // garment. Nothing to print (no-token order, or output set to "none") counts as done.
-export async function printLaundryTags(payload: Any, channel: PrintChannel, reprint = false): Promise<boolean> {
+export async function printLaundryTags(payload: Any, reprint = false): Promise<boolean> {
   const tokens = (payload.tokens || []).length > 0;
   if ((!tokens && !(payload.tags || []).length) || payload.settings?.tag_print_mode === "none") return true;
-  if (channel === "qz" && payload.settings?.tag_print_mode === "receipt_printer") {
-    return printRawEscPos(tokens ? buildTokensEscPos(payload, reprint) : buildTagsEscPos(payload, reprint));
-  }
   const label = payload.settings?.tag_print_mode === "label_printer" ? Number(payload.print?.barcode?.labelWidth || 0) : 0;
   return printHtmlDocument(tokens ? buildTokensHtml(payload, reprint) : buildTagsHtml(payload, reprint), label || pageWidthMm(payload));
 }
@@ -1292,41 +868,7 @@ export function buildInvoiceHtml(payload: Any, opts: { reprint?: boolean } = {})
   </div>`;
 }
 
-export function buildInvoiceEscPos(payload: Any, opts: { reprint?: boolean } = {}): string {
-  const v = payload.invoice || {};
-  const company = payload.print?.company || {};
-  const cols = columnsFor(payload.print?.thermal?.thermalReceiptWidth);
-  const out: string[] = [CMD.init, CMD.codePage, CMD.center, CMD.boldOn];
-  for (const line of wrap(company.name || shopName(payload), cols)) if (line) out.push(`${line}\n`);
-  out.push(CMD.boldOff);
-  for (const extra of [company.address, company.phone ? `Ph ${company.phone}` : "", company.tax_number]) {
-    for (const line of wrap(extra || "", cols)) if (line) out.push(`${line}\n`);
-  }
-  out.push(`${rule(cols)}\n`, CMD.boldOn, `INVOICE${opts.reprint ? " - REPRINT" : ""}\n`, CMD.boldOff, CMD.left);
-  const head: [string, unknown][] = [
-    ["Invoice", v.invoice_no || "-"], ["Date", shortDate(v.invoice_date)], ["Order", v.order_no],
-    ["Token", v.token ? `${v.token} - ${longDate(v.token_date)}` : ""], ["Customer", v.customer_name], ["Mobile", v.customer_mobile],
-  ];
-  for (const [label, value] of head) if (value) out.push(`${twoCol(label, ascii(value), cols)}\n`);
-  out.push(`${rule(cols)}\n`);
-  for (const l of v.lines || []) {
-    for (const line of wrap(l.description, cols)) out.push(`${line}\n`);
-    out.push(`${twoCol(`  ${qtyLabel(l.qty, l.unit)} x ${money(l.rate)}`, money(l.amount), cols)}\n`);
-  }
-  out.push(`Pieces: ${v.pieces_total}\n`, `${rule(cols)}\n`);
-  for (const [label, value, bold] of invoiceTotals(v)) {
-    if (bold) out.push(CMD.boldOn);
-    out.push(`${twoCol(label, value, cols)}\n`);
-    if (bold) out.push(CMD.boldOff);
-  }
-  out.push(`${rule(cols)}\n`, CMD.center, `${PAY_STATUS[v.payment_status] || v.payment_status || ""}\n`);
-  if ((v.payment_methods || []).length) out.push(`Paid by ${(v.payment_methods || []).join(", ")}\n`);
-  out.push("Thank you\n", CMD.left, CMD.feed(3), CMD.cut);
-  return out.join("");
-}
-
-export async function printLaundryInvoice(payload: Any, channel: PrintChannel, reprint = false): Promise<boolean> {
-  if (channel === "qz") return printRawEscPos(buildInvoiceEscPos(payload, { reprint }));
+export async function printLaundryInvoice(payload: Any, reprint = false): Promise<boolean> {
   return printHtmlDocument(buildInvoiceHtml(payload, { reprint }), pageWidthMm(payload), INVOICE_CSS);
 }
 

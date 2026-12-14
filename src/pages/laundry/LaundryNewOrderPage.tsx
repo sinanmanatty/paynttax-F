@@ -18,8 +18,7 @@ import { garmentIconKey } from "./laundryGarmentIcons";
 import { playErrorSound, playSuccessSound, playTapSound, posSoundOn, setPosSound } from "../../utils/clickSound";
 import { RefundCreditDialog } from "./LaundryRefundDialogs";
 import { money, narrow, tokenSuffix, CONDITION_PLACES, CONDITION_TYPES } from "./laundryFormat";
-import { printOrderReceipt, printTokenSlip, type PrintChannel } from "../../utils/laundryPrint";
-import { connectQzQuietly, qzConnected } from "../../utils/PrintService";
+import { printOrderReceipt, printTokenSlip } from "../../utils/laundryPrint";
 import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
 
@@ -140,7 +139,6 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
     laundryApi.bootstrap()
       .then((data: LaundryAny) => {
         setBoot(data);
-        if (data?.settings?.tag_print_mode === "receipt_printer") void connectQzQuietly();
         setDraft((current) => current ?? emptyDraft(isoForCountry(data.company_country)));
       })
       .catch((error) => setBootError(apiErrorMessage(error, "Could not load Laundry settings.")));
@@ -368,19 +366,18 @@ export default function LaundryNewOrderPage({ toolbar }: { toolbar?: ReactNode }
     draft && update({ lines: draft.lines.map((l) => (l.client_ref === ref ? { ...l, ...patch } : l)) });
 
   // Every saved order prints straight away, like other POS orders: the customer receipt, then the bag copy
-  // that goes with the garments. QZ Tray when it is connected, else the browser print dialog.
+  // that goes with the garments, through the browser print dialog.
   // Reprints are in the Orders view.
   const printAfterSave = async (result: LaundryAny) => {
     const order = result?.order;
     const payload = result?.print;
     if (!order || !payload) return;
-    const channel: PrintChannel = qzConnected() ? "qz" : "browser";
     const log = (kind: "tags" | "slip", ok: boolean) =>
-      laundryApi.printEvent(order.id, { kind, result: ok ? (channel === "qz" ? "printed" : "browser") : "failed" }).catch(() => null);
+      laundryApi.printEvent(order.id, { kind, result: ok ? "browser" : "failed" }).catch(() => null);
     try {
-      const receiptOk = await printOrderReceipt(payload, channel);
+      const receiptOk = await printOrderReceipt(payload);
       await log("slip", receiptOk);
-      const bagOk = await printTokenSlip(payload, channel);
+      const bagOk = await printTokenSlip(payload);
       await log(order.token_mode === "single" ? "tags" : "slip", bagOk);
       if (!receiptOk || !bagOk) toast.error("Printing failed. Reprint from Orders.");
     } catch {

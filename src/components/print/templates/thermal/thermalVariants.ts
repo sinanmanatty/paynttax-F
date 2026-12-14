@@ -8,11 +8,12 @@
  * Six earlier presets were replaced by these two. Tenants may still have
  * thermal_template_3..6 saved; those ids keep working through LEGACY_IDS.
  */
-export type ThermalVariantId = "thermal_template_1" | "thermal_template_2" | "thermal_template_7";
+export type ThermalVariantId = "thermal_template_1" | "thermal_template_2" | "thermal_template_7" | "thermal_template_8"
+  | "thermal_template_9" | "thermal_template_10" | "thermal_template_11";
 
 /** "retail": name line, then qty x rate and amount (also used on 58mm).
  *  "column": numbered name line, then Qty / Rate / Amount columns. */
-export type ThermalLayout = "retail" | "column" | "supermarket";
+export type ThermalLayout = "retail" | "column" | "supermarket" | "plain" | "compact" | "gst" | "big";
 
 export type ThermalVariant = {
   id: ThermalVariantId;
@@ -25,6 +26,10 @@ export const THERMAL_VARIANTS: Record<ThermalVariantId, ThermalVariant> = {
   thermal_template_2: { id: "thermal_template_2", label: "Column Pro", layout: "column" },
   // Ids 3-6 belong to removed presets (see LEGACY_IDS).
   thermal_template_7: { id: "thermal_template_7", label: "Supermarket", layout: "supermarket" },
+  thermal_template_8: { id: "thermal_template_8", label: "Plain Text", layout: "plain" },
+  thermal_template_9: { id: "thermal_template_9", label: "Compact", layout: "compact" },
+  thermal_template_10: { id: "thermal_template_10", label: "GST Invoice", layout: "gst" },
+  thermal_template_11: { id: "thermal_template_11", label: "Big Total", layout: "big" },
 };
 
 const LEGACY_IDS: Record<string, ThermalVariantId> = {

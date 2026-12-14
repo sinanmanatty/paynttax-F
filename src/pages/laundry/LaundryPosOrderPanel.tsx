@@ -10,12 +10,11 @@ import { apiErrorMessage } from "../../utils/apiError";
 import { useAuthStore } from "../../store/authStore";
 import { hasPermission } from "../../utils/permissionAliases";
 import { laundryApi, newRequestKey, type LaundryAny } from "../../services/laundry/laundryService";
-import { longDate, printOrderReceipt, printTokenSlip, type PrintChannel } from "../../utils/laundryPrint";
+import { longDate, printOrderReceipt, printTokenSlip } from "../../utils/laundryPrint";
 import { printOrderInvoice } from "./laundryOrderActions";
 import LaundryReadyActions from "./LaundryReadyActions";
 import LaundryEditItemsDialog from "./LaundryEditItemsDialog";
 import LaundryEditOrderDialog from "./LaundryEditOrderDialog";
-import { connectQzQuietly, qzConnected } from "../../utils/PrintService";
 import { PaymentBadge, StatusBadge, btnPrimary, btnSecondary } from "./LaundryCommon";
 import { OrderTripDetails, OrderTypeBadge } from "./LaundryOrderTrip";
 import LaundryPaymentBox from "./LaundryPaymentBox";
@@ -66,7 +65,6 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
     void load();
     laundryApi.bootstrap().then((data: LaundryAny) => {
       setBoot(data);
-      if (data?.settings?.tag_print_mode === "receipt_printer") void connectQzQuietly();
     }).catch(() => setBoot(null));
     laundryApi.staff().then((d: LaundryAny) => setStaff(d || [])).catch(() => setStaff([]));
   }, [load]);
@@ -167,7 +165,7 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
       setKey(newRequestKey("pos"));
       await load();
       changedRef.current?.();
-      void printOrderInvoice(orderId, qzConnected() ? "qz" : "browser", false);
+      void printOrderInvoice(orderId, false);
     } catch (error) {
       toast.error(apiErrorMessage(error, "Billing failed."));
       if (answered(error)) setKey(newRequestKey("pos"));
@@ -218,12 +216,12 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
     </ol>
   ) : null;
 
-  const printSlip = async (kind: "receipt" | "bag", channel: PrintChannel) => {
+  const printSlip = async (kind: "receipt" | "bag") => {
     try {
       const payload = await laundryApi.printPayload(orderId, "receipt");
-      const ok = kind === "receipt" ? await printOrderReceipt(payload, channel, true) : await printTokenSlip(payload, channel, true);
+      const ok = kind === "receipt" ? await printOrderReceipt(payload, true) : await printTokenSlip(payload, true);
       await laundryApi.printEvent(orderId, { kind: kind === "bag" && order.token_mode === "single" ? "tags" : "slip",
-        result: ok ? (channel === "qz" ? "printed" : "browser") : "failed", reprint: true });
+        result: ok ? "browser" : "failed", reprint: true });
       if (!ok) toast.error("Printing failed. Try again.");
     } catch (error) {
       toast.error(apiErrorMessage(error, "Could not load the print data."));
@@ -299,9 +297,9 @@ export default function LaundryPosOrderPanel({ orderId, onChanged, onClose }: { 
       <div>
         <div className={sectionTitle}>Print</div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={btnSecondary} onClick={() => void printSlip("bag", "browser")}><Printer size={14} /> Bag copy</button>
-          <button type="button" className={btnSecondary} onClick={() => void printSlip("receipt", "browser")}><Printer size={14} /> Receipt</button>
-          {order.billed ? <button type="button" className={btnSecondary} onClick={() => void printOrderInvoice(orderId, "browser", true)}><Printer size={14} /> Invoice</button> : null}
+          <button type="button" className={btnSecondary} onClick={() => void printSlip("bag")}><Printer size={14} /> Bag copy</button>
+          <button type="button" className={btnSecondary} onClick={() => void printSlip("receipt")}><Printer size={14} /> Receipt</button>
+          {order.billed ? <button type="button" className={btnSecondary} onClick={() => void printOrderInvoice(orderId, true)}><Printer size={14} /> Invoice</button> : null}
         </div>
       </div>
       {waitingRefunds.map((w) => (

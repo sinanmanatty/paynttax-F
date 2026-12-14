@@ -34,12 +34,14 @@ import {
   updatePrintTemplate,
 } from "../../../services/printSettingsService";
 import { useLanguage } from "../../../i18n";
-import ThermalReceiptPreview from "../../../components/print/templates/thermal/ThermalReceiptPreview";
+import ThermalReceiptPreview, { CustomThermalReceipt } from "../../../components/print/templates/thermal/ThermalReceiptPreview";
 import { useSamplePrintDocument } from "../../../utils/printSampleData";
 import {
   usePrintSettings,
   type SelectedPrintTemplate,
 } from "../../../context/PrintSettingsContext";
+
+import { LINE_STYLES, LINE_WEIGHTS, type LineStyle, type LineWeight } from "../../../utils/thermalLines";
 
 type ElementType = "text" | "image" | "line" | "table" | "qr";
 
@@ -64,6 +66,10 @@ type ThermalElement = {
   fontSize?: number;
   bold?: boolean;
   align?: "left" | "center" | "right";
+  thickness?: LineWeight;
+  lineStyle?: LineStyle;
+  headerLine?: boolean;
+  rowLines?: boolean;
   columns?: TableColumn[];
 };
 
@@ -74,7 +80,7 @@ type ThermalTemplateState = {
   elements: ThermalElement[];
 };
 
-const SCALE = 34;
+const SCALE = 96 / 2.54; // true size: 1 cm on screen is 1 cm on paper
 
 const defaultTemplate: ThermalTemplateState = {
   name: "Standard Thermal Receipt",
@@ -231,7 +237,7 @@ const defaultTemplate: ThermalTemplateState = {
     {
       id: "items-table",
       type: "table",
-      label: "ITEMS TABLE TABLE",
+      label: "Items Table",
       binding: "items",
       x: 0,
       y: 12.05,
@@ -477,12 +483,6 @@ export default function ThermalDesignerPage() {
   );
   const [selectedId, setSelectedId] = useState("items-table");
   const [mode, setMode] = useState<"design" | "preview">("design");
-  // Preview must show only the receipt itself — no selection border, no
-  // element-type icon, no click affordance. The canvas below is shared
-  // between Design and Preview (same elements, same layout math), so
-  // every editor-only visual is gated on this flag rather than on a
-  // second render path. Template data/coordinates/labels are untouched.
-  const isDesignMode = mode === "design";
   const [zoom, setZoom] = useState(100);
   const [saveStatus, setSaveStatus] = useState<
     "idle" | "saving" | "saved" | "error"
@@ -543,6 +543,27 @@ export default function ThermalDesignerPage() {
           ? { ...element, [key]: value }
           : element,
       ),
+    }));
+  };
+
+  /** A drag on the canvas, in cm. */
+  const moveElement = (id: string, dx: number, dy: number) => {
+    const round = (value: number) => Math.max(0, Math.round(value * 20) / 20);
+    setTemplate((prev) => ({
+      ...prev,
+      elements: prev.elements.map((element) =>
+        element.id === id ? { ...element, x: round(element.x + dx), y: round(element.y + dy) } : element,
+      ),
+    }));
+  };
+
+  /** Line length as a share of the paper (0.25 cm side margins), centred. */
+  const setLineSpan = (share: number) => {
+    const width = Math.round((template.widthCm - 0.5) * share * 100) / 100;
+    const x = Math.round(((template.widthCm - width) / 2) * 100) / 100;
+    setTemplate((prev) => ({
+      ...prev,
+      elements: prev.elements.map((element) => (element.id === selectedId ? { ...element, x, width } : element)),
     }));
   };
 
@@ -618,6 +639,12 @@ export default function ThermalDesignerPage() {
       newElement = { id, type: "text", label: "New Text", x: 0.5, y: 1, width: 4, fontSize: 8 };
     }
 
+    // Lands just under the selected part (or at the end), not on top of the header.
+    const after = selectedElement
+      ? selectedElement.y
+      : Math.max(0, ...template.elements.map((element) => element.y || 0));
+    newElement = { ...newElement, y: Number((after + 0.2).toFixed(2)) };
+
     setTemplate((prev) => ({
       ...prev,
       elements: [...prev.elements, newElement],
@@ -635,7 +662,20 @@ export default function ThermalDesignerPage() {
       elements: prev.elements.filter((element) => element.id !== selectedId),
     }));
 
-    setSelectedId(template.elements[0]?.id || "");
+    setSelectedId("");
+  };
+
+  /** Move up / down: jumps past the next part in that direction, so one press is visible. */
+  const stepElement = (direction: 1 | -1) => {
+    if (!selectedElement) return;
+    const current = selectedElement.y || 0;
+    const others = template.elements
+      .filter((element) => element.id !== selectedElement.id)
+      .map((element) => element.y || 0)
+      .filter((y) => (direction > 0 ? y > current : y < current - 0.25));
+    if (others.length === 0) return;
+    const next = direction > 0 ? Math.min(...others) : Math.max(...others);
+    moveElement(selectedElement.id, 0, next + direction * 0.2 - current);
   };
 
   const clearCanvas = () => {
@@ -660,7 +700,7 @@ export default function ThermalDesignerPage() {
     const paneEl = canvasPaneRef.current;
     if (!paneEl) return;
 
-    const naturalWidth = template.widthCm * SCALE;
+    const naturalWidth = (template.widthCm <= 5.8 ? 4.8 : 7.2) * SCALE;
     if (!naturalWidth) return;
 
     const available = paneEl.clientWidth - 64;
@@ -729,7 +769,8 @@ export default function ThermalDesignerPage() {
       });
   };
 
-  const receiptDimensionLabel = `${Math.round(template.widthCm * 10)}mm × ${Math.round(
+  // The paper set in Print Settings wins over the layout's own width, as on a real print.
+  const receiptDimensionLabel = `${printSettings.thermalReceiptWidth === "58mm" ? 58 : Math.round(template.widthCm * 10)}mm × ${Math.round(
     template.heightCm * 10,
   )}mm`;
 
@@ -780,6 +821,15 @@ export default function ThermalDesignerPage() {
       </div>
 
       <div className="flex-1 space-y-0.5 overflow-auto p-2">
+        <button
+          type="button"
+          onClick={() => setSelectedId("")}
+          className={`mb-1 flex w-full items-center gap-2 rounded-md border px-2 py-2 text-left text-[12.5px] font-semibold ${
+            selectedId ? "border-gray-200 text-slate-600 hover:bg-slate-50" : "border-[#0073c8]/40 bg-[#eaf4fd] text-[#0073c8]"
+          }`}
+        >
+          {t("Template name and size")}
+        </button>
         {template.elements.map((element) => {
           const active = element.id === selectedId;
 
@@ -1025,6 +1075,7 @@ export default function ThermalDesignerPage() {
               />
             </PropertyGroup>
 
+            {selectedElement.type !== "line" && (
             <PropertyGroup title="Typography">
               <NumberField
                 label="Font Size"
@@ -1059,6 +1110,61 @@ export default function ThermalDesignerPage() {
                 </div>
               )}
             </PropertyGroup>
+            )}
+
+            {(selectedElement.type === "line" || selectedElement.type === "table") && (
+              <PropertyGroup title="Lines">
+                <div className="grid grid-cols-2 gap-2">
+                  <SelectField
+                    label="Thickness"
+                    value={selectedElement.thickness || "default"}
+                    options={[...LINE_WEIGHTS]}
+                    onChange={(value) => updateElement("thickness", value as LineWeight)}
+                  />
+                  <SelectField
+                    label="Style"
+                    value={selectedElement.lineStyle || "default"}
+                    options={[...LINE_STYLES]}
+                    onChange={(value) => updateElement("lineStyle", value as LineStyle)}
+                  />
+                </div>
+
+                {selectedElement.type === "table" && (
+                  <>
+                    <ToggleField
+                      label="Line under heading"
+                      checked={selectedElement.headerLine !== false}
+                      onChange={() => updateElement("headerLine", selectedElement.headerLine === false)}
+                    />
+                    <ToggleField
+                      label="Lines between items"
+                      checked={selectedElement.rowLines !== false}
+                      onChange={() => updateElement("rowLines", selectedElement.rowLines === false)}
+                    />
+                  </>
+                )}
+
+                {selectedElement.type === "line" && (
+                  <div className="grid grid-cols-2 gap-2">
+                    {([
+                      ["Full width", () => setLineSpan(1)],
+                      ["Half, centred", () => setLineSpan(0.5)],
+                      ["Move up", () => stepElement(-1)],
+                      ["Move down", () => stepElement(1)],
+                    ] as const).map(([label, action]) => (
+                      <button
+                        key={label}
+                        type="button"
+                        onClick={action}
+                        className="rounded-md border border-gray-200 py-1.5 text-[12px] font-semibold text-slate-600 hover:bg-slate-50"
+                      >
+                        {t(label)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </PropertyGroup>
+            )}
 
             {tableColumnsEditor}
           </>
@@ -1231,153 +1337,18 @@ export default function ThermalDesignerPage() {
               </p>
             </div>
           ) : (
-          <div
-            className="mx-auto origin-top"
-            style={{
-              width: `${template.widthCm * SCALE}px`,
-              minHeight: `${template.heightCm * SCALE}px`,
-              transform: `scale(${zoom / 100})`,
-            }}
-          >
-            <div
-              className="relative bg-white shadow-lg"
-              style={{
-                width: `${template.widthCm * SCALE}px`,
-                height: `${template.heightCm * SCALE}px`,
-                backgroundImage:
-                  mode === "design"
-                    ? "radial-gradient(#e4e9f1 1px, transparent 1px)"
-                    : "none",
-                backgroundSize: "10px 10px",
-              }}
-            >
-              {template.elements.map((element) => {
-                // Selection/hover chrome and the click-to-select affordance
-                // are editor-only — never show them in Preview, regardless
-                // of which element was selected before switching modes.
-                const active = isDesignMode && element.id === selectedId;
-                const handleSelect = isDesignMode
-                  ? () => setSelectedId(element.id)
-                  : undefined;
-
-                if (element.type === "line") {
-                  return (
-                    <button
-                      key={element.id}
-                      type="button"
-                      tabIndex={isDesignMode ? 0 : -1}
-                      onClick={handleSelect}
-                      className={`absolute border-t-2 ${
-                        active ? "border-blue-500" : "border-black"
-                      } ${isDesignMode ? "" : "pointer-events-none"}`}
-                      style={{
-                        left: `${element.x * SCALE}px`,
-                        top: `${element.y * SCALE}px`,
-                        width: `${(element.width || 1) * SCALE}px`,
-                      }}
-                    />
-                  );
-                }
-
-                if (element.type === "image" || element.type === "qr") {
-                  return (
-                    <button
-                      key={element.id}
-                      type="button"
-                      tabIndex={isDesignMode ? 0 : -1}
-                      onClick={handleSelect}
-                      className={`absolute flex flex-col items-center justify-center border bg-slate-50 text-slate-400 ${
-                        active ? "border-blue-500" : "border-slate-200"
-                      } ${isDesignMode ? "" : "pointer-events-none"}`}
-                      style={{
-                        left: `${element.x * SCALE}px`,
-                        top: `${element.y * SCALE}px`,
-                        width: `${(element.width || 2) * SCALE}px`,
-                        height: `${(element.height || 1) * SCALE}px`,
-                      }}
-                    >
-                      {element.type === "qr" ? (
-                        <>
-                          <div className="mb-2 grid grid-cols-3 gap-1">
-                            <span className="h-2 w-2 bg-slate-400" />
-                            <span className="h-2 w-2 bg-slate-300" />
-                            <span className="h-2 w-2 bg-slate-400" />
-                            <span className="h-2 w-2 bg-slate-300" />
-                            <span className="h-2 w-2 bg-slate-400" />
-                            <span className="h-2 w-2 bg-slate-300" />
-                            <span className="h-2 w-2 bg-slate-400" />
-                            <span className="h-2 w-2 bg-slate-300" />
-                            <span className="h-2 w-2 bg-slate-400" />
-                          </div>
-                          <span className="mt-1 text-[10px]">
-                            {isRTL ? t(element.label) : element.label}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <Image size={22} />
-                          <span className="mt-1 text-[10px]">
-                            {isRTL ? t(element.label) : element.label}
-                          </span>
-                        </>
-                      )}
-                    </button>
-                  );
-                }
-
-                if (element.type === "table") {
-                  return (
-                    <button
-                      key={element.id}
-                      type="button"
-                      tabIndex={isDesignMode ? 0 : -1}
-                      onClick={handleSelect}
-                      className={`absolute px-3 py-2 text-left font-bold ${
-                        active
-                          ? "border-2 border-blue-500 bg-blue-50 text-blue-700"
-                          : "bg-slate-50 text-slate-600"
-                      } ${isDesignMode ? "" : "pointer-events-none"}`}
-                      style={{
-                        left: `${element.x * SCALE}px`,
-                        top: `${element.y * SCALE}px`,
-                        width: `${(element.width || 8) * SCALE}px`,
-                        fontSize: `${element.fontSize || 10}px`,
-                      }}
-                    >
-                      {isDesignMode && (
-                        <Table2 size={14} className="mr-2 inline align-[-2px]" />
-                      )}
-                      {isRTL ? t(element.label) : element.label}
-                    </button>
-                  );
-                }
-
-                return (
-                  <button
-                    key={element.id}
-                    type="button"
-                    tabIndex={isDesignMode ? 0 : -1}
-                    onClick={handleSelect}
-                    className={`absolute text-left ${
-                      active ? "rounded bg-blue-600 px-2 py-1 text-white" : ""
-                    } ${isDesignMode ? "" : "pointer-events-none"}`}
-                    style={{
-                      left: `${element.x * SCALE}px`,
-                      top: `${element.y * SCALE}px`,
-                      width: element.width
-                        ? `${element.width * SCALE}px`
-                        : undefined,
-                      fontSize: `${element.fontSize || 8}px`,
-                      fontWeight: element.bold ? 900 : 700, // same as the printed receipt
-                      textAlign: element.align || "left",
-                    }}
-                  >
-                    {isRTL ? t(element.label) : element.label}
-                  </button>
-                );
-              })}
+            <div className="mx-auto w-fit origin-top" style={{ transform: `scale(${zoom / 100})` }}>
+              <CustomThermalReceipt
+                template={template}
+                printData={sampleDocument}
+                logo={printSettings.thermalLogo || ""}
+                receiptWidth={printSettings.thermalReceiptWidth}
+                design={{ selectedId, zoom, onSelect: setSelectedId, onMove: moveElement }}
+              />
+              <p className="mt-2 text-center text-[11px] text-slate-500">
+                {t("Sample data. Click a part to select it, drag to move it.")}
+              </p>
             </div>
-          </div>
           )}
         </main>
 

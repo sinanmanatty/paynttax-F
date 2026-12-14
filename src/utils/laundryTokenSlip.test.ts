@@ -1,16 +1,17 @@
-/* eslint-disable no-control-regex -- ESC/POS commands are control bytes */
 // Laundry customer token slip and payment receipt (Token Print settings).
 import { describe, expect, it, vi } from "vitest";
 import {
-  blockPreviewHtml, buildOrderReceiptEscPos, buildOrderReceiptHtml, buildPaymentReceiptEscPos, buildPaymentReceiptHtml, buildTokenSlipEscPos,
-  buildTokenSlipHtml, isPrintablePayment, printOrderReceipt, printPaymentReceipt, slipCss,
+  blockPreviewHtml, buildOrderReceiptHtml, buildPaymentReceiptHtml, buildTokenSlipHtml, isPrintablePayment, printOrderReceipt, printPaymentReceipt, slipCss,
 } from "./laundryPrint";
 import { BAG_PRESET_BLOCKS, RECEIPT_PRESET_BLOCKS, resolveTokenPrint } from "./tokenPrintProfiles";
-import { printRawEscPos } from "./PrintService";
+import { printHtmlDocument } from "./printHtml";
+import { applyDrag, type DragInfo } from "./laundryDrag";
+import { presetBlocks, splitFields } from "./laundryPrintSample";
+import { GROUPED_TYPES, type LayoutBlock } from "./tokenPrintProfiles";
+import { blockLayoutHtml, layoutRows } from "./laundryPrint";
 
-vi.mock("./PrintService", () => ({ printRawEscPos: vi.fn(async () => true) }));
+vi.mock("./printHtml", () => ({ printHtmlDocument: vi.fn(async () => true) }));
 
-const LONG_NAME = "Mohammed Abdul Rahman Kunjimuhammed Puthenpurayil Veettil";
 const LONG_ITEM = "Silk Saree with heavy zari border - Dry Clean - Starch - Steam Press - Express";
 
 const payload = (token: Record<string, unknown> = {}, receipt: Record<string, unknown> = {}) => ({
@@ -30,8 +31,16 @@ const payload = (token: Record<string, unknown> = {}, receipt: Record<string, un
 const payment = { kind: "receipt", receipt_no: "RCP-0101", ref_id: 101, method: "UPI", amount: 200,
   at_local: "2026-12-01T09:05", previously_paid: 300, balance_after: 498, cancelled: false };
 
-const escLines = (raw: string) =>
-  raw.replace(/\x1Dk\x49.\{B|\x1D[hwH].|\x1B[@Eadti].?|\x1D[!].|\x1Bi/g, "").split("\n");
+// Visible text of a slip, one line per block element, cells separated by a space.
+const textOf = (html: string) =>
+  html
+    .replace(/<svg[\s\S]*?<\/svg>/g, "")
+    .replace(/\n\s*/g, "")
+    .replace(/<\/(div|tr)>|<hr[^>]*>|<br\s*\/?>/g, "\n")
+    .replace(/<\/(td|th|span)>/g, " ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&amp;/g, "&");
+
 
 describe("token print settings", () => {
   it("offers only the papers a model takes and clamps the printable width", () => {
@@ -57,8 +66,6 @@ describe("store / bag copy", () => {
     const html = buildTokenSlipHtml(payload({}, { token_date: "2026-11-29", received_at: "2026-11-29T23:50" }), { reprint: true });
     expect(html).toMatch(/class="tok">007<\/div>\s*<div class="tdate" data-slip-part="token-date">29 Nov 2026<\/div>/);
     expect(html).not.toContain("Ph ");
-    const esc = buildTokenSlipEscPos(payload({}, { token_date: "2026-11-29" }));
-    expect(escLines(esc).join("\n")).toMatch(/007\n29 Nov 2026/);
   });
 
   it("prints the shop phone when known and keeps the token number moderate", () => {
@@ -87,15 +94,9 @@ describe("store / bag copy", () => {
     expect(missing).not.toContain("Mobile"); expect(missing).not.toContain("Delivery");
   });
 
-  it("ESC/POS lines never exceed the configured columns (long names and items, every paper)", () => {
-    for (const cfg of [{ tokenPrinterModel: "generic58" }, { tokenPrinterModel: "xp76c" }, { tokenPrinterModel: "generic80" },
-      { tokenPrinterModel: "generic80", tokenPrintableWidthMm: 50 }]) {
-      const p = payload(cfg, { customer_name: LONG_NAME, lines: Array.from({ length: 15 }, () => ({ description: LONG_ITEM, qty: 1, piece_count: 1 })) });
-      const cols = p.print.token.columns;
-      const lines = escLines(buildTokenSlipEscPos(p));
-      expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(cols);
-      expect(lines.join("\n")).toContain("+ 3 more");
-    }
+  it("long item lists are cut off with a count", () => {
+    const p = payload({}, { lines: Array.from({ length: 15 }, () => ({ description: LONG_ITEM, qty: 1, piece_count: 1 })) });
+    expect(buildTokenSlipHtml(p)).toContain("+ 3 more");
   });
 });
 
@@ -112,19 +113,13 @@ describe("payment receipt", () => {
     expect(buildPaymentReceiptHtml(payload(), { ...payment, kind: "advance", receipt_no: null })).toContain("SRV-0042 (at order)");
   });
 
-  it("ESC/POS fits the paper", () => {
-    const p = payload({ tokenPrinterModel: "generic58" }, { customer_name: LONG_NAME });
-    const lines = escLines(buildPaymentReceiptEscPos(p, payment));
-    expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(32);
-  });
-
   it("never prints a zero or cancelled payment", async () => {
     expect(isPrintablePayment({ ...payment, amount: 0 })).toBe(false);
     expect(isPrintablePayment({ ...payment, cancelled: true })).toBe(false);
-    expect(await printPaymentReceipt(payload(), { ...payment, amount: 0 }, "qz")).toBe(false);
-    expect(printRawEscPos).not.toHaveBeenCalled();
-    expect(await printPaymentReceipt(payload(), payment, "qz")).toBe(true);
-    expect(printRawEscPos).toHaveBeenCalledTimes(1);
+    expect(await printPaymentReceipt(payload(), { ...payment, amount: 0 })).toBe(false);
+    expect(printHtmlDocument).not.toHaveBeenCalled();
+    expect(await printPaymentReceipt(payload(), payment)).toBe(true);
+    expect(printHtmlDocument).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -135,51 +130,43 @@ const GST_BILL = {
 };
 
 describe("customer order receipt (drop-off)", () => {
-  it("80 mm: token, table, GST split, advance, balance, status, barcode, terms", () => {
-    const raw = buildOrderReceiptEscPos(payload({}, GST_BILL));
-    const lines = escLines(raw);
-    const text = lines.join("\n");
-    for (const s of ["ORDER RECEIPT", "TOKEN", "007", "LO-00042", "ITEM", "QTY", "RATE", "AMT", "Subtotal", "Taxable value", "CGST 2.5%", "SGST 2.5%", "TOTAL", "Advance paid", "BALANCE DUE", "[ PARTIALLY PAID ]", "No claim after 30 days.", "Thank you"]) {
+  it("token, table, GST split, advance, balance, status, barcode, terms", () => {
+    const html = buildOrderReceiptHtml(payload({}, GST_BILL));
+    const text = textOf(html);
+    for (const s of ["ORDER RECEIPT", "TOKEN", "007", "LO-00042", "ITEM", "QTY", "RATE", "AMT", "Subtotal", "Taxable value", "CGST 2.5%", "SGST 2.5%", "TOTAL", "Advance paid", "BALANCE DUE", "PARTIALLY PAID", "No claim after 30 days.", "Thank you"]) {
       expect(text).toContain(s);
     }
-    const row = lines.find((l) => l.startsWith("Shirt"))!;
-    expect(row).toMatch(/Shirt - Wash & Iron\s+3\s+50\.00\s+150\.00$/);
-    expect(lines.find((l) => l.startsWith("CGST"))).toMatch(/3\.75$/);
-    expect(lines.find((l) => l.startsWith("SGST"))).toMatch(/3\.75$/);
-    expect(lines.find((l) => l.startsWith("BALANCE DUE"))).toMatch(/137\.50$/);
-    expect(raw).toContain("\x1Dk\x49");
-    expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(48);
+    expect(text).toMatch(/Shirt - Wash & Iron\s+3\s+50\.00\s+150\.00/);
+    expect(text).toMatch(/CGST 2\.5%\s+3\.75/);
+    expect(text).toMatch(/SGST 2\.5%\s+3\.75/);
+    expect(text).toMatch(/BALANCE DUE\s+137\.50/);
+    expect(html).toContain("<table");
+    expect(html).toContain("<svg");
+  });
+
+  it("prints through the browser", async () => {
+    vi.mocked(printHtmlDocument).mockClear();
+    expect(await printOrderReceipt(payload({}, GST_BILL))).toBe(true);
+    expect(printHtmlDocument).toHaveBeenCalledTimes(1);
   });
 
   it("Pay Later still gets a full bill: advance 0, balance = total, UNPAID", () => {
-    const text = escLines(buildOrderReceiptEscPos(payload({}, { ...GST_BILL, paid: 0, balance: 157.5 }))).join("\n");
-    expect(text).toContain("[ UNPAID ]");
+    const text = textOf(buildOrderReceiptHtml(payload({}, { ...GST_BILL, paid: 0, balance: 157.5 })));
+    expect(text).toContain("UNPAID");
     expect(text).toMatch(/Advance paid\s+0\.00/);
     expect(text).toMatch(/BALANCE DUE\s+157\.50/);
-    expect(buildOrderReceiptHtml(payload({}, { ...GST_BILL, paid: 0, balance: 157.5 }))).toContain("UNPAID");
   });
 
   it("paid in full says Paid, non-GST order has no tax rows, odd tax still adds up", () => {
-    const full = escLines(buildOrderReceiptEscPos(payload({}, { ...GST_BILL, tax_amount: 0, grand_total: 150, paid: 150, balance: 0 }))).join("\n");
-    expect(full).toContain("[ PAID IN FULL ]");
+    const full = textOf(buildOrderReceiptHtml(payload({}, { ...GST_BILL, tax_amount: 0, grand_total: 150, paid: 150, balance: 0 })));
+    expect(full).toContain("PAID IN FULL");
     expect(full).toMatch(/Paid\s+150\.00/);
     expect(full).not.toMatch(/CGST|SGST|Taxable/);
-    const odd = escLines(buildOrderReceiptEscPos(payload({}, { ...GST_BILL, tax_amount: 7.01, grand_total: 157.01 }))).join("\n");
+    const odd = textOf(buildOrderReceiptHtml(payload({}, { ...GST_BILL, tax_amount: 7.01, grand_total: 157.01 })));
     expect(odd).toMatch(/CGST[^\n]*3\.51/);
     expect(odd).toMatch(/SGST[^\n]*3\.50/);
   });
 
-  it("58 mm stays within 32 columns; html has a table and the barcode", () => {
-    const lines = escLines(buildOrderReceiptEscPos(payload({ tokenPrinterModel: "generic58" }, { ...GST_BILL, customer_name: LONG_NAME })));
-    expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(32);
-    const html = buildOrderReceiptHtml(payload({}, GST_BILL));
-    for (const s of ["<table", "CGST", "BALANCE DUE", "<svg"]) expect(html).toContain(s);
-  });
-
-  it("prints through QZ", async () => {
-    expect(await printOrderReceipt(payload({}, GST_BILL), "qz")).toBe(true);
-    expect(printRawEscPos).toHaveBeenCalled();
-  });
 });
 
 describe("print fixes and layout presets", () => {
@@ -187,94 +174,65 @@ describe("print fixes and layout presets", () => {
   const shop = (p: ReturnType<typeof payload>, company: Record<string, unknown>) => { Object.assign(p.print.company, company); return p; };
 
   it("terms print in full, one point per line, nothing cut mid-word", () => {
-    const text = escLines(buildOrderReceiptEscPos(payload({}, { ...GST_BILL, terms: TERMS }))).join("\n");
+    const text = textOf(buildOrderReceiptHtml(payload({}, { ...GST_BILL, terms: TERMS })));
     expect(text).toContain("storage charge applies.");
     expect(text).toMatch(/\n2\. We are not/);
     expect(text).toMatch(/\n3\. Please collect/);
-    expect(buildOrderReceiptHtml(payload({}, { ...GST_BILL, terms: TERMS }))).toContain("storage charge applies.");
   });
 
   it("an indented terms line continues the point above it", () => {
     const terms = "1. Check items.\n2. Stains noted above were present\n   when received.\n3. Collect on time.";
-    const text = escLines(buildOrderReceiptEscPos(payload({}, { ...GST_BILL, terms }))).join("\n");
-    expect(text).toContain("2. Stains noted above were present when\n  received.");
+    const text = textOf(buildOrderReceiptHtml(payload({}, { ...GST_BILL, terms })));
+    expect(text).toContain("2. Stains noted above were present when received.");
     expect(text).toMatch(/\n3\. Collect on time\./);
   });
 
   it("tax number carries its label: GSTIN in India, TRN elsewhere, kept as typed when already labelled", () => {
-    expect(escLines(buildOrderReceiptEscPos(shop(payload({}, GST_BILL), { tax_number: "123", country: "India" }))).join("\n")).toContain("GSTIN: 123");
+    expect(textOf(buildOrderReceiptHtml(shop(payload({}, GST_BILL), { tax_number: "123", country: "India" })))).toContain("GSTIN: 123");
     expect(buildOrderReceiptHtml(shop(payload({}, GST_BILL), { tax_number: "100200300", country: "United Arab Emirates", currency: "AED" }))).toContain("TRN: 100200300");
     expect(buildOrderReceiptHtml(shop(payload({}, GST_BILL), { tax_number: "GSTIN 32ABC", country: "India" }))).toContain(">GSTIN 32ABC<");
   });
 
   it("outside India the tax is one line, no CGST / SGST split", () => {
-    const text = escLines(buildOrderReceiptEscPos(shop(payload({}, GST_BILL), { country: "United Arab Emirates", currency: "AED" }))).join("\n");
+    const text = textOf(buildOrderReceiptHtml(shop(payload({}, GST_BILL), { country: "United Arab Emirates", currency: "AED" })));
     expect(text).not.toMatch(/CGST|SGST/);
     expect(text).toMatch(/Tax 5%\s+7\.50/);
   });
 
   it("advance shows how it was paid; delivery time is 12-hour", () => {
-    const text = escLines(buildOrderReceiptEscPos(payload({}, { ...GST_BILL, paid_method: "CASH", promised_at: "2026-12-03T13:24" }))).join("\n");
+    const text = textOf(buildOrderReceiptHtml(payload({}, { ...GST_BILL, paid_method: "CASH", promised_at: "2026-12-03T13:24" })));
     expect(text).toMatch(/Advance paid \(Cash\)\s+20\.00/);
     expect(text).toContain("03-12-2026 1:24 PM");
-    expect(escLines(buildOrderReceiptEscPos(payload({}, { ...GST_BILL, paid_method: "upi" }))).join("\n")).toContain("Advance paid (UPI)");
-  });
-
-  it("long item names wrap under ITEM; QTY / RATE / AMT stay in their columns; GST + discount share one right margin", () => {
-    const bill = { ...GST_BILL, sub_total: 400, discount_amount: 20, tax_amount: 19, grand_total: 399,
-      lines: [{ description: "Heavy Bridal Saree with zari border - Dry Clean", qty: 1, rate: 250, amount: 250, pricing_basis: "per_unit" },
-        { description: "Shirt - Wash & Iron", qty: 3, rate: 50, amount: 150, pricing_basis: "per_unit" }] };
-    const lines = escLines(buildOrderReceiptEscPos(payload({}, bill)));
-    const head = lines.find((l) => l.startsWith("ITEM"))!;
-    const saree = lines.find((l) => l.startsWith("Heavy Bridal"))!;
-    expect(saree.length).toBe(48);
-    expect(saree.indexOf("1")).toBe(head.indexOf("QTY") + 1);
-    expect(saree.endsWith("250.00")).toBe(true);
-    expect(lines[lines.indexOf(saree) + 1]).toMatch(/^ {2}\S/);
-    for (const label of ["Subtotal", "Discount", "Taxable value", "CGST", "SGST", "TOTAL"]) {
-      const row = lines.find((l) => l.startsWith(label))!;
-      expect(row.length).toBe(48);
-    }
+    expect(textOf(buildOrderReceiptHtml(payload({}, { ...GST_BILL, paid_method: "upi" })))).toContain("Advance paid (UPI)");
   });
 
   it("compact receipt: short header, token + due, table, one tax line, total, paid / due, much shorter", () => {
     const cfg = { receiptLayout: "compact" };
-    const raw = buildOrderReceiptEscPos(shop(payload(cfg, { ...GST_BILL, paid_method: "CASH", terms: TERMS }), { tax_number: "123", country: "India", phone: "1234567890" }));
-    const lines = escLines(raw);
-    const text = lines.join("\n");
-    for (const s of ["Ph 1234567890 | GSTIN: 123", "TOKEN 007", "Due: 02 Dec 6:00 PM", "ITEM", "GST 5%", "TOTAL 157.50", "Advance paid (Cash)", "BALANCE DUE", "[ PARTIALLY PAID ]", "Thank you"]) {
+    const html = buildOrderReceiptHtml(shop(payload(cfg, { ...GST_BILL, paid_method: "CASH", terms: TERMS }), { tax_number: "123", country: "India", phone: "1234567890" }));
+    const text = textOf(html);
+    for (const s of ["Ph 1234567890 | GSTIN: 123", "TOKEN 007", "Due: 02 Dec 6:00 PM", "ITEM", "GST 5%", "TOTAL", "157.50", "Advance paid (Cash)", "BALANCE DUE", "PARTIALLY PAID", "Thank you"]) {
       expect(text).toContain(s);
     }
     expect(text).not.toMatch(/CGST|Taxable|storage charge|ORDER RECEIPT/);
-    const standard = escLines(buildOrderReceiptEscPos(payload({}, { ...GST_BILL, terms: TERMS })));
-    expect(lines.length).toBeLessThan(standard.length - 10);
-    expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(48);
-    expect(buildOrderReceiptHtml(payload(cfg, GST_BILL))).toContain('data-layout="compact"');
+    const standard = textOf(buildOrderReceiptHtml(payload({}, { ...GST_BILL, terms: TERMS })));
+    expect(text.split("\n").length).toBeLessThan(standard.split("\n").length - 8);
+    expect(html).toContain('data-layout="compact"');
   });
 
   it("barcode and terms can be switched off", () => {
-    const raw = buildOrderReceiptEscPos(payload({ receiptShowBarcode: false, receiptShowTerms: false }, { ...GST_BILL, terms: TERMS }));
-    expect(raw).not.toContain("\x1Dk\x49");
-    expect(raw).not.toContain("storage charge");
-    expect(buildOrderReceiptHtml(payload({ receiptShowBarcode: false }, GST_BILL))).not.toContain("<svg");
+    const html = buildOrderReceiptHtml(payload({ receiptShowBarcode: false, receiptShowTerms: false }, { ...GST_BILL, terms: TERMS }));
+    expect(html).not.toContain("<svg");
+    expect(html).not.toContain("storage charge");
   });
 
   it("mini bag tag: token, due date, clothes, pieces; no shop header, no money", () => {
     const p = shop(payload({ tokenLayout: "mini" }), { phone: "1234567890" });
-    const text = escLines(buildTokenSlipEscPos(p)).join("\n");
+    const text = textOf(buildTokenSlipHtml(p));
     for (const s of ["STORE / BAG COPY", "007", "Due: 02 Dec 6:00 PM", "Sajjad", "LO-00042", "Shirt - Wash & Iron", "Pcs"]) expect(text).toContain(s);
     expect(text).not.toMatch(/UPClean|Ph 1234567890|998|Received/);
-    const lines = escLines(buildTokenSlipEscPos(payload({ tokenLayout: "mini", tokenPrinterModel: "generic58" }, { customer_name: LONG_NAME })));
-    expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(32);
     expect(buildTokenSlipHtml(p)).toContain('data-layout="mini"');
   });
 
-  it("every layout fits 58 mm too", () => {
-    for (const cfg of [{ receiptLayout: "compact" }, { receiptLayout: "standard" }]) {
-      const lines = escLines(buildOrderReceiptEscPos(payload({ ...cfg, tokenPrinterModel: "generic58" }, { ...GST_BILL, terms: TERMS, customer_name: LONG_NAME })));
-      expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(32);
-    }
-  });
 });
 
 describe("custom layouts (block editor)", () => {
@@ -283,7 +241,7 @@ describe("custom layouts (block editor)", () => {
     payload({ receiptLayout: "custom", receiptTemplateId: "r1", laundryTemplates: [tpl("r1", "receipt", blocks)], ...extra }, { ...GST_BILL, paid_method: "CASH" });
 
   it("custom from the standard preset prints the same essentials", () => {
-    const text = escLines(buildOrderReceiptEscPos(custom(RECEIPT_PRESET_BLOCKS.standard))).join("\n");
+    const text = textOf(buildOrderReceiptHtml(custom(RECEIPT_PRESET_BLOCKS.standard)));
     for (const s of ["ORDER RECEIPT", "007", "ITEM", "CGST 2.5%", "TOTAL", "Advance paid (Cash)", "BALANCE DUE", "No claim after 30 days.", "Thank you, visit again"]) {
       expect(text).toContain(s);
     }
@@ -298,59 +256,148 @@ describe("custom layouts (block editor)", () => {
       { id: "payment", type: "payment", visible: true, dividerTop: true },
       { id: "t2", type: "text", visible: true, text: "Sunday closed", size: "double" },
     ];
-    const raw = buildOrderReceiptEscPos(custom(blocks));
-    const text = escLines(raw).join("\n");
+    const html = buildOrderReceiptHtml(custom(blocks));
+    const text = textOf(html);
     expect(text.indexOf("WhatsApp 98470 12345")).toBeLessThan(text.indexOf("007"));
     expect(text.indexOf("ITEM")).toBeLessThan(text.indexOf("BALANCE DUE"));
     expect(text).not.toContain("CGST");
     expect(text).toContain("Sunday closed");
-    expect(raw).toContain("\x1D!\x11Sunday closed");
-    expect(Math.max(...escLines(raw).map((l) => l.length))).toBeLessThanOrEqual(48);
   });
 
   it("an unknown block or an empty custom list falls back safely", () => {
-    expect(escLines(buildOrderReceiptEscPos(custom([{ type: "evil", visible: true }]))).join("\n")).toContain("ORDER RECEIPT");
+    expect(textOf(buildOrderReceiptHtml(custom([{ type: "evil", visible: true }])))).toContain("ORDER RECEIPT");
     expect(resolveTokenPrint({ receiptLayout: "custom", receiptTemplateId: "gone", laundryTemplates: [] }).receipt_layout).toBe("standard");
     const both = resolveTokenPrint({ receiptLayout: "custom", receiptTemplateId: "b1", laundryTemplates: [tpl("b1", "bag", BAG_PRESET_BLOCKS.mini)] });
     expect(both.receipt_layout).toBe("standard");
   });
 
-  it("custom bag copy, every preset block list fits 58 mm", () => {
+  it("custom bag copy shows no money", () => {
     const bag = payload({ tokenLayout: "custom", tokenTemplateId: "b1", laundryTemplates: [tpl("b1", "bag", BAG_PRESET_BLOCKS.mini)] });
     expect(resolveTokenPrint({ tokenLayout: "custom", tokenTemplateId: "b1", laundryTemplates: [tpl("b1", "bag", BAG_PRESET_BLOCKS.mini)] }).token_template_name).toBe("My bag");
-    const text = escLines(buildTokenSlipEscPos(bag)).join("\n");
+    const text = textOf(buildTokenSlipHtml(bag));
     expect(text).toContain("STORE / BAG COPY");
     expect(text).toContain("Due: 02 Dec 6:00 PM");
     expect(text).not.toMatch(/998|Rs\./);
-    for (const blocks of [...Object.values(RECEIPT_PRESET_BLOCKS), ...Object.values(BAG_PRESET_BLOCKS)]) {
-      const p = payload({ tokenPrinterModel: "generic58", receiptLayout: "custom", receiptTemplateId: "r1", tokenLayout: "custom", tokenTemplateId: "b1",
-        laundryTemplates: [tpl("r1", "receipt", blocks), tpl("b1", "bag", blocks)] },
-        { ...GST_BILL, customer_name: LONG_NAME });
-      for (const raw of [buildOrderReceiptEscPos(p), buildTokenSlipEscPos(p)]) {
-        expect(Math.max(...escLines(raw).map((l) => l.length))).toBeLessThanOrEqual(32);
-      }
-    }
   });
 
-  it("preview is drawn from the printer bytes: same lines, barcode, styles", () => {
+  it("browser print of a custom layout uses the preset style, not printer monospace", () => {
     const html = buildOrderReceiptHtml(custom(RECEIPT_PRESET_BLOCKS.standard));
     expect(html).toContain('data-layout="custom"');
     expect(html).toContain("<svg");
     expect(html).toContain("BALANCE DUE");
-    expect(html).toContain("font-weight:800");
-    expect(html).toContain("scale(2,2)");
+    expect(html).toContain('<table class="bill">');
+    expect(html).not.toMatch(/Courier|scale\(/);
   });
 
   it("studio canvas: one block previews alone, with its line above", () => {
     const html = blockPreviewHtml(custom(RECEIPT_PRESET_BLOCKS.standard), { id: "t", type: "text", visible: true, text: "WhatsApp 98470", bold: true, dividerTop: true }, "receipt");
     expect(html).toContain("WhatsApp 98470");
-    expect(html).toContain("-".repeat(48));
+    expect(html).toMatch(/^<hr\/>/);
     expect(html).not.toContain("ORDER RECEIPT");
   });
 
   it("24-hour times when chosen", () => {
-    const text = escLines(buildOrderReceiptEscPos(payload({ timeFormat: "24h" }, { ...GST_BILL, promised_at: "2026-12-03T13:24" }))).join("\n");
+    const text = textOf(buildOrderReceiptHtml(payload({ timeFormat: "24h" }, { ...GST_BILL, promised_at: "2026-12-03T13:24" })));
     expect(text).toContain("03-12-2026 13:24");
     expect(text).not.toContain("PM");
+  });
+});
+
+describe("part options (designer)", () => {
+  const one = (b: Record<string, unknown>) => blockPreviewHtml(payload({}, GST_BILL), { id: "x", visible: true, type: "text", ...b }, "receipt");
+
+  it("font size, alignment and weight wrap the part; automatic adds nothing", () => {
+    expect(one({ type: "pieces" })).not.toContain('class="part');
+    const html = one({ type: "shop_short", fontSize: 18, textAlign: "left", weight: "bold" });
+    expect(html).toContain('class="part al-left w-bold" style="font-size:18px"');
+  });
+
+  it("item table drops columns and renames headings", () => {
+    const html = one({ type: "items", hideQty: true, hideRate: true, labels: { item: "SERVICE", amt: "<b>" } });
+    expect(html).toContain("<th>SERVICE</th><th>&lt;b&gt;</th>");
+    expect(html).not.toMatch(/QTY|RATE|>50\.00</);
+  });
+
+  it("renamed total and balance headings", () => {
+    expect(one({ type: "totals", labels: { total: "NET PAYABLE" } })).toContain("NET PAYABLE");
+    expect(one({ type: "payment", labels: { balance: "TO PAY" } })).toContain("TO PAY");
+  });
+
+  it("line, QR and logo parts", () => {
+    expect(one({ type: "line", lineStyle: "dashed" })).toBe('<hr class="dashed"/>');
+    expect(one({ type: "qr" })).toContain("<svg");
+    expect(one({ type: "logo" })).toBe("");
+    const p = payload({}, GST_BILL);
+    Object.assign(p.print.thermal, { thermalLogo: "data:image/png;base64,iVBORw0KGgo=" });
+    expect(blockPreviewHtml(p, { id: "l", type: "logo", visible: true }, "receipt")).toContain("<img");
+    Object.assign(p.print.thermal, { thermalLogo: 'https://x.test/a.png" onerror="1' });
+    expect(blockPreviewHtml(p, { id: "l", type: "logo", visible: true }, "receipt")).toBe("");
+  });
+
+  it("saved parts keep their options and clamp the size", () => {
+    const cfg = resolveTokenPrint({ receiptLayout: "custom", receiptTemplateId: "r1", laundryTemplates: [{ id: "r1", name: "a", slip: "receipt",
+      blocks: [{ type: "items", fontSize: 99, hideRate: true, textAlign: "up", labels: { item: "X", bad: "y" } }, { type: "qr" }] }] });
+    expect(cfg.receipt_blocks[0]).toMatchObject({ fontSize: 32, hideRate: true, textAlign: "", labels: { item: "X" } });
+    expect(cfg.receipt_blocks[1].type).toBe("qr");
+  });
+});
+
+describe("dragging fields", () => {
+  const b = (type: string, extra: Partial<LayoutBlock> = {}): LayoutBlock => ({ id: type, type, visible: true, ...extra });
+  const body = (blocks: LayoutBlock[]) => blockLayoutHtml(payload({}, GST_BILL), blocks);
+
+  it("a split preset shows the same text as the grouped one", () => {
+    const text = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/[()|]/g, " ").replace(/\s+/g, " ").trim();
+    for (const [slip, preset] of [["receipt", "standard"], ["receipt", "compact"], ["bag", "standard"], ["bag", "mini"]] as const) {
+      const grouped = presetBlocks(slip, preset);
+      const split = splitFields(slip, grouped);
+      expect(split.some((part) => GROUPED_TYPES.has(part.type))).toBe(false);
+      expect(new Set(split.map((part) => part.id)).size).toBe(split.length);
+      if (slip === "receipt") expect(text(body(split))).toBe(text(body(grouped)));
+    }
+  });
+
+  it("offsets and shared lines never use absolute positions", () => {
+    const html = body([b("customer_name"), b("customer_mobile", { sameRow: true }), b("text", { text: "Hi", x: 20, gap: 8 })]);
+    expect(html).toContain('<div class="row">');
+    expect(html).toContain("margin-top:8px;margin-left:20%;width:max-content;max-width:80%");
+    expect(html).not.toContain("position");
+  });
+
+  it("a follower of an empty part starts its own line", () => {
+    const rows = layoutRows([b("shop_name"), b("order_no"), b("due_line", { sameRow: true })], (p) => (p.type === "order_no" ? "" : "x"));
+    expect(rows.map((row) => row.map((c) => c.block.type))).toEqual([["shop_name"], ["due_line"]]);
+  });
+
+  const rows = [
+    { indexes: [0], top: 0, bottom: 20, left: 100, right: 170 },
+    { indexes: [1], top: 20, bottom: 40, left: 100, right: 170 },
+    { indexes: [2], top: 40, bottom: 60, left: 0, right: 270 },
+  ];
+  const drag = (over: Partial<DragInfo>): DragInfo => ({ index: 0, dx: 0, dy: 0, pointerX: 135, pointerY: 10, paperLeft: 0, paperWidth: 270,
+    left: 100, right: 170, margin: 0, stretch: false, rows, ...over });
+  const three = [b("shop_name"), b("shop_phone"), b("items")];
+
+  it("down a little adds space, past the next part swaps the order", () => {
+    expect(applyDrag(three, drag({ dy: 12, pointerY: 22 })).blocks[0].gap).toBe(12);
+    expect(applyDrag(three, drag({ dy: 25, pointerY: 35 })).blocks.map((p) => p.type)).toEqual(["shop_phone", "shop_name", "items"]);
+  });
+
+  it("dropping beside a part shares its line", () => {
+    const next = applyDrag(three, drag({ pointerX: 230, pointerY: 30, dx: 95, dy: 20 })).blocks;
+    expect(next.map((p) => [p.type, !!p.sameRow, p.textAlign || ""])).toEqual([["shop_phone", false, ""], ["shop_name", true, "right"], ["items", false, ""]]);
+  });
+
+  it("left and right snaps to the edges, else keeps the offset", () => {
+    expect(applyDrag(three, drag({ dx: -98 })).blocks[0]).toMatchObject({ x: 0, textAlign: "left" });
+    expect(applyDrag(three, drag({ dx: 98 })).blocks[0]).toMatchObject({ x: 0, textAlign: "right" });
+    expect(applyDrag(three, drag({ dx: -46 })).blocks[0].x).toBe(20);
+  });
+
+  it("moving the first part of a shared line leaves the other one in place", () => {
+    const shared = [b("customer_name", { gap: 6 }), b("customer_mobile", { sameRow: true }), b("items")];
+    const two = [{ indexes: [0, 1], top: 0, bottom: 20, left: 0, right: 200 }, { indexes: [2], top: 20, bottom: 40, left: 0, right: 270 }];
+    const next = applyDrag(shared, drag({ rows: two, dy: 45, pointerY: 55 })).blocks;
+    expect(next.map((p) => [p.type, !!p.sameRow, p.gap || 0])).toEqual([["customer_mobile", false, 6], ["items", false, 0], ["customer_name", false, 0]]);
   });
 });

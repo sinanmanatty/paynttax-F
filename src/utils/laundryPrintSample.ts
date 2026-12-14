@@ -1,7 +1,7 @@
 // Sample laundry order used by the print previews (Print Settings, Laundry templates, Laundry Print Studio).
 // GST, an advance and terms are filled in so every part of a layout has something to show.
 import type { LaundryTemplate, TokenPrintConfig } from "./tokenPrintProfiles";
-import { BAG_PRESET_BLOCKS, RECEIPT_PRESET_BLOCKS, type BlockKind, type LayoutBlock } from "./tokenPrintProfiles";
+import { BAG_PRESET_BLOCKS, GROUPED_TYPES, RECEIPT_PRESET_BLOCKS, type BlockKind, type LayoutBlock } from "./tokenPrintProfiles";
 
 export const SAMPLE_RECEIPT = {
   token: "007",
@@ -86,6 +86,40 @@ export function previewOverride(slip: SlipKind, preset: string, template?: Laund
 /** Block id for a new repeatable block (own text). */
 export const newBlockId = (type: string) => `${type}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
+type Field = [type: string, extra?: Partial<LayoutBlock>];
+const FIELD_PARTS: Record<string, Field[]> = {
+  shop: [["shop_name"], ["shop_address"], ["shop_phone"], ["shop_gstin"]],
+  shop_short: [["shop_name"], ["shop_phone", { textAlign: "center" }], ["shop_gstin", { sameRow: true, textAlign: "center" }]],
+  token: [["token_big"], ["token_date"]],
+  token_line: [["token_head"], ["order_no"], ["due_line", { sameRow: true, textAlign: "right" }]],
+  details: [["order_row"], ["name_row"], ["mobile_row"], ["received_row"], ["delivery_row"]],
+  customer_line: [["customer_name"], ["customer_mobile", { sameRow: true }]],
+  totals: [["tax_lines"], ["line"], ["grand_total"], ["line"]],
+  totals_short: [["tax_short"], ["total_short"]],
+  payment: [["paid_line"], ["balance_line"], ["pay_stamp"]],
+};
+
+/** Grouped parts become one block per field, so each can be moved on its own. Looks the same when printed. */
+export function splitFields(slip: SlipKind, blocks: LayoutBlock[]): LayoutBlock[] {
+  const used = new Set(blocks.filter((b) => !GROUPED_TYPES.has(b.type)).map((b) => b.id));
+  const freshId = (type: string) => {
+    let id = type;
+    for (let n = 2; used.has(id); n += 1) id = `${type}-${n}`;
+    used.add(id);
+    return id;
+  };
+  return blocks.flatMap((block) => {
+    const fields = FIELD_PARTS[block.type];
+    if (!fields) return [block];
+    const { id: _id, type, dividerTop, dividerBottom, gap, sameRow, ...shared } = block;
+    const parts = fields
+      .filter(([field]) => !(slip === "bag" && type === "shop_short" && field === "shop_gstin"))
+      .map(([field, extra], i): LayoutBlock => ({ ...shared, id: freshId(field), type: field, ...extra, ...(i === 0 ? { gap, sameRow } : {}) }));
+    const line = (): LayoutBlock => ({ id: freshId("line"), type: "line", visible: block.visible });
+    return [...(dividerTop ? [line()] : []), ...parts, ...(dividerBottom ? [line()] : [])];
+  });
+}
+
 /** Label of a block type, from its kind list. */
 export const kindLabel = (kinds: BlockKind[], type: string) => kinds.find((k) => k.type === type)?.label || type;
 
@@ -97,11 +131,11 @@ export const newTemplateId = () => `lt-${Date.now().toString(36)}${Math.random()
 /** Guardrails: what the customer or the staff would miss with this layout. */
 export function layoutWarnings(slip: SlipKind, blocks: LayoutBlock[]): string[] {
   const shown = (...types: string[]) => blocks.some((b) => b.visible && types.includes(b.type));
-  if (slip === "bag") return shown("token") ? [] : ["The token number is hidden: staff cannot match the bag to the order."];
+  if (slip === "bag") return shown("token", "token_big", "token_head", "token_line") ? [] : ["The token number is hidden: staff cannot match the bag to the order."];
   return [
-    shown("totals", "totals_short") ? "" : "The total is hidden: the customer will not see the bill amount or the GST.",
-    shown("payment") ? "" : "Payment is hidden: the customer will not see the advance or the balance due.",
+    shown("totals", "totals_short", "grand_total", "total_short") ? "" : "The total is hidden: the customer will not see the bill amount or the GST.",
+    shown("payment", "paid_line", "balance_line") ? "" : "Payment is hidden: the customer will not see the advance or the balance due.",
     shown("items") ? "" : "The item table is hidden: there is no price breakdown.",
-    shown("token", "token_line") ? "" : "The token number is hidden: the customer has nothing to collect with.",
+    shown("token", "token_line", "token_big", "token_head") ? "" : "The token number is hidden: the customer has nothing to collect with.",
   ].filter(Boolean);
 }

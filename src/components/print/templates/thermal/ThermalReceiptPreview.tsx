@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { usePrintSettings } from "../../../../context/PrintSettingsContext";
 import type { InvoiceTemplateProps } from "../invoice/invoiceTemplateTypes";
 import { formatMoney } from "../invoice/invoiceTemplateTypes";
@@ -8,7 +8,10 @@ import { hasFinancialBreakdown } from "../../../../utils/printTotalLabel";
 import { thermalFooterText } from "../../../../utils/printDocumentFields";
 import { thermalVariant } from "./thermalVariants";
 import SupermarketReceipt from "./SupermarketReceipt";
+import SimpleReceipt from "./SimpleReceipt";
 import PoweredBy from "./PoweredBy";
+import { qrSvg } from "../../../../utils/qrSvg";
+import { lineBorder, presetLineCss, type LineStyle, type LineWeight } from "../../../../utils/thermalLines";
 import { receiptLineAmounts, receiptTaxParts, receiptTaxSummary } from "./thermalReceiptMath";
 import {
   isLegacyThermalTaxPlaceholder,
@@ -44,6 +47,12 @@ export type ThermalElement = {
   fontSize?: number;
   bold?: boolean;
   align?: "left" | "center" | "right";
+  /** Line and table elements: rule weight and style. */
+  thickness?: LineWeight;
+  lineStyle?: LineStyle;
+  /** Table only: rules under the heading and between items (both on unless false). */
+  headerLine?: boolean;
+  rowLines?: boolean;
   columns?: Array<{
     id: string;
     header: string;
@@ -53,14 +62,29 @@ export type ThermalElement = {
   }>;
 };
 
-type ThermalTemplateState = {
+export type ThermalTemplateState = {
   name: string;
   widthCm: number;
   heightCm: number;
   elements: ThermalElement[];
 };
 
-export default function ThermalReceiptPreview({
+/** Ready presets follow the shop's line settings; designer layouts carry their own per line. */
+export default function ThermalReceiptPreview(props: Props) {
+  const { settings } = usePrintSettings();
+  const css = props.customTemplate && props.printData ? "" : presetLineCss(
+    settings.thermalLineWeight, settings.thermalLineStyle, settings.thermalItemLines !== false,
+  );
+  const receipt = <ThermalReceipt {...props} />;
+  return css ? (
+    <div data-thermal-lines="" style={{ display: "contents" }}>
+      <style>{css}</style>
+      {receipt}
+    </div>
+  ) : receipt;
+}
+
+function ThermalReceipt({
   printData,
   customTemplate,
   builtInTemplate,
@@ -79,6 +103,7 @@ export default function ThermalReceiptPreview({
         template={customTemplate}
         printData={printData}
         receiptWidth={settings.thermalReceiptWidth}
+        logo={settings.thermalLogo || ""}
       />
     );
   }
@@ -87,6 +112,12 @@ export default function ThermalReceiptPreview({
   if (v.layout === "supermarket" && printData && !printData.thermalShowAll &&
       printData.partyLabel !== "Supplier" && settings.thermalReceiptWidth !== "58mm") {
     return <SupermarketReceipt data={printData} settings={settings} />;
+  }
+
+  // Text-and-lines bills. Purchase documents and documents that must print every row keep the layouts below.
+  if ((v.layout === "plain" || v.layout === "compact" || v.layout === "gst" || v.layout === "big") &&
+      printData && !printData.thermalShowAll && printData.partyLabel !== "Supplier") {
+    return <SimpleReceipt style={v.layout} data={printData} settings={settings} />;
   }
 
   // Documents that must print every row (Service Invoice) override the
@@ -185,21 +216,20 @@ export default function ThermalReceiptPreview({
         r.taxes.some((t) => formatAmount(t, currency).length > (is58mm ? 8 : 12)),
     );
 
-  // Column widths: amounts up to 12,50,000.00 must fit on 80mm. Header cells
-  // and the figures under each item name use the same percentages.
-  const qtyColumn = columnLayout && showQty;
-  const rateColumn = columnLayout && showRate;
-  const columnCount = columnLayout ? 2 + Number(qtyColumn) + Number(rateColumn) : 2;
-  const firstWidth = !columnLayout
-    ? "w-[62%]"
-    : qtyColumn && rateColumn
-      ? "w-[24%]"
-      : rateColumn
-        ? "w-[38%]"
-        : qtyColumn
-          ? "w-[54%]"
-          : "w-[68%]";
-  const amountWidth = columnLayout ? "w-[32%]" : "w-[38%]";
+  // Item table: the name on its own line, Qty / Rate / Amount under their headings, on both
+  // paper widths. Column Pro (and Supermarket on 58mm) also number the items.
+  const numbered = columnLayout || v.layout === "column" || v.layout === "supermarket";
+  const qtyColumn = showQty;
+  const rateColumn = showRate;
+  const columnCount = 2 + Number(qtyColumn) + Number(rateColumn);
+  const firstWidth = qtyColumn && rateColumn
+    ? "w-[24%]"
+    : rateColumn
+      ? "w-[38%]"
+      : qtyColumn
+        ? "w-[54%]"
+        : "w-[68%]";
+  const amountWidth = "w-[32%]";
 
   const dashed = "my-1.5 border-t-2 border-dashed border-black";
   const solid = "my-1.5 border-t-2 border-black";
@@ -337,7 +367,7 @@ export default function ThermalReceiptPreview({
             <thead style={{ textTransform: "uppercase" }}>
               <tr className="border-b-2 border-black">
                 <th className={`py-0.5 pr-1 text-left align-bottom ${firstWidth}`}>
-                  {translate(columnLayout || !(showQty || showRate) ? "Item" : "Item / Qty × Rate")}
+                  {translate("Item")}
                 </th>
                 {qtyColumn && <th className="w-[14%] py-0.5 text-right align-bottom">{translate("Qty")}</th>}
                 {rateColumn && <th className="w-[30%] py-0.5 text-right align-bottom">{translate("Rate")}</th>}
@@ -352,14 +382,6 @@ export default function ThermalReceiptPreview({
                 const taxRate = showTax && Number(item.tax) > 0 ? Number(item.tax) : 0;
                 const description =
                   (settings.thermalShowItemDescription || showAll) && item.description ? item.description : "";
-                const quantityLine =
-                  showQty && showRate
-                    ? `${quantity} × ${rate}`
-                    : showQty
-                      ? `${translate("Qty")}: ${quantity}`
-                      : showRate
-                        ? `${translate("Rate")}: ${rate}`
-                        : "";
                 const amount = (
                   <span data-thermal-cell="amount" className={`${amountWidth} min-w-max shrink-0 pl-1 text-right whitespace-nowrap`}>
                     {plain(amounts[index])}
@@ -367,13 +389,14 @@ export default function ThermalReceiptPreview({
                 );
                 const name = (
                   <div className="break-words">
-                    {columnLayout && <span>{index + 1}. </span>}
+                    {numbered && <span>{index + 1}. </span>}
                     <span>{item.name || "-"}</span>
                   </div>
                 );
                 const notes = (
                   <>
                     {description && <div className="break-words">{description}</div>}
+                    {v.layout === "supermarket" && item.code && <div className="break-all">{item.code}</div>}
                     {item.comboName && (
                       <div className="break-words">
                         {translate("Combo")}: {item.comboName}
@@ -384,8 +407,8 @@ export default function ThermalReceiptPreview({
                 const discount = Number(item.discountAmount ?? 0);
                 return (
                   <tr key={`${item.name}-${index}`}>
-                    <td colSpan={columnCount} className="pt-1.5 text-left align-top break-words">
-                      {!columnLayout && !quantityLine ? (
+                    <td colSpan={columnCount} className="pt-1 text-left align-top break-words">
+                      {!qtyColumn && !rateColumn ? (
                         // Nothing to put under the name: amount beside it.
                         <div className="flex items-start">
                           <div className={`${firstWidth} min-w-0`}>{name}{notes}</div>
@@ -395,28 +418,18 @@ export default function ThermalReceiptPreview({
                         <>
                           {name}
                           {notes}
-                          {columnLayout ? (
-                            <div className="flex items-start">
-                              <span className={`${firstWidth} min-w-0 pl-1`}>
-                                {taxRate > 0 ? `${translate(taxProfile.taxLabel)} ${taxRate}%` : ""}
-                              </span>
-                              {qtyColumn && (
-                                <span data-thermal-cell="qty" className="w-[14%] text-right whitespace-nowrap">{quantity}</span>
-                              )}
-                              {rateColumn && (
-                                <span data-thermal-cell="rate" className="w-[30%] text-right whitespace-nowrap">{rate}</span>
-                              )}
-                              {amount}
-                            </div>
-                          ) : (
-                            <div className="flex items-start">
-                              <span data-thermal-cell="detail" className={`${firstWidth} min-w-0 pl-2`}>
-                                {quantityLine}
-                                {taxRate > 0 && <span className="whitespace-nowrap">  @{taxRate}%</span>}
-                              </span>
-                              {amount}
-                            </div>
-                          )}
+                          <div className="flex items-start">
+                            <span data-thermal-cell="detail" className={`${firstWidth} min-w-0 pl-1`}>
+                              {taxRate > 0 ? (is58mm ? `@${taxRate}%` : `${translate(taxProfile.taxLabel)} ${taxRate}%`) : ""}
+                            </span>
+                            {qtyColumn && (
+                              <span data-thermal-cell="qty" className="w-[14%] text-right whitespace-nowrap">{quantity}</span>
+                            )}
+                            {rateColumn && (
+                              <span data-thermal-cell="rate" className="w-[30%] min-w-max shrink-0 text-right whitespace-nowrap">{rate}</span>
+                            )}
+                            {amount}
+                          </div>
                         </>
                       )}
                       {discount > 0 &&
@@ -573,7 +586,62 @@ export default function ThermalReceiptPreview({
   );
 }
 
+/** Rows a saved layout has no field for, added from the saved bill: the CGST/SGST split and Round Off. */
 export function prepareThermalElements(
+  elements: ThermalElement[],
+  printData: Partial<InvoiceTemplateProps>,
+): ThermalElement[] {
+  return withAdjustmentRow(withTaxSplitRows(withDiscountRow(elements, printData), printData), printData);
+}
+
+const ROW_CM = 0.6;
+const sameRow = (a: ThermalElement, b: ThermalElement) => Math.abs((a.y || 0) - (b.y || 0)) < 0.05;
+
+/** The label printed on the same line as a figure. */
+const labelFor = (list: ThermalElement[], value: ThermalElement) =>
+  list.find((el) => el !== value && el.type === "text" && sameRow(el, value) && (el.x || 0) < (value.x || 0));
+
+/** A label and figure pair styled like `like`, printed at height y. */
+function addedRow(list: ThermalElement[], like: ThermalElement, y: number, id: string, label: string, value: Partial<ThermalElement>): ThermalElement[] {
+  const labelElem = labelFor(list, like);
+  return [
+    { id: `${id}-label`, type: "text", label, x: labelElem?.x ?? 0.25, y, width: labelElem?.width ?? 3, fontSize: labelElem?.fontSize ?? 7 },
+    { id, type: "text", label: id, x: like.x, y, width: like.width ?? 3, fontSize: labelElem?.fontSize ?? 7, align: like.align ?? "right", ...value },
+  ];
+}
+
+function withTaxSplitRows(list: ThermalElement[], printData: Partial<InvoiceTemplateProps>): ThermalElement[] {
+  const tax = list.find((el) => el.binding === "details.taxAmount");
+  const parts = receiptTaxParts(printData);
+  if (!tax || parts.length === 0) return list;
+  const label = labelFor(list, tax);
+  const extra = (parts.length - 1) * ROW_CM;
+  const rest = list
+    .filter((el) => el !== tax && el !== label)
+    .map((el) => (el.y > tax.y + 0.05 ? { ...el, y: Number((el.y + extra).toFixed(3)) } : el));
+  return [
+    ...rest,
+    ...parts.flatMap((part, n) =>
+      addedRow(list, tax, Number((tax.y + n * ROW_CM).toFixed(3)), `auto-tax-${n}`, `${part.name}:`, {
+        label: formatMoney(part.amount, printData.currencySymbol || (printData as { currency?: string }).currency),
+      })),
+  ];
+}
+
+function withAdjustmentRow(list: ThermalElement[], printData: Partial<InvoiceTemplateProps>): ThermalElement[] {
+  const adjustment = Number(printData.adjustment ?? 0);
+  const net = list.find((el) => el.binding === "details.netAmount");
+  if (!adjustment || !net || list.some((el) => el.binding === "details.adjustment")) return list;
+  const shifted = list.map((el) => (el.y > net.y - 0.05 ? { ...el, y: Number((el.y + ROW_CM).toFixed(3)) } : el));
+  return [
+    ...shifted,
+    ...addedRow(list, net, net.y, "auto-adjustment", Math.abs(adjustment) < 1 ? "Round Off:" : "Adjustment:", {
+      binding: "details.adjustment",
+    }),
+  ];
+}
+
+function withDiscountRow(
   elements: ThermalElement[],
   printData: Partial<InvoiceTemplateProps>,
 ): ThermalElement[] {
@@ -684,58 +752,227 @@ export function prepareThermalElements(
   return [...shiftedElements, injectedLabel, injectedValue];
 }
 
-function CustomThermalReceipt({
+/** Width a thermal head really prints: 72 mm on 80 mm paper, 48 mm on 58 mm paper. */
+export const printableCm = (paperCm: number) => (paperCm <= 5.8 ? 4.8 : 7.2);
+/** Text sizes saved by the designer are screen-small; these are the sizes that print. */
+export const printFontPx = (size?: number) => Math.round(Math.max(10, (size || 8) * 1.25) * 10) / 10;
+export const printTableFontPx = (size?: number) => Math.round(Math.max(11, (size || 8) * 1.1) * 10) / 10;
+
+export type ThermalBand = { y: number; table: boolean; elements: ThermalElement[] };
+
+/**
+ * The layout as lines that flow down the paper. Elements at the same height (or beside a logo / QR) share a
+ * band; the item table is a band of its own, so whatever is below it follows the last item.
+ */
+export function thermalBands(elements: ThermalElement[]): ThermalBand[] {
+  const bands: (ThermalBand & { reach: number })[] = [];
+  [...elements].sort((a, b) => (a.y || 0) - (b.y || 0)).forEach((element) => {
+    const y = element.y || 0;
+    const table = element.type === "table";
+    const tall = element.type === "image" || element.type === "qr" ? element.height || 1 : 0;
+    const last = bands[bands.length - 1];
+    if (last && !table && !last.table && y < last.reach) {
+      last.elements.push(element);
+      last.reach = Math.max(last.reach, y + tall);
+      return;
+    }
+    bands.push({ y, table, elements: [element], reach: y + Math.max(tall, 0.15) });
+  });
+  return bands.map(({ y, table, elements: list }) => ({ y, table, elements: list }));
+}
+
+/** What the receipt QR holds: the bill's own details as text (not a tax-authority e-invoice code). */
+export function receiptQrText(printData: Partial<InvoiceTemplateProps>, currency?: string): string {
+  return [
+    printData.companyName,
+    printData.trn ? `${printTaxNumberLabel(printData.country)}: ${printData.trn}` : "",
+    printData.invoiceNo ? `Invoice: ${printData.invoiceNo}` : "",
+    printData.invoiceDate ? `Date: ${printData.invoiceDate}` : "",
+    `Total: ${formatMoney(printData.total, currency)}`,
+  ].filter(Boolean).join("\n");
+}
+
+/** Studio editing: click to select, drag to move (cm). */
+export type ThermalDesignControls = {
+  selectedId: string;
+  zoom: number;
+  onSelect: (id: string) => void;
+  onMove: (id: string, dxCm: number, dyCm: number) => void;
+};
+
+const CM_PX = 96 / 2.54;
+
+export function CustomThermalReceipt({
   template,
   printData,
   receiptWidth,
+  logo,
+  design,
 }: {
   template: ThermalTemplateState;
   printData: Partial<InvoiceTemplateProps>;
   receiptWidth?: "58mm" | "80mm";
+  logo?: string;
+  design?: ThermalDesignControls;
 }) {
-  const scale = 34;
+  const drag = useRef<{ id: string; x: number; y: number; dx: number; dy: number; moved: boolean } | null>(null);
+  const [offset, setOffset] = useState<{ id: string; dx: number; dy: number } | null>(null);
   const rawElements = Array.isArray(template.elements) ? template.elements : [];
   const safeElements = prepareThermalElements(rawElements, printData);
   const currency = printData.currencySymbol || (printData as { currency?: string }).currency;
 
-  // Determine target paper width in cm (58mm is 5.8cm, 80mm is 8.0cm)
+  // Paper width in cm (58mm is 5.8cm, 80mm is 8.0cm)
   const targetWidthCm =
     receiptWidth === "58mm" || template.widthCm === 5.8
       ? 5.8
       : (template.widthCm || 8);
   const is58mm = targetWidthCm <= 5.8;
+  const sheetCm = printableCm(targetWidthCm);
 
-  // Compute maximum horizontal extent of template elements
-  const maxContentX = Math.max(
-    template.widthCm || targetWidthCm,
-    ...safeElements.map((el) => {
-      const x = el.x || 0;
-      const w = el.width || 0;
-      return x + w;
-    }),
-  );
+  // Horizontal positions are a share of the paper, so the layout fits whatever width the driver gives.
+  // A box that hangs past the paper edge is cut at the edge; it must not shrink the whole receipt.
+  const spanCm = template.widthCm || targetWidthCm;
+  const pct = (cm: number) => `${Math.round((cm / spanCm) * 10000) / 100}%`;
+  const fit = (x: number, width: number) => pct(Math.max(0, Math.min(width, spanCm - x)));
+  const bands = thermalBands(safeElements);
 
-  // Compute maximum vertical extent so paper fits shifted elements
-  const maxContentY = Math.max(
-    template.heightCm || 28,
-    ...safeElements.map((el) => (el.y || 0) + (el.height || 1)),
-  );
+  /** Selection, drag handlers and drag ghost for one element (nothing on a real print). */
+  const editing = (element: ThermalElement) => {
+    if (!design) return { className: "", props: {}, style: {} };
+    const moving = offset?.id === element.id;
+    return {
+      className: `cursor-move touch-none select-none outline-offset-1 ${design.selectedId === element.id
+        ? "outline outline-2 outline-blue-500" : "hover:outline hover:outline-1 hover:outline-blue-300"}`,
+      style: moving ? { transform: `translate(${offset.dx}px, ${offset.dy}px)`, opacity: 0.6, zIndex: 10 } : {},
+      props: {
+        role: "button",
+        tabIndex: 0,
+        "data-element": element.id,
+        onClick: () => design.onSelect(element.id),
+        onPointerDown: (e: PointerEvent<HTMLElement>) => {
+          design.onSelect(element.id);
+          drag.current = { id: element.id, x: e.clientX, y: e.clientY, dx: 0, dy: 0, moved: false };
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+        },
+        onPointerMove: (e: PointerEvent<HTMLElement>) => {
+          const from = drag.current;
+          if (!from) return;
+          const zoom = design.zoom / 100;
+          from.dx = (e.clientX - from.x) / zoom;
+          from.dy = (e.clientY - from.y) / zoom;
+          from.moved = from.moved || Math.hypot(from.dx, from.dy) > 3;
+          if (from.moved) setOffset({ id: from.id, dx: from.dx, dy: from.dy });
+        },
+        onPointerUp: (e: PointerEvent<HTMLElement>) => {
+          const from = drag.current;
+          drag.current = null;
+          setOffset(null);
+          if (!from) return;
+          // The release point counts even when no move event arrived before it.
+          const zoom = design.zoom / 100;
+          const dx = (e.clientX - from.x) / zoom;
+          const dy = (e.clientY - from.y) / zoom;
+          if (!from.moved && Math.hypot(dx, dy) <= 3) return;
+          design.onMove(from.id, (dx / (sheetCm * CM_PX)) * spanCm, dy / CM_PX);
+        },
+        onPointerCancel: () => {
+          drag.current = null;
+          setOffset(null);
+        },
+      },
+    };
+  };
 
-  // Scale coordinates horizontally if template elements exceed the target paper width
-  const hScale = maxContentX > targetWidthCm ? targetWidthCm / maxContentX : 1;
+  /** One element inside its band; null when it has nothing to print. */
+  const renderElement = (element: ThermalElement, bandY: number) => {
+    const edit = editing(element);
+    const box: CSSProperties = {
+      gridArea: "1 / 1",
+      alignSelf: "start",
+      justifySelf: "start",
+      marginLeft: pct(element.x || 0),
+      marginTop: `${Math.round(((element.y || 0) - bandY) * 1000) / 1000}cm`,
+      ...edit.style,
+    };
+    const placeholder = (text: string) => (design
+      ? <div key={element.id} {...edit.props} className={`text-[9px] text-slate-400 ${edit.className}`} style={box}>{translate(text)}</div>
+      : null);
+
+    if (element.type === "line") {
+      return (
+        <div key={element.id} {...edit.props} data-thermal-line="" className={edit.className}
+          style={{ ...box, width: fit(element.x || 0, element.width || 1), minHeight: design ? "3px" : undefined,
+            borderTop: lineBorder(element.thickness, element.lineStyle) }} />
+      );
+    }
+
+    if (element.type === "table") {
+      return (
+        <div key={element.id} {...edit.props} className={edit.className} style={{ ...box, width: fit(element.x || 0, element.width || 8) }}>
+          <CustomThermalTable element={element} items={printData.items || []} currency={currency} is58mm={is58mm} />
+        </div>
+      );
+    }
+
+    if (element.type === "image") {
+      if (!logo) return placeholder("Logo (add one in Print Settings)");
+      return (
+        <img key={element.id} {...edit.props} src={logo} alt="" draggable={false} className={edit.className}
+          style={{ ...box, width: fit(element.x || 0, element.width || 2), height: `${element.height || 1}cm`, objectFit: "contain" }} />
+      );
+    }
+
+    if (element.type === "qr") {
+      const side = `${element.height || element.width || 2}cm`;
+      return (
+        <div key={element.id} {...edit.props} data-thermal-qr="" className={`[&>svg]:h-full [&>svg]:w-full ${edit.className}`}
+          style={{ ...box, width: side, height: side }} dangerouslySetInnerHTML={{ __html: qrSvg(receiptQrText(printData, currency)) }} />
+      );
+    }
+
+    const resolved = resolveThermalBinding(element, printData, currency);
+    if (!resolved || !resolved.trim()) return placeholder(element.binding
+      ? `${element.binding.split(".").pop()!.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (ch) => ch.toUpperCase())} (empty)`
+      : element.label);
+
+    const isRight = element.align === "right";
+    // Without a set width, stop at the next element on the same line so larger text wraps instead of overlapping.
+    const next = safeElements
+      .filter((other) => other !== element && Math.abs((other.y || 0) - (element.y || 0)) < 0.15 && (other.x || 0) > (element.x || 0))
+      .map((other) => other.x || 0);
+    const widthCm = element.width || (next.length ? Math.min(...next) : spanCm) - (element.x || 0);
+
+    return (
+      <div
+        key={element.id}
+        {...edit.props}
+        className={`${isRight ? "whitespace-nowrap" : "whitespace-pre-wrap break-words"} ${edit.className}`}
+        style={{
+          ...box,
+          width: fit(element.x || 0, widthCm),
+          fontSize: `${printFontPx(element.fontSize)}px`,
+          lineHeight: 1.25,
+          fontWeight: element.bold ? 900 : 700,
+          textAlign: element.align || "left",
+        }}
+      >
+        {translate(resolved)}
+      </div>
+    );
+  };
 
   return (
-    <div className="flex justify-center bg-[#f4f7fb] p-5">
+    <div data-thermal-receipt="root" className="flex justify-center bg-[#f4f7fb] p-5">
       {/* Custom (designer) receipts print like the built-in thermal layouts:
           Arial, pure black, heavy weight. Thermal heads render 400-500 weight
-          and grey text faint/dithered, which is why designer-saved receipts
-          looked lighter than the built-in ones. */}
+          and grey text faint/dithered. */}
       <div
         data-thermal-custom="sheet"
-        className="relative bg-white text-black shadow-sm overflow-hidden"
+        className="bg-white text-black shadow-sm"
         style={{
-          width: `${targetWidthCm * scale}px`,
-          minHeight: `${maxContentY * scale}px`,
+          width: `${sheetCm}cm`,
+          paddingTop: `${bands[0]?.y || 0}cm`,
+          paddingBottom: "4mm",
           fontFamily: "Arial, Helvetica, sans-serif",
           fontWeight: 700,
           color: "#000",
@@ -743,80 +980,22 @@ function CustomThermalReceipt({
           printColorAdjust: "exact",
         }}
       >
-        {safeElements.map((element) => {
-          if (element.type === "line") {
-            return (
-              <div
-                key={element.id}
-                className="absolute border-t border-black"
-                style={{
-                  left: `${element.x * hScale * scale}px`,
-                  top: `${element.y * scale}px`,
-                  width: `${(element.width || 1) * hScale * scale}px`,
-                }}
-              />
-            );
-          }
-
-          if (element.type === "table") {
-            return (
-              <CustomThermalTable
-                key={element.id}
-                element={element}
-                items={printData.items || []}
-                scale={scale}
-                currency={currency}
-                hScale={hScale}
-                is58mm={is58mm}
-              />
-            );
-          }
-
-          if (element.type === "image" || element.type === "qr") {
-            return (
-              <div
-                key={element.id}
-                className="absolute flex items-center justify-center border border-black text-[8px]"
-                style={{
-                  left: `${element.x * hScale * scale}px`,
-                  top: `${element.y * scale}px`,
-                  width: `${(element.width || 2) * hScale * scale}px`,
-                  height: `${(element.height || 1) * scale}px`,
-                }}
-              >
-                {element.type === "qr" ? translate("QR") : translate(element.label)}
-              </div>
-            );
-          }
-
-          const resolved = resolveThermalBinding(element, printData, currency);
-          if (!resolved || !resolved.trim()) {
-            return null;
-          }
-
-          const isRight = element.align === "right";
-          const isCenter = element.align === "center";
-
+        {bands.map((band, index) => {
+          const content = band.elements.map((element) => renderElement(element, band.y)).filter(Boolean);
+          if (!content.length) return null;
+          const following = bands[index + 1];
           return (
             <div
-              key={element.id}
-              className={`absolute ${
-                isRight
-                  ? "text-right whitespace-nowrap"
-                  : isCenter
-                    ? "text-center"
-                    : "text-left"
-              } ${isRight ? "" : "whitespace-pre-wrap break-words"}`}
+              key={band.elements[0].id}
+              data-thermal-band={band.table ? "items" : "row"}
               style={{
-                left: `${element.x * hScale * scale}px`,
-                top: `${element.y * scale}px`,
-                width: element.width ? `${element.width * hScale * scale}px` : undefined,
-                fontSize: `${element.fontSize || 8}px`,
-                fontWeight: element.bold ? 900 : 700,
-                textAlign: element.align || "left",
+                display: "grid",
+                gridTemplateColumns: "minmax(0, 1fr)",
+                minHeight: !band.table && following ? `${Math.round((following.y - band.y) * 1000) / 1000}cm` : undefined,
+                paddingBottom: band.table ? "2mm" : undefined,
               }}
             >
-              {translate(resolved)}
+              {content}
             </div>
           );
         })}
@@ -828,72 +1007,44 @@ function CustomThermalReceipt({
 function CustomThermalTable({
   element,
   items,
-  scale,
   currency,
-  hScale = 1,
   is58mm = false,
 }: {
   element: ThermalElement;
   items: NonNullable<InvoiceTemplateProps["items"]>;
-  scale: number;
   currency?: string;
-  hScale?: number;
   is58mm?: boolean;
 }) {
   const columns = element.columns || [];
+  const headRule = element.headerLine === false ? "0 none" : lineBorder(element.thickness, element.lineStyle);
+  const rowRule = element.rowLines === false ? "0 none" : lineBorder(element.thickness, element.lineStyle, "dashed");
 
   if (is58mm && columns.length >= 4) {
+    // Too narrow for five columns: the name takes its own line, the figures sit under their headings.
+    const figures = (qty: ReactNode, rate: ReactNode, amount: ReactNode, lead: ReactNode) => (
+      <div className="flex items-start gap-1">
+        <span className="min-w-0 flex-1">{lead}</span>
+        <span className="w-[14%] text-right whitespace-nowrap">{qty}</span>
+        <span className="w-[30%] min-w-max shrink-0 text-right whitespace-nowrap">{rate}</span>
+        <span className="w-[32%] min-w-max shrink-0 text-right whitespace-nowrap">{amount}</span>
+      </div>
+    );
     return (
-      <div
-        className="absolute overflow-hidden"
-        style={{
-          left: `${element.x * hScale * scale}px`,
-          top: `${element.y * scale}px`,
-          width: `${(element.width || 8) * hScale * scale}px`,
-        }}
-      >
-        <table
-          className="w-full table-fixed border-collapse"
-          style={{
-            fontSize: `${element.fontSize || 8}px`,
-          }}
-        >
-          <thead>
-            <tr className="border-b border-black">
-              <th className="py-1 px-1 text-left w-[62%] font-bold">
-                {translate("Item / Details")}
-              </th>
-              <th className="py-1 px-1 text-right w-[38%] font-bold">
-                {translate("Total")}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item, index) => (
-              <tr
-                key={`${item.name}-${index}`}
-                className="border-b border-dashed border-black"
-              >
-                <td className="py-1 px-1 text-left align-top">
-                  <div className="font-bold break-words leading-tight">
-                    {item.name || item.description || "-"}
-                  </div>
-                  {item.description && item.name && item.description !== item.name && (
-                    <div className="text-[7px] text-black break-words mt-0.5">
-                      {item.description}
-                    </div>
-                  )}
-                  <div className="text-[7.5px] text-black mt-0.5">
-                    {item.qty ?? 0} × {formatAmount(item.price, currency)}
-                  </div>
-                </td>
-                <td className="py-1 px-1 text-right align-bottom whitespace-nowrap font-bold">
-                  {formatAmount(item.total, currency)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="overflow-hidden" style={{ fontSize: `${printTableFontPx(element.fontSize)}px` }}>
+        <div className="py-1 font-bold" style={{ borderBottom: headRule }}>
+          {figures(translate("Qty"), translate("Rate"), translate("Amount"), translate("Item"))}
+        </div>
+        {items.map((item, index) => (
+          <div key={`${item.name}-${index}`} className="py-0.5" style={{ borderBottom: rowRule }}>
+            <div className="font-bold break-words leading-tight">
+              {index + 1}. {item.name || item.description || "-"}
+            </div>
+            {item.description && item.name && item.description !== item.name && (
+              <div className="break-words">{item.description}</div>
+            )}
+            {figures(item.qty ?? 0, formatAmount(item.price, currency), formatAmount(item.total, currency), "")}
+          </div>
+        ))}
       </div>
     );
   }
@@ -909,25 +1060,27 @@ function CustomThermalTable({
     }
     return col;
   });
+  // Item names need room: the description column is never under 40% of the table.
+  const description = normalizedColumns.findIndex((col) => (col.binding || "").toLowerCase() === "description");
+  if (description >= 0) {
+    const others = normalizedColumns.reduce((acc, col, i) => acc + (i === description ? 0 : col.width || 1), 0);
+    normalizedColumns[description] = {
+      ...normalizedColumns[description],
+      width: Math.max(normalizedColumns[description].width || 1, (others * 2) / 3),
+    };
+  }
   const totalColWidth = normalizedColumns.reduce((acc, col) => acc + (col.width || 1), 0);
 
   return (
-    <div
-      className="absolute overflow-hidden"
-      style={{
-        left: `${element.x * hScale * scale}px`,
-        top: `${element.y * scale}px`,
-        width: `${(element.width || 8) * hScale * scale}px`,
-      }}
-    >
+    <div className="overflow-hidden">
       <table
         className="w-full table-fixed border-collapse"
         style={{
-          fontSize: `${element.fontSize || 8}px`,
+          fontSize: `${printTableFontPx(element.fontSize)}px`,
         }}
       >
         <thead>
-          <tr className="border-b border-black">
+          <tr style={{ borderBottom: headRule }}>
             {normalizedColumns.map((column) => {
               const widthPercent =
                 totalColWidth > 0
@@ -950,7 +1103,7 @@ function CustomThermalTable({
               return (
                 <th
                   key={column.id}
-                  className={`py-1 px-1 font-bold ${alignClass}`}
+                  className={`py-1 px-0.5 font-bold ${alignClass}`}
                   style={{ width: `${widthPercent}%` }}
                 >
                   {translate(column.header)}
@@ -964,7 +1117,7 @@ function CustomThermalTable({
           {items.map((item, index) => (
             <tr
               key={`${item.name}-${index}`}
-              className="border-b border-dashed border-black"
+              style={{ borderBottom: rowRule }}
             >
               {normalizedColumns.map((column) => {
                 const widthPercent =
@@ -988,7 +1141,7 @@ function CustomThermalTable({
                 return (
                   <td
                     key={column.id}
-                    className={`py-1 px-1 align-top ${alignClass}`}
+                    className={`py-1 px-0.5 align-top ${alignClass}`}
                     style={{ width: `${widthPercent}%` }}
                   >
                     {resolveItemBinding(column.binding, item, index, currency)}
@@ -1042,6 +1195,8 @@ export function resolveThermalBinding(
       return hasDiscount ? "Discount:" : "";
     case "details.taxAmount":
       return formatMoney(printData.taxAmount, currency);
+    case "details.adjustment":
+      return formatMoney(printData.adjustment, currency);
     case "details.netAmount":
       return formatMoney(printData.total, currency);
     case "details.paymentMode":

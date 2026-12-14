@@ -1,31 +1,53 @@
-// Kitchen ticket printing.
-//
-// 2026-09-04: printKotTicket() used to build its own HTML fragment and
-// call window.print() (dialog, no raw ESC/POS, no cash-drawer kick, no
-// silent background print). That whole HTML/CSS/iframe-less-DOM-injection
-// path is gone -- this is now a thin forwarder onto PrintService.ts,
-// which talks to QZ Tray over its local websocket and sends raw ESC/POS
-// bytes straight to the thermal printer. Callers (RestaurantCafePOS.tsx)
-// are unchanged -- same printKotTicket(kot) call, same KotPrintData shape
-// (now owned by PrintService.ts, re-exported here for any existing
-// `import type { KotPrintData } from "./kotPrint"` -- there are none
-// today, but keeping the re-export costs nothing and avoids a silent
-// break if one gets added later).
-//
-// printDeliverySlip() below is untouched -- still window.print()/HTML.
-// Rider-facing address slip is a separate, lower-frequency print (one per
-// delivery order, not once per kitchen-bound item change) and wasn't in
-// scope for the QZ Tray swap; revisit if it also needs to go silent.
-import { printKOT, type KotPrintData } from "./PrintService";
+// Kitchen ticket and delivery slip printing, both through the browser print dialog.
 import { currencySign, formatMoney } from "./currency";
+import { printHtmlDocument } from "./printHtml";
 
-export type { KotPrintData };
+export type KotPrintItem = {
+  product_name?: string | null;
+  product_code?: string | null;
+  qty?: number | string | null;
+  unit?: string | null;
+  note?: string | null;
+  specification?: string | null;
+  preparation_note?: string | null;
+  preparation_message?: string | null;
+  bundle_name?: string | null;
+};
 
-export function printKotTicket(kot: KotPrintData): void {
-  void printKOT(kot);
-}
+export type KotPrintData = {
+  company_name?: string | null;
+  restaurant_name?: string | null;
 
-// ─── Shared HTML-print helpers (still used by printDeliverySlip below) ────
+  kot_no?: string | null;
+  kot_date?: string | null;
+  status?: string | null;
+
+  order_type_name?: string | null;
+
+  // Bold badge under the KOT No line -- "[TABLE 4]" / "[TAKEAWAY #T-3]" /
+  // "[DELIVERY]" / "[ONLINE - SWIGGY]". Built by the caller
+  // (RestaurantCafePOS.tsx::buildKotModeTag), same convention this type
+  // has always used -- this stays a dumb renderer of whatever it's handed.
+  mode_tag?: string | null;
+  packaging_note?: string | null;
+
+  floor_name?: string | null;
+  section_name?: string | null;
+  table_name?: string | null;
+  table_no?: string | null;
+
+  customer_name?: string | null;
+  employee_name?: string | null;
+  waiter_name?: string | null;
+
+  narration?: string | null;
+  preparation_note?: string | null;
+
+  items?: KotPrintItem[];
+};
+
+
+// ─── Shared HTML-print helpers (KOT ticket and delivery slip) ────
 const escapeHtml = (value: unknown) =>
   String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -51,6 +73,52 @@ const formatDate = (value?: string | null) => {
     minute: "2-digit",
   });
 };
+
+// ─── Kitchen Order Ticket ───────────────────────────────────────────────────
+const formatQty = (value?: number | string | null) => {
+  const qty = Number(value || 0);
+  if (!Number.isFinite(qty)) return String(value ?? 0);
+  return Number.isInteger(qty) ? String(qty) : qty.toFixed(2);
+};
+
+const KOT_CSS = `
+  .kot { padding: 1mm 0 6mm; line-height: 1.3; overflow-wrap: anywhere; }
+  .kot .c { text-align: center; }
+  .kot .row { display: flex; justify-content: space-between; gap: 2mm; font-size: 14px; }
+  .kot .row > span:last-child { white-space: nowrap; }
+`;
+
+export function buildKotTicketHtml(kot: KotPrintData): string {
+  const table = [kot.floor_name, kot.section_name, kot.table_name || kot.table_no].filter(Boolean).join(" / ");
+  const waiter = kot.employee_name || kot.waiter_name || "";
+  const note = [kot.packaging_note, kot.preparation_note || kot.narration].filter(Boolean).join(" | ");
+  const line = (text: string) => `<div>${escapeHtml(text)}</div>`;
+  const items = (kot.items ?? []).map((item, index) => {
+    const extra = item.specification || item.preparation_note || item.preparation_message || item.note || "";
+    return `<div class="row b"><span>${index + 1}. ${escapeHtml(item.product_name || "Item")}</span><span>${escapeHtml(formatQty(item.qty) + (item.unit || ""))}</span></div>`
+      + (item.bundle_name ? line(`[Combo: ${item.bundle_name}]`) : "")
+      + (extra ? line(`Note: ${extra}`) : "");
+  }).join("");
+  return `<div class="kot">
+    <div class="c b big">${escapeHtml(kot.company_name || kot.restaurant_name || "PAYNTTAX")}</div>
+    <div class="c">KITCHEN ORDER TICKET</div><hr/>
+    <div class="b big">KOT No: ${escapeHtml(kot.kot_no || "KOT")}</div>
+    ${line(`Date: ${formatDate(kot.kot_date)}`)}
+    ${line(`Status: ${String(kot.status || "new").replace(/_/g, " ").toUpperCase()}`)}
+    ${kot.mode_tag ? `<div class="c b big">${escapeHtml(kot.mode_tag)}</div>` : ""}<hr/>
+    ${kot.order_type_name ? line(`Order Type: ${kot.order_type_name}`) : ""}
+    ${table ? `<div class="b big">Table: ${escapeHtml(table)}</div>` : ""}
+    ${line(`Customer: ${kot.customer_name || "Cash Sale"}`)}
+    ${waiter ? line(`Waiter: ${waiter}`) : ""}<hr/>
+    ${items || line("No items")}
+    ${note ? `<hr/>${line(`Note: ${note}`)}` : ""}<hr/>
+    <div class="c">Printed at ${escapeHtml(formatDate(new Date().toISOString()))}</div>
+  </div>`;
+}
+
+export function printKotTicket(kot: KotPrintData): void {
+  void printHtmlDocument(buildKotTicketHtml(kot), 72, KOT_CSS);
+}
 
 // ─── Delivery Slip ──────────────────────────────────────────────────────────
 // Separate from the KOT print above -- this is the rider-facing slip

@@ -4,6 +4,7 @@ import { usePrintSettings } from "../../../../context/PrintSettingsContext";
 import CompactSettingToggle from "../cards/CompactSettingToggle";
 import PrintSettingsCard from "../cards/PrintSettingsCard";
 import SettingsField from "../cards/SettingsField";
+import { resizeLogo } from "../../../../utils/resizeLogo";
 
 // Every control below is wired straight to PrintSettingsContext and reads
 // back from it — no local label-keyed toggle state, no writes to the dead
@@ -24,33 +25,6 @@ const selectClass =
   "h-9 w-[160px] rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-[#061b44] focus:border-[#0073c8] focus:outline-none focus:ring-1 focus:ring-[#0073c8]";
 const inputClass =
   "h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-[#061b44] focus:border-[#0073c8] focus:outline-none focus:ring-1 focus:ring-[#0073c8]";
-
-/** The logo travels with the print settings, so it is shrunk to receipt size
- *  (at most 384 x 160 px) before saving. */
-function resizeLogo(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const image = new Image();
-    image.onload = () => {
-      const scale = Math.min(1, 384 / image.width, 160 / image.height);
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(image.width * scale);
-      canvas.height = Math.round(image.height * scale);
-      const context = canvas.getContext("2d");
-      URL.revokeObjectURL(url);
-      if (!context) return reject(new Error("canvas unavailable"));
-      context.fillStyle = "#fff";
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      resolve(canvas.toDataURL("image/png"));
-    };
-    image.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("not an image"));
-    };
-    image.src = url;
-  });
-}
 
 export default function ThermalPrintSettings({
   search = "",

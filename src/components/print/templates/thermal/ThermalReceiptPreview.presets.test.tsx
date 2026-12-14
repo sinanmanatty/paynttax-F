@@ -153,15 +153,15 @@ describe("presets", () => {
     expect(thermalVariant("custom:thermal:4").label).toBe("Retail Pro");
   });
 
-  it("Column Pro numbers items on 80mm and uses the retail lines on 58mm", () => {
+  it("Column Pro numbers items and keeps its columns on 80mm and 58mm", () => {
     const wide = render(<ThermalReceiptPreview printData={bill()} builtInTemplate="thermal_template_2" />);
     expect(wide.container.querySelectorAll("th")).toHaveLength(4);
     expect(wide.container.textContent).toContain("1. Rice");
     cleanup();
     width = "58mm";
     const narrow = render(<ThermalReceiptPreview printData={bill()} builtInTemplate="thermal_template_2" />);
-    expect(narrow.container.querySelectorAll("th")).toHaveLength(2);
-    expect(narrow.container.textContent).toContain("3 × 148.00");
+    expect(narrow.container.querySelectorAll("th")).toHaveLength(4);
+    expect(narrow.container.textContent).toContain("148.00");
   });
 
   it("prints salesman once and no second thank-you line", () => {

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Pencil } from "lucide-react";
+import { useEffect, useState, useLayoutEffect, useRef, type ReactNode } from "react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import Layout from "../../../components/layout/Layout";
@@ -8,40 +8,26 @@ import {
   usePrintSettings,
   type ThermalTemplate,
 } from "../../../context/PrintSettingsContext";
-import {
+import { deletePrintTemplate,
   getPrintTemplates,
   savePrintSettings,
   setDefaultPrintTemplate,
   type PrintTemplateRecord,
 } from "../../../services/printSettingsService";
 import { resolveModeTemplate } from "../../../utils/printTemplateResolution";
-import ThermalReceiptPreview from "../../../components/print/templates/thermal/ThermalReceiptPreview";
+import ThermalReceiptPreview, {
+  CustomThermalReceipt,
+  type ThermalTemplateState,
+} from "../../../components/print/templates/thermal/ThermalReceiptPreview";
 import type { InvoiceTemplateProps } from "../../../components/print/templates/invoice/invoiceTemplateTypes";
+import { LINE_STYLES, LINE_WEIGHTS, type LineStyle, type LineWeight } from "../../../utils/thermalLines";
 import {
   THERMAL_VARIANTS,
   thermalPresetId,
   thermalVariant,
 } from "../../../components/print/templates/thermal/thermalVariants";
 
-type ThermalElement = {
-  id: string;
-  type: "text" | "image" | "line" | "table" | "qr";
-  label: string;
-  x: number;
-  y: number;
-  width?: number;
-  height?: number;
-  fontSize?: number;
-  bold?: boolean;
-  align?: "left" | "center" | "right";
-};
 
-type ThermalTemplateState = {
-  name: string;
-  widthCm: number;
-  heightCm: number;
-  elements: ThermalElement[];
-};
 
 const thermalTemplates = Object.values(THERMAL_VARIANTS);
 
@@ -119,6 +105,26 @@ export default function ThermalTemplatesPage() {
     }).catch(() => {
       // Context/local storage still keeps the visible selection.
     });
+  };
+
+  const handleCustomTemplateDelete = (template: PrintTemplateRecord) => {
+    if (!window.confirm(`Delete "${template.template_name}"? This cannot be undone.`)) return;
+
+    deletePrintTemplate(template.id)
+      .then(() => {
+        setCustomTemplates((current) => current.filter((item) => item.id !== template.id));
+        if (defaultCustomId === template.id) setDefaultCustomId(null);
+        // Drop the local pick too, or the next autosave would write the deleted id back.
+        if (picked.kind === "custom" && picked.id === template.id) {
+          updateSetting("modeTemplates", { ...settings.modeTemplates, thermal: settings.thermalTemplate });
+        }
+        setToast("Template deleted");
+        window.setTimeout(() => setToast(null), 2000);
+      })
+      .catch(() => {
+        setToast("Could not delete the template");
+        window.setTimeout(() => setToast(null), 3000);
+      });
   };
 
   const handleCustomTemplateSelect = (template: PrintTemplateRecord) => {
@@ -201,13 +207,22 @@ export default function ThermalTemplatesPage() {
                         >
                           <Pencil size={14} />
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCustomTemplateDelete(template)}
+                          title="Delete"
+                          aria-label={`Delete ${template.template_name}`}
+                          className="absolute left-3 top-3 z-[1] flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 bg-white text-red-600 shadow-sm hover:bg-red-50"
+                        >
+                          <Trash2 size={14} />
+                        </button>
 
                         <button
                           type="button"
                           onClick={() => handleCustomTemplateSelect(template)}
                           className="block w-full text-left"
                         >
-                          <div className="flex h-[330px] items-start justify-center overflow-hidden bg-white px-4 pt-4">
+                          <div className="flex h-[470px] items-start justify-center overflow-hidden bg-white px-4 pt-4">
                             <CustomThermalTemplatePreview
                               template={
                                 template.settings as unknown as ThermalTemplateState
@@ -241,6 +256,39 @@ export default function ThermalTemplatesPage() {
             <h2 className="text-[18px] font-bold text-slate-900">
               Professional Presets
             </h2>
+          </div>
+
+          <div className="mb-6 flex flex-wrap items-center gap-4 rounded-lg border border-gray-200 px-4 py-3 text-sm font-semibold text-slate-600">
+            <span className="text-slate-900">Lines</span>
+            <label className="flex items-center gap-2">
+              Thickness
+              <select
+                className="rounded-md border border-gray-300 px-2 py-1 capitalize"
+                value={settings.thermalLineWeight || "default"}
+                onChange={(event) => updateSetting("thermalLineWeight", event.target.value as LineWeight)}
+              >
+                {LINE_WEIGHTS.map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="flex items-center gap-2">
+              Style
+              <select
+                className="rounded-md border border-gray-300 px-2 py-1 capitalize"
+                value={settings.thermalLineStyle || "default"}
+                onChange={(event) => updateSetting("thermalLineStyle", event.target.value as LineStyle)}
+              >
+                {LINE_STYLES.map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={settings.thermalItemLines !== false}
+                onChange={(event) => updateSetting("thermalItemLines", event.target.checked)}
+              />
+              Item table lines
+            </label>
+            <span className="text-xs font-normal text-slate-500">For the presets below. Custom templates: edit each line in the designer.</span>
           </div>
 
           <div className="grid grid-cols-1 gap-x-16 gap-y-10 md:grid-cols-2 xl:grid-cols-5">
@@ -296,8 +344,8 @@ export default function ThermalTemplatesPage() {
 }
 
 const SAMPLE_PRINT_DATA: Partial<InvoiceTemplateProps> = {
-  companyName: "MySale App",
-  companyAddress: "Zeest, Gajala Trading, Dubai, UAE",
+  companyName: "PAYNTTAX",
+  companyAddress: "Your shop address",
   companyPhone: "+971 4 000 0000",
   trn: "100000000000003",
   currencySymbol: "AED",
@@ -334,105 +382,53 @@ const SAMPLE_PRINT_DATA: Partial<InvoiceTemplateProps> = {
 /** Live preview: the same component and layout the printer uses. */
 function BuiltInThermalPreview({ id }: { id: ThermalTemplate }) {
   return (
-    <div
-      className="pointer-events-none origin-top"
-      style={{ width: 320, transform: "scale(0.6)" }}
-    >
-      <ThermalReceiptPreview
-        printData={SAMPLE_PRINT_DATA as InvoiceTemplateProps}
-        builtInTemplate={id}
-      />
-    </div>
+    <FitReceipt maxHeight={460} maxScale={0.6}>
+      <div style={{ width: 320 }}>
+        <ThermalReceiptPreview
+          printData={SAMPLE_PRINT_DATA as InvoiceTemplateProps}
+          builtInTemplate={id}
+        />
+      </div>
+    </FitReceipt>
   );
 }
 
+/** The saved layout drawn by the same renderer that prints it, filled with sample data. */
 function CustomThermalTemplatePreview({
   template,
 }: {
   template: ThermalTemplateState;
 }) {
-  const scale = 12;
-  const safeTemplate = {
-    widthCm: template.widthCm || 8,
-    heightCm: template.heightCm || 28,
-    elements: Array.isArray(template.elements) ? template.elements : [],
-  };
+  return (
+    <FitReceipt maxHeight={450} maxScale={0.72}>
+      <CustomThermalReceipt template={template} printData={SAMPLE_PRINT_DATA} />
+    </FitReceipt>
+  );
+}
+
+/** Shrinks a card preview until the whole receipt shows; a long bill is never cut off. */
+function FitReceipt({ maxHeight, maxScale, children }: { maxHeight: number; maxScale: number; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(maxScale);
+
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const fit = () => {
+      // offsetHeight ignores the transform, so this is the full-size height.
+      const height = node.offsetHeight;
+      if (height > 0) setScale(Math.min(maxScale, maxHeight / height));
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [maxHeight, maxScale]);
 
   return (
-    <div
-      className="relative overflow-hidden bg-white text-black shadow-sm"
-      style={{
-        width: `${safeTemplate.widthCm * scale}px`,
-        height: `${safeTemplate.heightCm * scale}px`,
-        transform: "scale(0.86)",
-        transformOrigin: "top center",
-      }}
-    >
-      {safeTemplate.elements.map((element) => {
-        if (element.type === "line") {
-          return (
-            <div
-              key={element.id}
-              className="absolute border-t border-black"
-              style={{
-                left: `${element.x * scale}px`,
-                top: `${element.y * scale}px`,
-                width: `${(element.width || 1) * scale}px`,
-              }}
-            />
-          );
-        }
-
-        if (element.type === "image" || element.type === "qr") {
-          return (
-            <div
-              key={element.id}
-              className="absolute flex items-center justify-center border border-slate-300 bg-slate-50 text-[8px] text-slate-400"
-              style={{
-                left: `${element.x * scale}px`,
-                top: `${element.y * scale}px`,
-                width: `${(element.width || 2) * scale}px`,
-                height: `${(element.height || 1) * scale}px`,
-              }}
-            >
-              {element.type === "qr" ? "QR" : element.label}
-            </div>
-          );
-        }
-
-        if (element.type === "table") {
-          return (
-            <div
-              key={element.id}
-              className="absolute bg-slate-50 px-1 py-0.5 text-[8px] font-bold text-slate-700"
-              style={{
-                left: `${element.x * scale}px`,
-                top: `${element.y * scale}px`,
-                width: `${(element.width || 8) * scale}px`,
-              }}
-            >
-              {element.label}
-            </div>
-          );
-        }
-
-        return (
-          <div
-            key={element.id}
-            className="absolute truncate"
-            style={{
-              left: `${element.x * scale}px`,
-              top: `${element.y * scale}px`,
-              width: element.width ? `${element.width * scale}px` : undefined,
-              fontSize: `${Math.max(6, (element.fontSize || 8) * 0.75)}px`,
-              fontWeight: element.bold ? 800 : 500,
-              textAlign: element.align || "left",
-            }}
-          >
-            {element.label}
-          </div>
-        );
-      })}
+    <div ref={ref} className="pointer-events-none h-fit origin-top" style={{ transform: `scale(${scale})` }}>
+      {children}
     </div>
   );
 }

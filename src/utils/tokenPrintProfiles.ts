@@ -18,8 +18,8 @@ export type BlockAlign = "left" | "center" | "right";
 
 /**
  * One block of a custom laundry slip layout (saved in global_settings as receiptBlocks / tokenBlocks).
- * Blocks print in list order; each keeps the tested ESC/POS code of its part, so the 48 / 32 column
- * alignment cannot break. `label` is reserved for a later label-rename option.
+ * Blocks print in list order. `fontSize`, `textAlign` and `weight` override a part's look ("" / 0 = automatic),
+ * `labels` renames its headings, `hideQty` / `hideRate` drop item table columns, `lineStyle` is for line parts.
  */
 export type LayoutBlock = {
   id: string;
@@ -32,11 +32,56 @@ export type LayoutBlock = {
   dividerBottom?: boolean;
   text?: string;
   label?: string;
+  fontSize?: number;
+  textAlign?: BlockAlign | "";
+  weight?: "" | "normal" | "bold";
+  lineStyle?: "solid" | "dashed" | "double";
+  hideQty?: boolean;
+  hideRate?: boolean;
+  labels?: Record<string, string>;
+  /** Position, set by dragging on the paper: left offset (% of paper width), space above (px), share the line above. */
+  x?: number;
+  gap?: number;
+  sameRow?: boolean;
 };
 
-export type BlockKind = { type: string; label: string; styled?: boolean; repeatable?: boolean };
+export const MAX_OFFSET_PCT = 80;
+export const MAX_GAP_PX = 120;
+export const MAX_BLOCKS = 60;
+
+export const MIN_FONT_PX = 8;
+export const MAX_FONT_PX = 32;
+/** Headings a part can rename. */
+export const BLOCK_LABEL_KEYS = ["item", "qty", "rate", "amt", "total", "paid", "balance", "pieces", "due", "token"] as const;
+
+/** `grouped` parts hold several fields: saved layouts still print them, the Studio splits them into fields. */
+export type BlockKind = { type: string; label: string; styled?: boolean; repeatable?: boolean; grouped?: boolean };
 
 export const RECEIPT_BLOCK_KINDS: BlockKind[] = [
+  { type: "shop_name", label: "Shop name" },
+  { type: "shop_address", label: "Shop address" },
+  { type: "shop_phone", label: "Shop phone" },
+  { type: "shop_gstin", label: "GSTIN / TRN" },
+  { type: "title", label: "Title line", styled: true },
+  { type: "token_head", label: "Token number (small)" },
+  { type: "token_big", label: "Token number (big)" },
+  { type: "token_date", label: "Token date" },
+  { type: "order_no", label: "Order number" },
+  { type: "due_line", label: "Due date" },
+  { type: "order_row", label: "Order row" },
+  { type: "name_row", label: "Name row" },
+  { type: "mobile_row", label: "Mobile row" },
+  { type: "received_row", label: "Received date row" },
+  { type: "delivery_row", label: "Delivery date row" },
+  { type: "customer_name", label: "Customer name" },
+  { type: "customer_mobile", label: "Customer mobile" },
+  { type: "tax_lines", label: "Subtotal and tax lines" },
+  { type: "grand_total", label: "Grand total" },
+  { type: "tax_short", label: "Tax line (short)" },
+  { type: "total_short", label: "Pieces and total" },
+  { type: "paid_line", label: "Paid amount" },
+  { type: "balance_line", label: "Balance due" },
+  { type: "pay_stamp", label: "Payment status box" },
   { type: "shop", label: "Shop name, address, phone, GSTIN" },
   { type: "shop_short", label: "Shop name and phone (short)" },
   { type: "title", label: "Title line", styled: true },
@@ -52,9 +97,29 @@ export const RECEIPT_BLOCK_KINDS: BlockKind[] = [
   { type: "barcode", label: "Barcode (scan at pickup)" },
   { type: "terms", label: "Terms and conditions" },
   { type: "text", label: "Your own text", styled: true, repeatable: true },
+  { type: "logo", label: "Logo" },
+  { type: "qr", label: "QR code", repeatable: true },
+  { type: "line", label: "Line", repeatable: true },
 ];
 
 export const BAG_BLOCK_KINDS: BlockKind[] = [
+  { type: "shop_name", label: "Shop name" },
+  { type: "shop_address", label: "Shop address" },
+  { type: "shop_phone", label: "Shop phone" },
+  { type: "shop_gstin", label: "GSTIN / TRN" },
+  { type: "title", label: "Title line", styled: true },
+  { type: "token_head", label: "Token number (small)" },
+  { type: "token_big", label: "Token number (big)" },
+  { type: "token_date", label: "Token date" },
+  { type: "order_no", label: "Order number" },
+  { type: "due_line", label: "Due date" },
+  { type: "order_row", label: "Order row" },
+  { type: "name_row", label: "Name row" },
+  { type: "mobile_row", label: "Mobile row" },
+  { type: "received_row", label: "Received date row" },
+  { type: "delivery_row", label: "Delivery date row" },
+  { type: "customer_name", label: "Customer name" },
+  { type: "customer_mobile", label: "Customer mobile" },
   { type: "shop_short", label: "Shop name and phone" },
   { type: "title", label: "Title line", styled: true },
   { type: "token", label: "Token number (big) and date" },
@@ -64,6 +129,9 @@ export const BAG_BLOCK_KINDS: BlockKind[] = [
   { type: "items", label: "Clothes list (no prices)" },
   { type: "pieces", label: "Total pieces" },
   { type: "text", label: "Your own text", styled: true, repeatable: true },
+  { type: "logo", label: "Logo" },
+  { type: "qr", label: "QR code", repeatable: true },
+  { type: "line", label: "Line", repeatable: true },
 ];
 
 const block = (type: string, extra: Partial<LayoutBlock> = {}): LayoutBlock => ({ id: type, type, visible: true, ...extra });
@@ -111,12 +179,34 @@ export function cleanTemplates(value: unknown): LaundryTemplate[] {
   });
 }
 
+/** Parts that hold several fields; offered only so older saved layouts keep working. */
+export const GROUPED_TYPES = new Set(["shop", "shop_short", "token", "token_line", "details", "customer_line", "totals", "totals_short", "payment"]);
+for (const kind of [...RECEIPT_BLOCK_KINDS, ...BAG_BLOCK_KINDS]) kind.grouped = GROUPED_TYPES.has(kind.type);
+
+const clampNumber = (value: unknown, max: number) => {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.round(Math.min(n, max) * 10) / 10 : 0;
+};
+
 const BLOCK_TYPES = new Set([...RECEIPT_BLOCK_KINDS, ...BAG_BLOCK_KINDS].map((k) => k.type));
+
+const cleanFontSize = (value: unknown) => {
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) && n > 0 ? Math.min(Math.max(n, MIN_FONT_PX), MAX_FONT_PX) : 0;
+};
+
+const cleanLabels = (value: unknown): Record<string, string> => {
+  const source = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  return Object.fromEntries(BLOCK_LABEL_KEYS.flatMap((key) => {
+    const text = String(source[key] ?? "").slice(0, 24);
+    return text ? [[key, text]] : [];
+  }));
+};
 
 /** Saved blocks, cleaned the same way as the backend (laundryMasterService._clean_blocks). */
 export function cleanBlocks(value: unknown): LayoutBlock[] {
   if (!Array.isArray(value)) return [];
-  return value.slice(0, 40).flatMap((raw): LayoutBlock[] => {
+  return value.slice(0, MAX_BLOCKS).flatMap((raw): LayoutBlock[] => {
     const b = (raw || {}) as Record<string, unknown>;
     if (typeof b.type !== "string" || !BLOCK_TYPES.has(b.type)) return [];
     return [{
@@ -130,6 +220,16 @@ export function cleanBlocks(value: unknown): LayoutBlock[] {
       dividerBottom: !!b.dividerBottom,
       text: String(b.text ?? "").slice(0, 120),
       label: String(b.label ?? "").slice(0, 40),
+      fontSize: cleanFontSize(b.fontSize),
+      textAlign: (["left", "center", "right"].includes(String(b.textAlign)) ? b.textAlign : "") as BlockAlign | "",
+      weight: (b.weight === "normal" || b.weight === "bold" ? b.weight : "") as "" | "normal" | "bold",
+      lineStyle: (b.lineStyle === "dashed" || b.lineStyle === "double" ? b.lineStyle : "solid") as "solid" | "dashed" | "double",
+      hideQty: !!b.hideQty,
+      hideRate: !!b.hideRate,
+      labels: cleanLabels(b.labels),
+      x: clampNumber(b.x, MAX_OFFSET_PCT),
+      gap: clampNumber(b.gap, MAX_GAP_PX),
+      sameRow: !!b.sameRow,
     }];
   });
 }

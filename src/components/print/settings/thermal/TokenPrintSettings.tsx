@@ -11,9 +11,9 @@ import {
   buildOrderReceiptHtml,
   buildPaymentReceiptHtml,
   buildTokenSlipHtml,
-  printHtmlDocument,
   slipCss,
 } from "../../../../utils/laundryPrint";
+import { printHtmlDocument } from "../../../../utils/printHtml";
 import { PRESETS, SAMPLE_PAYMENT, samplePayload, type SlipKind } from "../../../../utils/laundryPrintSample";
 import {
   MIN_PRINTABLE_MM,
@@ -228,7 +228,7 @@ export default function TokenPrintSettings({ search = "" }: { search?: string })
             />
           </SettingsField>
           <div className="py-1 text-[12px] text-slate-500">
-            Prints {cfg.printable_mm} mm wide on {cfg.paper} paper ({cfg.columns} characters per line with QZ Tray).
+            Prints {cfg.printable_mm} mm wide on {cfg.paper} paper.
             {settings.tokenPrintableWidthMm != null && Number(settings.tokenPrintableWidthMm) !== cfg.printable_mm
               ? ` Entered width is outside this paper's range; ${cfg.printable_mm} mm is used.`
               : ""}

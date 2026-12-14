@@ -13,6 +13,7 @@ import {
   getPrintSettings,
   savePrintSettings,
 } from "../services/printSettingsService";
+import type { LineStyle, LineWeight } from "../utils/thermalLines";
 import type { DesignerSettings } from "../components/print/templateDesigner/designerTypes";
 import type { BarcodeDesignerSettings } from "../components/print/settings/barcode/barcodeDesignerTypes";
 import {
@@ -68,7 +69,11 @@ export type ThermalTemplate =
   | "thermal_template_4"
   | "thermal_template_5"
   | "thermal_template_6"
-  | "thermal_template_7";
+  | "thermal_template_7"
+  | "thermal_template_8"
+  | "thermal_template_9"
+  | "thermal_template_10"
+  | "thermal_template_11";
 
 export type DotMatrixTemplate =
   | "dot_matrix_1"
@@ -135,6 +140,10 @@ export type PrintSettings = {
   // thermalShowPaymode below. See thermalShowPaymode hydration fallback
   // in PrintSettingsProvider for the compatibility path.
   thermalShowBarcode: boolean;
+  /** Lines of the ready thermal presets ("default" keeps each preset's own). */
+  thermalLineWeight?: LineWeight;
+  thermalLineStyle?: LineStyle;
+  thermalItemLines?: boolean;
   thermalShowCustomer: boolean;
   thermalShowItemDescription: boolean;
 
@@ -232,6 +241,9 @@ const defaultSettings: PrintSettings = {
   thermalShowLogo: true,
   thermalShowTax: true,
   thermalShowBarcode: false,
+  thermalLineWeight: "default",
+  thermalLineStyle: "default",
+  thermalItemLines: true,
   thermalShowCustomer: true,
   thermalShowItemDescription: true,
 
