@@ -62,7 +62,7 @@ const ledgerNames = (v: AccountingVoucherRecord, entry: "Debit" | "Credit") =>
     .join(", ") || "-";
 
 const columns: Column<AccountingVoucherReportRow>[] = [
-  { key: "date", label: "Date" },
+  { key: "date", label: "Date", sortable: true },
   { key: "voucherNo", label: "Voucher No" },
   { key: "reference", label: "Reference" },
   { key: "debitLedgers", label: "Debit" },
@@ -71,6 +71,7 @@ const columns: Column<AccountingVoucherReportRow>[] = [
     key: "amount",
     label: "Amount",
     align: "right",
+    sortable: true,
     render: (row) => <span>{formatMoney(row.amount)}</span>,
     renderTotal: (total) => <span>{formatMoney(total)}</span>,
   },
