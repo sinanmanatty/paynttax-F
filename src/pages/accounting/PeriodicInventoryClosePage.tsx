@@ -72,6 +72,8 @@ export default function PeriodicInventoryClosePage() {
   }, []);
 
   useEffect(() => {
+    // "" while the date is cleared or half typed; a future period cannot be closed.
+    if (!asOfDate || asOfDate > today()) return;
     loadData(asOfDate);
   }, [asOfDate, loadData]);
 
@@ -162,6 +164,7 @@ export default function PeriodicInventoryClosePage() {
                 id="asOfInput"
                 type="date"
                 value={asOfDate}
+                max={today()}
                 onChange={(e) => setAsOfDate(e.target.value)}
                 className="bg-transparent text-sm font-medium text-slate-800 outline-none cursor-pointer"
               />
@@ -227,7 +230,7 @@ export default function PeriodicInventoryClosePage() {
         {/* Valuation Diagnostic Cards */}
         {statusData && !isPerpetual && (
           <div className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
               {/* Status Badge */}
               <div className="p-4 rounded-xl border bg-white shadow-sm flex flex-col justify-between">
                 <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">
@@ -333,12 +336,18 @@ export default function PeriodicInventoryClosePage() {
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
               <div>
                 <h4 className="text-sm font-semibold text-slate-800">
-                  {isPostClose ? "Period Closing Active" : "Ready to Close Period"}
+                  {isPostClose
+                    ? "Period Closing Active"
+                    : hasBlockers || !statusData.is_eligible_for_close
+                      ? "Period Cannot Be Closed Yet"
+                      : "Ready to Close Period"}
                 </h4>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {isPostClose
                     ? "A periodic inventory close voucher has already reconciled this period's stock valuation."
-                    : "Posting will acquire an exclusive concurrency lock and record the balancing voucher."}
+                    : hasBlockers || !statusData.is_eligible_for_close
+                      ? "Resolve the issues shown above before closing this period."
+                      : "Posting will acquire an exclusive concurrency lock and record the balancing voucher."}
                 </p>
               </div>
 

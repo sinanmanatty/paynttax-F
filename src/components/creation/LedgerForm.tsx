@@ -8,6 +8,8 @@ interface LedgerFormProps {
   initialData?: any;
   setFormData?: (data: any) => void;
   onStatusChange?: (status: string) => void;
+  /** Group the caller will save under (e.g. Contra creates Cash ledgers only). */
+  lockedAccountGroup?: string;
 }
 
 const emptyLedgerForm = {
@@ -31,6 +33,7 @@ export default function LedgerForm({
   initialData,
   setFormData,
   onStatusChange,
+  lockedAccountGroup,
 }: LedgerFormProps) {
   const [formData, setForm] = useState(emptyLedgerForm);
   const [accountGroups, setAccountGroups] = useState<string[]>([]);
@@ -39,6 +42,8 @@ export default function LedgerForm({
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
   ) => {
     const { name, value, type } = e.target;
+    // The direction is chosen with Debit/Credit, never with a minus sign.
+    if (name === "opening_balance" && value.startsWith("-")) return;
     setForm({
       ...formData,
       [name]:
@@ -150,10 +155,14 @@ export default function LedgerForm({
           <Select
             className="input"
             name="account_group"
-            value={formData.account_group}
+            value={lockedAccountGroup ?? formData.account_group}
             onChange={handleChange}
+            disabled={Boolean(lockedAccountGroup)}
           >
             <option value="">Select account group</option>
+            {lockedAccountGroup && !accountGroupOptions.includes(lockedAccountGroup) && (
+              <option value={lockedAccountGroup}>{lockedAccountGroup}</option>
+            )}
             {accountGroupOptions.map((group) => (
               <option key={group} value={group}>
                 {group}
@@ -200,6 +209,7 @@ export default function LedgerForm({
           <input
             name="opening_balance"
             type="number"
+            min="0"
             className="input flex-1"
             placeholder="0"
             value={formData.opening_balance}

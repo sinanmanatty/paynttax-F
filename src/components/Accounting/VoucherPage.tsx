@@ -1663,7 +1663,12 @@ export default function VoucherPage({ config }: { config: VoucherPageConfig }) {
               Cash-in-hand; add bank accounts from the Bank master.
             </p>
           )}
-          <LedgerForm mode="create" initialData={null} setFormData={setLedgerFormData} />
+          <LedgerForm
+            mode="create"
+            initialData={null}
+            setFormData={setLedgerFormData}
+            lockedAccountGroup={config.newLedgerGroup}
+          />
         </RightDrawer>
 
         {bankChooserOpen && (

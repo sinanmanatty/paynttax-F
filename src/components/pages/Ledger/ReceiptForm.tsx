@@ -237,6 +237,17 @@ export default function LedgerForm({
     0,
   );
 
+  const openDocumentsTotal = documents.reduce(
+    (sum: number, doc: any) => sum + Number(doc.remaining_balance || 0),
+    0,
+  );
+  // TOTAL DUE is the net ledger balance; advances, notes or opening balance can
+  // make it differ from what is still open bill by bill.
+  const showOpenDocumentsTotal =
+    !loading &&
+    documents.length > 0 &&
+    Math.abs(openDocumentsTotal - partyTotalDue) >= 10 ** -currencyDecimals() / 2;
+
   const documentLabel = isCustomer
     ? "INVOICE"
     : "BILL";
@@ -302,6 +313,7 @@ export default function LedgerForm({
   };
 
   const updateDocAllocation = (docId: number, value: string) => {
+    if (value.startsWith("-")) return;
     setError(null);
     setAllocations((prev) => ({ ...prev, [docId]: value }));
   };
@@ -379,6 +391,7 @@ export default function LedgerForm({
       }));
       setError(null);
     } else if (name === "amount") {
+      if (value.startsWith("-")) return;
       setFormData((prev) => ({
         ...prev,
         amount: value,
@@ -704,6 +717,12 @@ export default function LedgerForm({
             disabled
             className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-gray-100"
           />
+          {showOpenDocumentsTotal && (
+            <p className="mt-1 text-xs text-amber-700">
+              Open {isCustomer ? "invoices" : "bills"}: {currencyMark()} {openDocumentsTotal.toFixed(currencyDecimals())}.
+              Total due is the net ledger balance.
+            </p>
+          )}
         </div>
 
         {/* INVOICE/BILL SELECT */}
@@ -890,6 +909,7 @@ export default function LedgerForm({
                 type="number"
                 name="amount"
                 placeholder={(0).toFixed(currencyDecimals())}
+                min="0"
                 value={formData.amount}
                 onChange={handleInputChange}
                 max={remainingBalance}

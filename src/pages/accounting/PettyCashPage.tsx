@@ -93,6 +93,11 @@ export default function PettyCashPage() {
   const [date, setDate] = useState(today());
   const [errors, setErrors] = useState<FormErrors>({});
   const loadExpenses = async () => {
+    // A date input reports "" while it is cleared or half typed.
+    if (!fromDate || !toDate) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       // toDate is a date-only input -- widen it to end-of-day so an
@@ -420,7 +425,7 @@ export default function PettyCashPage() {
               inputMode="decimal"
               placeholder="0.00"
               value={amount}
-              onChange={(e) => { setAmount(e.target.value); setErrors((x) => ({ ...x, amount: undefined, form: undefined })); }}
+              onChange={(e) => { if (e.target.value.startsWith("-")) return; setAmount(e.target.value); setErrors((x) => ({ ...x, amount: undefined, form: undefined })); }}
               className={`${inputClass} ${errors.amount ? invalidInputClass : ""}`}
               aria-invalid={!!errors.amount}
               autoFocus
