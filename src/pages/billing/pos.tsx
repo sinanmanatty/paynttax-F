@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import {
-  Menu,
-  ShoppingCart,
-} from "lucide-react";
 
 import RightDrawer from "../../components/common/RightDrawer";
 import ItemForm from "../../components/creation/productForm";
@@ -19,9 +15,6 @@ import { usePrintableBanks } from "../../utils/printBankDetails";
 import { usePrintCompanyProfile } from "../../utils/printCompanyProfile";
 import { buildSavedInvoicePrintSnapshot } from "../../utils/savedInvoicePrint";
 
-import POSHeader from "../../components/POS/POSHeader";
-import ProductGrid from "../../components/POS/ProductGrid";
-import POSSidebar from "../../components/POS/POSSidebar";
 
 import {
   CustomerModal,
@@ -77,13 +70,12 @@ import { getInventoryFeatures, resolvePrice } from "../../services/inventory/uom
 import { formatMoney } from "../../utils/currency";
 import { POS_GRID_LAYOUT_STORAGE_KEY, todayISO, extractRows, normalizeProduct } from "./pos/posHelpers";
 import { usePosCatalog } from "./pos/usePosCatalog";
+import { POSStackedLayout, POSWideLayout } from "./pos/POSLayouts";
 import { addProductLine, changeLineQty, getUnsellableReason, isStockTracked, isUnitTracked, makeLineKey } from "./pos/posCartRules";
 import { usePosHolds } from "./pos/usePosHolds";
 import { usePosInvoiceLists } from "./pos/usePosInvoiceLists";
 import { findInvoiceByQuery, mapInvoiceToCart, nextInvoiceStep, previousInvoiceStep, type BrowseStep } from "./pos/invoiceBrowseNav";
 import CartItemEditModal from "./pos/CartItemEditModal";
-import POSActionRail from "./pos/POSActionRail";
-import { CategorySection, CategoryChipsBar } from "./pos/CategoryPanels";
 import MoreSalesInfoModal, { type SalesInfo } from "./pos/MoreSalesInfoModal";
 
 
@@ -1610,6 +1602,38 @@ export default function POS() {
     onInvoiceHistory: closeMenuAnd(actionRailProps.onInvoiceHistory),
   };
 
+  const headerProps = {
+    onAddItem: canCreateItem ? handleOpenCreateItem : undefined,
+    search,
+    setSearch,
+    onScan: handleScan,
+    scanInputRef,
+  };
+  const gridProps = {
+    products: filteredProducts,
+    bundles: visibleBundles,
+    onAddBundle: handleBundleCard,
+    addToCart,
+    layout: gridLayout,
+    onEditProduct: handleEditProductFromPOS,
+  };
+  const categoryProps = {
+    categorySearch,
+    setCategorySearch,
+    categoryOptions,
+    selectedCategory,
+    onSelectCategory: setSelectedCategory,
+    totalCount: searchedProducts.length + searchedBundles.length,
+  };
+  const wideLayoutProps = {
+    header: headerProps,
+    grid: gridProps,
+    loading: productsLoading,
+    actionRail: actionRailProps,
+    categories: categoryProps,
+    sidebar: sidebarSharedProps,
+  };
+
   return (
     // This screen's layout (fixed pixel widths, a top-left scale transform,
     // and absolute-positioned popovers) predates i18n and assumes LTR math
@@ -1664,190 +1688,32 @@ export default function POS() {
         style={{ textAlign: "left" }}
       >
         {!isCompactPOS && (
-          <div
-            className="flex"
-            style={{
-              height: "125vh",
-              transform: "scale(0.8)",
-              transformOrigin: "top left",
-              width: "125vw",
-            }}
-          >
-            <POSActionRail {...actionRailProps} />
-
-            <main className="flex min-w-0 flex-1 flex-col p-2">
-              <POSHeader
-                onAddItem={canCreateItem ? handleOpenCreateItem : undefined}
-                search={search}
-                setSearch={setSearch}
-                onScan={handleScan}
-                scanInputRef={scanInputRef}
-              />
-
-              <div className="min-h-0 flex-1 overflow-y-auto px-0 py-4">
-                <ProductGrid
-                  products={filteredProducts}
-                  bundles={visibleBundles}
-                  onAddBundle={handleBundleCard}
-                  addToCart={addToCart}
-                  layout={gridLayout}
-                  loading={productsLoading}
-                  onEditProduct={handleEditProductFromPOS}
-                />
-              </div>
-            </main>
-
-            <CategorySection
-              categorySearch={categorySearch}
-              setCategorySearch={setCategorySearch}
-              categoryOptions={categoryOptions}
-              selectedCategory={selectedCategory}
-              onSelectCategory={setSelectedCategory}
-              totalCount={searchedProducts.length + searchedBundles.length}
-            />
-
-            <POSSidebar variant="panel" {...sidebarSharedProps} />
-          </div>
+          <POSWideLayout scaled {...wideLayoutProps} />
         )}
 
         {isCompactPOS && !isStackedPOS && (
-          // Tablet landscape (1024-1199px): keep the side-by-side workflow,
-          // just as a real (non-scaled) layout with a narrower, always-
-          // visible cart panel. Product grid is already fluid (auto-fill),
-          // so it naturally lands around 3-4 columns in the space left.
-          <div className="flex h-full min-h-0">
-            <POSActionRail {...actionRailProps} />
-
-            <main className="flex min-w-0 flex-1 flex-col p-2">
-              <POSHeader
-                onAddItem={canCreateItem ? handleOpenCreateItem : undefined}
-                search={search}
-                setSearch={setSearch}
-                onScan={handleScan}
-                scanInputRef={scanInputRef}
-              />
-
-              <div className="min-h-0 flex-1 overflow-y-auto px-0 py-4">
-                <ProductGrid
-                  products={filteredProducts}
-                  bundles={visibleBundles}
-                  onAddBundle={handleBundleCard}
-                  addToCart={addToCart}
-                  layout={gridLayout}
-                  loading={productsLoading}
-                  onEditProduct={handleEditProductFromPOS}
-                />
-              </div>
-            </main>
-
-            <CategorySection
-              categorySearch={categorySearch}
-              setCategorySearch={setCategorySearch}
-              categoryOptions={categoryOptions}
-              selectedCategory={selectedCategory}
-              onSelectCategory={setSelectedCategory}
-              totalCount={searchedProducts.length + searchedBundles.length}
-            />
-
-            <POSSidebar variant="panel-narrow" {...sidebarSharedProps} />
-          </div>
+          // Tablet landscape (1024-1199px): same side-by-side workflow at
+          // real size with a narrower, always-visible cart panel.
+          <POSWideLayout scaled={false} {...wideLayoutProps} />
         )}
 
         {isStackedPOS && (
-          // Tablet portrait (768-1023px) + mobile (<768px): product
-          // browsing takes the full width; cart collapses to a sticky bar
-          // that opens a bottom sheet. Same pattern at both widths -- the
-          // fluid ProductGrid naturally shows denser columns as width grows.
-          <div className="flex h-full min-h-0 flex-col">
-            <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-2 py-2">
-              <button
-                type="button"
-                onClick={() => setPosMenuOpen(true)}
-                aria-label="Menu"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[#081b3f] transition hover:bg-slate-100"
-              >
-                <Menu size={22} />
-              </button>
-              <span className="flex-1 truncate text-base font-bold text-[#081b3f]">
-                POS
-              </span>
-            </div>
-
-            <div className="border-b border-slate-200 bg-white p-2">
-              <POSHeader
-                onAddItem={canCreateItem ? handleOpenCreateItem : undefined}
-                search={search}
-                setSearch={setSearch}
-                onScan={handleScan}
-                scanInputRef={scanInputRef}
-              />
-            </div>
-
-            <CategoryChipsBar
-              categorySearch={categorySearch}
-              setCategorySearch={setCategorySearch}
-              categoryOptions={categoryOptions}
-              selectedCategory={selectedCategory}
-              onSelectCategory={setSelectedCategory}
-              totalCount={searchedProducts.length + searchedBundles.length}
-            />
-
-            <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] pt-3">
-              <ProductGrid
-                products={filteredProducts}
-                bundles={visibleBundles}
-                onAddBundle={handleBundleCard}
-                addToCart={addToCart}
-                layout={gridLayout}
-                onEditProduct={handleEditProductFromPOS}
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setCartSheetOpen(true)}
-              className="fixed inset-x-0 bottom-0 z-40 flex min-h-14 pb-[max(0px,env(safe-area-inset-bottom))] items-center justify-between gap-3 border-t border-slate-300 bg-[#0146AD] px-4 text-white shadow-[0_-4px_12px_rgba(0,0,0,0.18)]"
-            >
-              <span className="flex items-center gap-2 text-sm font-bold">
-                <ShoppingCart size={20} />
-                {cart.length} item{cart.length === 1 ? "" : "s"}
-              </span>
-              <span className="text-base font-bold">
-                {tenantCurrency} {formatMoney(browsedInvoiceTotal(browsingInvoiceFull, grandTotal))}
-              </span>
-              <span className="rounded-md bg-white/15 px-3 py-2 text-sm font-bold">
-                View Cart
-              </span>
-            </button>
-
-            {posMenuOpen && (
-              <div className="fixed inset-0 z-[80] flex">
-                <div className="h-full">
-                  <POSActionRail {...stackedActionRailProps} />
-                </div>
-                <div
-                  className="flex-1 bg-black/40"
-                  onClick={() => setPosMenuOpen(false)}
-                />
-              </div>
-            )}
-
-            {cartSheetOpen && (
-              <div className="fixed inset-0 z-50 flex flex-col justify-end">
-                <div
-                  className="flex-1 bg-black/40"
-                  onClick={() => setCartSheetOpen(false)}
-                />
-                <div className="flex h-[85vh] w-full flex-col rounded-t-2xl bg-white shadow-[0_-8px_30px_rgba(0,0,0,0.25)]">
-                  <POSSidebar
-                    variant="sheet"
-                    onClose={() => setCartSheetOpen(false)}
-                    {...sidebarSharedProps}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
+          // Tablet portrait (768-1023px) + mobile (<768px): products take the
+          // full width; the cart collapses to a sticky bar + bottom sheet.
+          <POSStackedLayout
+            header={headerProps}
+            grid={gridProps}
+            categories={categoryProps}
+            actionRail={stackedActionRailProps}
+            sidebar={sidebarSharedProps}
+            menuOpen={posMenuOpen}
+            setMenuOpen={setPosMenuOpen}
+            cartSheetOpen={cartSheetOpen}
+            setCartSheetOpen={setCartSheetOpen}
+            cartCount={cart.length}
+            currency={tenantCurrency}
+            totalLabel={formatMoney(browsedInvoiceTotal(browsingInvoiceFull, grandTotal))}
+          />
         )}
 
         <BatchPickerModal
