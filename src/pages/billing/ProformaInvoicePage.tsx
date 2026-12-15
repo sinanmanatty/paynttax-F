@@ -10,11 +10,7 @@ import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
 import BillingBasicInfoFields from "../../components/Billing/BillingBasicInfoFields";
-import BillingField from "../../components/Billing/BillingField";
-import { inputCls } from "../../components/Billing/billingStyles";
-import { useCustomers } from "../../components/Billing/useCustomers";
-import CustomerSelect from "../../components/Billing/CustomerSelect";
-import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
+import SalesDocumentCustomerFields from "../../components/Billing/SalesDocumentCustomerFields";
 import { usePriceListResolver } from "../../components/Billing/usePriceListResolver";
 import ProductTable, { type InitialItem } from "../../components/Billing/ProductTable";
 import PaymentSection from "../../components/Billing/PaymentSection";
@@ -57,8 +53,6 @@ import { createBasePrintSnapshot, getTenantCurrency, usePrintCompanyProfile } fr
 import { printBranchOf } from "../../utils/printBranch";
 import { formatMoney } from "../../utils/currency";
 import { paymentSlack } from "../../utils/money";
-
-const Field = BillingField;
 
 // ─── Print data builder ───────────────────────────────────────────────────────
 
@@ -112,91 +106,6 @@ async function buildPrintData(data: {
     terms: "Proforma Invoice – Not a tax invoice",
   };
   return withPartyIdentity(snapshot, "customer", Number(data.formState.customer_id) || null);
-}
-
-// ─── Proforma Customer Form ───────────────────────────────────────────────────
-
-function ProformaForm({
-  formState,
-  onFormChange,
-  advancedOpen,
-}: {
-  formState: Record<string, any>;
-  onFormChange: (key: string, value: any) => void;
-  advancedOpen: boolean;
-}) {
-  const { customers, reloadCustomers } = useCustomers();
-  const [drawerOpen, setDrawerOpen] = useState(false);
-
-  const h = (key: string, val: any) => onFormChange(key, val);
-
-  const handleCustomerChange = (id: string) => {
-    const found = customers.find((c) => String(c.id) === id);
-    h("customer_id", id);
-    h("customer_name", found?.name || "");
-    h("trn_no", found?.trn || "");
-    h("phone", found?.phone || "");
-    h("email", found?.email || "");
-  };
-
-  if (!advancedOpen) return null;
-
-  return (
-    <>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-medium text-gray-500">
-              Customer *
-            </label>
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              className="flex items-center gap-1 text-[#0146AD] text-xs font-medium hover:opacity-80 transition-opacity"
-            >
-              <span className="text-base leading-none">+</span> New Customer
-            </button>
-          </div>
-          <CustomerSelect
-            allowCashSale={false}
-            customers={customers}
-            value={formState.customer_id || ""}
-            displayValue={formState.customer_name || ""}
-            onChange={(c) => handleCustomerChange(String(c.id))}
-            onClear={() => {
-              h("customer_id", "");
-              h("customer_name", "");
-              h("trn_no", "");
-              h("phone", "");
-              h("email", "");
-            }}
-          />
-        </div>
-
-        <Field label="Phone">
-          <input
-            value={formState.phone || ""}
-            onChange={(e) => h("phone", e.target.value)}
-            placeholder="Phone Number"
-            className={inputCls}
-          />
-        </Field>
-      </div>
-
-      <CustomerCreationDrawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        onCreated={(c) => {
-          reloadCustomers();
-          h("customer_id", String(c.id));
-          h("customer_name", c.name);
-          h("trn_no", c.trn);
-          h("phone", c.phone);
-          h("email", c.email);
-        }}
-      />
-    </>
-  );
 }
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
@@ -633,10 +542,10 @@ export default function ProformaInvoicePage() {
           />
 
           <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-24">
-            <ProformaForm
+            <SalesDocumentCustomerFields
               formState={formState}
               onFormChange={handleFormChange}
-              advancedOpen={advancedOpen}
+              open={advancedOpen}
             />
 
             <ProductTable

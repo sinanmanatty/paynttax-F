@@ -8,11 +8,7 @@ import { useAuthStore } from "../../store/authStore";
 import { todayLocalDate } from "../../utils/localDate";
 
 import Layout from "../../components/layout/Layout";
-import CustomerSelect from "../../components/Billing/CustomerSelect";
-import CustomerCreationDrawer from "../../components/Billing/CustomerCreationDrawer";
-import BillingField from "../../components/Billing/BillingField";
-import { inputCls, readOnlyCls } from "../../components/Billing/billingStyles";
-import { useCustomers } from "../../components/Billing/useCustomers";
+import SalesDocumentCustomerFields from "../../components/Billing/SalesDocumentCustomerFields";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import ModuleTabs from "../../components/common/ModuleTabs";
 import BillingHeaderCard from "../../components/Billing/BillingHeaderCard";
@@ -56,129 +52,6 @@ import { printBranchOf } from "../../utils/printBranch";
 import { formatMoney } from "../../utils/currency";
 import { paymentSlack } from "../../utils/money";
 
-const Field = BillingField;
-
-// ─── Quotation Form ───────────────────────────────────────────────────────────
-
-interface QuotationFormProps {
-  formState: Record<string, any>;
-  onFormChange: (key: string, value: any) => void;
-  quotationNo: string;
-  quotationDate: string;
-  onDateChange: (d: string) => void;
-  basicOpen: boolean;
-  advancedOpen: boolean;
-}
-
-function QuotationForm({
-  formState,
-  onFormChange,
-  quotationNo,
-  quotationDate,
-  onDateChange,
-  basicOpen,
-  advancedOpen,
-}: QuotationFormProps) {
-  const { customers, reloadCustomers } = useCustomers();
-  const [drawerOpen, setDrawerOpen] = useState(false);
-
-  const h = (key: string, val: any) => onFormChange(key, val);
-
-  const handleCustomerChange = (id: string) => {
-    const found = customers.find((c) => String(c.id) === id);
-    h("customer_id", id);
-    h("customer_name", found?.name || "");
-    h("trn_no", found?.trn || "");
-    h("phone", found?.phone || "");
-    h("email", found?.email || "");
-  };
-
-  return (
-    <>
-      {(basicOpen || advancedOpen) && (
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {basicOpen && (
-          <>
-        <Field label="Quotation No">
-          <input
-            readOnly
-            value={quotationNo || "—"}
-            className={`${inputCls} bg-gray-50 text-gray-500 cursor-not-allowed`}
-          />
-        </Field>
-
-        <Field label="Quotation Date">
-          <input
-            type="date"
-            value={quotationDate}
-            onChange={(e) => onDateChange(e.target.value)}
-            className={inputCls}
-          />
-        </Field>
-
-        <Field label="Stock Location">
-          <input readOnly value={formState.stock_location_name || formState.branch_name || "IN Store"} className={readOnlyCls} />
-        </Field>
-
-        <Field label="Employee">
-          <input readOnly value={formState.employee_name || "Default"} className={readOnlyCls} />
-        </Field>
-          </>
-        )}
-
-        {advancedOpen && (
-          <>
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-medium text-gray-500">
-              Customer *
-            </label>
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              className="flex items-center gap-1 text-[#0146AD] text-xs font-medium hover:opacity-80 transition-opacity"
-            >
-              <span className="text-base leading-none">+</span> New Customer
-            </button>
-          </div>
-          <CustomerSelect
-            allowCashSale={false}
-            customers={customers}
-            value={formState.customer_id || ""}
-            displayValue={formState.customer_name || ""}
-            onChange={(c) => handleCustomerChange(String(c.id))}
-            onClear={() => { h("customer_id", ""); h("customer_name", ""); h("trn_no", ""); h("phone", ""); h("email", ""); }}
-          />
-        </div>
-
-        <Field label="Phone">
-          <input
-            value={formState.phone || ""}
-            onChange={(e) => h("phone", e.target.value)}
-            placeholder="Phone Number"
-            className={inputCls}
-          />
-        </Field>
-          </>
-        )}
-      </div>
-      )}
-
-      <CustomerCreationDrawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        onCreated={(c) => {
-          reloadCustomers();
-          h("customer_id", String(c.id));
-          h("customer_name", c.name);
-          h("trn_no", c.trn);
-          h("phone", c.phone);
-          h("email", c.email);
-        }}
-      />
-    </>
-  );
-}
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
@@ -602,14 +475,10 @@ export default function QuotationPage() {
           />
 
           <div className="space-y-4 p-3 pb-40 sm:p-4 sm:pb-24">
-            <QuotationForm
+            <SalesDocumentCustomerFields
               formState={formState}
               onFormChange={handleFormChange}
-              quotationNo={quotationNo}
-              quotationDate={quotationDate}
-              onDateChange={setQuotationDate}
-              basicOpen={false}
-              advancedOpen={advancedOpen}
+              open={advancedOpen}
             />
 
             <ProductTable
